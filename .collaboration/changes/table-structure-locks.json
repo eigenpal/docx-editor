@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "insertTableRow, deleteTableRow, insertTableColumn, and deleteTableColumn treated the whole table as restructured, so any contentLocked or sdtContentLocked control in the table refused every one of them, and any sdtLocked control refused every column delete.",
+  "after": "Only the rows and cells an operation changes answer the lock: a locked control in the source or deleted row, an irremovable control anywhere for a column insert or in the removed cells for a column delete. A delete that would destroy a bound control still refuses as bound.",
+  "reason": "Only validation changes. Operation shapes, shared nodes, and serialization stay the same, and a replica applies the same operations it receives.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-structure-locks.test.ts",
+    "packages/core/src/editor/__tests__/table-structure-locks.test.ts"
+  ],
+  "changeset": "table-structure-locks",
+  "migration": null
+}

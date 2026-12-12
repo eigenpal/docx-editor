@@ -5,7 +5,7 @@
  * wants and syncs. The runtime's own examples in `src/runtime/examples/` are
  * where `load` is exercised.
  *
- * Adapted from representative Word JavaScript API samples for the objects a
+ * Adapted from representative Office.js API samples for the objects a
  * document has beyond its text — a numbered list, a hyperlink, a bookmark, a
  * section's page setup, a footnote, a comment thread and a tracked change —
  * namespace-rewritten `Word` -> `DocxEditor`. See `insert-text.ts` for why the
@@ -84,6 +84,14 @@ export async function widenTheFirstSectionsMargins(points: number): Promise<void
     const setup = sections.getFirst().pageSetup;
     setup.leftMargin = points;
     setup.rightMargin = points;
+    await context.sync();
+  });
+}
+
+export async function continueSecondSectionOnSamePage(): Promise<void> {
+  return DocxEditor.run(async (context) => {
+    const second = context.document.sections.getFirst().getNext();
+    second.pageSetup.sectionStart = 'Continuous';
     await context.sync();
   });
 }

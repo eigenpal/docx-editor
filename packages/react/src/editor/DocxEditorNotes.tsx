@@ -13,8 +13,9 @@ export type {
 // Thin React note chrome: hover preview, context menu, properties dialog.
 //
 // No model/layout logic — reads engine state and dispatches Editor.exec / setActiveScope.
-// Hover preview mousedown is prevented so it cannot steal the caret. Touch skips preview
-// and navigates only.
+// Hover preview mousedown is prevented so it cannot steal the caret. Touch skips preview.
+// The engine surface opens a note from its reference: a double click, a tap, or a click from
+// assistive technology. This chrome only closes the preview when the open note changes.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -26,11 +27,20 @@ import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
 import {
+  isComposingKeyEvent,
   hostWindowOf,
   listenForMenuDismiss,
   listenForOutsidePress,
   noteMenuScopeOf,
 } from '@docx-editor.dev/core/editor';
+
+/**
+ * The number format the dialog writes. It cannot choose `custom`, whose `w:format` it does not
+ * show, so an unchanged custom format is left out of the command. Each section keeps its own.
+ */
+function keptNumFmt(numFmt: string): { readonly numFmt?: string } {
+  return numFmt === 'custom' ? {} : { numFmt };
+}
 
 const NOTE_SCOPE_RE = /^(footnote|endnote):(-?\d{1,10})$/;
 
@@ -183,26 +193,6 @@ export function DocxEditorNotesChrome({
       chromeRef.current?.closest('.docx-editor');
     if (!root) return undefined;
 
-    const onClick = (event: Event) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-      const ref = target.closest<HTMLElement>('[data-docx-note-ref]');
-      if (ref?.dataset.docxNoteScope) {
-        event.preventDefault();
-        clearPreview();
-        setMenu(null);
-        editor.setActiveScope({ kind: 'note', id: ref.dataset.docxNoteScope });
-        return;
-      }
-      const mark = target.closest<HTMLElement>('[data-docx-note-mark-back]');
-      if (mark) {
-        event.preventDefault();
-        clearPreview();
-        setMenu(null);
-        editor.setActiveScope({ kind: 'body' });
-      }
-    };
-
     // Capture, so the claim lands before the document menu's own listener on the scroller.
     // A press in the note being edited is left to the document menu: one press, one menu.
     const onContextMenu = (event: Event) => {
@@ -218,6 +208,11 @@ export function DocxEditorNotesChrome({
     const onPointerOver = (event: Event) => {
       const target = event.target as HTMLElement | null;
       if (isTouchPrimary(target)) return;
+      // A tap opens the note at once, so touch shows no preview and no double-click hint.
+      if ((event as PointerEvent).pointerType === 'touch') {
+        clearPreview();
+        return;
+      }
       const ref = target?.closest<HTMLElement>('[data-docx-note-ref]');
       if (!ref?.dataset.docxNoteScope) {
         clearPreview();
@@ -235,18 +230,24 @@ export function DocxEditorNotesChrome({
       hideTimer.current = { win, handle };
     };
 
-    root.addEventListener('click', onClick);
     root.addEventListener('contextmenu', onContextMenu, true);
     root.addEventListener('pointerover', onPointerOver);
     root.addEventListener('scroll', clearPreview, true);
     return () => {
-      root.removeEventListener('click', onClick);
       root.removeEventListener('contextmenu', onContextMenu, true);
       root.removeEventListener('pointerover', onPointerOver);
       root.removeEventListener('scroll', clearPreview, true);
       clearPreview();
     };
   }, [editor, clearPreview, t]);
+
+  // A note opened or closed, from any path: the preview of the reference and an open note menu
+  // are stale. A tap or a click from assistive technology opens a note with the menu still open.
+  const noteScopeId = noteScope?.id ?? null;
+  useEffect(() => {
+    clearPreview();
+    setMenu(null);
+  }, [noteScopeId, clearPreview]);
 
   // Close the menu when the user moves on: a press outside, Escape, Tab, a scroll, or the
   // window losing focus. The host wraps a custom menu too, so it closes the same way.
@@ -318,13 +319,21 @@ export function DocxEditorNotesChrome({
   );
 
   const parsedActive = noteScope ? parseNoteScopeId(noteScope.id) : null;
-  const regionLabel = parsedActive
-    ? t('notes.editingRegion', {
-        kind:
-          parsedActive.noteKind === 'footnote' ? t('notes.footnoteKind') : t('notes.endnoteKind'),
-        number: parsedActive.noteId,
-      })
+  const activeKind = parsedActive
+    ? parsedActive.noteKind === 'footnote'
+      ? t('notes.footnoteKind')
+      : t('notes.endnoteKind')
     : null;
+  // The label names the note by the mark the pages show, never by its id: `w:id` only pairs
+  // the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room. A
+  // note with a custom mark, or one not laid out yet, is named by its kind alone.
+  const activeMark = noteScope?.displayMark ?? null;
+  const regionLabel =
+    activeKind === null
+      ? null
+      : activeMark === null
+        ? activeKind
+        : t('notes.editingRegion', { kind: activeKind, number: activeMark });
 
   const menuProps: DocxEditorNotesContextMenuProps | null =
     menu && menuParsed
@@ -463,7 +472,7 @@ export function DocxEditorNotePropertiesDialog(
       style={{ zIndex: Z_INDEX.modal }}
       onClick={props.onClose}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') props.onClose();
+        if (event.key === 'Escape' && !isComposingKeyEvent(event.nativeEvent)) props.onClose();
       }}
     >
       <div
@@ -619,12 +628,12 @@ export function DocxEditorNotePropertiesDialog(
                 scope,
                 sectionIndex: scope === 'section' ? engineState?.sectionIndex : undefined,
                 footnote: {
-                  numFmt: footnoteFmt,
+                  ...keptNumFmt(footnoteFmt),
                   numRestart: footnoteRestart,
                   position: footnotePosition,
                 },
                 endnote: {
-                  numFmt: endnoteFmt,
+                  ...keptNumFmt(endnoteFmt),
                   numRestart: endnoteRestart,
                   position: endnotePosition,
                 },

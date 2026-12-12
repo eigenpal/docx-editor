@@ -16,14 +16,27 @@ export {
   ContextMenuPasteFormatting,
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
+  ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
+  ContextMenuSelectCell,
+  ContextMenuSelectColumn,
+  ContextMenuSelectRow,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuRefreshToc,
@@ -47,3 +60,22 @@ export {
   type ContextMenuContextValue,
 } from './contextmenu-context';
 export { ContextMenuStart } from './start';
+export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';
+export {
+  ContextMenuCellsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuSelectSubmenu,
+} from './table-submenus';
+export { ContextMenuUpdateAllFields, ContextMenuUpdateField } from './field-update-rows';
+export {
+  DocxEditorTableMenu,
+  TableMenu,
+  TableMenuFallbackProvider,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
+} from './table-menu';

@@ -7,7 +7,7 @@
  */
 
 /**
- * Word's Format Painter, as the two halves a keyboard user drives separately.
+ * Format Painter, as the two halves a keyboard user drives separately.
  *
  * The pair is deliberately NOT one command with a direction flag: `copyFormatting` reads
  * and `pasteFormatting` writes, so they answer `can` differently — copying is allowed on a
@@ -15,24 +15,32 @@
  */
 export interface EditorFormatPainterCommands {
   /**
-   * Capture the formatting at the selection (Word's Ctrl+Shift+C).
+   * Capture the formatting at the selection (Ctrl+Shift+C).
    *
    * Reads the RESOLVED cascade rather than the direct run properties, so painting from a
    * styled paragraph carries what the reader sees rather than the little the paragraph
    * happens to state itself.
    *
-   * The LEVEL follows the selection, as Word's does. A range inside one paragraph captures
-   * character formatting alone; a range that covers a paragraph mark — a whole paragraph, a
-   * multi-paragraph selection, or a collapsed caret — captures the paragraph style and its
-   * direct paragraph properties as well.
+   * The LEVEL follows the selection. A caret or a range inside one paragraph captures
+   * character formatting alone; a range that covers a paragraph mark — a whole paragraph or a
+   * multi-paragraph selection — captures the paragraph style and its direct paragraph
+   * properties as well. A caret in a paragraph with no text to read a face from, such as an
+   * empty paragraph, captures the paragraph properties.
    *
    * Non-mutating: the capture lives on the editor, not in the document, and it survives
    * until the next capture, a document load, or `destroy()`, including across a `detach()`
    * and a later `attach()`.
+   *
+   * With `arm: true`, the copy also arms the painter for one application (`mode: 'once'`),
+   * so the next selection the user makes with the pointer receives the formatting, the same
+   * as one press of the `format.painter` slot. `Esc` disarms it and keeps the capture for
+   * `pasteFormatting`. A locked painter stays locked. The arming is skipped, and the copy
+   * still succeeds, when the document refuses formatting edits, for example in viewing mode.
+   * Without `arm`, the copy only captures, as the keyboard chord does.
    */
-  copyFormatting: Record<never, never>;
+  copyFormatting: { readonly arm?: boolean };
   /**
-   * Apply the captured formatting to the current selection (Word's Ctrl+Shift+V).
+   * Apply the captured formatting to the current selection (Ctrl+Shift+V).
    *
    * Refused with `no formatting has been copied` until `copyFormatting` has run. Paragraph
    * formatting is applied only when the capture carries it; the text itself never moves.
@@ -48,7 +56,7 @@ export interface EditorFormatPainterCommands {
 /**
  * How long the painter stays armed.
  *
- * Word's two gestures, named: a single press arms it for ONE application, a double press
+ * The two standard gestures, named: a single press arms it for ONE application, a double press
  * locks it on until the user presses `Esc`. `'off'` is the resting state.
  */
 export type FormatPainterMode = 'off' | 'once' | 'locked';

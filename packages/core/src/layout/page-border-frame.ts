@@ -8,7 +8,7 @@
 //    edge is `margin - space - stroke`. Paint holds a page box and a scale; it does not hold
 //    `w:pgMar`, and handing it the margins so it could subtract them would be handing it the
 //    job of deciding where the border is.
-//  - Compound styles (`double`, …) publish an INFLATED band, because Word's `w:sz` for those
+//  - Compound styles (`double`, …) publish an INFLATED band, because the `w:sz` for those
 //    is the total extent and a thin authored double still has to paint as two lines. That
 //    inflation is `borderStrokeWidthPt`, shared with paragraph and table borders.
 //
@@ -39,12 +39,12 @@ function strokeOf(edge: ParagraphBorderEdge | undefined): number {
  * `text`: `w:space` is the gap between the rule and the text, so the rule's inner face sits
  * `space` outside the text edge and its outer face a further `stroke` out — `margin - space -
  * stroke`. Clamped at zero: an authored space wider than the margin would put the frame off
- * the paper, where Word instead pins it to the sheet edge.
+ * the paper, where layout instead pins it to the sheet edge.
  *
  * A side with no rule still has a frame edge, because the two rules that meet it have to stop
  * somewhere. It gets the same formula with nothing of its own to contribute (`space` and
  * `stroke` both zero), which lands the corner on the text edge in `text` mode and on the sheet
- * edge in `page` mode. Word's own dialog keeps all four spacings equal even for sides that are
+ * edge in `page` mode. The standard dialog keeps all four spacings equal even for sides that are
  * switched off, so the common three-sided frame is unaffected either way.
  */
 function insetOf(
@@ -62,7 +62,7 @@ function insetOf(
  * `isFirstPageOfSection` is the SECTION's first page, not the document's: `w:display` is a
  * section property, so in a three-section document a `firstPage` frame draws three times.
  *
- * The four rules close a rectangle rather than each spanning its own side. Word draws one box,
+ * The four rules close a rectangle rather than each spanning its own side. Layout draws one box,
  * and horizontal rules that stopped at the text column while the verticals sat outside it read
  * as two rules with two detached bars beside them — the same thing `w:pBdr` gets right by
  * spanning from the left rule's outer edge to the right rule's.

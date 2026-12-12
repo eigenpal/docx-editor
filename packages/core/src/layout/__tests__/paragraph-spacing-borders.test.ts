@@ -76,10 +76,10 @@ describe('paragraphSpacing resolves w:spacing before/after', () => {
   });
 });
 
-// `w:beforeAutospacing` / `w:afterAutospacing` (§17.3.1.2, §17.3.1.13). Word writes the pair
+// `w:beforeAutospacing` / `w:afterAutospacing` (§17.3.1.2, §17.3.1.13). Files carry the pair
 // `w:before="100" w:beforeAutospacing="1"` on every paragraph of a document that has been
-// through its HTML filter, and the 100 twips beside the flag is NOT the value: the flag means
-// the consumer picks, and Word picks HTML's `<p>` margin. Reading the literal laid such a
+// through an HTML filter, and the 100 twips beside the flag is NOT the value: the flag means
+// the consumer picks, and layout picks HTML's `<p>` margin. Reading the literal laid such a
 // document out 9pt tight per paragraph boundary, which is enough to lose a page.
 describe('paragraphSpacing resolves w:beforeAutospacing / w:afterAutospacing', () => {
   const AUTO = {
@@ -152,7 +152,7 @@ describe('paragraphSpacing resolves w:beforeAutospacing / w:afterAutospacing', (
   });
 });
 
-describe('layout applies Word’s auto spacing, not the twips beside the flag', () => {
+describe('layout applies auto spacing, not the twips beside the flag', () => {
   const AUTO_PPR =
     '<w:spacing w:after="100" w:afterAutospacing="1" w:before="100" w:beforeAutospacing="1"/>';
 
@@ -175,13 +175,13 @@ describe('layout applies Word’s auto spacing, not the twips beside the flag', 
     );
     expect(paragraphs).toHaveLength(2);
     // Adjacent margins collapse: the follower's `before` is dropped so the pair contributes
-    // ONE gap, not two. The gap is therefore the full auto value, which is what the reference
-    // draws — 26.16pt between two auto-spaced paragraphs at a 11.52pt line pitch, in a cell
+    // ONE gap, not two. The gap is therefore the full auto value, which is the expected
+    // gap — 26.16pt between two auto-spaced paragraphs at a 11.52pt line pitch, in a cell
     // exactly as in the body.
     const spacings = paragraphs.map((fragment) =>
       fragment.kind === 'paragraph' ? fragment.spacing : undefined
     );
-    // The cell's own edges eat the auto gap — the reference adds nothing across a row
+    // The cell's own edges eat the auto gap — nothing is added across a row
     // boundary — so only the interior boundary keeps it. `after` on the first paragraph is
     // the whole gap; the follower's `before` is dropped by the ordinary margin collapse.
     expect(spacings[0]).toEqual({ before: 0, after: AUTO_PARAGRAPH_SPACING_PT });
@@ -275,7 +275,7 @@ describe('comprehensive fixture: bottom border rule and vertical spacing', () =>
     ) +
     paragraph('below', '<w:spacing w:before="40"/>');
 
-  test('empty bordered paragraph occupies Word-like space and publishes the rule', () => {
+  test('empty bordered paragraph takes one line plus border space and publishes the rule', () => {
     const part = load(FIXTURE);
     const layout = lay(part);
     const fragments = layout.pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
@@ -333,7 +333,7 @@ describe('comprehensive fixture: bottom border rule and vertical spacing', () =>
   });
 });
 
-describe('Word 2013+ top-of-page space-before suppression', () => {
+describe('top-of-page space-before suppression', () => {
   function firstParagraphOnPage(
     layout: ReturnType<typeof lay>,
     pageIndex: number
@@ -520,10 +520,10 @@ describe('linesOf still walks every line when spacing and borders are present', 
   });
 });
 
-// Spacing-after never decides its own line's fit (§17.3.1.33, issue #615): Word fits the
+// Spacing-after never decides its own line's fit (§17.3.1.33, issue #615): layout fits the
 // LINE box, and trailing space that crosses the page boundary clips at the break. The
 // signature-block idiom (`w:after="10867"` on an empty paragraph) otherwise mints a blank
-// trailing page Word does not produce.
+// trailing page that should not exist.
 describe('after-spacing stays out of the page-fit decision', () => {
   // SMALL content height is 80pt; each fixed-measurer line is 14pt.
 

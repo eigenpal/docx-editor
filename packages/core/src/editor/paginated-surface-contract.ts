@@ -1,3 +1,5 @@
+import type { FragmentMoveLane } from './surface-fragment-move.ts';
+import type { PageNumberFormat } from '../store/store/tree-op-section-page-numbering.ts';
 import type { UnsupportedElementRule } from '../layout/unsupported-content-types.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 // paginated-surface.ts implements and re-exports this public surface contract.
@@ -23,7 +25,6 @@ import type {
   CellSelection,
   NavigationCommand,
   SectionProperties,
-  SemanticLayout,
   SemanticPosition,
   SemanticSelection,
 } from '@docx-editor.dev/core/layout';
@@ -50,6 +51,10 @@ import type {
 import type { PaginatedSurfacePerf } from './surface-perf-contract.ts';
 import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts';
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
+import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
+import type { SurfaceSectionBreakOps } from './section-break-edits.ts';
+import type { SurfaceFieldUpdateOps } from './surface-field-update.ts';
+import type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
   FormatPainterLevel,
@@ -57,14 +62,12 @@ export type {
   FormatPainterPaintResult,
 } from './surface-format-painter-contract.ts';
 export type { FormatPainterOps, FormatPainterSurfaceState };
-export type { PaginatedSurfacePerf };
+export type { PaginatedSurfacePerf, SurfaceSectionBreakOps };
 
 import type { RemoteCaretLabelAnchor, RemoteCaretLabelHost } from './surface-remote-caret-label.ts';
 export type { RemoteCaretLabelAnchor, RemoteCaretLabelHost };
-
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 import type { SurfaceBookmarks } from './surface-bookmarks.ts';
-
 export type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
 import type {
@@ -82,7 +85,7 @@ export type {
 } from './paginated-surface-state.ts';
 
 /**
- * Where the section after an inserted break begins — Word's Layout > Breaks menu.
+ * Where the section after an inserted break begins — the Layout > Breaks menu.
  *
  * `evenPage` / `oddPage` sections from a file paginate with their blank parity sheet, but
  * inserting one is not offered here.
@@ -101,7 +104,14 @@ export type SectionBreakInsertType = 'nextPage' | 'continuous';
  * Every write goes through the guarded mutation path on this object. Reaching past it into
  * `session` to apply ops directly bypasses the layout invalidation and the caret bookkeeping.
  */
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps {
+export interface PaginatedSurface
+  extends
+    SurfaceIndentAndListOps,
+    SurfaceChartOps,
+    SurfaceEmbeddedObjectOps,
+    SurfaceSectionBreakOps,
+    SurfaceFieldUpdateOps,
+    SurfaceLayoutReads {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
   collaborationSession(): import('../collaboration/index.ts').EditorCollaborationSession | null;
@@ -119,6 +129,10 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   insertImage(
     input: import('./surface-image-ops.ts').SurfaceInsertImageInput
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
+  /** Why `insertImage` here would refuse, from a cached dry run of its ops, or null. @internal */
+  insertImageRefusal(
+    input: import('./surface-image-ops.ts').SurfaceInsertImagePoint
+  ): string | null;
   replaceImage(
     drawingNodeId: string,
     bytes: Uint8Array,
@@ -129,12 +143,9 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     }
   ): Promise<import('../store/store/tree-package-images.ts').ImageIntentResult>;
   pointAt(clientX: number, clientY: number): import('./surface-pointer.ts').SurfacePointHit | null;
-  layout(): SemanticLayout;
   /** The measurer layout uses; sizes engine-authored shapes such as a watermark. */
   textMeasurer?(): import('../layout/semantic-records.ts').TextMeasurer;
   state(): PaginatedSurfaceState;
-  /** One-based page at the caret, or at the centre of the mounted viewport. */
-  currentPage(mode?: 'viewport' | 'caret'): number;
   type(text: string): void;
   /** Author one explicit tracked text change without changing the editing mode. */
   proposeTextChange(
@@ -145,33 +156,19 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   /** Replace a paragraph range of the active story in place; suggesting tracks it. */
   replaceTextInPlace(paragraphId: string, start: number, end: number, text: string): boolean;
   /**
-   * Queue plain typed text for a batched commit at the caret.
-   *
-   * The DOM input lane's entry: a burst of keystrokes appends here and lands through ONE
-   * `type()` call — one transaction, one undo step, one layout flush — when the queue drains.
-   * Every surface mutation, selection or scope move, geometry read, composition start and
-   * teardown flushes first. Code reading `session` directly sits BELOW the buffer and must
-   * call {@link flushPendingInput}, as save/detach do. `type()` stays synchronous.
+   * Batch typed text at the caret in one transaction, undo step, and layout pass.
+   * Edits, caret moves, geometry reads, composition, and teardown flush the buffer.
+   * Call {@link flushPendingInput} before reading the session directly. `type()` is synchronous.
    */
   enqueueType(text: string): void;
   /**
-   * Land any queued typed text now, as its own transaction, AND publish any layout pass a
-   * commit deferred under input pressure — so the caller reads current text and current
-   * geometry at one seam. Both halves are no-ops when nothing is pending, which is the
-   * common case: an isolated commit lays out synchronously in its own tail, and deferral
-   * only happens when the browser reports queued input behind an expensive pass.
+   * Commit pending typing as one transaction and publish deferred layout.
+   * The caller can then read current text and geometry.
    */
   flushPendingInput(): void;
   /**
-   * Insert text whose newlines are PARAGRAPH BOUNDARIES, in one commit.
-   *
-   * `type` writes its argument into run text verbatim, so a newline reaching it is a
-   * control character the store refuses — which vetoes the whole transaction and makes
-   * the insert do nothing at all. This is the lane for text that arrives from outside the
-   * editor (a paste, a drop), where line breaks are structure rather than characters.
-   *
-   * Plain text only, by construction: no markup is parsed and no DOM is built from the
-   * payload, whatever its origin.
+   * Insert plain text from a paste or drop in one commit, using newlines as paragraph boundaries.
+   * `type()` sends text with a CR, LF, or form feed here too. Neither method interprets markup.
    */
   insertPlainText(text: string): void;
   deleteBackward(): void;
@@ -218,8 +215,18 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    * `block: 'nearest'`, so an already-visible target never yanks the viewport.
    */
   revealPosition(position: SemanticPosition, options?: RevealOptions): boolean;
-  /** Set the selection directly, for a host driving the surface programmatically. */
-  setSelection(next: SemanticSelection): void;
+  /**
+   * Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint.
+   *
+   * A move lands typed text that waits in the input buffer first, at the caret it was typed at.
+   * With no pending typing, offsets address the current document, including a collaborator's edits.
+   * During buffered typing, writing back the current caret preserves the typing position.
+   * Pass `flushPendingInput: true` to commit pending typing before applying an absolute target.
+   */
+  setSelection(
+    next: SemanticSelection,
+    options?: { readonly preventScroll?: boolean; readonly flushPendingInput?: boolean }
+  ): void;
   /**
    * Select one painted drawing at its host paragraph, as a pointer press would.
    *
@@ -242,7 +249,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   /**
    * Toggle a run property over the selection, e.g. `b`, `i`, `u`.
    *
-   * AT A COLLAPSED CARET this ARMS the property instead of writing it — Word's stored
+   * AT A COLLAPSED CARET this ARMS the property instead of writing it — stored
    * marks. Nothing reaches the document until the next characters are typed there, and
    * those take the armed format; the armed state shows in `formatting()` and in
    * `state().pendingFormat` immediately, so a toolbar reflects the press. It survives the
@@ -309,7 +316,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    */
   setParagraphFormat(update: SurfaceParagraphFormat): boolean;
   /**
-   * Word's Clear All Formatting: direct run properties off the selected text, and every
+   * Clear All Formatting: direct run properties off the selected text, and every
    * paragraph the selection touches back to the default style with its direct paragraph
    * properties and mark dropped.
    *
@@ -323,8 +330,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    * Formatting as it stands at the selection, for a toolbar to reflect.
    *
    * With a typing format armed at the caret this reports what the NEXT characters typed
-   * will look like, not what the document holds — which is the answer a toolbar wants and
-   * the one Word gives.
+   * will look like, not what the document holds — which is the answer a toolbar wants.
    */
   formatting(): SurfaceFormatting;
   /**
@@ -354,7 +360,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   /**
    * Write section page-setup fields — size, orientation, margins — as ONE undoable
    * transaction. Twips throughout; omitted fields are left as authored. With
-   * `anchorParagraphId` only that paragraph's governing section is written (Word's
+   * `anchorParagraphId` only that paragraph's governing section is written (the
    * "Apply to: This section"); without it, every section. Returns whether the write
    * committed (a hostile value is refused by the op layer).
    */
@@ -366,34 +372,31 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     readonly marginRightTwips?: number;
     readonly marginBottomTwips?: number;
     readonly marginLeftTwips?: number;
+    readonly breakType?: 'nextPage' | 'continuous';
+    readonly pageNumberFormat?: PageNumberFormat | null;
+    readonly pageNumberStart?: number | null;
     readonly anchorParagraphId?: string;
   }): boolean;
   /**
    * Insert a section break at the caret: the paragraph splits, and the head ends a new
-   * section cloning the governing section's page setup — Word's Layout > Breaks. One
+   * section cloning the governing section's page setup — Layout > Breaks. One
    * undoable step. Returns whether the break committed.
    *
    * `breakType` says where the section AFTER the break begins: `'nextPage'` (the default,
-   * Word's Next Page) starts a new sheet, `'continuous'` keeps it on the sheet the
+   * Next Page) starts a new sheet, `'continuous'` keeps it on the sheet the
    * previous section ended, which is how a mid-page column or margin change is authored.
    */
   insertSectionBreak(breakType?: SectionBreakInsertType): boolean;
   /**
    * Why {@link insertSectionBreak} would refuse this kind right now, or `null`.
    *
-   * THE authority for the BREAK's own questions, so `Editor.can` and the write cannot answer
-   * those differently. Both halves are things only the surface knows: the LIVE editing mode
-   * (a document that declares `w:trackRevisions` opens suggesting without anyone passing a
-   * mode, and Review > Track Changes moves it again afterwards), and the paragraph the break
-   * would actually land in — which for a range in suggesting mode is past the struck words,
-   * not the selection's head.
+   * THE authority for the BREAK's own questions, so `Editor.can` and the write agree. Only the
+   * surface knows the LIVE editing mode and the paragraph the break lands in, which for a range
+   * in suggesting mode is past the struck words, not the selection's head.
    *
-   * NOT the deletion's questions. A break replaces the selection first, and that deletion can
-   * cross content a control holds or a region protected some other way; only the store sees
-   * that, and it sees it at write time. So a range whose landing is fine while its deletion
-   * is not answers `null` here and refuses at the press — as every other replacing command in
-   * the engine does, less loudly. Story scope is gated separately again, because a caret in a
-   * header refuses every break kind for a different reason.
+   * NOT the deletion's questions: a break replaces the selection first, and only the store sees
+   * whether that deletion crosses held or protected content, at write time. Story scope is
+   * gated separately.
    */
   sectionBreakRefusal(breakType?: SectionBreakInsertType): string | null;
   /** The layout session, so a host or a test can see how much work a pass actually did. */
@@ -420,7 +423,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    * Show-all and form-fill are surface chrome and never reflow layout.
    */
   readonly contentControls: ContentControlOps;
-  /** Word's Format Painter: capture, apply, and the transient armed mode. */
+  /** Format Painter: capture, apply, and the transient armed mode. */
   readonly formatPainter: FormatPainterOps;
   /** Whether a `rows`×`cols` table can be inserted at the caret. */
   canInsertTable(rows: number, cols: number): boolean;
@@ -431,6 +434,10 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   insertTable(rows: number, cols: number): boolean;
   /** Whether the addressed (or caret-local) body TOC can be refreshed. */
   canRefreshToc(tocId?: string): boolean;
+  /** Whether the body has a TOC from headings or entry fields; Insert › TOC then refuses. */
+  hasTableOfContents(): boolean;
+  /** Whether a table of contents resolves for the id, the last right-click, or the caret. */
+  hasTocTarget(tocId?: string): boolean;
   /** Whether a generated body TOC can be inserted before the caret paragraph. */
   canInsertToc(): boolean;
   /** Insert and populate a generated body TOC before the caret paragraph. */
@@ -452,8 +459,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   /**
    * Rewrite stale REF field results in the body, footnote and endnote stories so a save
    * exports what the pages paint. Fresh results commit nothing (no transaction, no revision
-   * bump, no undo entry); a rewrite is ONE transaction and ONE undo unit across every stale
-   * part. Viewing, a non-editable session, and a collaborative session write nothing — the
+   * bump); a rewrite is ONE transaction across every stale part and adds no undo entry, so
+   * undo after a save reverses the last edit. Viewing, a non-editable session, and a collaborative session write nothing — the
    * collaboration gate cannot journal the rewrite, so those saves export cached results and
    * the call returns false.
    */
@@ -521,7 +528,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   /** Replace the localized title used by later TOC insertions. */
   setTocLabels(labels: NonNullable<PaginatedSurfaceOptions['tocLabels']>): void;
   /**
-   * Every author with a revision in the CURRENT layout, mapped to Word's colour slot by
+   * Every author with a revision in the CURRENT layout, mapped to a colour slot by
    * order of first appearance. One map instance per layout, so a caller can key caches on
    * its identity.
    */
@@ -650,19 +657,9 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     intent?: ReviewWriteIntent
   ): string | null;
   /**
-   * The layout as last PUBLISHED, without forcing pending work.
-   *
-   * `layout()` flushes first, which is right for a caller that is about to act on geometry
-   * and wrong for one that merely decorates it. The review rail read through `layout()` and
-   * so forced a synchronous full pass on every keystroke — eleven seconds per read on a
-   * 2432-block document. A card whose anchor is one frame stale is invisible; the paint that
-   * follows the flush republishes it.
-   */
-  publishedLayout(): SemanticLayout;
-  /**
    * How the current selection came to address a drawing, if it does at all.
    *
-   * Word's rule: a caret NEXT TO a floating object is a text caret, never an object selection —
+   * The rule: a caret NEXT TO a floating object is a text caret, never an object selection —
    * only clicking the object (or a host selection write) selects it. The engine's selection is a
    * caret at the anchor offset either way, so offsets cannot tell them apart; this is the
    * discriminator. `none` for a fresh mount (the initial caret routinely coincides with a drawing
@@ -670,6 +667,16 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
    * names the drawing the press landed on, so a stale press cannot claim a later one.
    */
   drawingSelectionIntent(): DrawingSelectionIntent;
+  /**
+   * Leave the selected inline drawing for a text caret, as a caret key does: Left and Right
+   * put the caret on that visual side, and Up and Down move from it. False for a floating one.
+   */
+  leaveSelectedDrawing(command: NavigationCommand, extend?: boolean): boolean;
+  /**
+   * Give typed text to the selected drawing: a shape that holds text opens with the caret
+   * after its text. False for a picture or a shape that refuses text, which stays selected.
+   */
+  selectDrawingForTyping(): boolean;
   /**
    * Paint-scale coordinate context for overlay chrome.
    *
@@ -755,7 +762,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   ): void;
   /**
    * `bookmarkName -> position` over the current revision, for resolving an internal link.
-   * First in document order wins a duplicate name, matching Word.
+   * First in document order wins a duplicate name.
    */
   bookmarks(): BookmarkIndex;
   /** The selected text, for copy and cut. */
@@ -794,8 +801,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   refusalSince(count: number): string | null;
   /** The next paste routes plain, whatever its payload carries (Cmd+Shift+V). */
   armForcePlainPaste(): void;
-  /** Remove the selection, if any. Returns whether anything was deleted. */
-  deleteSelection(): boolean;
+  /** Remove the selection; `cut` also removes a control whose whole content it holds. */
+  deleteSelection(options?: { readonly cut?: boolean }): boolean;
   navigate(command: NavigationCommand, extend?: boolean): void;
   /** Reverse the last history entry and put the caret back where it was made. */
   undo(): void;
@@ -871,10 +878,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     readonly headerDistanceTwips?: number;
     readonly footerDistanceTwips?: number;
   } | null;
-  /**
-   * Commit one package-level furniture lifecycle op (create/delete/link/unlink/options).
-   * Flushes layout so the next enter/rebind sees the new resolution.
-   */
+  /** Commit one package-level lifecycle or settings op, then flush layout for the next enter. */
   applyHeaderFooterLifecycle(op: {
     readonly op:
       | 'createHeaderFooter'
@@ -883,6 +887,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
       | 'unlinkFromPrevious'
       | 'setSectionFurnitureOptions'
       | 'setDocumentProtection'
+      | 'setAutoHyphenation'
       | 'setWatermark';
     readonly sectionIndex?: number;
     /** `setWatermark` only: the new watermark, or null to remove it. */
@@ -890,6 +895,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
       import('../store/package/watermark-package.ts').PackageWatermarkWrite | null;
     /** `setDocumentProtection` only: enforce filling-in-forms protection, or lift it. */
     readonly enforce?: boolean;
+    readonly on?: boolean; // `setAutoHyphenation` only: `w:autoHyphenation` on or off.
     readonly kind?: 'header' | 'footer';
     readonly variant?: 'default' | 'first' | 'even';
     readonly titlePage?: boolean;
@@ -926,6 +932,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
   notePropertiesState(): import('./surface-note-state.ts').NotePropertiesStateSnapshot | null;
   /** Plain-text preview for hover chrome — never returns markup. */
   notePreviewText(scopeId: string): string | null;
+  /** The mark the pages show for a note; null for a custom mark or a note not laid out yet. */
+  noteDisplayMark(scopeId: string): string | null;
   /** Commit one table-command plan as a single store transaction. */
   applyTableCommandPlan(
     plan: import('./table-command-plan.ts').TableCommandPlan
@@ -958,25 +966,34 @@ export type {
 } from './paragraph-format-contract.ts';
 
 /** The surface with the internal members that other editor modules reach by cast. */
-export type ScaleMutableSurface = PaginatedSurface & {
-  setScale(nextScale: number): boolean;
-  /**
-   * Why the mode rules would refuse these automation ops now, or null: the check
-   * `applyAutomationOps` makes, without writing. A preview fork asks it so it refuses what a
-   * commit would.
-   */
-  automationWriteRefusal(ops: readonly TreeDocOp[], packageEdits: boolean): string | null;
-  /**
-   * The gated, attributed session write for command lanes that live OUTSIDE this file —
-   * today the content-control commands. Same collaboration gate and actor attribution as
-   * the typing lane (`applyJournaledOps`); the command's own mode/lock gate has already
-   * run. Internal, reached by cast like `setScale` — see `applyGatedSurfaceTreeOps` in
-   * `content-controls.ts` for the accessor.
-   */
-  applyGatedTreeOps(
-    ops: readonly TreeDocOp[],
-    selectionBefore?: SelectionMark | null,
-    selectionAfter?: SelectionMark | null,
-    scope?: StoryScope
-  ): TreeApplyResult;
-};
+export type ScaleMutableSurface = PaginatedSurface &
+  FragmentMoveLane & {
+    setScale(nextScale: number): boolean;
+    /**
+     * Record a refusal that a facade gate made before the write reached this surface, so
+     * `state().lastRejection` and the host's diagnostics see it as they see a refused write.
+     * Returns false.
+     */
+    publishRefusal(reason: string): false;
+    /**
+     * Why the mode rules would refuse these automation ops now, or null: the check
+     * `applyAutomationOps` makes, without writing. A preview fork asks it so it refuses what a
+     * commit would.
+     */
+    automationWriteRefusal(ops: readonly TreeDocOp[], packageEdits: boolean): string | null;
+    /** The ops as `applyAutomationOps` writes them: suggesting mode adds the reader's revision. */
+    automationTrackedOps(ops: readonly TreeDocOp[]): readonly TreeDocOp[];
+    /**
+     * The gated, attributed session write for command lanes that live OUTSIDE this file —
+     * today the content-control commands. Same collaboration gate and actor attribution as
+     * the typing lane (`applyJournaledOps`); the command's own mode/lock gate has already
+     * run. Internal, reached by cast like `setScale` — see `applyGatedSurfaceTreeOps` in
+     * `content-controls.ts` for the accessor.
+     */
+    applyGatedTreeOps(
+      ops: readonly TreeDocOp[],
+      selectionBefore?: SelectionMark | null,
+      selectionAfter?: SelectionMark | null,
+      scope?: StoryScope
+    ): TreeApplyResult;
+  };

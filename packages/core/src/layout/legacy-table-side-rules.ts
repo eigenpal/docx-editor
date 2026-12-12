@@ -164,6 +164,60 @@ function sideRulesShareOneWidth(rows: readonly SemanticTableRow[]): boolean {
   return width !== undefined;
 }
 
+/**
+ * The width of the outer side rule on the `left` or `right` of the first row whose edge cell
+ * touches that grid edge; 0 when that rule is absent or not simple, or when no row reaches the
+ * edge. A row that skips grid columns (`w:gridBefore`/`w:gridAfter`, CT_TrPrBase,
+ * 17.4.15/17.4.14) starts or ends with an inner rule, so it gives no outer rule. A compound
+ * rule counts as a single rule as wide as its band.
+ */
+function firstOuterRulePt(
+  rows: readonly SemanticTableRow[],
+  side: 'left' | 'right',
+  columns: number
+): number {
+  for (const row of rows) {
+    const cell = side === 'left' ? row.cells[0] : row.cells.at(-1);
+    if (!cell) continue;
+    const onEdge =
+      side === 'left' ? cell.gridColumn === 0 : cell.gridColumn + cell.gridSpan === columns;
+    if (onEdge) return simpleSideRuleWidth((cell.contentBorders ?? cell.borders)[side]) ?? 0;
+  }
+  return 0;
+}
+
+/**
+ * Whether every outer side rule is simple or absent: the left rule of each cell that starts at
+ * grid column 0 and the right rule of each cell that ends at the last column. A vertical merge
+ * continuation shows the rules of its merge start, so it is skipped, as in the sibling scans.
+ */
+function outerSideRulesSimple(rows: readonly SemanticTableRow[], columns: number): boolean {
+  const simple = (rule: TableBorderSide) =>
+    rule.state !== 'edge' || simpleSideRuleWidth(rule) !== undefined;
+  return rows.every((row) =>
+    row.cells.every((cell) => {
+      if (cell.vMergeContinue) return true;
+      const shown = cell.contentBorders ?? cell.borders;
+      if (cell.gridColumn === 0 && !simple(shown.left)) return false;
+      return cell.gridColumn + cell.gridSpan !== columns || simple(shown.right);
+    })
+  );
+}
+
+/** Whether any cell has a simple left or right rule (`simpleSideRuleWidth`). */
+function hasSimpleSideRule(rows: readonly SemanticTableRow[]): boolean {
+  return rows.some((row) =>
+    row.cells.some((cell) => {
+      if (cell.vMergeContinue) return false;
+      const shown = cell.contentBorders ?? cell.borders;
+      return (
+        simpleSideRuleWidth(shown.left) !== undefined ||
+        simpleSideRuleWidth(shown.right) !== undefined
+      );
+    })
+  );
+}
+
 /** The table-level facts that decide whether its side rules share the grid line. */
 export interface SideRuleTableShape {
   readonly compatibilityMode: number | undefined;
@@ -291,8 +345,9 @@ function uniformSimpleSideRuleWidth(
  * and a table whose stated absolute width already overflows, keep the offset when the outer
  * box overflows the container: full-width and over-wide controls put the outer rule edge on
  * the aligned edge. A
- * table that only widens past its room for its content, and a table whose side rules differ,
- * keep the full-stroke inset and the unshifted grid until controls cover them.
+ * table that only widens past its room for its content keeps the full-stroke inset and the
+ * unshifted grid. A table whose side rules differ takes `modernMixedLeadPt` or the fallback
+ * in `sharedGridLineDecision`.
  */
 function modernEdgeAlignedOffsetPt(
   rows: readonly SemanticTableRow[],
@@ -387,7 +442,9 @@ export function autoWidthOuterRulePt(
  * Fixed and autofit controls with a 0.5pt frame and 1.5, 3 and 6pt rules on one cell, at
  * 0 and 5.4pt margins, and with 1.5, 3 and 6pt frames around 0.5pt rules, centre every rule
  * on its grid line, wide or narrow, and measure each margin from that centre. The grid moves
- * inward by half the leading rule, as in the uniform shape.
+ * inward by half the leading rule, as in the uniform shape. A non-fixed table that overflows
+ * its container is `undefined`. `sharedGridLineDecision` then keeps the full-stroke inset for
+ * an automatic width and centres the rules for an absolute width.
  */
 function modernMixedLeadPt(
   rows: readonly SemanticTableRow[],
@@ -426,9 +483,11 @@ function modernMixedLeadPt(
  *
  * - a left-aligned table whose simple rules differ in width (`modernMixedLeadPt`).
  *
- * Other mode-15 shapes (`pct` width with mixed rules, compound rules, right-aligned unequal
- * rules) and mode 16 keep the full-stroke inset until controls cover them. Nested tables
- * take `nestedSharedGridLineDecision` in every mode.
+ * Every other mode-15 shape with simple side rules and a `dxa` or `auto` width (right-aligned
+ * unequal rules, rows that skip grid columns, a row exception of wider rules) centres its
+ * rules and moves its grid in by half the first row's outer rule. A `pct` width with mixed
+ * rules keeps the full-stroke inset. Nested tables take `nestedSharedGridLineDecision` in
+ * every mode.
  */
 function sharedGridLineDecision(
   rows: readonly SemanticTableRow[],
@@ -481,9 +540,46 @@ function sharedGridLineDecision(
     hasPartialSimpleSideGrid(rows, table.columnWidthsPt.length);
   if (!legacyMode && !modernCentred && !partialGrid && outerRuleOffsetPt === undefined) {
     const lead = modernMixedLeadPt(rows, table);
-    return lead === undefined
-      ? null
-      : { legacyMode, modernGridWidth, outerRuleOffsetPt: lead / 2, unequalSides: true };
+    if (lead !== undefined)
+      return { legacyMode, modernGridWidth, outerRuleOffsetPt: lead / 2, unequalSides: true };
+    // The other mode-15 shapes with simple side rules (`w:tcBorders`, CT_TcBorders, 17.4.66)
+    // and an absolute or automatic width also centre each rule on its grid line and measure
+    // the cell margin (`w:tcMar`, CT_TcMar, 17.4.68; `w:tblCellMar`, CT_TblCellMar, 17.4.42)
+    // from that centre: a right-aligned table with unequal rules, rows that skip grid columns
+    // (`w:gridBefore`, CT_TrPrBase, 17.4.15), a row exception (`w:tblPrEx`, CT_TblPrEx,
+    // 17.4.60) of wider rules, and a stated absolute width (`w:tblW`, CT_TblWidth, 17.4.63)
+    // that overflows its container. These keep the full-stroke inset: a uniform grid that
+    // widens past its room (above), an AutoFit grid that overflows without such a stated
+    // width, an outer rule that is not simple (ST_Border, 17.18.2), and a
+    // percentage width with mixed rules, whose narrower grid this shape does not model.
+    const columns = table.columnWidthsPt.length;
+    if (
+      !hasCompatibilityRule(mode, 'modernGridLineSideRules') ||
+      !MODERN_GRID_WIDTH_TYPES.includes(table.widthType) ||
+      uniformSimpleSideRuleWidth(rows, columns) !== undefined ||
+      !hasSimpleSideRule(rows) ||
+      !outerSideRulesSimple(rows, columns)
+    )
+      return null;
+    const left = table.alignment === 'left';
+    const outerRule = firstOuterRulePt(rows, left ? 'left' : 'right', columns);
+    let gridWidth = 0;
+    for (const column of table.columnWidthsPt) gridWidth += column;
+    const room = (width: number) =>
+      (left ? table.indentPt : 0) + width + outerRule > table.containerWidthPt + 1e-6;
+    // As in the uniform shape, only a stated absolute width that overflows keeps the centred
+    // geometry; an automatic width, or a grid that only widens for its content, does not.
+    const statedOverflow = table.statedWidthPt !== undefined && room(table.statedWidthPt);
+    if (!table.layoutFixed && room(gridWidth) && !statedOverflow) return null;
+    // The grid moves inward by half the first outer rule, whatever the later rows hold:
+    // from a left alignment by its leading rule, from a right one by its trailing rule.
+    const edgeOffset = left ? outerRule / 2 : table.textBox ? undefined : -outerRule / 2;
+    return {
+      legacyMode,
+      modernGridWidth: true,
+      unequalSides: true,
+      ...(edgeOffset ? { outerRuleOffsetPt: edgeOffset } : {}),
+    };
   }
   // A left-aligned partial grid whose rows all open with one leading rule moves inward by
   // half that rule, as a complete grid does.

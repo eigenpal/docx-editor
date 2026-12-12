@@ -217,7 +217,9 @@ describe('an undo of a comment step beside other history', () => {
     });
     const parent = comment(alice, 0, 'remark');
     comment(alice, 1, 'reply', parent);
-    expect(seen).toEqual([true, true]);
+    // The first comment of a session creates the comment parts in a journal of their own,
+    // outside shared undo (`comment-part-setup.ts`). That journal is not a comment's.
+    expect(seen).toEqual([false, true, true]);
     seen.length = 0;
     type(alice, 2, 'x');
     expect(setPackageCommentResolved(alice.store, parent, true).ok).toBe(true);

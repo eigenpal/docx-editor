@@ -179,7 +179,7 @@ describe('writing a font', () => {
   });
 
   test('keeps the paragraph mark in step, so a list bullet takes the same face', () => {
-    // Word applies whole-paragraph formatting to the pilcrow too; the marker inherits from it.
+    // Whole-paragraph formatting applies to the pilcrow too; the marker inherits from it.
     const host = open(BOLD_THEN_PLAIN);
     const body = roots(host).body;
     const [first] = paragraphsOf(host, body);

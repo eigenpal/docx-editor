@@ -15,186 +15,25 @@ import './dom-setup.ts';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { zipSync, strToU8 } from 'fflate';
-import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { ContextMenu } from '../src/editor/contextmenu/index.ts';
-
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
-const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
-
-function docx(body: string): Uint8Array {
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}">` +
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '</Types>'
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
-    ),
-  });
-}
-
-const SOURCE = docx('<w:p><w:r><w:t>hello world</w:t></w:r></w:p>');
-
-const TABLE_2X2 = docx(
-  '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
-    '<w:tr><w:tc><w:p><w:r><w:t>A1</w:t></w:r></w:p></w:tc>' +
-    '<w:tc><w:p><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr>' +
-    '<w:tr><w:tc><w:p><w:r><w:t>A2</w:t></w:r></w:p></w:tc>' +
-    '<w:tc><w:p><w:r><w:t>B2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-);
-
-const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
-
-/** A package with a styles part, so a heading style resolves to an outline level. */
-function docxWithStyles(body: string): Uint8Array {
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}">` +
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
-        '</Types>'
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${STYLE_REL}" Target="styles.xml"/></Relationships>`
-    ),
-    'word/styles.xml': strToU8(
-      `<w:styles xmlns:w="${W}">` +
-        '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
-        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
-        '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style>' +
-        '</w:styles>'
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
-    ),
-  });
-}
-
-const TOC_DOCUMENT = docxWithStyles(
-  '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
-    '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-1" \\h </w:instrText>' +
-    '<w:fldChar w:fldCharType="separate"/></w:r></w:p>' +
-    '<w:p><w:r><w:t>Old cached entry</w:t></w:r></w:p>' +
-    '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
-    '</w:sdtContent></w:sdt>' +
-    '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Introduction</w:t></w:r></w:p>'
-);
-
-const MERGED_TABLE = docx(
-  '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
-    '<w:tr><w:tc><w:p><w:r><w:t>A1</w:t></w:r></w:p></w:tc>' +
-    '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>span</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-);
-
-/** Resolve the packaged keys to themselves, so a row's label is its key in assertions. */
-const t = (key: string): string => key;
-
-function mount(menu?: ReactNode): {
-  view: ReturnType<typeof render>;
-  editor: () => DocxEditorInstance;
-} {
-  let instance: DocxEditorInstance | null = null;
-  const view = render(
-    <DocxEditorRoot
-      document={SOURCE}
-      onReady={(editor) => {
-        instance = editor as DocxEditorInstance;
-      }}
-    >
-      <DocxEditorViewport>
-        <DocxEditorContent />
-        {menu ?? <ContextMenu t={t} />}
-      </DocxEditorViewport>
-    </DocxEditorRoot>
-  );
-  return { view, editor: () => instance! };
-}
-
-function mountDocument(
-  source: Uint8Array,
-  menu?: ReactNode
-): {
-  view: ReturnType<typeof render>;
-  editor: () => DocxEditorInstance;
-} {
-  let instance: DocxEditorInstance | null = null;
-  const view = render(
-    <DocxEditorRoot
-      document={source}
-      onReady={(editor) => {
-        instance = editor as DocxEditorInstance;
-      }}
-    >
-      <DocxEditorViewport>
-        <DocxEditorContent />
-        {menu ?? <ContextMenu t={t} />}
-      </DocxEditorViewport>
-    </DocxEditorRoot>
-  );
-  return { view, editor: () => instance! };
-}
-
-function surface(view: ReturnType<typeof render>): HTMLElement {
-  const element = view.container.querySelector<HTMLElement>('.docx-paginated-surface');
-  if (!element) throw new Error('no painted surface');
-  return element;
-}
-
-function panel(view: ReturnType<typeof render>): HTMLElement | null {
-  return view.container.querySelector<HTMLElement>('.docx-contextmenu');
-}
-
-/** Right-click the painted surface at a point. */
-function rightClick(view: ReturnType<typeof render>, x = 120, y = 140): void {
-  act(() => {
-    fireEvent.contextMenu(surface(view), { clientX: x, clientY: y, button: 2 });
-  });
-}
-
-// The same three roles `panelItems` walks: a row that TOGGLES is a `menuitemcheckbox` and
-// one of a mutually exclusive set is a `menuitemradio`, so keying only on `menuitem` would
-// silently miss every slot-bound row that carries state.
-const ROW_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
-
-function rows(view: ReturnType<typeof render>): HTMLElement[] {
-  const open = panel(view);
-  return open ? [...open.querySelectorAll<HTMLElement>(ROW_SELECTOR)] : [];
-}
-
-function rowNamed(view: ReturnType<typeof render>, slot: string): HTMLElement {
-  const element = panel(view)?.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
-  if (!element) throw new Error(`no row for ${slot}`);
-  return element;
-}
-
-/** Select `[start, end)` of the first paragraph through the surface. */
-function select(editor: DocxEditorInstance, start: number, end: number): void {
-  const paragraph = editor.surface!.session.paragraphIds()[0]!;
-  act(() => {
-    editor.surface!.setSelection({
-      anchor: { paragraphId: paragraph, offset: start },
-      head: { paragraphId: paragraph, offset: end },
-    });
-  });
-}
-
+import {
+  docx,
+  SOURCE,
+  TOC_DOCUMENT,
+  t,
+  mount,
+  mountDocument,
+  surface,
+  panel,
+  rightClick,
+  rows,
+  rowNamed,
+  select,
+} from './context-menu-support.tsx';
 let written: string[] = [];
 
 beforeEach(() => {
@@ -248,9 +87,11 @@ describe('opening', () => {
       'edit.pasteWithoutFormatting',
       'format.copyFormatting',
       'format.pasteFormatting',
+      'paragraph.dialog',
       'edit.delete',
       'edit.selectAll',
       'text.link',
+      'insert.pageBreak',
     ]);
   });
 
@@ -361,6 +202,27 @@ describe('enabled state comes from the engine', () => {
     expect(row.hasAttribute('disabled')).toBe(false);
     expect(row.getAttribute('aria-describedby')).not.toBeNull();
   });
+
+  // WAI-ARIA 1.2 accessible name: `aria-labelledby` wins over the content, and the content held
+  // the screen-reader copy of the reason. The name is the row label (and its shortcut), and the
+  // reason is the description.
+  test('a disabled row is named by its label, and its reason is the description', () => {
+    const { view } = mount();
+    rightClick(view);
+    const row = rowNamed(view, 'edit.cut');
+    const textOf = (ids: string | null) =>
+      (ids ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((id) => row.ownerDocument.getElementById(id)?.textContent ?? '')
+        .join(' ');
+    const name = textOf(row.getAttribute('aria-labelledby'));
+    expect(name.startsWith(row.querySelector('.docx-menubar__item-label')!.textContent!)).toBe(
+      true
+    );
+    expect(name).not.toContain('nothing is selected');
+    expect(textOf(row.getAttribute('aria-describedby'))).toBe('nothing is selected');
+  });
 });
 
 describe('rows act through the engine', () => {
@@ -386,6 +248,40 @@ describe('rows act through the engine', () => {
     });
 
     expect(editor().surface!.selectedText()).toContain('hello world');
+  });
+
+  test('Insert page break writes a page break at the caret, closes, and undoes in one step', () => {
+    const { view, editor } = mount();
+    select(editor(), 5, 5);
+    rightClick(view);
+    const row = rowNamed(view, 'insert.pageBreak');
+    expect(row.textContent).toContain('contextMenu.insertPageBreak');
+    expect(row.textContent).toContain('contextMenu.insertPageBreakShortcut');
+    expect(row.getAttribute('aria-disabled')).not.toBe('true');
+
+    act(() => {
+      fireEvent.click(row);
+    });
+
+    expect(panel(view)).toBeNull();
+    // The break goes in a paragraph of its own, between the text before and after the caret.
+    expect(editor().surface!.session.paragraphIds().length).toBe(3);
+    act(() => {
+      editor().exec({ type: 'undo' });
+    });
+    expect(editor().surface!.session.paragraphIds().length).toBe(1);
+  });
+
+  test('Insert page break is disabled with the reason in viewing mode', () => {
+    const { view, editor } = mount();
+    act(() => {
+      editor().setMode('view');
+    });
+    rightClick(view);
+    const row = rowNamed(view, 'insert.pageBreak');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    // The localized reason the chrome shows for a refused write.
+    expect(row.getAttribute('title')).toBe('This document is open for viewing');
   });
 
   test('Cut removes the selected text', () => {
@@ -486,9 +382,11 @@ describe('composition', () => {
       'edit.pasteWithoutFormatting',
       'format.copyFormatting',
       'format.pasteFormatting',
+      'paragraph.dialog',
       'edit.delete',
       'edit.selectAll',
       'text.link',
+      'insert.pageBreak',
     ]);
     expect(rowNamed(view, 'edit.cut').textContent).toContain('igloo.carve');
   });
@@ -519,6 +417,17 @@ describe('composition', () => {
     rightClick(view);
 
     expect(rows(view).map((row) => row.dataset.slot)).not.toContain('edit.paste');
+  });
+
+  test('a host hides Insert page break in place', () => {
+    const { view } = mount(
+      <ContextMenu t={t}>
+        <ContextMenu.InsertPageBreak hidden />
+      </ContextMenu>
+    );
+    rightClick(view);
+
+    expect(rows(view).map((row) => row.dataset.slot)).not.toContain('insert.pageBreak');
   });
 
   test('a host row appends after the default set', () => {
@@ -670,187 +579,7 @@ describe('keyboard', () => {
   });
 });
 
-describe('table context rows (Task 10)', () => {
-  const TABLE_ROW_IDS = [
-    'table.selectTable',
-    'table.insertRowAbove',
-    'table.insertRowBelow',
-    'table.insertColumnLeft',
-    'table.insertColumnRight',
-    'table.mergeCells',
-    'table.splitCell',
-    'table.deleteRow',
-    'table.deleteColumn',
-    'table.deleteTable',
-  ] as const;
-
-  test('table rows are absent outside a table', () => {
-    const { view } = mount();
-    rightClick(view);
-    expect(rows(view).map((row) => row.dataset.slot)).not.toEqual(
-      expect.arrayContaining([...TABLE_ROW_IDS])
-    );
-  });
-
-  test('table rows appear in fixed order when the caret is in a table', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    const slots = rows(view).map((row) => row.dataset.slot);
-    const tableStart = slots.indexOf('table.selectTable');
-    expect(tableStart).toBeGreaterThan(-1);
-    expect(slots.slice(tableStart, tableStart + TABLE_ROW_IDS.length)).toEqual([...TABLE_ROW_IDS]);
-  });
-
-  test('Select table selects every cell of the table', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    const row = rows(view).find((candidate) => candidate.dataset.slot === 'table.selectTable')!;
-    expect(row.getAttribute('aria-disabled')).not.toBe('true');
-    act(() => row.click());
-    expect(editor().surface!.state().cellSelection?.cellIds).toHaveLength(4);
-  });
-
-  test('destructive table rows carry the destructive treatment before cell alignment', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    const destructive = rows(view).filter((row) =>
-      row.className.includes('docx-table-chrome__destructive-row')
-    );
-    expect(destructive.map((row) => row.dataset.slot)).toEqual([
-      'table.deleteRow',
-      'table.deleteColumn',
-      'table.deleteTable',
-    ]);
-    expect(
-      view.container.querySelectorAll('.docx-contextmenu__table-align-button[role="menuitemradio"]')
-        .length
-    ).toBe(3);
-  });
-
-  test('cell vertical alignment appears as a compact three-button group and executes', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    const buttons = view.container.querySelectorAll<HTMLButtonElement>(
-      '.docx-contextmenu__table-align-button'
-    );
-    expect(buttons.length).toBe(3);
-    expect([...buttons].map((button) => button.getAttribute('aria-label'))).toEqual([
-      'tableAdvanced.top',
-      'tableAdvanced.middle',
-      'tableAdvanced.bottom',
-    ]);
-    act(() => {
-      fireEvent.click(buttons[1]!);
-    });
-    expect(panel(view)).toBeNull();
-  });
-
-  test('insert row below executes through the engine and closes the panel', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    const before = editor().surface!.session.paragraphIds().length;
-    rightClick(view);
-    act(() => {
-      fireEvent.click(rowNamed(view, 'table.insertRowBelow'));
-    });
-    expect(editor().surface!.session.paragraphIds().length).toBeGreaterThan(before);
-    expect(panel(view)).toBeNull();
-  });
-
-  test('a span past the column grid disables column insertion with the engine reason', () => {
-    const { view, editor } = mountDocument(MERGED_TABLE);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    const row = rowNamed(view, 'table.insertColumnRight');
-    expect(row.getAttribute('aria-disabled')).toBe('true');
-    expect(row.getAttribute('title')).toBe(
-      "This table has a cell that doesn't fit its column grid"
-    );
-  });
-
-  test('a Fragment-wrapped table row override still replaces its row in place', () => {
-    const { view, editor } = mountDocument(
-      TABLE_2X2,
-      <ContextMenu t={t}>
-        <>
-          <ContextMenu.InsertRowAbove hidden />
-        </>
-      </ContextMenu>
-    );
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 1 },
-        head: { paragraphId, offset: 1 },
-      });
-    });
-    rightClick(view);
-    expect(rows(view).map((row) => row.dataset.slot)).not.toContain('table.insertRowAbove');
-  });
-
-  test('mousedown on a table row is prevented so selection stays intact', () => {
-    const { view, editor } = mountDocument(TABLE_2X2);
-    act(() => {
-      const paragraphId = editor().surface!.session.paragraphIds()[0]!;
-      editor().surface!.setSelection({
-        anchor: { paragraphId, offset: 0 },
-        head: { paragraphId, offset: 2 },
-      });
-    });
-    const before = editor().query({ type: 'selectedText' });
-    rightClick(view);
-    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    act(() => {
-      rowNamed(view, 'table.insertRowAbove').dispatchEvent(event);
-    });
-    expect(event.defaultPrevented).toBe(true);
-    expect(editor().query({ type: 'selectedText' })).toBe(before);
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // Table of contents
-  // ───────────────────────────────────────────────────────────────────────────
-
+describe('table of contents rows', () => {
   /** Right-click a painted element rather than the surface at large. */
   function rightClickOn(element: HTMLElement, x = 120, y = 140): void {
     act(() => {
@@ -946,7 +675,8 @@ describe('table context rows (Task 10)', () => {
         row.textContent?.includes('Introduction')
       )
     ).toBe(true);
-    expect(editor().query({ type: 'isInsideToc', pos: 0 })).toBe(false);
+    // The refresh leaves the caret in the first row of the table it refreshed.
+    expect(editor().query({ type: 'isInsideToc', pos: 0 })).toBe(true);
   });
 });
 

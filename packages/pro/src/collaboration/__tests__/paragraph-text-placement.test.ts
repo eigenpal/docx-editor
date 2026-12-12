@@ -131,4 +131,31 @@ describe('following text placement', () => {
     const typed = piece('9:9', ['5:0']);
     expect(placeFollowingText(shown(['1:1'], [], [typed])).atEnd).toEqual([typed]);
   });
+
+  test('pieces with different anchors each find the first shown copy of their own', () => {
+    const first = piece('1:3', ['5:0']);
+    const second = piece('1:1', ['6:0'], true);
+    const placement = placeFollowingText(
+      shown(['1:1', '1:2', '1:3', '1:1', '1:3'], [0], [first, second])
+    );
+    expect(placement.atPosition.get(2)).toEqual({ before: [], after: [first] });
+    expect(placement.atPosition.get(3)).toEqual({ before: [second], after: [] });
+    expect(placement.atPosition.size).toBe(2);
+  });
+
+  // Every paragraph a whole-document format change touches is placed once to project the
+  // edit and once to materialize it. Almost none receives following text, and reading each
+  // character of each such paragraph cost the size of the document per pass.
+  test('a paragraph that receives no following text does not read its characters', () => {
+    const identities = {
+      get ids(): never {
+        throw new Error('placement read the characters of a paragraph with nothing to place');
+      },
+    } as unknown as TextIdentities;
+    const placement = placeFollowingText({ identities, hidden: new Set(), incoming: [] });
+    expect(placement.atPosition.size).toBe(0);
+    expect(placement.inside.size).toBe(0);
+    expect(placement.atEnd).toEqual([]);
+    expect(placement.atStart).toEqual([]);
+  });
 });

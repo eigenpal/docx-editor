@@ -27,6 +27,7 @@ import {
   MAX_BOUND_VALUE_LENGTH,
 } from '../package/custom-xml-binding.ts';
 import { createNodeIdAllocator, replaceNode } from '../package/ooxml-edit.ts';
+import { storedDateDay } from './bound-date-time.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { resolveInternalTarget } from '../package/opc-names.ts';
@@ -97,8 +98,9 @@ function inputFor(
       return text.trim() === '' ? null : { kind: 'text', text };
     case 'date': {
       if (text.trim() === '') return { kind: 'text', text: '' };
-      const day = /^\s*(\d{4}-\d{2}-\d{2})(?:[T\s]|$)/.exec(text);
-      return day ? { kind: 'date', iso: day[1]! } : null;
+      // A dateTime that is the local midnight of the `w:fullDate` day shows that day.
+      const day = storedDateDay(text, properties.date?.fullDate);
+      return day ? { kind: 'date', iso: day } : null;
     }
     default:
       return null;
@@ -110,10 +112,11 @@ function planFor(properties: ContentControlProperties, raw: string): PlannedValu
   if (raw.length > MAX_BOUND_VALUE_LENGTH) return null;
   const input = inputFor(properties, raw);
   if (!input) return null;
-  // An empty value shows the document's own placeholder when the control names one, and
-  // otherwise an empty control: no prompt text stands in for a value the store holds.
+  // An empty value shows the document's own placeholder when the control names one or
+  // already shows one (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39), and otherwise an empty
+  // control: no prompt text stands in for a value the store holds.
   if (input.kind === 'text' && input.text === '')
-    return properties.placeholderDocPart !== undefined
+    return properties.placeholderDocPart !== undefined || properties.showingPlaceholder
       ? { text: promptFor(properties.type), showingPlaceholder: true }
       : { text: '', showingPlaceholder: false };
   if (properties.type === 'checkbox') {
@@ -153,6 +156,16 @@ function alreadyShows(
   )
     return false;
   return contentControlTextOf(control, LINE_BREAK_TEXT) === planned.text;
+}
+
+/**
+ * Whether the control already shows the store value `value`. Null when the value cannot be
+ * placed in this control, so the two cannot be compared.
+ */
+export function controlShowsBoundValue(control: OoxmlElement, value: string): boolean | null {
+  const properties = contentControlSummaryOf(control);
+  const planned = planFor(properties, value);
+  return planned ? alreadyShows(control, properties, planned) : null;
 }
 
 /**
@@ -223,6 +236,17 @@ export function refreshBoundContentControls(
   return current;
 }
 
+/** The main document, its headers, footers and notes: the parts a bound control can sit in. */
+export function boundStoryPartNames(pkg: OoxmlPackage): string[] {
+  const names = [pkg.mainDocumentPart];
+  for (const rel of pkg.relationships.get(pkg.mainDocumentPart) ?? []) {
+    if (!STORY_RELS.has(rel.type) || rel.targetMode === 'External') continue;
+    const target = resolveInternalTarget(pkg.mainDocumentPart, rel.rawTarget);
+    if (target.ok && !names.includes(target.partName)) names.push(target.partName);
+  }
+  return names;
+}
+
 /**
  * The package with every data-bound content control in the main document, its headers,
  * footers and notes showing its store's current value.
@@ -237,12 +261,7 @@ export function refreshBoundContentControls(
  * @public
  */
 export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
-  const names = [pkg.mainDocumentPart];
-  for (const rel of pkg.relationships.get(pkg.mainDocumentPart) ?? []) {
-    if (!STORY_RELS.has(rel.type) || rel.targetMode === 'External') continue;
-    const target = resolveInternalTarget(pkg.mainDocumentPart, rel.rawTarget);
-    if (target.ok && !names.includes(target.partName)) names.push(target.partName);
-  }
+  const names = boundStoryPartNames(pkg);
   // Most documents bind nothing, and then no store part is read.
   const found: { readonly part: OoxmlPart; readonly controls: OoxmlElement[] }[] = [];
   for (const name of names) {

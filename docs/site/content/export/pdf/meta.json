@@ -1,11 +1,6 @@
 {
   "title": "DOCX to PDF",
-  "pages": [
-    "fonts",
-    "api",
-    "integrations",
-    "markdown-contract"
-  ],
+  "pages": ["fonts", "api", "integrations", "scaling", "markdown-contract"],
   "pagesIndex": "index",
   "defaultOpen": false
 }

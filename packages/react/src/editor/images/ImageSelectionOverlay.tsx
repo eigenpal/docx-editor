@@ -1,24 +1,19 @@
 // Selection ring and eight resize handles for the selected drawing — geometry from layout records.
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
   beginInlineImageDrag,
   leaveGroupMember,
+  leaveDrawingByOverlayKey,
+  overlayTakesPageKeys,
   drawingFramePressTarget,
   type DrawingFramePress,
   passDrawingFramePress,
   canMoveInlineImage,
   captureImageMutationPreconditions,
   computeMovedImagePosition,
+  shownImagePosition,
   hostWindowOf,
   forwardClipboardEvents,
   historyShortcutOf,
@@ -171,9 +166,7 @@ export function ImageSelectionOverlay({
       const press: DrawingFramePress = onFrame ? drawingFramePressTarget(editor, event) : 'frame';
       focusRequestedForDrawingRef.current =
         press === 'text' ? null : press === 'frame' ? (drawingId ?? null) : press.drawingNodeId;
-      if (onFrame && press === 'frame') {
-        queueMicrotask(() => overlayRef.current?.focus({ preventScroll: true }));
-      }
+      if (onFrame && press === 'frame') queueMicrotask(() => editor.focus());
     };
     container.addEventListener('pointerdown', onPointerDown, { capture: true });
     return () => container.removeEventListener('pointerdown', onPointerDown, { capture: true });
@@ -313,6 +306,7 @@ export function ImageSelectionOverlay({
           startPosition: active.position,
           anchorFrameOrigin: active.anchorFrameOrigin,
           transform: active.transform,
+          ...(active.turnedFrame ? { turnedFrame: true as const } : {}),
           mode,
           handle,
           preconditions: pre,
@@ -323,7 +317,7 @@ export function ImageSelectionOverlay({
         bounds: active,
         accumulatedScrollPt: 0,
       });
-      overlayRef.current?.focus({ preventScroll: true });
+      editor.focus();
     },
     [editor]
   );
@@ -378,47 +372,41 @@ export function ImageSelectionOverlay({
   );
 
   const onOverlayKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLElement>) => {
-      if (!editor) return;
+    // Answers whether the overlay took the key; the caller then cancels it and stops it.
+    (event: KeyboardEvent): boolean => {
+      if (!editor) return false;
       const active = previewRef.current?.bounds ?? selectedDrawingOverlayTargetOf(editor.surface);
-      if (!active) return;
+      if (!active) return false;
       if (previewRef.current && event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
         clearPreview();
-        return;
+        return true;
       }
-      if (previewRef.current) return;
+      // A drag or resize in progress keeps every other key from the document.
+      if (previewRef.current) return true;
       // Escape on a shape inside a group selects the group again.
-      if (event.key === 'Escape' && leaveGroupMember(editor)) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      // Focus sits on the overlay, not the text surface, so history keys stop here unless
+      if (event.key === 'Escape' && leaveGroupMember(editor)) return true;
+      // Focus can sit on the overlay, not the text surface, so history keys stop here unless
       // the overlay forwards them. Undo usually reverts the resize or move just made.
       const history = historyShortcutOf(event);
       if (history) {
-        event.preventDefault();
-        event.stopPropagation();
         editor.exec({ type: history });
-        return;
+        return true;
       }
       const step = event.shiftKey ? IMAGE_OVERLAY_NUDGE_SHIFT_PT : IMAGE_OVERLAY_NUDGE_PT;
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        event.preventDefault();
-        event.stopPropagation();
         // The frame goes with the drawing: the caret it leaves keeps the keyboard, for undo.
         if (editor.exec({ type: 'deleteImage' }).ok) editor.focus();
-        return;
+        return true;
       }
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      // A caret key leaves an inline picture; typed text goes into a text box, not a picture.
+      const outcome = leaveDrawingByOverlayKey(editor, event);
+      // A composition continues in the text, which has the keyboard now.
+      if (outcome !== 'unhandled') return outcome === 'handled';
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
       const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
       const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
       if (event.altKey) {
-        if (!active.canResize) return;
+        if (!active.canResize) return true;
         const handle = handleFromDelta(dx, dy);
         const resized = computeImageResizeResult({
           handle,
@@ -430,11 +418,12 @@ export function ImageSelectionOverlay({
           deltaXPt: dx,
           deltaYPt: dy,
           transform: active.transform,
+          ...(active.turnedFrame ? { turnedFrame: true as const } : {}),
           preserveAspect: resizePreservesAspect(
             handle,
             active.aspectLocked,
             event.shiftKey,
-            active.textbox
+            active.textbox || active.shape
           ),
           kind: active.kind,
         });
@@ -459,11 +448,17 @@ export function ImageSelectionOverlay({
               }
             : {}),
         });
-        return;
+        return true;
       }
-      if (active.kind !== 'anchored' || !active.canMove || !active.position) return;
-      const moved = computeMovedImagePosition(active.position, dx, dy);
+      if (active.kind !== 'anchored' || !active.canMove || !active.position) return true;
+      // A wrapping float can show away from its stored offset; the nudge moves what is shown.
+      const moved = computeMovedImagePosition(
+        shownImagePosition(active.position, active.x, active.anchorFrameOrigin),
+        dx,
+        dy
+      );
       editor.exec({ type: 'setImagePosition', ...moved });
+      return true;
     },
     [clearPreview, editor]
   );
@@ -523,11 +518,12 @@ export function ImageSelectionOverlay({
         deltaXPt: deltaX,
         deltaYPt: deltaY,
         transform: current.session.transform,
+        ...(current.session.turnedFrame ? { turnedFrame: true as const } : {}),
         preserveAspect: resizePreservesAspect(
           current.session.handle,
           current.bounds.aspectLocked,
           event.shiftKey,
-          current.bounds.textbox
+          current.bounds.textbox || current.bounds.shape
         ),
         kind: current.session.kind,
       });
@@ -562,7 +558,7 @@ export function ImageSelectionOverlay({
           deltaYPt: deltaY,
           accumulatedScrollPt: current.accumulatedScrollPt,
           aspectLocked: current.bounds.aspectLocked,
-          textbox: current.bounds.textbox,
+          textbox: current.bounds.textbox || current.bounds.shape,
           shiftKey: event.shiftKey,
           anchorFrameOrigin: current.session.anchorFrameOrigin,
         });
@@ -590,8 +586,33 @@ export function ImageSelectionOverlay({
   useEffect(() => {
     if (!target || focusRequestedForDrawingRef.current !== target.id) return;
     focusRequestedForDrawingRef.current = null;
-    overlayRef.current?.focus({ preventScroll: true });
-  }, [target]);
+    // The text surface keeps the keyboard for a selected drawing, so an input method composes
+    // in the document from the first key. The overlay takes the keys that are its own below.
+    editor?.focus();
+  }, [editor, target]);
+
+  // Keys typed with the selection in the pages reach the overlay first, as if it had focus:
+  // nudge, resize, and the rest. Keys it does not take go on to the text.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const element = isElementNode(event.target) ? event.target : null;
+      if (!element?.closest('.docx-pages') || !editor) return;
+      // A drag takes the keys while its drawing is still selected; a remote edit can remove it.
+      const drag = previewRef.current?.session.drawingNodeId;
+      const dragging = !!drag && selectedDrawingOverlayTargetOf(editor.surface)?.id === drag;
+      if (!dragging && !overlayTakesPageKeys(editor)) return;
+      // Tab moves the keyboard to the selection frame, and from there to its handles.
+      const tab = event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey;
+      if (tab && !event.metaKey && overlayRef.current) overlayRef.current.focus();
+      else if (!onOverlayKeyDown(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    container.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => container.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [containerRef, editor, onOverlayKeyDown]);
 
   const active = preview?.bounds ?? target;
   const rendered = useMemo(() => {
@@ -630,7 +651,11 @@ export function ImageSelectionOverlay({
         className="docx-image-selection-overlay"
         data-drawing-node-id={active.id}
         tabIndex={0}
-        onKeyDown={onOverlayKeyDown}
+        onKeyDown={(event) => {
+          if (!onOverlayKeyDown(event.nativeEvent)) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onPaste={(event) => pasteImageFile(event.nativeEvent)}
       >
         <div

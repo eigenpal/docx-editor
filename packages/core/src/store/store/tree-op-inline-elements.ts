@@ -10,7 +10,7 @@ import type { ContentControlProperties } from '../package/content-control-nodes.
  * SPLITTING a run must not change what the run is. This built a `w:t` unconditionally, so
  * every ordinary gesture that splits a run inside a `w:del` — commenting on struck text,
  * bolding across it — silently re-labelled the deletion as live text (§17.3.3.7 requires
- * `w:delText` there), and the damage only showed when the file reached Word.
+ * `w:delText` there), and the damage only showed after save and reopen.
  */
 export function textElement(
   nextId: () => string,

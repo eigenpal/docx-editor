@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A deletion that covered a whole unlocked inline content control deleted only its text and left an empty w:sdt. An emptied inline control with no type element showed no prompt, and an automation delete of exactly a control's content refused or left an empty control.",
+  "after": "A deletion that reaches past both boundaries of an inline control removes it, or proposes it whole inside one w:del when tracked, also across paragraph marks; an sdtLocked control refuses. A deletion that holds all of a control's content but stays inside one boundary keeps the control, which shows its prompt; an untyped control without prompt text shows five spaces. The automation API follows the same rule.",
+  "reason": "The editor surface and the automation planner only choose which ordinary operations a deletion writes. The store writes the restored prompt as ordinary run text and reuses the existing whole-control w:del shape, which the canonical primitive journal replicates and released readers already apply, accept, and reject. The optional continuesBefore and continuesAfter fields on deleteText are local planning hints and never enter shared state. Peers share the resulting tree state, not a replay of the operation. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-covered-control-delete.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-control-trailing-edge.test.ts",
+    "packages/core/src/editor/__tests__/covered-inline-control-delete.test.ts",
+    "packages/core/src/automation/__tests__/automation-control-prompt-delete.test.ts"
+  ],
+  "changeset": "covered-inline-control-delete",
+  "migration": null
+}

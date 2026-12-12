@@ -12,7 +12,11 @@ import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import {
+  createDocxEditor,
+  DEFAULT_TABLE_CHROME_DRAFT,
+  runTableChromeCommand,
+} from '@docx-editor.dev/core/editor';
 import { DocxEditor } from '@docx-editor.dev/editor-api/browser';
 import { canonicalOoxmlFingerprint, readOoxmlPackage } from '@docx-editor.dev/core/store';
 import { reviewModule } from '../../review/review-module.ts';
@@ -178,4 +182,41 @@ test('a cleared fill and the other participant emptying the cell converge', asyn
   sync(alice, bob);
   expect(await fingerprint(alice)).toBe(await fingerprint(bob));
   expect((await cells(bob))[1]).toBe(':-');
+});
+
+test('the toolbar Clear cell fill command replicates, undoes, and reopens', async () => {
+  const alice = await peer('Alice');
+  const bob = await peer('Bob', alice);
+  // The toolbar runs `setCellFill` with `color: null` on the cell at the caret.
+  const paragraphId = alice.editor.surface!.session.paragraphIds()[0]!;
+  alice.editor.surface!.setSelection({
+    anchor: { paragraphId, offset: 1 },
+    head: { paragraphId, offset: 1 },
+  });
+  const cleared = runTableChromeCommand(
+    alice.editor,
+    'table.cellFill',
+    null,
+    DEFAULT_TABLE_CHROME_DRAFT
+  );
+  expect(cleared.result.ok).toBe(true);
+  await bob.runtime.run(async (context) => {
+    context.document.body.tables.getFirst().getCell(0, 0).body.insertText(' typed', 'End');
+    await context.sync();
+  });
+  sync(alice, bob);
+  const expected = ['a typed:-', `b:${FILL}`];
+  expect(await cells(alice)).toEqual(expected);
+  expect(await cells(bob)).toEqual(expected);
+  expect(await fingerprint(alice)).toBe(await fingerprint(bob));
+
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(alice, bob);
+  expect(await cells(bob)).toEqual([`a typed:${FILL}`, `b:${FILL}`]);
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(alice, bob);
+  expect(await cells(bob)).toEqual(expected);
+
+  const reopened = await peer('Carol', undefined, await saved(bob));
+  expect(await cells(reopened)).toEqual(expected);
 });

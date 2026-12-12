@@ -22,6 +22,7 @@
     "notWired": "このコントロールには編集コマンドが設定されていません",
     "viewing": "この文書は閲覧モードで開かれています",
     "compareCollaboration": "共同編集セッションでは文書の比較を使用できません。",
+    "collaborationWaiting": "共同編集者の最新の変更を待っています。しばらくしてからもう一度お試しください。",
     "trackedOnly": "この文書は変更履歴を記録する場合のみ編集できます",
     "noDocument": "文書が読み込まれていません",
     "noReviewAuthors": "この文書には校閲者がいません",
@@ -45,6 +46,17 @@
     "cellStructureSuggesting": "セルの結合や分割を行うには提案モードをオフにしてください。これらの変更は提案できません。",
     "tableDeleteSuggesting": "表全体を削除するには提案モードをオフにするか、行を 1 行ずつ削除してください。表全体の削除は提案できません。",
     "tableMoveSuggesting": "表を移動するには提案モードをオフにしてください。表の移動は提案できません。",
+    "rowsAtTop": "表の上に、行が越えて移動できる内容がありません",
+    "rowsAtBottom": "表の下に、行が越えて移動できる内容がありません",
+    "columnsAtLeft": "列はすでに表の左端にあります",
+    "columnsAtRight": "列はすでに表の右端にあります",
+    "rowsWrapped": "この表にはコンテンツ コントロール内の行があるため、行を移動できません",
+    "columnsIrregular": "この表には列グリッドを満たさない行があるため、列を移動できません",
+    "columnMoveSuggesting": "列を移動するには提案モードをオフにしてください。列の移動は提案できません。",
+    "rowMoveSuggesting": "これらの行を移動するには提案モードをオフにしてください。ブックマーク、コメント、注、フィールド、画像、コンテンツ コントロール、入れ子の表、または変更履歴を含む行は提案として移動できません。",
+    "rowDropInMerge": "結合されたセルの中に行をドロップすることはできません",
+    "columnDropInMerge": "結合されたセルの中に列をドロップすることはできません",
+    "rowsSplitMerge": "これらの行は、選択範囲外の行と結合されたセルを共有しています。移動するには、結合されたすべての行を選択してください",
     "selectTableRowUnsupported": "表の行全体を選択することはできません",
     "selectTableColumnUnsupported": "表の列全体を選択することはできません",
     "legacyMerge": "この表は、ここでは変更できない古い形式の結合セルを使用しています",
@@ -79,6 +91,9 @@
     "cannotIndentFurther": "選択範囲のインデントをこれ以上増やせません",
     "noGoToView": "ここではジャンプを使用できません",
     "noBookmarkDialog": "ここにはブックマークを追加できません",
+    "cellsCannotShift": "結合されたセルまたは不揃いな行があるため、これらのセルはシフトできません。",
+    "suggestingCellShift": "提案モードではセルをシフトできません。シフトするには提案モードを終了するか、行全体または列全体を削除してください。",
+    "sharedUndoRefused": "別の参加者がこの内容を編集したため、元に戻せません。",
     "groupMemberMove": "グループ内の図形は単独で移動、サイズ変更、削除できません。Esc キーを押してグループを選択してください。",
     "groupMemberProperties": "グループ内の図形の折り返し、代替テキスト、プロパティはグループのものです。Esc キーを押してグループを選択してください。",
     "drawingClipboardParts": "この描画は、図表や埋め込みオブジェクトなど、コピーできないデータにリンクしています。",
@@ -91,7 +106,104 @@
     "linkedTextBoxPaste": "リンクされたテキスト ボックスにはテキストを貼り付けられません。貼り付けるには、テキスト内にカーソルを置いてください。",
     "textBoxPicturePaste": "テキスト ボックスにはテキストのみを入力できます。テキストだけを貼り付けるには、書式なしで貼り付けてください。",
     "shapePasteText": "この図形には貼り付け先のテキストがありません。貼り付けるには、テキスト内にカーソルを置いてください。",
-    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。"
+    "textBoxPaste": "このテキスト ボックスのテキストは編集できません。貼り付けるには、テキスト内にカーソルを置いてください。",
+    "equationMatrix": "この行列は配置、間隔、またはプレースホルダーの設定に線形形式がないため、線形形式で編集できません。",
+    "equationMatrixCell": "セルに & や @、または対応のないかっこなどのテキストが含まれているため、この行列は線形形式で編集できません。",
+    "equationMatrixDelimiter": "区切り記号は、行列を囲む 1 組のかっこで、ほかの区切り記号の設定がない場合にのみ線形形式で編集できます。",
+    "equationMatrixFence": "これらの区切り文字は線形形式で編集できません。行列を囲むには、()、[]、||、または ‖‖ を使用してください。",
+    "equationMatrixNotationText": "テキストに行列を開始する ■( または \\matrix( が含まれているため、この数式は線形形式で編集できません。",
+    "equationMatrixRagged": "行列のすべての行のセル数をそろえてください。",
+    "equationTooLarge": "この数式は大きすぎます。入れ子や繰り返しの部分を減らしてください。",
+    "equationTextTooLong": "この数式は長すぎます。512 文字以内にしてください。",
+    "equationMatrixTooLarge": "行列は最大 64 行 64 列までです。",
+    "equationTooLargeToEdit": "この数式は大きすぎるため、線形形式で編集できません。",
+    "imageTrackedReplace": "この画像は提案として置き換えられません",
+    "pictureInsertFieldResult": "フィールドの結果の中には画像を挿入できません。カーソルをフィールドの外に置いてください。",
+    "pictureInsertForeign": "ここでは別の作成者の提案の中に画像を配置できません。カーソルをリンクまたはコンテンツ コントロールの外に移動してください。",
+    "pictureInsertRefused": "ここには画像を挿入できません。カーソルを移動してください。",
+    "pictureInvalid": "画像が有効な PNG、JPEG、GIF、BMP、または WebP 画像ではありません。",
+    "previewInvalid": "プレビューが有効な PNG、JPEG、GIF、BMP、または WebP 画像ではありません。",
+    "trackedAuthor": "提案モードには作成者名が必要です。変更を提案するには作成者を設定してください。",
+    "tocReadOnly": "目次は自動生成されるため、編集できません。",
+    "tocBlock": "これは目次の中に入ります。先にこの行の後に段落を追加してください。",
+    "pictureInsertPosition": "ここには画像を配置できません。カーソルをフィールドまたは注の参照から離してください。",
+    "pictureInsertTableCell": "表のセル内のテキストの途中には画像を挿入できません。カーソルをセルのテキストの先頭または末尾に移動してください。",
+    "editingModeChanged": "編集モードが変更されました。コマンドをもう一度実行してください。",
+    "replaceFieldResult": "提案モードでは、フィールドの結果の中で置換を提案できません。",
+    "replacePosition": "提案モードでは、この位置で置換を提案できません。",
+    "replaceCrowded": "提案モードでは、画像とオブジェクトが 128 個を超える段落や内容が多すぎる大きな段落で置き換えを提案できません。編集モードで置き換えてください。",
+    "replaceNoPosition": "このオブジェクトにはテキスト内の独自の位置がないため、提案モードでは置き換えを提案できません。",
+    "replacePictureControl": "画像コンテンツ コントロールは 1 つの画像を保持するため、提案モードでは置き換えを提案できません。",
+    "objectOwner": "このパーツ内のオブジェクトは新しいデータ パーツを持てません。",
+    "objectTooLarge": "このオブジェクトのマークアップは大きすぎるか入れ子が深すぎるため、書き直せません。",
+    "replaceUnresolved": "このオブジェクトは外部または存在しないパーツを参照しているため、提案モードではコピーを提案できません。",
+    "objectNoPartName": "パッケージに新しいデータ パーツ用の空き名がありません。",
+    "objectRelationships": "このオブジェクトを含むパーツのリレーションシップを書き込めません。",
+    "objectNoParts": "このオブジェクトには置き換えるプレビューとデータがありません。",
+    "objectTrackedDeletion": "このオブジェクトは変更履歴付きの削除のため、置き換えられません。",
+    "textComposing": "テキストを入力変換中です。終了後にもう一度お試しください。",
+    "objectMoveSource": "このオブジェクトは変更履歴付きの移動元のため、置き換えられません。",
+    "replaceMoveDestination": "提案モードでは、変更履歴付きの移動の中で置き換えを提案できません。編集モードで置き換えてください。",
+    "objectLinked": "リンクされたオブジェクトは外部の参照先を保持するため、置換できません。",
+    "turnedShapeResize": "回転した図形はサイズを変更できません",
+    "dataBound": "このコンテンツはデータにバインドされています。",
+    "bodyOnlySectionBreakEdit": "セクション区切りは文書の本文でのみ変更できます",
+    "lockedSectionBreakDelete": "このセクション区切りはロックまたはリンクされたコンテンツ内にあるため、削除できません",
+    "noSectionBreak": "選択範囲がセクション区切りの位置にありません",
+    "sectionBreakBeforeTable": "このセクション区切りの後に段落がないため、削除できません",
+    "suggestingSectionBreakType": "このセクション区切りを変更するには、提案モードをオフにしてください。種類は提案できません。",
+    "tableAtBottom": "表はすでに一番下にあります。表の後には段落が必要です。",
+    "tableAtTop": "表はすでに一番上にあります",
+    "bodyOnlyPageBreak": "改ページは文書の本文に挿入します。",
+    "suggestingTablePageBreak": "この改ページを挿入するには、提案モードをオフにしてください。表が分割されるため、提案できません。",
+    "tableLockedControl": "表のこの部分にはロックされたコンテンツ コントロールがあるため、ここでは変更できません。",
+    "suggestingTableJoin": "この段落を表に結合するには、提案モードをオフにしてください。結合は提案できません。",
+    "staleCaret": "カーソルが文書内にありません。入力する位置をクリックしてください。",
+    "selectedCellsChanged": "共同編集者が選択したセルを変更しました。もう一度選択してください。",
+    "columnsMergedToEdge": "結合されたセルがこれらの列と隣の列にまたがって表の端まで続いているため、この方向には移動できません",
+    "fieldLocked": "このフィールドは更新がロックされています。",
+    "fieldNotComputable": "エディターはこのフィールドの結果を計算できません。",
+    "fieldProtected": "このフィールドは保護されたコンテンツ内にあります。",
+    "fieldUpdateSuggesting": "提案モード中はフィールドを更新できません。更新するには提案モードをオフにしてください。",
+    "noFieldAtSelection": "選択範囲に更新するフィールドがありません。",
+    "noFieldInDocument": "ドキュメントに更新するフィールドがありません。",
+    "noRefreshableToc": "更新する目次の中にカーソルを置いてください。",
+    "tocExists": "この文書には既に目次があります。代わりに目次を更新してください。",
+    "noTocInDocument": "この文書には目次がありません。",
+    "tocNotRefreshable": "エディターはこの目次を更新できません。",
+    "pageNumberFormat": "このページ番号の書式はサポートされていません",
+    "pageNumberStart": "最初のページ番号は 0 から 9999 までの整数にしてください",
+    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません",
+    "headerRowSuggesting": "提案中は見出し行を変更できません。変更するには提案を終了してください。",
+    "headerRowsAtTop": "見出し行は最初の行から始まります。先に上の行を見出し行にしてください。",
+    "headerRowsMerged": "見出し行の結合されたセルにより、これらの行は見出し行のままになります",
+    "listContinueFirstItem": "前のリストを継続できるのはリストの最初の項目だけです",
+    "listContinueNone": "継続できる前の番号付きリストがありません",
+    "listNotNumbered": "カーソルが番号付きリストの項目にありません",
+    "listRestartHeading": "見出しの番号は 1 つの見出しで再開できません",
+    "listRestartNoOp": "リストはここで既にこの番号から始まっています",
+    "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
+    "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
+    "listItemLocked": "リストの後の項目がロックされています",
+    "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません",
+    "listContinueUnknown": "前のリストの次の番号はここではわかりません",
+    "listContinueNextOnly": "9999 を超えると、リストは前のリストの次の番号からのみ継続します",
+    "textDragOtherStory": "テキストは元と同じ文書の部分にドロップしてください。",
+    "textDragStale": "ドロップ前にドラッグしたテキストが変更されました。もう一度ドラッグしてください。",
+    "textDragBodyOnly": "テキストをドラッグできるのは文書の本文だけです。",
+    "textDragTooLarge": "選択範囲が大きすぎてドラッグできません。切り取って貼り付けてください。",
+    "textDragUnsupported": "この選択範囲はドラッグできません。切り取って貼り付けてください。",
+    "bodyRowsAboveHeader": "本文の行を見出し行より上に移動できません",
+    "headerRowsStayOnTop": "見出し行は表の先頭に残ります。移動するには「タイトル行の繰り返し」をオフにしてください",
+    "rowsIntoHeaderMerge": "結合されたセルが次の表の見出し行にまたがっているため、行をその下に移動できません",
+    "suggestingBelowHeader": "提案モードでは、これらの行を次の表の見出し行の下に移動できません。移動するには提案を終了してください",
+    "pictureInsertPlaceholder": "画像でプレースホルダーのテキストを置き換えることはできません。コンテンツ コントロールの外側のテキストを選択するか、先にコントロールに入力してください。",
+    "noHyphenationProvider": "このエディターではハイフネーションを使用できません",
+    "trackedControlOpenRange": "このコンテンツ コントロールはブックマークなどの範囲の一端を含むため、提案された削除では削除できません。コントロールを選択範囲に含めないでください。",
+    "indivisibleContent": "コンテンツ コントロール、リンク、フィールドの内部ではこの操作はできません。カーソルを外側に移動してください。",
+    "editLimit": "この編集は大きすぎるか、入れ子が深すぎます。編集を小さくするか、入れ子になったリンクやコンテンツ コントロールの外側のテキストを編集してください。",
+    "revisionUnsupported": "この編集は、ここでは変更できない変更履歴に関係します。代わりにその変更の外側を編集してください。",
+    "deletedContentControl": "このコンテンツ コントロールは提案された変更として削除されています。代わりにコントロールの横に入力してください。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -149,12 +261,29 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "コメントを印刷",
     "printCommentsNote": "{mode} 以外では、コメントはコメント対象のテキストに注釈として印刷されます。",
-    "printMarkup": "変更履歴の表示"
+    "printMarkup": "変更履歴の表示",
+    "writeLock": {
+      "contentLocked": "ロックされたコンテンツ",
+      "dataBound": "データにバインドされたコンテンツ",
+      "preview": "プレビュー表示中",
+      "protected": "保護",
+      "readOnly": "読み取り専用",
+      "refresh": "更新中",
+      "tableOfContents": "カーソルが目次内",
+      "viewing": "表示中は編集不可"
+    },
+    "refreshToc": "目次の更新",
+    "insertFooter": "フッター",
+    "insertHeader": "ヘッダー",
+    "pageNumbers": "ページ番号…"
   },
   "toc": {
     "refresh": "目次の更新",
     "refreshPageNumbers": "ページ番号の更新",
-    "remove": "目次の削除"
+    "remove": "目次の削除",
+    "tabLabel": "目次",
+    "tabRefresh": "更新",
+    "emptyHint": "目次は空です。"
   },
   "formattingBar": {
     "label": "書式設定",
@@ -172,7 +301,8 @@
       "image": "画像",
       "table": "表",
       "chart": "グラフ",
-      "shape": "図形"
+      "shape": "図形",
+      "layout": "レイアウト"
     },
     "undo": "元に戻す",
     "undoShortcut": "元に戻す (Ctrl+Z)",
@@ -372,7 +502,17 @@
         "a5": "A5 (5.83\" × 8.27\")",
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
-      }
+      },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})"
     },
     "watermark": {
       "title": "透かし",
@@ -482,11 +622,14 @@
       "tabLeaderUnderscore": "下線",
       "tabEmpty": "タブ位置が設定されていません。",
       "tabPositionLabel": "{position} in",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "{position} インチのタブ位置をクリア",
+      "tabRemoveAtCm": "{position} センチメートルのタブ位置をクリア",
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",
-      "notShown": "ここには表示されません"
+      "notShown": "ここには表示されません",
+      "menuRow": "段落…"
     },
     "bookmark": {
       "title": "ブックマーク",
@@ -515,7 +658,47 @@
       "range": "1 から {max} までの整数を入力してください",
       "oneCell": "2 つ以上のセルに分割してください",
       "submit": "分割"
+    },
+    "deleteCells": {
+      "shiftLeft": "左方向にシフト",
+      "shiftUp": "上方向にシフト",
+      "deleteColumns": "列全体を削除",
+      "deleteRows": "行全体を削除",
+      "ok": "OK",
+      "title": "セルの削除"
+    },
+    "pageNumbers": {
+      "continue": "前のセクションから継続",
+      "format": "番号書式",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "連続番号",
+      "range": "0 から {max} までの整数を入力してください",
+      "scope": "設定対象",
+      "scopeDocument": "文書全体",
+      "scopeSection": "このセクション",
+      "startAt": "開始番号",
+      "title": "ページ番号",
+      "formatOther": "その他 (現在の書式を維持)"
+    },
+    "numberingValue": {
+      "title": "番号の値を設定",
+      "startNewList": "新しくリストを開始する",
+      "continueList": "前のリストから継続する",
+      "value": "開始番号",
+      "preview": "プレビュー: {value}",
+      "range": "{min} から {max} までの整数を入力してください",
+      "failed": "番号を設定できませんでした",
+      "submit": "OK",
+      "mode": "項目の番号の付け方"
     }
+  },
+  "units": {
+    "inch": "in",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "不明",
@@ -602,7 +785,6 @@
     "pasteWithoutFormatting": "書式なしで貼り付け",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "書式のコピー",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "書式の貼り付け",
     "pasteFormattingShortcut": "Ctrl+Alt+V",
     "delete": "削除",
@@ -611,7 +793,18 @@
     "selectAllShortcut": "Ctrl+A",
     "insertLinkShortcut": "Ctrl+K",
     "editCustomNode": "{label}を編集",
-    "removeCustomNode": "{label}を削除"
+    "removeCustomNode": "{label}を削除",
+    "insertPageBreak": "改ページの挿入",
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "セクション区切りを削除",
+    "sectionBreakToContinuous": "現在の位置から開始するセクション区切りに変更",
+    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更",
+    "updateAllFields": "すべてのフィールドを更新",
+    "updateField": "フィールドを更新",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "番号の継続",
+    "restartNumbering": "1 から再開",
+    "setNumberingValue": "番号の値を設定…"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",
@@ -651,7 +844,19 @@
       "counter": "{total} 件中 {current} 件目",
       "counterTruncated": "{total} 件以上のうち {current} 件目",
       "total": "{total, plural, other {# 件}}",
-      "totalTruncated": "{total, plural, other {# 件以上}}"
+      "totalTruncated": "{total, plural, other {# 件以上}}",
+      "replace": {
+        "inputAriaLabel": "置換後の文字列",
+        "placeholder": "置換後の文字列",
+        "refused": "この項目は置換できません。",
+        "refusedAll": "項目を置換できません。",
+        "replace": "置換",
+        "replaceAll": "すべて置換",
+        "replaced": "{count, plural, =0 {置換された項目はありません。} other {# 件を置換しました。}}",
+        "skipped": "{count, plural, other {# 件は変更できません。}}",
+        "toggle": "置換",
+        "toggleTitle": "置換 ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "ブックマークへジャンプ ({shortcut})",
@@ -708,8 +913,27 @@
     "insertColumnRight": "右に列を挿入",
     "deleteRow": "行の削除",
     "deleteColumn": "列の削除",
+    "moveRowUp": "行を上へ移動",
+    "moveRowDown": "行を下へ移動",
+    "moveColumnLeft": "列を左へ移動",
+    "moveColumnRight": "列を右へ移動",
+    "dragRow": "ドラッグして行を移動",
+    "dragColumn": "ドラッグして列を移動",
+    "dragTable": "ドラッグして表を移動",
+    "rowOptions": "行のオプション",
+    "columnOptions": "列のオプション",
+    "rowGrip": "ドラッグして行を移動。クリックで行のオプション。",
+    "columnGrip": "ドラッグして列を移動。クリックで列のオプション。",
+    "tableOptions": "表のオプション",
     "deleteTable": "表の削除",
     "selectTable": "表全体を選択",
+    "select": "選択",
+    "rows": "行",
+    "columns": "列",
+    "cells": "セル",
+    "selectCell": "セルの選択",
+    "selectColumn": "列の選択",
+    "selectRow": "行の選択",
     "mergeCells": "セルの結合",
     "splitCell": "セルの分割",
     "editingTools": "表の編集ツール",
@@ -745,7 +969,10 @@
       "styleAriaLabel": "罫線の種類",
       "tooltip": "罫線"
     },
-    "moreOptions": "表のその他のオプション"
+    "moreOptions": "表のその他のオプション",
+    "deleteColumns": "列の削除",
+    "deleteRows": "行の削除",
+    "repeatHeaderRow": "タイトル行の繰り返し"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",
@@ -802,16 +1029,19 @@
     "errors": {
       "readOnly": "この文書は読み取り専用です。",
       "noTarget": "編集可能なテキスト上にドロップしてください。",
-      "unsupported": "PNG、JPEG、GIF画像、またはテキストをドロップしてください。"
+      "unsupported": "PNG、JPEG、GIF、TIFF画像、またはテキストをドロップしてください。",
+      "locked": "ロックされたコンテンツにはテキストをドロップできません。",
+      "otherStory": "テキストは文書の本文にドロップしてください。"
     }
   },
   "imageInsert": {
     "errors": {
       "title": "画像を挿入できません",
       "emptyFile": "選択したファイルは空です。",
-      "invalidSignature": "このファイルは対応する PNG、JPEG、GIF 画像ではありません。",
+      "invalidSignature": "このファイルは対応する PNG、JPEG、GIF、TIFF 画像ではありません。",
       "unsupportedFormat": "この形式の画像は挿入できません。",
       "oversize": "画像のサイズが上限を超えています。",
+      "busy": "別の画像を挿入中です。表示されてからもう一度お試しください。",
       "refused": "画像を挿入できませんでした。",
       "staleTarget": "画像を挿入する前に文書が変更されました。画像をもう一度挿入してください。"
     }
@@ -862,7 +1092,9 @@
     "linkCopied": "リンクをクリップボードにコピーしました",
     "fontSubstitutionNotice": "この文書の一部のフォントが使用できないため、代替フォントで表示しています: {fonts}",
     "grammarIssueCount": "{count, plural, =0 {文法の問題はありません。} other {文法の問題が # 件あります。}}",
-    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}"
+    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}",
+    "fontAccessAllow": "フォントへのアクセスを許可",
+    "fontAccessNotice": "この文書の改行と改ページを保つため、このデバイスのフォントへのアクセスを許可してください。"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "表示文字列",
@@ -878,12 +1110,15 @@
     "editTitle": "リンクの編集",
     "inertTarget": "このリンク先はエディターから開けません",
     "bookmarkTarget": "この文書内の場所に移動します",
-    "refused": "リンクを設定できませんでした。アドレスを確認して、もう一度お試しください。"
+    "refused": "リンクを設定できませんでした。アドレスを確認して、もう一度お試しください。",
+    "refusedAddress": "このアドレスは使用できません。Web、メール、電話、または FTP のアドレスを使用してください。",
+    "refusedBookmarkName": "このブックマーク名は使用できません。# 記号の後にブックマーク名を入力してください。",
+    "refusedMissing": "アドレスまたはブックマーク名を入力してください。"
   },
   "equationPopup": {
     "title": "数式の編集",
     "inputLabel": "数式（行形式）",
-    "placeholder": "数式を入力",
+    "placeholder": "数式を入力（例: \\matrix(a&b@c&d)）",
     "apply": "適用",
     "delete": "削除",
     "refused": "数式を適用できませんでした。構文を確認して、もう一度お試しください。"
@@ -956,6 +1191,10 @@
     "differentOddEvenHint": "文書全体に適用されます。",
     "linkToPrevious": "前のセクションにリンク",
     "unlinkFromPrevious": "前のセクションとのリンクを解除",
+    "linkConfirmHeader": "このヘッダーを削除して、前のセクションのヘッダーを使用しますか?",
+    "linkConfirmFooter": "このフッターを削除して、前のセクションのフッターを使用しますか?",
+    "linkConfirmYes": "はい",
+    "linkConfirmNo": "いいえ",
     "headerDistance": "上端からヘッダーまでの距離",
     "footerDistance": "下端からフッターまでの距離",
     "removeHeader": "ヘッダーの削除",
@@ -1008,7 +1247,8 @@
     "leftIndent": "左インデント",
     "rightIndent": "右インデント",
     "topMargin": "上余白",
-    "bottomMargin": "下余白"
+    "bottomMargin": "下余白",
+    "tabStop": "タブ位置: {alignment}、{position}"
   },
   "loading": {
     "label": "読み込み中"
@@ -1020,7 +1260,9 @@
       "notDocx": "このファイルは .docx 文書ではありません。.docx ファイルを選択するか、デスクトップのワープロでこのファイルを .docx として保存してから、もう一度お試しください。",
       "tooLarge": "このファイルは大きすぎるか複雑すぎるため、ここでは開けません。ページや画像を減らしたものなど、より小さいコピーをお試しください。",
       "blocked": "このファイルには、セキュリティ上の理由でエディターが開かない内容が含まれています。デスクトップのワープロで .docx として保存し直してから、もう一度お試しください。",
-      "unknown": "このファイルを開くときに問題が発生しました。もう一度お試しください。問題が続く場合は、ファイルの別のコピーをお試しください。"
+      "unknown": "このファイルを開くときに問題が発生しました。もう一度お試しください。問題が続く場合は、ファイルの別のコピーをお試しください。",
+      "legacyFormat": "このファイルは古い .doc 形式を使用しています。この形式はエディターでサポートされていません。開く前に .docx に変換してください。",
+      "passwordProtected": "このドキュメントはパスワードで保護されています。開く前にパスワードを解除して、もう一度保存してください。"
     },
     "code": "エラーコード: {code}"
   },
@@ -1032,6 +1274,7 @@
     "scopeDocument": "文書全体",
     "scopeSection": "このセクション",
     "previewFallback": "脚注",
+    "openHint": "ダブルクリックして開く",
     "chromeAriaLabel": "脚注の編集",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",
@@ -1069,7 +1312,9 @@
       "stalled": "最新の変更が届いていません。再参加して共有ドキュメントを読み込んでください。",
       "offlinePaused": "オフラインです。接続が戻ると編集を再開できます。",
       "upgradeRequired": "このアプリと共有ドキュメントでは、共同編集のバージョンが異なります。コピーを保存して、管理者に連絡してください。",
-      "newRoomRequired": "この共有ドキュメントは続行できません。コピーを保存して、もう一度共有してください。"
+      "newRoomRequired": "この共有ドキュメントは続行できません。コピーを保存して、もう一度共有してください。",
+      "upgrading": "更新のため編集を一時停止しました。このタブを開いたままにすると自動的に再接続します。",
+      "reloadRequired": "未送信の変更を含むコピーを保存し、このタブを再読み込みして編集を続けてください。"
     }
   },
   "review": {
@@ -1118,7 +1363,8 @@
     "trackedChange": "変更履歴",
     "changeAnnouncement": "{author} による{change}: {text}",
     "replyTargetResolved": "変更は解決済みのため、返信は投稿されませんでした。",
-    "compareDocuments": "文書の比較"
+    "compareDocuments": "文書の比較",
+    "emptyInBalloons": "このウィンドウに表示する項目はありません。表示されている変更履歴は吹き出しで開きます。"
   },
   "textFormField": {
     "title": "テキスト フォーム フィールドのオプション",
@@ -1231,7 +1477,10 @@
     "sectionBreakEvenPage": "セクション区切り (偶数ページから新しいセクション)",
     "sectionBreakNextColumn": "セクション区切り (次の段から新しいセクション)",
     "sectionBreakNextPage": "セクション区切り (次のページから新しいセクション)",
-    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)"
+    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)",
+    "keepLinesTogether": "段落を分割しない",
+    "keepWithNext": "次の段落と分離しない",
+    "pageBreakBefore": "段落前で改ページする"
   },
   "compareDocuments": {
     "author": "変更の作成者",
@@ -1457,5 +1706,28 @@
         "sysDot": "丸点線"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "このコンテンツはロックされています。",
+    "dataBound": "このコンテンツはデータにバインドされているため、ここでは編集できません。",
+    "preview": "プレビューを開いている間は編集が一時停止します。続行するには、プレビューを承諾するか破棄してください。",
+    "protected": "このドキュメントは保護されています。一部の変更のみ許可されています。",
+    "readOnly": "このドキュメントは読み取り専用です。",
+    "refresh": "ドキュメントの更新中は編集が一時停止します。",
+    "tableOfContents": "目次は自動生成されます。目次を更新するか、カーソルを目次の外に移動して本文を編集してください。",
+    "viewing": "このドキュメントを表示しています。変更するには「編集」または「提案」に切り替えてください。"
+  },
+  "fieldUpdate": {
+    "ariaLabel": "フィールド更新の通知",
+    "dismiss": "閉じる",
+    "message": "このドキュメントはフィールドの更新を求めています。保存された結果は古い可能性があります。",
+    "update": "フィールドを更新"
+  },
+  "language": {
+    "hyphenates": "ハイフネーション対応",
+    "label": "言語"
+  },
+  "layout": {
+    "hyphenation": "自動ハイフネーション"
   }
 }

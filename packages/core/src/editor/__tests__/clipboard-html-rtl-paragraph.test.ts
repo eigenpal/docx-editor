@@ -20,7 +20,7 @@ function pastedBody(html: string): string {
 }
 
 test('an RTL paragraph keeps its physical alignment and margins', () => {
-  // Word's right-aligned RTL paragraph is at its LEADING edge, which `w:jc` spells `left`.
+  // A right-aligned RTL paragraph is at its LEADING edge, which `w:jc` spells `left`.
   const [rtl, ltr] = pastedBody(
     '<p dir="rtl" style="direction:rtl;text-align:right;margin-right:36pt;margin-left:18pt">' +
       '<span dir="rtl">مرحبا</span></p>' +

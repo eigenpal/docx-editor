@@ -1,7 +1,8 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, defineComponent, h, provide, ref, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, provide, ref, type App } from 'vue';
+import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { DocxEditor } from '../src/components/DocxEditor';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import { DocxEditorPageNumber } from '../src/editor/DocxEditorPageNumber';
@@ -43,6 +44,44 @@ async function mount(inside: boolean) {
   await flush();
   return container;
 }
+
+describe('DocxEditorPageNumber first read', () => {
+  test('mounts without a layout read, and a scroll reads the page in view', async () => {
+    // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
+    // on a long document that pass would run inside the mount task.
+    const calls: number[] = [];
+    const countReads = (instance: Editor) => {
+      const read = instance.getCurrentPage.bind(instance);
+      instance.getCurrentPage = (mode) => {
+        calls.push(1);
+        return read(mode);
+      };
+    };
+    const mountCounting = () => {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const app = createApp({
+        render: () =>
+          h(DocxEditorRoot, { document: THREE_PAGES, onReady: countReads }, () => [
+            h(DocxEditorViewport, null, () => [h(DocxEditorContent)]),
+            h(DocxEditorPageNumber),
+          ]),
+      });
+      app.mount(container);
+      return { app, container };
+    };
+    mounted = mountCounting();
+    await nextTick();
+    await nextTick();
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toBe('1 of 3');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(0);
+    mounted.container
+      .querySelector('[data-testid="docx-editor-scroll"]')!
+      .dispatchEvent(new Event('scroll'));
+    expect(calls.length).toBeGreaterThan(0);
+  });
+});
 
 describe('DocxEditorPageNumber placement', () => {
   for (const inside of [false, true]) {

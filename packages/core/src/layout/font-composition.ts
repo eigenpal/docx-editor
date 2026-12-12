@@ -53,7 +53,7 @@ export interface FontConfigurationFragment {
 /**
  * The base of a composition: everything a `FontConfiguration` carries, all optional.
  * Omitted fields take the documented defaults (`epoch` 0, `maxFontBytes` at the engine
- * hard maximum, `defaultFont` Calibri at 11pt — Word's own default face and size).
+ * hard maximum, `defaultFont` Calibri at 11pt — the standard default face and size).
  */
 export interface FontConfigurationBase extends FontConfigurationFragment {
   /**
@@ -63,7 +63,7 @@ export interface FontConfigurationBase extends FontConfigurationFragment {
   readonly epoch?: number;
   /** Per-face byte ceiling. Defaults to the engine hard maximum; lower it to tighten intake. */
   readonly maxFontBytes?: number;
-  /** The face used when a run names no font. Defaults to Word's own: Calibri at 11pt. */
+  /** The face used when a run names no font. Defaults to the standard one: Calibri at 11pt. */
   readonly defaultFont?: FontConfiguration['defaultFont'];
   /** BCP-47 tag passed to the shaper for language-sensitive shaping. */
   readonly language?: string;
@@ -116,7 +116,7 @@ export interface FontResolutionRequest {
    * requirement: skipping a reported face cannot lose one, so a resolver that ignores this
    * list only spends bytes on a face first-wins composition would drop anyway.
    *
-   * Match it case-insensitively. Word matches font names that way and both shipped
+   * Match it case-insensitively. Document font names match that way, and both shipped
    * resolvers do.
    */
   readonly resolvedFaces?: readonly FontFaceRequest[];
@@ -246,7 +246,7 @@ export type FontCatalogConfiguration = FontConfiguration | FontConfigurationBase
 
 /**
  * The face a run with no authored font is measured and reported as: the configured
- * default when it names a valid family, Word's own (Calibri) otherwise.
+ * default when it names a valid family, the standard one (Calibri) otherwise.
  */
 export function configuredDefaultFontFamily(configuration?: FontCatalogConfiguration): string {
   const family = configuration?.defaultFont?.family;

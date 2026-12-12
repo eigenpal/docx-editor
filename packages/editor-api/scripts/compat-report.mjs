@@ -271,7 +271,7 @@ export function renderAgentSummary(report, scope) {
     '| --- | ---: | ---: |',
     ...rows,
     '',
-    'This fixed profile covers ordinary document editing. Neither member presence nor signature equality proves runtime equivalence with Word.',
+    'This fixed profile covers ordinary document editing. Neither member presence nor signature equality proves runtime equivalence with Office.js.',
     'See agent-editing-report.md for each member’s runtime limitations, and the OpenSpec evidence and consumer-app results for tested workflows.',
     '',
   ].join('\n');

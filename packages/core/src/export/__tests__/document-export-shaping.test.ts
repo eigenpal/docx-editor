@@ -954,3 +954,43 @@ test('excess glyph fallback requests fail before font origins allocate bytes', a
   ).rejects.toThrow('At most 16 glyph fallback faces');
   expect(called).toBe(false);
 });
+
+test('a PAGEREF without a result in the first entry of an open TOC requests its face', async () => {
+  const fld = (type: string, face?: string) =>
+    `<w:r>${face ? `<w:rPr><w:rFonts w:ascii="${face}"/></w:rPr>` : ''}<w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const instr = (text: string) =>
+    `<w:r><w:instrText xml:space="preserve"> ${text} </w:instrText></w:r>`;
+  const pageRef = (face: string) =>
+    fld('begin') + instr('PAGEREF Target \\h') + fld('separate', face) + fld('end');
+  const bytes = zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="doc" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>` +
+        `<w:p>${fld('begin')}${instr('TOC \\o "1-3" \\h')}${fld('separate')}<w:r><w:t>One</w:t></w:r>${pageRef('Row One Face')}</w:p>` +
+        `<w:p><w:r><w:t>Two</w:t></w:r>${pageRef('Row Two Face')}${fld('end')}</w:p>` +
+        '<w:p><w:bookmarkStart w:id="1" w:name="Target"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+        '</w:body></w:document>'
+    ),
+  });
+  let request: FontResolutionRequest | undefined;
+  const resolver = defineFontResolver((next: FontResolutionRequest) => {
+    request = next;
+    return {
+      ...fontFragment(),
+      substitutions: next.families.map((family) => ({
+        from: { family, weight: 400, style: 'normal' as const },
+        to: { family: 'DejaVu Sans', weight: 400, style: 'normal' as const },
+      })),
+    };
+  });
+  const opened = await openFontBackedDocumentForExport(bytes, { fonts: resolver });
+  expect(opened.ok).toBe(true);
+  expect(request?.families).toContain('Row Two Face');
+  expect(request?.families).toContain('Row One Face');
+});

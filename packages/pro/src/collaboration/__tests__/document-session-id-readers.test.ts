@@ -181,7 +181,7 @@ test('the table pointer controls find a table a peer added to a header', async (
   const headerLine = [...session.paragraphIdsIn(alice.surface!.storyScope())].find((id) =>
     id.startsWith(`${HEADER}#`)
   )!;
-  const hit = { kind: 'insertRow', tableId: table!.id } as unknown as Parameters<
+  const hit = { kind: 'insertColumn', tableId: table!.id } as unknown as Parameters<
     typeof offeredHit
   >[1];
   expect(offeredHit(session, hit, headerLine)).toBe(hit);
@@ -201,7 +201,7 @@ test('a peer table in the body offers no controls to a reader in a header line',
   expect(table && !table.id.includes('#')).toBe(true);
   expect(alice.exec({ type: 'editHeaderFooter', position: 'header' }).ok).toBe(true);
   const headerLine = [...session.paragraphIdsIn(alice.surface!.storyScope())][0]!;
-  const hit = { kind: 'insertRow', tableId: table!.id } as unknown as Parameters<
+  const hit = { kind: 'insertColumn', tableId: table!.id } as unknown as Parameters<
     typeof offeredHit
   >[1];
   expect(offeredHit(session, hit, headerLine)).toBeNull();

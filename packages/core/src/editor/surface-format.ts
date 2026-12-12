@@ -52,7 +52,8 @@ import type {
   FormattingRevisionAuthorFilter,
   TreeDocOp,
 } from '@docx-editor.dev/core/store';
-import { paragraphsInCells } from '@docx-editor.dev/core/layout';
+import { paragraphsInCells, type SourceRange } from '@docx-editor.dev/core/layout';
+import { tocHoldsSpan } from './surface-toc-ranges.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { directionalParagraphEntry } from './paragraph-direction-writes.ts';
 
@@ -86,10 +87,11 @@ export interface SurfaceFormatDeps {
   /** Reviewer visibility projected into the formatting walk. */
   authorFilter(): FormattingRevisionAuthorFilter | undefined;
   /**
-   * True when this paragraph's mark must not change, such as a TOC closing line. A format
-   * picked in it empty is armed for the next typed text instead of written to the mark.
+   * True when paragraph-level writes (its properties or its mark) skip this paragraph, as in a
+   * generated TOC. A format picked in it empty is armed for the next typed text instead of
+   * written to the mark, and the toolbar's paragraph values do not read it.
    */
-  paragraphMarkProtected?(paragraphId: string): boolean;
+  paragraphWriteProtected?(paragraphId: string): boolean;
   /** False when this paragraph's pilcrow is absorbed by the active revision projection. */
   paragraphMarkVisible(paragraphId: string): boolean;
   commit(
@@ -156,6 +158,16 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   const displayMode = (): FormattingDisplayMode => deps.displayMode();
   const authorFilter = (): FormattingRevisionAuthorFilter | undefined => deps.authorFilter();
   const storyPart = () => session.partFor(deps.storyScope()) ?? session.part();
+  // The reads that decide a toggle skip the spans a format write does not change: generated
+  // TOC text, and a span that holds no model text. An absolute position tab (`w:ptab`,
+  // §17.3.3.23) is such a span: it takes no offset, so no write over a range reaches its run.
+  const readOnlySpan = (range: SourceRange): boolean =>
+    range.end <= range.start || tocHoldsSpan(storyPart(), range);
+  // Paragraph formats skip the paragraphs that hold generated TOC field text (§17.16.5.68):
+  // `applyOutsideToc` drops their `w:pPr` (`CT_PPr`, §17.3.1.26) writes. The toolbar's
+  // paragraph values skip the same paragraphs, by the same predicate.
+  const readOnlyParagraph = (paragraphId: string): boolean =>
+    deps.paragraphWriteProtected?.(paragraphId) ?? false;
   // A caret beside a control that typing cannot enter reads the run that typing will copy,
   // outside the control, rather than the control's own run; or no run, when typing copies none.
   // After a note reference it reads the run whose face typing takes, never the reference run.
@@ -316,7 +328,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // The mark follows a paragraph whose PILCROW the selection contains, which is what a
       // list marker inherits its face from.
       //
-      // In Word the pilcrow is a character in the stream, so a selection cannot reach the
+      // The pilcrow is a character in the stream, so a selection cannot reach the
       // next paragraph without passing through this one's: every paragraph before the last
       // has its mark inside the range no matter where the range started. Requiring whole
       // coverage instead missed the FIRST paragraph of a drag that began mid-text — bolding
@@ -393,7 +405,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       }
     }
     if (ops.length === 0) return null;
-    // Word leaves the cells selected after formatting them, so the rectangle survives.
+    // Cells stay selected after formatting, so the rectangle survives.
     return commit(() => applyOps(ops, selectionMark()), undefined, {
       keepCellSelection: true,
     });
@@ -427,7 +439,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     from.offset === to.offset &&
     textOf(from.paragraphId).length === 0 &&
     deps.paragraphMarkVisible(from.paragraphId) &&
-    !deps.paragraphMarkProtected?.(from.paragraphId) &&
+    !deps.paragraphWriteProtected?.(from.paragraphId) &&
     !deps.pendingFormats()?.length
       ? from.paragraphId
       : null;
@@ -510,7 +522,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     }
     if (from.paragraphId === to.paragraphId && from.offset === to.offset) {
       // A collapsed caret arms the value for the NEXT characters typed — picking a font
-      // with nothing selected is how Word starts typing in that font.
+      // with nothing selected is how typing in that font starts.
       incoming.forEach(armPending);
       return null;
     }
@@ -571,7 +583,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           // in one element. `w:spacing` holds the line rule, the space before and the space
           // after; replacing it wholesale meant picking a line spacing deleted the
           // paragraph's space-before, and adding space after deleted the line spacing. A
-          // null-valued attribute REMOVES that one, which is how Word's "Remove space before
+          // null-valued attribute REMOVES that one, which is how "Remove space before
           // paragraph" differs from setting it to zero.
           const merged = entry.mergeAttributes
             ? {
@@ -591,7 +603,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
         return wrote ? [{ op: 'setParagraphProperties' as const, paragraphId, properties }] : [];
       });
     if (ops.length === 0) return;
-    // Word leaves the cells selected after a paragraph command, exactly as it does after
+    // Cells stay selected after a paragraph command, exactly as they do after
     // Bold — the run-property writes above already say so.
     commit(() => applyOps(ops, selectionMark()), undefined, {
       keepCellSelection: rectangle !== null,
@@ -623,7 +635,9 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           ? [selectionNow.value.head.paragraphId]
           : deps.paragraphOrder(),
         deps.defaultFontFamily?.() ?? null,
-        read.caretSpan
+        read.caretSpan,
+        readOnlySpan,
+        readOnlyParagraph
       ),
       // The mark's face first, so an armed format still answers over it.
       mergedProperties(read.markFace ?? [], deps.pendingFormats() ?? [])
@@ -711,7 +725,8 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
             localName,
             cells,
             value,
-            deps.paragraphOrder()
+            deps.paragraphOrder(),
+            readOnlySpan
           )
         : pendingPropertyState(read.markFace ?? null, localName, value) === true;
       // A pending entry answers for the toggle state ahead of the document — pressing Bold
@@ -721,7 +736,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // Toggling OFF sends an explicit off value rather than dropping the element: the
       // property may be inherited from a style, and removing the local override would let the
       // inherited value come back. Two of these are closed enumerations, not booleans, and
-      // `val="0"` is a value Word rejects in both: `w:u` turns off as `none`, `w:vertAlign`
+      // `val="0"` is not a valid value in either: `w:u` turns off as `none`, `w:vertAlign`
       // as `baseline`.
       const incoming = active
         ? { localName, attributes: { val: OFF_VALUES[localName] ?? '0' } }
@@ -732,7 +747,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       if (word) return writeRunProperty(word.from, word.to, incoming);
       if (from.paragraphId === to.paragraphId && from.offset === to.offset) {
         // The stored-marks lane: a collapsed caret has no range to format, so the toggle is
-        // remembered and applied to the next characters typed at this position (Word's
+        // remembered and applied to the next characters typed at this position (the expected
         // behavior). Moving the caret discards it — the composition root owns that rule.
         //
         // A toggle that lands BACK on what the document already gives disarms the entry
@@ -752,7 +767,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
 
     clearFormatting() {
       if (refuseRunFormat()) return;
-      // Word's eraser, and Word's split: character formatting is a RANGE, paragraph
+      // The eraser, and the split: character formatting is a RANGE, paragraph
       // formatting is not. The selected text loses its direct `w:rPr`; every paragraph the
       // selection touches loses its direct `w:pPr` — which includes `w:pStyle`, so the
       // paragraph falls back to the document's default style — and its mark.

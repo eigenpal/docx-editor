@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The Delete cells dialog offered only the existing row and column deletions; no operation shifted cells.",
+  "after": "A new shiftTableCells tree operation removes selected cells and ends their rows with w:gridAfter, or moves cell content up the selected columns; the dialog and the deleteCells command run it as one undo step.",
+  "reason": "The operation applies to the canonical tree and replicates through the existing primitive journal: removed cells, moved paragraphs with their node ids, fresh cells, and trPr attributes. Released replicas read those changes as for a merge. No shared field or serialization changes.",
+  "tests": [
+    "packages/core/src/store/__tests__/table-shift-cells-ops.test.ts",
+    "packages/core/src/store/__tests__/canonical-primitive-journal-coverage.test.ts",
+    "packages/core/src/editor/__tests__/delete-cells-backspace.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-shift-cells.test.ts"
+  ],
+  "changeset": "delete-cells-shift",
+  "migration": null
+}

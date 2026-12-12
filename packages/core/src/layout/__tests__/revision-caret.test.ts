@@ -1,4 +1,4 @@
-// The caret moves freely through visible deleted content — Word's rule.
+// The caret moves freely through visible deleted content.
 //
 // All-markup shows the struck words, so the reader can put the caret between any two of
 // them, character by character. What the caret space excludes is a deleted offset the

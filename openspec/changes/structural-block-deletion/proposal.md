@@ -6,7 +6,7 @@ The op vocabulary has no way to say that. Every operation in `TreeDocOp` edits t
 
 So deleting a range happens in two phases: `deleteText` on every paragraph the range covers, then `joinParagraphs` to collapse the emptied paragraphs into one. Phase 1 works everywhere. Phase 2 stops at a table — the paragraph before it and the paragraph inside its first cell are not siblings, so the join is not a paragraph edit at all and the store refuses it. Because a transaction is atomic, one refused join used to veto everything: Select All + Delete on any document containing a table deleted nothing at all. `deleteRangeOps` therefore skips joins that would cross a block boundary, trading the total failure for a partial one.
 
-The partial result is what a user sees today. Select All + Delete on `comprehensive-word-element-test.docx`, measured at the paginated surface:
+The partial result is what a user sees today. Select All + Delete on `comprehensive-element-test.docx`, measured at the paginated surface:
 
 | | before | after |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ Every call site that pairs a selection deletion with `orderedStart()` reads the 
 
 Measured the same way, Select All + Delete now leaves 19 top-level paragraphs, 20 paragraphs inside tables, 2 tables and 3 pages — against 29 / 317 / 15 / 7 before. What is left is exactly what the range cannot honestly be said to cover:
 
-- **Eight block-level `w:sdt` containers.** A content control is a deferred lane, so the canonical tree keeps it generic rather than typed. `deleteBlock` accepts only the three typed block kinds — admitting any generic block would let a delete gesture dismantle markup this engine only preserves, and Word's own `w:lock` semantics are not modelled, so a locked control would go with the rest. Their paragraphs are emptied; each container that stays is a join boundary, which is why one empty paragraph is left beside each.
+- **Eight block-level `w:sdt` containers.** A content control is a deferred lane, so the canonical tree keeps it generic rather than typed. `deleteBlock` accepts only the three typed block kinds — admitting any generic block would let a delete gesture dismantle markup this engine only preserves, and `w:lock` semantics are not modelled, so a locked control would go with the rest. Their paragraphs are emptied; each container that stays is a join boundary, which is why one empty paragraph is left beside each.
 - **Two tables holding paragraphs layout never emitted** — the five inside those content controls, plus one more. A paragraph with no layout fragment is not in document order, so no selection covers it, so its table is not fully contained. Removing it would delete text the user could not see was selected.
 
 The residue is one empty paragraph per surviving block, which is the same rule the plan applies everywhere. Removing block-level content controls is the next step and belongs to the content-controls lane, where the lock semantics live.

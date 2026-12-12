@@ -1,10 +1,11 @@
 import { sameNoteStory } from './surface-note-story.ts';
 import type { PointerHost, SurfacePointHit } from './surface-pointer.ts';
-import type { SemanticLayout } from '../layout/semantic-records.ts';
+import type { ContentControlBoundaryRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import type { AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
 import { turnedInlineDrawings } from '../layout/turned-inline-drawing-hit.ts';
 import { drawingPaintsPastBox } from '../layout/vector-shape-hit.ts';
 import {
+  contentControlAtPoint,
   findDrawingOverlayFrameInLayout,
   pageAtY,
   hitTestFragments,
@@ -77,13 +78,7 @@ export function surfacePointAt(
       return null;
     hit = hitTestPage(layout, index, { x: sheet.x - origin.x, y: sheet.y - origin.y }, options);
   }
-  if (
-    !hit ||
-    hit.pageIndex !== index ||
-    host.isReadOnlyPosition?.(hit.position) ||
-    host.isReadOnlyParagraph?.(hit.position.paragraphId)
-  )
-    return null;
+  if (!hit || hit.pageIndex !== index || host.isReadOnlyPosition?.(hit.position)) return null;
   return { hit, x: origin.x + hit.caret.x, y: origin.y + hit.caret.y };
 }
 
@@ -166,4 +161,28 @@ export function behindDrawingAt(
   const record = page.anchoredDrawings?.find((d) => d.drawingNodeId === id);
   if (record) return reachable(record) ? drawing : null;
   return turned.some((entry) => entry.drawing.drawingNodeId === id) ? drawing : null;
+}
+
+function controlById(
+  layout: SemanticLayout,
+  controlId: string
+): ContentControlBoundaryRecord | null {
+  return (layout.contentControls ?? []).find((control) => control.id === controlId) ?? null;
+}
+
+/** The placeholder prompt a hit lands in, from its control id or else from geometry. */
+export function placeholderAtHit(
+  layout: SemanticLayout,
+  hit: SemanticHit
+): ContentControlBoundaryRecord | null {
+  const id = hit.contentControlId;
+  if (!id) {
+    // Hit records may omit the id when resolved through a scoped story path — fall back to
+    // geometry so placeholder expansion still works inside headers/notes.
+    const point = { x: hit.caret.x, y: hit.caret.y + hit.caret.height / 2 };
+    const control = contentControlAtPoint(layout, hit.pageIndex, point);
+    return control?.placeholder ? control : null;
+  }
+  const control = controlById(layout, id);
+  return control?.placeholder ? control : null;
 }

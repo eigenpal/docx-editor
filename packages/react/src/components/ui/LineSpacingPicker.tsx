@@ -2,7 +2,7 @@
  * Line Spacing Picker Component (Radix UI)
  *
  * A dropdown selector for choosing line spacing values using Radix Select.
- * Styled like Google Docs with options: Single, 1.15, 1.5, Double
+ * Options: Single, 1.15, 1.5, Double
  */
 
 import * as React from 'react';
@@ -45,7 +45,7 @@ export interface LineSpacingPickerProps {
 // ============================================================================
 
 /**
- * Standard line spacing options (Google Docs style)
+ * Standard line spacing options
  * OOXML uses twips for line spacing when lineRule="auto"
  * 240 twips = 1.0 line spacing (single)
  */

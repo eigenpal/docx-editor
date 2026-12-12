@@ -1,11 +1,12 @@
 // Schema child orders of the property containers. The read repairs, the property writes and
 // the serializer all emit children in these orders, and the read cannot import the write modules.
 
+import { bodyWithOneFinalSection } from './ooxml-body-section-repair.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from './ooxml-tree.ts';
 
 /**
  * `CT_PPr`'s child sequence (ECMA-376 17.3.1.26). A `w:pPr` whose children are out of this
- * order is not merely untidy — Word reports the file as unreadable — and the flat property
+ * order is not merely untidy — it makes the file unreadable — and the flat property
  * list an op carries has no order of its own, so the merge imposes this one.
  */
 export const CT_PPR_SEQUENCE: readonly string[] = [
@@ -287,7 +288,7 @@ const isRevisionMark = (node: OoxmlNode): boolean =>
 
 /**
  * The property containers a row or a cell holds at most once. A table's repeated `w:tblPr`
- * merge in `tableChildren`, by the rule reference renderings follow for them.
+ * merge in `tableChildren`, by the same rule.
  */
 const SINGLE_CONTAINERS_OF: Readonly<Record<string, readonly string[]>> = {
   tr: ['tblPrEx', 'trPr'],
@@ -312,7 +313,9 @@ const CELL_MARKUP = new Set(['cellIns', 'cellDel', 'cellMerge']);
  *   wherever it sits, holds its children in schema order, a `w:tcPr` or `w:tblPrEx` the
  *   last of a repeated one;
  * - a row or a cell holds one of each of its property containers, a later one replacing
- *   a property an earlier one states, as reference renderings merge them.
+ *   a property an earlier one states;
+ * - a body holds one final `w:sectPr`, its first, as its last child
+ *   (`ooxml-body-section-repair.ts`).
  *
  * The reader and the serializer both repair through this one function, so a file opens the
  * way a save writes it, and a file saved then reopened keeps its fingerprint. A tree that
@@ -326,6 +329,7 @@ export function repairedPropertyChildren(
   children: readonly OoxmlNode[]
 ): readonly OoxmlNode[] {
   if (namespaceUri !== WML_NAMESPACE_URI) return children;
+  if (localName === 'body') return bodyWithOneFinalSection(children);
   if (Object.hasOwn(SINGLE_CONTAINERS_OF, localName)) {
     return mergedPropertyContainers(localName, children);
   }
@@ -363,8 +367,8 @@ export function withoutRepeatedProperties(
 }
 
 /**
- * `children` keeping only the last WML element of each name, the one reference renderings
- * show, or `children` itself when none repeats. Revision markup and extensions are not the
+ * `children` keeping only the last WML element of each name, the one that
+ * applies, or `children` itself when none repeats. Revision markup and extensions are not the
  * repair's to count.
  */
 function lastOfEachName(children: readonly OoxmlNode[]): readonly OoxmlNode[] {
@@ -389,8 +393,8 @@ const isWmlNamed = (node: OoxmlNode, localName: string): node is OoxmlElement =>
  * `children` with every `localName` container merged into the first, in schema order.
  *
  * Two collaborators who each give one row a property at once each write a `w:trPr` when it
- * had none, and the merge keeps both, which the schema does not allow. Reference renderings
- * merge such copies: a later copy replaces a property an earlier one states, and adds the
+ * had none, and the merge keeps both, which the schema does not allow. The repair
+ * merges such copies: a later copy replaces a property an earlier one states, and adds the
  * ones it alone states. Extensions all stay, since the schema does not count them. Copies
  * that carry revision markup for one slot stay as authored: which history survives is not
  * the repair's to decide, so that row or cell still saves both, and the revision walks

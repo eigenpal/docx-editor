@@ -113,7 +113,8 @@ export function putCaret(surface: PaginatedSurface, offset: number, paragraphInd
 export function selectCellRectangle(
   surface: PaginatedSurface,
   from: { row: number; column: number },
-  to: { row: number; column: number }
+  to: { row: number; column: number },
+  options: { readonly asRows?: boolean } = {}
 ): void {
   const table = surface
     .layout()
@@ -139,7 +140,8 @@ export function selectCellRectangle(
     address(to.row, to.column)
   );
   if (!rectangle) throw new Error('cell rectangle failed');
-  surface.setCellSelection(rectangle);
+  // `asRows`: selected as rows, as the row grip and Select row do; otherwise as a drag does.
+  surface.setCellSelection(options.asRows ? { ...rectangle, selectedAsRows: true } : rectangle);
 }
 
 export function mount(body: string): { surface: PaginatedSurface; container: HTMLElement } {

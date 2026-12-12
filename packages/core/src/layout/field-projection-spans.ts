@@ -1,5 +1,5 @@
 import type { OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
-import { parsedFieldSpansOf } from '../store/package/field-nodes.ts';
+import { parsedFieldScanOf } from '../store/package/field-nodes.ts';
 import { MAX_FIELD_INSTRUCTION_CHARS, MAX_FIELD_NESTING } from './field-instruction.ts';
 
 export interface FieldProjectionSpans {
@@ -10,11 +10,17 @@ export interface FieldProjectionSpans {
   /** `w:fldSimple` elements whose saved result is laid out as text (the `editable` mode). */
   readonly savedResultSimpleIds: ReadonlySet<string>;
   readonly coveredIds: ReadonlySet<string>;
+  /**
+   * Markers of a list field (TOC and similar) that starts here and ends in a later paragraph.
+   * The walk skips them, so the fields nested in its result are fields of this paragraph, as
+   * the store addresses them (`parsedFieldScanOf`).
+   */
+  readonly openFieldMarkerIds: ReadonlySet<string>;
 }
 
 /** Prepare the field span indexes used by one paragraph projection. */
 export function fieldProjectionSpansOf(paragraph: OoxmlParagraphNode): FieldProjectionSpans {
-  const fields = parsedFieldSpansOf(paragraph, {
+  const { spans: fields, openFieldMarkerIds } = parsedFieldScanOf(paragraph, {
     maxNesting: MAX_FIELD_NESTING,
     maxInstructionChars: MAX_FIELD_INSTRUCTION_CHARS,
   });
@@ -43,5 +49,6 @@ export function fieldProjectionSpansOf(paragraph: OoxmlParagraphNode): FieldProj
     savedResultBeginIds,
     savedResultSimpleIds,
     coveredIds,
+    openFieldMarkerIds,
   };
 }

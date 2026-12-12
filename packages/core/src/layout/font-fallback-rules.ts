@@ -12,6 +12,14 @@
 
 import { LOCALIZED_EAST_ASIAN_FAMILIES } from '../store/package/default-font-faces.ts';
 import type { FontRequest } from './font-resource.ts';
+import {
+  FONT_SUBSTITUTIONS,
+  fontSubstitutionFor,
+  keepsWidths,
+  substituteFrom,
+  substitutionLineBox,
+  type FontSubstituteMatch,
+} from './font-substitution-table.ts';
 
 /**
  * Localized names that documents saved in a Chinese, Japanese, or Korean locale write for
@@ -63,10 +71,52 @@ export const GLYPH_FALLBACK_FAMILIES: readonly string[] = Object.freeze([
   'Noto Emoji',
 ]);
 
+/**
+ * The text face of {@link GLYPH_FALLBACK_FAMILIES}. Latin, Greek, and Cyrillic text, combining
+ * marks, typographic spaces, and text punctuation or signs that the run's own face lacks draw
+ * in it, ahead of the symbol, math, and Arabic faces before it in the list.
+ *
+ * Those faces map many prose characters as well: Noto Sans Symbols 2 maps Basic Latin, Latin-1,
+ * Latin Extended, curly quotes, dashes, ellipsis, and Euro (with 1.1 em digits and 0.17 em
+ * single quotes), and Noto Sans Math maps Greek, Cyrillic, combining marks, and narrow spaces.
+ * An embedded font subset (`w:embedTrueTypeFonts` with `w:saveSubsetFonts`) holds only the
+ * characters that the document text uses, so list numbers and other text characters are often
+ * missing from it. A missing text character belongs in a text face, not in a symbol or math face.
+ */
+export const TEXT_GLYPH_FALLBACK_FAMILY = 'Times New Roman';
+
+/**
+ * The characters that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first: printable Basic Latin and
+ * Latin-1, Latin Extended, spacing modifiers, combining diacritical marks, Greek prose letters
+ * (leaving mathematical Greek variants U+03D0-03FF to the math face), Cyrillic, typographic
+ * spaces (excluding joiners and bidi controls U+200B-200F), dashes and curly quotes, ellipsis,
+ * Euro, and plain trademark.
+ */
+export const TEXT_GLYPH_FALLBACK_RANGE =
+  'U+20-7E, U+A0-3CF, U+400-52F, U+1E00-1FFF, U+2000-200A, U+2010, U+2013-2015, U+2018-2022, U+2026, U+202F, U+2039-203A, U+20AC, U+2122';
+
+const TEXT_GLYPH_FALLBACK_CHARACTERS =
+  /^[\u0020-\u007E\u00A0-\u03CF\u0400-\u052F\u1E00-\u1FFF\u2000-\u200A\u2010\u2013-\u2015\u2018-\u2022\u2026\u202F\u2039\u203A\u20AC\u2122]+$/u;
+const TEXT_GLYPH_FALLBACK_CHARACTER =
+  /[\u0020-\u007E\u00A0-\u03CF\u0400-\u052F\u1E00-\u1FFF\u2000-\u200A\u2010\u2013-\u2015\u2018-\u2022\u2026\u202F\u2039\u203A\u20AC\u2122]/u;
+
+/** Whether every character of `text` is one that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first. */
+export function takesTextGlyphFallbackFirst(text: string): boolean {
+  return TEXT_GLYPH_FALLBACK_CHARACTERS.test(text);
+}
+
 const SYMBOL_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 2);
 const TEXT_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 5);
 const EAST_ASIAN_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 8);
 const EMOJI_GLYPH_FALLBACKS = [...TEXT_GLYPH_FALLBACKS, ...GLYPH_FALLBACK_FAMILIES.slice(8)];
+
+/**
+ * The step of {@link GLYPH_FALLBACK_FAMILIES} that emoji presentation loads: the faces before
+ * the East Asian ones, then the emoji faces. A host that holds it holds a start of the chain
+ * for every character that step carries.
+ */
+export const EMOJI_GLYPH_FALLBACK_FAMILIES: readonly string[] =
+  Object.freeze(EMOJI_GLYPH_FALLBACKS);
 
 /**
  * {@link GLYPH_FALLBACK_FAMILIES} in the steps a host loads them on demand, by the kind of
@@ -81,9 +131,17 @@ const GLYPH_FALLBACK_STEPS: readonly (readonly [RegExp, readonly (readonly strin
   ],
   // Emoji presentation takes a color face first, whatever the faces before it cover.
   [/\p{Emoji_Presentation}|\uFE0F/u, [EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES]],
-  // Letters, marks, digits, and mathematics: the symbol faces do not carry them.
+  // Letters, marks, digits, and mathematics. The symbol, math, and Arabic faces map the Latin
+  // digits and letters too, so the shaper and the painter take the text face first for those
+  // ({@link TEXT_GLYPH_FALLBACK_FAMILY}).
   [
     /[\p{L}\p{M}\p{N}\p{Sm}]/u,
+    [TEXT_GLYPH_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
+  ],
+  // Latin punctuation and signs: the text face draws them first ({@link TEXT_GLYPH_FALLBACK_RANGE}),
+  // so a host loads it with the symbol faces before it.
+  [
+    TEXT_GLYPH_FALLBACK_CHARACTER,
     [TEXT_GLYPH_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
   ],
   [
@@ -118,61 +176,49 @@ export const GLYPH_FALLBACK_FACES: readonly FontRequest[] = Object.freeze(
   )
 );
 
-/** East Asian families that the CJK fallback face stands in for. */
-export const CJK_SUBSTITUTED_FAMILIES: readonly string[] = Object.freeze([
-  'MS Gothic',
-  'MS PGothic',
-  'MS UI Gothic',
-  'MS Mincho',
-  'MS PMincho',
-  'Meiryo',
-  'Yu Gothic',
-  'Yu Mincho',
-  'SimSun',
-  'NSimSun',
-  'SimHei',
-  'FangSong',
-  'KaiTi',
-  'DengXian',
-  'Microsoft YaHei',
-  'Microsoft JhengHei',
-  'MingLiU',
-  'PMingLiU',
-  'Batang',
-  'Gulim',
-  'Dotum',
-  'Malgun Gothic',
-]);
+/** East Asian families that the CJK fallback face stands in for, from the substitution table. */
+export const CJK_SUBSTITUTED_FAMILIES: readonly string[] = Object.freeze(
+  FONT_SUBSTITUTIONS.filter(
+    (row) => substituteFrom(row, 'fallback')?.family === CJK_FALLBACK_FAMILY
+  ).map((row) => row.family)
+);
 
 /**
- * Families whose text a fallback face can carry when the family itself is absent.
- *
- * Helvetica is the one metric match here (Arial was drawn to its widths, and Liberation Sans
- * to Arial's). The others are coverage, not metrics.
+ * Families whose text a fallback face can carry when the family itself is absent: the
+ * `fallback` substitutes of the table, and each alias of a packaged family in that family's
+ * packaged face. An alias is a metric match (Helvetica shares Arial's widths); the `fallback`
+ * substitutes are coverage, not metrics.
  * A `Map`, not an object: the key is file-derived.
  */
-const NAMED_SUBSTITUTES: ReadonlyMap<string, string> = new Map([
-  ['Cambria Math', 'Noto Sans Math'],
-  ['Georgia', SERIF_STAND_IN_FAMILY],
-  ['Verdana', SANS_STAND_IN_FAMILY],
-  ['Helvetica', SANS_STAND_IN_FAMILY],
-  ...CJK_SUBSTITUTED_FAMILIES.map((family) => [family, CJK_FALLBACK_FAMILY] as const),
-]);
+const NAMED_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
+  FONT_SUBSTITUTIONS.flatMap((row) => {
+    const named = substituteFrom(row, 'fallback');
+    const own = substituteFrom(row, 'packaged');
+    return [
+      ...(named ? [[row.family, named.family] as const] : []),
+      ...(own ? (row.aliases ?? []).map((alias) => [alias, own.family] as const) : []),
+    ];
+  })
+);
 
 /**
- * The metric-compatible substitute of each common family. A font package substitutes these
- * when the document names them exactly. Named through a style word or a localized name, they
- * resolve here instead.
+ * The packaged substitute of each family that has one, from the substitution table. A font
+ * package substitutes these when the document names them exactly. Named through a style word
+ * or a localized name, they resolve here instead.
  */
-const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map([
-  ['Calibri', 'Carlito'],
-  ['Cambria', 'Caladea'],
-  ['Times New Roman', SERIF_STAND_IN_FAMILY],
-  ['Arial', SANS_STAND_IN_FAMILY],
-  ['Courier New', MONO_STAND_IN_FAMILY],
-  ['Century Gothic', 'TeX Gyre Adventor'],
-  ['Segoe UI', 'Selawik'],
-]);
+const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
+  FONT_SUBSTITUTIONS.flatMap((row) => {
+    const own = substituteFrom(row, 'packaged');
+    return own ? [[row.family, own.family] as const] : [];
+  })
+);
+
+/**
+ * The document families that a packaged font set serves, and the faces it carries for them:
+ * the packaged substitute of each table family, by its table name only. Aliases such as
+ * Helvetica resolve through `NAMED_SUBSTITUTES` instead. The map holds `near-metric` rows too.
+ */
+export const PACKAGED_SUBSTITUTE_FAMILIES: ReadonlyMap<string, string> = METRIC_SUBSTITUTES;
 
 /**
  * The fallback faces a host can carry under their own names: the targets of every rule in
@@ -241,13 +287,29 @@ export function namedSubstituteFamily(family: string): string | undefined {
 }
 
 /**
- * Whether the named substitute of `family` has the widths of the family: its metric-compatible
- * substitute, or the one named substitute that is a metric match (Helvetica). Text in such a
+ * Whether the packaged substitute of `family`, or of the family it is an alias of, keeps the
+ * family's widths (`metric` or `near-metric` in the substitution table). Text in such a
  * substitute wraps where the family's own face wraps, so a host need not report it.
  */
 export function hasMetricCompatibleSubstitute(family: string): boolean {
-  const canonical = canonicalFontFamily(family).family;
-  return canonical === 'Helvetica' || METRIC_SUBSTITUTES.has(canonical);
+  const row = fontSubstitutionFor(canonicalFontFamily(family).family);
+  return row !== undefined && keepsWidths(substituteFrom(row, 'packaged'));
+}
+
+/**
+ * Whether a substitution from `family` to `target` uses a substitute of `similar` widths in
+ * the substitution table: a face of the same design class whose widths are close but not the
+ * same. Line breaks can move, so a renderer reports the family even though a font source
+ * served it.
+ */
+export function isSimilarSubstitution(family: string, target: string): boolean {
+  const row = fontSubstitutionFor(canonicalFontFamily(family).family);
+  const folded = target.trim().toLowerCase();
+  return (
+    row?.substitutes.some(
+      (substitute) => substitute.match === 'similar' && substitute.family.toLowerCase() === folded
+    ) ?? false
+  );
 }
 
 /**
@@ -278,21 +340,6 @@ export function genericStandInFamily(family: string): string {
 }
 
 /**
- * The line box of a missing family whose stand-in has another one, as em ratios of the font
- * size. Symbols that the text faces lack draw in Segoe UI Symbol, at the head of the glyph
- * fallback list: its line is 1.33 em, where the symbol stand-in is 1.7 em. A missing ballot
- * box would otherwise make its line a third taller.
- * A `Map`, not an object: the key is file-derived.
- */
-const STAND_IN_LINE_BOXES: ReadonlyMap<string, FallbackLineBox> = new Map([
-  // hhea ascender 2210 and descender 514 of a 2048-unit em, no line gap.
-  ['Segoe UI Symbol', { heightEm: 2724 / 2048, baselineEm: 2210 / 2048 }],
-  // hhea ascender 1765 and descender 539, no line gap: the box the measurers record for the
-  // family in `authored-line-boxes.ts`, so every renderer breaks lines alike.
-  ['Garamond', { heightEm: 2304 / 2048, baselineEm: 1765 / 2048 }],
-]);
-
-/**
  * The line box of any other missing symbol family that the symbol stand-in draws: the box of
  * the Symbol face, hhea ascender 2059 and descender 450 of a 2048-unit em, no line gap. The
  * missing face's own metrics are unknown, and the stand-in's 1.7 em line would make every
@@ -310,10 +357,12 @@ const SYMBOL_STAND_IN_LINE_BOX: FallbackLineBox = Object.freeze({
  * draws it applies.
  */
 export function standInLineBox(canonical: string, target: string): FallbackLineBox | undefined {
-  return (
-    STAND_IN_LINE_BOXES.get(canonical) ??
-    (target === SYMBOL_STAND_IN_FAMILY ? SYMBOL_STAND_IN_LINE_BOX : undefined)
-  );
+  // The table keeps the line box of a family whose stand-in has another one: Segoe UI Symbol,
+  // whose symbols the symbol stand-in draws, and Garamond. Only rows with no named substitute
+  // carry it here; a packaged substitute's box travels with its faces.
+  const row = fontSubstitutionFor(canonical);
+  const own = row && row.substitutes.length === 0 ? substitutionLineBox(row, 400) : undefined;
+  return own ?? (target === SYMBOL_STAND_IN_FAMILY ? SYMBOL_STAND_IN_LINE_BOX : undefined);
 }
 
 /**
@@ -353,13 +402,88 @@ export function isCjkRuledFontFamily(canonical: string): boolean {
 }
 
 /**
+ * How closely the fallback face `target` keeps the widths of `family`: the substitution
+ * table's `match` for that pair, `metric` for the family itself, and `coverage` for any other
+ * face, such as a class stand-in. The engine states it on every fallback substitution it makes,
+ * so a renderer never guesses from names ({@link reportsSubstitution}).
+ */
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch {
+  const canonical = canonicalFontFamily(family).family;
+  const folded = target.trim().toLowerCase();
+  if (canonical.toLowerCase() === folded || family.trim().toLowerCase() === folded) return 'metric';
+  const listed = fontSubstitutionFor(canonical)?.substitutes.find(
+    (substitute) => substitute.family.toLowerCase() === folded
+  );
+  return listed?.match ?? 'coverage';
+}
+
+/** {@link fallbackMatch} as a field to spread: omitted for `metric`, the default. */
+export function fallbackMatchField(
+  family: string,
+  target: string
+): { readonly match?: Exclude<FontSubstituteMatch, 'metric'> } {
+  const match = fallbackMatch(family, target);
+  return match === 'metric' ? {} : { match };
+}
+
+/** The script and symbol fallback faces, case-folded: each covers glyphs, not a text design. */
+const SCRIPT_FALLBACK_FACES: ReadonlySet<string> = new Set(
+  [
+    CJK_FALLBACK_FAMILY,
+    SYMBOL_STAND_IN_FAMILY,
+    'Noto Sans Math',
+    'Noto Sans Arabic',
+    'Twemoji Mozilla',
+    'Noto Emoji',
+  ].map((family) => family.toLowerCase())
+);
+
+/**
+ * Whether `target` is a script or symbol fallback face: the CJK face, the mathematics face, or
+ * a symbol, Arabic, or emoji face. A family drawn in one is reported like any other face of
+ * other widths, but a strict export accepts it: no text face could do better without the
+ * original font.
+ */
+export function isScriptFallbackFace(target: string): boolean {
+  return SCRIPT_FALLBACK_FACES.has(target.trim().toLowerCase());
+}
+
+/**
+ * Whether a renderer reports `family` drawn in `sourceFamily`: its lines can break at other
+ * places than in the original font. One rule for every renderer:
+ *   - the editor's font notice: `admittedDocumentSubstitutions` in
+ *     `layout/document-font-substitution.ts`, and `editor/shared-fallback-fonts.ts`;
+ *   - export coverage: the `standIns` loop in `export/document-export-shaping.ts`;
+ *   - the export reports: `fontSubstitutionNotice` in `export/font-report-text.ts`, which PDF
+ *     (`font-diagnostics.ts`) and Markdown conversion call;
+ *   - the `reportsStandIn` option that PDF and Markdown conversion pass to the export.
+ * A script fallback face is a separate check, {@link isScriptFallbackFace}, that each caller
+ * applies itself.
+ *
+ * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
+ * are not. The engine states one on each fallback face it adds ({@link fallbackMatch}). A
+ * font source's substitution without one keeps the widths, as `FontSourceSubstitution`
+ * states, unless the substitution table lists the pair as `similar`.
+ */
+export function reportsSubstitution(
+  family: string,
+  sourceFamily: string,
+  match?: FontSubstituteMatch
+): boolean {
+  if (family.trim().toLowerCase() === sourceFamily.trim().toLowerCase()) return false;
+  if (match !== undefined) return match === 'similar' || match === 'coverage';
+  return isSimilarSubstitution(family, sourceFamily);
+}
+
+/**
  * Whether `family` resolved through the generic stand-in rather than a metric-compatible
- * plan: a substitution whose family no rule answers for, or a CJK family in its stand-in
- * rather than the CJK face. A renderer reports these, since the page carries the text in
- * another font's metrics.
+ * plan: a substitution whose family no rule answers for, a substitute of only similar widths
+ * ({@link isSimilarSubstitution}), or a CJK family in its stand-in rather than the CJK face.
+ * A renderer reports these, since the page carries the text in another font's metrics.
  */
 export function isGenericStandIn(family: string, sourceFamily: string): boolean {
   if (family === sourceFamily) return false;
+  if (isSimilarSubstitution(family, sourceFamily)) return true;
   const canonical = canonicalFontFamily(family).family;
   if (isCjkRuledFontFamily(canonical)) return sourceFamily === genericStandInFamily(family);
   return !isRuledFontFamily(canonical);

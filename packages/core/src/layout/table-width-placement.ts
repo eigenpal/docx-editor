@@ -238,9 +238,9 @@ function spacedFrameShiftPt(
 /**
  * How far right a top-level right-to-left table in a text box sits from the mirrored
  * left-to-right geometry: 15 twips, in every mode and for every width type. Measured on
- * reference renderings of inline text boxes 2880 and 4320 twips wide, with percentage,
+ * inline text boxes 2880 and 4320 twips wide, with percentage,
  * absolute and automatic widths, leading, trailing and centred alignment, and cell margins
- * of 0 and 108 twips: every grid line sat 0.72 to 0.96pt right, at the renderer's 0.24pt
+ * of 0 and 108 twips: every grid line sat 0.72 to 0.96pt right, at a 0.24pt
  * position resolution.
  */
 const TEXT_BOX_BIDI_SHIFT_PT = 0.75;

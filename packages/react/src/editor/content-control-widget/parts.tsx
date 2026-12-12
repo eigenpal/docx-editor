@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import {
+  isComposingKeyEvent,
   calendarMonthNames,
   calendarDateForKey,
   calendarDateText,
@@ -197,7 +198,8 @@ export function ContentControlWidgetDay({ day, ...props }: ContentControlWidgetD
     widget.calendar.days.find((cell) => cell.today && !cell.otherMonth) ??
     widget.calendar.days.find((cell) => !cell.otherMonth);
   const roam = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (isComposingKeyEvent(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey)
+      return;
     const next = calendarDateForKey(day.iso, event.key, widget.session.locale, event.shiftKey);
     if (!next) return;
     event.preventDefault();
@@ -397,7 +399,7 @@ export function ContentControlWidgetInput(props: DocxEditorContentControlWidgetP
       'aria-controls': widget.kind === 'comboBox' ? widget.listId : undefined,
       'aria-autocomplete': widget.kind === 'comboBox' ? 'list' : undefined,
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
         event.preventDefault();
         event.stopPropagation();
         if (widget.kind === 'date') widget.applyDateText();
@@ -533,7 +535,7 @@ export function ContentControlWidgetYear(props: DocxEditorContentControlWidgetPa
         widget.showMonth(year, widget.calendar.month);
       },
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Enter' && !isComposingKeyEvent(event.nativeEvent)) {
           event.preventDefault();
           event.currentTarget.blur();
         }

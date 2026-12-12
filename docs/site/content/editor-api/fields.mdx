@@ -5,7 +5,7 @@ category: 'Editing API'
 order: 59
 ---
 
-A field stores an instruction and a cached result. Inserting or reading a field never evaluates its instruction. Only plain `PAGE` and `NUMPAGES` fields support evaluation.
+A field stores an instruction and a cached result. Inserting or reading a field never evaluates its instruction. Use `Field.updateResult()` to recalculate a plain `PAGE` or `NUMPAGES` field.
 
 Create a `runtime` with [Runtime and setup](/docs/2.x/editor-api/runtime).
 
@@ -39,6 +39,7 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | `Seq` | `SEQ` | A sequence name, then optional switches |
 | `StyleRef` | `STYLEREF` | A style name, quoted when it contains a space |
 | `Date`, `Time` | `DATE`, `TIME` | Optional switches |
+| `MergeField` | `MERGEFIELD` | A data field name, quoted when it contains a space or matches a refused type such as `Link`. Then optional `\b "text"`, `\f "text"`, `\m`, `\v`, `\# "picture"`, `\@ "picture"`, and `\*` with a format word such as `MERGEFORMAT` or `Upper`. Other switches refuse. |
 | `TOC` | `TOC` | Optional `\o` with ascending levels 1 through 9, `\h`, `\z`, and `\u` |
 
 | Rule | Detail |
@@ -46,10 +47,24 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | Length | 255 characters or fewer, with no tabs, line breaks, or control characters. |
 | Syntax | Switches, quoted strings, and bare words, separated by spaces. Quoted strings cannot contain `"` or `\`. |
 | Refused types | Types that fetch, embed, link, run, or prompt, such as `DDE`, `DDEAUTO`, `IncludeText`, `IncludePicture`, `Import`, `Link`, `MacroButton`, `AutoText`, `Hyperlink`, and `FillIn`, also inside arguments. |
-| `TOC` | Saves the instruction only. Duplicate or unknown switches, code writes, and `updateResult()` refuse. |
+| `TOC` | Saves the instruction only. Duplicate or unknown switches, code writes, and `updateResult()` refuse. See [Read and update tables of contents](#read-and-update-tables-of-contents). |
 | Enums | `FieldType` and `FieldTypeLiteral` list more types than creation supports. |
 
-New fields other than page and `TOC` fields are marked dirty, so a reader that evaluates fields recomputes them on open.
+The runtime marks fields other than `PAGE`, `NUMPAGES`, and `TOC` as dirty. A reader can use this flag to refresh their results.
+
+## Insert a mail merge field
+
+Use the exact column name from the data source. Quote names that contain spaces, such as `"Invoice Amount"`. The editor displays the cached result you supply. A mail merge application can later replace it. This example uses a template containing `Total: `.
+
+```ts
+await runtime.run(async (context) => {
+  const hit = context.document.body.search('Total: ').getFirst();
+  const field = hit.insertField('After', 'MergeField', '"Invoice Amount" \\# "0.00"');
+  await context.sync();
+  field.result.insertText('12.50', 'Replace');
+  await context.sync();
+});
+```
 
 ## Propose a field as a tracked change
 
@@ -107,9 +122,11 @@ const codes = await runtime.run(async (context) => {
 
 | Member | Behavior |
 | --- | --- |
-| `Body.fields`, `Range.fields` | A `FieldCollection` with `items`, `getFirst()`, `getLast()`, and their `OrNullObject` forms. A range lists fields it fully contains. |
+| `Body.fields`, `Range.fields` | A `FieldCollection` with `items`, `getFirst()`, `getLast()`, and their `OrNullObject` forms, in document order. A range lists fields it fully contains. |
 | `Field.code` | Writing `'PAGE'` or `'NUMPAGES'` keeps the cached result. Code writes refuse on protected fields, unsupported instructions, and while tracking. |
 | `Field.delete()` | Removes the field. Its proxy becomes invalid. |
+
+The collections list fields that start and end in one paragraph and hold no other field. A table of contents is a `TOC` field whose result spans its row paragraphs. The `TOC` field itself is not listed, but the fields in its rows are, so each row's `PAGEREF` field is listed. `TOA`, `INDEX`, and `BIBLIOGRAPHY` fields work the same way. A `w:hyperlink` element is a link, not a field, and is not listed. Office.js also lists the `TOC` field and fields that hold other fields, and it reports each `w:hyperlink` element as a `HYPERLINK` field.
 
 A field whose instruction spans paragraphs is not listed in `Body.fields` or `Range.fields`, so `Field.delete()` cannot reach it. To remove it, delete a range that covers the whole field, from the start of the field through the end of its result. The delete removes the field characters, the instruction with the paragraphs inside it, and the result, then joins the paragraphs on each side. Like any untracked range delete, it also removes pending tracked changes inside the field, and it leaves an inline content control in the result with empty content. A delete that covers only part of the field fails with `NotSupported`. With change tracking on, the delete also fails with `NotSupported`, because a tracked deletion of another author's field is not supported.
 
@@ -158,6 +175,46 @@ await runtime.run(async (context) => {
 ```
 
 `Field.updateResult()` computes the result from measured pagination, including section page-number formats. Several updates can share a sync, but no other document writes, so finish layout-changing edits first. Updates fail with `NotSupported` without pagination, for unsupported instructions, or when the result cannot be rewritten.
+
+## Read and update tables of contents
+
+`context.document.tablesOfContents` lists tables of contents in the main body, in document order. It excludes tables of figures that use `\a` or `\c`. Read the collection once to update all page numbers in one batch.
+
+```ts
+await runtime.run(async (context) => {
+  const tables = context.document.tablesOfContents;
+  tables.load('items');
+  await context.sync();
+
+  for (const table of tables.items) table.updatePageNumbers(); // Requires pagination on a server.
+  await context.sync();
+});
+```
+
+| Member | Behavior |
+| --- | --- |
+| `upperHeadingLevel`, `lowerHeadingLevel` | The range of `\o "n-m"`, or 1 and 9 without a range. |
+| `arePageNumbersIncluded` | `false` when the instruction has `\n`. |
+| `areBuiltInHeadingStylesUsed`, `areFieldsUsed`, `areHyperlinksUsedOnWeb`, `arePageNumbersHiddenOnWeb` | `true` when the instruction has `\o`, `\f`, `\h`, or `\z`. |
+| `range` | Whole paragraphs, from the paragraph of the field begin to the paragraph of the field end. |
+| `delete()` | Removes the field, its rows, and its table of contents content control. The headings stay. |
+| `updatePageNumbers()` | Rewrites the page number of each row from measured pagination. The rows stay. |
+
+Configure [server pagination](#configure-measured-server-pagination) before updating page numbers. Sync other edits first. You can batch page-number updates with page-field updates. If new numbers move headings onto different pages, update again in a separate sync.
+
+A row without a matching heading keeps its number. An instruction with `\n` and no level range skips all page numbers. To populate an empty table or add headings, [refresh the entire table in the editor](/docs/2.x/guides/fields#refresh-a-table-of-contents).
+
+These calls refuse, and nothing changes:
+
+| Error | Cause |
+| --- | --- |
+| `NotSupported` | A property write, `set()`, `add()`, or `markTocEntry()`. |
+| `NotSupported` | A read of `arePageNumbersRightAligned`, `tabLeader`, or `tableId`. |
+| `NotSupported` | `updatePageNumbers()` without pagination, or for an instruction with switches the engine cannot read, such as `\p`, `\t`, or `\n` with a level range. |
+| `ConflictingChanges` | `updatePageNumbers()` shares a sync with an edit other than a page update. |
+| `NotSupported` | `delete()` or `updatePageNumbers()` with `TrackMineOnly`. |
+| `InvalidArgument` | The table is in a locked or data-bound content control. |
+| `InvalidObjectPath` | The table was deleted after you loaded it. Load the collection again. |
 
 ## Limits
 

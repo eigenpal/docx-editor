@@ -7,7 +7,7 @@
 3. Extend canonical operation planning and protocol validation. Reuse store operations; extract shared host-neutral helpers from browser commands where needed.
 4. Add proxy hydration, addressing, collections, and pending-object resolution before exposing new editing methods.
 5. Add missing formatting and control creation, lists, tables, images, breaks, page furniture, and fields.
-6. Run round-trip workflows on both hosts, inspect uncertain results in local Word, then reconcile reports and documentation.
+6. Run round-trip workflows on both hosts, inspect uncertain results in a local desktop DOCX application, then reconcile reports and documentation.
 
 The canonical store remains the only write path. Package parts, relationships, and nodes must commit atomically.
 New operations participate in protocol validation, capability reporting, tracking policy, lock checks, conflict detection, and stable error mapping.
@@ -38,7 +38,7 @@ Existing signature differences in the original 44 members require review too; ad
 - Controls: wrap the intended range, assign stable IDs, handle plain/rich types, and enforce both lock axes including ancestors. Do not flatten surrounding bookmarks or controls.
 - Pictures: bounded base64 PNG/JPEG decoding, media/relationship allocation, points-to-EMU dimensions, aspect lock semantics, alt text escaping, and shared relationship preservation on deletion.
 - Breaks: page and next-page section breaks, insertion locations, section-property ownership, and header/footer inheritance.
-- Page furniture: access/create missing primary header/footer parts using the Office-shaped section/body path. Preserve linked and first/even variants; explicitly document limitations.
+- Page furniture: access/create missing primary header/footer parts using the Office.js-shaped section/body path. Preserve linked and first/even variants; explicitly document limitations.
 - Fields: PAGE and NUMPAGES only for evaluation. Define `code` parsing, field identity, cached result replacement, and save/reopen behavior. Never execute arbitrary field instructions. A dirty flag alone is not a successful `updateResult()` computation.
 - Review: Off and TrackMineOnly with explicit author; verify revision records and original/final text. Never disable tracking to permit another operation.
 
@@ -56,9 +56,9 @@ The exhaustive checker remains a separate informational report; integrate with P
 Use synthetic fixtures with sentinel text, styles, bookmarks, unrelated parts, and shared relationships.
 For each group, test positive edits, invalid inputs/targets, locks/tracking refusals, and preservation after save/reopen.
 Inspect canonical XML and semantic content; a successful promise or screenshot alone is insufficient.
-For ambiguous behavior, open a generated disposable fixture in local Microsoft Word. Record app version, fixture, steps, expected/observed results, and saved artifact evidence.
-Word UI checks establish document behavior, not Office.js invocation semantics. Use pinned signatures and official API documentation for that contract.
-Do not change the user's open documents. Keep unresolved Word observations explicit.
+For ambiguous behavior, open a generated disposable fixture in a local desktop DOCX application. Record app version, fixture, steps, expected/observed results, and saved artifact evidence.
+Desktop UI checks establish document behavior, not Office.js invocation semantics. Use pinned signatures and official API documentation for that contract.
+Do not change the user's open documents. Keep unresolved desktop observations explicit.
 
 ## Delivery
 
@@ -74,4 +74,4 @@ Assign distinct ordinary-document tasks: contract/template revision, report auth
 Each app must perform real edits, save, reopen, and assert document results. Capture compile failures, runtime bugs, missing navigation, unclear errors, and batching problems.
 Combine their feedback into one tracked findings log. Fix required API gaps, add regression coverage, and rerun each affected app.
 Then run an independent reviewer loop on the final diff and evidence. Unresolved required behavior prevents opening the PR.
-Local Word provides additional document verification where semantics or rendering remain uncertain.
+Local desktop inspection provides additional document verification where semantics or rendering remain uncertain.

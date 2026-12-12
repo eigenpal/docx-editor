@@ -92,7 +92,7 @@ function diffClassOrInterfaceSymbol(previous, next) {
   }
 
   // The symbol's own facts, not just its members'. `requirementSet` is diffed
-  // per member already; a class whose whole requirement set moves (Word API
+  // per member already; a class whose whole requirement set moves (WordApi
   // 1.1 -> 1.9) is the same kind of fact and feeds
   // `provenance.targetRequirementSets`.
   const requirementSetChanged = changedField(previous.requirementSet, next.requirementSet);

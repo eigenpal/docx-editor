@@ -158,7 +158,9 @@ export function projectGroupVectorMembers(
         components[ordered] = { ...components[ordered]!, picturesBelow };
     }
   };
-  for (const { member, space, groupFill, groupFillBox } of members) {
+  // `memberIndex` counts as `projectGroupTextboxes` does (`memberIndex`), so layout can find
+  // the components of a member whose box fits its text.
+  for (const [memberIndex, { member, space, groupFill, groupFillBox }] of members.entries()) {
     orderAmongPictures();
     if (pictureNodeIds?.has(member.id)) {
       // The group picture paints the raster. The member's fill paints under it and its outline
@@ -242,7 +244,10 @@ export function projectGroupVectorMembers(
     // One gradient spans the box of the group that sets it; each member shows its own part.
     const spanning = spanningGroupGradient(member, groupFill, groupFillBox, resolveSchemeColor);
     const placed = memberComponents.map((component) => {
-      const moved = transformComponent(component, place.offset, place.scaleX, place.scaleY);
+      const moved = {
+        ...transformComponent(component, place.offset, place.scaleX, place.scaleY),
+        groupMemberIndex: memberIndex,
+      };
       return spanning && moved.fillGradient ? { ...moved, fillGradient: spanning } : moved;
     });
     // Members of a turned nested group turn with it.

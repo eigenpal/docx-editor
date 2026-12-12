@@ -24,23 +24,23 @@ export interface FontAssetManifestEntry {
 export const FONT_ASSET_MANIFEST: readonly FontAssetManifestEntry[] = [
   {
     file: 'Caladea-Bold.ttf',
-    byteLength: 84492,
-    hash: 'sha256:ae3cb2dcbc925809dd29d2a44e9802211cab66be541bacbfc9c08c74b27c3742',
+    byteLength: 58892,
+    hash: 'sha256:74eda4fc5ffba0d8dc4aa76d41499f5ab76168d9ed6141c6417064c6244db9b6',
   },
   {
     file: 'Caladea-BoldItalic.ttf',
-    byteLength: 83356,
-    hash: 'sha256:ccabaa7b7e2fdf253d2b1a5fa699dd8a3df8d835a9eb285ad82631a677eb76c0',
+    byteLength: 61828,
+    hash: 'sha256:f47a35ad6cd0efa9914d93f9d03c93e30c55da43674bccfabac73b3c0d522c01',
   },
   {
     file: 'Caladea-Italic.ttf',
-    byteLength: 83780,
-    hash: 'sha256:4359a8e24f748b6447b1ff6d7a174febe70961d29f8bb8634b56dacd740a3deb',
+    byteLength: 61860,
+    hash: 'sha256:9c968bf60ba1e851cdfea77c71e3540c57792f77482dd241acc29d1425569c4e',
   },
   {
     file: 'Caladea-Regular.ttf',
-    byteLength: 81600,
-    hash: 'sha256:f1e899278b7b4491aba5b6a8253c4b04c050cc59b21865be5c37559a775153cd',
+    byteLength: 58964,
+    hash: 'sha256:d2f6cad33f191e65b68bd74e6d4f7708080a41b32db635866109df3090265d91',
   },
   {
     file: 'Carlito-Bold.ttf',
@@ -174,8 +174,8 @@ export const FONT_ASSET_MANIFEST: readonly FontAssetManifestEntry[] = [
   },
   {
     file: 'TwemojiMozilla.ttf',
-    byteLength: 1474284,
-    hash: 'sha256:6d90152ee0d29e82fe2a87793af5aa4b7ad13e6538360889e141e81ed299ee8e',
+    byteLength: 1486044,
+    hash: 'sha256:18521d4dd37a2d2ff9dff5937b680e7f2c026d195dc405c8b722a54f1e6685ed',
   },
 ];
 

@@ -2,7 +2,7 @@
 //
 // The painted pages are contenteditable, so the browser draws the caret itself — one DEVICE
 // pixel, which on a 2x display is a hairline that reads as a rendering artefact rather than
-// a cursor. Every desktop word processor draws a two-pixel insertion point, so the engine
+// a cursor. A two-pixel insertion point reads as a cursor, so the engine
 // paints its own and suppresses the native one for exactly as long as it does.
 //
 // It also appears where the native caret does not. An EMPTY paragraph paints no text span,
@@ -86,6 +86,11 @@ export interface SurfaceCaretInput {
   /** When true, hide the engine caret (range selection / IME still take precedence). */
   readonly suppress?: boolean;
   /**
+   * With `suppress`, also hide the browser's caret: selected table cells keep a collapsed DOM
+   * selection in one cell, and its native caret would claim a position the cells do not have.
+   */
+  readonly hideNativeCaret?: boolean;
+  /**
    * Prefer this sheet when the same paragraph paints on multiple pages (open shared HF).
    */
   readonly preferredPageIndex?: number;
@@ -163,7 +168,7 @@ export function createSurfaceCaret(
   element.dataset.docxMarker = '';
   element.setAttribute('contenteditable', 'false');
   element.setAttribute('aria-hidden', 'true');
-  // Dark mode inverts `.docx-page-content` wholesale to get Word's dark page. The caret is
+  // Dark mode inverts `.docx-page-content` wholesale to get a dark page. The caret is
   // painted inside that subtree, so it counter-inverts the way images and highlights
   // already do — otherwise the dark theme's light `--doc-caret` inverts to dark-on-dark.
   // The stylesheet's contrast ring rides through the same inversion as the core it rings,
@@ -385,6 +390,12 @@ export function createSurfaceCaret(
     const input = read();
     if (composing || !hasFocus() || input.suppress) {
       hide();
+      if (!composing && hasFocus() && input.suppress && input.hideNativeCaret) {
+        // Inline on the scoped story too: its `[contenteditable='true']` rule beats inheritance.
+        pagesLayer.style.setProperty('caret-color', 'transparent');
+        suppressedHost = input.scopedHost ?? null;
+        suppressedHost?.style.setProperty('caret-color', 'transparent');
+      }
       return;
     }
     // A range selection shows the browser's highlight; an insertion point inside it would

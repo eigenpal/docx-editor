@@ -1,6 +1,6 @@
-// `w14:paraId` — Word's stable paragraph identity.
+// `w14:paraId` — the stable paragraph identity.
 //
-// Word (2013+) stamps every `<w:p>` with an 8-hex `w14:paraId` (paired with
+// Files stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
 // `w14:textId`). Other parts anchor to it: `commentsExtended.xml` threads comment
 // replies by it, tracked-changes/coauthoring merge references it, and the public
 // contract addresses paragraphs by it (`DocAnchor.paraId`). This module owns the
@@ -9,14 +9,14 @@
 //
 // Value rules (MS-DOCX §2.6.2.3 / §2.6.2.4 — an MS extension, not ECMA-376):
 // 8 hex digits, greater than 0x00000000 and less than 0x80000000, unique among
-// the paragraphs of one document part, matched case-insensitively. Word treats
+// the paragraphs of one document part, matched case-insensitively. Consumers treat
 // `00000000` as absent. `w14:textId` carries no uniqueness requirement.
 //
 // Minting is DETERMINISTIC (FNV-1a over a caller-supplied seed), not random:
 // `splitParagraphMany` must stay byte-identical to the sequence of single splits
 // it stands for, reopening the same bytes must rebuild the same tree, and tests
-// must be reproducible. Randomness buys nothing here — uniqueness is what Word
-// requires, and the collision bump provides it.
+// must be reproducible. Randomness buys nothing here — uniqueness is what consumers
+// require, and the collision bump provides it.
 
 import {
   MC_NAMESPACE_URI,
@@ -197,7 +197,7 @@ export function w14PrefixInScopeAt(part: OoxmlPart, node: OoxmlElement): string 
   return null;
 }
 
-/** The minted `[w14:paraId, w14:textId]` pair. `textId` mirrors `paraId`: it has no uniqueness requirement, no consumer reads it, and one allocator is simpler than two — but Word writes both, so we write both. */
+/** The minted `[w14:paraId, w14:textId]` pair. `textId` mirrors `paraId`: it has no uniqueness requirement, no consumer reads it, and one allocator is simpler than two — but files carry both, so we write both. */
 export function mintedParagraphIdentityAttributes(
   prefix: string,
   value: string
@@ -290,7 +290,7 @@ function isWmlParagraphElement(node: OoxmlNode): node is OoxmlElement {
   );
 }
 
-/** Document-order WML `<w:p>` elements at any depth — typed AND demoted-generic (a demoted `w:p` is still a paragraph to Word), including paragraphs nested in table cells, SDTs and textbox content. */
+/** Document-order WML `<w:p>` elements at any depth — typed AND demoted-generic (a demoted `w:p` is still a paragraph in the file), including paragraphs nested in table cells, SDTs and textbox content. */
 function collectWmlParagraphs(root: OoxmlElement): OoxmlElement[] {
   const paragraphs: OoxmlElement[] = [];
   const visit = (node: OoxmlNode): void => {
@@ -310,7 +310,7 @@ function isIdentityAttribute(attribute: OoxmlAttribute): boolean {
 }
 
 /** Every prefix that ANY binding in the tree ties to a URI other than w14 — a prefix in this set can be shadowed at some paragraph's depth (`xmlns:w14="urn:evil"` mid-tree) and is unusable for minting. */
-function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
+export function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
   const conflicting = new Set<string>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
@@ -324,7 +324,7 @@ function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
 }
 
 /** A prefix for the w14 URI outside the conflicting set — usable at EVERY depth. */
-function chooseW14Prefix(conflicting: ReadonlySet<string>): string {
+export function chooseW14Prefix(conflicting: ReadonlySet<string>): string {
   if (!conflicting.has('w14')) return 'w14';
   for (let suffix = 97; suffix <= 122; suffix += 1) {
     const candidate = `w14${String.fromCharCode(suffix)}`;
@@ -350,7 +350,7 @@ function freezeElement(element: OoxmlElement): OoxmlElement {
  * by the paragraph's structural node id) for paragraphs whose id is missing,
  * malformed, zero, out of range, or a duplicate. Adds the root `xmlns` binding
  * the minted attributes need. Returns the INPUT PART REFERENCE when there is
- * nothing to do — a document Word saved yesterday re-serializes byte-identical.
+ * nothing to do — a document saved with valid ids re-serializes byte-identical.
  *
  * Attribute-only rebuilds move no child, so every node keeps its structural-path
  * id; the copy respreads only the ancestors of changed paragraphs.
@@ -382,7 +382,7 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   const rootPrefix = w14RootPrefix(part.root);
   // The byte-stability early return: nothing to mint, and kept ids (if any) already
   // have a root binding. Deliberately does NOT scan for shadowed subtrees — a fully
-  // identified Word document must re-serialize byte-identical, and the split path
+  // identified DOCX document must re-serialize byte-identical, and the split path
   // resolves its own in-scope prefix per paragraph anyway.
   if (toMint.length === 0 && !(keptAny && rootPrefix === null)) return part;
 

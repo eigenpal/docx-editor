@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Field results, note reference marks, and legacy form fields were painted unselectable, so the browser drew no selection band on them, and a native selection end inside one mapped to no model position.",
+  "after": "Those atoms take the native selection band. A native end inside one maps to the atom edge away from the other end, and the surface writes the selection back so the band covers the whole atom.",
+  "reason": "Only local paint styles and the local reading of the browser selection change. Shared nodes, operations, awareness payloads, snapshots, and serialization are unchanged; the presence of a range over field results paints on the peer and its delete and undo converge.",
+  "tests": [
+    "packages/core/src/editor/__tests__/field-result-selection-highlight.test.ts",
+    "packages/core/src/editor/__tests__/computed-field-dom-boundaries.test.ts",
+    "e2e/collaboration.presence.spec.ts"
+  ],
+  "changeset": "field-result-selection-highlight",
+  "migration": null
+}

@@ -1,3 +1,4 @@
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { resolveLocale } from '../store/store/text-form-date-locale.ts';
 /** The stateful keyboard behavior used by all value lists. @public */
 export interface ContentControlListNavigation {
@@ -23,7 +24,7 @@ export function createContentControlListNavigation(locale?: string): ContentCont
     keyDown(event, root) {
       if (
         event.defaultPrevented ||
-        event.isComposing ||
+        isComposingKeyEvent(event) ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey

@@ -28,6 +28,19 @@ describe('createRunDefaultsResolver', () => {
     expect(resolve(null)).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 22 });
   });
 
+  test('a size written as a universal measure reads as half-points (ST_HpsMeasure)', () => {
+    const resolve = createRunDefaultsResolver(
+      stylesRoot(
+        '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Aptos"/><w:sz w:val="11pt"/>' +
+          '</w:rPr></w:rPrDefault></w:docDefaults>' +
+          '<w:style w:type="paragraph" w:styleId="Title"><w:rPr><w:sz w:val="26pt"/></w:rPr></w:style>'
+      ),
+      NO_THEME
+    );
+    expect(resolve(null)).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 22 });
+    expect(resolve('Title')).toEqual({ fontFamily: 'Aptos', fontSizeHalfPoints: 52 });
+  });
+
   test("a style's own rPr wins over docDefaults", () => {
     const resolve = createRunDefaultsResolver(
       stylesRoot(
@@ -91,7 +104,7 @@ describe('createRunDefaultsResolver', () => {
   });
 
   test('an East Asian token on a Latin slot resolves the a:ea face, never the Latin one', () => {
-    // `w:asciiTheme="minorEastAsia"` is legal: Word's "use East Asian fonts also on
+    // `w:asciiTheme="minorEastAsia"` is legal: the "use East Asian fonts also on
     // Latin text". The token decides the face; the attribute that carried it does not.
     const styles = stylesRoot(
       '<w:docDefaults><w:rPrDefault><w:rPr>' +

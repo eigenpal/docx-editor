@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Moving whole table rows with cut and paste could lose another participant's typing in a cut cell.",
+  "after": "Concurrent typing follows the moved characters when the first rich paste of the cut lands the rows at a cell caret or over selected rows.",
+  "reason": "The writer uses existing character origins and paragraph tombstones, as the table cut writer does. A row cut writes no new deletion records and no new fields. The cut ID stays in the local clipboard and journal. Earlier readers use their existing move rules to materialize the room.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-row-cut-move.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-row-cut-paste.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-peer-typing.test.ts"
+  ],
+  "changeset": "cut-paste-row-peer-typing",
+  "migration": null
+}

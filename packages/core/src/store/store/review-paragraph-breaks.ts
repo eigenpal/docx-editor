@@ -1,4 +1,4 @@
-// Word reviews adjacent text and paragraph marks as one insertion/deletion, even when
+// Review treats adjacent text and paragraph marks as one insertion/deletion, even when
 // the file gives each site a separate revision id. Keep every site for atomic resolution.
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import {

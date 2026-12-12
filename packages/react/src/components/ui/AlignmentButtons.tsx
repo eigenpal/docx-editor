@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 /**
- * Alignment Dropdown Component (Google Docs style)
+ * Alignment Dropdown Component
  *
  * A single dropdown button for paragraph alignment controls:
  * - Shows current alignment icon + chevron
@@ -24,7 +24,7 @@ import type { TranslationKey } from '../../i18n';
 
 /**
  * The paragraph alignments this control understands, in OOXML `w:jc`
- * vocabulary (`both` is Word's justify; `distribute` renders as justify).
+ * vocabulary (`both` is justify; `distribute` renders as justify).
  * Presentation-only: the dropdown emits the first four.
  */
 export type ParagraphAlignment = 'left' | 'center' | 'right' | 'both' | 'distribute';

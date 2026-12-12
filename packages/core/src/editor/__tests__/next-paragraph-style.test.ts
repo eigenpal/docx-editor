@@ -1,4 +1,4 @@
-// Word's `w:next`: Enter at the end of a paragraph starts one in the style that paragraph's
+// `w:next`: Enter at the end of a paragraph starts one in the style that paragraph's
 // style names as its follower. A heading is followed by body text, not by another heading.
 //
 // The rule is about where the caret is, not about the split: Enter in the MIDDLE of a
@@ -41,7 +41,7 @@ function docx(styles: string, body: string): Uint8Array {
   });
 }
 
-/** A Normal that follows itself, and a Heading 1 that follows into Normal — Word's own shape. */
+/** A Normal that follows itself, and a Heading 1 that follows into Normal — the standard shape. */
 const STYLES =
   `<w:style w:type="paragraph" w:default="1" w:styleId="Normal">` +
   `<w:name w:val="Normal"/><w:next w:val="Normal"/></w:style>` +
@@ -117,7 +117,7 @@ describe('Enter and the style for the following paragraph', () => {
   test('Enter at the end of a heading starts a body paragraph', () => {
     const { surface } = mount(docx(STYLES, HEADING));
     pressEnterAt(surface, 0, 5);
-    // Normal is the document default, so Word authors no `w:pStyle` at all for it.
+    // Normal is the document default, so saved files carry no `w:pStyle` at all for it.
     expect(authoredStyles(surface)).toEqual(['Heading1', null]);
   });
 
@@ -246,7 +246,7 @@ describe('Enter and the style for the following paragraph', () => {
     const { surface } = mount(docx(STYLES, body));
     pressEnterAt(surface, 0, 5);
     expect(authoredStyles(surface)).toEqual(['Heading1', null]);
-    // Word carries indents, spacing and borders across Enter. Only the style is decided anew.
+    // Indents, spacing and borders carry across Enter. Only the style is decided anew.
     expect(authoredNames(surface, 1)).toEqual(['ind']);
   });
 
@@ -254,7 +254,7 @@ describe('Enter and the style for the following paragraph', () => {
     // A suggested Enter proposes a `w:ins` mark on the HEAD, and rejecting it merges the
     // two paragraphs back keeping the SURVIVING tail's `w:pPr`. A tail in the follower
     // style would therefore demote the very heading the reviewer took the break back from.
-    // Word records a `w:pPrChange` for this; there is no tracked paragraph-property write
+    // The format records a `w:pPrChange` for this; there is no tracked paragraph-property write
     // here, so the follower style is declined instead.
     const { surface } = mount(docx(STYLES, HEADING), 'Ada Lovelace');
     surface.setEditingMode('suggest');

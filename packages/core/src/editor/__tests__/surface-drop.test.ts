@@ -1,4 +1,5 @@
 import { paragraphTextOf } from '../../store/store/tree-op-apply.ts';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -77,6 +78,20 @@ describe('drop position and insertion', () => {
     expect(paragraphTextOf(editor.surface!.session.part(), position.paragraphId)).not.toBe(
       'alpha bravo charlieDROP'
     );
+  });
+
+  test('dropped HTML keeps its formatting through the paste lanes', () => {
+    const { editor, pages } = opened();
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Strong');
+    data.setData('text/html', '<p><b>Strong</b></p>');
+    const event = drag('drop', 5, 5, data);
+    pages.dispatchEvent(event);
+    expect(editorDropHandled(event)).toBe(true);
+    const xml = serializeOoxmlPart(editor.surface!.session.part());
+    expect(xml).toMatch(/<w:b\/>(?:<[^>]+>)*<w:t[^>]*>Strong<\/w:t>/);
+    editor.surface!.undo();
+    expect(editor.surface!.session.bodyText()).toBe('alpha bravo charlie');
   });
 
   test('custom handlers claim the native payload before default insertion', () => {
@@ -209,6 +224,18 @@ test('viewing mode rejects drops without changing the selection', () => {
   expect(container.querySelector('[data-docx-drop-caret]')).toBeNull();
 });
 
+test('a dragged TIFF file is accepted, so the browser fires the drop', async () => {
+  const { pages, container } = opened();
+  const tiff = new DataTransfer();
+  tiff.items.add(
+    new File([new Uint8Array([0x49, 0x49, 42, 0])], 'scan.tif', { type: 'image/tiff' })
+  );
+  pages.dispatchEvent(drag('dragover', 5, 5, tiff));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(tiff.dropEffect).toBe('copy');
+  expect(container.querySelector('[data-docx-drop-rejection]')).toBeNull();
+});
+
 test('rejected drag feedback is stable and clears on acceptance and cancellation', async () => {
   const { editor, pages, container } = opened();
   const unsupported = new DataTransfer();
@@ -216,7 +243,7 @@ test('rejected drag feedback is stable and clears on acceptance and cancellation
   pages.dispatchEvent(drag('dragover', 5, 5, unsupported));
   await new Promise((resolve) => setTimeout(resolve, 30));
   const badge = container.querySelector('[data-docx-drop-rejection]');
-  expect(badge?.textContent).toBe('Drop a PNG, JPEG, GIF, or text.');
+  expect(badge?.textContent).toBe('Drop a PNG, JPEG, GIF, TIFF, or text.');
   expect(unsupported.dropEffect).toBe('none');
   pages.dispatchEvent(drag('dragover', 8, 5, unsupported));
   await new Promise((resolve) => setTimeout(resolve, 30));

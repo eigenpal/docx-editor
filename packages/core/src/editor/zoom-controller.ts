@@ -27,8 +27,14 @@ export interface ZoomControllerHost {
   container(): HTMLElement | null;
   /** The active mode. Read every time — a `setZoomMode` must take effect without a re-install. */
   mode(): ZoomMode;
-  /** One page's width at 100%, in CSS pixels, or null before the first layout. */
-  pageWidthPx(): number | null;
+  /**
+   * One page's width at 100%, in CSS pixels, or null before the first layout.
+   *
+   * With `current` false, the host answers from the last published layout and leaves a
+   * pending pass to its own task: a resize, an attach, or a mode change only decorates the
+   * view. `refitIfPageResized` passes true, because there the page itself changed size.
+   */
+  pageWidthPx(current: boolean): number | null;
   /**
    * The authored page width in twips, or null with no document.
    *
@@ -64,6 +70,14 @@ export interface ZoomController {
    * and a real refit only on one that moved the page.
    */
   refitIfPageResized(): void;
+  /**
+   * Recompute ONLY if the published first page is a different width than the last fit read.
+   *
+   * A fit that is not about a page change reads the published layout, which can still lag a
+   * page-setup change whose pass is pending. The publish that ends that pass calls this, so
+   * the fit catches up without forcing the pass itself. A number comparison otherwise.
+   */
+  refitIfPublishedPageResized(): void;
   /** Stop observing and cancel any pending frame. */
   detach(): void;
 }
@@ -143,6 +157,8 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
   let frame: number | null = null;
   /** The authored page width the last fit was computed against; see `refitIfPageResized`. */
   let fittedPageWidthTwips: number | null = null;
+  /** The page width in CSS px the last fit read; see `refitIfPublishedPageResized`. */
+  let fittedPageWidthPx: number | null = null;
 
   function cancelFrame(): void {
     if (frame === null) return;
@@ -150,7 +166,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     frame = null;
   }
 
-  function refit(): void {
+  function refit(current = false): void {
     const mode = host.mode();
     if (!isFitMode(mode)) return;
     const container = host.container();
@@ -161,9 +177,10 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       host.reviewPaneScrolls?.() === true && reviewPaneEntitledZoom(mode, host.zoom()) !== null;
     const width = availableWidth(container, reviewPaneScrolls);
     if (width === null) return;
-    const pageWidthPx = host.pageWidthPx();
+    const pageWidthPx = host.pageWidthPx(current);
     if (pageWidthPx === null) return;
     fittedPageWidthTwips = host.pageWidthTwips();
+    fittedPageWidthPx = pageWidthPx;
 
     const next = fitZoom({
       availableWidthPx: width,
@@ -191,7 +208,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     if (frame !== null) return;
     frame = frames.requestAnimationFrame(() => {
       frame = null;
-      refit();
+      refit(false);
     });
   }
 
@@ -199,7 +216,18 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
     refitIfPageResized(): void {
       const twips = host.pageWidthTwips();
       if (twips === null || twips === fittedPageWidthTwips) return;
-      refit();
+      refit(true);
+    },
+
+    refitIfPublishedPageResized(): void {
+      if (fittedPageWidthPx === null || !isFitMode(host.mode())) return;
+      const published = host.pageWidthPx(false);
+      if (published === null || published === fittedPageWidthPx) return;
+      // Asked once per width: a box that cannot be measured yet must not schedule a frame on
+      // every later publish. The refit runs in a frame when the host has one, out of the
+      // publish that called, because a rescale repaints every page.
+      fittedPageWidthPx = published;
+      schedule();
     },
 
     attach(): void {
@@ -219,7 +247,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       }
       refit();
     },
-    refit,
+    refit: () => refit(false),
     detach(): void {
       cancelFrame();
       observer?.disconnect();
@@ -228,6 +256,7 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       // The next document may be any size; a width carried over from the last one would make
       // the guard above answer "unchanged" for a page that changed completely.
       fittedPageWidthTwips = null;
+      fittedPageWidthPx = null;
     },
   };
 }

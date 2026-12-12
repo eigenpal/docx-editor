@@ -184,7 +184,7 @@ describe('a click above or below the lines', () => {
 describe('the nearest-block rule weights the vertical axis', () => {
   // An indented first paragraph and a full-width second one. A point in the left margin,
   // LEVEL with the first line, is horizontally nearer the second paragraph's box and
-  // vertically nearer the first. Word puts the caret on the line you are level with.
+  // vertically nearer the first. The caret goes on the line you are level with.
   const layout = lay(
     `<w:p><w:pPr><w:ind w:left="1440"/></w:pPr><w:r><w:t>first</w:t></w:r></w:p>` + p('second')
   );
@@ -584,7 +584,7 @@ describe('the caches key on everything their answer depends on', () => {
 
 describe('the caret x of a trimmed line end', () => {
   test('comes from the span that holds the offset, not from the right edge', () => {
-    // Two runs each contributing one trailing space — ordinary in producer-split text. The
+    // Two runs each contributing one trailing space — ordinary in run-split text. The
     // caret used to paint at the far right edge, past the space it had just stepped back over.
     const layout = lay(
       `<w:p><w:r><w:t xml:space="preserve">${'word '.repeat(14)}word</w:t></w:r>` +

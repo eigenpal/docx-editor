@@ -9,6 +9,7 @@
 // takes back everything the letter spacing and the engine add.
 import type { StyleSpanRecord } from '../layout/semantic-records.ts';
 import { syntheticBoldGraphemeStarts } from '../layout/synthetic-bold.ts';
+import { resetInheritedText } from './page-host-isolation.ts';
 
 /** The painted font of a span, read from the styles paint set on its element. */
 export interface PaintedFont {
@@ -41,6 +42,11 @@ const domProbe: BoldWideningProbe = (document, font, weight, text) => {
   const probe = document.createElement('span');
   probe.setAttribute('aria-hidden', 'true');
   const css = probe.style;
+  // The probe hangs off the host `body`, so it takes the same inherited-text reset as a
+  // painted page: a host `text-transform` or `font-stretch` changed the measured face. It
+  // also takes the page's rendering mode, so it measures the advances paint draws.
+  resetInheritedText(css);
+  css.textRendering = 'geometricPrecision';
   css.position = 'absolute';
   css.left = '-100000px';
   css.top = '0';

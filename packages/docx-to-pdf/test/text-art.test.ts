@@ -8,7 +8,7 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { exportPdf } from '../src/index.ts';
 import { formatDefaultsDocx } from './fixture.ts';
 
-// WordArt on a text path paints as the vector components the text art layout draws: the
+// A VML text path (`v:textpath`) paints as the vector components the text art layout draws: the
 // extruded walls in shades of the extrusion colour, then the front face with its gradient.
 
 const NS =
@@ -41,7 +41,7 @@ async function firstPageCommands(bytes: Uint8Array): Promise<string> {
     .join('\n');
 }
 
-test('extruded WordArt on a text path paints lit walls under a gradient front face', async () => {
+test('an extruded VML text path paints lit walls under a gradient front face', async () => {
   const body = `<w:p>${ART}</w:p>`;
   const result = await exportPdf(
     formatDefaultsDocx(body, {

@@ -57,6 +57,8 @@ export async function POST(request: Request): Promise<Response> {
 
 Configure your server's request size limit before `request.arrayBuffer()` reads the body. The output byte limit does not limit uploaded bytes. Set a concurrency limit appropriate for your available memory.
 
+To convert concurrent requests on worker threads, with a queue limit and hard deadlines, use a pool from `createPdfExportPool`. [Handle pool errors](scaling.md#handle-pool-errors) maps its errors, such as `PdfPoolQueueFullError`, to HTTP status codes.
+
 ## Next.js
 
 Use `export const runtime = 'nodejs'` in the route file. Place the handler in `app/api/convert/route.ts`.
@@ -93,6 +95,8 @@ for (const name of ['first', 'second']) {
 ```
 
 The exporter disposes its document session after each call, including failed calls. For repeated exports or both formats from one layout, use [a reusable PDF session](markdown-contract.md#reuse-one-session).
+
+To convert in parallel on worker threads, use `exportPdfBatch` or a pool from `createPdfExportPool`. See [PDF export speed and scaling](scaling.md#convert-a-batch).
 
 ## Runtime checks
 

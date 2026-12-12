@@ -314,6 +314,12 @@ for (const [shape, body] of SHAPES) {
             fail('the bookmark end comes before its start');
           }
           if (inserted <= probe(before)) fail('nothing was inserted');
+          // Suggesting refuses a refresh (it has no tracked form), so the refresh that checks
+          // the field runs in editing mode, over the proposed insertion.
+          if (mode === 'suggesting') {
+            if (editor.can({ type: 'refreshToc' }).ok) fail('suggesting allowed a refresh');
+            expect(editor.setEditingMode('editing').ok).toBe(true);
+          }
           for (const toc of detectBodyTocs(surface.session.part())) {
             const refreshed = editor.exec({ type: 'refreshToc', tocId: toc.id });
             if (!refreshed.ok) fail(`refresh refused (${refreshed.reason})`);
@@ -380,6 +386,7 @@ test('tracked typing at an edge inside your own insertion extends it (suggesting
       const written = bodyXml(editor);
       if (!fieldsWellFormed(written)) failures.push(`${place}: field characters no longer pair up`);
       if ((written.match(/<w:ins /g) ?? []).length !== 1) failures.push(`${place}: ${written}`);
+      expect(editor.setEditingMode('editing').ok).toBe(true);
       for (const toc of detectBodyTocs(editor.surface!.session.part())) {
         expect(editor.exec({ type: 'refreshToc', tocId: toc.id }).ok).toBe(true);
       }

@@ -2,7 +2,7 @@
  * Generate e2e/fixtures/header-vml-emf.docx — a generated fixture for the
  * "first-page header with a VML→EMF letterhead image" code path.
  *
- * Structure mirrors what Word emits for an OLE picture in a header:
+ * Structure mirrors what producers emit for an OLE picture in a header:
  *   word/header1.xml         <w:hdr><w:p><w:r><w:object><v:shape><v:imagedata r:id="rId1"/>
  *   word/_rels/header1.xml.rels  rId1 → media/image1.emf
  *   word/media/image1.emf    minimal EMF header wrapping a small PNG bitmap
@@ -13,7 +13,7 @@
  * fully spec-compliant metafile — it only needs to (a) carry the .emf
  * extension so the parser tags it `image/x-emf`, and (b) contain a
  * complete PNG stream so `extractMetafileRaster` can recover it. The
- * original bytes round-trip via `verbatimXml`, so Word never has to
+ * original bytes round-trip via `verbatimXml`, so no consumer has to
  * read this EMF.
  */
 import JSZip from 'jszip';

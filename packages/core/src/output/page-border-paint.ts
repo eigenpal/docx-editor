@@ -24,7 +24,7 @@ function paintPageBorderStroke(
   rule.style.position = 'absolute';
   const vertical = stroke.side === 'left' || stroke.side === 'right';
   const published = (vertical ? stroke.box.width : stroke.box.height) * scale;
-  // Word's ¼pt frames are 0.33 CSS px at 96dpi and vanish. Snap a single rule to a screen
+  // ¼pt frames are 0.33 CSS px at 96dpi and vanish. Snap a single rule to a screen
   // hairline; compound styles were already inflated in layout and keep what they were given.
   // The rule grows INWARD from its published outer face, so the snap never crosses the paper's
   // edge: a bottom or right rule is pinned by its far side, exactly as `w:pBdr` does it.

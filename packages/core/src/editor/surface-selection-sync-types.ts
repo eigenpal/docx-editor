@@ -23,6 +23,11 @@ export interface SurfaceSelectionSyncDeps {
    * window, and can move between them while mounted.
    */
   readonly pagesLayer: HTMLElement;
+  /**
+   * Browser spellchecking is on: a range selected from script, which this surface did not
+   * write, is taken up before an edit. Proofing extensions select the word they fix that way.
+   */
+  readonly adoptsScriptRanges?: boolean;
   /** The CURRENT model selection — read per call, never captured. */
   selection(): SemanticSelection;
   /** Publish a selection: mirrors it into the DOM and reports the new state. */
@@ -36,6 +41,11 @@ export interface SurfaceSelectionSyncDeps {
    */
   insertOwner?(): string | undefined;
   compositionUsesTyping?(): boolean;
+  /**
+   * Whether a composition that starts now leaves the document as it is: a drawing is selected
+   * as an object, so the composed text has no place. Its painted text goes when it ends.
+   */
+  compositionDropped?(): boolean;
   /**
    * The caret offset after `length` characters land at `offset`. Text inserted at a prompt's
    * edge replaces the prompt, so it lands where the prompt began, not at `offset`.
@@ -80,11 +90,13 @@ export interface SurfaceSelectionSyncDeps {
   textOf(paragraphId: string): string;
   /** A plain composed insertion commits on a later task: surface-composition-commit. */
   commitComposed?: ComposedLaneDeps['commitComposed'];
+  typingContinuation?: ComposedLaneDeps['typingContinuation'];
   modelTextOf?: ComposedLaneDeps['modelTextOf'];
   later?: ComposedLaneDeps['later'];
+  insertionLanding?: ComposedLaneDeps['insertionLanding'];
   /**
    * The ops that apply the surface's armed caret formatting (stored marks) to text the
-   * readback is about to insert at `offset`, or `[]` when nothing is armed there. Word
+   * readback is about to insert at `offset`, or `[]` when nothing is armed there. The engine
    * applies the typing format to composed text exactly like typed text, and this is the
    * only insertion lane that does not go through `type()`.
    *
@@ -92,13 +104,22 @@ export interface SurfaceSelectionSyncDeps {
    * anchor relocates through the same landing rule as `replacementOffset`, so a
    * composition that replaces the author's own pending text keeps the armed format
    * instead of silently dropping it.
+   *
+   * `planned` is the edit itself. With it, text that replaces a range takes the run
+   * properties of the first character it replaces.
    */
   pendingFormatOps?(
     paragraphId: string,
     offset: number,
     length: number,
-    replacing?: { readonly start: number; readonly end: number }
+    replacing?: { readonly start: number; readonly end: number },
+    planned?: readonly TreeDocOp[]
   ): TreeDocOp[];
+  /**
+   * The ops of a composed replacement inside one paragraph, with the insertion first, so the
+   * text goes into the first replaced character's run (`surface-replacement-order.ts`).
+   */
+  orderReplacement?(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[];
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   /** The surface's clock, so every phase timer reads the same one. */
   now(): number;
@@ -194,12 +215,20 @@ export interface SurfaceSelectionSync {
    * window synchronously or they edit the stale range.
    */
   adoptBeforeInput(): void;
+  /**
+   * While held, the browser's selection is not read back: a proofing lane has moved it for
+   * one task to start the browser's spellchecker (the pro proofing module). The lane
+   * writes the model selection back before it releases the hold.
+   */
+  holdDomSelection(hold: boolean): void;
   /** Whether an IME is composing, which suspends repainting. */
   isComposing(): boolean;
   /** Whether a composition at the caret would start over text the last one left unpainted. */
   continuesComposition(): boolean;
   /** Commit queued composed text: every flush point calls this before anything else. */
   landComposed(): void;
+  /** Whether composed text is queued, so the model does not hold it yet. */
+  composedPending(): boolean;
   /**
    * Record that the browser may park its own selection as the FIX-UP of a prevented input.
    *
@@ -227,8 +256,14 @@ export interface SurfaceSelectionSync {
    * A key the keymap or the browser acts on itself ends that window: a caret key, or an
    * editing chord, moves the selection on purpose. An input method's own `keydown` (`key`
    * `Unidentified`, `keyCode` 229) does not.
+   *
+   * Answers whether the input method owns the key: a composition is active (this surface's
+   * state, or `isComposing`), or it is the `keyCode` 229 Enter, Escape, Backspace, or Delete
+   * that committed the composition just before. The surface then skips its form field,
+   * checkbox, and keymap commands for the key. A commit Tab or arrow key still acts. The key is
+   * not prevented: an edit the input method passes on arrives as `beforeinput`.
    */
-  noteKeyDown(event: KeyboardEvent): void;
+  noteKeyDown(event: KeyboardEvent): boolean;
   /** Whether the browser's selection is the user's, not an input method's correction. */
   browserSelectionTrusted(): boolean;
   readonly onSelectionChange: () => void;

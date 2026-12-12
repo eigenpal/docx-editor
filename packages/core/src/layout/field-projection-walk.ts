@@ -41,7 +41,7 @@ import {
   resetFieldParseState,
 } from './field-instruction.ts';
 import { isInsideOpenFieldInstruction } from './field-instruction-scope.ts';
-import { projectSimpleFieldResult } from './field-simple-result.ts';
+import { projectSimpleFieldResult, simpleFieldPieceExtras } from './field-simple-result.ts';
 import {
   appendNestedPageResult,
   createNestedPageTracker,
@@ -72,7 +72,12 @@ import { legacyCheckboxAccessibleName } from '../store/package/legacy-checkbox-a
 import { legacyFormFieldDataOf } from '../store/package/field-nodes.ts';
 import { plainRefSpec } from './field-ref-parse.ts';
 import { fieldProjectionSpansOf } from './field-projection-spans.ts';
-import { markSavedResultPieces, savedSimpleResultLink } from './field-saved-result.ts';
+import {
+  isSimpleFormText,
+  markSavedResultPieces,
+  savedSimpleResultLink,
+} from './field-saved-result.ts';
+import { markSimpleFormTextResult, withFormTextPlaceholder } from './fixed-width-spaces.ts';
 import {
   emptyNamespaceScope,
   namespaceScopeForNode,
@@ -484,6 +489,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       }
 
       if (grand.kind === 'runProperties') continue;
+      // An open list field's markers: its result is this paragraph's ordinary content.
+      if (spans.openFieldMarkerIds.has(grand.id)) continue;
 
       if (isFldChar(grand, 'begin')) {
         if (pending?.atomic) pending.hasNestedField = true;
@@ -553,6 +560,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const match = onFldCharSeparate(field);
         if (outermostSeparate && pending) {
           captureSeparatedInstruction(pending, field, match, displayMode);
+          if (pending.formText) pending.placeholderEnd = offset;
           // Prefer separate-run style until a measurable result run donates one.
           pending.props = props;
           pending.style = style;
@@ -576,7 +584,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       if (isFldChar(grand, 'end')) {
         const outermostEnd = field.nesting === 1;
         // A SYMBOL or FORMCHECKBOX with no `separate` at all (begin/instr/end) still renders
-        // in Word. The machine's buffer is reset by `onFldCharEnd`, so capture BEFORE advancing.
+        // as a field. The machine's buffer is reset by `onFldCharEnd`, so capture BEFORE advancing.
         if (outermostEnd && pending?.atomic && field.phase === 'instruction') {
           const effective = effectiveFieldInstruction(field);
           if (!effective.overflow && !field.nestingOverflow) {
@@ -608,7 +616,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // (`walkParagraph` over `atomicFieldSpansOf`) only zeroes the nodes of ATOMIC spans,
         // so ordinary `w:t` between its begin and separate keeps real model offsets — and
         // layout must paint what the store addresses, or every offset after the field lies.
-        // Word would not save such content, but a file that carries it shows it.
+        // Such content is unusual, but a file that carries it shows it.
         if (pending?.atomic) continue;
       }
 
@@ -640,7 +648,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
           if (pending.atomic) {
             // The flag records only what THIS display mode keeps: a `w:del`-wrapped result
             // hidden by the proposed view is gone from that view, and suppressing synthesis
-            // over it would paint nothing where Word (after accepting) shows the display
+            // over it would paint nothing where the view (after accepting) shows the display
             // text. Vanish-hidden content still sets it — that is the case the flag exists
             // for.
             if (revisionsVisible(revisions, displayMode, authorFilter))
@@ -689,7 +697,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const modelWidth = positional ? 0 : text.length;
         if (text.length === 0) continue;
 
-        // A field can be tracked as a whole — Word writes a deleted hyperlink as `w:del`
+        // A field can be tracked as a whole — a deleted hyperlink is stored as `w:del`
         // around the begin/instr/separate/result/end run — and its result text is BUFFERED
         // here and flushed when the field closes, by which time the walk has already left the
         // wrapper and `revisions` is empty again. Apply the suppression at buffer time or a
@@ -703,7 +711,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // The result EXISTS in this display mode, whatever hides it below (vanish included) —
         // the flush needs the distinction to keep synthesis from painting over a result the
         // file hid on purpose. Revision-suppressed content does NOT count: the mode resolved
-        // it away, and Word (after accepting the deletion) synthesizes over the gap.
+        // it away, and the view (after accepting the deletion) synthesizes over the gap.
         if (pending.atomic && !fieldSuppressed) pending.sawResultContent = true;
 
         // Deleted characters are recorded whether or not they were laid out, exactly as they
@@ -732,6 +740,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         if (fieldSuppressed) {
           if (pending.atomic && nestedPage.active) nestedPage.noteResult(false);
           if (!pending.atomic) {
+            if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
             offset += modelWidth;
             pending.bufferOffset = offset;
           }
@@ -759,6 +768,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
 
         // Demoted field: result text is ordinary addressable content.
         if (style.hidden || pending.hidesResult) {
+          // Text that is not shown does not end the placeholder that opens a FORMTEXT result.
+          if (pending.placeholderEnd === offset) pending.placeholderEnd += modelWidth;
           offset += modelWidth;
           pending.bufferOffset = offset;
           continue;
@@ -773,7 +784,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // stack. The walk is STILL inside the wrapper here, so the live stack is the right one,
         // unlike the atomic flush, which runs after the walk has left it. The link matters for
         // the same reason: a demoted field inside a `w:hyperlink` lost its href here once.
-        pending.buffered.push({
+        const result: FieldAwarePiece = {
           text,
           style,
           start: offset,
@@ -785,7 +796,8 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
           // EVERY buffered result piece is a field's displayed result — a demoted
           // (unterminated) field's cache shades exactly like a FORMTEXT's editable one.
           fieldAtom: { formField: pending.formField },
-        });
+        };
+        pending.buffered.push(...withFormTextPlaceholder(pending, result));
         offset += modelWidth;
         pending.bufferOffset = offset;
         continue;
@@ -863,14 +875,10 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     if (!projected) return;
     // `w:ffData` is a `w:fldChar` payload, so a simple field is never a legacy form field. A body
     // page field carries its kind so document finalize substitutes the page's value.
-    push(projected.text, projected.props, projected.style, true, start, start + 1, {
-      fieldAtom: {
-        formField: false,
-        ...(projected.pageField ? { pageField: projected.pageField } : {}),
-        ...(projected.pageRef ? { pageRef: projected.pageRef } : {}),
-      },
-      ...(projected.link ? { linkOverride: projected.link } : {}),
-    });
+    const first = pieces.length;
+    const { text, props, style } = projected;
+    push(text, props, style, true, start, start + 1, simpleFieldPieceExtras(projected));
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, start);
   };
 
   /**
@@ -890,6 +898,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     currentLink = savedSimpleResultLink(simple, previousLink, projectFieldLink);
     for (const inner of simple.children) processInline(inner, depth + 1, scope, containerDepth + 1);
     currentLink = previousLink;
+    if (isSimpleFormText(simple)) markSimpleFormTextResult(pieces, first, resultStart);
     markSavedResultPieces(pieces, first, resultStart, offset);
   };
 

@@ -78,9 +78,9 @@ That assertion failed because undo retains unused numbering definitions.
 The review does not classify that resource retention as a P2 defect.
 Existing-list formatting undo and redo restore the complete saved package data.
 
-## Word inspection fixture
+## Manual inspection fixture
 
-Created `/tmp/pr811-word-round2/structural.docx` from the public report-agent output.
+Created `/tmp/pr811-roundtrip-round2/structural.docx` from the public report-agent output.
 The additional operations use public APIs and actual Carlito font measurement.
 
 Expected results:
@@ -92,7 +92,7 @@ Expected results:
 - The body NUMPAGES field displays `2`.
 
 The original report footer cache remains unchanged.
-The root reviewer owns Word inspection and the Word save/reopen check.
+The root reviewer owns manual inspection and the native save/reopen check.
 
 ## Verification
 

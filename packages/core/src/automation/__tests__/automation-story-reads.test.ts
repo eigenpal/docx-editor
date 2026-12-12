@@ -71,7 +71,7 @@ describe('the paragraphs of a story', () => {
 });
 
 describe("a story's text", () => {
-  test('separates paragraphs with a carriage return, the way Word does', () => {
+  test('separates paragraphs with a carriage return', () => {
     const host = open(docx(`${p('alpha')}${p('beta')}`));
     const { body } = roots(host);
     expect(storyText(host, body)).toBe('alpha\rbeta');

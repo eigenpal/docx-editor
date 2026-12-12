@@ -21,7 +21,7 @@ Current layout: pages centered in a flex container at 816px width (US Letter), w
 - Accept/reject UI for tracked changes (individual and bulk)
 - Document shifts left when sidebar is active, with leader lines connecting comments to text
 - Full DOCX round-trip for comments and tracked changes
-- Keyboard shortcuts matching Google Docs conventions
+- Keyboard shortcuts following common editor conventions
 
 **Non-Goals:**
 
@@ -40,10 +40,10 @@ Current layout: pages centered in a flex container at 816px width (US Letter), w
 
 **Alternatives considered**:
 
-- **Floating popover per comment**: More like Google Docs, but complex to position across paginated layout, and becomes unmanageable with many comments
-- **Bottom panel**: Doesn't match Word/Docs UX, poor for long comment threads
+- **Floating popover per comment**: Common in browser-based editors, but complex to position across paginated layout, and becomes unmanageable with many comments
+- **Bottom panel**: Doesn't match common document-editor UX, poor for long comment threads
 
-**Rationale**: Right-side sidebar is the standard pattern in both Word and Docs. The existing `DocumentOutline` component provides a proven pattern. Absolute positioning within the editor container keeps the sidebar scrollable with the document.
+**Rationale**: Right-side sidebar is the standard pattern in common document editors. The existing `DocumentOutline` component provides a proven pattern. Absolute positioning within the editor container keeps the sidebar scrollable with the document.
 
 ### 2. Document layout shift: CSS transform on pages container
 
@@ -117,6 +117,6 @@ Current layout: pages centered in a flex container at 816px width (US Letter), w
 
 ## Open Questions
 
-1. **Should suggestion mode be persisted in the DOCX file?** Word stores this in document settings. For MVP, keep it as editor-only UI state.
+1. **Should suggestion mode be persisted in the DOCX file?** DOCX files store this in document settings. For MVP, keep it as editor-only UI state.
 2. **How to handle overlapping comments?** Multiple comments on the same text range — stack highlights with different opacities? Defer to phase 2.
-3. **Should resolved comments be hidden or shown dimmed?** Google Docs hides them; Word shows them dimmed. Start with a toggle to show/hide resolved.
+3. **Should resolved comments be hidden or shown dimmed?** Some editors hide them; others show them dimmed. Start with a toggle to show/hide resolved.

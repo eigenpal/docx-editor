@@ -4,7 +4,7 @@
 // followed by its revision marks. Two collaborators who each give one row or cell a property
 // at once can leave the row with two `w:trPr`, the cell with two `w:tcPr`, or one `w:tcPr`
 // with two `w:vAlign`, which the schema does not allow. The reader and the serializer merge
-// those into one container in schema order, as reference renderings do: a later copy
+// those into one container in schema order: a later copy
 // replaces a property an earlier one states, and adds the ones it alone states.
 
 import { expect, test } from 'bun:test';

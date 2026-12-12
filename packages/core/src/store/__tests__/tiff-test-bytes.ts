@@ -37,6 +37,9 @@ const TAG_STRIP_OFFSETS = 273;
 const TAG_SAMPLES_PER_PIXEL = 277;
 const TAG_ROWS_PER_STRIP = 278;
 const TAG_STRIP_BYTE_COUNTS = 279;
+const TAG_X_RESOLUTION = 282;
+const TAG_Y_RESOLUTION = 283;
+const TAG_RESOLUTION_UNIT = 296;
 export const TIFF_FIELD_SHORT = 3;
 export const TIFF_FIELD_LONG = 4;
 export const TIFF_FIELD_RATIONAL = 5;
@@ -88,8 +91,58 @@ export function buildTiff(options: BuildTiffOptions): Uint8Array {
   return out;
 }
 
+/** XResolution and YResolution as `[numerator, denominator]`, and an optional ResolutionUnit. */
+export interface TiffResolution {
+  readonly x: readonly [number, number];
+  readonly y: readonly [number, number];
+  readonly unit?: number;
+}
+
+function rationalBytes(value: readonly [number, number], littleEndian: boolean): Uint8Array {
+  const bytes = new Uint8Array(8);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, value[0], littleEndian);
+  view.setUint32(4, value[1], littleEndian);
+  return bytes;
+}
+
+function resolutionEntries(
+  resolution: TiffResolution | undefined,
+  littleEndian: boolean
+): TiffDirectoryEntry[] {
+  if (!resolution) return [];
+  const entries: TiffDirectoryEntry[] = [
+    {
+      tag: TAG_X_RESOLUTION,
+      fieldType: TIFF_FIELD_RATIONAL,
+      count: 1,
+      value: { external: rationalBytes(resolution.x, littleEndian) },
+    },
+    {
+      tag: TAG_Y_RESOLUTION,
+      fieldType: TIFF_FIELD_RATIONAL,
+      count: 1,
+      value: { external: rationalBytes(resolution.y, littleEndian) },
+    },
+  ];
+  if (resolution.unit !== undefined) {
+    entries.push({
+      tag: TAG_RESOLUTION_UNIT,
+      fieldType: TIFF_FIELD_SHORT,
+      count: 1,
+      value: resolution.unit,
+    });
+  }
+  return entries;
+}
+
 /** A real baseline TIFF: uncompressed RGB, one strip, four flat colour quadrants. */
-export function baselineRgbTiff(width: number, height: number, littleEndian = true): Uint8Array {
+export function baselineRgbTiff(
+  width: number,
+  height: number,
+  littleEndian = true,
+  resolution?: TiffResolution
+): Uint8Array {
   const pixels = new Uint8Array(width * height * 3);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -125,6 +178,7 @@ export function baselineRgbTiff(width: number, height: number, littleEndian = tr
         count: 1,
         value: pixels.length,
       },
+      ...resolutionEntries(resolution, littleEndian),
     ],
   });
 }

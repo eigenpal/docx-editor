@@ -217,6 +217,6 @@ test('image layout modes demo — wrap, move, alt text, resize, undo/redo, save/
   mkdirSync(screenshotDir, { recursive: true });
   writeFileSync(
     join(screenshotDir, 'editor-image-layout-modes-demo.txt'),
-    'Editor output capture (NOT Word reference). Top-and-bottom wrap, keyboard move/resize, alt text persisted after save/reopen via file input.\n'
+    'Editor output capture (NOT a verified render). Top-and-bottom wrap, keyboard move/resize, alt text persisted after save/reopen via file input.\n'
   );
 });

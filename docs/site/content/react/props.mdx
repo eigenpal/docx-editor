@@ -43,23 +43,27 @@ For generated signatures, see the [React API reference](/docs/2.x/api/react).
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `document` | `DocumentSource` | DOCX bytes, `'blank'`, or an existing `DocumentHandle`. |
+| `document` | `DocumentSource` | Pass DOCX bytes or `'blank'`. |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Editing mode. Updates without a remount. |
 | `author` | `string` | Author for later comments, replies, and tracked changes. Updates without a remount; existing revisions keep their authors. |
-| `locale` | `string` | BCP 47 locale for regional date input and generated labels, Defaults to `en-US`. Updates without a remount. |
+| `locale` | `string` | BCP 47 locale for regional date input and generated labels. No default value: dates format as `en-US` when it is unset. Updates without a remount. |
+| `measurementUnit` | `'inch' \| 'cm'` | Unit for lengths in dialogs and rulers. Defaults to inches for `en-US`, `en-LR`, `my-MM`, a bare `en`, and a bare `my`, and to centimeters for other locales. Without `locale`, the `i18n` language decides. Updates without a remount. See [Choose the measurement unit](/docs/2.x/customization/language#choose-the-measurement-unit). |
+| `languages` | `readonly (string \| LanguageOption)[]` | Languages that the **Review > Language** picker offers. Each entry is a BCP 47 tag or `{ tag, label? }`. The editor drops invalid and duplicate tags with a warning. Labels come from the UI locale unless you set `label`. Without the prop, the editor offers a default list. Updates without a remount. See [Set the language of text](/docs/2.x/pro/hyphenation#set-the-language-of-text). |
 | `zoom` | `number` | Fixed display scale. Updates without a remount. |
 | `zoomMode` | `ZoomMode \| 'auto'` | Scale source. The default `'auto'` fits the page width. |
 | `fieldResults` | `'atomic' \| 'editable'` | `'editable'` allows editing saved field results. Defaults to `'atomic'`. See [Edit saved field results](/docs/2.x/guides/fields#edit-saved-field-results). |
 | `fieldDate` | `Date` | DATE and TIME fields with a `\@` picture show this date instead of their saved results. The saved document keeps saved results. Print and PDF export pass the date to the PDF handler. Create the date once, for example with `useState(() => new Date())`. An inline `new Date()` makes a new value on each render, and a changed time warns in development. See [Show the current date](/docs/2.x/guides/fields#show-the-current-date). |
 | `contentLockPolicy` | `ContentLockPolicy` | `{ allowFormattingInLockedContent: true }` allows formatting in content-locked controls. See [Formatting content-locked controls](/docs/2.x/guides/content-controls#formatting-content-locked-controls). |
+| `limits` | `OoxmlPackageLimits` | Budgets for reading each document: archive entries and size, XML parts, relationships, and XML bytes and elements. Raise one for a trusted document that a default refuses. Invalid values throw a `TypeError`. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits). |
 | `lockedControlNavigation` | `'characters' \| 'atomic'` | Caret movement through a locked inline control: per character (default) or as one unit. See [Caret movement](/docs/2.x/guides/content-controls#caret-movement-in-content-locked-controls). |
-| `modules` | `readonly EditorModule[]` | Capability modules from [`@docx-editor.dev/pro`](/docs/2.x/pro), such as `reviewModule()`. |
+| `modules` | `readonly EditorModule[]` | Capability modules from [`@docx-editor.dev/pro`](/docs/2.x/pro), such as `reviewModule()` and `browserSpellcheckModule()`. |
 
 ### Fonts
 
 | Prop | Type | Description |
 | --- | --- | --- |
 | `fonts` | `FontConfiguration \| FontConfigurationFragment \| FontResolver` | Font bytes or a resolver for text shaping and pagination. Each new value replaces the fonts without a remount. |
+| `localFonts` | `'off' \| 'detect' \| 'read'` | Whether the editor uses fonts installed on the reader's computer. `'detect'` (default) uses them; `'off'` renders the fallback face; `'read'` also reads their files when the browser grants `local-fonts`. A changed value applies in place with `setLocalFonts()`, so edits and undo history stay. See [Use installed fonts](/docs/2.x/guides/fonts#use-installed-fonts). |
 | `onFontError` | `(error: EditorFontError) => void` | Reports corrupt data, HTTP errors, or hash mismatches. |
 
 Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For loading choices, see [Fonts and measurement](/docs/2.x/guides/fonts#load-fonts-before-or-after-the-document-opens).
@@ -89,7 +93,10 @@ Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For
 | `openFailure` | `boolean \| DocxEditorOpenFailureProps` | Configures the dialog for a file that does not open. See [open failures](/docs/2.x/guides/open-failures). |
 | `renderOpenFailureActions` | `(context) => ReactNode` | Adds buttons to that dialog, built from `DocxEditor.OpenFailure.Action`. |
 | `fontNotice` | `boolean \| DocxEditorFontNoticeProps` | Toggles or configures the bar that lists substituted font families. See [the font notice](/docs/2.x/guides/fonts#customize-the-font-notice). |
+| `fieldUpdateNotice` | `boolean \| DocxEditorFieldUpdateNoticeProps` | Toggles or configures the bar that offers a field update when the document asks for one. See [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields). |
 | `renderFontNotice` | `(context) => ReactNode` | Replaces that bar with your own component. |
+| `writeLockNotice` | `boolean \| DocxEditorWriteLockNoticeProps` | Toggles or configures the notice that says why edits are refused at the selection. See [Editing status](/docs/2.x/guides/editing-status). |
+| `refusalNotice` | `boolean \| DocxEditorRefusalNoticeProps` | Toggles or configures the notice that says why the last action was refused. See [Editing status](/docs/2.x/guides/editing-status#refused-actions). |
 | `children` | `DocxEditorChildren` | Extra chrome inside the viewport after the pages, such as `DocxEditor.UnsupportedElement` components. |
 | `t` | `(key, params?) => string` | Resolves live chrome and drawing labels. |
 | `i18n` | `Translations` | Live chrome and drawing labels for this editor. See [i18n](/docs/2.x/i18n). |
@@ -119,7 +126,7 @@ editorRef.current?.focus();
 | Method | Returns | Description |
 | --- | --- | --- |
 | `save()` | `Promise<ArrayBuffer \| null>` | Serializes the document to `.docx`. Returns `null` when no document is loaded. |
-| `load(document)` | `void` | Loads DOCX bytes, `'blank'`, or a `DocumentHandle`. |
+| `load(document)` | `void` | Loads DOCX bytes or `'blank'`. |
 | `getDocumentHandle()` | `DocumentHandle \| null` | Returns the current document's `revision` and its `loadId`, which changes on every load. |
 | `getEditor()` | `Editor \| null` | Returns the full editor facade. |
 | `exec(command, options?)` | `ExecResult` | Runs a typed command. Options name a scope and a `historyGroup`. |
@@ -128,7 +135,7 @@ editorRef.current?.focus();
 
 ## Limits
 
-- `fieldResults`, `fieldDate`, `contentLockPolicy`, `lockedControlNavigation`, and `modules` apply at creation. To change them, remount with a different React `key`. A new `fieldDate` object with the same time does not warn.
+- `fieldResults`, `fieldDate`, `contentLockPolicy`, `limits`, `lockedControlNavigation`, and `modules` apply at creation. To change them, remount with a different React `key`. A new `fieldDate` object with the same time does not warn.
 - Collaboration refuses `fieldResults="editable"` with a `TypeError`.
 - `fieldDate` with `fieldResults="editable"` throws a `TypeError`.
 - The drawing renderers from `drawingModule()` and `reviewModule()` serve every editor in the page. A remount does not remove them. See [Advanced drawing rendering](/docs/2.x/pro/drawing).

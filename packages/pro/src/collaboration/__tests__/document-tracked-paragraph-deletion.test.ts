@@ -721,6 +721,129 @@ test('a peer that edits offline and reconnects converges with a tracked paragrap
   }
 });
 
+// The middle paragraph holds only an inline content control (`w:sdt`, CT_SdtRun). The deletion
+// strikes the control whole, inside one `w:del`, so accept removes the control with its paragraph.
+const CONTROL_MIDDLE =
+  p('First clause') +
+  '<w:p><w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Middle clause</w:t></w:r>' +
+  '</w:sdtContent></w:sdt></w:p>' +
+  p('Last clause');
+const STRUCK_CONTROL = /<w:del [^>]*>(?:(?!<\/w:del>).)*<w:sdt>/;
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: deleting a paragraph that holds only a content control converges while a peer types after it`, async () => {
+    const r = await room(fixture(CONTROL_MIDDLE), order);
+    try {
+      await concurrently(r, deleteMiddleParagraph, typeInto(2, ' kept', 'End'));
+      await converged(r);
+      for (const { editor } of r.peers) expect(await mainXml(editor)).toMatch(STRUCK_CONTROL);
+      await expectDecisions(
+        r,
+        'First clause\rMiddle clause\rLast clause kept',
+        'First clause\rLast clause kept'
+      );
+    } finally {
+      r.close();
+    }
+  });
+
+  test(`${order}: deleting a paragraph that holds only a content control converges while a peer types in the control`, async () => {
+    const r = await room(fixture(CONTROL_MIDDLE), order);
+    try {
+      // "clause" in the middle paragraph, which is the control's content.
+      const typeInControl: Edit = async (c) => {
+        const paragraphs = c.document.body.paragraphs;
+        paragraphs.load('items');
+        await c.sync();
+        const found = paragraphs.items[1]!.search('clause').getFirst();
+        await c.sync();
+        found.insertText('new ', 'Before');
+        await c.sync();
+      };
+      r.pair.pause();
+      await r.peers[0]!.runtime.run(deleteMiddleParagraph);
+      await r.peers[1]!.runtime.run(typeInControl);
+      expect(await mainXml(r.peers[1]!.editor)).toMatch(
+        /<w:sdtContent>(?:(?!<\/w:sdtContent>).)*new (?:(?!<\/w:sdtContent>).)*<\/w:sdtContent>/
+      );
+      r.sync();
+      r.pair.resume();
+      r.sync();
+      await converged(r);
+      // The concurrent text stays outside the deletion inside one w:sdt (CT_SdtRun,
+      // §17.5.2.31). Accepting the paragraph mark deletion joins it to the next paragraph.
+      for (const { editor } of r.peers) {
+        expect((await mainXml(editor)).match(/<w:sdt(?=[ >])/g)).toHaveLength(1);
+      }
+      await expectDecisions(
+        r,
+        'First clause\rMiddle new clause\rLast clause',
+        'First clause\rnew Last clause'
+      );
+    } finally {
+      r.close();
+    }
+  });
+}
+
+test('a tracked deletion of a paragraph that holds a content control undoes, redoes, and is accepted by a peer', async () => {
+  const r = await room(fixture(CONTROL_MIDDLE));
+  try {
+    const original = await converged(r);
+    await r.peers[0]!.runtime.run(deleteMiddleParagraph);
+    r.sync();
+    const deleted = await converged(r);
+    expect(r.peers[0]!.editor.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toBe(original);
+    expect(r.peers[0]!.editor.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(await converged(r)).toBe(deleted);
+
+    await r.peers[1]!.runtime.run(async (c) => {
+      c.document.body.revisions.acceptAll();
+      await c.sync();
+    });
+    r.sync();
+    await converged(r);
+    for (const { editor, runtime } of r.peers) {
+      expect(await mainXml(editor)).not.toContain('<w:sdt>');
+      await runtime.run(async (c) => {
+        expect(await text(c)).toBe('First clause\rLast clause');
+      });
+    }
+  } finally {
+    r.close();
+  }
+});
+
+test('a peer rejects a tracked deletion of a paragraph that holds a content control', async () => {
+  const r = await room(fixture(CONTROL_MIDDLE));
+  try {
+    await r.peers[0]!.runtime.run(deleteMiddleParagraph);
+    r.sync();
+    await r.peers[1]!.runtime.run(async (c) => {
+      c.document.body.revisions.rejectAll();
+      await c.sync();
+    });
+    r.sync();
+    await converged(r);
+    for (const { editor, runtime } of r.peers) {
+      const xml = await mainXml(editor);
+      expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(xml).not.toContain('<w:del ');
+      await runtime.run(async (c) => {
+        expect(await text(c)).toBe('First clause\rMiddle clause\rLast clause');
+      });
+    }
+    // The restored control survives save and reopen.
+    const bytes = new Uint8Array(await r.peers[1]!.editor.save());
+    expect(await decided(bytes, 'acceptAll')).toBe('First clause\rMiddle clause\rLast clause');
+  } finally {
+    r.close();
+  }
+});
+
 test('collaboration still refuses a tracked replacement across paragraphs', async () => {
   const r = await room(fixture());
   try {

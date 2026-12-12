@@ -2,7 +2,7 @@
 
 ### Requirement: Flattening stays the layout rule, and extends to inline controls
 
-Block-level control content SHALL continue to join the flow in reading order, because that is what Word renders. Inline control content SHALL likewise contribute its runs to the containing paragraph. A control SHALL NOT become a layout container, a fragment boundary, or a line-breaking obstacle.
+Block-level control content SHALL continue to join the flow in reading order, because that content renders in place. Inline control content SHALL likewise contribute its runs to the containing paragraph. A control SHALL NOT become a layout container, a fragment boundary, or a line-breaking obstacle.
 
 #### Scenario: Block control flows in place
 

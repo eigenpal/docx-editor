@@ -1,7 +1,7 @@
 // Tab leaders (ECMA-376 §17.3.1.38) and the document-wide default tab interval (§17.15.1.25).
 //
-// Both are Word-fidelity features the tab lane used to drop: a table of contents lost its dot
-// leaders, and a metric-locale document tabbed on a 0.5" grid Word never used.
+// Both are layout-fidelity features the tab lane used to drop: a table of contents lost its dot
+// leaders, and a metric-locale document tabbed on a 0.5" grid it never declared.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -61,7 +61,7 @@ const lay = (part: OoxmlPart, defaultTabStopPt?: number) =>
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 describe('w:tab/@w:leader is read and carried', () => {
@@ -197,7 +197,7 @@ describe('the leader reaches the layout record and the paint', () => {
 
 describe('w:defaultTabStop is read from settings.xml and bounded', () => {
   test('an authored interval is honoured', () => {
-    // 1134 twips = 2cm, what a metric-locale Word template writes.
+    // 1134 twips = 2cm, what a metric-locale template writes.
     expect(defaultTabIntervalFromSettings(loadSettings(`<w:defaultTabStop w:val="1134"/>`))).toBe(
       1134 / 20
     );
@@ -253,9 +253,9 @@ describe('the default interval moves default-interval tabs', () => {
 });
 
 describe('header/footer stories tab on the document grid', () => {
-  // Word's own Footer style right-tabs the page number, but plenty of documents just press
+  // The standard Footer style right-tabs the page number, but plenty of documents just press
   // Tab — and furniture reading a different grid from the body is exactly the mismatch
-  // "identical to Word" forbids.
+  // that one shared tab grid rules out.
   function footerPart(): OoxmlPart {
     const result = readOoxmlPart(
       `<w:ftr xmlns:w="${W}"><w:p><w:r><w:t>Hi</w:t><w:tab/><w:t>Z</w:t></w:r></w:p></w:ftr>`,

@@ -37,7 +37,7 @@ describe('the prepassValid expression agrees with the map', () => {
   const fields = Object.entries(SECTION_PREPASS_GUARDS) as [string, SectionPrepassGuard][];
 
   for (const [field, guard] of fields) {
-    // Word boundary, not substring: a future `prepassMemo.keysExtra` must not satisfy
+    // A word boundary, not substring: a future `prepassMemo.keysExtra` must not satisfy
     // the `keys` gate.
     const readsInRegion = new RegExp(`\\bprepassMemo\\.${field}\\b`).test(region);
     const readsInHelper = callsHelper && new RegExp(`\\bprevious\\.${field}\\b`).test(helper);

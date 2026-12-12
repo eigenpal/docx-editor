@@ -103,32 +103,42 @@ describe('empty anchor paragraph pagination', () => {
       paragraphFragmentsOf(layout.pages[0]!)[0]!.box.height + 10
     );
   });
-  test('an empty header anchor does not count its own rectangle as story flow height', () => {
-    const xml = document(`<w:p>${anchor(-30, 80, 'paragraph')}</w:p>`)
-      .replace('<w:document', '<w:hdr')
-      .replace('<w:body>', '')
-      .replace('</w:body></w:document>', '</w:hdr>');
-    const part = load(xml, '/word/header1.xml');
-    const story = layoutHeaderFooterStory(
-      part,
-      468,
-      createFixedMeasurer(6, 14),
-      'test',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      'proposed',
-      layoutContext(part, '/word/header1.xml'),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { compatibilityMode: 15 }
-    );
-    expect(story.flowHeight).toBeLessThan(20);
-  });
+  // ECMA-376 Part 1 §20.4.2.17 wrapSquare: text wraps around the object, so the mark of a
+  // header (§17.10.4 hdr) paragraph with no room beside its own object moves below the object
+  // and the header grows. Before compatibility mode 15 (§17.15.3.4 compatSetting), header text
+  // does not wrap, and the object adds no story height.
+  test.each([
+    [15, 50 + 14 / 1.1],
+    [14, 14 / 1.1],
+  ])(
+    'an empty header anchor in compatibility mode %d sets the story flow height',
+    (compatibilityMode, height) => {
+      const xml = document(`<w:p>${anchor(-30, 80, 'paragraph')}</w:p>`)
+        .replace('<w:document', '<w:hdr')
+        .replace('<w:body>', '')
+        .replace('</w:body></w:document>', '</w:hdr>');
+      const part = load(xml, '/word/header1.xml');
+      const story = layoutHeaderFooterStory(
+        part,
+        468,
+        createFixedMeasurer(6, 14),
+        'test',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'proposed',
+        layoutContext(part, '/word/header1.xml'),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { compatibilityMode }
+      );
+      expect(story.flowHeight).toBeCloseTo(height);
+    }
+  );
   test('own fixed bands are resolved on a prospective page before assigning their anchor', () => {
     const resized =
       text('Heading') +

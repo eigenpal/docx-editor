@@ -1,11 +1,13 @@
 // A legacy FORMCHECKBOX is a drawn box of its `w:size`, not a glyph. Its line band comes from
 // the run's own face at that size; a fallback face that covers the ballot-box placeholder must
 // not size the line, in body text, in a table cell, or after a word is carried to a new line.
+// A text border (`w:bdr`, 17.3.2.4) drawn around the box takes no line height either.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/index.ts';
+import { runBorderStrokesForLine } from '../run-border-strokes.ts';
 import {
   layoutSemanticDocument,
   linesOf,
@@ -28,7 +30,7 @@ const rpr = (sz: number) => `<w:rPr><w:sz w:val="${sz}"/></w:rPr>`;
 const text = (value: string, sz = 20) =>
   `<w:r>${rpr(sz)}<w:t xml:space="preserve">${value}</w:t></w:r>`;
 
-/** FORMCHECKBOX as Word writes it; `size` is half-points, null for `w:sizeAuto`. */
+/** FORMCHECKBOX as files store it; `size` is half-points, null for `w:sizeAuto`. */
 function checkbox(size: number | null, sz = 20, checked = false): string {
   const sizing = size === null ? '<w:sizeAuto/>' : `<w:size w:val="${size}"/>`;
   return (
@@ -100,11 +102,40 @@ test('a table row holding a box grows to the run face band, not the fallback ban
   expect(rowPitch).toBeCloseTo(12 * 1.15, 1);
 });
 
-test('a bordered box reserves its border around the run face band', () => {
+test('a bordered box of an explicit size keeps the run face band at that size', () => {
   const bordered = checkbox(24).replaceAll(
     '<w:sz w:val="20"/>',
     '<w:sz w:val="20"/><w:bdr w:val="single" w:sz="8" w:space="0"/>'
   );
   const line = boxLine(layout(para(bordered)));
-  expect(line.box.height).toBeCloseTo(12 * 1.15 + 2, 6);
+  expect(line.box.height).toBeCloseTo(12 * 1.15, 6);
+});
+
+test('a text border on a box takes no line height; on text it still does', () => {
+  // `w:bdr` (17.3.2.4), 1pt wide with no space: a bordered text run grows the band by 2pt.
+  const bdr = '<w:bdr w:val="single" w:sz="8" w:space="0" w:color="auto"/>';
+  const bordered = (runs: string) =>
+    runs.replaceAll('<w:sz w:val="20"/>', `<w:sz w:val="20"/>${bdr}`);
+  const box = boxLine(layout(para(bordered(checkbox(null)) + text(' Label'))));
+  expect(box.box.height).toBeCloseTo(10 * 1.15, 6);
+  const word = linesOf(layout(para(bordered(text('Boxed')) + text(' Label'))))[0]!;
+  expect(word.box.height).toBeCloseTo(10 * 1.15 + 2, 6);
+});
+
+test('a spaced border on a box pads its sides only and stays inside the line', () => {
+  // `w:space` 4pt with a 1pt stroke: the rules hug the box above and below, so stacked boxes
+  // never draw into the line above or below; the space still pads the left and right sides.
+  const bdr = '<w:bdr w:val="single" w:sz="8" w:space="4" w:color="auto"/>';
+  const bordered = checkbox(null).replaceAll('<w:sz w:val="20"/>', `<w:sz w:val="20"/>${bdr}`);
+  const lines = linesOf(layout(para(bordered) + para(bordered)));
+  for (const line of lines) {
+    const strokes = runBorderStrokesForLine(line);
+    const top = strokes.find((stroke) => stroke.side === 'top')!.box;
+    const bottom = strokes.find((stroke) => stroke.side === 'bottom')!.box;
+    const left = strokes.find((stroke) => stroke.side === 'left')!.box;
+    const box = line.spans.find((span) => span.text === '☐')!.box;
+    expect(top.y).toBeGreaterThanOrEqual(line.box.y - 1);
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(line.box.y + line.box.height + 1);
+    expect(left.x).toBeCloseTo(box.x - 4 - 1, 6);
+  }
 });

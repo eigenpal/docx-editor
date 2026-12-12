@@ -329,10 +329,10 @@ test('percent-encoded targets copy the part the revised document shows', () => {
       media: [{ name: 'x.png', bytes: blue, rId: 'rImg' }],
     })
   );
-  // The target decodes to aA.png; the zip entry a%2541.png is the part named a%41.png.
+  // The target decodes to aA.png. A double-encoded entry such as a%2541.png refuses the package,
+  // so no entry can stand in for the decoded name.
   delete files['word/media/x.png'];
   files['word/media/aA.png'] = blue;
-  files['word/media/a%2541.png'] = red;
   files['word/media/b 1.png'] = red;
   const rels = 'word/_rels/document.xml.rels';
   const withTarget = (target: string) => {

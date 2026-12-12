@@ -30,6 +30,7 @@ import {
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { seedPackage, type DocumentRegistry } from './document/index.ts';
+import { DEFAULT_DOCUMENT_LIMITS } from './document/limits.ts';
 import type { SharedBlobStore } from './shared-blob-store.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { PACKAGE_META_KEY, packageVersionFailure } from './document/schema.ts';
@@ -71,7 +72,9 @@ const MAX_ELECTION_STATES = 256;
  * Normalized canonical package for the creator's baseline bytes.
  *
  * `maxBytes` bounds both the file and its expanded package, at most `MAX_BASELINE_BYTES`. A
- * file over the bound is refused with `baseline-too-large` before any part is parsed.
+ * file over the bound is refused with `baseline-too-large` before any part is parsed. A file
+ * with more XML parts or relationships than shared state holds is refused while it is read, with
+ * `too-many-parts` or `too-many-relationships`.
  *
  * A file opens with its data-bound controls showing their store's current value. `keepBound`
  * re-seeds bytes read back out of a room as they are: compaction and migration carry the
@@ -89,12 +92,22 @@ export function openBaselinePackage(
   if (bytes.byteLength > limit) {
     throw new CollaborationSchemaError('baseline-too-large');
   }
+  // The room's shared-state part and relationship limits bound the read too: a seed over them
+  // fails here, before any part is refreshed or normalized, with the code `seedPackage` reports.
   const loaded = readOoxmlPackage(bytes, {
     zip: { maxEntries: 10_000, maxTotalBytes: limit, maxRatio: 200 },
+    maxXmlParts: DEFAULT_DOCUMENT_LIMITS.maxParts,
+    maxRelationships: DEFAULT_DOCUMENT_LIMITS.maxRelationships,
   });
   if (!loaded.ok) {
     throw new CollaborationSchemaError(
-      loaded.limit === 'zip.maxTotalBytes' ? 'baseline-too-large' : 'invalid-baseline'
+      loaded.limit === 'zip.maxTotalBytes'
+        ? 'baseline-too-large'
+        : loaded.reason === 'too-many-xml-parts'
+          ? 'too-many-parts'
+          : loaded.reason === 'too-many-relationships'
+            ? 'too-many-relationships'
+            : 'invalid-baseline'
     );
   }
   const main = loaded.package.parts.get(loaded.package.mainDocumentPart);
@@ -394,11 +407,55 @@ export function admitSharedState(
   refuseUnusableRoom(registry, blobs, ydoc);
 }
 
+/**
+ * Refuse a room that changed into one no replica can use while the bootstrap waited for a task
+ * (`nextBootstrapTask`): a second seed, another package version, or a limit.
+ */
+export function refuseChangedRoom(
+  registry: DocumentRegistry,
+  blobs: SharedBlobStore,
+  ydoc: Y.Doc
+): void {
+  const versionFailure = packageVersionFailure(registry.schema.meta);
+  if (versionFailure)
+    throw new CollaborationSchemaError(versionFailure.code, versionFailure.detail);
+  refuseUnusableRoom(registry, blobs, ydoc);
+}
+
 /** Refuse a room seeded twice, which duplicates the whole document, or one over a limit. */
 function refuseUnusableRoom(registry: DocumentRegistry, blobs: SharedBlobStore, ydoc: Y.Doc): void {
   if (seedRecordCount(ydoc) > 1) throw new CollaborationSchemaError('concurrent-seed');
   const exceeded = limitFailure(registry, blobs);
   if (exceeded) throw new CollaborationSchemaError(exceeded.code, exceeded.detail);
+}
+
+/**
+ * Wait for the next task. A join receives the whole room in one update, and the steps that
+ * read it (admit the shared state, materialize the package, write its bytes) each cost as much
+ * as the document is long. Run in one task with the update, they froze the joining editor for
+ * over a second on a long document. A task between them lets the page paint and take input.
+ *
+ * The room can change while this waits. That is safe: the session publishes the shared state
+ * as it is when an editor attaches, as it does for any update that comes before the attach.
+ * An aborted join stays aborted.
+ */
+export function nextBootstrapTask(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (): void => {
+      if (signal?.aborted) reject(new CollaborationSchemaError('initialization-aborted'));
+      else resolve();
+    };
+    if (typeof MessageChannel === 'function') {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        settle();
+      };
+      channel.port2.postMessage(null);
+      return;
+    }
+    setTimeout(settle, 0);
+  });
 }
 
 /**
@@ -444,6 +501,7 @@ export async function initializeSharedState(
       if (registry.schema.meta.get('documentId') !== documentId) {
         throw new CollaborationSchemaError('document-id-mismatch');
       }
+      await nextBootstrapTask(options.bootstrap.signal);
       admitSharedState(registry, blobs, options.ydoc);
     } else {
       refuseUnusableRoom(registry, blobs, options.ydoc);
@@ -458,6 +516,7 @@ export async function initializeSharedState(
     if (registry.schema.meta.get('documentId') !== documentId) {
       throw new CollaborationSchemaError('document-id-mismatch');
     }
+    await nextBootstrapTask(options.bootstrap.signal);
     admitSharedState(registry, blobs, options.ydoc);
   }
 }

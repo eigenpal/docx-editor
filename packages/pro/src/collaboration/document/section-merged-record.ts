@@ -29,24 +29,32 @@ export function shownRecord(
   return attributes ? { ...record, attributes } : record;
 }
 
-/** Append adopted children and children of hidden property copies in their shared order. */
+/**
+ * `childIds` with the adopted children and the children of hidden property copies appended in
+ * their shared order. `between` runs after the adopted children, with the IDs listed so far.
+ */
 export function appendMergedChildren(
   childIds: LogicalId[],
   registry: DocumentRegistry,
   parent: LogicalId,
-  copies: readonly LogicalId[] | undefined
-): void {
+  copies: readonly LogicalId[] | undefined,
+  between?: (childIds: LogicalId[], listed: Set<LogicalId>) => LogicalId[]
+): LogicalId[] {
+  // A set for membership: a peer can give a merged copy as many children as a record holds.
   const listed = new Set(childIds);
+  let result = childIds;
   const append = (id: LogicalId): void => {
     if (listed.has(id)) return;
     listed.add(id);
-    childIds.push(id);
+    result.push(id);
   };
   for (const id of registry.adoptedChildren(parent)) append(id);
+  if (between) result = between(result, listed);
   for (const copy of copies ?? []) {
     const record = registry.record(copy);
     if (record && isElementRecord(record)) {
       for (const id of record.childIds) append(id);
     }
   }
+  return result;
 }

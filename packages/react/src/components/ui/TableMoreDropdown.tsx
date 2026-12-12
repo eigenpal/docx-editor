@@ -25,6 +25,10 @@ export interface TableMoreDropdownProps {
     columnCount?: number;
     canSplitCell?: boolean;
     hasMultiCellSelection?: boolean;
+    /** Rows the selection covers (`snapshot().table.selectedRows`): above 1, "Delete rows". */
+    selectedRows?: number;
+    /** Columns the selection covers (`snapshot().table.selectedColumns`): above 1, "Delete columns". */
+    selectedColumns?: number;
     table?: { attrs?: { justification?: string } };
   } | null;
 }
@@ -73,6 +77,11 @@ export function TableMoreDropdown({
   const currentJustification =
     (tableContext?.table?.attrs?.justification as 'left' | 'center' | 'right' | null | undefined) ??
     'left';
+
+  const deleteRowLabel =
+    (tableContext?.selectedRows ?? 1) > 1 ? t('table.deleteRows') : t('table.deleteRow');
+  const deleteColumnLabel =
+    (tableContext?.selectedColumns ?? 1) > 1 ? t('table.deleteColumns') : t('table.deleteColumn');
 
   const handleAction = useCallback(
     (action: TableAction) => {
@@ -187,11 +196,12 @@ export function TableMoreDropdown({
           <div style={separatorStyles} role="separator" />
 
           {/* Delete actions */}
-          {menuItem('deleteRow', 'delete', t('table.deleteRow'), 'deleteRow', {
+          {/* The commands delete every selected row or column, so the label counts them. */}
+          {menuItem('deleteRow', 'delete', deleteRowLabel, 'deleteRow', {
             danger: true,
             itemDisabled: (tableContext?.rowCount ?? 0) <= 1,
           })}
-          {menuItem('deleteColumn', 'delete', t('table.deleteColumn'), 'deleteColumn', {
+          {menuItem('deleteColumn', 'delete', deleteColumnLabel, 'deleteColumn', {
             danger: true,
             itemDisabled: (tableContext?.columnCount ?? 0) <= 1,
           })}

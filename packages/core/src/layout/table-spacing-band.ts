@@ -1,14 +1,11 @@
 // The rule bands of a spaced table's frame, and the parts of its insets its columns hold.
 import { borderExtentPt, type TableBorderBox, type TableBorderSide } from './table-borders.ts';
-import { computeDoubleBorderMetricsPt } from './border-metrics.ts';
 
 /**
- * The width of the band a rule draws against its edge. A double rule draws its whole band
- * there, not the half a shared, centred rule takes from each side (`borderExtentPt`).
+ * The width of the band a rule draws against its edge: its whole painted band, which for a
+ * compound line style holds every stroke and gap (ST_Border, ECMA-376 §17.18.2).
  */
 export function outerBandPt(edge: TableBorderSide | undefined): number {
-  if (edge?.state === 'edge' && edge.style === 'double')
-    return computeDoubleBorderMetricsPt(edge.widthPt).extentPt;
   return borderExtentPt(edge);
 }
 
@@ -40,6 +37,8 @@ export interface SpacingFrameInsets {
   readonly borders: Pick<TableBorderBox, 'left' | 'right'>;
   /** A row's own `w:tblPrEx` side borders, already added to its insets. */
   readonly rowBorders?: Pick<TableBorderBox, 'left' | 'right'>;
+  /** The first cell's own left rule band, which takes the place of both side rules here. */
+  readonly cellSideBandPt?: number;
 }
 
 /**
@@ -57,7 +56,7 @@ export function spacingFrameParts(
   const leftPt = frame.leftPt - rowLeftPt;
   const rightPt = frame.rightPt - rowRightPt;
   const rightBandPt = outerBandPt(frame.borders.right);
-  const leadPt = leftPt - outerBandPt(frame.borders.left) / 2;
-  const trailPt = rightPt + rightBandPt / 2;
+  const leadPt = leftPt - (frame.cellSideBandPt ?? outerBandPt(frame.borders.left)) / 2;
+  const trailPt = rightPt + (frame.cellSideBandPt ?? rightBandPt) / 2;
   return { leadPt, trailPt, outsidePt: leftPt + rightPt - leadPt - trailPt, rightBandPt };
 }

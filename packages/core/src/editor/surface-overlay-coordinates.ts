@@ -127,7 +127,11 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
   return Object.freeze({ left: surfaceElement.offsetLeft, top: surfaceElement.offsetTop });
 }
 
-/** Whether this handle drag should preserve aspect ratio. */
+/**
+ * Whether this handle drag should preserve aspect ratio. A corner of a picture keeps it unless
+ * Shift is held; a corner of a text box or a shape (`textbox`) resizes freely unless Shift is
+ * held. A side handle never keeps it, and `aspectLocked` always does.
+ */
 export function resizePreservesAspect(
   handle: ImageResizeHandle,
   aspectLocked: boolean,
@@ -227,6 +231,8 @@ export function computeImageResizeResult(options: {
   readonly transform: DrawingTransform;
   readonly preserveAspect: boolean;
   readonly kind: 'inline' | 'anchored';
+  /** The overlay target's `turnedFrame`: the frame is a floating picture's turned box. */
+  readonly turnedFrame?: boolean;
 }): ImageResizeResult {
   const local = inverseTransformDelta(options.deltaXPt, options.deltaYPt, options.transform);
   let widthPt = emuToPoints(options.startWidthEmu);
@@ -237,10 +243,14 @@ export function computeImageResizeResult(options: {
   const horizontal = handle.includes('e') ? local.x : handle.includes('w') ? -local.x : 0;
   const vertical = handle.includes('s') ? local.y : handle.includes('n') ? -local.y : 0;
 
-  widthPt = Math.max(1, widthPt + horizontal);
-  heightPt = Math.max(1, heightPt + vertical);
+  // A flat axis is a straight line's (`ST_PositiveCoordinate` 0): it stays 0, so the line keeps
+  // its direction, and no aspect applies.
+  const flatWidth = options.startWidthEmu === 0;
+  const flatHeight = options.startHeightEmu === 0;
+  widthPt = flatWidth ? 0 : Math.max(1, widthPt + horizontal);
+  heightPt = flatHeight ? 0 : Math.max(1, heightPt + vertical);
 
-  if (options.preserveAspect) {
+  if (options.preserveAspect && !flatWidth && !flatHeight) {
     const corner = handle.length === 2;
     if (corner) {
       const scaleFactor = Math.max(
@@ -258,48 +268,74 @@ export function computeImageResizeResult(options: {
 
   const startWidthPt = emuToPoints(options.startWidthEmu);
   const startHeightPt = emuToPoints(options.startHeightEmu);
-  const widthScale = widthPt / startWidthPt;
-  const heightScale = heightPt / startHeightPt;
+  const widthScale = flatWidth ? 1 : widthPt / startWidthPt;
+  const heightScale = flatHeight ? 1 : heightPt / startHeightPt;
 
+  // A quarter-turned inline picture shows its turned box, and so does a floating one that
+  // layout marked (`turnedFrame`, `layout/turned-float-layout.ts`): a screen axis of the frame
+  // is the other extent axis. An unmarked floating picture shows its extent box.
+  const turnedFrame = options.kind === 'anchored' && options.turnedFrame === true;
   const axesSwapped =
-    options.kind === 'inline' && Math.abs(options.transform.rotationDegrees % 180) === 90;
-  const previewWidth = Math.max(
-    1,
-    axesSwapped
-      ? options.startBounds.width + heightPt - startHeightPt
-      : options.startBounds.width * widthScale
-  );
-  const previewHeight = Math.max(
-    1,
-    axesSwapped
-      ? options.startBounds.height + widthPt - startWidthPt
-      : options.startBounds.height * heightScale
-  );
+    Math.abs(options.transform.rotationDegrees % 180) === 90 &&
+    (options.kind === 'inline' || turnedFrame);
+  // A flat axis keeps its painted size and place: the line neither grows nor moves across it.
+  const flatScreenX = axesSwapped ? flatHeight : flatWidth;
+  const flatScreenY = axesSwapped ? flatWidth : flatHeight;
+  const previewWidth = flatScreenX
+    ? options.startBounds.width
+    : Math.max(
+        1,
+        axesSwapped
+          ? options.startBounds.width + heightPt - startHeightPt
+          : options.startBounds.width * widthScale
+      );
+  const previewHeight = flatScreenY
+    ? options.startBounds.height
+    : Math.max(
+        1,
+        axesSwapped
+          ? options.startBounds.height + widthPt - startWidthPt
+          : options.startBounds.height * heightScale
+      );
   let previewX = options.startBounds.x;
   let previewY = options.startBounds.y;
   const screenHandle = options.handle;
-  if (screenHandle.includes('w'))
+  if (screenHandle.includes('w') && !flatScreenX)
     previewX = options.startBounds.x + options.startBounds.width - previewWidth;
-  if (screenHandle.includes('n'))
+  if (screenHandle.includes('n') && !flatScreenY)
     previewY = options.startBounds.y + options.startBounds.height - previewHeight;
 
+  // Where the extent's left and top move to, as a frame value: a position stores the extent,
+  // and `anchorFrameOrigin` maps the frame's start to the extent's start. A turned floating
+  // picture turns about the extent centre at every angle, so its extent keeps the preview's
+  // centre. At an angle that is not a quarter turn the preview scales the turned box, which
+  // only approximates the box of the resized extent; the committed centre is exact.
+  const turnedFloat = turnedFrame;
+  const left = turnedFloat
+    ? previewX + (previewWidth - options.startBounds.width) / 2 - (widthPt - startWidthPt) / 2
+    : previewX;
+  const top = turnedFloat
+    ? previewY + (previewHeight - options.startBounds.height) / 2 - (heightPt - startHeightPt) / 2
+    : previewY;
+  const movesX =
+    (screenHandle.includes('w') && !flatScreenX) ||
+    (turnedFloat && Math.abs(left - options.startBounds.x) > 1e-9);
+  const movesY =
+    (screenHandle.includes('n') && !flatScreenY) ||
+    (turnedFloat && Math.abs(top - options.startBounds.y) > 1e-9);
   let position: DrawingPositionInput | null = null;
   if (
     options.kind === 'anchored' &&
     options.startPosition &&
-    (screenHandle.includes('w') ||
-      screenHandle.includes('n') ||
+    (movesX ||
+      movesY ||
       (options.anchorFrameOrigin &&
         ((options.startPosition.horizontalEmu === undefined && widthPt !== startWidthPt) ||
           (options.startPosition.verticalEmu === undefined && heightPt !== startHeightPt))))
   ) {
     if (options.startPosition.mode === 'simple') {
-      const deltaXEmu = screenHandle.includes('w')
-        ? pointsToEmu(previewX - options.startBounds.x)
-        : 0;
-      const deltaYEmu = screenHandle.includes('n')
-        ? pointsToEmu(previewY - options.startBounds.y)
-        : 0;
+      const deltaXEmu = movesX ? pointsToEmu(left - options.startBounds.x) : 0;
+      const deltaYEmu = movesY ? pointsToEmu(top - options.startBounds.y) : 0;
       position = Object.freeze({
         mode: 'simple' as const,
         horizontalEmu: (options.startPosition.horizontalEmu ?? 0) + deltaXEmu,
@@ -314,26 +350,22 @@ export function computeImageResizeResult(options: {
         ...(options.startPosition.relativeToV !== undefined
           ? { relativeToV: options.startPosition.relativeToV }
           : {}),
-        ...(screenHandle.includes('w') ||
+        ...(movesX ||
         (options.startPosition.horizontalEmu === undefined && widthPt !== startWidthPt)
-          ? { horizontalEmu: pointsToEmu(previewX - options.anchorFrameOrigin.x) }
+          ? { horizontalEmu: pointsToEmu(left - options.anchorFrameOrigin.x) }
           : options.startPosition.horizontalEmu !== undefined
             ? { horizontalEmu: options.startPosition.horizontalEmu }
             : {}),
-        ...(screenHandle.includes('n') ||
+        ...(movesY ||
         (options.startPosition.verticalEmu === undefined && heightPt !== startHeightPt)
-          ? { verticalEmu: pointsToEmu(previewY - options.anchorFrameOrigin.y) }
+          ? { verticalEmu: pointsToEmu(top - options.anchorFrameOrigin.y) }
           : options.startPosition.verticalEmu !== undefined
             ? { verticalEmu: options.startPosition.verticalEmu }
             : {}),
       });
     } else {
-      const deltaXEmu = screenHandle.includes('w')
-        ? pointsToEmu(previewX - options.startBounds.x)
-        : 0;
-      const deltaYEmu = screenHandle.includes('n')
-        ? pointsToEmu(previewY - options.startBounds.y)
-        : 0;
+      const deltaXEmu = movesX ? pointsToEmu(left - options.startBounds.x) : 0;
+      const deltaYEmu = movesY ? pointsToEmu(top - options.startBounds.y) : 0;
       position = Object.freeze({
         mode: 'frame' as const,
         ...(options.startPosition.horizontalEmu !== undefined
@@ -396,6 +428,32 @@ export interface FinalizedImageOverlayInteraction extends ImageResizeResult {
   readonly position: DrawingPositionInput | null;
 }
 
+/** The stored offset, or the shown one when the float shows more than half a point away. */
+function shownOffsetEmu(stored: number | undefined, shownPt: number): number {
+  const shown = pointsToEmu(shownPt);
+  return stored !== undefined && Math.abs(stored - shown) <= pointsToEmu(0.5) ? stored : shown;
+}
+
+/**
+ * The position a move or nudge of a floating drawing starts from: its stored position, with
+ * the horizontal offset (`wp:posOffset`, ECMA-376 Part 1, 20.4.2.12) taken from where the frame
+ * shows. A wrapping float can show away from its stored offset, because it stays inside the
+ * page or its table cell (`layout/float-placement.ts`); a move then starts from what the user
+ * sees. A `simple` position, or one with no frame origin, comes back unchanged.
+ *
+ * @public
+ */
+export function shownImagePosition(
+  start: DrawingPositionInput,
+  frameX: number,
+  anchorFrameOrigin: AnchorFrameOrigin | null
+): DrawingPositionInput {
+  if (start.mode === 'simple' || !anchorFrameOrigin || start.horizontalEmu === undefined)
+    return start;
+  const horizontalEmu = shownOffsetEmu(start.horizontalEmu, frameX - anchorFrameOrigin.x);
+  return horizontalEmu === start.horizontalEmu ? start : Object.freeze({ ...start, horizontalEmu });
+}
+
 /** Recompute the committed overlay result from release pointer coordinates. */
 export function finalizeImageOverlayInteraction(options: {
   readonly session: ImageInteractionSession;
@@ -416,9 +474,11 @@ export function finalizeImageOverlayInteraction(options: {
         options.session.startPosition.mode === 'frame' && options.anchorFrameOrigin
           ? {
               ...options.session.startPosition,
-              horizontalEmu:
-                options.session.startPosition.horizontalEmu ??
-                pointsToEmu(options.session.startBounds.x - options.anchorFrameOrigin.x),
+              // A drag moves what is shown (`shownImagePosition`).
+              horizontalEmu: shownOffsetEmu(
+                options.session.startPosition.horizontalEmu,
+                options.session.startBounds.x - options.anchorFrameOrigin.x
+              ),
               verticalEmu:
                 options.session.startPosition.verticalEmu ??
                 pointsToEmu(options.session.startBounds.y - options.anchorFrameOrigin.y),
@@ -457,6 +517,7 @@ export function finalizeImageOverlayInteraction(options: {
     deltaXPt: options.deltaXPt,
     deltaYPt: options.deltaYPt,
     transform: options.session.transform,
+    ...(options.session.turnedFrame ? { turnedFrame: true } : {}),
     preserveAspect: resizePreservesAspect(
       options.session.handle,
       options.aspectLocked,

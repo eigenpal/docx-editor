@@ -1,5 +1,5 @@
 // Thai, Devanagari, Cyrillic, and Vietnamese `w:numFmt` sequences (ST_NumberFormat, ECMA-376
-// Part 1, 17.18.59). Expected strings are the list text DOCX applications write.
+// Part 1, 17.18.59). Expected strings are the reference list text of each format.
 
 import { describe, expect, test } from 'bun:test';
 import { formatNumFmt } from '../numbering-format.ts';

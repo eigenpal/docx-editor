@@ -1,6 +1,6 @@
-// Word's List Paragraph style, and the `w:pStyle` writes the list gesture carries.
+// The built-in List Paragraph style, and the `w:pStyle` writes the list gesture carries.
 //
-// Word's list buttons do not just add `w:numPr`: they put the paragraph in the built-in
+// The standard list buttons do not just add `w:numPr`: they put the paragraph in the built-in
 // List Paragraph style, and THAT style is what states `w:contextualSpacing` — the property
 // that closes the gap between consecutive items. So a list gesture is two writes, and the
 // second one is a style decision with rules of its own about which paragraphs it may touch.
@@ -26,9 +26,9 @@ export interface ListStyleDeps {
   storyPart(): OoxmlPart;
 }
 
-/** The `w:name` Word gives the built-in, case-folded for comparison. */
+/** The `w:name` of the built-in, case-folded for comparison. */
 const LIST_PARAGRAPH_NAME = 'list paragraph';
-/** The styleId Word gives the built-in. */
+/** The styleId of the built-in. */
 const LIST_PARAGRAPH_STYLE_ID = 'ListParagraph';
 
 const isIndent = (property: { readonly localName: string }): boolean =>
@@ -41,6 +41,26 @@ const isIndent = (property: { readonly localName: string }): boolean =>
 export type IndentDrop = false | 'all' | 'level';
 
 type DirectProperty = ReturnType<typeof directParagraphProperties>[number];
+
+/**
+ * What a list write does to the leading side and first-line offset of a paragraph's own
+ * `w:ind`: undefined keeps them, null removes them so the list level indent applies, and a
+ * number puts the leading side at that many twips and removes the offset, so the level's
+ * hanging indent applies.
+ */
+export type LeadingIndent = number | null | undefined;
+
+/** `property` with its leading side set as `leading` says, or null when nothing is left. */
+function withLeadingIndent(
+  property: DirectProperty,
+  leading: number | null
+): DirectProperty | null {
+  const own = property.attributes ?? {};
+  const kept = Object.entries(own).filter(([name]) => !LEVEL_INDENT_ATTRIBUTES.has(name));
+  // A paragraph that names its leading side `w:start` keeps that name.
+  if (leading !== null) kept.push([own.start !== undefined ? 'start' : 'left', String(leading)]);
+  return kept.length > 0 ? { ...property, attributes: Object.fromEntries(kept) } : null;
+}
 
 /** `property` after `drop`, or null when nothing of it is left. */
 function droppedIndent(property: DirectProperty, drop: IndentDrop): DirectProperty | null {
@@ -72,12 +92,27 @@ export function listParagraphStyleId(
   return byId;
 }
 
+/**
+ * The list paragraph style that a list separator paragraph takes: the document's own, or a
+ * free `ListParagraph` id for a style to add. `existing` is the document's style id, or null.
+ */
+export function separatorStyleOf(
+  styles: readonly { type: string; name: string; styleId: string }[]
+): { readonly existing: string | null; readonly styleId: string } {
+  const existing = listParagraphStyleId(styles);
+  if (existing !== null) return { existing, styleId: existing };
+  const used = new Set(styles.map((style) => style.styleId));
+  let styleId = LIST_PARAGRAPH_STYLE_ID;
+  for (let suffix = 1; used.has(styleId); suffix++) styleId = `${LIST_PARAGRAPH_STYLE_ID}${suffix}`;
+  return { existing: null, styleId };
+}
+
 /** The two writes a list gesture may need, resolved against one document's styles. */
 export interface ListStyleWrites {
   /**
-   * The `w:pStyle` writes that turning a list ON carries, the way Word's own gesture does.
+   * The `w:pStyle` writes that turning a list ON carries, the way the standard gesture does.
    *
-   * A paragraph in a NON-DEFAULT style keeps it: bulleting a Heading 1 in Word leaves it a
+   * A paragraph in a NON-DEFAULT style keeps it: bulleting a Heading 1 leaves it a
    * heading. A paragraph in the default style does not, and that is not the same as
    * authoring no style at all — a converter stamps `<w:pStyle w:val="Normal"/>` on every
    * paragraph it writes, and reading that as "has a style of its own" left the whole class
@@ -87,18 +122,20 @@ export interface ListStyleWrites {
    * the authorable set it is handed and `setListNumbering` is surgical on `w:numPr` — the
    * other order would drop the numbering the same transaction had just written.
    *
-   * A paragraph for which `dropsIndent` holds also loses its own `w:ind`, as a paragraph that
-   * joins the list above does in reference renderings, whether or not its style changes.
+   * `leadingIndent` rewrites the leading side and first-line offset of a paragraph's own
+   * `w:ind` ({@link LeadingIndent}), whether or not its style changes. Its trailing side stays.
    */
-  applyOps(touched: readonly string[], dropsIndent?: (paragraphId: string) => boolean): TreeDocOp[];
+  applyOps(
+    touched: readonly string[],
+    leadingIndent?: (paragraphId: string) => LeadingIndent
+  ): TreeDocOp[];
   /**
    * The write that takes a paragraph OUT of List Paragraph, or null when it is not in it.
    *
-   * Enter on an empty item is Word's "I am done with this list", and Word returns the text
+   * Enter on an empty item is the "I am done with this list" gesture, and it returns the text
    * to the LEFT MARGIN. Dropping only `w:numPr` leaves the style's own `w:ind w:left="720"`
    * standing, so the paragraph would keep sitting half an inch in with no marker to explain
-   * it. The toolbar toggle deliberately does NOT do this: clicking Bullets off in Word
-   * leaves the paragraph styled, and indented.
+   * it. The toolbar toggle that turns a list off uses the same write.
    */
   clearOp(paragraphId: string): TreeDocOp | null;
   /**
@@ -138,19 +175,29 @@ export function createListStyleWrites(deps: ListStyleDeps): ListStyleWrites {
   }
 
   return {
-    applyOps(touched, dropsIndent) {
+    applyOps(touched, leadingIndent) {
       const styleId = listParagraphStyleId(session.documentStyles());
       const defaultStyleId = defaultParagraphStyleId();
       const part = deps.storyPart();
       const ops: TreeDocOp[] = [];
       for (const paragraphId of touched) {
         const own = directParagraphProperties(part, paragraphId);
-        const dropping = dropsIndent?.(paragraphId) === true && own.some(isIndent);
-        const properties = dropping ? own.filter((property) => !isIndent(property)) : own;
+        const leading = own.some(isIndent) ? leadingIndent?.(paragraphId) : undefined;
+        const rewritten =
+          leading === undefined
+            ? own
+            : own.flatMap((property) => {
+                if (!isIndent(property)) return [property];
+                const kept = withLeadingIndent(property, leading);
+                return kept ? [kept] : [];
+              });
+        // A rewrite that leaves the indent as it was is no write, so it records no change.
+        const reindents = JSON.stringify(rewritten) !== JSON.stringify(own);
+        const properties = reindents ? rewritten : own;
         const authored = authoredStyleId(own);
         const restyles =
           styleId !== null && (authored === undefined || authored === defaultStyleId);
-        if (!restyles && !dropping) continue;
+        if (!restyles && !reindents) continue;
         ops.push({
           op: 'setParagraphProperties',
           paragraphId,

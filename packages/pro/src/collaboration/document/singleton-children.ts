@@ -173,7 +173,7 @@ const JOINS = new Set(['round', 'bevel', 'miter']);
 /**
  * DrawingML children a shape's properties (`CT_ShapeProperties`) and its outline
  * (`CT_LineProperties`) hold once. Two people setting a shape's outline at once each give it an
- * `a:ln` when it had none, and two `a:ln` make a shape Word refuses to open.
+ * `a:ln` when it had none, and two `a:ln` make the shape invalid.
  */
 const UNIQUE_DRAWINGML: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
@@ -186,8 +186,8 @@ const UNIQUE_DRAWINGML: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 const WP_NAMESPACE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 
 /**
- * The typed kind of a generic `wp:` element. A drawing inside `mc:Choice`, as Word writes a text
- * box or shape, is stored generic, and two peers who change its wrap or position at once leave
+ * The typed kind of a generic `wp:` element. A drawing inside `mc:Choice`, as files often store a
+ * text box or shape, is stored generic, and two peers who change its wrap or position at once leave
  * two of an element its anchor allows once, as they would in a typed drawing.
  */
 const GENERIC_DRAWING_KINDS: ReadonlyMap<string, string> = new Map(

@@ -19,9 +19,9 @@ A symbol font's character SHALL normalize through the same 0xF000 PUA page mappi
 
 ### Requirement: A SYMBOL field renders from its instruction
 
-A `SYMBOL` field (§17.16.5.60) SHALL render the character its instruction names, complex and `w:fldSimple` alike, because real files carry no cached result for it — Word always re-renders it from the instruction. The `\f` switch SHALL override the font, `\s` SHALL set the size in whole points, and `\u` SHALL read the code as a Unicode codepoint with no symbol-page normalization; without `\u`, glyph resolution SHALL reuse the same PUA mapping and validation as `w:sym`.
+A `SYMBOL` field (§17.16.5.60) SHALL render the character its instruction names, complex and `w:fldSimple` alike, because real files carry no cached result for it — consumers always re-render it from the instruction. The `\f` switch SHALL override the font, `\s` SHALL set the size in whole points, and `\u` SHALL read the code as a Unicode codepoint with no symbol-page normalization; without `\u`, glyph resolution SHALL reuse the same PUA mapping and validation as `w:sym`.
 
-The instruction is attacker-controlled. Tokenization SHALL be one bounded pass over a length-capped string, numeric parses SHALL be length-capped before conversion, and every malformed or hostile instruction SHALL resolve to null so the field falls back to whatever it painted before. A synthesized glyph SHALL win over stale cached text, since the instruction is the authority Word itself re-renders from.
+The instruction is attacker-controlled. Tokenization SHALL be one bounded pass over a length-capped string, numeric parses SHALL be length-capped before conversion, and every malformed or hostile instruction SHALL resolve to null so the field falls back to whatever it painted before. A synthesized glyph SHALL win over stale cached text, since the instruction is the authority consumers re-render from.
 
 #### Scenario: The named character paints
 
@@ -87,7 +87,7 @@ The tracker SHALL be level-aware: it records the nesting level whose `separate` 
 
 ### Requirement: A document-property field renders from the document metadata
 
-A `TITLE`, `AUTHOR`, `SUBJECT`, `KEYWORDS`, `LASTSAVEDBY`, or `COMMENTS` field, and a `DOCPROPERTY "Name"` field naming one of those same properties, SHALL render the matching value from `docProps/core.xml` and `docProps/app.xml`, complex and `w:fldSimple` alike, when the field carries no cached result — because Word derives their display from the stored metadata. Every story SHALL resolve them: body, tables, notes, headers, footers, and anchored text boxes. A property that is absent or empty SHALL paint nothing, exactly as an empty cached result would.
+A `TITLE`, `AUTHOR`, `SUBJECT`, `KEYWORDS`, `LASTSAVEDBY`, or `COMMENTS` field, and a `DOCPROPERTY "Name"` field naming one of those same properties, SHALL render the matching value from `docProps/core.xml` and `docProps/app.xml`, complex and `w:fldSimple` alike, when the field carries no cached result — because their display derives from the stored metadata. Every story SHALL resolve them: body, tables, notes, headers, footers, and anchored text boxes. A property that is absent or empty SHALL paint nothing, exactly as an empty cached result would.
 
 The metadata is attacker-controlled. Each value SHALL be trimmed and length-capped at the read boundary, and the paint sink SHALL write it as text, never as markup. The reader SHALL match only the fixed, known properties by their exact namespace and local name, so a file-supplied element name is never turned into an object key. The instruction SHALL be recognized in one bounded, length-capped pass and SHALL NEVER be executed; an unrecognized `DOCPROPERTY` name resolves to null and stays inert. A DATE-valued document property (`CREATEDATE`, `SAVEDATE`, `PRINTDATE`) SHALL NOT be evaluated, because date formatting is out of scope, and SHALL stay inert rather than paint a nondeterministic value.
 

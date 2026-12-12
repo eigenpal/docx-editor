@@ -80,6 +80,30 @@ export function paragraphMarkHidden(paragraph: OoxmlNode): boolean {
 }
 
 /**
+ * The blocks of a continuation notice story (`w:footnote w:type="continuationNotice"`,
+ * ECMA-376 Part 1, 17.11.10) without the paragraphs at its end that show nothing and have a
+ * hidden mark.
+ *
+ * {@link withoutHiddenMarkParagraphs} keeps the last paragraph of a story, because nothing
+ * follows that could take the join. The notice story ends the footnote area, and such a
+ * paragraph gives the area no line there: a notice of hidden marks alone has no height.
+ */
+export function withoutTrailingHiddenMarkParagraphs(
+  blocks: readonly OoxmlElement[],
+  displayMode: RevisionDisplayMode,
+  authorFilter?: RevisionAuthorFilter
+): readonly OoxmlElement[] {
+  let end = blocks.length;
+  while (end > 0) {
+    const block = blocks[end - 1]!;
+    if (block.kind !== 'paragraph' || !paragraphMarkHidden(block)) break;
+    if (!paragraphRendersNothingVisible(block, displayMode, authorFilter)) break;
+    end -= 1;
+  }
+  return end === blocks.length ? blocks : blocks.slice(0, end);
+}
+
+/**
  * Whether the paragraph states a space before directly. Before a table, a removed paragraph
  * still keeps its space before; leaving it in place keeps that space, so only paragraphs
  * without one leave the flow there. `w:beforeAutospacing` alone states no measurement: such a

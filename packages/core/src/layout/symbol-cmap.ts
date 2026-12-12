@@ -2,7 +2,7 @@
 //
 // Symbol, Wingdings and the other legacy symbol faces map their glyphs at U+F020–U+F0FF. A file
 // may still write a plain byte in such a face, a bullet level `w:lvlText="q"` in Wingdings for
-// example, and the reference draws that face's glyph for it (❑), not the letter: a face with a
+// example, and that face's glyph is drawn for it (❑), not the letter: a face with a
 // symbol cmap answers U+0020–U+00FF at U+F000 plus the code. The shaper does not, even when the
 // face also lists the byte in a Unicode subtable, so the text is moved before shaping. A face
 // with no symbol cmap (the macOS Symbol face maps Unicode only) keeps its own mapping.

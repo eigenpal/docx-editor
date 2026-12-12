@@ -39,7 +39,39 @@ Set `preset={false}` to choose every row. `ContextMenu.Slot` with a `slotId` ren
 
 To remove one default row, add its slot or named part with `hidden`: `<DocxEditor.ContextMenu.Slot slotId="review.addComment" hidden />`.
 
+The default context menu includes `ContextMenu.InsertPageBreak` (slot `insert.pageBreak`). It inserts a page break at the caret and is disabled in viewing mode.
+
+The default context menu also includes `ContextMenu.Paragraph` (slot `paragraph.dialog`). It opens the Paragraph dialog, which holds alignment, indents, spacing, and the "Keep with next", "Keep lines together", and "Page break before" options. The row is hidden while a picture, shape, or chart is selected. The Format menu has the same row.
+
+With formatting marks shown, a small square in the margin marks a paragraph that has one of these three options. Its accessible name lists the options.
+
 For slot identifiers, see [Chrome slot reference](/docs/2.x/guides/chrome-slots).
+
+### Table rows
+
+When the selection is in a table, the default menu adds four submenus and **Delete table**:
+
+- **Select** (`SelectSubmenu`): `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`.
+- **Rows** (`RowsSubmenu`): `InsertRowAbove`, `InsertRowBelow`, `MoveRowUp`, `MoveRowDown`, `RepeatHeaderRow`, and `DeleteTableRow`.
+- **Columns** (`ColumnsSubmenu`): `InsertColumnLeft`, `InsertColumnRight`, `MoveColumnLeft`, `MoveColumnRight`, and `DeleteTableColumn`.
+- **Cells** (`CellsSubmenu`): `MergeCells`, `SplitCell`, and `CellVerticalAlignment`.
+
+The row, column, and table grips open their own menus with the same parts. See [Table menus](/docs/2.x/customization/table-menus).
+
+To hide a row in its submenu, add the named part with `hidden`, such as `<DocxEditor.ContextMenu.DeleteTableRow hidden />`. Hiding every row also hides the submenu.
+
+The **Select** parts run `selectTableRegion` with `cell`, `column`, `row`, or `table`. Row and column selections include every row or grid column the selection touches. Add `<DocxEditor.ContextMenu.SelectSubmenu hidden />` to hide the submenu, or compose individual parts elsewhere.
+
+### Copy, cut, and paste table selections
+
+Choose the selection before running a clipboard command. For example, run `editor.exec({ type: 'selectTableRegion', region: 'row' })` before cutting a row.
+
+| Selection | Clipboard behavior |
+| --- | --- |
+| Partial row | Copy preserves the selected cells as a table. Cut clears those cells and keeps the row. |
+| Whole rows | Cut removes the rows. Paste a table above the first selected row. A different table style splits the destination table. |
+| Caret in a cell | Whole rows copied in the editor go above the caret row. A table from another application goes inside the cell. |
+| Multiple cells | Paste plain text into every cell. Tabs separate columns, and line breaks separate rows. |
 
 ## Add an application action
 
@@ -113,6 +145,50 @@ Keep these rules in mind:
 - Put only your own rows in `Start`. A packaged row, such as `ContextMenu.Copy`, also renders in its default place, so it appears twice. Development builds print a warning.
 - With `preset={false}`, the menu renders every row in written order, so `Start` stays where you write it.
 
+## Edit section breaks from the context menu
+
+When you right-click a paragraph that ends a section, the context menu adds two rows. `ContextMenu.RemoveSectionBreak` deletes the break. `ContextMenu.SectionBreakType` changes a next-page break to continuous, or any other break to next page. Away from a section break, both rows render nothing. To show where the breaks are, turn on formatting marks: each break shows its kind at the end of its paragraph.
+
+The rows run the `removeSectionBreak` and `setSectionBreakType` commands, and `snapshot().sectionBreak` reports the kind of the break at the selection. Keys follow the same rules:
+
+- Delete in front of a section break removes it. The two paragraphs join, and the joined content takes the page setup, columns, page numbering, and headers and footers of the section after the break.
+- When a table follows the break, Delete joins the paragraph into the table's first cell. An empty paragraph goes with its break. When a table with the same grid and table properties comes before the paragraph, the two tables become one table. In suggesting mode, Delete there changes nothing, or moves the caret into the first cell from an empty paragraph, and `removeSectionBreak` refuses with a reason.
+- Backspace after a section break keeps the break and deletes the character in front of it.
+- In suggesting mode, deleting a break proposes the deletion of its paragraph mark. Accepting the proposal removes the break. A change of kind cannot be suggested, so `setSectionBreakType` refuses in suggesting mode.
+
+## Update fields from the context menu
+
+When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, or a `PAGE`, `NUMPAGES`, or `SECTIONPAGES` field in an open header or footer, the context menu adds two rows. A right-click on a field in a note or a body text box that is not open opens that note or box with the caret at the field, so the rows act on that field. `ContextMenu.UpdateField` updates the fields that the selection touches, and `ContextMenu.UpdateAllFields` updates every supported field. Away from a field, both rows render nothing. The rows run the `updateFields` command, and `snapshot().fieldUpdate.atSelection` reports whether the selection touches a field. For the values that an update writes, see [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields).
+
+## Restart or continue numbering from the context menu
+
+The context menu shows these parts on numbered items. Viewing mode disables the commands.
+
+| Context menu part | Slot | Action |
+| --- | --- | --- |
+| `RestartNumbering` | `list.restartNumbering` | Restart at 1 from this item. |
+| `ContinueNumbering` | `list.continueNumbering` | Join the first item of this list and subsequent items to the preceding numbered list. |
+| `SetNumberingValue` | `list.setNumberingValue` | Open the numbering dialog for this item. |
+
+Restart and set-value commands exclude headings numbered by their style. Continue skips heading lists when finding the previous list. A lock on a later item can prevent a numbering change.
+
+### Set the number of an item
+
+Use `restartListNumbering` to start a separate list at the current item. Use `continueListNumbering` on the first item to join the preceding list. Omit `startAt` to take the next number, or supply a higher number to skip ahead.
+
+```ts
+const result = editor.exec({ type: 'continueListNumbering', startAt: 7 });
+if (!result.ok) console.warn(result.reason);
+```
+
+Supply a whole number from 0 to 9999. If the preceding list already exceeds 9999, omit `startAt`. An out-of-range value or a value below the next number returns `invalidArgs`. Each change takes one undo step. At a nested level, the change stops before the next higher item that restarts that level.
+
+To replace the dialog, set `popups.numberingValue`. `DocxEditor.NumberingValueDialog` accepts `open` and `onClose`. For a custom control:
+
+- Read the item number, format, and next continuation value with `editor.query({ type: 'listNumberingValue' })`. Localize `refusal` and `continueRefusal` with `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+- Check `unchanged` from `useNumberingValueDialog` before applying a change. The initial value follows document edits until the user calls `setValue`. The dialog closes when the caret leaves the item.
+- Handle a `null` result from `numberingValuePreview`. A header, footer, or note can continue numbering from another story. When the next number is unknown, the editor still accepts a continuation without `startAt`.
+
 ## Configure file actions
 
 Set these props on `DocxEditor.Menu`.
@@ -156,6 +232,7 @@ Use `title` to explain a disabled row.
 - Browser clipboard access can refuse Paste. Keep the supplied refusal feedback.
 - Built-in menus handle keyboard navigation, Escape, dismissal, and selection protection, also for custom rows. A menu built from hooks must do this itself.
 - The context menu opens on pages and the canvas around them. `disabled` restores the browser menu everywhere.
+- With [browser spellcheck](/docs/2.x/pro/spellcheck), Shift+right-click on the pages keeps the browser's menu and its spelling suggestions.
 
 ## See also
 

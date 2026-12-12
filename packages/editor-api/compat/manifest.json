@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "Allowlisted subset of the Microsoft Word JavaScript API (Word.* namespace) that DocxEditor's public surface is measured against for source/shape compatibility. This file selects the upstream UIDs used as *reference-only conformance input*; it is not a dependency declaration and DocxEditor does not vendor, copy, or generate its own declarations from Microsoft's. See README.md in this directory for the full policy.",
+  "$comment": "Allowlisted subset of the Office.js API (Word.* namespace) that DocxEditor's public surface is measured against for source/shape compatibility. This file selects the upstream UIDs used as *reference-only conformance input*; it is not a dependency declaration and DocxEditor does not vendor, copy, or generate its own declarations from the upstream declarations. See README.md in this directory for the full policy.",
   "categories": {
     "core": [
       "RequestContext",
@@ -39,7 +39,8 @@
       "Critique",
       "CritiquePopupOptions",
       "CritiqueAnnotation"
-    ]
+    ],
+    "tablesOfContents": ["TableOfContents", "TableOfContentsCollection"]
   },
   "symbols": {
     "run": {
@@ -57,6 +58,10 @@
       "members": [
         "body",
         "changeTrackingMode",
+        "autoHyphenation",
+        "hyphenateCaps",
+        "hyphenationZone",
+        "consecutiveHyphensLimit",
         "removeDocumentInformation",
         "compare",
         "compareFromBase64",
@@ -64,6 +69,7 @@
         "contentControls",
         "paragraphs",
         "sections",
+        "tablesOfContents",
         "revisions",
         "properties",
         "deleteBookmark",
@@ -97,6 +103,7 @@
         "delete",
         "text",
         "font",
+        "languageId",
         "paragraphs",
         "contentControls",
         "bookmarks",
@@ -188,6 +195,12 @@
     "BookmarkCollection": {
       "members": ["items"]
     },
+    "TableOfContents": {
+      "members": ["range", "delete", "updatePageNumbers"]
+    },
+    "TableOfContentsCollection": {
+      "members": ["items"]
+    },
     "Section": {
       "members": ["body", "pageSetup", "getHeader", "getFooter", "getNext"]
     },
@@ -202,7 +215,8 @@
         "topMargin",
         "bottomMargin",
         "leftMargin",
-        "rightMargin"
+        "rightMargin",
+        "sectionStart"
       ]
     },
     "NoteItem": {
@@ -286,6 +300,14 @@
   },
   "omissions": [
     {
+      "uid": "Word.Range#languageIdFarEast",
+      "reason": "Not selected. The East Asian language (w:lang/@w:eastAsia, ECMA-376 Part 1, 17.3.2.20) is kept by every languageId write, but this API does not read or write it yet."
+    },
+    {
+      "uid": "Word.Range#languageIdOther",
+      "reason": "Not selected. The complex-script language (w:lang/@w:bidi, ECMA-376 Part 1, 17.3.2.20) is kept by every languageId write, but this API does not read or write it yet."
+    },
+    {
       "uid": "OfficeExtension.Error#debugInfo",
       "reason": "Implemented: every DocxEditorError has debugInfo with code, message, errorLocation, and innerError. Not selected for exact conformance, because DocxEditorError is a runtime error class, not a declared proxy object, and the reference types statement, surroundingStatements, and fullStatements, which a batch of queued proxies has no source text for. runtime-notes.json records the supported subset."
     },
@@ -295,7 +317,7 @@
     },
     {
       "uid": "Word.View#revisionsFilter",
-      "reason": "Deferred to a separate view API change, including markup and view. Revision markup preferences belong to the editor host, outside the Office-shaped document model. Use createDocxEditor revisionMarkup and setRevisionMarkup; no competing document automation member is introduced."
+      "reason": "Deferred to a separate view API change, including markup and view. Revision markup preferences belong to the editor host, outside the Office.js-shaped document model. Use createDocxEditor revisionMarkup and setRevisionMarkup; no competing document automation member is introduced."
     },
     {
       "uid": "Word.ContentControl#id",
@@ -303,11 +325,11 @@
     },
     {
       "uid": "Word.ContentControl#subtype",
-      "reason": "The control's type IS implemented and readable, in the schema's own vocabulary (`plainText`, `dropDownList`, `checkbox`, `date`, ...). Not selected because upstream's enum is Word's UI wording and mixes in the two control kinds this lane defers (`Picture`, `RepeatingSection`), so answering it would mean naming types no read can produce."
+      "reason": "The control's type IS implemented and readable, in the schema's own vocabulary (`plainText`, `dropDownList`, `checkbox`, `date`, ...). Not selected because upstream's enum is user-interface wording and mixes in the two control kinds this lane defers (`Picture`, `RepeatingSection`), so answering it would mean naming types no read can produce."
     },
     {
       "uid": "Word.ContentControl#appearance",
-      "reason": "A `w15` extension property describing how Word DRAWS the control's boundary. The engine paints its own furniture from the control's properties, so there is no stored chrome value to answer and nothing would consume one."
+      "reason": "A `w15` extension property describing how an application DRAWS the control's boundary. The engine paints its own furniture from the control's properties, so there is no stored chrome value to answer and nothing would consume one."
     },
     {
       "uid": "Word.ContentControl#color",
@@ -391,7 +413,7 @@
     },
     {
       "uid": "Word.ContentControl#xmlMapping",
-      "reason": "Custom-XML-bound content control writes are refused until XML mapping is a separate supported lane (per the redesign plan); the mapping object itself is out of scope here. DocxEditor's own read-only isBound boolean exposes binding presence for advisory preflight without exposing XPath, namespace mappings, store ids, or custom XML content."
+      "reason": "The XML mapping object is out of scope. Writes to a bound plain text, checkbox, date, combo box, or drop-down list control succeed and also write the value to the bound custom XML node; writes to a bound rich text control are refused. DocxEditor's own read-only isBound boolean exposes binding presence for advisory preflight without exposing XPath, namespace mappings, store ids, or custom XML content."
     },
     {
       "uid": "Word.Range#start",
@@ -447,7 +469,7 @@
     },
     {
       "uid": "Word.Comment#authorEmail",
-      "reason": "An address is not in comments.xml \u2014 Word keeps it in word/people.xml, keyed by author name, and this subset does not read that part. The canonical comment record therefore has no email to answer, and a name-derived guess would be a fabricated identity attached to a real person's comment."
+      "reason": "An address is not in comments.xml \u2014 producers keep it in word/people.xml, keyed by author name, and this subset does not read that part. The canonical comment record therefore has no email to answer, and a name-derived guess would be a fabricated identity attached to a real person's comment."
     },
     {
       "uid": "Word.CommentReply#authorEmail",
@@ -471,11 +493,11 @@
     },
     {
       "uid": "Word.Document#footnotes",
-      "reason": "Legacy non-Office alias enumerates the notes part. Use Body#footnotes for references within a body."
+      "reason": "Legacy non-Office.js alias enumerates the notes part. Use Body#footnotes for references within a body."
     },
     {
       "uid": "Word.Document#endnotes",
-      "reason": "Legacy non-Office alias enumerates the notes part. Use Body#endnotes for references within a body."
+      "reason": "Legacy non-Office.js alias enumerates the notes part. Use Body#endnotes for references within a body."
     },
     {
       "uid": "Word.Body#revisions",
@@ -483,7 +505,7 @@
     },
     {
       "uid": "Word.Body#bookmarks",
-      "reason": "Implemented by DocxEditor's object model as a story-scoped discovery accessor over the same BookmarkCollection that Word exposes on Range. Upstream has no Body#bookmarks member to select for exact conformance, while putting this collection on Document would falsely imply aggregation across the main body, headers, footers and notes. Each Body answers only the bookmarks declared in that body's own story."
+      "reason": "Implemented by DocxEditor's object model as a story-scoped discovery accessor over the same BookmarkCollection that Office.js exposes on Range. Upstream has no Body#bookmarks member to select for exact conformance, while putting this collection on Document would falsely imply aggregation across the main body, headers, footers and notes. Each Body answers only the bookmarks declared in that body's own story."
     },
     {
       "uid": "Word.Paragraph#readingOrder",
@@ -628,9 +650,69 @@
     {
       "uid": "Word.Document#onParagraphDeleted",
       "reason": "The automation runtime has no event model: requests are batches a caller sends, and nothing in the object model raises events to it. Declaring an EventHandlers member that never fires would be a silent approximation, so the member is not implemented. A browser host can listen to the editor's own change events and read paragraphs again in a run."
+    },
+    {
+      "uid": "Word.TableOfContents#upperHeadingLevel",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#lowerHeadingLevel",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersIncluded",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areBuiltInHeadingStylesUsed",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areFieldsUsed",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areHyperlinksUsedOnWeb",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersHiddenOnWeb",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersRightAligned",
+      "reason": "Reads and writes refuse with NotSupported: the engine does not read the tab stops of table of contents rows."
+    },
+    {
+      "uid": "Word.TableOfContents#tabLeader",
+      "reason": "Reads and writes refuse with NotSupported: the engine does not read the tab leaders of table of contents rows."
+    },
+    {
+      "uid": "Word.TableOfContents#tableId",
+      "reason": "Reads and writes refuse with NotSupported. Read areFieldsUsed for the \\f switch."
+    },
+    {
+      "uid": "Word.TableOfContents#additionalHeadingStyles",
+      "reason": "Not published: this API has no HeadingStyleCollection, and it does not read the \\t switch."
+    },
+    {
+      "uid": "Word.TableOfContents#set",
+      "reason": "Refuses with NotSupported: every TableOfContents property write refuses, because this API does not rebuild rows."
+    },
+    {
+      "uid": "Word.TableOfContentsCollection#add",
+      "reason": "Refuses with NotSupported: this API does not build table of contents rows. Insert a TOC field with Range#insertField and refresh it in the editor."
+    },
+    {
+      "uid": "Word.TableOfContentsCollection#markTocEntry",
+      "reason": "Refuses with NotSupported: this API does not write TC fields."
     }
   ],
   "divergences": [
+    {
+      "uid": "Word.Body#fields / Word.Range#fields",
+      "note": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
+    },
     {
       "uid": "Word.Range#contentControls / Word.Paragraph#contentControls",
       "note": "Lists every control the range or paragraph overlaps, at any nesting depth, including a control that holds the whole range and a block control that holds the paragraph, so a word range reports the locked control it sits in. Body.contentControls and ContentControl.contentControls keep listing only their direct controls."
@@ -649,7 +731,7 @@
     },
     {
       "uid": "Word.Paragraph#delete",
-      "note": "A body, note, or text box that ends with a table keeps an empty paragraph after it; deleting that paragraph without change tracking refuses with NotSupported (edit.operation-unsupported). Without change tracking, the last paragraph of a body, note, comment, text box, or table cell refuses with NotSupported (edit.content-required); any other paragraph of a note or comment deletes. With TrackMineOnly, records the paragraph's text as deleted runs and its paragraph mark as a deleted paragraph mark. Accept removes the paragraph; reject restores it. Position markers between paragraphs stay in place until accept, which moves them to the join point. After a reopen, or when another participant rejects, an empty w:pPr or w:rPr that the proposal added can remain. NotSupported: the last paragraph of a story, table cell, or content control; a paragraph directly before a table or block content control; a mark that ends a section; an inline content control in the paragraph; a paragraph containing a complex field boundary whose matching boundary is in another paragraph; inline content nested more than 64 levels deep. NotImplemented: the author's own pending change in the paragraph; another author's pending paragraph mark, formatting, move, or structural change in it; a pending change at the start of the next paragraph, including the author's own; or a previous paragraph whose mark the author already proposed deleting; any tracked deletion or replacement that starts a paragraph after such a mark refuses the same way. Delete adjacent paragraphs in one sync; a later sync beside the author's own pending deletion refuses, because it would review as one decision. One refusal refuses the whole sync."
+      "note": "A body, note, or text box that ends with a table keeps an empty paragraph after it; deleting that paragraph without change tracking refuses with NotSupported (edit.operation-unsupported). Without change tracking, the last paragraph of a body, note, comment, text box, or table cell refuses with NotSupported (edit.content-required); any other paragraph of a note or comment deletes. With TrackMineOnly, records the paragraph's text as deleted runs and its paragraph mark as a deleted paragraph mark. Each inline content control in the paragraph goes inside one deletion. Accept removes the paragraph with its controls; reject restores them. Position markers between paragraphs stay in place until accept, which moves them to the join point. After a reopen, or when another participant rejects, an empty w:pPr or w:rPr that the proposal added can remain. NotSupported: the last paragraph of a story, table cell, or content control; a paragraph directly before a table or block content control; a mark that ends a section; an inline content control in the paragraph that holds no content, a pending change, an equation, or one end of a bookmark, comment, permission, or custom XML range whose other end is outside it, or that is or holds a control locked with sdtLocked or sdtContentLocked, or whose text sits 31 or more inline wrappers deep; a paragraph containing a complex field boundary whose matching boundary is in another paragraph; inline content nested more than 64 levels deep. NotImplemented: the author's own pending change in the paragraph; another author's pending paragraph mark, formatting, move, or structural change in it; a pending change at the start of the next paragraph, including the author's own; or a previous paragraph whose mark the author already proposed deleting; any tracked deletion or replacement that starts a paragraph after such a mark refuses the same way. Delete adjacent paragraphs in one sync; a later sync beside the author's own pending deletion refuses, because it would review as one decision. One refusal refuses the whole sync."
     },
     {
       "uid": "Word.Range#insertBreak",
@@ -677,7 +759,7 @@
     },
     {
       "uid": "Word.Document#changeTrackingMode",
-      "note": "Server and browser hosts support Off and TrackMineOnly. Load changeTrackingMode explicitly before reading; Document.load() retains its empty default property set on every host. The setting is queued, atomic with edits, and retained per host across runs; it is not a persisted document-wide policy. TrackMineOnly uses the configured runtime author and does not change peers. TrackAll refuses with NotSupported. Browser tracked writes require the review module; runtime mode does not change browser UI mode. Tracked edits can go inside or beside another author's pending text insertion or deletion. A deletion of their inserted text is recorded inside their insertion. New text lands after their deleted text; inside their insertion it splits the insertion into two halves that keep its revision identity, and the revision collection lists each half. The returned range names the new text where it lands, and each author's change stays a separate decision. NotImplemented, with debugInfo.innerError naming the rule: a deletion or replacement that covers only deleted text and no paragraph mark (edit.tracked-deleted-text-only); another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion (edit.tracked-foreign-revision-unsupported); and covering or bordering your own pending change, including replacing a range that a tracked write returned (edit.tracked-own-pending-change). After a split, the other author's insertion is two revisions; decide both, or pass both to RevisionCollection.resolve. The same edits work in a collaboration session, and a concurrent accept or reject of the other author's change applies to all of that change and to nothing else. Tracked deletion and replacement refuse simple fields whose cached results contain anything other than direct runs. Font, paragraph-format, paragraph-style, and list-membership mutations produce property revisions. Paragraph insertion tracks text and paragraph marks. A paragraph split through insertText with \\n, \\r, or \\r\\n tracks the inserted text and each new paragraph mark; reject joins the paragraphs again. New proposed list definitions can change; table row additions and partial deletions use native row revisions; established definitions and page setup refuse; comments and revision decisions remain available. Complete table insertion, table value replacement, row additions, and partial row deletions support native revisions. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked deletion across adjacent sibling paragraphs strikes the text and each covered paragraph mark, in collaboration too; concurrent typing in struck text joins the deletion. Paragraph.delete records the paragraph's text and mark as deletions; see Word.Paragraph#delete for its refusals. Tracked table value replacement and tracked replacement across paragraphs refuse in collaboration. Tracked range replacements support adjacent sibling paragraphs outside collaboration."
+      "note": "Server and browser hosts support Off and TrackMineOnly. Load changeTrackingMode explicitly before reading; Document.load() retains its empty default property set on every host. The setting is queued, atomic with edits, and retained per host across runs; it is not a persisted document-wide policy. TrackMineOnly uses the configured runtime author and does not change peers. TrackAll refuses with NotSupported. Browser tracked writes require the review module; runtime mode does not change browser UI mode. Tracked edits can go inside or beside another author's pending text insertion or deletion. A deletion of their inserted text is recorded inside their insertion. New text lands after their deleted text; inside their insertion it splits the insertion into two halves that keep its revision identity, and the revision collection lists each half. The returned range names the new text where it lands, and each author's change stays a separate decision. NotImplemented, with debugInfo.innerError naming the rule: a deletion or replacement that covers only deleted text and no paragraph mark (edit.tracked-deleted-text-only); another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion (edit.tracked-foreign-revision-unsupported); and bordering your own pending change, or covering one that is not your inserted text (edit.tracked-own-pending-change). Deleting or replacing your own inserted text in one paragraph, such as a range that a tracked write returned, removes those words rather than striking them, and the new text joins your insertion. A range across paragraphs that covers your inserted text still refuses with edit.tracked-own-pending-change. After a split, the other author's insertion is two revisions; decide both, or pass both to RevisionCollection.resolve. The same edits work in a collaboration session, and a concurrent accept or reject of the other author's change applies to all of that change and to nothing else. Tracked deletion and replacement refuse simple fields whose cached results contain anything other than direct runs. Font, paragraph-format, paragraph-style, and list-membership mutations produce property revisions. Paragraph insertion tracks text and paragraph marks. A paragraph split through insertText with \\n, \\r, or \\r\\n tracks the inserted text and each new paragraph mark; reject joins the paragraphs again. New proposed list definitions can change; table row additions and partial deletions use native row revisions; established definitions and page setup refuse; comments and revision decisions remain available. Complete table insertion, table value replacement, row additions, and partial row deletions support native revisions. An author can configure a complete proposed table while it has no foreign revisions. Existing table properties and columns require direct edits. Tracked deletion across adjacent sibling paragraphs strikes the text and each covered paragraph mark, in collaboration too; concurrent typing in struck text joins the deletion. Paragraph.delete records the paragraph's text and mark as deletions; see Word.Paragraph#delete for its refusals. Tracked table value replacement and tracked replacement across paragraphs refuse in collaboration. Tracked range replacements support adjacent sibling paragraphs outside collaboration."
     },
     {
       "uid": "Word.Comment#creationDate",
@@ -697,7 +779,7 @@
     },
     {
       "uid": "Word.Revision#type",
-      "note": "The type union remains declared in full. The built-in reader emits Insert, Delete, Property, MovedFrom, MovedTo, CellInsertion, CellDeletion, CellMerge, and ParagraphNumber. A proposed or struck paragraph mark reads by direction: a split's inserted mark is Insert, a merge's deleted mark is Delete. ParagraphProperty remains declared but is not emitted. Text replacements expose separate Insert and Delete revisions, including matching author, ID, and date. Replace remains declared but is not inferred from adjacent revisions. A tracked row reads as Insert or Delete. A tracked cell, cell merge, or numbering reads as CellInsertion, CellDeletion, CellMerge, or ParagraphNumber, and accept() and reject() resolve it. History with no single type, such as a table grid change, is not reported; collection decisions still resolve it."
+      "note": "The type union remains declared in full. The built-in reader emits Insert, Delete, Property, MovedFrom, MovedTo, CellInsertion, CellDeletion, CellMerge, and ParagraphNumber. A proposed or struck paragraph mark reads by direction: a split's inserted mark is Insert, a merge's deleted mark is Delete. ParagraphProperty remains declared but is not emitted. Text replacements expose separate Insert and Delete revisions, including matching author, ID, and date. Replace remains declared but is not inferred from adjacent revisions. A tracked row reads as Insert or Delete. A tracked table row move in the moved-paragraph form reads as one MovedTo and one MovedFrom revision, and accept() or reject() on either one decides the whole move. A tracked cell, cell merge, or numbering reads as CellInsertion, CellDeletion, CellMerge, or ParagraphNumber, and accept() and reject() resolve it. History with no single type, such as a table grid change, is not reported; collection decisions still resolve it."
     },
     {
       "uid": "Word.List#insertParagraph",
@@ -709,7 +791,7 @@
     },
     {
       "uid": "Word.ContentControl#insertText",
-      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked or custom-XML-bound control refuses this call with the same named reason a keystroke gets. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported."
+      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked control or a custom-XML-bound rich text control refuses this call with the same named reason a keystroke gets. A bound plain text control takes the write and also writes the value to its custom XML node. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported. A control that a tracked deletion removes whole (w:del or w:moveFrom around w:sdt) is deleted content: every location, and setValue, refuses with NotImplemented (edit.revision-unsupported), with tracking on or off."
     },
     {
       "uid": "Word.ContentControlCollection",
@@ -741,7 +823,7 @@
     },
     {
       "uid": "Word.Font#highlightColor",
-      "note": "Writes exact Word palette colors by Office name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows Microsoft documentation and needs a type escape under that upstream declaration."
+      "note": "Writes exact highlight palette colors by Office.js name or #RRGGBB; accepts null to clear with w:highlight=none. Other colors refuse with InvalidArgument instead of approximating. Reads return #RRGGBB or null for mixed, absent, or cleared direct highlighting. Run shading is preserved and is not treated as highlighting. The public setter keeps the pinned string signature. Runtime null clearing follows the Office.js documentation and needs a type escape under that upstream declaration."
     },
     {
       "uid": "Word.Font#strikeThrough",
@@ -797,15 +879,15 @@
     },
     {
       "uid": "Word.Table#addRows",
-      "note": "Start/End insert ordinary rows using the first or last row as the source. Optional values cover every new cell. New cells copy the source cell's paragraph formatting; written values take only the source paragraph mark's formatting, never a source text run's. Unrelated merged headers survive. Merged source rows, row offsets, hidden source cells, and crossing vertical merges refuse with InvalidArgument. Tables with merges require an explicit grid. Returns inserted rows; sync before dependent edits. This structural mutation must be alone in its sync. TrackMineOnly writes native row insertion revisions. Direct and tracked insertion support collaboration, undo/redo, reconnect, and save/reopen."
+      "note": "Start/End insert ordinary rows using the first or last row as the source. Optional values cover every new cell. New cells copy the source cell's paragraph formatting, and their paragraph mark and written values take the run formatting of the source cell's first character; an empty source cell gives its own paragraph mark formatting, and a first character in a link, field, or note reference gives none. Unrelated merged headers survive. Merged source rows, row offsets, hidden source cells, and crossing vertical merges refuse with InvalidArgument. Tables with merges require an explicit grid. Returns inserted rows; sync before dependent edits. This structural mutation must be alone in its sync. TrackMineOnly writes native row insertion revisions. Direct and tracked insertion support collaboration, undo/redo, reconnect, and save/reopen."
     },
     {
       "uid": "Word.TableRow#insertRows",
-      "note": "Before/After insert ordinary rows relative to the addressed row. Optional values cover every new cell. New cells copy the source cell's paragraph formatting; written values take only the source paragraph mark's formatting, never a source text run's. Returns TableRowCollection; sync before dependent edits. Unrelated merged headers survive. Merged source rows, row offsets, hidden source cells, and crossing vertical merges refuse with InvalidArgument. Tables with merges require an explicit grid. This structural mutation must be alone in its sync. TrackMineOnly writes native row insertion revisions. Direct and tracked insertion support collaboration, undo/redo, reconnect, and save/reopen."
+      "note": "Before/After insert ordinary rows relative to the addressed row. Optional values cover every new cell. New cells copy the source cell's paragraph formatting, and their paragraph mark and written values take the run formatting of the source cell's first character; an empty source cell gives its own paragraph mark formatting, and a first character in a link, field, or note reference gives none. Returns TableRowCollection; sync before dependent edits. Unrelated merged headers survive. Merged source rows, row offsets, hidden source cells, and crossing vertical merges refuse with InvalidArgument. Tables with merges require an explicit grid. This structural mutation must be alone in its sync. TrackMineOnly writes native row insertion revisions. Direct and tracked insertion support collaboration, undo/redo, reconnect, and save/reopen."
     },
     {
       "uid": "Word.Table#addColumns",
-      "note": "Start/End insert columns across all rows. Optional values are row-major with one entry per added column. New cells copy the source cell's paragraph formatting; written values take only the source paragraph mark's formatting, never a source text run's. This structural mutation must be alone in its sync. In a table with w:gridSpan or w:vMerge cells, a new column inside a merged cell widens it, and one at its edge gives its row a new cell that copies the neighbor's vertical merge; values refuse there with InvalidArgument. A row that ends early keeps ending where it did. Legacy w:hMerge and authored w:gridBefore or w:gridAfter refuse."
+      "note": "Start/End insert columns across all rows. Optional values are row-major with one entry per added column. New cells copy the source cell's paragraph formatting, and their paragraph mark and written values take the run formatting of the source cell's first character; an empty source cell gives its own paragraph mark formatting, and a first character in a link, field, or note reference gives none. This structural mutation must be alone in its sync. In a table with w:gridSpan or w:vMerge cells, a new column inside a merged cell widens it, and one at its edge gives its row a new cell that copies the neighbor's vertical merge; values refuse there with InvalidArgument. A row that ends early keeps ending where it did. Legacy w:hMerge and authored w:gridBefore or w:gridAfter refuse."
     },
     {
       "uid": "Word.Table#deleteRows",
@@ -845,7 +927,7 @@
     },
     {
       "uid": "Word.TableCell#verticalAlignment",
-      "note": "Top, Center, and Bottom write direct cell alignment. Mixed is a read-shape token and refuses as a setter. Other cell properties survive."
+      "note": "Top, Center, and Bottom write direct cell alignment. Reads return the direct cell alignment; an alignment from the table style reads as Top. Mixed is a read-shape token and refuses as a setter. Other cell properties survive."
     },
     {
       "uid": "Word.TableCell#split",
@@ -881,7 +963,7 @@
     },
     {
       "uid": "Word.Range#insertField",
-      "note": "Supports Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, and Time, with text as the field arguments, and Empty or default with a whole instruction of one of those types. Ref, PageRef, and NoteRef need a bookmark name, Seq needs a sequence name, and StyleRef needs a style name. Page and NumPages take no switches. Arguments are switches, quoted strings, and bare words, up to 255 characters in total. Instructions are written as text and never evaluated. Types that fetch, embed, link, run, or prompt, such as DDE, DDEAUTO, IncludeText, IncludePicture, Import, Link, MacroButton, AutoText, Hyperlink, and FillIn, refuse with InvalidArgument and the diagnostic code edit.field-unsupported. Other types, malformed arguments, and removeFormatting=true also refuse. Untracked Page, NumPages, and TOC are written as simple fields, as before. Every other type, and every tracked field, is one complex field with an empty result run, placed where typed text would land (inside links and content controls). Its runs take the formatting of the text before the insertion point, as typed text does, and content inserted after it lands after its end marker. With TrackMineOnly, the field is one complex field inside one w:ins by the runtime author: Accept keeps it and Reject removes all of it. A simple field is never written inside a revision. The cached result is empty. New Ref, PageRef, NoteRef, Seq, StyleRef, Date, and Time fields carry w:dirty=\"true\" so an application that evaluates fields recomputes them on open; page and TOC fields do not. Field.result writes a cached result. updateResult computes Page and NumPages only, and only after the insertion is accepted. Before/Start and After/End use range endpoints. Replace requires one paragraph; when tracked, it strikes the range and proposes the field after it. Locked or bound content refuses with edit.protected-content. Another author's pending structural change refuses with NotImplemented. Also accepts TOC with optional \\o \"1-3\", \\h, \\z, and \\u switches. The outline range accepts ascending levels 1 through 9. TOC creation saves an empty cached result; TOC evaluation and code writes remain unsupported, and tracked TOC creation refuses with NotSupported. Sync before configuring the returned field proxy."
+      "note": "Supports Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, and MergeField, with text as the field arguments, and Empty or default with a whole instruction of one of those types. Ref, PageRef, and NoteRef need a bookmark name, Seq needs a sequence name, and StyleRef needs a style name. MergeField needs a data field name, a bare word or a quoted string (quote a name that matches a refused type, such as Link), and takes only \\b, \\f, \\#, and \\@ with one argument, \\m, \\v, and \\* with a format word; the editor never reads a mail merge data source. Page and NumPages take no switches. Arguments are switches, quoted strings, and bare words, up to 255 characters in total. Instructions are written as text and never evaluated. Types that fetch, embed, link, run, or prompt, such as DDE, DDEAUTO, IncludeText, IncludePicture, Import, Link, MacroButton, AutoText, Hyperlink, and FillIn, refuse with InvalidArgument and the diagnostic code edit.field-unsupported. Other types, malformed arguments, and removeFormatting=true also refuse. Untracked Page, NumPages, and TOC are written as simple fields, as before. Every other type, and every tracked field, is one complex field with an empty result run, placed where typed text would land (inside links and content controls). Its runs take the formatting of the text before the insertion point, as typed text does, and content inserted after it lands after its end marker. With TrackMineOnly, the field is one complex field inside one w:ins by the runtime author: Accept keeps it and Reject removes all of it. A simple field is never written inside a revision. The cached result is empty. New Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, and MergeField fields carry w:dirty=\"true\" so an application that evaluates fields recomputes them on open; page and TOC fields do not. Field.result writes a cached result. updateResult computes Page and NumPages only, and only after the insertion is accepted. Before/Start and After/End use range endpoints. Replace requires one paragraph; when tracked, it strikes the range and proposes the field after it. Locked or bound content refuses with edit.protected-content. Another author's pending structural change refuses with NotImplemented. Also accepts TOC with optional \\o \"1-3\", \\h, \\z, and \\u switches. The outline range accepts ascending levels 1 through 9. TOC creation saves an empty cached result; TOC evaluation and code writes remain unsupported, and tracked TOC creation refuses with NotSupported. Sync before configuring the returned field proxy."
     },
     {
       "uid": "Word.Paragraph#split",

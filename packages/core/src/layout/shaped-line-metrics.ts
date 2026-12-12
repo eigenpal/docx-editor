@@ -115,11 +115,11 @@ export function createShapedLineMetrics(
         const shaped = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, '');
         const ascent = shaped.metrics.ascent / baseEnvironment.fixedPointScale;
         const descent = shaped.metrics.descent / baseEnvironment.fixedPointScale;
-        // Word's single-spaced line box is ascent + descent + lineGap. External leading
+        // The single-spaced line box is ascent + descent + lineGap. External leading
         // precedes the baseline; placing it below shifted Arial text upward at every size.
-        // Dropping the gap is what made a 10 pt Arial line 11.17 pt where Word draws 11.50
+        // Dropping the gap is what made a 10 pt Arial line 11.17 pt where it should be 11.50
         // (Liberation Sans and Liberation Serif both carry Arial's and Times New Roman's own
-        // gap, so both land on Word's 1.1499 em). Faces with no gap — Carlito, Caladea,
+        // gap, so both land on the expected 1.1499 em). Faces with no gap — Carlito, Caladea,
         // Liberation Mono — are unaffected, which is why the error only showed on the two
         // faces that have one.
         //

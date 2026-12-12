@@ -96,7 +96,7 @@ describe('detectFontSubstitutions', () => {
   test('a metric-compatible twin in the fallback stack is not a reportable substitution', () => {
     // Calibri is missing but Carlito — its metric twin, and the next entry in the stack
     // both measurement and paint use — resolves. Advances are identical, so wrap and
-    // pagination match Word and there is no fidelity loss to report.
+    // pagination match the named font and there is no fidelity loss to report.
     expect(
       detectFontSubstitutions(
         ['Calibri', 'Aptos'],
@@ -154,7 +154,7 @@ describe('fontResolverFamilies', () => {
   });
 
   test('a symbol face the cut would drop is still asked for, declared or not', () => {
-    // Word writes the symbol face on the run as well, so a checkbox face is usually
+    // Files name the symbol face on the run as well, so a checkbox face is usually
     // declared too — and `documentFonts()` sorts by code point, which puts Wingdings past
     // the cut in any long list.
     const declared = [...Array.from({ length: 70 }, (_, index) => `Face ${index}`), 'Wingdings'];

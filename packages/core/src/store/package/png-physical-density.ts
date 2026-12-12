@@ -1,6 +1,6 @@
 const MAX_PNG_METADATA_SCAN = 65_536;
-const MIN_RASTER_DPI = 10;
-const MAX_RASTER_DPI = 2_400;
+export const MIN_RASTER_DPI = 10;
+export const MAX_RASTER_DPI = 2_400;
 
 function readUint32Be(bytes: Uint8Array, offset: number): number {
   return (

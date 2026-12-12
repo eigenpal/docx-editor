@@ -55,6 +55,7 @@ const REQUIRED: Readonly<
   'font.failed': [['code', isString]],
   history: [['code', isString]],
   'custom-node': [['code', isString]],
+  hyphenation: [['code', isString]],
   'collab.status': [
     ['status', isString],
     ['previous', isString],

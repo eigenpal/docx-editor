@@ -17,6 +17,7 @@ import { piecesOfParagraph } from '../field-projection.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { symbolGlyphOf } from '../symbol-run.ts';
 import { styleForFontSlot } from '../script-itemization.ts';
+import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -56,7 +57,7 @@ describe('a w:sym between two text nodes', () => {
   test('paints three pieces in order, the glyph mapped from the symbol page', () => {
     const pieces = project(body);
     // Wingdings 0xFC (stored as U+F0FC) has an exact Unicode twin.
-    expect(pieces.map((piece) => piece.text)).toEqual(['a', '✔', 'b']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['a', '✓', 'b']);
   });
 
   test('the glyph is a projected piece over its one model offset', () => {
@@ -105,7 +106,7 @@ describe('symbol-font encodings', () => {
   });
 
   test('a bare byte on a symbol font maps like its 0xF000-page twin', () => {
-    // Word accepts both `w:char="F046"` and `w:char="46"` for the same Wingdings glyph.
+    // Readers accept both `w:char="F046"` and `w:char="46"` for the same Wingdings glyph.
     const bare = project('<w:p><w:r><w:sym w:font="Wingdings" w:char="6C"/></w:r></w:p>');
     const paged = project('<w:p><w:r><w:sym w:font="Wingdings" w:char="F06C"/></w:r></w:p>');
     expect(bare.map((piece) => piece.text)).toEqual(['●']);
@@ -168,7 +169,7 @@ describe('w:sym inside field results', () => {
     const pieces = project(
       `<w:p><w:fldSimple w:instr=" REF x "><w:r><w:t xml:space="preserve">ok </w:t>${SYM}</w:r></w:fldSimple></w:p>`
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['ok ✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['ok ✓']);
   });
 
   test('an unmapped PUA glyph is skipped from a fldSimple result', () => {
@@ -189,7 +190,7 @@ describe('w:sym inside field results', () => {
         `<w:r><w:t xml:space="preserve">ok </w:t>${SYM}</w:r>` +
         '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['ok ✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['ok ✓']);
   });
 });
 
@@ -219,7 +220,7 @@ describe('symbolGlyphOf', () => {
 });
 
 describe('a w:sym that opens the paragraph', () => {
-  // Word writes this shape for a toggled checkbox alone in a cell: the paragraph's only
+  // Files use this shape for a toggled checkbox alone in a cell: the paragraph's only
   // content is the `w:sym` glyph at offset 0. Its zero-width piece sits exactly at the
   // paragraph's start offset, which must not read as "before the visible range".
   const measurer = createFixedMeasurer(6, 14);
@@ -231,11 +232,11 @@ describe('a w:sym that opens the paragraph', () => {
   };
 
   test('lays out the glyph when it is the only content', () => {
-    expect(spansOf(`<w:p><w:r>${SYM}</w:r></w:p>`)).toEqual([['✔']]);
+    expect(spansOf(`<w:p><w:r>${SYM}</w:r></w:p>`)).toEqual([['✓']]);
   });
 
   test('keeps a leading glyph before text', () => {
-    expect(spansOf(`<w:p><w:r>${SYM}<w:t>a</w:t></w:r></w:p>`)).toEqual([['✔', 'a']]);
+    expect(spansOf(`<w:p><w:r>${SYM}<w:t>a</w:t></w:r></w:p>`)).toEqual([['✓', 'a']]);
   });
 
   test('lays out a checkbox control whose glyph is alone in the paragraph', () => {
@@ -245,5 +246,35 @@ describe('a w:sym that opens the paragraph', () => {
       '<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>' +
       '<w:sdtContent><w:r><w:sym w:font="MS Gothic" w:char="2612"/></w:r></w:sdtContent></w:sdt></w:p>';
     expect(spansOf(body)).toEqual([['☒']]);
+  });
+
+  test('a struck empty check box centers its space in the box and paints the strikethrough', () => {
+    // A form check box left empty: the symbol face's space under `w:strike` (§17.3.2.37), in a
+    // cell narrower than the space. The space is a glyph, not white space, so the centered line
+    // centers it on the whole cell, as it does the check mark, instead of hanging it.
+    const box = (content: string) =>
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="274"/>' +
+      '</w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="274" w:type="dxa"/></w:tcPr>' +
+      `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:strike/></w:rPr>${content}` +
+      '</w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+    const layout = layoutSemanticDocument(
+      partOf(box('<w:sym w:font="Wingdings" w:char="F020"/>')),
+      0,
+      { measurer }
+    );
+    const table = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'table')!;
+    const cell = table.rows[0]!.cells[0]!;
+    const span = cell.blocks[0]!.lines[0]!.spans[0]!;
+    expect(span.text).toBe('\u2001');
+    expect(span.style.strike).toBe(true);
+    expect(span.box.width).toBeGreaterThan(cell.box.width / 4);
+    const center = (b: { x: number; width: number }) => b.x + b.width / 2;
+    expect(center(span.box)).toBeCloseTo(center(cell.box), 6);
+    const host = document.createElement('div');
+    paintSemanticLayout(host, layout, { scale: 1 });
+    const painted = [...host.querySelectorAll<HTMLElement>('.layout-run-text')].find(
+      (element) => element.textContent === '\u2001'
+    );
+    expect(painted?.style.textDecorationLine).toBe('line-through');
   });
 });

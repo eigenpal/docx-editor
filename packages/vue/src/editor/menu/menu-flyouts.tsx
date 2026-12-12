@@ -2,6 +2,7 @@ import { warnMissingSubmenuLabel } from './menu-warnings';
 import { defineComponent, provide, ref, watch, type PropType } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import {
+  isComposingKeyEvent,
   type ChromeMenuItemEntry,
   type ChromeSlotId,
   hostDocumentOf,
@@ -44,7 +45,7 @@ export interface MenuSubmenuBaseProps {
  *
  * The parent row runs nothing — disclosure is not a command — so it stays interactive
  * regardless of what its children can do, and each child answers for itself. Opening on
- * hover AND on click is what both Word and Docs do; keyboard users get the same panel
+ * hover AND on click is standard word-processor behavior; keyboard users get the same panel
  * through focus.
  *
  * @public
@@ -123,14 +124,21 @@ export const MenuSubmenu = defineComponent({
               queueMicrotask(() => {
                 if (panelRef.value) focusEdge(panelItems(panelRef.value), 'first');
               });
-            } else if ((event.key === keys.close || event.key === 'Escape') && open.value) {
+            } else if (
+              (event.key === keys.close || event.key === 'Escape') &&
+              open.value &&
+              !isComposingKeyEvent(event)
+            ) {
               event.preventDefault();
               event.stopPropagation();
               open.value = false;
               parentRef.value?.focus();
             }
           }}
-          onBlur={(event) => {
+          // `focusout`, not `blur`: a wrapper never takes focus itself, so only the bubbling
+          // event sees the focus leave the parent row or the panel. With `blur`, a panel that
+          // the focus opened stayed open after the focus moved to the next submenu.
+          onFocusout={(event: FocusEvent) => {
             const current = event.currentTarget as HTMLElement | null;
             if (!current?.contains(event.relatedTarget as Node | null)) open.value = false;
           }}

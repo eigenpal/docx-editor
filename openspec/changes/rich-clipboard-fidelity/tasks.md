@@ -33,7 +33,7 @@
 
 - [x] 2.1 Add `insertFragment { paragraphId, offset, blocks }` to
       `packages/core/src/store/store/tree-op-types.ts` (JSON-safe, blocks
-      only); apply/validate in a new `tree-op-fragment.ts` with Word
+      only); apply/validate in a new `tree-op-fragment.ts` with standard
       edge-mark semantics (merged paragraph takes the mark that ends it),
       fresh node ids, typed refusals, recursion and resource budgets.
 - [x] 2.2 Build `packages/core/src/store/package/clipboard-fragment-merge.ts`
@@ -105,13 +105,13 @@
       size/depth/node caps, projection into tree ops only; document the
       parse-not-sink posture in the module header.
 - [x] 5.2 CSS/tag mapping table: alignment, line height, margins/indents,
-      heading detection, semantic list markup AND Word's `mso-list`
+      heading detection, semantic list markup AND the `mso-list`
       convention to fresh numbering, cell CSS to cell properties, run CSS to
       run properties.
 - [x] 5.3 Href sanitizer on every anchor; `data:`-only images; drop external
       sources with no fetch; hostile-payload tests (script, event handlers,
       `javascript:` hrefs, external images).
-- [x] 5.4 Fixture tests with desktop-Word-shaped (`mso-list`) and
+- [x] 5.4 Fixture tests with desktop-shaped (`mso-list`) and
       web-editor-shaped HTML payloads in
       `packages/core/src/editor/__tests__/`.
 

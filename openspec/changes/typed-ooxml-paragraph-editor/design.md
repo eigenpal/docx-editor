@@ -82,7 +82,7 @@ Performance conformance uses full-vs-incremental differential output, stable-ref
 - Exact byte-for-byte XML round trips; output is normalized OOXML.
 - Restoring any archived proposal as active authority.
 - Making ProseMirror save/history or DOM-derived geometry authoritative.
-- Claiming tables, drawings, page furniture, notes, fields, collaboration, deterministic PDF/print, or server rendering complete — except the bounded Word-like table-editing slice recorded in D14.
+- Claiming tables, drawings, page furniture, notes, fields, collaboration, deterministic PDF/print, or server rendering complete — except the bounded table-editing slice recorded in D14.
 
 ## Decisions
 
@@ -135,13 +135,13 @@ Every unsupported WordprocessingML lane is recorded in tasks with its current pa
 The private React fixture and paired production acceptance cover:
 
 - run font family, half-point size, color, bold, italic, underline variant and color, strike and double-strike, highlight, vertical alignment/baseline, caps and small-caps, character spacing, horizontal scaling, and kerning;
-- paragraph style, alignment, spacing (including `w:spacing` before/after with collapsed adjacent spacing and Word-2013 top-of-page suppression), `w:contextualSpacing` in body flow, line spacing and rule (`auto`, `exact`, `atLeast`), left/right/first-line/hanging indents, tabs, numbering identity and level, keep-next, keep-lines, widow control, page-break-before, shading, and all six `w:pBdr` edges (`top`, `left`, `bottom`, `right`, `between`, `bar`) resolved from both the direct properties and the style cascade;
+- paragraph style, alignment, spacing (including `w:spacing` before/after with collapsed adjacent spacing and compatibility-mode-15 top-of-page suppression), `w:contextualSpacing` in body flow, line spacing and rule (`auto`, `exact`, `atLeast`), left/right/first-line/hanging indents, tabs, numbering identity and level, keep-next, keep-lines, widow control, page-break-before, shading, and all six `w:pBdr` edges (`top`, `left`, `bottom`, `right`, `between`, `bar`) resolved from both the direct properties and the style cascade;
 - inline text, authored whitespace, tab, line hard break, and typed `w:br w:type="page"` page-break content with layout and normalized save/reopen;
 - section-aware pagination for load/layout: per-section page size and margins, default/`nextPage` and `continuous` section breaks, `titlePage` and per-section read-only header/footer inheritance.
 
-Still deferred within and around this slice: paragraph-border authoring, since `w:pBdr` is not an accepted paragraph property and no operation writes one; `w:between` in table-cell and header/footer flow; border `w:shadow` and `themeColor`; `w:beforeAutospacing`/`w:afterAutospacing` and the character-unit indent spellings; `w:contextualSpacing` inside table cells; `evenPage`/`oddPage`/`nextColumn` section semantics, which parse but paginate like `nextPage` without the blank page Word inserts to reach the requested parity; column and break-type authoring when a section mark is inserted; and paired adapter acceptance where those gates apply. Core engine support for the accepted items above does not by itself upgrade public support claims, and `continuous` sections, multi-column flow, and the five non-bottom border edges are the current live cases of that rule: they are implemented and tested in the engine, and none has paired React/Vue acceptance.
+Still deferred within and around this slice: paragraph-border authoring, since `w:pBdr` is not an accepted paragraph property and no operation writes one; `w:between` in table-cell and header/footer flow; border `w:shadow` and `themeColor`; `w:beforeAutospacing`/`w:afterAutospacing` and the character-unit indent spellings; `w:contextualSpacing` inside table cells; `evenPage`/`oddPage`/`nextColumn` section semantics, which parse but paginate like `nextPage` without the blank page that is inserted to reach the requested parity; column and break-type authoring when a section mark is inserted; and paired adapter acceptance where those gates apply. Core engine support for the accepted items above does not by itself upgrade public support claims, and `continuous` sections, multi-column flow, and the five non-bottom border edges are the current live cases of that rule: they are implemented and tested in the engine, and none has paired React/Vue acceptance.
 
-Hyperlinks, fields, comments, tracked changes, images, content controls, headers/footers editing, and footnotes/endnotes remain deferred for paragraph acceptance. Generic preservation of those elements does not make them part of paragraph acceptance. Bounded Word-like table editing is separately specified in D14 and is not part of the D8 paragraph property boundary.
+Hyperlinks, fields, comments, tracked changes, images, content controls, headers/footers editing, and footnotes/endnotes remain deferred for paragraph acceptance. Generic preservation of those elements does not make them part of paragraph acceptance. Bounded table editing is separately specified in D14 and is not part of the D8 paragraph property boundary.
 Hyperlinks, fields, comments, tracked changes, tables, content controls, headers/footers editing, and footnotes/endnotes remain deferred. **Drawings/images** are deferred here but are the named future gate `typed-drawings-and-images`, which types `w:drawing`/DrawingML pictures, embedded-media validation, inline/floating layout and wrap, image operations, and React authoring; Vue authoring and VML watermarks are explicitly owned by follow-up changes. Generic preservation of deferred elements does not make them part of paragraph acceptance.
 
 Alternative rejected: an open-ended “common formatting” boundary. It cannot produce deterministic fixtures, typed-node coverage, or reviewable support claims.
@@ -171,7 +171,7 @@ Alternative rejected: importing ProseMirror's timing and adjacency grouping. It 
 
 The first runnable milestone is the existing React `DocxEditor` hosting a visible ProseMirror `contenteditable` paragraph surface. It proves browser-native click, drag, arrow, Shift-arrow, and select-all selection; text insertion and selected-text replacement; backward and forward deletion across run boundaries; paragraph split and join; and normalized save/reopen through `EditorBinding → DocOp → DocumentStore`.
 
-The checkpoint defines Word-like ProseMirror behavior for Enter, Backspace, Delete, Mod-B/I/U, select-all, list boundaries, and stored marks. Repository-owned behavioral tests specify these commands, and every accepted command commits through the new binding and semantic operations.
+The checkpoint defines standard word-processor ProseMirror behavior for Enter, Backspace, Delete, Mod-B/I/U, select-all, list boundaries, and stored marks. Repository-owned behavioral tests specify these commands, and every accepted command commits through the new binding and semantic operations.
 
 This milestone may use page-like styling, but it is not the final paginated renderer and creates no pagination or public-support claim. ProseMirror owns browser interaction only for this temporary visible projection; `DocumentStore` remains canonical and save never reads ProseMirror.
 
@@ -179,7 +179,7 @@ To avoid delaying feedback, the checkpoint may use a temporary `DocumentStore` l
 
 One browser smoke test plus focused store/binding and trust-boundary checks is sufficient for the checkpoint. Broad property matrices, exhaustive edge-case suites, semantic pagination, and paired-adapter conformance follow after the user has exercised the demo. Implementation stops at this checkpoint, asks for hands-on feedback, records blocking interaction findings, and uses that feedback to order the next work.
 
-Alternative rejected: completing the canonical-tree, property, layout, interaction, and parity matrices before exposing any browser interaction. That delays the highest-value evidence: whether paragraph writing, deletion, native selection, and Word-like ProseMirror keymaps feel correct to a user.
+Alternative rejected: completing the canonical-tree, property, layout, interaction, and parity matrices before exposing any browser interaction. That delays the highest-value evidence: whether paragraph writing, deletion, native selection, and standard ProseMirror keymaps feel correct to a user.
 
 ### D12: Layout work is change-scoped, resumable, and viewport-bounded
 
@@ -205,13 +205,13 @@ Migration proceeds lane by lane with temporary compatibility aliases, then remov
 
 Alternative rejected: moving files into one directory while removing dependency-lane enforcement. That would make the semantic store transitively depend on DOM, ProseMirror, Yjs, server transports, or output backends and would erase the architecture rather than simplify its packaging.
 
-### D14: Word-like table editing is a bounded tree-authoritative slice
+### D14: Table editing is a bounded tree-authoritative slice
 
 The first table-editing slice covers column resizing, row and column insertion and deletion, hover insertion controls, selected-cell borders and fill, and table-aware context-menu actions. It supports nested tables. Cell merge, cell split, row-height resizing, autofit, distribute-columns commands, and structural edits inside headers, footers, footnotes, or endnotes remain out of scope.
 
 Every authored table change runs through `TreeDocumentStore.transact` as a validated `TreeDocOp`. Painted pages and semantic layout geometry are projections only: interaction furniture may read layout records for placement, but DOM structure and measurements never decide what the operation mutates. Internal divider drags grow one column and shrink its neighbour while preserving table width; dragging the outer-right edge changes the table width. The innermost table under the pointer owns the interaction. A caret targets its current cell; a rectangular cell selection targets every selected cell.
 
-The public editor contract exposes allowlisted border targets and styles (`TableBorderTarget`, `TableBorderStyle`, `TableBorderSpec`), nullable cell fill on `setCellFill`, and explicit resize targets (`TableColumnDividerResizeTarget`, `TableRightEdgeResizeTarget`) stamped with the canonical store `sourceRevision` at capture time. Border targeting follows the Google Docs interaction model: choosing all, outer, inner, top, bottom, left, or right applies the current complete border spec to those edges and makes them the active target; choosing none removes the targeted borders; later colour, line-style, or width changes reapply the complete spec to the active target. Explicit resize and insertion commits MUST refuse when the target's `sourceRevision` does not equal the current store revision, even while an older layout remains published for geometry.
+The public editor contract exposes allowlisted border targets and styles (`TableBorderTarget`, `TableBorderStyle`, `TableBorderSpec`), nullable cell fill on `setCellFill`, and explicit resize targets (`TableColumnDividerResizeTarget`, `TableRightEdgeResizeTarget`) stamped with the canonical store `sourceRevision` at capture time. Border targeting follows a common interaction model: choosing all, outer, inner, top, bottom, left, or right applies the current complete border spec to those edges and makes them the active target; choosing none removes the targeted borders; later colour, line-style, or width changes reapply the complete spec to the active target. Explicit resize and insertion commits MUST refuse when the target's `sourceRevision` does not equal the current store revision, even while an older layout remains published for geometry.
 
 Tables with horizontal or vertical merges disable column insertion, column deletion, and column resizing with a specific refusal reason. A row inserted at a boundary inside an active vertical-merge chain repeats `w:vMerge` for the covered cells, so the covering cell grows by one row; a row whose grid mapping the walk cannot read is refused with a specific reason. Each operation validates its complete target before mutation, publishes one `flow-structural` or property impact, and creates one undo step. Edited XML parts serialize in normalized form; canonical fingerprints and save/reopen semantic digests prove structural preservation.
 
@@ -273,13 +273,13 @@ would drift.
 
 1. Freeze this change as the only active OpenSpec authority and update stale documentation references.
 2. Implement only the tree, text `DocOp`, binding, and React portions required for the browser-first checkpoint.
-3. Run the visible ProseMirror paragraph demo, ask for hands-on feedback, and resolve its blocking writing, deletion, selection, and Word-like keymap findings.
+3. Run the visible ProseMirror paragraph demo, ask for hands-on feedback, and resolve its blocking writing, deletion, selection, and keymap findings.
 4. Repair the test and gate infrastructure so the recorded baseline is a comparison later work can read rather than re-derive.
 5. Continue typed-tree loading, edit primitives, properties, semantic layout, and interaction in vertical order, retiring the byte-range preservation model as the tree becomes authoritative.
 6. Pass paginated private React acceptance against a correct layout, then add change-scoped incremental layout and output virtualization differentially against it.
 7. Consolidate production `engine-*` lanes physically under `packages/core`, preserving dependency and environment guards, and retire each workspace package as its replacement becomes authoritative.
 8. Pass paired React/Vue production gates.
-9. Land the bounded Word-like table-editing slice in vertical order (contract, store ops, editor dispatch, semantic furniture, shared chrome, paired adapters, browser/D9 gates) while keeping merge/split and row-height resize deferred.
+9. Land the bounded table-editing slice in vertical order (contract, store ops, editor dispatch, semantic furniture, shared chrome, paired adapters, browser/D9 gates) while keeping merge/split and row-height resize deferred.
 10. Keep other unsupported lanes deferred until their own reviewed changes.
 
 Rollback is package-local until public parity acceptance: disable the private harness and retain the last committed canonical store path. Archived proposals remain evidence and are never restored as competing active changes.

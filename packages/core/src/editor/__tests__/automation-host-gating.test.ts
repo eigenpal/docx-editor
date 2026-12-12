@@ -285,11 +285,11 @@ describe('a scripted write obeys the editing mode', () => {
     expect(savedDocumentXml(host)).toBe(before);
   });
 
-  test('suggesting writes a replacement as Word does and answers where the text landed', () => {
+  test('suggesting writes a replacement as deletion then insertion and answers where the text landed', () => {
     // A scripted `Range.insertText(…, 'Replace')` aims the insertion where the range began,
     // which in suggesting mode is the front edge of the fresh strike. The store puts the
     // replacement AFTER the struck words — `w:del` then `w:ins`, each under its own id, as
-    // Word writes it (#691) — so the answered span must name where the text actually sits,
+    // saved files carry it (#691) — so the answered span must name where the text actually sits,
     // not the struck words it was aimed at.
     const { host, editor } = mount({
       author: 'Ada',

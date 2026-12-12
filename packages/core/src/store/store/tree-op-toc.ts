@@ -48,6 +48,7 @@ import { nextBookmarkId } from './tree-op-bookmark-ids.ts';
 import { markerSiteAt } from './tree-op-comments.ts';
 import { segmentsOf } from './tree-op-segments.ts';
 import { hardBreakKind } from '../package/hard-break.ts';
+import { complexToc } from './toc-complex-form.ts';
 import type { TreeDocOp, TreeOpEffect, TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 export type ReplaceTocResultOp = Extract<TreeDocOp, { op: 'replaceTocResult' }>;
@@ -171,14 +172,18 @@ function resultContainsControl(node: OoxmlNode, depth = 0): boolean {
 }
 
 export function validateReplaceTocResult(
-  part: OoxmlPart,
+  original: OoxmlPart,
   op: ReplaceTocResultOp
 ): TreeOpRejection | null {
   if (typeof op.tocId !== 'string' || op.tocId.length === 0) return 'invalidArgs';
-  const input = validateEntriesAndBookmarks(part, op);
+  const input = validateEntriesAndBookmarks(original, op);
   if (input) return input;
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return 'unknown-block';
+  const found = findDetectedToc(detectBodyTocs(original), op.tocId);
+  if (!found) return 'unknown-block';
+  // A simple field is judged in the complex form that the op writes.
+  const complex = complexToc(original, found);
+  if (!complex) return 'invalidArgs';
+  const { part, toc } = complex;
   const range = tocFieldRange(toc);
   const container = findNode(part, toc.containerId);
   if (!range || !container || container.kind === 'textValue') return 'invalidArgs';
@@ -215,12 +220,13 @@ export function validateRewriteTocPageNumbers(
       return 'invalidArgs';
     }
   }
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return 'unknown-block';
-  if (op.updates.some((update) => !toc.resultParagraphIds.includes(update.paragraphId))) {
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return 'unknown-block';
+  if (op.updates.some((update) => !found.resultParagraphIds.includes(update.paragraphId))) {
     return 'invalidArgs';
   }
-  return tocRestriction(part, toc);
+  const complex = complexToc(part, found);
+  return complex ? tocRestriction(complex.part, complex.toc) : 'invalidArgs';
 }
 
 /** A `w:br` that ends the page or the column, as opposed to a line break. */
@@ -315,32 +321,11 @@ function replaceResultParagraphs(
     return { ok: false, reason: 'invalidArgs' };
   }
 
-  // Word commonly stores TOC geometry directly on each cached result paragraph even when a
-  // TOC1…TOC9 style is also present. Preserve one template per level so refresh does not
-  // discard document-specific tabs, indents, spacing, or bidi settings. Fresh ids are minted
-  // by the builder; only the formatting shape is reused.
-  const propertiesByStyle = new Map<string, OoxmlNode>();
-  for (const paragraphId of toc.resultParagraphIds) {
-    const paragraph = findNode(part, paragraphId);
-    if (!paragraph || paragraph.kind === 'textValue') continue;
-    const properties = paragraph.children.find(
-      (child) => child.kind !== 'textValue' && child.localName === 'pPr'
-    );
-    if (!properties || properties.kind === 'textValue') continue;
-    const style = properties.children.find(
-      (child) => child.kind !== 'textValue' && child.localName === 'pStyle'
-    );
-    if (style?.kind === 'textValue') continue;
-    const styleId = style?.attributes.find((attribute) => attribute.localName === 'val')?.value;
-    if (styleId?.startsWith('TOC') && !propertiesByStyle.has(styleId)) {
-      propertiesByStyle.set(styleId, {
-        ...properties,
-        children: properties.children.filter(
-          (child) => child.kind === 'textValue' || child.localName !== 'sectPr'
-        ),
-      } as OoxmlNode);
-    }
-  }
+  // A refresh rebuilds each row from its level style alone (`w:pStyle`, ECMA-376 Part 1
+  // §17.3.1.27). The direct properties of the cached rows (`w:pPr`, §17.3.1.26: tabs,
+  // spacing, indent, justification, borders, numbering, the paragraph mark's `w:rPr`) are
+  // not carried over: direct formatting applies after the style (§17.7.2), so a value kept
+  // from one cached row would override the `TOC1`…`TOC9` style on every rebuilt row.
   const mint = createNodeIdAllocator(part);
   // Built paragraphs carry no identity; mint one each so a refreshed TOC stays addressable.
   const paraIds = new Set(usedParaIds(part.root));
@@ -354,12 +339,9 @@ function replaceResultParagraphs(
       identity,
       hostPrefix
     );
-  const newEntries = entries.map((entry) => {
-    const styleId = `TOC${Math.min(entry.level + 1, 9)}`;
-    return withIdentity(
-      buildTocEntryParagraph(mint, entry, toc.instruction, propertiesByStyle.get(styleId))
-    );
-  });
+  const newEntries = entries.map((entry) =>
+    withIdentity(buildTocEntryParagraph(mint, entry, toc.instruction))
+  );
   const begin = container.children[beginIdx] as OoxmlElement;
   const end = container.children[endIdx] as OoxmlElement;
   let prefix = sliceTocParagraph(begin, toc, 'before');
@@ -383,7 +365,7 @@ function replaceResultParagraphs(
       ),
     } as OoxmlElement;
   }
-  // Word places the first generated entry beside the separator. Keeping a standalone
+  // The first generated entry goes beside the separator. Keeping a standalone
   // prefix paragraph inserts a blank line above every refreshed TOC.
   const firstEntry = newEntries.shift();
   if (firstEntry && firstEntry.kind !== 'textValue') {
@@ -469,10 +451,13 @@ export function applyReplaceTocResult(
   op: ReplaceTocResultOp,
   options?: EditOptions
 ): TreeOpResult {
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return { ok: false, reason: 'unknown-block' };
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return { ok: false, reason: 'unknown-block' };
+  // A refreshed result is several paragraphs, so a simple field becomes a complex one first.
+  const complex = complexToc(part, found, options);
+  if (!complex) return { ok: false, reason: 'tree-invariant', detail: 'simple-toc-rewrite' };
 
-  let current = part;
+  let current = complex.part;
   if (op.bookmarksToCreate.length > 0) {
     const booked = insertBookmarks(current, op.bookmarksToCreate, options);
     if (!booked.ok || !booked.part) return booked;
@@ -480,7 +465,7 @@ export function applyReplaceTocResult(
   }
 
   // Re-detect after bookmark inserts (ids stable for TOC chrome).
-  const tocAfter = findDetectedToc(detectBodyTocs(current), op.tocId);
+  const tocAfter = findDetectedToc(detectBodyTocs(current), complex.toc.id);
   if (!tocAfter) return { ok: false, reason: 'unknown-block' };
 
   const entries: TocEntryPlan[] = op.entries.map((entry) =>
@@ -551,12 +536,19 @@ export function applyRewriteTocPageNumbers(
   op: RewriteTocPageNumbersOp,
   options?: EditOptions
 ): TreeOpResult {
-  const toc = findDetectedToc(detectBodyTocs(part), op.tocId);
-  if (!toc) return { ok: false, reason: 'unknown-block' };
+  const found = findDetectedToc(detectBodyTocs(part), op.tocId);
+  if (!found) return { ok: false, reason: 'unknown-block' };
+  // A row of a simple field is read and rewritten inside the field's complex form only.
+  const complex = op.updates.length > 0 ? complexToc(part, found, options) : { part, toc: found };
+  if (!complex) return { ok: false, reason: 'tree-invariant', detail: 'simple-toc-rewrite' };
+  const toc = complex.toc;
+  // A pass that rewrites no row writes nothing, the simple field's rewrite included.
+  const original = part;
+  part = complex.part;
 
   const sources = resolveTocSources(part, [], toc.instruction) ?? [];
   if (toc.instruction.omitPageNumbers)
-    return ok(part, {
+    return ok(original, {
       dirty: [],
       created: [],
       deleted: [],
@@ -591,7 +583,7 @@ export function applyRewriteTocPageNumbers(
   }
 
   if (dirty.length === 0) {
-    return ok(current, {
+    return ok(original, {
       dirty: [],
       created: [],
       deleted: [],

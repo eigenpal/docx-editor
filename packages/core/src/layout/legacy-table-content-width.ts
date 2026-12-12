@@ -78,9 +78,9 @@ export interface LegacyTableContentWidth {
 /**
  * How much wider than its room a text box's percentage reference box is: a top-level
  * percentage table in a text box takes its share of the room plus 15 twips. Measured on
- * reference renderings of inline text boxes 2880 and 4320 twips wide, with insets of 0, 144
+ * inline text boxes 2880 and 4320 twips wide, with insets of 0, 144
  * and 288 twips, cell margins of 0, 108 and 216 twips, with and without a 0.75pt outline, at
- * 50%, 100% and 150%: the implied share was the room plus 0.69 to 0.97pt, at the renderer's
+ * 50%, 100% and 150%: the implied share was the room plus 0.69 to 0.97pt, at a
  * 0.24pt position resolution. The outline narrows the room, not the extra.
  */
 const TEXT_BOX_PERCENT_EXTRA_PT = 0.75;

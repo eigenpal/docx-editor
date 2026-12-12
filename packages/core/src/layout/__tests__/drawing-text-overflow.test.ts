@@ -8,7 +8,7 @@ import {
   projectDrawingsInPackage,
   type DrawingProjection,
 } from '../../store/package/drawing-projection.ts';
-import { simpleTextBody, smartArtPackage } from '../../store/__tests__/smartart-fixture.ts';
+import { simpleTextBody, diagramPackage } from '../../store/__tests__/diagram-fixture.ts';
 
 const measurer = createFixedMeasurer(6, 14);
 
@@ -22,7 +22,7 @@ function memberLayout(anchor: 't' | 'ctr' | 'b', drawingText = true) {
     1200,
     `anchor="${anchor}" lIns="0" tIns="0" rIns="0" bIns="0"`
   ).replace(/<a:p>.*<\/a:p>/s, paragraphs);
-  const pkg = smartArtPackage({
+  const pkg = diagramPackage({
     shapes: [{ preset: 'rect', off: [0, 0], ext: [1270000, 254000], txBody }],
   });
   const [projection] = projectDrawingsInPackage(pkg);

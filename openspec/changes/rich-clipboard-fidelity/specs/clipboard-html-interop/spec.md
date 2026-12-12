@@ -30,7 +30,7 @@ SHALL project it into tree ops without attaching parsed nodes to the live
 document. The projection SHALL map common word-processor CSS to OOXML
 properties (alignment to `w:jc`, line height to `w:spacing`, margins to
 `w:ind` and `w:spacing`, list markup to fresh numbering definitions, cell CSS
-to cell properties) and SHALL detect Word's `mso-list` paragraph convention
+to cell properties) and SHALL detect the `mso-list` paragraph convention
 (list id, level, and marker span) as list markup. Every href SHALL pass the
 href sanitizer; `<img>` SHALL be accepted only with a `data:` URI, and
 external image sources SHALL be dropped without any fetch. Script, style,
@@ -44,7 +44,7 @@ and event-handler content SHALL be ignored.
   properties, the list references a fresh numbering definition, and the cell
   shading is preserved
 
-#### Scenario: Word desktop list markup maps to numbering
+#### Scenario: Desktop `mso-list` markup maps to numbering
 
 - **WHEN** pasted HTML carries `MsoListParagraph` paragraphs with `mso-list`
   level and list-id declarations instead of semantic list elements

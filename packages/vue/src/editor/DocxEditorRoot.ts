@@ -4,6 +4,7 @@ import type {
   ReviewDisplayMode,
   FieldResultsMode,
   ContentLockPolicy,
+  OoxmlPackageLimits,
   LockedControlNavigation,
 } from '@docx-editor.dev/core/editor';
 import { DialogHost } from './dialog-host';
@@ -25,7 +26,12 @@ import type {
   EditorFontError,
   ZoomMode,
 } from '@docx-editor.dev/core/contracts/editor';
-import type { EditorModule, ImageDecodePort } from '@docx-editor.dev/core/editor';
+import type {
+  EditorModule,
+  ImageDecodePort,
+  LanguageOption,
+  MeasurementUnit,
+} from '@docx-editor.dev/core/editor';
 import { provideHyperlinkPopup } from './useHyperlinkPopup';
 import { ContentControlContext, useContentControlInstance } from './useContentControl';
 import { ImageInsertProvider } from './images/ImageInsert';
@@ -125,15 +131,24 @@ export const DocxEditorRoot = defineComponent({
       default: undefined,
     },
     fonts: {
-      type: [Object, Function] as PropType<DocxEditorRootProps['fonts']>,
+      type: [Object, Function, Array] as PropType<DocxEditorRootProps['fonts']>,
       default: undefined,
     },
     fontShaping: {
       type: Object as PropType<DocxEditorRootProps['fontShaping']>,
       default: undefined,
     },
+    localFonts: {
+      type: String as PropType<DocxEditorRootProps['localFonts']>,
+      default: undefined,
+    },
     author: { type: String, default: undefined },
     locale: { type: String, default: undefined },
+    measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },
+    languages: {
+      type: Array as PropType<ReadonlyArray<string | LanguageOption>>,
+      default: undefined,
+    },
     translate: { type: Function as PropType<DocxEditorRootProps['translate']>, default: undefined },
     modules: { type: Array as PropType<readonly EditorModule[]>, default: undefined },
     mode: { type: String as PropType<'edit' | 'view' | 'suggesting'>, default: undefined },
@@ -147,6 +162,7 @@ export const DocxEditorRoot = defineComponent({
       validator: (value: unknown) => value === undefined || isDateValue(value),
     },
     contentLockPolicy: { type: Object as PropType<ContentLockPolicy>, default: undefined },
+    limits: { type: Object as PropType<OoxmlPackageLimits>, default: undefined },
     lockedControlNavigation: {
       type: String as PropType<LockedControlNavigation>,
       default: undefined,
@@ -163,7 +179,7 @@ export const DocxEditorRoot = defineComponent({
   emits: {
     ready: (_editor: Editor) => true,
     change: (_change: DocumentChange) => true,
-    fontError: (_error: unknown) => true,
+    fontError: (_error: EditorFontError) => true,
     revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true,
   },
   setup(props, { emit, slots }) {

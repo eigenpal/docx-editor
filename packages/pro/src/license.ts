@@ -16,9 +16,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /** Accepted by every pro entry point. */
 export interface ProLicenseOptions {
   /**
-   * Your license key from docx-editor.dev. Optional in v1: unlicensed use in
-   * development and evaluation is permitted, production use requires a
-   * license (see LICENSE.md) — the package trusts you either way.
+   * Your license key from docx-editor.dev. Optional: development and evaluation
+   * use is permitted without it, and production use requires the EigenPal Pro
+   * License. The editor never validates or transmits the key.
    */
   readonly licenseKey?: string;
 }

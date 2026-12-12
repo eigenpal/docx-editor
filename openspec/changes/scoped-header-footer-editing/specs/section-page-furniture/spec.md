@@ -23,7 +23,7 @@ Header and footer references SHALL be resolved for every section the document de
 #### Scenario: Duplicate reference of one type
 
 - **WHEN** a section declares two `w:headerReference` elements with `w:type="default"`
-- **THEN** the first wins and the second is ignored, matching Word
+- **THEN** the first wins and the second is ignored
 
 ### Requirement: Sections inherit page furniture from the preceding section
 
@@ -127,9 +127,9 @@ The `first` variant SHALL apply to the first page **of its own section** when th
 - **WHEN** a section sets `w:cols w:num="2" w:sep="true"`
 - **THEN** a vertical rule is drawn between the columns
 
-### Requirement: The treatment of a literal tab character is decided once, against Word
+### Requirement: The treatment of a literal tab character is decided once, by verified comparison
 
-A `w:tab` node SHALL advance to the next tab stop. The treatment of U+0009 inside `w:t` is **not decided by ECMA-376** and SHALL be settled by comparison against Word, recorded as evidence, and then applied uniformly to every story. It SHALL NOT be inferred independently per renderer or per part.
+A `w:tab` node SHALL advance to the next tab stop. The treatment of U+0009 inside `w:t` is **not decided by ECMA-376** and SHALL be settled by verified comparison of rendered output, recorded as evidence, and then applied uniformly to every story. It SHALL NOT be inferred independently per renderer or per part.
 
 #### Scenario: The rule is uniform across every affected part
 
@@ -140,7 +140,7 @@ A `w:tab` node SHALL advance to the next tab stop. The treatment of U+0009 insid
 #### Scenario: Evidence is recorded, not assumed
 
 - **WHEN** the rule is implemented
-- **THEN** the Word comparison that decided it is recorded with the change
+- **THEN** the verified comparison that decided it is recorded with the change
 - **AND** no test asserts a tab advance, or its absence, on the basis of the schema alone
 
 #### Scenario: Real tab element in a header

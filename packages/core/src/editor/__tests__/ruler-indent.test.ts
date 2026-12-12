@@ -38,7 +38,7 @@ describe('a right-to-left paragraph', () => {
 });
 
 describe('handle positions', () => {
-  test('the hanging triangle and the left box are coincident, as in Word', () => {
+  test('the hanging triangle and the left box are coincident', () => {
     const indent: RulerIndent = { left: 720, right: 0, firstLine: -360 };
     expect(handlePosition('hanging', indent, PAGE)).toBe(handlePosition('left', indent, PAGE));
     expect(handlePosition('left', indent, PAGE)).toBe(1440 + 720);

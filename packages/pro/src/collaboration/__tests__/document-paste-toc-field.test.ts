@@ -28,7 +28,7 @@ const entry = (level: number, text: string, bookmark: string, page: number, firs
   (first ? field(`${begin} TOC \\o &quot;1-3&quot; \\h \\z \\u ${separator}`) : '') +
   `<span class=MsoHyperlink><a href="#${bookmark}">${text}<span style='mso-tab-count:1 dotted'>. </span>` +
   `${field(`${begin} PAGEREF ${bookmark} \\h ${separator}`)}${page}${field(end)}</a></span></p>`;
-const WORD_TOC =
+const DESKTOP_TOC =
   '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body>' +
   entry(1, 'Introduction', '_Toc100000001', 1, true) +
   entry(2, 'Scope', '_Toc100000002', 2) +
@@ -100,7 +100,7 @@ test('a pasted table of contents converges, refreshes, undoes and survives a reo
   let reopened: ReturnType<typeof createDocxEditor> | undefined;
   try {
     caret(a, 2, 0);
-    expect(a.editor.exec({ type: 'paste', text: 'fallback', html: WORD_TOC })).toMatchObject({
+    expect(a.editor.exec({ type: 'paste', text: 'fallback', html: DESKTOP_TOC })).toMatchObject({
       ok: true,
     });
     caret(b, 0, 0);

@@ -12,6 +12,9 @@ import { baselineShiftPtOf } from './run-style.ts';
 import type { ParagraphBorderEdge } from './paragraph-style.ts';
 import type { LayoutBox, LineRecord, ParagraphBorderStrokeRecord } from './semantic-records.ts';
 
+const isCheckbox = (span: { fieldAtom?: LineRecord['spans'][number]['fieldAtom'] }): boolean =>
+  span.fieldAtom?.formControl?.kind === 'checkbox';
+
 /** Character border geometry from placed spans, shared by screen and export painters. */
 export function runBorderStrokesForLine(line: LineRecord): readonly ParagraphBorderStrokeRecord[] {
   if (!line.spans.some((span) => span.style.border)) return [];
@@ -24,16 +27,20 @@ export function runBorderStrokesForLine(line: LineRecord): readonly ParagraphBor
         start: number;
         end: number;
         wrapBefore: number;
+        /** Only legacy check boxes: the border hugs the box above and below. */
+        checkbox: boolean;
       }
     | undefined;
   const flush = () => {
     if (!group) return;
     const { box, edge } = group;
     const width = borderStrokeWidthPt(edge.val, edge.widthPt);
+    // A check box border takes no line height, so `w:space` (17.3.2.4) pads only its sides.
+    const spaceY = group.checkbox ? 0 : edge.spacePt;
     const x = box.x - edge.spacePt - width;
-    const y = box.y - edge.spacePt - width;
+    const y = box.y - spaceY - width;
     const outerWidth = box.width + 2 * (edge.spacePt + width);
-    const outerHeight = box.height + 2 * (edge.spacePt + width);
+    const outerHeight = box.height + 2 * (spaceY + width);
     strokes.push(
       { side: 'top', edge, box: { x, y, width: outerWidth, height: width } },
       {
@@ -84,6 +91,7 @@ export function runBorderStrokesForLine(line: LineRecord): readonly ParagraphBor
       if (span.range.start < group.start) group.wrapBefore = span.wrapAdvanceBefore ?? 0;
       group.start = Math.min(group.start, runBorderStart(span));
       group.end = Math.max(group.end, span.range.end);
+      group.checkbox &&= isCheckbox(span);
     } else {
       flush();
       group = {
@@ -93,6 +101,7 @@ export function runBorderStrokesForLine(line: LineRecord): readonly ParagraphBor
         start: runBorderStart(span),
         end: span.range.end,
         wrapBefore: span.wrapAdvanceBefore ?? 0,
+        checkbox: isCheckbox(span),
       };
     }
   }
@@ -116,6 +125,9 @@ export function growRunBorderLineMetrics(
     );
     if (span.borderBaselinePt !== metrics.baseline)
       line.spans[index] = { ...span, borderBaselinePt: metrics.baseline };
+    // A legacy check box (`FORMCHECKBOX`, 17.16.5.20) draws its text border (`w:bdr`,
+    // 17.3.2.4) around its own box, inside the text band, so the border takes no line height.
+    if (isCheckbox(span)) continue;
     const inset = edge.spacePt + borderStrokeWidthPt(edge.val, edge.widthPt);
     growLineMetrics(line, {
       height: metrics.height + 2 * inset,

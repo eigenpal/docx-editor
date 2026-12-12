@@ -75,6 +75,7 @@ export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null
       const gate = deps.collaborationGate(plan.ops as unknown as TreeDocOp[], scope);
       if (gate) return refusal(gate);
       const actorId = deps.actorId();
+      const historyGroup = deps.historyGroup();
       const result = deps.session.charts().duplicate(scope, {
         source,
         paragraphId: target.paragraphId,
@@ -82,6 +83,7 @@ export function pasteCopiedChart(deps: SurfaceClipboardDeps, html: string | null
         priorOps: plan.ops as unknown as TreeDocOp[],
         ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
         ...(actorId ? { actorId } : {}),
+        ...(historyGroup !== undefined ? { historyGroup } : {}),
       });
       if (result.ok) drawingNodeId = result.drawingNodeId ?? null;
       return {

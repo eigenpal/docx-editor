@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An inline picture after text on a line beside a wrapped floating object moved the line below the object, also when the space beside the object held the picture.",
+  "after": "The picture stays on the line beside the object when the space beside the object holds the text and the picture.",
+  "reason": "The change is confined to line breaking in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/inline-object-after-text-beside-float.test.ts"],
+  "changeset": "inline-picture-beside-float",
+  "migration": null
+}

@@ -1,4 +1,6 @@
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
+import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
+import { rowMoveDecision } from './revision-moved-row-decision.ts';
 import {
   hasRevisionMarkerContent,
   heldOnlyResolvedMarks,
@@ -72,13 +74,10 @@ import {
   type Resolution,
   pushDecidedContent,
   type DecidedSpan,
-  lockedControlShells,
+  removalSurvivors,
 } from './revision-rebuild-helpers.ts';
-import {
-  namedMoveRanges,
-  rangesOverMovedMarks,
-  type MovedMarkPlace,
-} from './revision-named-move-ranges.ts';
+import { namedMoveRanges } from './revision-named-move-ranges.ts';
+import { orphanMoveDestinationSites } from './revision-orphan-move-destinations.ts';
 import {
   REVISION_PROPERTY_CONTAINERS,
   preservedRevisionProperty,
@@ -94,7 +93,7 @@ import { addressOf, revisionGroupKey, sameRevision, wmlAttribute } from './revis
 export { revisionGroupKey };
 import type { TreeOpEffect, TreeOpRejection } from './tree-op-validate.ts';
 
-export { namedMoveRanges };
+export { namedMoveRanges, orphanMoveDestinationSites };
 
 /** What resolving does to one wrapper. */
 
@@ -282,14 +281,14 @@ function collectRevisionSitesIn(
         });
       }
       // A CHANGE RECORD'S CONTENTS ARE A COPY, NOT A DECISION. `CT_ParaRPrOriginal` admits
-      // `EG_ParaRPrTrackChanges` and `CT_PPrBase` admits `w:numPr/w:ins`, so a Word-written
+      // `EG_ParaRPrTrackChanges` and `CT_PPrBase` admits `w:numPr/w:ins`, so a file's change
       // record legitimately holds revision elements — and they are the container as it WAS,
       // already answered by accepting or rejecting the record around them.
       //
       // Descending classified those copies as sites of their own. A `w:ins` inside
       // `w:pPr/w:rPr/w:rPrChange/w:rPr` has parent `rPr` and grandparent `rPrChange`, so it
       // read as a misplaced mark, and one refused site refuses the whole decision: Accept All
-      // and Reject All failed for EVERY revision in a document Word had written normally,
+      // and Reject All failed for EVERY revision in an ordinary, valid document,
       // with a reason no reviewer can act on.
       //
       // OUTSIDE the addressed-site branch, because a wrapper missing `@w:id` or `@w:author` is
@@ -315,6 +314,9 @@ function collectRevisionSitesIn(
         propertyChange: false,
         nesting: 0,
       });
+    // The range starts of a locked-form row move are its halves; its rows decide with them.
+    if (sites.some((site) => site.node.localName === 'del'))
+      sites.push(...lockedRowMoveSites(root));
   }
   return sites;
 }
@@ -327,42 +329,6 @@ export function collectRevisionSites(part: OoxmlPart): RevisionSite[] {
 /** Export-only cold derivation that does not populate interactive subtree memos. @internal */
 export function collectRevisionSitesTransient(part: OoxmlPart): RevisionSite[] {
   return collectRevisionSitesIn(part, undefined, false);
-}
-
-/** Word preserves a named destination with no source, including its paragraph mark. */
-export function orphanMoveDestinationSites(
-  root: OoxmlNode,
-  sites: readonly RevisionSite[]
-): ReadonlySet<string> {
-  const addresses = new Set<string>();
-  if (!sites.some((site) => site.node.localName === 'moveTo')) return new Set();
-  const ids = new Set<string>();
-  const sourceless = new Set<string>();
-  for (const [name, range] of namedMoveRanges(root)) {
-    if (range.wrappers.some((node) => node.kind === 'revisionMoveFrom')) continue;
-    sourceless.add(name);
-    for (const node of range.wrappers) {
-      if (node.kind !== 'revisionMoveTo') continue;
-      ids.add(node.id);
-      const address = addressOf(node);
-      if (address) addresses.add(revisionGroupKey(address, 'moveTo'));
-    }
-  }
-  // A destination paragraph's mark carries its own `w:id`: it belongs to the move when the
-  // range is still open where the mark stands, at the paragraph's end.
-  const covering =
-    sourceless.size > 0 ? rangesOverMovedMarks(root) : new Map<string, MovedMarkPlace>();
-  for (const site of sites) {
-    if (!site.paragraphMark || site.node.localName !== 'moveTo') continue;
-    const address = addressOf(site.node);
-    if (!address) continue;
-    if (
-      addresses.has(revisionGroupKey(address, 'moveTo')) ||
-      (covering.get(site.node.id)?.ranges ?? []).some((name) => sourceless.has(name))
-    )
-      ids.add(site.node.id);
-  }
-  return ids;
 }
 
 /** The `w:p` a node sits inside, by id, or null when it is not inside one. */
@@ -404,12 +370,19 @@ export function revisionStructuralReach(
 ): ReadonlyMap<string, boolean> {
   if (options?.scopeRootId !== undefined && scopedRevisionRoot(part, options.scopeRootId) === null)
     return new Map();
-  const matched = matchingRevisionSites(
-    collectRevisionSitesIn(part, options?.scopeRootId),
+  const reachSites = collectRevisionSitesIn(part, options?.scopeRootId);
+  let matched = matchingRevisionSites(
+    reachSites,
     address,
     options?.localName,
     options?.siteNodeIds === undefined ? undefined : new Set(options.siteNodeIds)
   );
+  if (options?.siteNodeIds === undefined)
+    matched = withMovedRowGroups(
+      options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
+      reachSites,
+      matched
+    );
   if (matched.some((site) => site.refused)) return new Map();
   const orphanDestinations = orphanMoveDestinationSites(
     options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
@@ -544,7 +517,7 @@ function rebuildChildren(
     if (child.kind !== 'textValue' && plan.restoreProperties.has(child.id)) continue;
     const action = child.kind === 'textValue' ? undefined : plan.actions.get(child.id);
     if (action === 'remove') {
-      out.push(...lockedControlShells(child));
+      out.push(...removalSurvivors(child, plan.dropMarks));
       continue;
     }
     if (child.kind !== 'textValue' && (action === 'unwrap' || action === 'restore')) {
@@ -586,7 +559,14 @@ function rebuildChildren(
         child.localName === 'oMathPara' &&
         entry.namespaceUri === MATH_NAMESPACE &&
         entry.localName === 'oMathParaPr');
-    if (container && hollow?.children.every(empty)) continue;
+    // Range markers a link or simple field held take its place, so their partners keep them.
+    // An equation keeps its markers: `m:oMathPara` (CT_OMathPara) admits only `m:oMath`.
+    const hoists = child.kind === 'hyperlink' || child.kind === 'fldSimple';
+    const hollowOf = (entry: OoxmlNode) => empty(entry) || (hoists && isInertMarker(entry));
+    if (container && hollow?.children.every(hollowOf)) {
+      for (const entry of hollow.children) if (isInertMarker(entry)) out.push(entry);
+      continue;
+    }
     if (
       hollow?.children.length === 0 &&
       heldOnlyResolvedMarks(child, plan.dropMarks, plan.acceptedMarks)
@@ -595,7 +575,7 @@ function rebuildChildren(
     // A revision wrapper the resolution emptied goes the same way. Accepting one author's
     // deletion of another author's insertion removes the deleted runs and leaves the `w:ins`
     // holding no characters to decide about — yet it carded as a blank entry and kept the
-    // document reporting tracked changes. "Emptied" means no CONTENT left: Word writes
+    // document reporting tracked changes. "Emptied" means no CONTENT left: files place
     // bookmark, comment-range and proofing markers directly inside a wrapper, and a wrapper
     // reduced to those is as hollow as one with nothing. The markers themselves are hoisted,
     // not dropped, because each pairs with a counterpart elsewhere. Move halves sweep too: the
@@ -770,6 +750,8 @@ export function resolveRevisions(
     options?.siteNodeIds === undefined ? undefined : new Set(options.siteNodeIds)
   );
   if (matched.length === 0) return { ok: false, reason: 'unknown-revision' };
+  // An addressed decision on part of a tracked row move decides the whole move.
+  if (options?.siteNodeIds === undefined) matched = withMovedRowGroups(scopeRoot, sites, matched);
   const movePlan = planOrdinaryMoves(
     scopeRoot,
     sites,
@@ -778,6 +760,10 @@ export function resolveRevisions(
   );
   const selected = movePlan.selected;
   matched = sites.filter((site) => selected.has(site.node.id));
+  // Row moves: a rejection accepts their moved-away insertions; `rejected` is the rest.
+  const rowMoves = rowMoveDecision(scopeRoot, sites, selected, matched, action);
+  matched = [...rowMoves.matched];
+  const rejected = rowMoves.rejected;
   const mergeIds = new Set(
     sites.filter((site) => site.node.localName === 'cellMerge').map((site) => site.node.id)
   );
@@ -805,12 +791,12 @@ export function resolveRevisions(
   const dropMarks = new Set(movePlan.markers);
   const acceptedMarks = new Set<string>();
   if (action === 'reject')
-    for (const id of implicitTableRowProperties(part, matched).keys()) dropMarks.add(id);
+    for (const id of implicitTableRowProperties(part, rejected).keys()) dropMarks.add(id);
   const restoreProperties = new Set<string>();
   const mergeForward = new Set<string>();
   const first = new Map<string, boolean>();
   const removeStructures = new Set([
-    ...tableRevisionRemovals(part, matched, action).keys(),
+    ...tableRevisionRemovals(part, rejected, action).keys(),
     ...movePlan.remove,
   ]);
   const mergeCells = new Map<string, OoxmlElement>();
@@ -841,11 +827,11 @@ export function resolveRevisions(
     }
   }
 
-  const addWrapper = (node: OoxmlElement): void => {
+  const addWrapper = (node: OoxmlElement, nodeAction: RevisionOpAction = action): void => {
     actions.set(
       node.id,
       movePlan.wrapperActions.get(node.id) ??
-        (orphanDestinations.has(node.id) ? 'unwrap' : resolutionOf(node, action))
+        (orphanDestinations.has(node.id) ? 'unwrap' : resolutionOf(node, nodeAction))
     );
   };
 
@@ -883,20 +869,21 @@ export function resolveRevisions(
       continue;
     }
     if (site.paragraphMark) {
-      // `w:pPr/w:rPr/w:ins|w:del` marks the paragraph MARK itself, which is how Word records a
+      // `w:pPr/w:rPr/w:ins|w:del` marks the paragraph MARK itself, which is how a file records a
       // split or a merge. Accepting a deleted mark, or rejecting an inserted one, removes the
       // mark — and the paragraph then runs into the one after it. Removing only the element
       // would report the decision applied while leaving the split in place.
       // `moveFrom` and `moveTo` are the same two decisions under another name: accepting a
       // move removes the mark the paragraph left, rejecting one removes the mark it arrived
       // at. Both then run the paragraph into the one after it, exactly as `del`/`ins` do.
+      const siteAction = rowMoves.actionOf(site);
       const removesMark =
-        (action === 'accept' &&
+        (siteAction === 'accept' &&
           (site.node.localName === 'del' || site.node.localName === 'moveFrom')) ||
-        (action === 'reject' &&
+        (siteAction === 'reject' &&
           (site.node.localName === 'ins' || site.node.localName === 'moveTo'));
       dropMarks.add(site.node.id);
-      if (action === 'accept' && !removesMark) acceptedMarks.add(site.node.id);
+      if (siteAction === 'accept' && !removesMark) acceptedMarks.add(site.node.id);
       if (removesMark && !orphanDestinations.has(site.node.id)) {
         const paragraph = paragraphOwning(part, site.node.id);
         if (paragraph === null) return { ok: false, reason: 'unsupported-revision' };
@@ -910,8 +897,9 @@ export function resolveRevisions(
       dropMarks.add(site.node.id);
       continue;
     }
-    addWrapper(site.node);
+    addWrapper(site.node, rowMoves.actionOf(site));
   }
+  for (const id of rowMoves.markers) dropMarks.add(id);
 
   const movesMatched = matched.filter(
     (site) => site.node.kind === 'revisionMoveFrom' || site.node.kind === 'revisionMoveTo'
@@ -960,9 +948,11 @@ export function resolveRevisions(
   }
   const replaced = replaceChildren(part, part.root.id, root.children, options);
   const decided = new Set(matched.map((site) => site.node.id));
+  const kept = new Set(rejected.map((site) => site.node.id));
   const aligned =
-    replaced.ok && keepAlignmentRows(part, sites, decided, action, replaced.part, options);
-  const settled = aligned && trimDecidedExceptions(part, matched, aligned, options);
+    replaced.ok && keepAlignmentRows(part, sites, kept, action, replaced.part, options);
+  const trimmed = aligned && trimDecidedExceptions(part, rejected, aligned, options);
+  const settled = trimmed && rowMoves.settle(trimmed, plan.mint, options);
   if (!settled) {
     return { ok: false, reason: 'tree-invariant' };
   }

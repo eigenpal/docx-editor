@@ -33,12 +33,21 @@ export interface TableFloatPosition {
   readonly ySpec?: TableFloatYSpec;
   /** `w:tblpY` in points; signed. */
   readonly yPt: number;
+  /**
+   * The text distances (`w:topFromText` and its siblings), measured from the table grid.
+   * `left` is `w:leftFromText` plus {@link frameIndentPt}, so it can be negative.
+   */
   readonly distances?: {
     readonly top: number;
     readonly right: number;
     readonly bottom: number;
     readonly left: number;
   };
+  /**
+   * Derived, never read from `w:tblpPr`: the table indent that the table's positioning frame
+   * holds (`table-float-frame.ts`). Absent when the frame holds none.
+   */
+  readonly frameIndentPt?: number;
 }
 
 function childNamed(node: OoxmlElement, localName: string): OoxmlElement | undefined {

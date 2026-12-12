@@ -10,6 +10,7 @@ import {
   verifyCandidate,
   install,
 } from './installation.mjs';
+import { liveBaseline, liveUpgrade } from './live-upgrade.mjs';
 import { Peer } from './peer.mjs';
 import { commentEditScenario } from './comment-edit-scenario.mjs';
 import {
@@ -39,6 +40,8 @@ try {
   context = { phase: 'catalog', release: release ?? null, seed: null, shard: shard.join('/') };
   replay = `bun run collaboration:test ${all ? '--all' : `--release ${release}`}`;
   if (args['allow-current']) replay += ' --allow-current';
+  const reportPath = resolve(CACHE, `report-${shard.join('-')}.json`);
+  rmSync(reportPath, { force: true });
   rmSync(resolve(CACHE, 'failure.json'), { force: true });
   const value = all
     ? await verifyCatalog({ allowCurrent: process.argv.includes('--allow-current') })
@@ -71,6 +74,11 @@ try {
       await mixedScenario(candidate, candidate, fixture, seed, true, trace);
     }
   }
+  const baseline = liveBaseline(
+    value.releases,
+    info.format,
+    args['allow-current'] ? json('packages/pro/package.json').version : undefined
+  );
   for (const [index, entry] of entries.entries()) {
     if (index % shard[1] !== shard[0] - 1) continue;
     context = {
@@ -86,6 +94,15 @@ try {
       const fixture = json(`${entry.directory}/fixture.json`);
       context.phase = 'saved-room';
       await savedRoomScenario(directory, candidate, fixture, trace);
+      let liveRooms;
+      if (entry === baseline) {
+        context.phase = 'live-room-upgrade';
+        trace.length = 0;
+        console.log(
+          `Checking live rooms from ${entry.version} (${entry.format}) to ${info.format}`
+        );
+        liveRooms = liveUpgrade(entry, info.format, directory, candidate);
+      }
       if (entry.format === info.format) {
         context.phase = 'comment-edit';
         await commentEditScenario(directory, candidate, fixture, trace);
@@ -116,13 +133,14 @@ try {
         status: 'passed',
         mixed: entry.format === info.format,
         migration: true,
+        liveRooms,
       });
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   }
   mkdirSync(CACHE, { recursive: true });
-  writeJSON(resolve(CACHE, `report-${shard.join('-')}.json`), {
+  writeJSON(reportPath, {
     candidate,
     format: info.format,
     results,
@@ -132,9 +150,12 @@ try {
 } catch (error) {
   console.error(error.stack);
   if (context) {
-    const reproduce = context.release
-      ? `bun run collaboration:test --release ${context.release}${context.seed === null ? '' : ` --seed ${context.seed}`}`
-      : `${replay}${context.seed === null ? '' : ` --seed ${context.seed}`}`;
+    const retryLive =
+      context.phase === 'live-room-upgrade' && process.argv.includes('--allow-current');
+    const reproduce =
+      context.release && !retryLive
+        ? `bun run collaboration:test --release ${context.release}${context.seed === null ? '' : ` --seed ${context.seed}`}`
+        : `${replay}${context.seed === null ? '' : ` --seed ${context.seed}`}`;
     mkdirSync(CACHE, { recursive: true });
     writeJSON(resolve(CACHE, 'failure.json'), {
       error: error.stack,

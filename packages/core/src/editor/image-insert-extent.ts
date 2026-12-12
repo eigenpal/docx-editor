@@ -1,11 +1,11 @@
-import { geometryOfSection } from '../layout/index.ts';
+import { geometryOfSection, pageMarginSettingsFrom } from '../layout/index.ts';
 import { verticalMarginInsets } from '../layout/page-body-margins.ts';
 import { lineAtIndexedPosition } from '../layout/paragraph-lines.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
 /**
  * Scale a natural extent down to fit where the caret flows, preserving aspect ratio —
- * Word's insert behavior: an image that fits keeps its size, a wider or taller one lands at
+ * The insert behavior: an image that fits keeps its size, a wider or taller one lands at
  * the width of its cell, column, or page. Only ever shrinks.
  *
  * Width fits the caret LINE's measure, not the section box alone: a table cell or a text
@@ -20,7 +20,10 @@ export function fitInsertExtent(
   widthPoints: number,
   heightPoints: number
 ): { readonly widthPoints: number; readonly heightPoints: number } {
-  const geometry = geometryOfSection(surface.sectionPropertiesAt(paragraphId));
+  const geometry = geometryOfSection(
+    surface.sectionPropertiesAt(paragraphId),
+    pageMarginSettingsFrom(surface.session.settingsRoot())
+  );
   const contentWidth = geometry.width - geometry.margin.left - geometry.margin.right;
   const margins = verticalMarginInsets(geometry);
   const contentHeight = geometry.height - margins.top - margins.bottom;

@@ -11,9 +11,9 @@ import { docx } from './fixture.ts';
 // The ascent is rounded to a whole device unit BEFORE the line advance accumulates.
 //
 // Calibri 11pt ascends 11 * 1950 / 2048 = 10.4736pt, which is 43.64 units of the 0.24pt
-// grid, and the reference lays out from 44. Accumulating the exact 10.4736 and rounding only
-// at the end puts the paragraph's third line on 472 units where the reference puts it on
-// 473. The saved Word render of `footnote-overlap-regression.docx` shows 82.56, 97.92,
+// grid, and layout starts from 44. Accumulating the exact 10.4736 and rounding only
+// at the end puts the paragraph's third line on 472 units where it belongs on
+// 473. The expected render of `footnote-overlap-regression.docx` shows 82.56, 97.92,
 // 113.52, 128.88 for these four lines; the unsnapped model gives 113.28 for the third.
 const GRID = 0.24;
 const MARGIN = 72; // w:top="1440"
@@ -53,7 +53,7 @@ test('the ascent snaps to a device unit before the line advance accumulates', as
     const expected = Array.from({ length: 4 }, (_, i) =>
       Number((Math.ceil((MARGIN + ASCENT_SNAPPED + i * ADVANCE) / GRID - 0.5) * GRID).toFixed(4))
     );
-    // What Word wrote for this shape, and what the unsnapped model gets wrong.
+    // The expected tops for this shape, and what the unsnapped model gets wrong.
     expect(expected).toEqual([82.56, 97.92, 113.52, 128.88]);
     expect(tops).toEqual(expected);
   } finally {

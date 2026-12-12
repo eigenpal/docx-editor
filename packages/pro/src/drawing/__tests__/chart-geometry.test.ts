@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Chart geometry rules measured against reference renderings: horizontal value axis tick
+// Chart geometry rules: horizontal value axis tick
 // density, tick label placement beside a vertical axis, round legend keys of bubble charts,
 // dot patterns with round caps, and the place of a trendline's equation.
 

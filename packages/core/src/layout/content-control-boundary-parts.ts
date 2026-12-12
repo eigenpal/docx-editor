@@ -8,7 +8,11 @@
 // functions over parts and layouts, with no page geometry.
 
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import type { SemanticLayout } from './semantic-records.ts';
+import type {
+  ContentControlGeometryFragment,
+  LayoutBox,
+  SemanticLayout,
+} from './semantic-records.ts';
 import {
   collectedControlIndexOf,
   sameRefs,
@@ -115,4 +119,28 @@ export function collectedControlIndexOverParts(parts: readonly OoxmlPart[]): Col
   mergedIndexByBodyIndex.set(indexes[0]!, { indexes, index });
   mergedControlIndexes.set(parts[0]!, { parts, index });
   return index;
+}
+
+/** Whether two fragment lists draw and hit-test the same, so a record can be reused. */
+export function sameGeometryFragments(
+  left: readonly ContentControlGeometryFragment[],
+  right: readonly ContentControlGeometryFragment[]
+): boolean {
+  if (left.length !== right.length) return false;
+  const sameBox = (a: LayoutBox | undefined, b: LayoutBox | undefined): boolean =>
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.width === b.width &&
+      a.height === b.height);
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index]!;
+    const b = right[index]!;
+    if (a === b) continue;
+    if (a.pageIndex !== b.pageIndex || !sameBox(a.box, b.box) || !sameBox(a.paintBox, b.paintBox))
+      return false;
+  }
+  return true;
 }

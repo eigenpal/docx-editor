@@ -226,6 +226,13 @@ describe('the Vue Paragraph dialog', () => {
         true
       );
 
+      // An Escape that an input method owns cancels the composition, not the dialog.
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
+      );
+      await flush();
+      expect(open.value).toBe(true);
+
       panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await flush();
       expect(open.value).toBe(false);
@@ -319,6 +326,78 @@ describe('the Vue Paragraph dialog', () => {
   });
 });
 
+describe('the Vue Paragraph dialog Special indent', () => {
+  test('choosing First line or Hanging starts at 0.5 in, and switching keeps the length', async () => {
+    const { container, app, open, editor } = mountDialog(p('alpha'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const choose = async (kind: string) => {
+        const special = field(container, 'Special') as HTMLSelectElement;
+        special.value = kind;
+        special.dispatchEvent(new Event('change', { bubbles: true }));
+        await flush();
+      };
+      await choose('firstLine');
+      const by = () => field(container, 'By') as HTMLInputElement;
+      expect(by().value).toBe('0.5');
+      by().value = '0.3';
+      by().dispatchEvent(new Event('input', { bubbles: true }));
+      by().dispatchEvent(new Event('change', { bubbles: true }));
+      await flush();
+      await choose('hanging');
+      expect(by().value).toBe('0.3');
+      okButton(container).click();
+      await flush();
+      expect(serializeOoxmlPart(editor().surface!.session.part())).toContain('w:hanging="432"');
+    } finally {
+      app.unmount();
+    }
+  });
+
+  async function openSpecial(body: string) {
+    const mounted = mountDialog(body);
+    await flush();
+    mounted.open.value = true;
+    await flush();
+    const choose = async (kind: string) => {
+      const special = field(mounted.container, 'Special') as HTMLSelectElement;
+      special.value = kind;
+      special.dispatchEvent(new Event('change', { bubbles: true }));
+      await flush();
+    };
+    const xml = () => serializeOoxmlPart(mounted.editor().surface!.session.part());
+    return { ...mounted, choose, xml };
+  }
+
+  test('choosing First line writes the default length on OK', async () => {
+    const { container, app, editor, choose } = await openSpecial(p('one'));
+    try {
+      await choose('firstLine');
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().indent?.firstLine).toBe(720);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a round trip from (none) through First line back to (none) writes nothing', async () => {
+    const { container, app, choose, xml } = await openSpecial(p('one'));
+    try {
+      const before = xml();
+      await choose('firstLine');
+      await choose('none');
+      okButton(container).click();
+      await flush();
+      expect(xml()).toBe(before);
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
 describe('Vue dialog composition', () => {
   test('replaces Apply with asChild while preserving the command and default fields', async () => {
     const mounted = mountDialog(p('alpha'), {
@@ -345,6 +424,41 @@ describe('Vue dialog composition', () => {
       await flush();
       expect(mounted.open.value).toBe(false);
       expect(mounted.editor().snapshot().formatting?.spaceBeforePt).toBe(18);
+    } finally {
+      mounted.app.unmount();
+    }
+  });
+  test('a custom layout that chooses First line starts at the same default length', async () => {
+    const Custom = defineComponent({
+      setup() {
+        // Vue composables run in setup; this is not a React hook.
+        // eslint-disable-next-line react-hooks/rules-of-hooks
+        const dialog = useParagraphDialog();
+        return () =>
+          h(
+            'button',
+            { 'data-custom-control': '', onClick: () => dialog.setValue('special', 'firstLine') },
+            String(dialog.values.value.specialBy)
+          );
+      },
+    });
+    const mounted = mountDialog(p('alpha'), {
+      preset: false,
+      children: () => [h(Custom), h(DocxEditorParagraphDialog.Apply)],
+    });
+    try {
+      await flush();
+      mounted.open.value = true;
+      await flush();
+      const control = document.querySelector('[data-custom-control]') as HTMLButtonElement;
+      control.click();
+      await flush();
+      expect(control.textContent).toBe('720');
+      (document.querySelector('[data-docx-part="apply"]') as HTMLButtonElement).click();
+      await flush();
+      expect(serializeOoxmlPart(mounted.editor().surface!.session.part())).toContain(
+        'w:firstLine="720"'
+      );
     } finally {
       mounted.app.unmount();
     }
@@ -514,4 +628,179 @@ describe('the Vue Paragraph dialog Direction field', () => {
       app.unmount();
     }
   });
+
+  test('a cleared mixed indent goes back to mixed, so OK writes nothing', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:ind w:left="720"/>') + p('two', '<w:ind w:left="1440"/>')
+    );
+    try {
+      await flush();
+      editor().surface!.selectAll();
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before text') as HTMLInputElement;
+      expect(before().value).toBe('');
+      type(before(), '2');
+      await flush();
+      type(before(), '');
+      await flush();
+      // The placeholder says the selection disagrees again.
+      expect(before().placeholder).toBe('Mixed');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().indent?.mixed.left).toBe(true);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('Before text and After text take a negative indent', async () => {
+    const { container, app, open, editor } = mountDialog(p('one'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const before = field(container, 'Before text') as HTMLInputElement;
+      const after = field(container, 'After text') as HTMLInputElement;
+      expect(before.hasAttribute('min')).toBe(false);
+      expect(after.hasAttribute('min')).toBe(false);
+      type(before, '-0.5');
+      type(after, '-0.25');
+      await flush();
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().indent?.left).toBe(-720);
+      expect(editor().surface!.formatting().indent?.right).toBe(-360);
+    } finally {
+      app.unmount();
+    }
+  });
 });
+
+describe('the Vue Paragraph dialog spacing fields', () => {
+  test('a cleared spacing field writes nothing, and blur shows the stored value', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/>')
+    );
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before') as HTMLInputElement;
+      for (const label of ['Before', 'After', 'At']) {
+        type(field(container, label) as HTMLInputElement, '');
+        await flush();
+        // The cleared text stays while the field is edited, instead of a written 0.
+        expect((field(container, label) as HTMLInputElement).value).toBe('');
+      }
+      before().dispatchEvent(new Event('blur'));
+      await flush();
+      expect(before().value).toBe('12');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().spaceBeforePt).toBe(12);
+      expect(editor().surface!.formatting().spaceAfterPt).toBe(6);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a cleared field after a typed value keeps the typed value', async () => {
+    const { container, app, open, editor } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '18');
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '');
+      await flush();
+      okButton(container).click();
+      await flush();
+      expect(editor().surface!.formatting().spaceBeforePt).toBe(18);
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('a negative spacing shows the clamped 0', async () => {
+    const { container, app, open } = mountDialog(p('one', '<w:spacing w:before="240"/>'));
+    try {
+      await flush();
+      open.value = true;
+      await flush();
+      type(field(container, 'Before') as HTMLInputElement, '-4');
+      await flush();
+      expect((field(container, 'Before') as HTMLInputElement).value).toBe('0');
+    } finally {
+      app.unmount();
+    }
+  });
+
+  test('an At value below the field minimum is clamped, so OK applies instead of refusing', async () => {
+    for (const [rule, typed, shown, value] of [
+      ['exact', '0', '0.05', 0.05],
+      ['multiple', '-2', '0.01', 0.01],
+    ] as const) {
+      const { container, app, open, editor } = mountDialog(p('one'));
+      try {
+        await flush();
+        open.value = true;
+        await flush();
+        const select = field(container, 'Line spacing') as HTMLSelectElement;
+        select.value = rule;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await flush();
+        const at = () => field(container, 'At') as HTMLInputElement;
+        type(at(), typed);
+        await flush();
+        at().dispatchEvent(new Event('blur'));
+        await flush();
+        // The field shows the value that OK writes.
+        expect(at().value).toBe(shown);
+        okButton(container).click();
+        await flush();
+        expect(document.querySelector('[data-docx-dialog="paragraph"]')).toBeNull();
+        expect(editor().surface!.formatting().lineSpacing).toEqual({ rule, value });
+      } finally {
+        app.unmount();
+      }
+    }
+  });
+
+  test('a cleared mixed spacing field goes back to mixed, so OK writes nothing', async () => {
+    const { container, app, open, editor } = mountDialog(
+      p('one', '<w:spacing w:before="240"/>') + p('two', '<w:spacing w:before="120"/>')
+    );
+    try {
+      await flush();
+      editor().surface!.selectAll();
+      await flush();
+      open.value = true;
+      await flush();
+      const before = () => field(container, 'Before') as HTMLInputElement;
+      expect(before().placeholder).toBe('Mixed');
+      type(before(), '30');
+      await flush();
+      expect(before().placeholder).toBe('');
+      type(before(), '');
+      await flush();
+      expect(before().placeholder).toBe('Mixed');
+      okButton(container).click();
+      await flush();
+      expect(editor().snapshot().canUndo).toBe(false);
+      expect(editor().surface!.formatting().spaceBeforePt).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
+/** Type text into a number field, the way an `input` event reports it. */
+function type(node: HTMLInputElement, text: string): void {
+  node.value = text;
+  node.dispatchEvent(new Event('input', { bubbles: true }));
+}

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "No editor command turned table rows into header rows. The table properties operation set w:tblHeader only through a header row count.",
+  "after": "The header row command writes w:tblHeader on, writes w:val=\"0\", or removes it, only on the rows whose header state changes. Shared document state and synchronization are unchanged.",
+  "reason": "The table properties operation writes the same w:trPr and w:tblHeader nodes as before, which released participants already read and merge. Only the local operation gains an optional per-row input, so shared data keeps its meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-header-row.test.ts",
+    "packages/core/src/editor/__tests__/table-header-row-command.test.ts"
+  ],
+  "changeset": "repeat-header-row-command",
+  "migration": null
+}

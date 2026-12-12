@@ -13,6 +13,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import {
   ObjectPath,
   fail,
+  hydratedApplied,
+  hydratedFlag,
+  hydratedNumber,
   hydratedSpans,
   internalsOf,
   type RequestContext,
@@ -27,6 +30,7 @@ import { NoteItemCollection } from './notes.ts';
 import { CommentCollection, RevisionCollection } from './review.ts';
 import { SectionCollection } from './sections.ts';
 import { StyleCollection } from './styles.ts';
+import { TableOfContentsCollection } from './tables-of-contents.ts';
 import { Range } from './range.ts';
 import { annotationById, type Annotation } from './annotations.ts';
 
@@ -37,6 +41,15 @@ import {
   RemoveDocInfoType,
   type DocumentCompareOptions,
 } from './editing-enums.ts';
+
+/** The document hyphenation settings, by their Office.js member names. */
+const HYPHENATION_FIELDS = [
+  'autoHyphenation',
+  'hyphenateCaps',
+  'hyphenationZone',
+  'consecutiveHyphensLimit',
+] as const;
+type HyphenationField = (typeof HYPHENATION_FIELDS)[number];
 
 /**
  * The document: the root every other object is reached from.
@@ -77,6 +90,8 @@ export class Document extends ModelObject {
   #contentControls: ContentControlCollection | undefined;
   #footnotes: NoteItemCollection | undefined;
   #endnotes: NoteItemCollection | undefined;
+  #tablesOfContents: TableOfContentsCollection | undefined;
+  #hyphenation: Record<string, boolean | number> | undefined;
 
   /** @internal One per request context; the context memoizes it. */
   static open(context: RequestContext): Document {
@@ -115,6 +130,78 @@ export class Document extends ModelObject {
       // TrackAll refuses at sync, so it must not ride along in a helper's sync unnoticed.
       ...(mode === 'TrackAll' ? {} : { runtimeSetting: true as const }),
     });
+  }
+
+  /**
+   * Whether the document hyphenates automatically (`w:autoHyphenation`, ECMA-376 Part 1,
+   * §17.15.1.10). Load before reading. An assignment takes effect at sync and writes
+   * `settings.xml`, so the next layout pass hyphenates or keeps words whole. The settings write
+   * has no tracked form: with `TrackMineOnly`, the sync refuses with `NotSupported`.
+   */
+  get autoHyphenation(): boolean {
+    return this.loadedProperty<boolean>('autoHyphenation');
+  }
+  set autoHyphenation(value: boolean) {
+    this.#writeHyphenation('autoHyphenation', value, 'boolean');
+  }
+
+  /**
+   * Whether words in capital letters hyphenate: the inverse of `w:doNotHyphenateCaps`
+   * (§17.15.1.37). True when the document does not state the setting.
+   */
+  get hyphenateCaps(): boolean {
+    return this.loadedProperty<boolean>('hyphenateCaps');
+  }
+  set hyphenateCaps(value: boolean) {
+    this.#writeHyphenation('hyphenateCaps', value, 'boolean');
+  }
+
+  /**
+   * The hyphenation zone in points (`w:hyphenationZone`, §17.15.1.53). 18 when the document does
+   * not state one. A write accepts 0 to 1584 points and states the value in twips.
+   */
+  get hyphenationZone(): number {
+    return this.loadedProperty<number>('hyphenationZone');
+  }
+  set hyphenationZone(value: number) {
+    this.#writeHyphenation('hyphenationZone', value, 'number');
+  }
+
+  /**
+   * The maximum number of consecutive lines that end with a hyphen (`w:consecutiveHyphenLimit`,
+   * §17.15.1.22). 0 is no limit. A write accepts a whole number from 0 to 32767.
+   */
+  get consecutiveHyphensLimit(): number {
+    return this.loadedProperty<number>('consecutiveHyphensLimit');
+  }
+  set consecutiveHyphensLimit(value: number) {
+    this.#writeHyphenation('consecutiveHyphensLimit', value, 'number');
+  }
+
+  /** Assignments in one sync are one settings write. */
+  #writeHyphenation(field: HyphenationField, value: unknown, type: 'boolean' | 'number'): void {
+    const target = `${this.path.label}.${field}`;
+    if (typeof value !== type || (type === 'number' && !Number.isFinite(value)))
+      fail({ code: 'InvalidArgument', target });
+    const settled = value as boolean | number;
+    if (this.#hyphenation) {
+      this.#hyphenation[field] = settled;
+      return;
+    }
+    const pending: Record<string, boolean | number> = { [field]: settled };
+    this.#hyphenation = pending;
+    this.commandAnswering(
+      target,
+      () => ({ op: 'setHyphenationSettings', values: pending }),
+      (answer) => {
+        hydratedApplied(answer, target);
+        for (const [name, written] of Object.entries(pending))
+          this.setLoadedProperty(name, written);
+      },
+      () => {
+        if (this.#hyphenation === pending) this.#hyphenation = undefined;
+      }
+    );
   }
 
   /**
@@ -273,6 +360,21 @@ export class Document extends ModelObject {
   get paragraphs(): ParagraphCollection {
     this.#paragraphs ??= this.body.paragraphsUnder('document.paragraphs');
     return this.#paragraphs;
+  }
+
+  /**
+   * The tables of contents of the main body: its TOC fields, in document order. A TOC field
+   * that lists captions (`\a` or `\c`) is a table of figures and is not in this collection.
+   */
+  get tablesOfContents(): TableOfContentsCollection {
+    const document = this.path.handle();
+    this.#tablesOfContents ??= TableOfContentsCollection.of(
+      this.context,
+      'document.tablesOfContents',
+      this.path,
+      () => ({ op: 'getTablesOfContents', document })
+    );
+    return this.#tablesOfContents;
   }
 
   /** The document's sections, in document order. */
@@ -441,8 +543,23 @@ export class Document extends ModelObject {
   protected override onLoad(request: ResolvedLoadOptions): void {
     // Keep the default load valid across hosts; tracking requires an explicit property load.
     if (request.select.length === 0) return;
-    const selected = this.selection(request, ['changeTrackingMode']);
+    const selected = this.selection(request, ['changeTrackingMode', ...HYPHENATION_FIELDS]);
     if (selected.includes('changeTrackingMode'))
       this.loadTextInto('changeTrackingMode', () => ({ op: 'getChangeTrackingMode' }));
+    for (const setting of HYPHENATION_FIELDS) {
+      if (!selected.includes(setting)) continue;
+      const label = `${this.path.label}.${setting}`;
+      this.read(
+        label,
+        () => ({ op: 'getHyphenationSetting', setting }),
+        (value) =>
+          this.setLoadedProperty(
+            setting,
+            setting === 'autoHyphenation' || setting === 'hyphenateCaps'
+              ? hydratedFlag(value, label)
+              : hydratedNumber(value, label)
+          )
+      );
+    }
   }
 }

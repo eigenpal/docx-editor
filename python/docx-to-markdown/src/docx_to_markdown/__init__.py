@@ -1,4 +1,4 @@
-"""Convert DOCX to Markdown with Word-faithful pages.
+"""Convert DOCX to Markdown with layout-faithful pages.
 
 Convert one file::
 
@@ -131,6 +131,7 @@ ImageSyntax = Literal["markdown", "html"]
 WarningCode = Literal[
     "font-origin-failed",
     "incomplete-font",
+    "font-substitution",
     "content-scan-limit",
     "image-placement-fallback",
     "omitted-content",
@@ -139,6 +140,7 @@ WarningCode = Literal[
 _WARNING_CODES = (
     "font-origin-failed",
     "incomplete-font",
+    "font-substitution",
     "content-scan-limit",
     "image-placement-fallback",
     "omitted-content",
@@ -148,7 +150,7 @@ Source = str | os.PathLike[str] | bytes | bytearray | memoryview | IO[bytes]
 
 @dataclass(frozen=True, repr=False)
 class Page:
-    """One printed page, as Word lays it out."""
+    """One printed page, as the document's layout places it."""
 
     id: str
     number: int
@@ -208,8 +210,8 @@ class MediaAsset:
 class MarkdownResult:
     """One conversion.
 
-    ``markdown`` is the whole document. ``pages`` carry the same text split at Word's
-    page breaks, with headers and footers, for citations. ``raw`` is the converter's
+    ``markdown`` is the whole document. ``pages`` carry the same text split at the
+    document's page breaks, with headers and footers, for citations. ``raw`` is the converter's
     complete JSON result, including review artifacts and Markdown offsets.
     """
 
@@ -240,7 +242,7 @@ class MarkdownResult:
     def missing_fonts(self) -> list[str]:
         """Families the document uses that did not measure with all of their faces.
 
-        Supply these with :func:`font_family` for page breaks that match Word.
+        Supply these with :func:`font_family` for accurate page breaks.
         """
         return [] if self.font_resolution is None else self.font_resolution.missing
 
@@ -402,7 +404,7 @@ def convert(
     Args:
         source: A binary file object (``open(path, "rb")``), a path, or the file's bytes.
         fonts: Font files to measure with, first wins. They take precedence over the
-            bundled Word substitutes. A directory or file path is scanned and each face's
+            bundled font substitutes. A directory or file path is scanned and each face's
             family, weight, and style are read from the file. Use :func:`font_family` or
             :func:`font_files` with ``family=`` to register files under the name the
             document uses.

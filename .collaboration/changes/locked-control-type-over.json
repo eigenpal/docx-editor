@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Typing or pasting over the whole content of a contentLocked control planned a text replacement inside the lock, which the store refused.",
+  "after": "The typing and paste plans first remove each contentLocked control whose whole content the selection holds with removeContentControl (content kept), then replace the range as plain text in the same transaction. Other insertions keep the refusal.",
+  "reason": "The plan uses existing operations with their existing shapes. Shared nodes, operation encoding, and package serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-locked-control-type-over.test.ts",
+    "packages/core/src/editor/__tests__/locked-control-type-over.test.ts"
+  ],
+  "changeset": "locked-control-type-over",
+  "migration": null
+}

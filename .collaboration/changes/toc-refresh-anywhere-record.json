@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Insert table of contents added a second heading table of contents, and a right-click on the heading or closing line of a table of contents did not address it.",
+  "after": "Insert table of contents refuses while the body has a heading table of contents, the Insert menu refreshes it, and a right-click anywhere on it addresses it.",
+  "reason": "The change is local gating and pointer resolution. It adds no operation, shared field, or package change. Refresh uses the existing replaceTocResult and rewriteTocPageNumbers operations. Two collaborating editors converge after a peer refreshes a table of contents that the other peer inserted, and concurrent inserts both land and converge.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-context-anywhere.test.ts",
+    "packages/pro/src/collaboration/__tests__/insert-toc-at-caret-editors.test.ts"
+  ],
+  "changeset": "toc-refresh-anywhere",
+  "migration": null
+}

@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Extending a selection to the last line end stopped before the paragraph mark.",
+  "after": "Editing participants can select the paragraph mark or the final cell.",
+  "reason": "Peers receive ordinary text or cell selections through the existing presence protocol.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-line-end-selection.test.ts"
+  ],
+  "changeset": "line-end-selection",
+  "migration": null
+}

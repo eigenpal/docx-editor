@@ -1,4 +1,5 @@
 {
+  // `bun run typecheck` checks this project with vue-tsc. `bun check` skips `.vue` files.
   "compilerOptions": {
     // ES2022 because `paths` below map core to its ES2022 sources.
     "target": "ES2022",
@@ -6,15 +7,49 @@
     "moduleResolution": "bundler",
     "strict": true,
     "jsx": "preserve",
+    "jsxImportSource": "vue",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "bun"],
     "skipLibCheck": true,
+    // Every workspace import, mapped to source. The export maps point at `dist`, which CI does
+    // not build before it type-checks. The core entries follow `packages/vue/tsconfig.json`.
     "paths": {
       "@docx-editor.dev/vue": ["../../packages/vue/src/index.ts"],
-      "@docx-editor.dev/core": ["../../packages/core/src/core.ts"],
-      "@docx-editor.dev/core/*": ["../../packages/core/src/*"]
+      "@docx-editor.dev/i18n": ["../../packages/i18n/src/index.ts"],
+      "@docx-editor.dev/i18n/*": ["../../packages/i18n/src/*.ts"],
+      "@docx-editor.dev/core": ["../../packages/core/src/index.ts"],
+      "@docx-editor.dev/core/automation": ["../../packages/core/src/automation/index.ts"],
+      "@docx-editor.dev/core/binding": ["../../packages/core/src/binding/index.ts"],
+      "@docx-editor.dev/core/collaboration/replication": [
+        "../../packages/core/src/collaboration/replication.ts"
+      ],
+      "@docx-editor.dev/core/collaboration": ["../../packages/core/src/collaboration/index.ts"],
+      "@docx-editor.dev/core/contracts/editor": ["../../packages/core/src/contracts/editor.ts"],
+      "@docx-editor.dev/core/contracts/document": ["../../packages/core/src/contracts/document.ts"],
+      "@docx-editor.dev/core/contracts/interaction": [
+        "../../packages/core/src/contracts/interaction.ts"
+      ],
+      "@docx-editor.dev/core/contracts/mcp": ["../../packages/core/src/contracts/mcp.ts"],
+      "@docx-editor.dev/core/contracts/modules": ["../../packages/core/src/contracts/modules.ts"],
+      "@docx-editor.dev/core/contracts/plugin": ["../../packages/core/src/contracts/plugin.ts"],
+      "@docx-editor.dev/core/contracts/types": [
+        "../../packages/core/src/contracts/types-barrel.ts"
+      ],
+      "@docx-editor.dev/core/layout": ["../../packages/core/src/layout/index.ts"],
+      "@docx-editor.dev/core/output": ["../../packages/core/src/output/index.ts"],
+      "@docx-editor.dev/core/store": ["../../packages/core/src/store/index.ts"],
+      "@docx-editor.dev/core/editor": ["../../packages/core/src/editor/index.ts"],
+      "@docx-editor.dev/core/export": ["../../packages/core/src/export/index.ts"],
+      "@docx-editor.dev/docx-to-markdown": ["../../packages/docx-to-markdown/src/index.ts"],
+      "@docx-editor.dev/fonts": ["../../packages/fonts/src/index.ts"],
+      "@docx-editor.dev/fonts/google": ["../../packages/fonts/src/google-fonts.ts"],
+      "@docx-editor.dev/pro": ["../../packages/pro/src/index.ts"],
+      "@docx-editor.dev/pro/*": ["../../packages/pro/src/*"],
+      "@docx-editor.dev/hyphenation-patterns/*": ["../../packages/hyphenation-patterns/src/*.json"]
     }
   },
   "include": ["src"]

@@ -31,11 +31,13 @@ import {
   fail,
   hydratedApplied,
   hydratedFont,
+  hydratedLanguage,
   type AutomationSpanRef,
   type RequestContext,
   type ResolvedLoadOptions,
 } from '../runtime/model-support.ts';
 import { spanRefOf, type SpanOwner } from './addressing.ts';
+import { languageIdOf, languageTagOf, type LanguageIdLiteral } from './language-id.ts';
 import { ModelObject } from './model-object.ts';
 
 /** Office.js underline values. Unsupported runtime modes refuse at sync. @public */
@@ -160,7 +162,7 @@ export class Font extends ModelObject {
     this.#author('size', requireNumber(value, `${this.path.label}.size`));
   }
 
-  /** Office underline styles. Mixed, Hidden, and DotLine refuse at sync. */
+  /** Office.js underline styles. Mixed, Hidden, and DotLine refuse at sync. */
   get underline(): string | null {
     return this.loadedProperty<string | null>('underline');
   }
@@ -191,7 +193,7 @@ export class Font extends ModelObject {
   ) {
     this.#author('underline', requireString(value, `${this.path.label}.underline`));
   }
-  /** Exact Word palette color, returned as #RRGGBB. Null clears highlighting. */
+  /** Exact highlight palette color, returned as #RRGGBB. Null clears highlighting. */
   get highlightColor(): string | null {
     return this.loadedProperty<string | null>('highlightColor');
   }
@@ -243,7 +245,40 @@ export class Font extends ModelObject {
     );
   }
 
-  #author(field: FontField, value: unknown): void {
+  /**
+   * @internal Plan the read of the owner's language and hand the answer to `settle`.
+   *
+   * The language is resolved through the styles, unlike the other font reads. A tag that no
+   * `LanguageId` names, mixed languages, and text with no language all answer `null`.
+   */
+  loadLanguage(settle: (value: LanguageIdLiteral | null) => void): void {
+    const label = `${this.path.label}.languageId`;
+    this.read(
+      label,
+      () => ({ op: 'getLanguage', span: this.#span() }),
+      (value) => settle(languageIdOf(hydratedLanguage(value, label)))
+    );
+  }
+
+  /**
+   * @internal State the language of the owner's text (`w:lang/@w:val`, ECMA-376 Part 1,
+   * §17.3.2.20) in the same write as the other font assignments of this sync.
+   *
+   * A value that is not a `LanguageId` fails at once with `InvalidArgument`. `LanguageNone` and
+   * `NoProofing` have no language tag, so the sync refuses them with `NotSupported`.
+   */
+  authorLanguage(value: unknown, target: string): void {
+    const tag = languageTagOf(value);
+    if (tag === undefined) fail({ code: 'InvalidArgument', target });
+    if (tag === null) {
+      this.requireUsablePath();
+      this.command('languageId', () => fail({ code: 'NotSupported', target }));
+      return;
+    }
+    this.#author('language', tag);
+  }
+
+  #author(field: FontField | 'language', value: unknown): void {
     this.requireUsablePath();
     if (this.#pending) {
       this.#pending[field] = value;

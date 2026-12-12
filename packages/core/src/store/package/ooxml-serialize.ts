@@ -100,7 +100,7 @@ export function controlledPrefixMap(root: OoxmlElement): ControlledPrefixes {
   };
   // OPC relationship parts (and other default-xmlns roots) must re-emit the unprefixed
   // default form. Descendant `xmlns=""` / other default rebinds must NOT bump the root
-  // URI to `nsN` — that yields the Word Online–corrupt dual `xmlns` + `nsN:Relationships`.
+  // URI to `nsN` — that yields the corrupt dual `xmlns` + `nsN:Relationships`.
   const rootDefault =
     root.namespaceUri !== '' &&
     root.namespaceBindings.some(

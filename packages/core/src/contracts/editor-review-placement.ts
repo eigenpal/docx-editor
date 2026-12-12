@@ -24,7 +24,7 @@ export interface ReviewItemPlacementBase {
   readonly author: string;
   /** Initials for an avatar: `@w:initials` when the file carries one, else from the name. */
   readonly initials: string;
-  /** `@w:date`, absent when the file omits it — Word does when date stamping is off. */
+  /** `@w:date`, absent when the file omits it, as files often do with date stamping off. */
   readonly date?: string;
   /**
    * The comment's body, the words the revision covers, or the custom card's detail.

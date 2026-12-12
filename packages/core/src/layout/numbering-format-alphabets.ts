@@ -2,12 +2,12 @@
 // Part 1, 17.18.59).
 //
 // Callers pass a value already clamped by `clampListValue` (0…999 999), so every string here
-// is short. The standard names the letter sets and counting words. Where DOCX applications
-// render other text, the comment at that format says so.
+// is short. The standard names the letter sets and counting words. Where this module
+// renders other text, the comment at that format says so.
 
 /**
- * Values past this start again from 1 in the roman and Thai digit formats. DOCX applications
- * render list numbers in these formats up to 32767.
+ * Values past this start again from 1 in the roman and Thai digit formats. List numbers in
+ * these formats render up to 32767.
  */
 export const SHORT_LIST_PERIOD = 32767;
 
@@ -16,7 +16,7 @@ export function wrapListValue(value: number, period: number): number {
   return value < 1 ? 0 : ((value - 1) % period) + 1;
 }
 
-/** Zero has no letter form; DOCX applications render a space. */
+/** Zero has no letter form, so it renders as a space. */
 const NO_LETTER = ' ';
 
 /**
@@ -67,7 +67,7 @@ function thaiCounting(value: number): string {
 }
 
 // Each of 0–99 has its own word in Hindi; the words do not compose from tens and ones. `ड़` is
-// the single code point U+095C, as DOCX applications write it.
+// the single code point U+095C.
 const HINDI_WORDS = (
   'शून्य एक दो तीन चार पाँच छः सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह ' +
   'सत्रह अठ्ठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अठ्ठाईस ' +
@@ -97,7 +97,7 @@ function hindiCounting(value: number): string {
   return parts.join(' ');
 }
 
-// DOCX applications write the tone marks as combining characters (`ộ` is `ô` and U+0323), so
+// The tone marks are combining characters (`ộ` is `ô` and U+0323), so
 // these strings are not in NFC.
 const VIETNAMESE_WORDS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 
@@ -115,7 +115,7 @@ function vietnameseBelowHundred(n: number): string {
 
 /**
  * `vietnameseCounting`: Vietnamese number words, with `lẻ` before a single digit after a
- * hundred (`một trăm lẻ một`). DOCX applications write values up to 1000 (`một ngàn`) and
+ * hundred (`một trăm lẻ một`). Values go up to 1000 (`một ngàn`) and
  * start again from 1 after it.
  */
 function vietnameseCounting(value: number): string {

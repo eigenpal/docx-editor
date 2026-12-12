@@ -31,7 +31,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   apos: "'",
   // A real U+00A0, written as an escape so it is not an invisible literal in the
   // source. It stays non-breaking rather than collapsing to a space: it is a distinct
-  // character with distinct line-breaking behaviour, and Word preserves it too.
+  // character with distinct line-breaking behaviour, and DOCX preserves it too.
   nbsp: '\u00a0',
 };
 
@@ -266,6 +266,9 @@ export function plainTextFromHtml(html: string): string {
       .trim()
   );
 }
+
+/** The characters that {@link insertableText} reads as a paragraph break: CR, LF, and form feed. */
+export const PARAGRAPH_BREAK_IN_TEXT = /[\r\n\f]/;
 
 /**
  * Make pasted text insertable, or the whole paste is refused and NOTHING happens.

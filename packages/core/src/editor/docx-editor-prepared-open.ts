@@ -1,7 +1,9 @@
 // Bytes opened ahead of their mount by the open scheduler's `prepare` task.
 //
 // Keyed by the exact bytes object, and taken once: a session is live editing state, so two
-// mounts must never share one. An entry whose mount never comes dies with its bytes.
+// mounts must never share one. An entry whose mount never comes dies with its bytes. An entry
+// keeps the lock policy and the package limits it opened with, and a mount takes it only when
+// its own are the same: two editors can open one bytes object with different budgets.
 
 import { openTreeSession, type OpenTreeSessionResult } from '@docx-editor.dev/core/binding';
 import {
@@ -10,23 +12,20 @@ import {
 } from '../binding/tree-session.ts';
 import { readOoxmlPackageSteps } from '../store/package/ooxml-package.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
-import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { nodeIndexSteps } from '../store/package/ooxml-edit.ts';
 import { contentLockPolicyOf } from '../store/store/content-lock-policy.ts';
-import {
-  warmResolverGlyphFontFamilies,
-  warmResolverGlyphFontTableRows,
-} from './resolver-glyph-font-families.ts';
+import { bodyBlocksOf, glyphFontWarmCalls } from './resolver-glyph-font-families.ts';
 import { warmLayoutNodeDigests } from '../layout/layout-cache.ts';
 import { setOpeningIndicatorHost, type OpeningIndicatorHost } from './surface-opening-indicator.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
+import type { OpeningFontScan } from './opening-font-scan.ts';
+import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
 
 /** About how long one font warm-up step runs, in milliseconds. */
 const FONT_WARM_STEP_MS = 40;
-/** Body blocks scanned per warm-up call, between deadline checks. */
-const FONT_WARM_BATCH = 16;
-/** Rows of one table scanned per warm-up call, between deadline checks. */
-const FONT_WARM_ROWS = 32;
+/** Body blocks digested per warm-up call, between deadline checks. */
+const DIGEST_BATCH = 16;
 
 /** What font resolution reads from a session, whether prepared or mounted. */
 export type FontSession = Pick<
@@ -34,21 +33,59 @@ export type FontSession = Pick<
   'embeddedFonts' | 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'
 >;
 
-const prepared = new WeakMap<Uint8Array, OpenTreeSessionResult>();
+interface PreparedEntry {
+  readonly opened: OpenTreeSessionResult;
+  readonly options: PreparedOpenOptions;
+}
+
+const prepared = new WeakMap<Uint8Array, PreparedEntry>();
+
+/** The budgets of `limits` as one comparable string, in a fixed field order. */
+function limitsKey(limits: OpenTreeSessionOptions['limits']): string {
+  if (!limits) return '';
+  const { zip, xml } = limits;
+  return [
+    limits.maxXmlParts,
+    limits.maxRelationships,
+    zip?.maxEntries,
+    zip?.maxTotalBytes,
+    zip?.maxRatio,
+    xml?.maxBytes,
+    xml?.maxElements,
+  ].join(',');
+}
+
+/** Whether a session opened with `a` reads and locks as one opened with `b` would. */
+function sameOpenOptions(
+  a: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>,
+  b: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>
+): boolean {
+  const lock = (options: typeof a) =>
+    JSON.stringify(contentLockPolicyOf(options.contentLockPolicy) ?? {});
+  return limitsKey(a.limits) === limitsKey(b.limits) && lock(a) === lock(b);
+}
 
 /** The session options a prepared open must share with the mount it stands in for. */
-export type PreparedOpenOptions = Pick<OpenTreeSessionOptions, 'reviewModel' | 'contentLockPolicy'>;
+export type PreparedOpenOptions = Pick<
+  OpenTreeSessionOptions,
+  'reviewModel' | 'contentLockPolicy' | 'limits'
+>;
 
 /**
- * The session options of one mount: `review` plus the host's lock policy. The prepared open of a
- * large document takes the same, or its session would ignore the policy the mount was given.
+ * The session options of one mount: `review` plus the host's lock policy and package limits. The
+ * prepared open of a large document takes the same, or its session would ignore the policy or
+ * the limits the mount was given.
  */
 export function sessionOpenOptions(
   review: Pick<OpenTreeSessionOptions, 'reviewModel'>,
-  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy'>
+  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'>
 ): PreparedOpenOptions {
   const contentLockPolicy = contentLockPolicyOf(config.contentLockPolicy);
-  return contentLockPolicy ? { ...review, contentLockPolicy } : review;
+  return {
+    ...review,
+    ...(contentLockPolicy ? { contentLockPolicy } : {}),
+    ...(config.limits ? { limits: config.limits } : {}),
+  };
 }
 
 /** Open `bytes` now with the session options the mount will pass, and return the result. */
@@ -57,7 +94,7 @@ export function prepareOpen(
   options: PreparedOpenOptions
 ): OpenTreeSessionResult {
   const opened = openTreeSession(bytes, options);
-  prepared.set(bytes, opened);
+  prepared.set(bytes, { opened, options });
   return opened;
 }
 
@@ -71,14 +108,14 @@ export function prepareOpenSteps(
   options: PreparedOpenOptions,
   then: (opened: OpenTreeSessionResult) => ReturnType<Step>
 ): Step {
-  const reader = readOoxmlPackageSteps(bytes);
+  const reader = readOoxmlPackageSteps(bytes, options.limits);
   const step: Step = () => {
     const deadline = performance.now() + FONT_WARM_STEP_MS;
     for (;;) {
       const next = reader.next();
       if (next.done) {
         const opened = openTreeSessionFromPackage(next.value, options);
-        prepared.set(bytes, opened);
+        prepared.set(bytes, { opened, options });
         return then(opened);
       }
       if (performance.now() >= deadline) return step;
@@ -89,16 +126,26 @@ export function prepareOpenSteps(
 
 /**
  * The mount options for a prepared open of `bytes`, or nothing. Removes the entry. A prepared
- * open is a large one, so its first layout also runs in slices after the mount.
+ * open is a large one, so its first layout also runs in slices after the mount, and the slices
+ * read the later blocks' font families (`fonts`). An entry opened with another lock policy or
+ * other package limits than `config` is not taken: the mount opens the bytes itself, with its
+ * own, and has the whole body read.
  */
-export function takePreparedOpen(bytes: Uint8Array): {
-  readonly openedSession?: OpenTreeSessionResult;
-  readonly progressiveOpen?: boolean;
-} {
-  const openedSession = prepared.get(bytes);
-  if (openedSession === undefined) return {};
+export function takePreparedOpen(
+  bytes: Uint8Array,
+  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'> = {},
+  fonts?: Pick<OpeningFontScan, 'hooksFor' | 'clear'>
+): Pick<PaginatedSurfaceRuntimeOptions, 'openedSession' | 'progressiveOpen' | 'openingFonts'> {
+  const entry = prepared.get(bytes);
+  if (entry === undefined || !sameOpenOptions(entry.options, config)) return (fonts?.clear(), {});
   prepared.delete(bytes);
-  return { openedSession, progressiveOpen: true };
+  const openedSession = entry.opened;
+  return {
+    openedSession,
+    progressiveOpen: true,
+    // The hooks act for this session only: see `hooksFor`.
+    ...(fonts && openedSession.ok ? { openingFonts: fonts.hooksFor(openedSession.session) } : {}),
+  };
 }
 
 /**
@@ -135,8 +182,8 @@ export function openingIndicatorChrome(current: () => object | null) {
 type Step = () => void | Promise<unknown> | Step;
 
 /**
- * The prepare steps after the parse, each in a task of its own: scan `session`'s body for
- * font families about {@link FONT_WARM_STEP_MS} at a time, start the font work, digest the
+ * The prepare steps after the parse, each in a task of its own: scan the body blocks the mount
+ * lays out for font families about {@link FONT_WARM_STEP_MS} at a time, start the font work, digest the
  * body for layout keys the same way (a table row by row), then build the reads the mount
  * would otherwise build in its own task (the node index, the review items). The last step
  * returns the font work for the mount to wait on. A long document's scan, hashing, and reads
@@ -148,8 +195,7 @@ export function openSteps(
   current: () => boolean,
   startFonts: () => void | Promise<unknown>
 ): Step {
-  const body = session.part().root.children.find((child) => child.kind === 'body');
-  const blocks = body?.kind === 'body' ? (body.children as readonly OoxmlElement[]) : [];
+  const blocks = bodyBlocksOf(session);
   // A table's rows come before the table, so its own digest only joins theirs. Only the blocks
   // the mount lays out: the later ones are hashed by the background passes that lay them out,
   // which pause between table rows, so the first page does not wait for the whole document.
@@ -158,29 +204,15 @@ export function openSteps(
     if (block.kind === 'table') for (const row of block.children) digests.push(row);
     digests.push(block);
   }
-  // Font work, in calls a deadline can fall between: plain blocks in batches, a table a few
-  // rows at a time and then as a whole (its rows are cached by then).
-  const fontCalls: (() => void)[] = [];
-  for (let start = 0; start < blocks.length;) {
-    const block = blocks[start]!;
-    if (block.kind === 'table') {
-      for (let row = 0; row < block.children.length; row += FONT_WARM_ROWS) {
-        const from = row;
-        fontCalls.push(() => {
-          warmResolverGlyphFontTableRows(session, block, from, from + FONT_WARM_ROWS);
-        });
-      }
-      fontCalls.push(() => warmResolverGlyphFontFamilies(session, [block]));
-      start += 1;
-      continue;
-    }
-    let end = start;
-    while (end < blocks.length && end - start < FONT_WARM_BATCH && blocks[end]!.kind !== 'table')
-      end += 1;
-    const batch = blocks.slice(start, end);
-    fontCalls.push(() => warmResolverGlyphFontFamilies(session, batch));
-    start = end;
-  }
+  // Font work for the blocks the mount lays out, in calls a deadline can fall between. The
+  // later blocks are read by the opening slices, before the pass that lays them out
+  // (`opening-font-scan.ts`), so the first page does not wait for the scan of the whole body.
+  const fontCalls = glyphFontWarmCalls(
+    session,
+    blocks,
+    0,
+    Math.min(blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS)
+  );
   let scanned = 0;
   let digested = 0;
   let fontsStarted = false;
@@ -209,8 +241,8 @@ export function openSteps(
     }
     if (digested < digests.length) {
       while (digested < digests.length && performance.now() < deadline) {
-        warmLayoutNodeDigests(digests.slice(digested, digested + FONT_WARM_BATCH));
-        digested += FONT_WARM_BATCH;
+        warmLayoutNodeDigests(digests.slice(digested, digested + DIGEST_BATCH));
+        digested += DIGEST_BATCH;
       }
       return step;
     }

@@ -133,18 +133,24 @@ export function commandProtectionRefusal(
     case 'setIndent':
     case 'adjustIndent':
     case 'toggleList':
+    case 'restartListNumbering':
+    case 'continueListNumbering':
     case 'setParagraphStyle':
     case 'setParagraphFormat':
     case 'removeTabMark':
       intent = 'paragraph';
       break;
     case 'setPageSetup':
+    case 'setPageNumbering':
     case 'setHeaderFooterOptions':
     case 'setWatermark':
+    case 'setAutoHyphenation':
     case 'convertAllNotes':
     case 'insertToc':
     case 'refreshToc':
     case 'removeToc':
+    case 'updateFields':
+    case 'setSectionBreakType':
     case 'replaceAllMatches':
     case 'resolveAllReviewChanges':
     case 'setReviewChangesAuthor':
@@ -166,7 +172,7 @@ export function commandProtectionRefusal(
   // does. A multi-line paste lands beside the control, as the paste itself does.
   const inside =
     intent === 'text' && text !== undefined && !insertableText(text).includes('\n') && collapsed
-      ? insertOwnerOf(surface.contentControls.atCaret())
+      ? insertOwnerOf(surface.contentControls.atCaret(), surface.session)
       : undefined;
   const cells = surface.state().cellSelection;
   const selections =
@@ -191,11 +197,51 @@ export function commandProtectionRefusal(
 }
 
 /** Store codes are never suitable text for the status UI. */
+/** Why a control bound to custom XML (`w:dataBinding`, §17.5.2.6) refuses edits to its content. */
+export const DATA_BOUND_REASON = 'this content is bound to data';
+
+/**
+ * Store rejection codes that reach the user, as sentences. The raw code stays in the refusal
+ * log. A code not listed here is a programming error, not a state the user can act on.
+ */
+export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
+  bound: DATA_BOUND_REASON,
+  'unknown-paragraph': 'the selection is not in the part of the document being edited',
+  // A paragraph break inside an inline content control refuses with this code too.
+  'indivisible-content':
+    'this position is inside content that cannot be divided, such as a content control, a link, or a field',
+  'field-structure': 'the selection crosses the edge of a field result',
+  'field-result-unsupported': 'this edit is not supported inside a field result',
+  'unsupported-revision:foreign-insertion':
+    "this edit would land inside another author's tracked insertion",
+  'deleted-content-control': 'this content control is deleted as a tracked change',
+  'unsupported-revision': 'this edit touches a tracked change that cannot be changed here',
+  'resource-limit': 'this edit would exceed a size or nesting limit',
+};
+
+/** The sentence for a tracked strike of a control that holds one end of a range. */
+export const TRACKED_CONTROL_OPEN_RANGE_REASON =
+  'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
+/**
+ * Store refusal details that reach the user, as sentences, for a reason too broad to explain
+ * itself (`unsupported`).
+ */
+export const STORE_REJECTION_DETAILS: Readonly<Record<string, string>> = {
+  'tracked-control-open-range': TRACKED_CONTROL_OPEN_RANGE_REASON,
+};
+
 export function writeRejectionReason(
   reason: string,
-  root: Parameters<typeof readDocumentProtection>[0]
+  root: Parameters<typeof readDocumentProtection>[0],
+  detail?: string
 ): string {
-  if (reason !== 'locked') return reason;
+  if (
+    reason === 'unsupported' &&
+    detail !== undefined &&
+    Object.hasOwn(STORE_REJECTION_DETAILS, detail)
+  )
+    return STORE_REJECTION_DETAILS[detail]!;
+  if (reason !== 'locked') return STORE_REJECTION_REASONS[reason] ?? reason;
   const protection = readDocumentProtection(root);
   if (!protection.enforced) return 'this content is locked';
   if (protection.edit === 'comments') return COMMENTS_PROTECTION_REASON;

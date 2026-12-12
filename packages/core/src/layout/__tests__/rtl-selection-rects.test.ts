@@ -144,7 +144,7 @@ test('LTR paragraph marks follow the visual right edge after a Hebrew ending', (
   expect(marks[0]!.x).toBe(42);
 });
 
-test('unmarked mixed Hebrew uses Word LTR run context while selection remains source-based', () => {
+test('unmarked mixed Hebrew uses LTR run context while selection remains source-based', () => {
   for (const actual of bands('אבג ABC דהו', 0, 5, false))
     expect(actual).toEqual([{ x: 54, width: 30 }]);
 });

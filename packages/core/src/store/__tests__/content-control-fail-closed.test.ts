@@ -360,7 +360,7 @@ describe('forms protection reaches the same ops', () => {
 // A LOCK PROTECTS CONTENT; IT IS NOT A LICENCE OVER THE DOCUMENT. `w:sdtPr/w:lock` says what may
 // happen to the control and to the characters it holds. Page setup, section furniture and note
 // numbering change none of those, so a control that forbids content edits must not be able to
-// freeze the document's own properties — Word does not work that way, and a template with one
+// freeze the document's own properties, and a template with one
 // locked field would otherwise have unchangeable margins.
 //
 // Forms protection is the opposite question and keeps its own answer: `w:edit="forms"` means the
@@ -473,60 +473,107 @@ describe('table and TOC ops meet the controls their tables hold', () => {
 
   const tableId = (part: OoxmlPart): string => nodesOfKind(part, 'table')[0]!.id;
 
-  test('adding a row is refused while the table holds a control that forbids content edits', () => {
-    const part = tableHolding(contentLocked);
-    const rows = nodesOfKind(part, 'tableRow');
-    expect(
-      refusal(part, {
-        op: 'insertTableRow',
-        tableId: tableId(part),
-        rowId: rows[0]!.id,
-        where: 'below',
-      })
-    ).toBe('locked');
+  // Inserting a row or column adds brand-new sibling rows or cells without editing or removing
+  // controls inside existing cells, so locks inside cells do not refuse it.
+  test('adding a row or column succeeds beside a locked control in a cell', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked, wrapperLocked]) {
+      const part = tableHolding(lock);
+      const rows = nodesOfKind(part, 'tableRow');
+      const [col0] = gridColumns(part);
+      expect(
+        refusal(part, {
+          op: 'insertTableRow',
+          tableId: tableId(part),
+          rowId: rows[0]!.id,
+          where: 'below',
+        })
+      ).not.toBe('locked');
+      expect(
+        refusal(part, {
+          op: 'insertTableColumn',
+          tableId: tableId(part),
+          gridColumnId: col0!,
+          where: 'right',
+        })
+      ).not.toBe('locked');
+    }
   });
 
-  // `sdtLocked` guards the wrapper and expressly allows editing what it holds, so rearranging
-  // the table around it is not the thing it forbids.
-  test('a wrapper-only lock does not refuse a row insertion', () => {
+  /** The `w:gridCol` ids of the table, in grid order. */
+  const gridColumns = (part: OoxmlPart): string[] => {
+    const found: string[] = [];
+    const walk = (node: OoxmlNode): void => {
+      if (node.kind === 'textValue') return;
+      if (node.localName === 'gridCol') found.push(node.id);
+      for (const child of node.children) walk(child);
+    };
+    walk(part.root);
+    return found;
+  };
+
+  // A control ENCLOSING the table still refuses row and column inserts when it forbids content
+  // edits, because the new row or column is added inside that control's content.
+  test('adding a row or column is refused when the table sits inside a content-locked control', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked]) {
+      const part = parseDoc(
+        `<w:sdt><w:sdtPr><w:tag w:val="t"/>${lock}</w:sdtPr>` +
+          `<w:sdtContent><w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>` +
+          `<w:tr><w:tc><w:p><w:r><w:t>held</w:t></w:r></w:p></w:tc></w:tr>` +
+          `</w:tbl></w:sdtContent></w:sdt>`
+      );
+      const row = nodesOfKind(part, 'tableRow')[0]!;
+      const [col0] = gridColumns(part);
+      expect(
+        refusal(part, {
+          op: 'insertTableRow',
+          tableId: tableId(part),
+          rowId: row.id,
+          where: 'below',
+        })
+      ).toBe('locked');
+      expect(
+        refusal(part, {
+          op: 'insertTableColumn',
+          tableId: tableId(part),
+          gridColumnId: col0!,
+          where: 'right',
+        })
+      ).toBe('locked');
+    }
+  });
+
+  // Deleting a row takes its cells' controls with it, so any lock in that row refuses it, while
+  // deleting another row is not reached.
+  test('deleting a row is refused by a lock in its own row only', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked, wrapperLocked]) {
+      const part = tableHolding(lock);
+      const rows = nodesOfKind(part, 'tableRow');
+      const remove = (rowId: string) =>
+        refusal(part, { op: 'deleteTableRow', tableId: tableId(part), rowId });
+      expect(remove(rows[0]!.id)).toBe('locked');
+      expect(remove(rows[1]!.id)).not.toBe('locked');
+    }
+  });
+
+  // Deleting a column takes one cell out of every row. The wrapper lock speaks to a control
+  // being deleted, so it refuses a delete of the control's column, and not of another column.
+  test('deleting a column is refused by a wrapper lock in a cell it removes', () => {
     const part = tableHolding(wrapperLocked);
-    const rows = nodesOfKind(part, 'tableRow');
-    expect(
-      refusal(part, {
-        op: 'insertTableRow',
-        tableId: tableId(part),
-        rowId: rows[0]!.id,
-        where: 'below',
-      })
-    ).not.toBe('locked');
+    const [free, held] = gridColumns(part);
+    const remove = (gridColumnId: string) =>
+      refusal(part, { op: 'deleteTableColumn', tableId: tableId(part), gridColumnId });
+    expect(remove(held!)).toBe('locked');
+    expect(remove(free!)).not.toBe('locked');
   });
 
-  // Deleting a column takes one cell out of every row, and which cells those are is not in the
-  // op. The wrapper lock is the one that speaks to a control being deleted.
-  test('deleting a column is refused by a wrapper lock the op never named', () => {
-    const part = tableHolding(wrapperLocked);
-    const columns = nodesOfKind(part, 'tableGridColumn');
-    expect(
-      refusal(part, {
-        op: 'deleteTableColumn',
-        tableId: tableId(part),
-        gridColumnId: columns[0]?.id ?? 'grid',
-      })
-    ).toBe('locked');
-  });
-
-  // The same op still has to answer the binding question, which is asked of controls the op
-  // does NOT remove. One target cannot be both, so the classification names two.
-  test('deleting a column is refused as bound while the table mirrors a custom XML part', () => {
+  // A bound control the op does not name may not be destroyed with its cell.
+  test('deleting a column is refused as bound when it removes a bound control', () => {
     const part = tableHolding(bound);
-    const columns = nodesOfKind(part, 'tableGridColumn');
-    expect(
-      refusal(part, {
-        op: 'deleteTableColumn',
-        tableId: tableId(part),
-        gridColumnId: columns[0]?.id ?? 'grid',
-      })
-    ).toBe('bound');
+    const [free, held] = gridColumns(part);
+    const remove = (gridColumnId: string) =>
+      refusal(part, { op: 'deleteTableColumn', tableId: tableId(part), gridColumnId });
+    expect(remove(held!)).toBe('bound');
+    expect(remove(free!)).not.toBe('bound');
   });
 
   // Shading is a property OF THE CELL, the same way `w:pPr` is a property of a paragraph: the

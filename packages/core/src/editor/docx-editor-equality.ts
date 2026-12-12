@@ -15,6 +15,7 @@ import type {
   TableContext,
 } from '@docx-editor.dev/core/contracts/editor';
 import { isDocAnchorRange } from './anchor-resolution.ts';
+import { imageContextEqual } from './image-state-rules.ts';
 
 /**
  * Compile-time exhaustiveness for `formattingEqual`, in the manner of the content-node
@@ -49,6 +50,7 @@ const COMPARED_FORMATTING_KEYS: Record<keyof Required<RunFormatting>, true> = {
   paragraphFlags: true,
   tabStops: true,
   disagrees: true,
+  language: true,
 };
 void COMPARED_FORMATTING_KEYS;
 
@@ -86,6 +88,7 @@ export function formattingEqual(a: RunFormatting | null, b: RunFormatting | null
     a.subscript !== b.subscript ||
     a.highlight !== b.highlight ||
     a.fontFamily !== b.fontFamily ||
+    a.language !== b.language ||
     a.fontSizePt !== b.fontSizePt ||
     a.alignment !== b.alignment ||
     a.direction !== b.direction ||
@@ -151,7 +154,9 @@ export function tableContextEqual(a: TableContext | null, b: TableContext | null
     a.rows === b.rows &&
     a.columns === b.columns &&
     a.rowIndex === b.rowIndex &&
-    a.columnIndex === b.columnIndex
+    a.columnIndex === b.columnIndex &&
+    a.selectedRows === b.selectedRows &&
+    a.selectedColumns === b.selectedColumns
   );
 }
 
@@ -167,7 +172,9 @@ export function pageSetupEqual(a: PageSetup | null, b: PageSetup | null): boolea
     a.marginsTwips.right === b.marginsTwips.right &&
     a.marginsTwips.bottom === b.marginsTwips.bottom &&
     a.marginsTwips.left === b.marginsTwips.left &&
-    a.gutterTwips === b.gutterTwips
+    a.gutterTwips === b.gutterTwips &&
+    a.pageNumberFormat === b.pageNumberFormat &&
+    a.pageNumberStart === b.pageNumberStart
   );
 }
 
@@ -246,10 +253,13 @@ const SNAPSHOT_FIELDS = {
   tocContext: 'compared',
   image: 'compared',
   chart: 'compared',
+  embeddedObject: 'compared',
   page: 'compared',
   canUndo: 'compared',
   canRedo: 'compared',
   pageSetup: 'compared',
+  sectionBreak: 'compared',
+  fieldUpdate: 'compared',
   reviewPaneOpen: 'compared',
   reviewPane: 'compared',
   showParagraphMarks: 'compared',
@@ -262,8 +272,14 @@ const SNAPSHOT_FIELDS = {
   collaborationStatus: 'compared',
   editingMode: 'compared',
   lastRejection: 'compared',
+  // Reference-stable in `write-lock.ts` while the code and the reason hold.
+  writeLock: 'compared',
   fontSubstitutions: 'compared',
+  installedFontFamilies: 'compared',
+  localFontAccess: 'compared',
   formatPainter: 'compared',
+  // Reference-stable in `createActiveNoteRead` while the note and its mark hold.
+  activeNote: 'compared',
 } as const satisfies Record<keyof EditorSnapshot, 'compared'>;
 
 const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_FIELDS) as readonly (keyof EditorSnapshot)[];
@@ -275,4 +291,43 @@ const SNAPSHOT_KEYS = Object.keys(SNAPSHOT_FIELDS) as readonly (keyof EditorSnap
  */
 export function snapshotsEqual(a: EditorSnapshot, b: EditorSnapshot): boolean {
   return SNAPSHOT_KEYS.every((key) => a[key] === b[key]);
+}
+
+/** Whether two family lists hold the same names in the same order. */
+function sameFamilies(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.length === b.length &&
+    b.every((family, i) => a[i] === family)
+  );
+}
+
+/**
+ * `fresh`, with each field that did not move since `previous` kept as the previous reference,
+ * so a host that reads one field by reference re-renders only when that field moves.
+ */
+export function withUnmovedFields(fresh: EditorSnapshot, previous: EditorSnapshot): EditorSnapshot {
+  const kept = <K extends keyof EditorSnapshot>(key: K, equal: boolean) =>
+    equal ? previous[key] : fresh[key];
+  return {
+    ...fresh,
+    formatting: kept('formatting', formattingEqual(fresh.formatting, previous.formatting)),
+    page: kept('page', pageEqual(fresh.page, previous.page)),
+    pageSetup: kept(
+      'pageSetup',
+      pageSetupEqual(fresh.pageSetup ?? null, previous.pageSetup ?? null)
+    ),
+    selection: kept('selection', docRangeEqual(fresh.selection, previous.selection)),
+    image: kept('image', imageContextEqual(fresh.image, previous.image)),
+    table: kept('table', tableContextEqual(fresh.table, previous.table)),
+    fontSubstitutions: kept(
+      'fontSubstitutions',
+      sameFamilies(previous.fontSubstitutions, fresh.fontSubstitutions)
+    ),
+    installedFontFamilies: kept(
+      'installedFontFamilies',
+      sameFamilies(previous.installedFontFamilies, fresh.installedFontFamilies)
+    ),
+  };
 }

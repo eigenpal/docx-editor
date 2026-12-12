@@ -42,7 +42,7 @@ import {
 
 import { paragraphDeletedRanges } from '../layout/paragraph-lines.ts';
 import { caretWordSelection } from '../layout/caret-word.ts';
-import { hyperlinkStyleFor } from '../store/package/hyperlink-style-edit.ts';
+import { hyperlinkStyleFor, linkCharacterStyleIds } from '../store/package/hyperlink-style-edit.ts';
 
 /** WordprocessingML, for the demoted controls the reader preserves as generic nodes. */
 const WML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -222,8 +222,8 @@ function findNode(part: OoxmlPart, nodeId: string): OoxmlNode | null {
  *
  * INCLUSIVE OF BOTH EDGES, deliberately. A caret at the very end of a link is still "in" it
  * for the purposes of Ctrl+K and the popover, because that is where the caret lands after
- * clicking the last character — and Word treats it the same way. It is NOT inclusive for
- * typing (that is the ops' business, and they append outside the link, as Word does).
+ * clicking the last character. It is NOT inclusive for
+ * typing (that is the ops' business, and they append outside the link).
  */
 export function hyperlinkAtPosition(
   links: readonly SurfaceHyperlink[],
@@ -277,6 +277,12 @@ export interface HyperlinkOpsDeps {
   readonly collaborative?: boolean;
   /** The current layout projection, for resolving a field link at the caret. */
   readonly layout: () => SemanticLayout;
+  /**
+   * The layout of the current revision: an outside change's pending pass runs first, except
+   * inside a published read. A link panel asks whether a peer struck its words in the task
+   * after that peer's change, before the pass that shows the strike has run.
+   */
+  readonly currentLayout?: () => SemanticLayout;
   /** Resolve a field-link id minted by the field-link registry back to its record. */
   readonly fieldLinkById: (linkId: string) => SurfaceHyperlink | null;
   /**
@@ -294,7 +300,7 @@ export interface HyperlinkOpsDeps {
    * for it is not set. Without one, two collaborators inserting a link at the same moment both
    * take `rId${max + 1}` and share a single relationship id — a collision no CRDT can see,
    * because the tree converges and only the id namespace is wrong. Absent (solo editing), the
-   * mint keeps Word's dense sequence.
+   * mint keeps the dense sequence.
    */
   readonly withMintActor?: <T>(mint: () => T) => T;
   /** Active story for reads/writes — body, header/footer, or notes part. */
@@ -457,7 +463,8 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
     if (anchor.paragraphId !== head.paragraphId || anchor.offset === head.offset) return false;
     const start = Math.min(anchor.offset, head.offset);
     const end = Math.max(anchor.offset, head.offset);
-    return paragraphDeletedRanges(deps.layout(), head.paragraphId).some(
+    const layout = deps.currentLayout?.() ?? deps.layout();
+    return paragraphDeletedRanges(layout, head.paragraphId).some(
       (range) => range.start <= start && end <= range.end
     );
   };
@@ -605,7 +612,7 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
           }
         } else {
           // A target-only retarget stays untracked in every mode: OOXML has no revision
-          // element for a hyperlink's target, and Word applies the same edit directly even
+          // element for a hyperlink's target, so the same edit applies directly even
           // with tracking on. The display text is what review can carry.
           ops.push({ op: 'setHyperlinkTarget', linkId: existing.id, ...target });
         }
@@ -623,7 +630,7 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
 
       // INSERT. A collapsed caret has no text to wrap, so the display text — the URL itself
       // when the caller supplied none — is inserted first and then wrapped, in one
-      // transaction. That is Word's behaviour and it is what makes Ctrl+K on an empty caret
+      // transaction. That is what makes Ctrl+K on an empty caret
       // produce a usable link rather than nothing at all.
       const paragraphId = range.from.paragraphId;
       if (range.to.paragraphId !== paragraphId) return false; // a link cannot span paragraphs
@@ -647,7 +654,7 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
           // SUGGESTING proposes the link as a replacement, because a bare wrap of somebody
           // else's words is an edit no review card can carry. The selection is struck in
           // place (it stays, as every suggested deletion does), a copy of the display text
-          // lands after it as this author's tracked insertion — Word's struck-then-
+          // lands after it as this author's tracked insertion — the struck-then-
           // replacement reading order — and the `w:hyperlink` wraps only that copy.
           // Rejecting the pair restores the original words and sweeps the emptied link.
           // The attribution itself rides in on the surface's op interception, the same
@@ -716,7 +723,13 @@ export function createHyperlinkOps(deps: HyperlinkOpsDeps): HyperlinkOps {
       deps.commit(
         () => {
           const result = applyOps(
-            [{ op: 'removeHyperlink', linkId: link.id }],
+            [
+              {
+                op: 'removeHyperlink',
+                linkId: link.id,
+                clearStyleIds: linkCharacterStyleIds(deps.session.currentPackage()),
+              },
+            ],
             deps.selectionMark()
           );
           committed = result.committed;
@@ -775,7 +788,7 @@ function suggestReplaceOps(
  * point, so nothing sweeps it away.
  *
  * `bias: 'right'` is what keeps the insert INSIDE the link. A boundary insert otherwise joins
- * the run to its LEFT (Word's typing rule, see `applyInsertContent`), which at a link's start
+ * the run to its LEFT (the typing rule, see `applyInsertContent`), which at a link's start
  * is whatever plain text precedes it. This caller is not typing — it is rewriting the link's
  * own display text, so it names the run it means.
  */

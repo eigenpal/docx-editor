@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The row and column pills had a grip, an options button, and an insert button. The engine painted the options menu with a fixed list of rows, and a grip press selected the row or column.",
+  "after": "Each pill has one grip and an insert button. A grip press selects the row, column, or table and opens its menu, which a host can render through setTableMenuChrome. The menu rows run the same selection commands and operations as the right-click menu.",
+  "reason": "Only local chrome changes: grip geometry, the menu trigger, and who renders the menu. The edits use the existing row and column commands and operations, so shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-row-grip.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-column-handle.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-menu-chrome.test.ts"
+  ],
+  "changeset": "table-grip-menus",
+  "migration": null
+}

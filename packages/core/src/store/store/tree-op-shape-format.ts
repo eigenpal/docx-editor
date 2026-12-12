@@ -1,6 +1,6 @@
 // Set the fill and outline of a shape, a text box, a line, or each shape of a group.
 //
-// The markup is what Word writes for the same edit:
+// The markup is the usual markup for the same edit in saved files:
 // - A solid fill is `a:solidFill/a:srgbClr`, with `a:alpha` (1000ths of a percent of opacity)
 //   for a transparency. A theme colour is `a:schemeClr` with `a:lumMod` and `a:lumOff` for a
 //   tint or shade; the VML copy takes the `RRGGBB` it resolves to.
@@ -13,7 +13,7 @@
 //
 // A legacy VML shape takes the VML spelling: `filled`, `fillcolor`, `stroked`, `strokecolor`,
 // `strokeweight`, and `v:stroke/@dashstyle` for a dash. A DrawingML shape whose `mc:Fallback` draws the same shapes writes them there
-// too, as Word does when it saves. VML has no transparency attribute on the shape, and Word
+// too, as saved files do. VML has no transparency attribute on the shape, and this
 // writes none to the fallback; a legacy shape refuses a transparency.
 
 import { cloneWithNewIds, fromEdit } from './tree-op-nodes.ts';
@@ -50,7 +50,7 @@ const A14 = 'http://schemas.microsoft.com/office/drawing/2010/main';
 const HIDDEN_FILL = '{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}';
 const HIDDEN_LINE = '{91240B29-F687-4F45-9708-019B960494DF}';
 const EMU_PER_POINT = 12_700;
-/** Word's outline width range, in points. */
+/** The outline width range, in points. */
 const MIN_WIDTH_PT = 0.25;
 const MAX_WIDTH_PT = 1584;
 const LINE_FILL_NAMES: ReadonlySet<string> = new Set([
@@ -410,7 +410,7 @@ function formatFill(
   }
   let solid: OoxmlElement | null = null;
   if (fill.color !== undefined) {
-    // A new colour keeps the transparency the shape had, as Word's colour picker does.
+    // A new colour keeps the transparency the shape had, as a colour picker does.
     const previous = current?.localName === 'solidFill' ? elements(current)[0] : undefined;
     const alpha = previous?.children.filter((t) => isA(t, ALPHA_TRANSFORMS)) ?? [];
     const base = colorSolid(fill.color, fill.theme, nextId);

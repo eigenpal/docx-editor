@@ -1,6 +1,6 @@
 // A word does not span a struck half (fixes the double-click over a tracked replacement).
 //
-// Word writes a replacement as a deletion immediately followed by an insertion, with no
+// Saved files carry a replacement as a deletion immediately followed by an insertion, with no
 // separator between them. In All Markup both halves paint, so the view's text reads
 // `...ALL CAPSfsdfsd...` — and the word walk, which is a walk over exactly that text, took
 // `CAPSfsdfsd` as one word. Double-clicking the struck text selected the proposed text with

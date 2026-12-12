@@ -147,7 +147,7 @@ test('supports fully contained fields and independent valid anchor decoration', 
   expect(paragraphs(layout(differentDecoration))[0]!.clipToBox).toBe(true);
 });
 
-test('accepts the switches Word writes after PAGE in a fixed frame', () => {
+test('accepts the switches producers write after PAGE in a fixed frame', () => {
   const plain = paragraphs(layout())[0]!;
   for (const instruction of [
     ' PAGE \\* MERGEFORMAT ',

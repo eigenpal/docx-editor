@@ -253,7 +253,8 @@ describe('an undo of the step that created a comment part', () => {
     flush(everyone);
     for (const peer of everyone) {
       expect(sorted(commentIds(packageOf(peer)))).toEqual(sorted([first, own]));
-      expect(threadEntries(packageOf(peer))).toHaveLength(1);
+      // The redo restores the thread entry that each new comment writes.
+      expect(threadEntries(packageOf(peer))).toHaveLength(2);
       expectNoOrphans(peer);
     }
     expectConverged(everyone);

@@ -7,7 +7,7 @@
 // asks, and these tests pin the answers to a real package rather than to a fixture of items.
 //
 // WHAT A REVISION CAN BE ASKED TO DO is narrower than what it can be asked about. Structural
-// cards whose Word subtype this protocol cannot name are omitted from the listing. Collection
+// cards whose Office.js subtype this protocol cannot name are omitted from the listing. Collection
 // accept/reject still resolve every store-resolvable revision, including a complete tracked row,
 // and refuse atomically when any unsupported one remains.
 
@@ -267,7 +267,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
         { op: 'getCommentText', comment: first },
       ],
     });
-    // No address: `CT_Comment` records an author and initials and nothing else. Word's own
+    // No address: `CT_Comment` records an author and initials and nothing else. The Office.js
     // `authorEmail` comes from `people.xml`, which this slice does not read — see the omissions.
     expect([0, 1, 2].map((index) => textAt(response, index))).toEqual([
       'Ada',
@@ -302,7 +302,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
     const next = reopen(host);
     const [reopened] = commentsOf(next.host, next.body) as [AutomationHandle];
     expect(flagOf(next.host, reopened)).toBe(true);
-    // A THREAD resolves as one, which is what resolving means in Word: the reply is not left
+    // A THREAD resolves as one, which is what resolving means: the reply is not left
     // open under a closed remark.
     const replies = handlesAt(
       next.host.execute({ operations: [{ op: 'getCommentReplies', comment: reopened }] }),
@@ -374,7 +374,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
     ).toBe('noted');
   });
 
-  test('a reply lands even where the file wrote a paraId Word would not have written', () => {
+  test('a reply lands even where the file wrote an out-of-range paraId', () => {
     // `BBBBBBBB` is 8 hex digits and out of range: MS-DOCX puts `w14:paraId` below 0x80000000, so
     // the reader treats this one as absent. What must NOT follow is a second `w14:paraId` beside it
     // — a duplicate expanded attribute, which fails the part's invariants and takes the whole reply
@@ -414,7 +414,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
     ).toEqual(['agreed']);
   });
 
-  test('resolving lands even where the file wrote a paraId Word would not have written', () => {
+  test('resolving lands even where the file wrote an out-of-range paraId', () => {
     // The resolve path stamps the same identity the reply path does, and for the same reason: a
     // `w15:commentEx` entry is keyed by `w14:paraId`, so a comment without a usable one has to be
     // given one. It must REPLACE the id the reader refused — appending a second `w14:paraId`
@@ -437,7 +437,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
 
     const next = reopen(host);
     expect(flagOf(next.host, commentsOf(next.host, next.body)[0]!)).toBe(true);
-    // One id, not two: the repaired file is one Word can open.
+    // One id, not two: the repaired file stays valid.
     expect((savedPartBytes(next.host, 'word/comments.xml').match(/w14:paraId/g) ?? []).length).toBe(
       1
     );
@@ -774,7 +774,7 @@ describe('a tracked change is a decision, and the ones offered are the ones the 
   });
 
   test('a tracked row is answered as an insertion decision', () => {
-    // Word exposes a tracked row as an insertion, even without cell markers.
+    // The Office.js model exposes a tracked row as an insertion, even without cell markers.
     const host = open(
       richDocx({
         body:

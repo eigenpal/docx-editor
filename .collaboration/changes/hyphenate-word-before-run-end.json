@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With automatic hyphenation on, a word followed by a space at the end of its run stayed whole when the next run started with a letter.",
+  "after": "The space ends the word, so the word hyphenates at the line end like any other word.",
+  "reason": "The change is confined to line breaking in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/automatic-hyphenation-line-break.test.ts"],
+  "changeset": "hyphenate-word-before-run-end",
+  "migration": null
+}

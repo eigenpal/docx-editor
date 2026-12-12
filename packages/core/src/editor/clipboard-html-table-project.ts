@@ -17,7 +17,7 @@ import { tableSide } from './clipboard-table-direction.ts';
 import { parseInlineStyle, tagOf } from './clipboard-html-styles.ts';
 import type { FlowContext, Projection } from './clipboard-html-projection.ts';
 
-const TABLE_TOTAL_TWIPS = 9360; // 6.5 inches, Word's default content width.
+const TABLE_TOTAL_TWIPS = 9360; // 6.5 inches, the default content width.
 
 type RowSpanCarry = { remaining: number; readonly span: number };
 
@@ -206,7 +206,7 @@ export function projectHtmlTable(
     rowXml.push(`<w:tr>${tableRowPropertiesXml(row)}${cells.join('')}</w:tr>`);
   }
 
-  // A `w:tbl` without a single `w:tr` is schema-invalid (Word repairs the file),
+  // A `w:tbl` without a single `w:tr` is schema-invalid (the file needs repair),
   // so a budget break before the first complete row emits nothing at all.
   if (rowXml.length === 0) return;
   out.push(

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A mark toggle over a selection that reached a table of contents read the generated rows, which the write skips, so the toggle state never turned on.",
+  "after": "The toggle state and the toolbar read skip generated table of contents text, and spans that hold no model text such as an absolute position tab, when the selection also holds other text. The writes are unchanged.",
+  "reason": "Only a local read changes. The ops, their order, and their content are the same, so shared state and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-toggle-state.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-toc-toggle-mark.test.ts"
+  ],
+  "changeset": "toggle-skips-read-only-toc",
+  "migration": null
+}

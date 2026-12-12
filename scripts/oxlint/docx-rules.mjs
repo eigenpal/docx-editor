@@ -66,7 +66,7 @@ const CROSS_REALM_INSTANCEOF_MSG =
   'core/editor/host-realm.ts (isElementNode, isHTMLElementNode, isKeyboardEvent, ...) or test ' +
   'nodeType / localName.';
 
-// Layout branches on the Word compatibility mode only through named rules
+// Layout branches on the compatibility mode only through named rules
 // (packages/core/src/layout/compatibility/compatibility-rules.ts), so one registry says which
 // behavior depends on which mode. A raw comparison such as `compatibilityMode >= 15` or
 // `[11, 12, 14].includes(compatibilityMode)` bypasses it and is how quirky predicates spread.

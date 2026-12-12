@@ -132,7 +132,7 @@ describe('one transaction authors the store, the node and the control', () => {
     expect(node?.data).toBe(DATA);
 
     const binding = contentControlPropertiesOf(controls(store.part)[0]!).dataBinding;
-    // The one link between the body and the part. A mismatch here is a control Word paints
+    // The one link between the body and the part. A mismatch here is a control that paints
     // from nothing.
     expect(binding?.storeItemID).toBe(dataPart.itemId);
     expect(binding?.xpath).toBe("/ns0:nodes/ns0:node[@id='cx1']/ns0:label");
@@ -140,7 +140,7 @@ describe('one transaction authors the store, the node and the control', () => {
   });
 
   test('w:dataBinding sits after w:lock, where CT_SdtPr says it does', () => {
-    // Out of order Word refuses the whole document rather than ignoring the element, so this
+    // Out of order, the whole document is invalid, not only the element, so this
     // is the assertion that keeps the file openable.
     const store = storeWith();
     expect(insert(store).ok).toBe(true);
@@ -298,7 +298,7 @@ describe('a refusal leaves nothing behind', () => {
 });
 
 describe('a label with an edge space keeps it', () => {
-  test('the store re-asserts xml:space, which Word drops when the text does not need it', () => {
+  test('the store re-asserts xml:space, which producers drop when the text does not need it', () => {
     const store = storeWith();
     expect(
       insert(store, {
@@ -348,21 +348,21 @@ describe('a payload does not outlive the control that bound it', () => {
     expect(customXmlNodes(store.package, dataPart.partName)).toEqual([]);
   });
 
-  test('the sweep collects a node whose control was deleted in Word, and nothing else', () => {
+  test('the sweep collects a node whose control was deleted elsewhere, and nothing else', () => {
     const store = storeWith();
     expect(insert(store).ok).toBe(true);
     const dataPart = findCustomXmlDataPart(store.package, STORY, NS);
     if (!dataPart) throw new Error('no store');
-    // What Word leaves behind: the node, with the control gone and nothing binding it.
+    // What another application leaves behind: the node, with the control gone and nothing binding it.
     const orphaned = withOrphanNode(store.package, dataPart.partName);
 
     const swept = sweepCustomNodePayloads(orphaned, STORY, [NS]);
-    expect(swept.removed).toEqual(['deletedInWord']);
+    expect(swept.removed).toEqual(['deletedExternally']);
     expect(customXmlNodes(swept.pkg, dataPart.partName).map((node) => node.id)).toEqual(['cx1']);
   });
 
   test('a namespace no host claims is left alone', () => {
-    // Word's own Cover Page Properties store rides in most templates. A sweep that walked every
+    // The standard Cover Page Properties store rides in most templates. A sweep that walked every
     // customXml part would be deleting from it on the strength of a name collision.
     const store = storeWith();
     expect(insert(store).ok).toBe(true);
@@ -376,9 +376,9 @@ describe('a payload does not outlive the control that bound it', () => {
   });
 });
 
-/** What a control deleted in Word leaves behind: a node with nothing binding it. */
+/** What a control deleted in another application leaves behind: a node with nothing binding it. */
 function withOrphanNode(pkg: OoxmlPackage, partName: string): OoxmlPackage {
-  return withCustomXmlNode(pkg, partName, { id: 'deletedInWord', label: 'D', data: '{}' });
+  return withCustomXmlNode(pkg, partName, { id: 'deletedExternally', label: 'D', data: '{}' });
 }
 
 function textOf(node: OoxmlNode): string {

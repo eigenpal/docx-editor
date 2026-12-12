@@ -65,6 +65,8 @@ test('the installed package supplies the face for CJK families from its own orig
   expect(cjk.substitutions).toContainEqual({
     from: { family: '宋体', weight: 700, style: 'italic' },
     to: { family: CJK, weight: 400, style: 'normal' },
+    // The CJK face covers the glyphs, with other widths.
+    match: 'coverage',
   });
   expect(await resolvers.supplementalFonts(request)).toEqual({ sources: [], substitutions: [] });
   // Core reports the faces earlier origins cover, substituted ones included.
@@ -97,6 +99,7 @@ test('without the package, CJK families take the reported stand-in and glyphs na
   expect(standIn.substitutions).toContainEqual({
     from: { family: '宋体', weight: 700, style: 'normal' },
     to: { family: 'Liberation Sans', weight: 700, style: 'normal' },
+    match: 'coverage',
   });
   expect(resolvers.isGenericSubstitution('宋体', 'Liberation Sans')).toBe(true);
   // Families outside the CJK plan keep their meaning.
@@ -253,8 +256,12 @@ test('a CJK document exports in the installed package face', async () => {
       '<w:rPr><w:rFonts w:ascii="MS Mincho" w:eastAsia="MS Mincho"/></w:rPr>'
     )
   );
-  const result = await exportPdf(source, { useSystemFonts: false });
-  expect(result.diagnostics).toEqual([]);
+  const result = await exportPdf(source, { useSystemFonts: false, fidelityPolicy: 'strict' });
+  // The editor's font notice names MS Mincho too: the CJK face has other Latin widths. It is
+  // information, so a strict export accepts it.
+  expect(result.diagnostics.map((entry) => [entry.code, entry.severity])).toEqual([
+    ['font-substitution', 'information'],
+  ]);
   expect(result.pageCount).toBe(1);
   const sha256 = createHash('sha256').update(readFileSync(NOTO_SANS_CJK_JP_URL)).digest('hex');
   const mincho = result.fontResolution.families.find((family) => family.family === 'MS Mincho');
@@ -268,9 +275,16 @@ test('a CJK document exports in the installed package face', async () => {
 
 test('PDF export and the editor stand the CJK face in for the same families', () => {
   expect([...CJK_SUBSTITUTED_FAMILIES]).toEqual([...PACKAGE_CJK_FAMILIES]);
-  expect(Object.entries(localizedFamilies)).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
-  // Layout reads the same names as one family with their English names.
-  expect([...LOCALIZED_EAST_ASIAN_FAMILIES.entries()]).toEqual([
-    ...LOCALIZED_CJK_FAMILIES.entries(),
-  ]);
+  expect(
+    Object.entries(localizedFamilies).filter(([, english]) =>
+      CJK_SUBSTITUTED_FAMILIES.includes(english)
+    )
+  ).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
+  // Layout reads the same names as one family with their English names. Layout also knows
+  // the names of families that only a Google regional face serves (DFKai-SB, Gungsuh).
+  expect(
+    [...LOCALIZED_EAST_ASIAN_FAMILIES.entries()].filter(([, english]) =>
+      CJK_SUBSTITUTED_FAMILIES.includes(english)
+    )
+  ).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
 });

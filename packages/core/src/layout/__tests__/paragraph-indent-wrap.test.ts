@@ -167,7 +167,7 @@ test('column-origin changes invalidate local wrapping without changing paragraph
   expect(starts[0]).toBe(starts[2]);
 });
 
-// A float that shortens a line moves the paragraph's own horizontal geometry with it: Word
+// A float that shortens a line moves the paragraph's own horizontal geometry with it: layout
 // measures a first-line indent from the start of the usable segment, and centres between the
 // pictures beside the line rather than between the page margins.
 function beside(properties: string, zones: readonly { left: number; width: number }[]) {

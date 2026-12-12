@@ -20,10 +20,20 @@ export interface TocOutlineHeading {
 import type { TocInstruction } from './toc-instruction.ts';
 import { TOC_MAX_BOOKMARKS_PER_REFRESH, TOC_MAX_ENTRIES } from './toc-instruction.ts';
 
-/** Left-indent step between TOC levels, in twips (matches `scripts/demo-doc/toc-block.xml`). */
+/**
+ * Left-indent step between TOC levels, in twips, at a 12-point default paragraph font.
+ *
+ * @deprecated Built TOC rows no longer carry a direct indent: the `TOC1`…`TOC9` paragraph
+ * style supplies it (`w:pStyle`, ECMA-376 Part 1 §17.3.1.27). Kept for compatibility.
+ */
 export const TOC_LEVEL_INDENT_TWIPS: Twips = twips(240);
 
-/** Bounded left-indent twips for a TOC entry level (0-based heading depth). */
+/**
+ * Bounded left-indent twips for a TOC entry level (0-based heading depth), at
+ * {@link TOC_LEVEL_INDENT_TWIPS} per level.
+ *
+ * @deprecated Built TOC rows no longer carry a direct indent. Kept for compatibility.
+ */
 export function tocLeftIndentTwips(level: number): Twips {
   if (!Number.isFinite(level)) return twips(0);
   const bounded = Math.max(0, Math.min(8, Math.trunc(level)));
@@ -232,49 +242,22 @@ function paragraphWithChildren(mint: () => string, children: readonly OoxmlNode[
   } as unknown as OoxmlNode;
 }
 
-function indentNode(mint: () => string, leftTwips: number): OoxmlNode {
-  return {
-    id: mint(),
-    kind: 'generic',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'ind',
-    prefix: 'w',
-    namespaceBindings: [],
-    attributes: [wAttr('left', String(leftTwips))],
-    children: [],
-  } as unknown as OoxmlNode;
-}
-
-function hasIndentChild(properties: OoxmlNode): boolean {
-  if (properties.kind === 'textValue') return false;
-  return properties.children.some(
-    (child) => child.kind !== 'textValue' && child.localName === 'ind'
-  );
-}
-
-function insertIndentAfterStyle(properties: OoxmlNode, indent: OoxmlNode): OoxmlNode {
+// A TOC row takes its level indent from its `TOC1`…`TOC9` paragraph style (`w:pStyle`,
+// ECMA-376 Part 1 §17.3.1.27). A direct `w:ind` (CT_Ind, §17.3.1.12) in the row's `w:pPr`
+// (§17.3.1.26) is direct formatting, which the style hierarchy applies last (§17.7.2), so it
+// overrides the style indent. Built rows therefore write no `w:ind`, and a caller-supplied
+// properties template loses its direct indent. Rows are rewritten only when the TOC is
+// inserted or refreshed: a loaded document keeps its cached rows unchanged.
+function withoutDirectIndent(properties: OoxmlNode): OoxmlNode {
   if (properties.kind === 'textValue') return properties;
-  const children = [...properties.children];
-  const styleIndex = children.findIndex(
-    (child) => child.kind !== 'textValue' && child.localName === 'pStyle'
+  const children = properties.children.filter(
+    (child) => child.kind === 'textValue' || child.localName !== 'ind'
   );
-  if (styleIndex >= 0) {
-    children.splice(styleIndex + 1, 0, indent);
-  } else {
-    children.push(indent);
-  }
+  if (children.length === properties.children.length) return properties;
   return { ...properties, children } as OoxmlNode;
 }
 
-/** Add a default level indent when a preserved template omits direct `w:ind`. */
-function ensureTocIndent(properties: OoxmlNode, mint: () => string, level: number): OoxmlNode {
-  if (hasIndentChild(properties)) return properties;
-  const left = tocLeftIndentTwips(level);
-  if (left === 0) return properties;
-  return insertIndentAfterStyle(properties, indentNode(mint, left));
-}
-
-function paragraphProperties(mint: () => string, styleId: string, level: number): OoxmlNode {
+function paragraphProperties(mint: () => string, styleId: string): OoxmlNode {
   const children: OoxmlNode[] = [
     {
       id: mint(),
@@ -287,10 +270,6 @@ function paragraphProperties(mint: () => string, styleId: string, level: number)
       children: [],
     } as unknown as OoxmlNode,
   ];
-  const left = tocLeftIndentTwips(level);
-  if (left > 0) {
-    children.push(indentNode(mint, left));
-  }
   return {
     id: mint(),
     kind: 'paragraphProperties',
@@ -312,7 +291,34 @@ function withFreshIds(node: OoxmlNode, mint: () => string): OoxmlNode {
   } as OoxmlNode;
 }
 
-/** Build one TOC entry paragraph node. */
+/** A bookmark name `PAGEREF` can name without quotes (ECMA-376 Part 1 §17.16.5.45). */
+const PAGEREF_TARGET = /^[^\s"\\]{1,40}$/;
+
+/**
+ * The page number of a row: a `PAGEREF <bookmark> \h` field (ECMA-376 Part 1 §17.16.5.45)
+ * whose cached result is the number, so the row follows its heading when pages move. A row
+ * with no usable bookmark keeps the number as plain text.
+ */
+function pageNumberRuns(mint: () => string, entry: TocEntryPlan): OoxmlNode[] {
+  if (!PAGEREF_TARGET.test(entry.bookmarkName) || !bookmarkNameOk(entry.bookmarkName)) {
+    return [runWithText(mint, entry.pageNumberText)];
+  }
+  return [
+    runWithChildren(mint, [fieldChar(mint, 'begin')]),
+    runWithChildren(mint, [instructionText(mint, `PAGEREF ${entry.bookmarkName} \\h`)]),
+    runWithChildren(mint, [fieldChar(mint, 'separate')]),
+    runWithText(mint, entry.pageNumberText),
+    runWithChildren(mint, [fieldChar(mint, 'end')]),
+  ];
+}
+
+/**
+ * Build one TOC entry paragraph node.
+ *
+ * Without `paragraphPropertiesTemplate`, the row's `w:pPr` holds only its `TOC1`…`TOC9`
+ * level style; this is what inserting and refreshing a table of contents write. A supplied
+ * template is reused without its direct `w:ind`.
+ */
 export function buildTocEntryParagraph(
   mint: () => string,
   entry: TocEntryPlan,
@@ -322,8 +328,7 @@ export function buildTocEntryParagraph(
   const styleId = `TOC${Math.min(entry.level + 1, 9)}`;
   const runs: OoxmlNode[] = [runWithText(mint, entry.text, entry.symbols)];
   if (!instruction.omitPageNumbers && entry.pageNumberText !== '') {
-    runs.push(ptabRun(mint));
-    runs.push(runWithText(mint, entry.pageNumberText));
+    runs.push(ptabRun(mint), ...pageNumberRuns(mint, entry));
   }
 
   const content: OoxmlNode[] = instruction.hyperlink
@@ -342,8 +347,8 @@ export function buildTocEntryParagraph(
     : runs;
 
   const properties = paragraphPropertiesTemplate
-    ? ensureTocIndent(withFreshIds(paragraphPropertiesTemplate, mint), mint, entry.level)
-    : paragraphProperties(mint, styleId, entry.level);
+    ? withFreshIds(withoutDirectIndent(paragraphPropertiesTemplate), mint)
+    : paragraphProperties(mint, styleId);
 
   return {
     id: mint(),
@@ -357,7 +362,7 @@ export function buildTocEntryParagraph(
   } as unknown as OoxmlNode;
 }
 
-/** Splice the field opening in after a paragraph's properties, where Word puts it. */
+/** Splice the field opening in after a paragraph's properties, where it normally sits. */
 function withOpeningRun(paragraph: OoxmlNode, opening: OoxmlNode): OoxmlNode {
   const children = (paragraph as unknown as { children: readonly OoxmlNode[] }).children;
   const at = children[0]?.kind === 'paragraphProperties' ? 1 : 0;
@@ -374,7 +379,7 @@ export function buildTocContentControl(
   instruction: TocInstruction,
   alias: string
 ): OoxmlNode {
-  // Word opens the field INSIDE the first entry's paragraph, not in one of its own: begin,
+  // The field opens INSIDE the first entry's paragraph, not in one of its own: begin,
   // the instruction and the separator are followed by that entry's hyperlink in the same
   // `w:p`. A paragraph holding only the opening has an empty field result, and its mark
   // still occupies a line, so emitting one put a blank row above every inserted TOC.
@@ -470,7 +475,7 @@ function bookmarkNameOk(name: string): boolean {
 }
 
 const TOC_NAME_PREFIX = '_Toc';
-/** Word's own `_Toc` seed. Solo documents must keep minting from this exact formula. */
+/** The standard `_Toc` seed. Solo documents must keep minting from this exact formula. */
 const TOC_SOLO_BASE = 1_600_000_000;
 const TOC_SOLO_SPREAD = 10_000;
 
@@ -517,7 +522,7 @@ function nextTocBookmarkNumber(index: BookmarkIndex, actorId?: string): () => nu
 }
 
 /**
- * Word flattens manual line/tab breaks from a heading into spaces in its TOC cache.
+ * Manual line/tab breaks from a heading flatten into spaces in the TOC cache.
  * Carrying them verbatim makes a short title wrap even when the row has ample room, and the
  * same normalization is what lets a cached row be matched back to the heading it came from.
  */

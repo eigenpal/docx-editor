@@ -43,7 +43,7 @@ export function spanRefOf(path: ObjectPath, owner: SpanOwner): AutomationSpanRef
  * Only the SHAPE is checked here — a non-empty string of a sane length. Whether the document
  * actually defines a paragraph style by that name is the host's answer, and it is deliberately not
  * guessed at locally: this side has no styles part to consult, and a client-side allowlist would
- * either be wrong for a document Word wrote in another language or be a copy of the file.
+ * either be wrong for a document written in another language or be a copy of the file.
  */
 export function requireStyleName(value: unknown, target: string): string {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > 255) {

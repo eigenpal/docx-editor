@@ -10,8 +10,8 @@ import type { ReactNode } from 'react';
 // THE ENGINE DECIDES WHERE A RIGHT-CLICK LEAVES THE CARET, not this component. A right-click
 // inside the selection keeps it, so Cut and Copy act on what the user selected. One in body
 // text outside it moves the caret to the click, so the rows act on the text under the
-// pointer. A position that refuses the caret, such as a generated table of contents, keeps
-// the selection the user already had. The menu always acts on the resulting selection.
+// pointer, including the rows of a generated table of contents. The menu always acts on the
+// resulting selection.
 //
 // The panel is `position: fixed`. Client coordinates go straight in with no ancestor
 // scroll, transform or offset-parent math, and scrolling closes the panel anyway — so the
@@ -75,9 +75,17 @@ import {
   ContextMenuDeleteTableRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
+  ContextMenuSelectCell,
+  ContextMenuSelectColumn,
+  ContextMenuSelectRow,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuItem,
@@ -85,14 +93,39 @@ import {
   ContextMenuPasteFormatting,
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
+  ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
+  useNumberedListAtSelection,
   useTableContextMenuVisible,
 } from './parts';
+import {
+  ContextMenuCellsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuSelectSubmenu,
+  TABLE_SUBMENU_ROWS,
+  TableSubmenuOverrides,
+} from './table-submenus';
+import {
+  ContextMenuRemoveSectionBreak,
+  ContextMenuSectionBreakType,
+  useSectionBreakAtSelection,
+} from './section-break-rows';
+import {
+  ContextMenuUpdateAllFields,
+  ContextMenuUpdateField,
+  useFieldAtSelection,
+} from './field-update-rows';
 import { useChromeScopeClassName } from '../color-mode-context';
 import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
 import {
+  isComposingKeyEvent,
   hostDocumentOf,
   hostWindowOf,
   isHTMLElementNode,
@@ -102,6 +135,7 @@ import {
   revealMenuItem,
   showInTopLayer,
   shapePaneAvailable,
+  opensBrowserContextMenu,
 } from '@docx-editor.dev/core/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -251,6 +285,8 @@ const BASE_DEFAULT_SET: readonly DefaultEntry[] = [
   // a right-click user each want.
   { kind: 'row', id: 'format.copyFormatting', render: () => <ContextMenuCopyFormatting /> },
   { kind: 'row', id: 'format.pasteFormatting', render: () => <ContextMenuPasteFormatting /> },
+  // The Paragraph dialog, where the pagination settings that move a paragraph to a new page live.
+  { kind: 'row', id: 'paragraph.dialog', render: () => <ContextMenuParagraph /> },
   { kind: 'separator', id: 'sep.clipboard' },
   { kind: 'row', id: 'edit.delete', render: () => <ContextMenuDelete /> },
   { kind: 'row', id: 'edit.selectAll', render: () => <ContextMenuSelectAll /> },
@@ -271,65 +307,80 @@ const BASE_DEFAULT_SET: readonly DefaultEntry[] = [
     id: 'review.addComment',
     render: () => <ContextMenuAddComment />,
   },
+  // Optional: a host removes it with `<ContextMenuInsertPageBreak hidden />`.
+  { kind: 'row', id: 'insert.pageBreak', render: () => <ContextMenuInsertPageBreak /> },
 ];
 
+// The table rows stand in submenus, one step from the top level, so the menu fits a small
+// window. Delete table stays at the top level.
 function tableContextEntries(): readonly DefaultEntry[] {
   return [
     { kind: 'separator', id: 'sep.table' },
     {
       kind: 'row',
-      id: ContextMenuSelectTable.docxRow,
-      render: () => <ContextMenuSelectTable />,
+      id: ContextMenuSelectSubmenu.docxRow,
+      render: () => <ContextMenuSelectSubmenu />,
+    },
+    { kind: 'row', id: ContextMenuRowsSubmenu.docxRow, render: () => <ContextMenuRowsSubmenu /> },
+    {
+      kind: 'row',
+      id: ContextMenuColumnsSubmenu.docxRow,
+      render: () => <ContextMenuColumnsSubmenu />,
     },
     {
       kind: 'row',
-      id: ContextMenuInsertRowAbove.docxRow,
-      render: () => <ContextMenuInsertRowAbove />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuInsertRowBelow.docxRow,
-      render: () => <ContextMenuInsertRowBelow />,
-    },
-    { kind: 'separator', id: 'sep.table.columns' },
-    {
-      kind: 'row',
-      id: ContextMenuInsertColumnLeft.docxRow,
-      render: () => <ContextMenuInsertColumnLeft />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuInsertColumnRight.docxRow,
-      render: () => <ContextMenuInsertColumnRight />,
-    },
-    { kind: 'separator', id: 'sep.table.cells' },
-    {
-      kind: 'row',
-      id: ContextMenuMergeCells.docxRow,
-      render: () => <ContextMenuMergeCells />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuSplitCell.docxRow,
-      render: () => <ContextMenuSplitCell />,
-    },
-    { kind: 'separator', id: 'sep.table.destructive' },
-    {
-      kind: 'row',
-      id: ContextMenuDeleteTableRow.docxRow,
-      render: () => <ContextMenuDeleteTableRow />,
-    },
-    {
-      kind: 'row',
-      id: ContextMenuDeleteTableColumn.docxRow,
-      render: () => <ContextMenuDeleteTableColumn />,
+      id: ContextMenuCellsSubmenu.docxRow,
+      render: () => <ContextMenuCellsSubmenu />,
     },
     { kind: 'row', id: ContextMenuDeleteTable.docxRow, render: () => <ContextMenuDeleteTable /> },
-    { kind: 'separator', id: 'sep.table.alignment' },
+  ];
+}
+
+function sectionBreakContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.section' },
     {
       kind: 'row',
-      id: ContextMenuCellVerticalAlignment.docxRow,
-      render: () => <ContextMenuCellVerticalAlignment />,
+      id: ContextMenuRemoveSectionBreak.docxRow,
+      render: () => <ContextMenuRemoveSectionBreak />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuSectionBreakType.docxRow,
+      render: () => <ContextMenuSectionBreakType />,
+    },
+  ];
+}
+
+function fieldUpdateContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.field' },
+    { kind: 'row', id: ContextMenuUpdateField.docxRow, render: () => <ContextMenuUpdateField /> },
+    {
+      kind: 'row',
+      id: ContextMenuUpdateAllFields.docxRow,
+      render: () => <ContextMenuUpdateAllFields />,
+    },
+  ];
+}
+
+function listContextEntries(): readonly DefaultEntry[] {
+  return [
+    { kind: 'separator', id: 'sep.list' },
+    {
+      kind: 'row',
+      id: ContextMenuRestartNumbering.docxRow,
+      render: () => <ContextMenuRestartNumbering />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuContinueNumbering.docxRow,
+      render: () => <ContextMenuContinueNumbering />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuSetNumberingValue.docxRow,
+      render: () => <ContextMenuSetNumberingValue />,
     },
   ];
 }
@@ -350,10 +401,16 @@ function tocContextEntries(): readonly DefaultEntry[] {
 /** Build the default set, with the contextual groups the current target earns. @internal */
 export function contextMenuDefaultSet(
   tableContextVisible: boolean,
-  tocContextVisible = false
+  tocContextVisible = false,
+  sectionBreakContextVisible = false,
+  fieldUpdateContextVisible = false,
+  listContextVisible = false
 ): readonly DefaultEntry[] {
   return [
     ...BASE_DEFAULT_SET,
+    ...(fieldUpdateContextVisible ? fieldUpdateContextEntries() : []),
+    ...(listContextVisible ? listContextEntries() : []),
+    ...(sectionBreakContextVisible ? sectionBreakContextEntries() : []),
     ...(tableContextVisible ? tableContextEntries() : []),
     ...(tocContextVisible ? tocContextEntries() : []),
   ];
@@ -369,7 +426,25 @@ export function contextMenuDefaultSet(
  * Missing any of those shapes is not a no-op: an unrecognized child APPENDS, so the row it
  * meant to replace renders twice.
  */
-function rowOfChild(child: ReactNode): string | null {
+const NO_SUBMENU_OVERRIDES: ReadonlyMap<string, ReactElement> = new Map();
+
+/** Take the host children that name a row of a table submenu out of the top level. */
+function splitTableSubmenuOverrides(children: readonly ReactNode[]): {
+  readonly rest: ReactNode[];
+  readonly overrides: ReadonlyMap<string, ReactElement>;
+} {
+  const rest: ReactNode[] = [];
+  const overrides = new Map<string, ReactElement>();
+  for (const child of children) {
+    const id = contextMenuRowId(rowOfChild(child));
+    if (id && TABLE_SUBMENU_ROWS.includes(id) && isValidElement(child)) overrides.set(id, child);
+    else rest.push(child);
+  }
+  return { rest, overrides: overrides.size ? overrides : NO_SUBMENU_OVERRIDES };
+}
+
+/** The packaged row a host child names, or null for its own content. @internal */
+export function rowOfChild(child: ReactNode): string | null {
   if (!isValidElement(child)) return null;
   const unwrapped = unwrapFragment(child, rowOfChild);
   if (unwrapped !== null) return unwrapped;
@@ -391,7 +466,7 @@ function rowOfChild(child: ReactNode): string | null {
  * menu its own scroller. Listening here rather than on `.docx-paginated-surface` is
  * deliberate: the surface is centred inside the scroller with a margin, and a right-click in
  * the grey gutter beside the page originates on the scroller and never reaches a listener
- * further in. Word opens its menu there too.
+ * further in. The menu opens there too.
  */
 function scrollerFor(anchor: HTMLElement | null): HTMLElement | null {
   return anchor?.closest<HTMLElement>('.docx-editor__scroll-container') ?? null;
@@ -420,6 +495,9 @@ export function DocxEditorContextMenu({
   const editor = useDocxEditor();
   const { t: catalogT } = useTranslation();
   const tableContextVisible = useTableContextMenuVisible();
+  const sectionBreakContextVisible = useSectionBreakAtSelection() !== null;
+  const fieldUpdateContextVisible = useFieldAtSelection();
+  const listContextVisible = useNumberedListAtSelection();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [anchor, setAnchor] = useState<ContextMenuAnchor | null>(null);
@@ -428,11 +506,29 @@ export function DocxEditorContextMenu({
   // The element the opening press landed on, for contextual rows. Same capture rule.
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const defaultSet = useMemo(
-    () => contextMenuDefaultSet(tableContextVisible, tocId !== null),
-    [tableContextVisible, tocId]
+    () =>
+      contextMenuDefaultSet(
+        tableContextVisible,
+        tocId !== null,
+        sectionBreakContextVisible,
+        fieldUpdateContextVisible,
+        listContextVisible
+      ),
+    [
+      tableContextVisible,
+      tocId,
+      sectionBreakContextVisible,
+      fieldUpdateContextVisible,
+      listContextVisible,
+    ]
   );
   // `preset={false}` renders children as written, so Start stays where the host put it.
-  const placed = preset ? partitionStartRows(children) : { start: [], rest: children };
+  const partitioned = preset ? partitionStartRows(children) : { start: [], rest: children };
+  // A host child for a row of a table submenu applies inside its submenu.
+  const { rest, overrides: submenuOverrides } = preset
+    ? splitTableSubmenuOverrides(partitioned.rest as ReactNode[])
+    : { rest: partitioned.rest, overrides: NO_SUBMENU_OVERRIDES };
+  const placed = { start: partitioned.start, rest };
   warnPackagedRowsIn(placed.start, rowOfChild);
   // Placement is measured AFTER the panel renders — its size depends on the rows the host
   // composed — so the first paint is at the raw anchor and the flip lands in a layout
@@ -474,6 +570,8 @@ export function DocxEditorContextMenu({
       if (event.defaultPrevented) return;
       // Chrome in the scroller, such as the link popover, keeps the browser's own menu.
       if (!isDocumentContextMenuTarget(scroller, event.target)) return;
+      // Shift over spellchecked pages keeps the browser's menu and its spelling suggestions.
+      if (opensBrowserContextMenu(event)) return;
       event.preventDefault();
       const keyboard = isKeyboardContextMenu(event);
       // The engine's own listener sits INSIDE this one and has already recorded which table
@@ -501,7 +599,7 @@ export function DocxEditorContextMenu({
       if (!panelRef.current?.contains(event.target as Node | null)) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         close(true);
       } else if (event.key === 'Tab') {
@@ -677,19 +775,22 @@ export function DocxEditorContextMenu({
                 {placed.start}
               </StartPlacementContext.Provider>
               <StartPlacementContext.Provider value={preset ? 'appended' : 'verbatim'}>
-                {mergeArrangement({
-                  entries: defaultSet,
-                  children: placed.rest,
-                  preset,
-                  keyOfEntry: (entry) => entry.id,
-                  keyOfChild: (child) => contextMenuRowId(rowOfChild(child)),
-                  renderEntry: (entry) =>
-                    entry.kind === 'separator' ? <MenuSeparator /> : entry.render(),
-                  onUnmatched: (id, element) => {
-                    // An unmatched override is the host's own row, unless it is hidden.
-                    if ((element.props as { hidden?: unknown }).hidden) warnUnmatchedHiddenRow(id);
-                  },
-                })}
+                <TableSubmenuOverrides.Provider value={submenuOverrides}>
+                  {mergeArrangement({
+                    entries: defaultSet,
+                    children: placed.rest,
+                    preset,
+                    keyOfEntry: (entry) => entry.id,
+                    keyOfChild: (child) => contextMenuRowId(rowOfChild(child)),
+                    renderEntry: (entry) =>
+                      entry.kind === 'separator' ? <MenuSeparator /> : entry.render(),
+                    onUnmatched: (id, element) => {
+                      // An unmatched override is the host's own row, unless it is hidden.
+                      if ((element.props as { hidden?: unknown }).hidden)
+                        warnUnmatchedHiddenRow(id);
+                    },
+                  })}
+                </TableSubmenuOverrides.Provider>
               </StartPlacementContext.Provider>
             </div>
           </ContextMenuContext.Provider>
@@ -712,11 +813,34 @@ export interface DocxEditorContextMenuNamespace {
   readonly PasteWithoutFormatting: typeof ContextMenuPasteWithoutFormatting;
   readonly Delete: typeof ContextMenuDelete;
   readonly SelectAll: typeof ContextMenuSelectAll;
+  readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
+  /** Opens the Paragraph dialog. */
+  readonly Paragraph: typeof ContextMenuParagraph;
+  readonly RestartNumbering: typeof ContextMenuRestartNumbering;
+  readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
+  /** Opens the Set numbering value dialog. */
+  readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
   readonly SelectTable: typeof ContextMenuSelectTable;
+  readonly SelectCell: typeof ContextMenuSelectCell;
+  readonly SelectColumn: typeof ContextMenuSelectColumn;
+  readonly SelectRow: typeof ContextMenuSelectRow;
+  /** The table Select submenu: cell, column, row, and table. */
+  readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
+  /** The table Rows submenu: insert, move, and delete rows. */
+  readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
+  /** The table Columns submenu: insert, move, and delete columns. */
+  readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
+  /** The table Cells submenu: merge and split cells, and their vertical alignment. */
+  readonly CellsSubmenu: typeof ContextMenuCellsSubmenu;
   readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
   readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
   readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
   readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
+  readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+  readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+  readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
+  readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+  readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
   readonly MergeCells: typeof ContextMenuMergeCells;
   readonly SplitCell: typeof ContextMenuSplitCell;
   readonly DeleteTableRow: typeof ContextMenuDeleteTableRow;
@@ -726,6 +850,10 @@ export interface DocxEditorContextMenuNamespace {
   readonly RefreshToc: typeof ContextMenuRefreshToc;
   readonly RefreshTocPageNumbers: typeof ContextMenuRefreshTocPageNumbers;
   readonly RemoveToc: typeof ContextMenuRemoveToc;
+  readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
+  readonly SectionBreakType: typeof ContextMenuSectionBreakType;
+  readonly UpdateField: typeof ContextMenuUpdateField;
+  readonly UpdateAllFields: typeof ContextMenuUpdateAllFields;
   /** A host-owned row: no slot, no command, the host's own label and action. */
   readonly Item: typeof ContextMenuItem;
   /** Host rows that render above the packaged rows instead of after them. */
@@ -747,11 +875,28 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   PasteWithoutFormatting: ContextMenuPasteWithoutFormatting,
   Delete: ContextMenuDelete,
   SelectAll: ContextMenuSelectAll,
+  InsertPageBreak: ContextMenuInsertPageBreak,
+  Paragraph: ContextMenuParagraph,
+  RestartNumbering: ContextMenuRestartNumbering,
+  ContinueNumbering: ContextMenuContinueNumbering,
+  SetNumberingValue: ContextMenuSetNumberingValue,
   SelectTable: ContextMenuSelectTable,
+  SelectCell: ContextMenuSelectCell,
+  SelectColumn: ContextMenuSelectColumn,
+  SelectRow: ContextMenuSelectRow,
+  SelectSubmenu: ContextMenuSelectSubmenu,
+  RowsSubmenu: ContextMenuRowsSubmenu,
+  ColumnsSubmenu: ContextMenuColumnsSubmenu,
+  CellsSubmenu: ContextMenuCellsSubmenu,
   InsertRowAbove: ContextMenuInsertRowAbove,
   InsertRowBelow: ContextMenuInsertRowBelow,
   InsertColumnLeft: ContextMenuInsertColumnLeft,
   InsertColumnRight: ContextMenuInsertColumnRight,
+  MoveRowUp: ContextMenuMoveRowUp,
+  MoveRowDown: ContextMenuMoveRowDown,
+  RepeatHeaderRow: ContextMenuRepeatHeaderRow,
+  MoveColumnLeft: ContextMenuMoveColumnLeft,
+  MoveColumnRight: ContextMenuMoveColumnRight,
   MergeCells: ContextMenuMergeCells,
   SplitCell: ContextMenuSplitCell,
   DeleteTableRow: ContextMenuDeleteTableRow,
@@ -761,6 +906,10 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   RefreshToc: ContextMenuRefreshToc,
   RefreshTocPageNumbers: ContextMenuRefreshTocPageNumbers,
   RemoveToc: ContextMenuRemoveToc,
+  RemoveSectionBreak: ContextMenuRemoveSectionBreak,
+  SectionBreakType: ContextMenuSectionBreakType,
+  UpdateField: ContextMenuUpdateField,
+  UpdateAllFields: ContextMenuUpdateAllFields,
   Item: ContextMenuItem,
   Start: ContextMenuStart,
   Slot: MenuItem,

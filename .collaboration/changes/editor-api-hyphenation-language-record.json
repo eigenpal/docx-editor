@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The automation API had no hyphenation setting members and no Range.languageId.",
+  "after": "document.autoHyphenation, hyphenateCaps, hyphenationZone, and consecutiveHyphensLimit write settings.xml as a package edit. Range.languageId writes w:lang/@w:val through the existing setRunProperties operation.",
+  "reason": "New automation operations plan existing settings-part package edits and run property operations. The operation set, shared state, and saved format do not change. Two peers converge on settings and language writes, concurrent edits and deletion, undo, redo, and a rejoin. A collaborative host refuses to create a settings part.",
+  "tests": ["packages/pro/src/collaboration/__tests__/hyphenation-language-api.test.ts"],
+  "changeset": "editor-api-hyphenation-language",
+  "migration": null
+}

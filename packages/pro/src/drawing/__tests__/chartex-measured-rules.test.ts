@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Layout rules measured against reference renderings of probe charts: the value scale and
+// Layout rules checked with probe charts: the value scale and
 // when value labels are left out, the height of a top legend row, the funnel plot with
 // skipped category labels, and box and whisker value labels.
 

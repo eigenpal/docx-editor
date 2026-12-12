@@ -7,13 +7,14 @@ import { useStableDocxId } from '../lib/stable-id';
 import { useDocxEditor } from './context';
 import { absolutePointInScroller } from './scroller-geometry.ts';
 import { useEditorState } from './useEditorState.ts';
-import { isDomNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isDomNode } from '@docx-editor.dev/core/editor';
 
 interface EquationPopupState {
   readonly activation: EquationActivation;
   readonly mountGeneration: number;
   readonly draft: string;
-  readonly error: boolean;
+  /** The localized reason of the last refused apply or delete, or null. */
+  readonly error: string | null;
 }
 
 /** Keeps button chrome from moving the document caret. Inputs retain normal focus behavior. */
@@ -80,7 +81,7 @@ export const DocxEditorEquation = defineComponent({
               activation,
               mountGeneration: editor.mountGeneration,
               draft: activation.equation.linear,
-              error: false,
+              error: null,
             };
           },
         });
@@ -121,7 +122,7 @@ export const DocxEditorEquation = defineComponent({
           const view = ownerDocument?.defaultView;
           if (!panel || !ownerDocument || !view) return;
           onKeyDown = (event: KeyboardEvent): void => {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
             event.preventDefault();
             close(true);
           };
@@ -177,13 +178,21 @@ export const DocxEditorEquation = defineComponent({
       const current = state.value;
       const equations = editorRef.value?.surface?.equations;
       if (!current || !equations || !mutationAvailability.value.replaceEnabled) return false;
-      const applied = equations.applyEquation(
-        current.activation.equation.id,
-        linear ?? current.draft
-      );
-      if (applied) close(true);
-      else state.value = { ...current, error: true };
-      return applied;
+      const equationId = current.activation.equation.id;
+      const draft = linear ?? current.draft;
+      const applied = equations.applyEquation(equationId, draft);
+      if (applied) {
+        close(true);
+        return true;
+      }
+      // The engine says why the typed text was refused, for example ragged matrix rows.
+      const check = equations.can(equationId, 'replace', draft);
+      // A reason without a translation falls back to the generic text, never to engine English.
+      const reason = check.ok ? null : check.reason;
+      const localized = localizeDisabledReason(reason, t);
+      const error = localized && localized !== reason ? localized : t('equationPopup.refused');
+      state.value = { ...current, error };
+      return false;
     };
 
     const remove = (): boolean => {
@@ -192,7 +201,7 @@ export const DocxEditorEquation = defineComponent({
       if (!current || !equations || !mutationAvailability.value.removeEnabled) return false;
       const removed = equations.removeEquation(current.activation.equation.id);
       if (removed) close(true);
-      else state.value = { ...current, error: true };
+      else state.value = { ...current, error: t('equationPopup.refused') };
       return removed;
     };
 
@@ -209,6 +218,8 @@ export const DocxEditorEquation = defineComponent({
         },
         class: 'docx-equation-popup__input',
         'data-testid': 'equation-popup-input',
+        // Linear math is left-to-right notation in every locale.
+        dir: 'ltr',
         value: current.draft,
         placeholder: t('equationPopup.placeholder'),
         spellcheck: false,
@@ -225,11 +236,11 @@ export const DocxEditorEquation = defineComponent({
           state.value = {
             ...active,
             draft: (event.target as HTMLInputElement).value,
-            error: false,
+            error: null,
           };
         },
         onKeydown: (event: KeyboardEvent) => {
-          if (event.key !== 'Enter' || event.isComposing) return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
           event.preventDefault();
           apply((event.currentTarget as HTMLInputElement).value);
         },
@@ -263,7 +274,7 @@ export const DocxEditorEquation = defineComponent({
               data-testid="equation-popup-error"
               role="alert"
             >
-              {t('equationPopup.refused')}
+              {current.error}
             </div>
           ) : null,
           mutationAvailability.value.reason ? (

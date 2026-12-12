@@ -3,6 +3,7 @@ import { replaceWholePackage } from '../store/store/tree-package-replace.ts';
 import { applyPackageUpdate } from '../store/store/tree-package-update.ts';
 import { applyDrawingFrameOps } from '../store/store/tree-package-diagram-frame.ts';
 import { chartLanesFor } from '../store/store/tree-package-charts.ts';
+import { embeddedObjectLanesFor } from '../store/store/tree-package-embedded-objects.ts';
 import { createSessionPackageWriter } from './session-package-writer.ts';
 // Tree-backed editing session (cutover step 2b).
 //
@@ -73,6 +74,7 @@ import {
   type TreeModelChange,
 } from '@docx-editor.dev/core/store';
 import { headerFooterPartsFromResolution } from '../store/package/hf-references.ts';
+import { ensureRestartedListInstance } from '../store/package/numbering-restart.ts';
 import {
   collectDocumentFonts,
   collectDocumentStyles,
@@ -160,7 +162,7 @@ export function openTreeSession(
   bytes: Uint8Array,
   options: OpenTreeSessionOptions = {}
 ): OpenTreeSessionResult {
-  return openTreeSessionFromPackage(readOoxmlPackage(bytes), options);
+  return openTreeSessionFromPackage(readOoxmlPackage(bytes, options.limits), options);
 }
 
 /**
@@ -187,7 +189,7 @@ export function openTreeSessionFromPackage(
   // layer can seed split-tail mints and the contract can address by paraId. A document
   // already carrying valid ids normalizes to the SAME part reference (byte-stable save).
   const normalized = normalizeParagraphIdentity(main);
-  // Empty prompt-bearing controls open showing their glossary placeholder, as Word shows it.
+  // Empty prompt-bearing controls open showing their glossary placeholder.
   const packageStore = new TreePackageStore(
     pkgLoaded,
     materializeGlossaryPlaceholders(pkgLoaded, normalized),
@@ -624,7 +626,7 @@ export function openTreeSessionFromPackage(
    * — indistinguishable from a chip that genuinely carries none, which is the same confusion
    * the activation helpers were fixed for.
    *
-   * The store hangs off the MAIN part in every case: Word only reads one authored there. So the
+   * The store hangs off the MAIN part in every case: only one authored there is read. So the
    * story varies per call and the data owner does not.
    */
   const reviewItemsMemo = createReviewItemsMemo();
@@ -978,7 +980,7 @@ export function openTreeSessionFromPackage(
         // revision meant a bookmark added in a header never invalidated the answer either.
         //
         // BODY FIRST so it wins a name clash, which is the existing first-in-order rule and
-        // what Word does: a duplicate name resolves to the body's.
+        // the expected behavior: a duplicate name resolves to the body's.
         const revision = packageStore.packageRevision;
         if (!bookmarksCache || bookmarksCache.revision !== revision) {
           const merged = new Map(buildBookmarkIndex(bodyStore().part));
@@ -1247,6 +1249,29 @@ export function openTreeSessionFromPackage(
         ).ok;
       },
 
+      ensureRestartedListInstance(numId, level, startAt, onlyLevel) {
+        // Same lane as `ensureListDefinition`: a package write, armed for replication, that
+        // undo leaves in place.
+        return runObservedStoreTransaction(
+          packageStore,
+          () => {
+            const ensured = ensureRestartedListInstance(
+              currentPackage(),
+              numId,
+              level,
+              startAt,
+              onlyLevel
+            );
+            if (!ensured) return null;
+            packageStore.replacePackageShell(ensured.pkg);
+            numberingRootPackage = null;
+            numberingRoot = null;
+            return ensured.numId;
+          },
+          (created) => created !== null
+        );
+      },
+
       insertImage(scope, input) {
         return packageStore.insertImage(scope, input);
       },
@@ -1266,6 +1291,7 @@ export function openTreeSessionFromPackage(
       applyImageProperties: (scope, input) => packageStore.applyImageProperties(scope, input),
       applyDrawingFrameOps: (scope, ops) => applyDrawingFrameOps(packageStore, scope, ops),
       charts: () => chartLanesFor(packageStore),
+      embeddedObjects: () => embeddedObjectLanesFor(packageStore),
       applyFragmentPaste: (scope, input) => packageStore.applyFragmentPaste(scope, input),
       replacePackage: (pkg) => replaceWholePackage(packageStore, pkg),
       applyPackageUpdate: (pkg) => applyPackageUpdate(packageStore, pkg),

@@ -23,11 +23,11 @@ import type {
   ReviewDiagnosticCode,
   FontDiagnosticCode,
   CollaborationDiagnosticCode,
-  DiagnosticCode,
   ByteSizeBucket,
   CountBucket,
   CustomNodeDiagnosticCode,
   HistoryDiagnosticCode,
+  HyphenationDiagnosticCode,
   PerformanceDiagnosticCode,
   DiagnosticErrorName,
   DocumentPartKind,
@@ -49,6 +49,7 @@ export type {
   CountBucket,
   CustomNodeDiagnosticCode,
   HistoryDiagnosticCode,
+  HyphenationDiagnosticCode,
   PerformanceDiagnosticCode,
   DiagnosticErrorName,
   DocumentPartKind,
@@ -117,8 +118,25 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
          * ask for the detailed shape: several counts together describe a document more closely.
          */
         readonly shape?: DocumentShape;
-        /** Milliseconds from the start of the open to the mounted first layout. */
+        /**
+         * Milliseconds from the start of the open to the end of the layout of the whole
+         * document. A large document shows its first pages earlier; see `firstPageMs`.
+         */
         readonly durationMs: number;
+        /**
+         * The roles of the parts the document opened without, because they could not be read,
+         * such as `'custom-xml'`. Never their names. Only parts that layout and editing never
+         * read qualify, and each one saves back unchanged. Absent when every part was read.
+         */
+        readonly unreadParts?: readonly DocumentPartKind[];
+        /**
+         * Milliseconds from the start of the open to the end of the first paint that writes
+         * laid-out pages. In a visible container, the next frame shows them; a hidden container
+         * or a background tab shows them later. The open starts when the editor receives the
+         * bytes, or when it mounts bytes that waited for a container. At most `durationMs`.
+         * Absent on a headless host that does not paint.
+         */
+        readonly firstPageMs?: number;
       }
     | (DiagnosticFailureDetail & {
         readonly outcome: 'rejected';
@@ -249,7 +267,17 @@ export interface ReviewSkippedDiagnostic extends DiagnosticBase {
   readonly cause?: string;
 }
 
-/** A font failed to load. The editor kept working with a substitute. @public */
+/**
+ * A font failed to load, and the editor kept working with a substitute. The code
+ * `font.browser-measured` is a notice instead: the face loaded and paints, and only its
+ * measurement moved to the browser. The code `font.installed` is also a notice: text uses a
+ * family that has no font file, and the reader's computer supplies it.
+ *
+ * The event never names a family. For `font.missing`, read the families from
+ * `editor.snapshot().fontSubstitutions` when the event arrives. For `font.installed`, read
+ * `editor.snapshot().installedFontFamilies`. After either code, treat layout as approximate:
+ * page numbers and line counts can differ from the original and between readers. @public
+ */
 export interface FontFailedDiagnostic extends DiagnosticBase {
   readonly kind: 'font.failed';
   readonly code: FontDiagnosticCode;
@@ -287,6 +315,19 @@ export interface HistoryDiagnosticEvent extends DiagnosticBase {
 export interface CustomNodeDiagnosticEvent extends DiagnosticBase {
   readonly kind: 'custom-node';
   readonly code: CustomNodeDiagnosticCode;
+}
+
+/**
+ * Automatic hyphenation cannot work for the opened document, so its words stay whole.
+ * Informational. The editor reports each code once for each opened document, and checks again
+ * when a hyphenation module is installed later. The event never names a language: read
+ * `inspectHyphenationSupport(pkg).languages` from `@docx-editor.dev/core/layout` for the tags.
+ *
+ * @public
+ */
+export interface HyphenationDiagnosticEvent extends DiagnosticBase {
+  readonly kind: 'hyphenation';
+  readonly code: HyphenationDiagnosticCode;
 }
 
 /** The number of people in the collaboration room changed. @public */
@@ -378,6 +419,7 @@ export type EditorDiagnostic =
   | FontFailedDiagnostic
   | HistoryDiagnosticEvent
   | CustomNodeDiagnosticEvent
+  | HyphenationDiagnosticEvent
   | CollaborationStatusDiagnostic
   | CollaborationParticipantsDiagnostic
   | PerformanceDiagnostic

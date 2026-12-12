@@ -36,9 +36,6 @@ import {
 } from '../package/ooxml-tree.ts';
 import {
   DEFAULT_TABLE_TOPOLOGY_LIMITS,
-  MAX_TABLE_COLUMN_WIDTH_TWIPS,
-  MAX_TABLE_WIDTH_TWIPS,
-  MIN_TABLE_COLUMN_WIDTH_TWIPS,
   resolveTableTopologyLimits,
   type TableTopologyLimits,
 } from './table-constraints.ts';
@@ -46,11 +43,9 @@ import {
   CT_TCPR_SEQUENCE,
   CT_TRPR_SEQUENCE,
   patchTblGridColumn,
-  patchTblPrChild,
   patchTcPrChild,
   patchTrPrChild,
 } from './tree-op-table-properties.ts';
-import { resizedGridCells, validateTableResizeGrid } from './table-resize-grid.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
@@ -87,7 +82,7 @@ const COLUMN_TC_PR_STRIP = new Set([...TC_PR_STRIP, 'gridSpan']);
 export const SAFE_TRPR_LEAVES: readonly string[] = CT_TRPR_SEQUENCE.filter(
   (name) => !TR_PR_STRIP.has(name)
 );
-const SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
+export const SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
   (name) => !TC_PR_STRIP.has(name)
 );
 export const COLUMN_SAFE_TCPR_LEAVES: readonly string[] = CT_TCPR_SEQUENCE.filter(
@@ -132,29 +127,6 @@ export type TableColumnDocOp =
       readonly op: 'deleteTableColumn';
       readonly tableId: string;
       readonly gridColumnId: string;
-    };
-
-export type TableResizeDocOp =
-  | {
-      readonly op: 'setTableColumnWidths';
-      readonly tableId: string;
-      readonly leftGridColumnId: string;
-      readonly rightGridColumnId: string;
-      readonly leftWidthTwips: number;
-      readonly rightWidthTwips: number;
-    }
-  | {
-      readonly op: 'setTableRightEdgeWidth';
-      readonly tableId: string;
-      readonly gridColumnId: string;
-      readonly columnWidthTwips: number;
-      readonly tableWidthTwips: number;
-    }
-  | {
-      readonly op: 'setTableRowHeight';
-      readonly tableId: string;
-      readonly rowId: string;
-      readonly heightTwips: number;
     };
 
 interface RowInsertionPlan {
@@ -910,11 +882,11 @@ function readTcWidthTwipsForGrid(cell: OoxmlTableCellNode): string | undefined {
 
 type InsertTableColumnOp = Extract<TableColumnDocOp, { op: 'insertTableColumn' }>;
 
-function hasOwnOpKey(op: object, key: string): boolean {
+export function hasOwnOpKey(op: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(op, key);
 }
 
-function ownNonEmptyString(op: object, key: string): string | null {
+export function ownNonEmptyString(op: object, key: string): string | null {
   if (!hasOwnOpKey(op, key)) return null;
   const value = (op as Record<string, unknown>)[key];
   if (typeof value !== 'string' || value.length === 0) return null;
@@ -938,7 +910,7 @@ function parseInsertColumnTarget(
   return id ? { kind: 'referenceCell', id } : null;
 }
 
-function resolveGridColumnIndex(
+export function resolveGridColumnIndex(
   topology: EditableTableTopology,
   gridColumnId: string
 ): number | null {
@@ -1017,7 +989,7 @@ export function freshGridCol(
   return freshWmlElement('gridCol', nextId, wml, attributes);
 }
 
-function tblGridChildInsertIndex(table: OoxmlElement): number {
+export function tblGridChildInsertIndex(table: OoxmlElement): number {
   let index = 0;
   for (const child of table.children) {
     if (child.kind === 'textValue') continue;
@@ -1085,9 +1057,13 @@ function directCellInsertIndex(row: OoxmlTableRowNode, cellIndex: number): numbe
   return row.children.length;
 }
 
+/**
+ * The first paragraph of a cell in document order. A cell holds block-level content (`tc`,
+ * ECMA-376 Part 1 §17.4.65), so its first block can be a content control (`sdt`, §17.5.2.29)
+ * or a nested table rather than a paragraph.
+ */
 function firstParagraphId(cell: OoxmlTableCellNode): string | null {
-  const paragraph = cell.children.find((child) => child.kind === 'paragraph');
-  return paragraph?.id ?? null;
+  return paragraphIdsWithin(cell)[0] ?? null;
 }
 
 export function tableWithDeclaredWmlBinding(
@@ -1402,490 +1378,6 @@ export function applyTableColumnOp(
 ): TreeOpResult {
   if (op.op === 'insertTableColumn') return applyInsertTableColumn(part, op, options);
   return applyDeleteTableColumn(part, op, options);
-}
-
-function ownResizeWidthTwips(op: object, key: string): number | null {
-  if (!hasOwnOpKey(op, key)) return null;
-  const value = (op as Record<string, unknown>)[key];
-  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) return null;
-  if (value < MIN_TABLE_COLUMN_WIDTH_TWIPS || value > MAX_TABLE_COLUMN_WIDTH_TWIPS) return null;
-  return value;
-}
-
-function ownTableWidthTwips(op: object, key: string): number | null {
-  if (!hasOwnOpKey(op, key)) return null;
-  const value = (op as Record<string, unknown>)[key];
-  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) return null;
-  if (value < MIN_TABLE_COLUMN_WIDTH_TWIPS || value > MAX_TABLE_WIDTH_TWIPS) return null;
-  return value;
-}
-
-function readGridColWidthTwips(column: OoxmlElement): number | null {
-  const value = readTwipsMeasure(wmlAttributeValue(column, 'w'));
-  return value !== null && value >= 0 ? value : null;
-}
-
-function gridColWithWidth(
-  column: OoxmlElement,
-  widthTwips: number,
-  wml: WmlFreshNamespaceContext
-): OoxmlElement {
-  const widthStr = String(widthTwips);
-  const attributes = column.attributes.filter(
-    (attribute) => !(attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'w')
-  );
-  attributes.push({
-    kind: 'genericExtension',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'w',
-    prefix: wml.attributePrefix,
-    value: widthStr,
-  } as const);
-  return Object.freeze({ ...column, attributes }) as OoxmlElement;
-}
-
-function freshWidthDxaElement(
-  localName: string,
-  nextId: () => string,
-  wml: WmlFreshNamespaceContext,
-  widthTwips: number
-): OoxmlElement {
-  return freshWmlElement(localName, nextId, wml, [
-    {
-      kind: 'genericExtension',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'w',
-      prefix: wml.attributePrefix,
-      value: String(widthTwips),
-    } as const,
-    {
-      kind: 'genericExtension',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'type',
-      prefix: wml.attributePrefix,
-      value: 'dxa',
-    } as const,
-  ]);
-}
-
-function freshTblLayoutFixed(nextId: () => string, wml: WmlFreshNamespaceContext): OoxmlElement {
-  return freshWmlElement('tblLayout', nextId, wml, [
-    {
-      kind: 'genericExtension',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'type',
-      prefix: wml.attributePrefix,
-      value: 'fixed',
-    } as const,
-  ]);
-}
-
-function buildFixedLayoutTblPr(
-  table: OoxmlElement,
-  nextId: () => string,
-  wml: WmlFreshNamespaceContext,
-  tableWidthTwips?: number
-):
-  | { readonly ok: true; readonly tblPr: OoxmlElement; readonly insert: boolean }
-  | { readonly ok: false } {
-  const existing = wmlChildNamed(table, 'tblPr');
-  let tblPr = existing ?? freshWmlElement('tblPr', nextId, wml, [], []);
-  const layoutPatch = patchTblPrChild(tblPr, freshTblLayoutFixed(nextId, wml));
-  if (!layoutPatch.ok) return { ok: false };
-  tblPr = layoutPatch.container;
-  if (tableWidthTwips !== undefined) {
-    const widthPatch = patchTblPrChild(
-      tblPr,
-      freshWidthDxaElement('tblW', nextId, wml, tableWidthTwips)
-    );
-    if (!widthPatch.ok) return { ok: false };
-    tblPr = widthPatch.container;
-  }
-  return { ok: true, tblPr, insert: existing === undefined };
-}
-
-function queueTblPrResizeEdits(
-  edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode | typeof insertChildren>)[],
-  table: OoxmlElement,
-  nextId: () => string,
-  wml: WmlFreshNamespaceContext,
-  options: EditOptions | undefined,
-  tableWidthTwips?: number
-): TreeOpRejection | null {
-  const existingTblPr = wmlChildNamed(table, 'tblPr');
-  const built = buildFixedLayoutTblPr(table, nextId, wml, tableWidthTwips);
-  if (!built.ok) return 'tree-invariant';
-  if (built.insert) {
-    edits.push((current) =>
-      insertChildren(current, table.id, tblGridChildInsertIndex(table), [built.tblPr], options)
-    );
-    return null;
-  }
-  if (built.tblPr !== existingTblPr) {
-    edits.push((current) => replaceNode(current, existingTblPr!.id, built.tblPr, options));
-  }
-  return null;
-}
-
-function patchCellTcWidthDxa(
-  cell: OoxmlTableCellNode,
-  widthTwips: number,
-  nextId: () => string,
-  wml: WmlFreshNamespaceContext
-): OoxmlTableCellNode {
-  const tcW = freshWidthDxaElement('tcW', nextId, wml, widthTwips);
-  const existingTcPr = wmlChildNamed(cell, 'tcPr');
-  if (existingTcPr) {
-    const patched = patchTcPrChild(existingTcPr, tcW);
-    if (!patched.ok) return cell;
-    if (patched.container === existingTcPr) return cell;
-    const children = cell.children.map((child) =>
-      child === existingTcPr ? patched.container : child
-    );
-    return Object.freeze({ ...cell, children }) as OoxmlTableCellNode;
-  }
-  const tcPr = freshWmlElement('tcPr', nextId, wml, [], [tcW]);
-  let insertAt = 0;
-  for (let index = 0; index < cell.children.length; index += 1) {
-    const child = cell.children[index]!;
-    if (child.kind === 'paragraph' || child.kind === 'table') break;
-    insertAt = index + 1;
-  }
-  const children: OoxmlNode[] = [...cell.children];
-  children.splice(insertAt, 0, tcPr);
-  return Object.freeze({ ...cell, children }) as OoxmlTableCellNode;
-}
-
-function validateResizeGridReadable(topology: EditableTableTopology): TreeOpRejection | null {
-  if (!topology.grid || topology.gridColumns.length === 0) return 'unknown-grid-column';
-  for (const column of topology.gridColumns) {
-    if (readGridColWidthTwips(column) === null) return 'tree-invariant';
-  }
-  return null;
-}
-
-function validateSetTableColumnWidthsShape(
-  op: Extract<TableResizeDocOp, { op: 'setTableColumnWidths' }>
-): TreeOpRejection | null {
-  if (!ownNonEmptyString(op, 'leftGridColumnId')) return 'invalidArgs';
-  if (!ownNonEmptyString(op, 'rightGridColumnId')) return 'invalidArgs';
-  if (ownResizeWidthTwips(op, 'leftWidthTwips') === null) return 'invalidArgs';
-  if (ownResizeWidthTwips(op, 'rightWidthTwips') === null) return 'invalidArgs';
-  if (op.leftGridColumnId === op.rightGridColumnId) return 'invalidArgs';
-  return null;
-}
-
-function validateSetTableRightEdgeWidthShape(
-  op: Extract<TableResizeDocOp, { op: 'setTableRightEdgeWidth' }>
-): TreeOpRejection | null {
-  if (!ownNonEmptyString(op, 'gridColumnId')) return 'invalidArgs';
-  if (ownResizeWidthTwips(op, 'columnWidthTwips') === null) return 'invalidArgs';
-  if (ownTableWidthTwips(op, 'tableWidthTwips') === null) return 'invalidArgs';
-  return null;
-}
-
-function validateSetTableRowHeightShape(
-  op: Extract<TableResizeDocOp, { op: 'setTableRowHeight' }>
-): TreeOpRejection | null {
-  if (!ownNonEmptyString(op, 'rowId')) return 'invalidArgs';
-  if (!hasOwnOpKey(op, 'heightTwips')) return 'invalidArgs';
-  if (
-    typeof op.heightTwips !== 'number' ||
-    !Number.isInteger(op.heightTwips) ||
-    op.heightTwips < 20 ||
-    op.heightTwips > 31_680
-  ) {
-    return 'invalidArgs';
-  }
-  return null;
-}
-
-export function validateTableResizeOp(
-  part: OoxmlPart,
-  op: TableResizeDocOp,
-  limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS
-): TreeOpRejection | null {
-  if (!ownNonEmptyString(op, 'tableId')) return 'invalidArgs';
-
-  const shape =
-    op.op === 'setTableColumnWidths'
-      ? validateSetTableColumnWidthsShape(op)
-      : op.op === 'setTableRightEdgeWidth'
-        ? validateSetTableRightEdgeWidthShape(op)
-        : validateSetTableRowHeightShape(op);
-  if (shape) return shape;
-
-  const resolved = resolveTableTopologyLimits(limits);
-  const topologyResult = readEditableTableTopology(part.root, op.tableId, resolved);
-  if (!topologyResult.ok) return mapTopologyRejection(topologyResult.reason);
-
-  const { topology } = topologyResult;
-  if (op.op === 'setTableRowHeight') {
-    return topology.rows.some((entry) => entry.row.id === op.rowId) ? null : 'unknown-row';
-  }
-
-  const regular = validateTableResizeGrid(topology);
-  if (regular) return regular;
-
-  const readable = validateResizeGridReadable(topology);
-  if (readable) return readable;
-
-  if (op.op === 'setTableColumnWidths') {
-    const leftIndex = resolveGridColumnIndex(topology, op.leftGridColumnId);
-    const rightIndex = resolveGridColumnIndex(topology, op.rightGridColumnId);
-    if (leftIndex === null || rightIndex === null) return 'unknown-grid-column';
-    if (rightIndex !== leftIndex + 1) return 'invalidArgs';
-
-    const leftCurrent = readGridColWidthTwips(topology.gridColumns[leftIndex]!)!;
-    const rightCurrent = readGridColWidthTwips(topology.gridColumns[rightIndex]!)!;
-    const leftWidth = op.leftWidthTwips;
-    const rightWidth = op.rightWidthTwips;
-    if (leftWidth + rightWidth !== leftCurrent + rightCurrent) return 'invalidArgs';
-    if (leftWidth === leftCurrent && rightWidth === rightCurrent) return 'invalidArgs';
-    return null;
-  }
-
-  const lastIndex = topology.gridColumns.length - 1;
-  const columnIndex = resolveGridColumnIndex(topology, op.gridColumnId);
-  if (columnIndex === null) return 'unknown-grid-column';
-  if (columnIndex !== lastIndex) return 'invalidArgs';
-
-  const lastCurrent = readGridColWidthTwips(topology.gridColumns[lastIndex]!)!;
-  let currentTotal = 0;
-  for (const column of topology.gridColumns) {
-    currentTotal += readGridColWidthTwips(column)!;
-  }
-  if (op.columnWidthTwips === lastCurrent && op.tableWidthTwips === currentTotal)
-    return 'invalidArgs';
-
-  let expectedTotal = 0;
-  for (let index = 0; index < topology.gridColumns.length; index += 1) {
-    const width =
-      index === lastIndex
-        ? op.columnWidthTwips
-        : readGridColWidthTwips(topology.gridColumns[index]!)!;
-    expectedTotal += width;
-  }
-  if (op.tableWidthTwips !== expectedTotal) return 'invalidArgs';
-  return null;
-}
-
-function applySetTableColumnWidths(
-  part: OoxmlPart,
-  op: Extract<TableResizeDocOp, { op: 'setTableColumnWidths' }>,
-  options?: EditOptions,
-  limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS
-): TreeOpResult {
-  const rejection = validateTableResizeOp(part, op, limits);
-  if (rejection) return { ok: false, reason: rejection };
-
-  const topologyResult = readEditableTableTopology(
-    part.root,
-    op.tableId,
-    resolveTableTopologyLimits(limits)
-  );
-  if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
-
-  const { topology } = topologyResult;
-  const leftIndex = resolveGridColumnIndex(topology, op.leftGridColumnId);
-  const rightIndex = resolveGridColumnIndex(topology, op.rightGridColumnId);
-  if (leftIndex === null || rightIndex === null || !topology.grid) {
-    return { ok: false, reason: 'unknown-grid-column' };
-  }
-
-  const wml = wmlFreshNamespaceContextAt(part, topology.table);
-  const targetTable = tableWithDeclaredWmlBinding(topology.table, part, wml);
-  const nextId = createNodeIdAllocator(part);
-
-  const leftCol = gridColWithWidth(topology.gridColumns[leftIndex]!, op.leftWidthTwips, wml);
-  const rightCol = gridColWithWidth(topology.gridColumns[rightIndex]!, op.rightWidthTwips, wml);
-
-  let patchedGrid: OoxmlElement = topology.grid;
-  let gridPatch = patchTblGridColumn(patchedGrid, op.leftGridColumnId, leftCol);
-  if (!gridPatch.ok) {
-    return {
-      ok: false,
-      reason: gridPatch.reason === 'unknown-grid-column' ? 'unknown-grid-column' : 'tree-invariant',
-    };
-  }
-  patchedGrid = gridPatch.grid;
-  gridPatch = patchTblGridColumn(patchedGrid, op.rightGridColumnId, rightCol);
-  if (!gridPatch.ok) {
-    return {
-      ok: false,
-      reason: gridPatch.reason === 'unknown-grid-column' ? 'unknown-grid-column' : 'tree-invariant',
-    };
-  }
-  patchedGrid = gridPatch.grid;
-
-  const edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode | typeof insertChildren>)[] =
-    [];
-  if (targetTable !== topology.table) {
-    edits.push((current) => replaceNode(current, topology.table.id, targetTable, options));
-  }
-  if (patchedGrid !== topology.grid) {
-    edits.push((current) => replaceNode(current, topology.grid!.id, patchedGrid, options));
-  }
-  const tblPrRejection = queueTblPrResizeEdits(edits, targetTable, nextId, wml, options);
-  if (tblPrRejection) return { ok: false, reason: tblPrRejection };
-
-  for (const { cell, width } of resizedGridCells(
-    topology,
-    new Map([
-      [leftIndex, op.leftWidthTwips],
-      [rightIndex, op.rightWidthTwips],
-    ])
-  )) {
-    const patched = patchCellTcWidthDxa(cell, width, nextId, wml);
-    if (patched !== cell)
-      edits.push((current) => replaceNode(current, patched.id, patched, options));
-  }
-
-  const dirty = [
-    topology.table.id,
-    topology.grid!.id,
-    ...topology.rows.map((entry) => entry.row.id),
-  ];
-  const effect: TreeOpEffect = {
-    dirty,
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'flow-structural',
-  };
-
-  return fromEdit(applyEdits(part, edits, options), effect);
-}
-
-function applySetTableRightEdgeWidth(
-  part: OoxmlPart,
-  op: Extract<TableResizeDocOp, { op: 'setTableRightEdgeWidth' }>,
-  options?: EditOptions,
-  limits: TableTopologyLimits = DEFAULT_TABLE_TOPOLOGY_LIMITS
-): TreeOpResult {
-  const rejection = validateTableResizeOp(part, op, limits);
-  if (rejection) return { ok: false, reason: rejection };
-
-  const topologyResult = readEditableTableTopology(
-    part.root,
-    op.tableId,
-    resolveTableTopologyLimits(limits)
-  );
-  if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
-
-  const { topology } = topologyResult;
-  const lastIndex = topology.gridColumns.length - 1;
-  if (!topology.grid || resolveGridColumnIndex(topology, op.gridColumnId) !== lastIndex) {
-    return { ok: false, reason: 'invalidArgs' };
-  }
-
-  const wml = wmlFreshNamespaceContextAt(part, topology.table);
-  const targetTable = tableWithDeclaredWmlBinding(topology.table, part, wml);
-  const nextId = createNodeIdAllocator(part);
-
-  const lastCol = gridColWithWidth(topology.gridColumns[lastIndex]!, op.columnWidthTwips, wml);
-  const gridPatch = patchTblGridColumn(topology.grid, op.gridColumnId, lastCol);
-  if (!gridPatch.ok) {
-    return {
-      ok: false,
-      reason: gridPatch.reason === 'unknown-grid-column' ? 'unknown-grid-column' : 'tree-invariant',
-    };
-  }
-  const grid = gridPatch.grid;
-
-  const edits: ((current: OoxmlPart) => ReturnType<typeof replaceNode | typeof insertChildren>)[] =
-    [];
-  if (targetTable !== topology.table) {
-    edits.push((current) => replaceNode(current, topology.table.id, targetTable, options));
-  }
-  edits.push((current) => replaceNode(current, topology.grid!.id, grid, options));
-  const tblPrRejection = queueTblPrResizeEdits(
-    edits,
-    targetTable,
-    nextId,
-    wml,
-    options,
-    op.tableWidthTwips
-  );
-  if (tblPrRejection) return { ok: false, reason: tblPrRejection };
-
-  for (const { cell, width } of resizedGridCells(
-    topology,
-    new Map([[lastIndex, op.columnWidthTwips]])
-  )) {
-    const patched = patchCellTcWidthDxa(cell, width, nextId, wml);
-    if (patched !== cell)
-      edits.push((current) => replaceNode(current, patched.id, patched, options));
-  }
-
-  const dirty = [
-    topology.table.id,
-    topology.grid!.id,
-    ...topology.rows.map((entry) => entry.row.id),
-  ];
-  const effect: TreeOpEffect = {
-    dirty,
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'flow-structural',
-  };
-
-  return fromEdit(applyEdits(part, edits, options), effect);
-}
-
-function applySetTableRowHeight(
-  part: OoxmlPart,
-  op: Extract<TableResizeDocOp, { op: 'setTableRowHeight' }>,
-  options?: EditOptions
-): TreeOpResult {
-  const rejection = validateTableResizeOp(part, op);
-  if (rejection) return { ok: false, reason: rejection };
-
-  const topologyResult = readEditableTableTopology(part.root, op.tableId);
-  if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
-  const row = topologyResult.topology.rows.find((entry) => entry.row.id === op.rowId)?.row;
-  if (!row) return { ok: false, reason: 'unknown-row' };
-
-  const nextId = createNodeIdAllocator(part);
-  const wml = wmlFreshNamespaceContextAt(part, row);
-  const attribute = (localName: string, value: string): OoxmlAttribute => ({
-    kind: 'genericExtension',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName,
-    prefix: wml.attributePrefix,
-    value,
-  });
-  const trHeight = freshWmlElement('trHeight', nextId, wml, [
-    attribute('val', String(op.heightTwips)),
-    attribute('hRule', 'exact'),
-  ]);
-  const existingTrPr = wmlChildNamed(row, 'trPr');
-  const trPr = existingTrPr ?? freshWmlElement('trPr', nextId, wml, []);
-  const patched = patchTrPrChild(trPr, trHeight);
-  if (!patched.ok) return { ok: false, reason: 'tree-invariant' };
-  const children = existingTrPr
-    ? row.children.map((child) => (child === existingTrPr ? patched.container : child))
-    : [patched.container, ...row.children];
-  const resizedRow = Object.freeze({ ...row, children }) as OoxmlTableRowNode;
-  const effect: TreeOpEffect = {
-    dirty: [row.id, ...paragraphIdsWithin(row)],
-    created: [],
-    deleted: [],
-    dependencyKeys: TEXT_DEPS,
-    impact: 'flow-structural',
-  };
-  return fromEdit(replaceNode(part, row.id, resizedRow, options), effect);
-}
-
-export function applyTableResizeOp(
-  part: OoxmlPart,
-  op: TableResizeDocOp,
-  options?: EditOptions
-): TreeOpResult {
-  if (op.op === 'setTableColumnWidths') return applySetTableColumnWidths(part, op, options);
-  if (op.op === 'setTableRightEdgeWidth') return applySetTableRightEdgeWidth(part, op, options);
-  return applySetTableRowHeight(part, op, options);
 }
 
 export {

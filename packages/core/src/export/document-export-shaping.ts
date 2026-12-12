@@ -24,6 +24,8 @@ import { prepareOwnedLayoutFontConfiguration } from '../layout/layout-shaping.ts
 import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts';
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
+import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
+import { isScriptFallbackFace, reportsSubstitution } from '../layout/font-fallback-rules.ts';
 import {
   complexSymbolFieldFonts,
   usedNumberingFontFamilies,
@@ -48,17 +50,14 @@ import { parseSymbolInstruction } from '../layout/field-symbol.ts';
 import { isInsideOpenFieldInstruction } from '../layout/field-instruction-scope.ts';
 import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
 import { noteIdOf, noteTypeOf, type NoteKind } from '../store/package/note-nodes.ts';
-import { hasLegacyFormFieldData } from '../store/package/field-nodes.ts';
+import { hasLegacyFormFieldData, openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
   nextInlineContainerDepth,
   WML_NAMESPACE_URI,
 } from '../store/package/ooxml-shared.ts';
-import {
-  openHeadlessDocument,
-  type HeadlessDocumentView,
-} from '../store/headless-document-view.ts';
+import { openByteExportView, type HeadlessDocumentView } from '../store/headless-document-view.ts';
 import {
   ExportResourceError,
   openDocumentForExport,
@@ -111,7 +110,12 @@ export interface DocumentExportShapingOptions extends DocumentExportFontResoluti
   readonly glyphFallbacks?: readonly FontRequest[];
   /** Origins composed after the document-embedded font origin. */
   readonly lastResortFonts?: readonly FontOrigin[];
-  readonly reportsStandIn?: (family: string, sourceFamily: string) => boolean;
+  /** Whether a substitution draws `family` in a face of other widths; see `reportsSubstitution`. */
+  readonly reportsStandIn?: (
+    family: string,
+    sourceFamily: string,
+    match?: FontSubstituteMatch
+  ) => boolean;
   readonly signal?: AbortSignal;
   /** Maximum time for font origins and shaping initialization. Default: 60 seconds. */
   readonly timeoutMs?: number;
@@ -165,7 +169,12 @@ export interface OpenFontBackedDocumentForExportOptions extends Omit<
    * face for a family that no origin supplies. The report counts such a family as uncovered,
    * so a strict font policy refuses it. Absent: a substitution covers its family.
    */
-  readonly reportsStandIn?: (family: string, sourceFamily: string) => boolean;
+  /** Whether a substitution draws `family` in a face of other widths; see `reportsSubstitution`. */
+  readonly reportsStandIn?: (
+    family: string,
+    sourceFamily: string,
+    match?: FontSubstituteMatch
+  ) => boolean;
   /** Font provisioning deadline; defaults to `resourceTimeoutMs`, then 60 seconds. */
   readonly fontResolutionTimeoutMs?: number;
   /** Ordered admitted faces used when a complete text span lacks glyph coverage. Maximum 16. */
@@ -191,7 +200,7 @@ function createDocumentFontByteLease(onChange?: (activeBytes: number) => void): 
     if (activeDocumentFontBytes + byteLength > HARD_MAX_AGGREGATE_FONT_BYTES) {
       throw new ExportResourceError(
         'layoutFailed',
-        `Active document export font bytes are limited to ${HARD_MAX_AGGREGATE_FONT_BYTES}; ` +
+        `Active document export font bytes exceed the limit of ${HARD_MAX_AGGREGATE_FONT_BYTES} bytes; ` +
           `requested ${byteLength} bytes with ${activeDocumentFontBytes} bytes already active`
       );
     }
@@ -262,7 +271,7 @@ export async function openFontBackedDocumentForExport(
   // mutates its own `Date` while fonts resolve cannot change the session's date.
   const fieldDate = copyValidFieldDate(options.fieldDate);
   if (options.signal?.aborted) return { ok: false, reason: 'aborted' };
-  const opened = openHeadlessDocument(source);
+  const opened = openByteExportView(source);
   if (!opened.ok) return opened;
   const {
     fonts,
@@ -457,12 +466,31 @@ export async function acquireDocumentExportShaping(
         );
         throwIfAborted(controller.signal);
         const composed = composeFontConfiguration(resolved ?? {});
-        const configuration = applyDocumentFontSubstitutions(composed, documentFonts);
+        // A face that a source declared but did not supply is missing: no other weight or
+        // style of its family stands in for it, as in the editor (`unavailableFontFaces`).
+        const failed = [
+          ...((resolved as { readonly failures?: readonly unknown[] } | undefined)?.failures ?? []),
+          ...originFailures.map((failure) => failure.cause),
+        ];
+        const configuration = applyDocumentFontSubstitutions(
+          composed,
+          documentFonts,
+          documentFonts.fallbacks,
+          failed
+        );
         const standIns = new Set(
           hostChainedDocumentFallbacks(composed, configuration, documentFonts)
         );
-        for (const { from, to } of configuration.substitutions ?? [])
-          if (options.reportsStandIn?.(from.family, to.family))
+        // A face of other widths does not cover the family, with or without a host predicate.
+        // A script or symbol fallback face (CJK, mathematics, symbol, Arabic, or emoji) still
+        // covers it: the export reports it, and the strict policy accepts it. A stated `match`
+        // decides through the shared rule; without one, the host predicate decides.
+        for (const { from, to, match } of configuration.substitutions ?? [])
+          if (
+            !isScriptFallbackFace(to.family) &&
+            ((match !== undefined && reportsSubstitution(from.family, to.family, match)) ||
+              options.reportsStandIn?.(from.family, to.family, match))
+          )
             standIns.add(from.family.trim().toLowerCase());
         const synthesized = synthesizedServedFaces(composed, configuration);
         if (configuration.sources.length === 0) {
@@ -534,7 +562,9 @@ function exportAbortError(signal: AbortSignal): ExportResourceError {
   const timedOut = signal.reason === FONT_RESOLUTION_TIMEOUT;
   return new ExportResourceError(
     timedOut ? 'timedOut' : 'aborted',
-    timedOut ? 'Font resolution timed out' : 'Font resolution was aborted',
+    timedOut
+      ? 'Font resolution exceeds the time limit (fontResolutionTimeoutMs)'
+      : 'Font resolution was aborted',
     timedOut ? undefined : { cause: signal.reason }
   );
 }
@@ -577,11 +607,12 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
     roots: readonly OoxmlElement[],
     context: 'body' | 'furniture' | 'note' | 'detached'
   ): void => {
+    const fields = synthesizedFieldGlyphIds(roots, context);
     const rendered = collectRenderedFontFamilyCandidates(
       roots,
       view.stylesRoot(),
       theme,
-      synthesizedFieldGlyphIds(roots, context)
+      fields.ids
     );
     const markerFamilies = usedNumberingFontFamilies(
       roots,
@@ -591,7 +622,7 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
     );
     for (const family of [
       ...rendered.direct,
-      ...layoutSynthesizedFontFamilies(roots),
+      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs),
       ...markerFamilies,
       ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
       ...rendered.inherited,
@@ -651,40 +682,50 @@ const OMML_NAMESPACE_URI = 'http://schemas.openxmlformats.org/officeDocument/200
 function synthesizedFieldGlyphIds(
   roots: readonly OoxmlElement[],
   storyContext: 'body' | 'furniture' | 'note' | 'detached'
-): ReadonlySet<string> {
+) {
   const ids = new Set<string>();
+  const paragraphs = new Set<OoxmlElement>();
+  // Only w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) and w:fldSimple
+  // (CT_SimpleField, §17.16.19) can produce field glyphs. Inspect each containing
+  // paragraph once. A nested text box starts its own paragraph and field state.
+  type Scope = {
+    paragraph?: { node: OoxmlElement; context: typeof storyContext };
+    context: typeof storyContext;
+  };
+  const stack: { node: OoxmlElement; scope: Scope }[] = [];
   for (const root of roots) {
-    const paragraphs: Array<{
-      paragraph: OoxmlElement;
-      context: 'body' | 'furniture' | 'note' | 'detached';
-    }> = [];
-    const rootStack: Array<{
-      node: OoxmlElement;
-      context: 'body' | 'furniture' | 'note' | 'detached';
-    }> = [{ node: root, context: storyContext }];
-    while (rootStack.length > 0) {
-      const { node, context } = rootStack.pop()!;
-      if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
-        paragraphs.push({ paragraph: node, context });
-      }
-      const childContext =
-        node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'txbxContent'
-          ? context === 'body' || context === 'note'
-            ? 'detached'
-            : context
-          : context;
-      for (let index = node.children.length - 1; index >= 0; index -= 1) {
-        const child = node.children[index]!;
-        if (child.kind !== 'textValue') {
-          rootStack.push({ node: child as OoxmlElement, context: childContext });
+    stack.push({ node: root, scope: { context: storyContext } });
+    while (stack.length) {
+      const { node, scope: parent } = stack.pop()!;
+      let scope = parent;
+      if (node.namespaceUri === WML_NAMESPACE_URI) {
+        if (node.localName === 'p')
+          scope = { paragraph: { node, context: scope.context }, context: scope.context };
+        else if (
+          node.localName === 'txbxContent' &&
+          (scope.context === 'body' || scope.context === 'note')
+        )
+          scope = { ...scope, context: 'detached' };
+        else if (
+          scope.paragraph &&
+          (node.localName === 'fldChar' || node.localName === 'fldSimple') &&
+          !paragraphs.has(scope.paragraph.node)
+        ) {
+          paragraphs.add(scope.paragraph.node);
+          collectParagraphSynthesizedFieldGlyphIds(
+            scope.paragraph.node,
+            ids,
+            scope.paragraph.context
+          );
         }
       }
-    }
-    for (const paragraph of paragraphs) {
-      collectParagraphSynthesizedFieldGlyphIds(paragraph.paragraph, ids, paragraph.context);
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const child = node.children[i]!;
+        if (child.kind !== 'textValue') stack.push({ node: child, scope });
+      }
     }
   }
-  return ids;
+  return { ids, paragraphs };
 }
 
 function collectParagraphSynthesizedFieldGlyphIds(
@@ -693,6 +734,8 @@ function collectParagraphSynthesizedFieldGlyphIds(
   context: 'body' | 'furniture' | 'note' | 'detached'
 ): void {
   const state = createFieldParseState();
+  // An open TOC's markers are skipped: a field in its first entry is outermost, as in layout.
+  const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
   let beginRunId: string | null = null;
   let separateRunId: string | null = null;
   let instruction = '';
@@ -727,6 +770,7 @@ function collectParagraphSynthesizedFieldGlyphIds(
     // A textbox is a distinct story with its own paragraph field state. It is discovered by
     // the root walk and processed separately; never let its markers nest into the host paragraph.
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') continue;
+    if (isOpenListFieldMarker(node)) continue;
     const runId =
       node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'r' ? node.id : inheritedRunId;
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'fldSimple') {
@@ -898,7 +942,10 @@ function revisionWrapperVisibility(node: OoxmlElement): number {
  * any face but the authored one — so an exporter that can load it should ask for it. The
  * editor's substitution notice deliberately does not; see `store/package/rendered-fonts.ts`.
  */
-function layoutSynthesizedFontFamilies(roots: readonly OoxmlElement[]): readonly string[] {
+function layoutSynthesizedFontFamilies(
+  roots: readonly OoxmlElement[],
+  fieldParagraphs: ReadonlySet<OoxmlElement>
+): readonly string[] {
   const byFold = new Map<string, string>();
   const add = (candidate: string | null): void => {
     const family = validFontFamily(candidate ?? undefined);
@@ -925,7 +972,7 @@ function layoutSynthesizedFontFamilies(roots: readonly OoxmlElement[]): readonly
         const instruction = attributeValue(node, 'instr');
         add(parseSymbolInstruction(instruction ?? '')?.font ?? null);
       }
-      if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
+      if (fieldParagraphs.has(node)) {
         for (const family of complexSymbolFieldFonts(node)) add(family);
       }
       for (let index = node.children.length - 1; index >= 0; index -= 1) {

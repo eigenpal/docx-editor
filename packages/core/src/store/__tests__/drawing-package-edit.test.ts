@@ -4,7 +4,6 @@ import { sha256FontBytes } from '../../layout/font-resource.ts';
 import {
   allocateDrawingPropertyId,
   withBinaryPart,
-  fetchExternalImageBytes,
   withEmbeddedImage,
   withoutUnreferencedImagePart,
   type ExternalImageFetchPort,

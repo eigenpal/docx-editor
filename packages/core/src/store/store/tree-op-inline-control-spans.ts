@@ -103,3 +103,28 @@ export function inlineControlStartingAt(
   const span = spanOfControl(paragraph, segments, after);
   return span && span.start === offset ? span : null;
 }
+
+/**
+ * Whether a paragraph break at `offset` falls strictly inside an inline content control
+ * (`w:sdt`, `CT_SdtRun`, ECMA-376 Part 1, 17.5.2.31), at any depth.
+ *
+ * A split there divides one control into two `w:sdt` elements. Both keep the same `w:id`,
+ * which must be unique (`CT_SdtPr`, Part 1, 17.5.2.18), and the same tag, alias, and data
+ * binding. A break at either edge of the control is beside it, not inside, so it is allowed.
+ */
+export function paragraphBreakSplitsInlineControl(
+  paragraph: OoxmlParagraphNode,
+  offset: number
+): boolean {
+  const segments = segmentsOf(paragraph);
+  const visit = (node: OoxmlNode): boolean => {
+    // A nested paragraph (a text box) is its own story, not this paragraph's offsets.
+    if (node.kind === 'textValue' || node.kind === 'paragraph') return false;
+    if (node.kind === 'contentControl') {
+      const span = spanOf(node, segments);
+      if (span && span.start < offset && offset < span.end) return true;
+    }
+    return node.children.some(visit);
+  };
+  return paragraph.children.some(visit);
+}

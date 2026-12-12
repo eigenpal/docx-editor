@@ -29,10 +29,10 @@ The `hyperlink` node keeps the raw relationship target / anchor exactly as autho
 Lines are absolutely positioned, so a link that wraps paints one anchor element per line, each wrapping that line's run spans. Run spans keep `data-paragraph-id`/`data-start`/`data-end`; the anchor contributes semantics (`href`, `title` from `w:tooltip`, native focus/announcement) but is never authoritative for selection or hit-testing beyond click classification. Alternatives: `data-href` on bare spans (loses native link semantics and accessibility for zero benefit); one anchor spanning lines (impossible in the absolute line model). An inert link (sanitization refused the scheme) paints the same element with no `href`.
 
 **D3 — Click classification, not native navigation.**
-The surface's pointer path prevents default on any `a` inside pages. A click with a collapsed selection on an external link opens the popover; on an internal link it navigates; with a range selection it does neither (drag-selections that end on a link must not pop). `window.open(sanitizedHref, '_blank', 'noopener,noreferrer')` happens only from the popover's open action — one call site, matching the "explicit user activation" gate. Ctrl/Cmd+Click follows Word and opens directly, through the same single gate.
+The surface's pointer path prevents default on any `a` inside pages. A click with a collapsed selection on an external link opens the popover; on an internal link it navigates; with a range selection it does neither (drag-selections that end on a link must not pop). `window.open(sanitizedHref, '_blank', 'noopener,noreferrer')` happens only from the popover's open action — one call site, matching the "explicit user activation" gate. Ctrl/Cmd+Click opens directly, through the same single gate.
 
 **D4 — Bookmark navigation resolves through layout geometry, not the DOM.**
-The session maintains a bookmark index `name → { paragraphId, offset }` from typed anchors. A jump asks layout for the paragraph's page/y and drives the scroll container there, then places the engine caret (`caretAt`) at the target position. DOM `scrollIntoView` was rejected: the target paragraph of a cross-document jump is usually virtualized out and has no DOM. An unresolved anchor is an inert click (Word's behavior). Duplicate bookmark names: first in document order wins.
+The session maintains a bookmark index `name → { paragraphId, offset }` from typed anchors. A jump asks layout for the paragraph's page/y and drives the scroll container there, then places the engine caret (`caretAt`) at the target position. DOM `scrollIntoView` was rejected: the target paragraph of a cross-document jump is usually virtualized out and has no DOM. An unresolved anchor is an inert click. Duplicate bookmark names: first in document order wins.
 
 **D5 — Popover mounts inside the viewport; position is computed once per open.**
 Mounted within the scroll container so CSS keeps it attached to the page while scrolling (no scroll listeners). Position = link fragment rect at click time, below the line, clamped horizontally to the viewport. Dismiss on Escape, outside mousedown, or selection movement. z-index comes from the stylesheet, not an inline constant.
@@ -57,5 +57,5 @@ Additive lane; no data migration. Land order: typed nodes + save (model), layout
 
 ## Open Questions
 
-- Keyboard activation of a link at the caret (Word: Ctrl+K reopens edit; Enter does nothing) — proposed: no Enter activation, `text.link` command opens edit mode for the link at the caret.
+- Keyboard activation of a link at the caret (expected behavior: Ctrl+K reopens edit; Enter does nothing) — proposed: no Enter activation, `text.link` command opens edit mode for the link at the caret.
 - Whether the popover shows `w:tooltip` alongside the URL or only as the anchor's `title` — proposed: title only, revisit with user feedback.

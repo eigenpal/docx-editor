@@ -57,6 +57,7 @@ Usage: bun run collaboration:test --all | --release VERSION [options]
                          Requires --all; other missing releases still fail.
   --help                 Show this help without building or installing packages.
 
+The latest catalog release also tests live room upgrades or same-format rollback.
 Before testing: bun run build:packages && bun run notices:generate
 Reports: .cache/collaboration/report-*.json and failure.json
 Guide: docs/architecture/collaboration-compatibility.md`;

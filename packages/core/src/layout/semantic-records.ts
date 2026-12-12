@@ -1,3 +1,4 @@
+import type { SpanPaintMetrics } from './span-paint-metrics.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
 // Revision-tagged semantic layout records over the canonical tree (task 7.1).
 //
@@ -26,6 +27,7 @@ import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layou
 import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
+import type { LineEffectRoom } from './run-text-effect-extent.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -38,7 +40,6 @@ export type {
   AnchoredDrawingRecord,
   DrawingGeometry,
 } from './drawing-layout.ts';
-
 export type {
   ParagraphBorderEdge,
   ParagraphBorderSide,
@@ -106,7 +107,7 @@ export interface ParagraphBottomBorderRecord {
  *
  * `box` is the STROKE rectangle in the same coordinate space as the fragment, so paint sets a
  * position and a colour and nothing else. It matters that paint cannot derive these itself:
- * Word draws the side rules OUTSIDE the text column, so `box.x` on a `left`/`bar` stroke is
+ * Side rules draw OUTSIDE the text column, so `box.x` on a `left`/`bar` stroke is
  * left of the fragment box and a painter reasoning from the fragment alone would put it
  * inside the text.
  */
@@ -172,16 +173,7 @@ export interface SpanLinkRecord {
 }
 
 /** A run of text on one line sharing identical resolved formatting. */
-export interface StyleSpanRecord {
-  /**
-   * Horizontal ink displacement in points from box.x, before drawing the glyphs.
-   * CJK opening punctuation removes its left side bearing; its advance and caret
-   * boundaries remain box-based. Zero marks trailing-bearing compression with no
-   * ink displacement. Exporters must apply this offset to the ink origin.
-   */
-  readonly glyphOffsetPt?: number;
-  /** Measured face baseline for character-border geometry; span boxes remain selection bands. */
-  readonly borderBaselinePt?: number;
+export interface StyleSpanRecord extends SpanPaintMetrics {
   readonly range: SourceRange;
   readonly text: string;
   /** The run's authored properties, retained as evidence. */
@@ -245,12 +237,12 @@ export interface StyleSpanRecord {
    * Paint cannot ask a font how wide a character is, so without this it had to guess and
    * deliberately overfill, leaving the dots at whatever spacing an over-long string
    * happened to produce. Measured, the leader is spaced exactly as the same character
-   * typed there would be — which is what Word draws.
+   * typed there would be — which is the expected rendering.
    */
   readonly tabLeaderAdvancePt?: number;
   /**
-   * Alignment of the stop a `\t` span advanced to, when it is not `left`. A distributed
-   * line stretches the text after its last tab only when that tab reached a left stop.
+   * Alignment of the stop a `\t` span advanced to, when it is not `left`. Justified and
+   * distributed lines do not stretch the text that such a stop places.
    *
    * @internal
    */
@@ -292,11 +284,11 @@ export interface StyleSpanRecord {
    */
   readonly changeSites?: readonly RevisionAttribution[];
   /**
-   * Present when this span is a field's displayed RESULT, for the shading Word draws under one.
+   * Present when this span is a field's displayed RESULT, for the shading drawn under one.
    *
    * `projected` cannot answer this: it is also set for note marks and inline drawings, so it
-   * says "layout owns these glyphs" rather than "this is a field". Word shades legacy form
-   * fields on a different rule from ordinary ones, which is why the marker distinguishes them.
+   * says "layout owns these glyphs" rather than "this is a field". Legacy form fields shade
+   * on a different rule from ordinary ones, which is why the marker distinguishes them.
    *
    * States the FACT, never the appearance — whether shading is drawn is a view decision, made
    * downstream from a host option and the document's own `w:doNotShadeFormData`. Deciding it
@@ -314,7 +306,7 @@ export interface StyleSpanRecord {
   readonly unsupported?: UnsupportedContentRecord;
   /** Authored inline separator rule; its advance belongs to one note atom. */
   readonly noteSeparator?: 'separator' | 'continuationSeparator';
-  /** Paint-ready geometry for one atomic Office Math equation. */
+  /** Paint-ready geometry for one atomic OMML equation. */
   readonly equation?: EquationSpanRecord;
   /**
    * Footnote/endnote navigation metadata for projected note atoms.
@@ -334,7 +326,7 @@ export interface StyleSpanRecord {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord {
+export interface LineRecord extends LineEffectRoom {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */
@@ -357,11 +349,11 @@ export interface LineRecord {
   /** Distance from the line box top to the text baseline. */
   readonly baseline: number;
   /**
-   * Space ABOVE the glyph band inside {@link box} (exact centering, atLeast growth).
+   * Space ABOVE the glyph band inside {@link box}: exact centering, atLeast growth, and the
+   * room of text effects above the glyphs ({@link LineEffectRoom}).
    *
-   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in
-   * padding-bottom. {@link baseline} is measured from the line top and already includes
-   * this above-band when present.
+   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in padding-bottom.
+   * {@link baseline} is measured from the line top and includes this above-band when present.
    *
    * Published by layout rather than recovered by paint: three paint sites each deriving it
    * separately is how they came to disagree about where a line's text sits.
@@ -372,8 +364,8 @@ export interface LineRecord {
    *
    * The complement of {@link leading}: exact centres the glyphs and atLeast grows the box
    * above them, while auto leaves the band at the top and grows the box beneath it.
-   * So the band a consumer needs is `box.height - trailingSpacing - leading`, and
-   * subtracting `leading` alone is right only under exact and atLeast.
+   * So the band a consumer needs is `box.height - leading - trailingSpacing - effectDepth`
+   * ({@link LineEffectRoom.effectDepth}); `leading` alone is right only under exact and atLeast.
    *
    * A line WITH spans carries its band in the span heights too. An empty paragraph carries
    * nothing, which is why the caret, paint's `padding-bottom` and the content-control
@@ -446,7 +438,7 @@ export interface LineRecord {
  * A paragraph's resolved indent in points, in the vocabulary `w:ind` uses.
  *
  * `left`/`right` are signed; `hanging` is not (`ST_TwipsMeasure`). `firstLine` is signed
- * even though the schema declares it unsigned, because Word's model keeps one signed
+ * even though the schema declares it unsigned, because the layout model keeps one signed
  * first-line indent and this engine follows it.
  */
 export interface ParagraphIndent {
@@ -502,7 +494,7 @@ export interface ParagraphFragmentRecord {
   readonly props: readonly OoxmlProperty[];
   /** Resolved paragraph style after the style/default cascade, or null when none applies. */
   readonly styleId: string | null;
-  /** Resolved Word outline level (0 = Heading 1), or null for body text. */
+  /** Resolved outline level (0 = Heading 1), or null for body text. */
   readonly outlineLevel: number | null;
   /** Resolved `w:jc` alignment used by layout. */
   readonly alignment: 'left' | 'center' | 'right' | 'both';
@@ -510,7 +502,7 @@ export interface ParagraphFragmentRecord {
    * Before/after spacing applied to THIS fragment, in points.
    *
    * Continuations carry `before: 0`; only the final fragment carries `after`. The numbers
-   * already reflect Word's adjacent-collapse against the previous paragraph's after.
+   * already reflect the adjacent-collapse against the previous paragraph's after.
    */
   readonly spacing: ParagraphSpacing;
   /**
@@ -523,7 +515,7 @@ export interface ParagraphFragmentRecord {
    * inside a table and is displaced by float zones.
    *
    * `firstLine` and `hanging` are kept as OOXML spells them. A consumer wanting the one
-   * signed first-line offset Word models takes `hanging > 0 ? -hanging : firstLine` —
+   * signed first-line offset the layout model uses takes `hanging > 0 ? -hanging : firstLine` —
    * hanging WINS, it is not summed (ECMA-376 §17.3.1.12).
    */
   readonly indent: ParagraphIndent;
@@ -547,7 +539,7 @@ export interface ParagraphFragmentRecord {
    * Geometry of the paragraph shading band when {@link shading} is set. Absent when there
    * is no fill.
    *
-   * TWO SHAPES, because Word fills two different things. An UNBORDERED paragraph is filled
+   * TWO SHAPES, because layout fills two different things. An UNBORDERED paragraph is filled
    * across its line boxes (indent-aware width), and before/after spacing stays unfilled. A
    * paragraph that publishes any {@link borders} stroke is filled across the rectangle those
    * strokes draw instead — `w:space` padding and rule extent included — so a callout's fill
@@ -591,7 +583,7 @@ export interface ParagraphFragmentRecord {
    * The tracked FORMAT change on this paragraph's mark (`w:pPr/w:rPr/w:rPrChange`), absent
    * when there is none. Final fragment only, and `all-markup` only, like the decisions above.
    *
-   * Published without a glyph of its own on purpose. Word draws no pilcrow for a mark whose
+   * Published without a glyph of its own on purpose. No pilcrow draws for a mark whose
    * only change is its own formatting — the decision belongs to the review pane, which lists
    * it either way. What was missing was GEOMETRY: with nothing on the fragment, a card had
    * no place on the page to point at.
@@ -717,6 +709,7 @@ export interface TableFragmentRecord {
   readonly fragmentIndex: number;
   /** Nesting depth: 0 for body-level tables, increasing for nested tables. */
   readonly nestingDepth: number;
+  /** @internal Frame indent of a header or footer float. */ readonly floatFrameIndentPt?: number;
   /**
    * Resolved column boundary x positions in table-local points, left edge through right edge.
    * Length is column count + 1.
@@ -939,11 +932,9 @@ export interface NoteStoryRecord {
 }
 
 /**
- * Footnote / endnote area on one page: separator + stacked note stories.
- *
- * `placement` records how the area was positioned. `fallbackReason` is set when the
- * bounded reflow loop exhausted and layout kept the reference with its note on a later
- * page (D12 named fallback).
+ * Footnote / endnote area on one page: separator + stacked note stories. `placement` records
+ * how the area was positioned. `fallbackReason` is set when the bounded reflow loop exhausted
+ * and layout kept the reference with its note on a later page (D12 named fallback).
  */
 export interface NoteAreaRecord {
   readonly kind: 'footnotes' | 'endnotes';
@@ -962,6 +953,8 @@ export interface NoteAreaRecord {
   };
   /** Authored furniture below a note that continues on the next page. */
   readonly continuationNotice?: NonNullable<NoteAreaRecord['separator']>;
+  /** The separators of later end-note runs on this page (sections that end here), in order. */
+  readonly laterSeparators?: readonly NonNullable<NoteAreaRecord['separator']>[];
   readonly notes: readonly NoteStoryRecord[];
   readonly fallbackReason?: string;
 }

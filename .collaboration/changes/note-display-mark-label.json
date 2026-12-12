@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The note editing bar showed the w:id of the open note, which is random in a shared room.",
+  "after": "The note editing bar shows the displayed mark of the open note, or the note kind alone for a custom mark, and it follows renumbering by another participant. An open note that another participant removes closes to the body, and text typed or composed in it is discarded.",
+  "reason": "Only a local read of the laid-out note marks and the adapter label change. Shared nodes, operations, review items, and package serialization remain unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-note-renumbering.test.ts",
+    "packages/pro/src/collaboration/__tests__/note-banner-remote-renumber.test.tsx",
+    "packages/pro/src/collaboration/__tests__/note-banner-remote-renumber-vue.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-open-note-reference-removal.test.ts",
+    "packages/core/src/editor/__tests__/note-scope-removed-reference.test.ts"
+  ],
+  "changeset": "note-display-mark-label",
+  "migration": null
+}

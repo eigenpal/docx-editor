@@ -12,7 +12,7 @@
 //
 // Stated over the whole fixture corpus rather than over hand-written XML because the bug this
 // exists for lived in field RESULT text, which no synthetic revision test had a reason to
-// build — the shape only shows up in documents Word actually produced.
+// build — the shape only shows up in real documents.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -28,7 +28,7 @@ const FIXTURES = resolve(import.meta.dir, '../../../../../e2e/fixtures');
  * Text a run child contributes, `w:t` and `w:delText` alike.
  *
  * `w:instrText` is deliberately absent: a field instruction is never rendered, so counting it
- * would demand layout paint something Word does not.
+ * would demand layout paint something that never shows.
  */
 function runChildText(node: OoxmlNode): string {
   if (node.kind === 'textValue') return '';

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table that concurrent row deletions leave with no rows stays in the shared state and in the saved file.",
+  "after": "The shared state still keeps the empty table. Save leaves out every table with no rows, and replica bytes for a joining peer keep it.",
+  "reason": "The change is a save-time export step. Operations, shared state, and replica bytes do not change.",
+  "tests": [
+    "packages/core/src/store/__tests__/rowless-table-export.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-rowless-table-save.test.ts"
+  ],
+  "changeset": "drop-rowless-tables-on-save",
+  "migration": null
+}

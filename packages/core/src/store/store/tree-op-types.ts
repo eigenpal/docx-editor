@@ -1,5 +1,7 @@
+import type { PageNumberFormat } from './tree-op-section-page-numbering.ts';
 import type { SetLegacyDropdownOp } from './legacy-dropdown-fields.ts';
 import type { SetFieldCodeOp } from './tree-op-field-code.ts';
+import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
 import type { InsertComplexFieldOp, InsertPageFieldOp } from './tree-op-field-insert.ts';
 import type { SetFieldResultOp } from './tree-op-field-result-write.ts';
 import type { InsertEquationOp } from './tree-op-equation-insert.ts';
@@ -11,7 +13,10 @@ import type { InsertBookmarkOp, DeleteBookmarkOp } from './tree-op-bookmarks.ts'
 import type {
   InsertParagraphBesideTableOp,
   InsertTableOp,
+  MoveTableColumnsOp,
   MoveTableOp,
+  MoveTableRowsOp,
+  MoveTableRowsOutOp,
 } from './table-placement-op-types.ts';
 // The op vocabulary and effect/rejection contracts (tree-ops seam).
 //
@@ -23,6 +28,7 @@ import type {
 import type { ParagraphTabStop } from '../../contracts/types.ts';
 import type { ContentControlLock } from '../package/content-control-nodes.ts';
 import type { OoxmlDrawingNode, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import type { InsertEmbeddedObjectOp } from './tree-op-embedded-object.ts';
 import type {
   DrawingLocksInput,
   DrawingPositionInput,
@@ -35,7 +41,16 @@ import type {
 } from './tree-op-content-controls.ts';
 import type { TableBorderStyle } from '../table-border-style.ts';
 import type { TreeOpRejection } from './tree-op-rejection.ts';
+import type { SetMathEquationOp } from './tree-op-math-equation.ts';
 import type { SetParagraphBordersOp } from './tree-op-paragraph-borders.ts';
+import type { ShapeFillInput, ShapeOutlineInput } from './tree-op-shape-format-types.ts';
+export type {
+  ShapeFillInput,
+  ShapeOutlineDash,
+  ShapeOutlineInput,
+  ShapeThemeColorInput,
+  ShapeThemeColorName,
+} from './tree-op-shape-format-types.ts';
 export type {
   ParagraphBorderEdgeName,
   ParagraphBorderEdgeWrite,
@@ -67,7 +82,6 @@ export type TableBorderTarget =
 export type TableBorderEdgeTarget = Exclude<TableBorderTarget, 'none'>;
 
 /** Complete border spec for non-`none` selected-cell border scopes. Size is in eighths of a point. */
-/** A complete border spec: style, width and colour. Ops carry all three, never a partial edit. */
 export interface TableBorderSpecInput {
   readonly style: TableBorderStyle;
   readonly size: number;
@@ -106,16 +120,16 @@ export const ACCEPTED_RUN_PROPERTIES = [
 /**
  * Run properties an op may ADD or replace, but that a write which leaves them out keeps.
  *
- * `w:rtl` marks text typed in a right-to-left script. It is a property of the text, not of
- * its formatting: Clear Formatting keeps it, the format painter does not carry it, and a
- * bold toggle that rewrites a run's formatting does not drop it. So it stays outside
- * {@link ACCEPTED_RUN_PROPERTIES}, whose members a write replaces as a set.
+ * `w:rtl` marks right-to-left text, and `w:lang` (§17.3.2.20) its language. Both belong to the
+ * text, not to its formatting: Clear Formatting keeps them, the format painter does not carry
+ * them, and a bold toggle that rewrites a run's formatting does not drop them. So they stay
+ * outside {@link ACCEPTED_RUN_PROPERTIES}, whose members a write replaces as a set.
  */
-export const ADDITIVE_RUN_PROPERTIES = ['rtl'] as const;
+export const ADDITIVE_RUN_PROPERTIES = ['rtl', 'lang'] as const;
 // `w:rStyle` is deliberately ABSENT. It is preserved, not accepted: this list is the set a
 // property write REPLACES, so admitting the character style would make a bold toggle delete
 // it. `insertHyperlink` writes `w:rStyle` itself, as part of making the run a link, which is
-// what Word does and what leaves every other write alone.
+// the standard behavior and what leaves every other write alone.
 
 /** The accepted PARAGRAPH property boundary (design D8). */
 export const ACCEPTED_PARAGRAPH_PROPERTIES = [
@@ -129,11 +143,11 @@ export const ACCEPTED_PARAGRAPH_PROPERTIES = [
   'keepLines',
   'widowControl',
   'pageBreakBefore',
-  // Word's "Don't add space between paragraphs of the same style". Layout has always read
+  // The "Don't add space between paragraphs of the same style". Layout has always read
   // it (`paragraphContextualSpacing`); until now nothing could write it.
   'contextualSpacing',
   'shd', // shading
-  // Paragraph base direction: Word's Left-to-Right / Right-to-Left Text Direction. On/off
+  // Paragraph base direction: the Left-to-Right / Right-to-Left Text Direction. On/off
   // only; `w:val="0"` is the explicit left-to-right that overrides a right-to-left style.
   'bidi',
 ] as const;
@@ -173,6 +187,16 @@ export {
 } from './tree-op-revision-attribution.ts';
 
 /**
+ * One row's `w:tblHeader` edit in `setTableProperties`.
+ *
+ * @public
+ */
+export interface TableHeaderRowFlag {
+  readonly rowId: string;
+  readonly flag: 'on' | 'off' | 'clear';
+}
+
+/**
  * Every mutation the store accepts, as one JSON-safe discriminated union.
  *
  * The ONLY write path into a document. Each op addresses nodes by id plus UTF-16 offset, which is
@@ -201,6 +225,12 @@ export type TreeDocOp =
        */
       readonly op: 'insertToc';
       readonly beforeParagraphId: string;
+      /**
+       * Split the anchor at this UTF-16 offset first, and insert the TOC between the halves,
+       * as `InsertTableOp.splitAt` does. The anchor keeps the text before the offset, so a
+       * bookmark the op creates in it wraps that text only.
+       */
+      readonly splitAt?: number;
       readonly instruction: string;
       readonly alias: string;
       readonly entries: readonly {
@@ -249,6 +279,12 @@ export type TreeDocOp =
       readonly offset: number;
       readonly commentId: string;
       readonly marker: 'start' | 'end' | 'reference';
+      /**
+       * The comments of the thread this marker joins: a reply's parent and its earlier replies.
+       * At an offset that other comments share, the marker goes beside theirs, so each thread's
+       * markup stays contiguous and no other comment reads as part of it.
+       */
+      readonly threadCommentIds?: readonly string[];
     }
   | {
       /**
@@ -258,14 +294,14 @@ export type TreeDocOp =
       readonly revision: RevisionAddress;
       /** When set, only wrappers with this element local name resolve (ins/del/moveFrom/moveTo). */
       readonly localName?: string;
-      /** Internal exact-site scope used when one Word revision address names separate decisions. */
+      /** Internal exact-site scope used when one revision address names separate decisions. */
       readonly siteNodeIds?: readonly string[];
     }
   | {
       readonly op: 'rejectRevision';
       readonly revision: RevisionAddress;
       readonly localName?: string;
-      /** Internal exact-site scope used when one Word revision address names separate decisions. */
+      /** Internal exact-site scope used when one revision address names separate decisions. */
       readonly siteNodeIds?: readonly string[];
     }
   | {
@@ -325,6 +361,14 @@ export type TreeDocOp =
       readonly bias?: 'left' | 'right';
       /** Write this as a TRACKED insertion, on the same terms as `insertText`. */
       readonly revision?: RevisionAttributionInput;
+      /**
+       * Put the break in a new paragraph of its own between the text before `offset` and the
+       * text after it, as the page break command does (ECMA-376 Part 1 §17.3.3.1). Omit to
+       * place the `w:br` inline at `offset`.
+       */
+      readonly ownParagraph?: boolean;
+      /** The run formatting of the break run and of its paragraph mark, with `ownParagraph`. */
+      readonly runProperties?: readonly OoxmlProperty[];
     }
   | InsertPageFieldOp
   | InsertComplexFieldOp
@@ -353,7 +397,7 @@ export type TreeDocOp =
       /**
        * Run properties of the PARAGRAPH MARK (`w:pPr/w:rPr`, ECMA-376 17.3.1.29).
        *
-       * The mark carries the formatting a paragraph's own pilcrow has, and Word keeps it
+       * The mark carries the formatting a paragraph's own pilcrow has, and the editor keeps it
        * in step whenever formatting is applied to a whole paragraph. It is what a list
        * marker inherits its face from — so without it, sizing a bulleted paragraph leaves
        * the bullet at the old size.
@@ -403,7 +447,7 @@ export type TreeDocOp =
        * The `w:pStyle` the MINTED tail takes, instead of the head's own.
        *
        * A split otherwise clones the whole `w:pPr`, which is right for every property but
-       * the style when the caller is an Enter at the end of a paragraph: Word gives that
+       * the style when the caller is an Enter at the end of a paragraph: the standard rule gives that
        * new paragraph the style's `w:next`, so a heading is followed by body text rather
        * than by a second heading. `null` authors no `w:pStyle` at all, which is what the
        * document's default style is spelled as. Omit to clone the head's style unchanged.
@@ -437,6 +481,9 @@ export type TreeDocOp =
       readonly revision?: RevisionAttributionInput;
     }
   | { readonly op: 'joinParagraphs'; readonly firstId: string; readonly secondId: string }
+  /** Delete the mark of a paragraph that a table follows: its content joins the first cell. */
+  | { readonly op: 'joinIntoTable'; readonly paragraphId: string }
+  | PasteTableRowsOp
   | {
       readonly op: 'setRunProperties';
       readonly paragraphId: string;
@@ -454,6 +501,8 @@ export type TreeDocOp =
        * share one atom offset would homogenise under a single property bag.
        */
       readonly targetRunIds?: readonly string[];
+      /** Also take direct `w:rtl` and `w:cs` off the runs: typed left-to-right letters. */
+      readonly withoutDirection?: boolean;
     }
   | {
       readonly op: 'setParagraphProperties';
@@ -465,7 +514,7 @@ export type TreeDocOp =
   | {
       /**
        * Set page-setup fields — page size, orientation, margins — on every targeted
-       * `w:sectPr`: all of them (Word's "Apply to: Whole document", the default) or
+       * `w:sectPr`: all of them ("Apply to: Whole document", the default) or
        * only the one governing `anchorParagraphId`. A document whose write must reach
        * the implicit tail section gets a body-level `w:sectPr` minted as the body's
        * last child. Omitted fields are left exactly as authored per section. Explicit
@@ -482,7 +531,20 @@ export type TreeDocOp =
       readonly marginBottomTwips?: number;
       readonly marginLeftTwips?: number;
       /**
-       * Word's "Apply to: This section": update only the section GOVERNING this
+       * How each targeted section starts relative to the one before it: `w:type` (§17.6.22,
+       * `ST_SectionMark` §17.18.77). `'nextPage'` removes the element, because an absent
+       * `w:type` already means a new page. Only the two kinds layout paginates are accepted.
+       */
+      readonly breakType?: 'nextPage' | 'continuous';
+      /** PAGE field format, `w:pgNumType/@w:fmt` (§17.6.12, §17.18.59); `null` is decimal. */
+      readonly pageNumberFormat?: PageNumberFormat | null;
+      /**
+       * `w:pgNumType/@w:start` (§17.6.12), 0 to 9999: the number of the first page of the
+       * section. `null` removes it, so the section continues from the one before it.
+       */
+      readonly pageNumberStart?: number | null;
+      /**
+       * "Apply to: This section": update only the section GOVERNING this
        * paragraph — the nearest mid-body `w:sectPr` at or after it, else the body-level
        * one. Absent means every section.
        */
@@ -497,7 +559,7 @@ export type TreeDocOp =
       readonly op: 'setSectionMark';
       readonly paragraphId: string;
       /**
-       * Where the section that STARTS after this mark begins — Word's Breaks menu.
+       * Where the section that STARTS after this mark begins — the Breaks menu.
        *
        * `w:type` states how a section starts relative to the previous one (§17.6.22), so it
        * is written on the section FOLLOWING the mark, never on the minted one, which keeps
@@ -532,7 +594,7 @@ export type TreeDocOp =
        * Written HERE rather than through `setRunProperties` because `w:rStyle` is preserved,
        * not accepted: it is not in the set a property write replaces, and putting it there
        * would make a later bold toggle delete it. Marking the text is part of making it a
-       * link — Word does both in one operation — so the op that wraps it also styles it.
+       * link — the standard command does both in one operation — so the op that wraps it also styles it.
        * Omitted for a document that declares no such style.
        */
       readonly styleId?: string;
@@ -555,27 +617,25 @@ export type TreeDocOp =
       /**
        * Unlink: splice the `w:hyperlink`'s children into the paragraph in its place.
        *
-       * The runs keep their identity, their formatting and their order, and any bookmark
-       * markers inside the link stay exactly where they were. Only the link element goes,
-       * which is what Word's Remove Hyperlink does — the text is not the link's, it was
-       * only wrapped by it.
+       * The runs keep their identity, their order, and their formatting except the link
+       * styles in `clearStyleIds`. Any bookmark markers inside the link stay exactly where
+       * they were. The text is not the link's: it was only wrapped by it.
        */
       readonly op: 'removeHyperlink';
       readonly linkId: string;
       /** Optional exact paragraph offsets for an ordinary text subrange of this link. */
       readonly range?: { readonly start: number; readonly end: number };
-    }
-  | {
       /**
-       * Replace one preserved `m:oMath` atom from bounded linear-math input.
-       *
-       * The complete equation changes as one unit. Internal OMML text never enters the
-       * paragraph offset space, so callers cannot leave a partially edited math tree.
+       * Character styles (`w:rStyle`, ECMA-376 §17.3.2.29) that mark text as a link, normally
+       * `Hyperlink` and `FollowedHyperlink`. The unlinked runs lose a reference to any of them,
+       * so the text stops looking like a link. Other formatting stays. Every editor and
+       * automation unlink passes the ids from `linkCharacterStyleIds`; without them, every
+       * style stays. In suggesting mode the style removal is not tracked, the same as the
+       * link wrapper itself and the style that inserting a link adds.
        */
-      readonly op: 'setMathEquation';
-      readonly equationId: string;
-      readonly linear: string;
+      readonly clearStyleIds?: readonly string[];
     }
+  | SetMathEquationOp
   | {
       /** Remove one complete `m:oMath` atom. */
       readonly op: 'removeMathEquation';
@@ -588,8 +648,8 @@ export type TreeDocOp =
        * holding one run of `text`.
        *
        * The write half of the custom-node contract (pro-review-and-custom-nodes):
-       * a node's identity lives in `w:tag`, `sdtLocked` keeps Word users from
-       * unwrapping the anchor, and the literal run text is what Word (and the
+       * a node's identity lives in `w:tag`, `sdtLocked` keeps users from
+       * unwrapping the anchor, and the literal run text is what readers without the module (and the
        * free tier) render. The TAG IS ATTACKER-ADJACENT ON READ but authored
        * here; it is written as an ordinary attribute value, so the serializer's
        * escaping covers it like every other attribute.
@@ -607,12 +667,12 @@ export type TreeDocOp =
        *
        * The payload half of the custom-node contract: `w:tag` caps at 64
        * characters, so anything larger lives in a data part and the control
-       * points at it. All three attributes travel together because Word needs
+       * points at it. All three attributes travel together because consumers need
        * all three — the store's `ds:itemID`, the XPath to the node's label, and
        * the prefix declaration that XPath's steps resolve through.
        *
-       * A control that carries one is READ-ONLY in Word (verified against
-       * `sdt-custom-node-databinding-word-roundtrip.docx`), and this engine
+       * A control that carries one is READ-ONLY (verified against
+       * `sdt-custom-node-databinding-roundtrip.docx`), and this engine
        * refuses content edits inside it for the same reason — see
        * `bindingRefusal`. That is what keeps the store and the page from
        * drifting: there is no edit that could move one without the other.
@@ -652,6 +712,9 @@ export type TreeDocOp =
     }
   | InsertTableOp
   | MoveTableOp
+  | MoveTableRowsOp
+  | MoveTableRowsOutOp
+  | MoveTableColumnsOp
   | InsertParagraphBesideTableOp
   | {
       /** Insert a fresh row above or below a canonical table row. */
@@ -659,7 +722,7 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly rowId: string;
       readonly where: 'above' | 'below';
-      /** When present, author the row as a Word tracked insertion. */
+      /** When present, author the row as a tracked insertion. */
       readonly revision?: RevisionAttributionInput;
     }
   | {
@@ -669,7 +732,7 @@ export type TreeDocOp =
       readonly rowId: string;
       /** Optional anchor cell for column-aware caret recovery after deletion. */
       readonly referenceCellId?: string;
-      /** When present, retain the row and author a Word tracked deletion. */
+      /** When present, retain the row and author a tracked deletion. */
       readonly revision?: RevisionAttributionInput;
     }
   | {
@@ -704,6 +767,16 @@ export type TreeDocOp =
       readonly revision?: RevisionAttributionInput;
     }
   | {
+      /**
+       * Delete the cells and shift the cells around them: `left` moves the cells to their
+       * right left and ends each row early; `up` moves content up the selected columns.
+       */
+      readonly op: 'shiftTableCells';
+      readonly tableId: string;
+      readonly cellIds: readonly string[];
+      readonly direction: 'left' | 'up';
+    }
+  | {
       /** Split one cell into `rows` by `columns` equal cells; a one-row cell adds rows. */
       readonly op: 'splitTableCell';
       readonly tableId: string;
@@ -716,7 +789,7 @@ export type TreeDocOp =
   | {
       /**
        * Resize one internal divider between two adjacent canonical grid columns.
-       * Preserves the pair total and sets fixed table layout.
+       * Preserves the pair total. Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableColumnWidths';
       readonly tableId: string;
@@ -724,16 +797,25 @@ export type TreeDocOp =
       readonly rightGridColumnId: string;
       readonly leftWidthTwips: number;
       readonly rightWidthTwips: number;
+      /**
+       * Laid-out width of each grid column before the resize, in grid order. When present, the
+       * resize starts from these widths, writes them to every `w:gridCol` (17.4.16) and `w:tcW`
+       * (17.4.71), and keeps `w:tblLayout` (17.4.52). An autofit table stays autofit.
+       */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /**
        * Resize the outer-right edge: last grid column, matching cells, and `w:tblW` total.
+       * Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableRightEdgeWidth';
       readonly tableId: string;
       readonly gridColumnId: string;
       readonly columnWidthTwips: number;
       readonly tableWidthTwips: number;
+      /** Laid-out column widths before the resize, as for `setTableColumnWidths`. */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /** Atomic semantic table authoring. Newly created nodes never need caller-supplied IDs. */
@@ -761,6 +843,12 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly styleId?: string;
       readonly headerRowCount?: number;
+      /**
+       * Per-row `w:tblHeader` edits (CT_OnOff in CT_TrPr, ECMA-376 Part 1, 17.4.49), exclusive
+       * with `headerRowCount`. `on` writes the toggle on. `off` writes `w:val="0"`, so a table
+       * style cannot turn the row on. `clear` removes the toggle and a `w:trPr` left empty.
+       */
+      readonly headerRowFlags?: readonly TableHeaderRowFlag[];
       readonly columnWidthsTwips?: readonly number[];
     }
   | {
@@ -846,14 +934,16 @@ export type TreeDocOp =
     }
   | {
       /**
-       * Word's Protect Document: enforce or lift `w:documentProtection` in `settings.xml`.
+       * Document protection: enforce or lift `w:documentProtection` in `settings.xml`.
        * Enforcing writes `w:edit="forms"` (filling in forms, the one restriction the store
-       * applies); lifting keeps the recorded mode and clears `w:enforcement`, as Word's Stop
+       * applies); lifting keeps the recorded mode and clears `w:enforcement`, as Stop
        * Protection does. A password-protected file refuses to lift. Package-level.
        */
       readonly op: 'setDocumentProtection';
       readonly enforce: boolean;
     }
+  /** Turn `w:autoHyphenation` (§17.15.1.10) on or off in `settings.xml`. Package-level. */
+  | { readonly op: 'setAutoHyphenation'; readonly on: boolean }
   | {
       /** Replace the watermark in every header a section shows; null removes it. Package-level. */
       readonly op: 'setWatermark';
@@ -906,7 +996,7 @@ export type TreeDocOp =
        * One transaction for the whole transition: the content, `w:showingPlcHdr`, and the
        * type's own record of the value (`@w:lastValue`, `@w:fullDate`, `w14:checked`) move
        * together, because a control whose glyph says checked and whose flag says unchecked is
-       * a document Word and this engine read differently.
+       * a document that two readers can read differently.
        */
       readonly op: 'setContentControlValue';
       readonly controlId: string;
@@ -934,7 +1024,7 @@ export type TreeDocOp =
     }
   | {
       /**
-       * Remove a control. `keepContent` splices its content into its place — Word's own
+       * Remove a control. `keepContent` splices its content into its place — the standard
        * "Remove content control" — and false takes the content with it.
        */
       readonly op: 'removeContentControl';
@@ -1012,9 +1102,13 @@ export type TreeDocOp =
       readonly paragraphId: string;
       readonly offset: number;
       readonly drawing: OoxmlDrawingNode;
-      /** Present in suggesting mode: the drawing's run goes into a `w:ins` as one proposal. */
+      /** Suggesting: the run goes into a `w:ins`, with `runProperties` (Part 1, 17.3.2.28). */
       readonly revision?: RevisionAttributionInput;
+      readonly runProperties?: import('../package/ooxml-tree.ts').OoxmlRunPropertiesNode;
+      /** Suggesting: put the `w:ins` right after this run or tracked change, in its container. */
+      readonly afterNodeId?: string;
     }
+  | InsertEmbeddedObjectOp
   | {
       readonly op: 'replaceDrawingResource';
       readonly drawingNodeId: string;
@@ -1146,6 +1240,7 @@ export type DrawingTreeDocOp = Extract<
     readonly op:
       | 'moveInlineDrawing'
       | 'insertDrawing'
+      | 'insertEmbeddedObject'
       | 'replaceDrawingResource'
       | 'deleteDrawing'
       | 'resizeDrawing'
@@ -1158,80 +1253,6 @@ export type DrawingTreeDocOp = Extract<
       | 'setShapeFormat';
   }
 >;
-
-/**
- * A theme colour of a shape fill or outline: a slot of the document theme, lighter or darker by
- * `shift` percent (`40` is Lighter 40%, `-25` is Darker 25%). It writes `a:schemeClr` with the
- * `a:lumMod` and `a:lumOff` that the theme colour grid writes. @public
- */
-export interface ShapeThemeColorInput {
-  readonly name: ShapeThemeColorName;
-  /** From -100 to 100; 0 or omitted is the theme colour itself. */
-  readonly shift?: number;
-}
-
-/** The theme colour slots a shape colour can name. @public */
-export type ShapeThemeColorName =
-  | 'bg1'
-  | 'tx1'
-  | 'bg2'
-  | 'tx2'
-  | 'accent1'
-  | 'accent2'
-  | 'accent3'
-  | 'accent4'
-  | 'accent5'
-  | 'accent6';
-
-/**
- * A shape fill to write: none, or solid. A solid fill without `color` keeps the shape's colour,
- * or brings back the one a hidden fill kept. `transparency` runs from 0 (opaque) to 1 (clear).
- * With `theme`, the DrawingML shape takes the theme reference and `color` is the `RRGGBB` it
- * resolves to, which a VML copy writes.
- *
- * @public
- */
-export type ShapeFillInput =
-  | { readonly type: 'none' }
-  | {
-      readonly type: 'solid';
-      readonly color?: string;
-      readonly theme?: ShapeThemeColorInput;
-      readonly transparency?: number;
-    };
-
-/**
- * A preset outline dash (ECMA-376 Part 1, 20.1.10.49 `ST_PresetLineDashVal`). `solid` is a
- * plain line; the `sys` presets scale with the line width in short steps. @public
- */
-export type ShapeOutlineDash =
-  | 'solid'
-  | 'sysDot'
-  | 'sysDash'
-  | 'sysDashDot'
-  | 'sysDashDotDot'
-  | 'dot'
-  | 'dash'
-  | 'lgDash'
-  | 'dashDot'
-  | 'lgDashDot'
-  | 'lgDashDotDot';
-
-/**
- * A shape outline to write. Omitted fields keep their value. `color` is `RRGGBB`; `widthPt`
- * runs from 0.25 to 1584 points; `dash` writes `a:prstDash` (and `v:stroke/@dashstyle` on a
- * VML shape).
- *
- * @public
- */
-export interface ShapeOutlineInput {
-  readonly visible?: boolean;
-  readonly color?: string;
-  /** A theme reference for the DrawingML outline; `color` is then its `RRGGBB`. */
-  readonly theme?: ShapeThemeColorInput;
-  readonly widthPt?: number;
-  readonly dash?: ShapeOutlineDash;
-}
 
 /** Just the `op` discriminants, for dispatch tables and validation. */
 export type TreeDocOpKind = TreeDocOp['op'];

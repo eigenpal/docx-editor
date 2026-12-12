@@ -6,7 +6,7 @@ The issue is in `renderTable.ts` span calculation. When `w:gridSpan` and `w:vMer
 
 ## Table indentation
 
-Word applies table indent via `w:tblInd` (table properties) and `w:tblpPr` (table positioning). Our rendering may be adding default paragraph indent to the table wrapper. Fix: ensure table container uses only `w:tblInd` for left offset, not paragraph indent.
+Table indent comes from `w:tblInd` (table properties) and `w:tblpPr` (table positioning). Our rendering may be adding default paragraph indent to the table wrapper. Fix: ensure table container uses only `w:tblInd` for left offset, not paragraph indent.
 
 ## Table/text overlap
 
@@ -14,13 +14,13 @@ Tables must reserve their full vertical space in the page flow. If table height 
 
 ## Adaptive margins
 
-Word auto-adjusts table column widths when the total exceeds the content area. Options:
+Table column widths auto-adjust when the total exceeds the content area. Options:
 
 1. Scale column widths proportionally to fit
-2. Allow horizontal overflow with scroll (less Word-like)
+2. Allow horizontal overflow with scroll (further from the expected layout)
 3. Adjust table indent to use full page width
 
-Recommend option 1 (proportional scaling) as it matches Word behavior.
+Recommend option 1 (proportional scaling) as it matches the expected layout.
 
 ## Table pagination
 

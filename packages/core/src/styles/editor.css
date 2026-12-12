@@ -66,8 +66,8 @@
     * colors. Components reference these via var(--doc-*); component styles
     * carry no raw hex/rgba. Override the whole set under .docx-editor.dark to
     * theme the UI. The document canvas is painted from the .docx and is
-    * intentionally NOT themed here (it stays Word-faithful, like a page in
-    * Word/Google Docs that stays white regardless of app chrome).
+    * intentionally NOT themed here (it stays faithful to the file, like a printed page that
+    * stays white regardless of app chrome).
     * ==================================================================== */
 
   /* Surfaces */
@@ -79,7 +79,7 @@
   --doc-bg-hover: #f1f3f4; /* hover states */
   --doc-bg-input: #f8f9fa; /* input backgrounds */
 
-  /* Primary action color (Google blue) */
+  /* Primary action color (blue) */
   --doc-primary: #1a73e8;
   --doc-primary-hover: #1557b0;
   --doc-primary-light: #e8f0fe; /* selected/active backgrounds */
@@ -93,7 +93,7 @@
   --doc-on-primary: #ffffff;
 
   /* Active toolbar toggle (bold/italic/comments/...): dark slab in light mode,
-    * Word-accent tint in dark mode (where a dark slab would flip light). */
+    * accent-blue tint in dark mode (where a dark slab would flip light). */
   --doc-toggle-active-bg: hsl(var(--foreground));
   --doc-toggle-active-fg: #ffffff;
 
@@ -145,7 +145,7 @@
   /* Revision indicators */
   --doc-revision-insertion: #2e7d32;
   --doc-revision-deletion: #c62828;
-  /* Word marks inserted text with a thin solid underline that sits slightly below the
+  /* Inserted text gets a thin solid underline that sits slightly below the
      glyphs. Hosts can change these three presentation tokens without changing revision
      data or editor configuration. */
   --doc-revision-insertion-decoration-style: solid;
@@ -178,7 +178,7 @@
      clearly deeper colour. Keep the two pairs in step — this is the faint end of that ramp. */
   --doc-revision-insertion-wash: rgba(46, 125, 50, 0.05);
   --doc-revision-deletion-wash: rgba(198, 40, 40, 0.05);
-  /* The grey block behind a FIELD's result — Word's field shading. It says the text was
+  /* The grey block behind a FIELD's result — field shading. It says the text was
      computed rather than typed, which is the whole message, so it is a flat neutral and not
      part of the revision ramp: a field is not a pending decision. Kept light enough that a
      contents page dense with them still reads as text. Never printed. */
@@ -198,11 +198,11 @@
      words carry no wash of their own, so without it a reader could not tell which paragraph
      a "Formatted" card is about. */
   --doc-revision-format-hover: rgba(107, 127, 140, 0.08);
-  /* Word's tracked-change palette. Deletions read as removal, insertions as addition, and the
+  /* The tracked-change palette. Deletions read as removal, insertions as addition, and the
      margin rules take the same two colours so the margin says WHAT happened, not only that
      something did. */
-  /* Per-AUTHOR review colours. OOXML carries no colour on a revision — Word assigns one per
-     author in the application — so this ramp is presentation policy, and overriding a slot
+  /* Per-AUTHOR review colours. OOXML carries no colour on a revision — the viewer assigns one per
+     author — so this ramp is presentation policy, and overriding a slot
      under `.docx-editor` restyles both the painted document and the review cards.
      One hue family per slot, so two authors never read as the same colour: red, blue, purple,
      teal, amber, magenta, slate, green. Each stays dark enough to carry white text on a filled
@@ -221,14 +221,14 @@
      The chrome is not inverted in dark mode, so one ink serves both themes. */
   --doc-review-avatar-ink: #ffffff;
   /* The change bar: the rule in the left margin beside every line a tracked change touches.
-     Word's All Markup paints it neutral grey whatever the change was (its red bar belongs to
-     Simple Markup), and the ink here is Word's own on-screen grey. The width is a one-pixel
-     hairline at every zoom, as in Word. The bar also carries `docx-change-bar-insertion` /
+     All Markup paints it neutral grey whatever the change was (its red bar belongs to
+     Simple Markup), and the ink here is the standard on-screen grey. The width is a one-pixel
+     hairline at every zoom. The bar also carries `docx-change-bar-insertion` /
      `-deletion` / `-format` classes for a host that wants the kind back in the margin, and
      `data-docx-story` naming the story it stands beside. */
   --doc-review-change-bar: #a4a4a4;
   --doc-review-change-bar-width: 1px;
-  /* Simple Markup's bar: red and heavier, as Word draws it (Word's on-screen red, half again
+  /* Simple Markup's bar: red and heavier (the standard on-screen red, half again
      the grey bar's width), beside every line a resolved change touched. A click on either
      bar swaps the two views. */
   --doc-review-change-bar-simple: #ea3425;
@@ -236,9 +236,11 @@
 
   /* Selected table cells. A native selection is a run of characters and cannot
     * express a rectangle of cells, so that one highlight is drawn rather than
-    * left to the browser. Kept close to the browser's own selection tint so the
-    * two read as the same gesture. */
-  --doc-cell-selection: rgba(26, 115, 232, 0.22);
+    * left to the browser. A light tint keeps the cell fill readable under it, and
+    * an edge in the accent color marks each selected cell, so a selected cell
+    * never looks like a cell with a light-blue fill. */
+  --doc-cell-selection: rgba(26, 115, 232, 0.12);
+  --doc-cell-selection-edge: var(--doc-primary);
 
   /* Shadows & overlays */
   --doc-shadow: rgba(0, 0, 0, 0.15);
@@ -248,7 +250,7 @@
   /* Open header/footer: body + inactive furniture opacity (screen chrome only; print resets). */
   --doc-hf-dim-opacity: 0.45;
 
-  /* Sidebar card elevation (Google-grey, compound) — shared by React's
+  /* Sidebar card elevation (grey, compound) — shared by React's
     * cardStyles.ts and the Vue comment/tracked-change cards so both match. */
   --doc-card-shadow: 0 1px 3px rgba(60, 64, 67, 0.2), 0 2px 6px rgba(60, 64, 67, 0.08);
   --doc-card-shadow-strong: 0 1px 3px rgba(60, 64, 67, 0.3), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
@@ -309,7 +311,7 @@
    * rather than by a report.
    *
    * A literal, not a themed token: the canvas is deliberately not themed, and dark mode
-   * overrides it to the grey Word uses. */
+   * overrides it to a dark grey. */
   --doc-page-bg: #ffffff;
   /* The colour a sheet is PAINTED. In the legacy lane the page is lightness-inverted, so
      `--doc-page-bg` is a pre-filter value and this is what it lands on; the paginated lane
@@ -351,7 +353,7 @@
   * (Tailwind darkMode: ['class'] is already configured). Theming is driven by
   * these token overrides — every UI token above is re-pointed here, so all
   * chrome re-themes automatically. The document canvas is left untouched on
-  * purpose: it must stay Word-faithful.
+  * purpose: it must stay faithful to the file.
   *
   * NOTE: because `important: '.docx-editor'` emits `dark:` utilities as
   * `.docx-editor .dark\:x:is(.dark *)`, those variants only match DESCENDANTS of a
@@ -363,7 +365,7 @@
   * `.docx-editor` light tokens don't shadow these inside a dark tree. */
 .docx-editor.dark,
 .docx-editor.dark .docx-editor {
-  /* Palette sampled from Microsoft Word Online dark mode (chrome + canvas).
+  /* Dark-mode palette (chrome + canvas).
     * shadcn / Tailwind tokens (HSL triples) — mirror the --doc-* chrome values
     * below so shadcn-based components (Select, Button) re-theme in lockstep. */
   --background: 0 0% 12%; /* #1f1f1f ribbon/surface */
@@ -372,7 +374,7 @@
   --card-foreground: 0 0% 91%;
   --popover: 0 0% 18%; /* #2d2d2d */
   --popover-foreground: 0 0% 91%;
-  --primary: 212 100% 65%; /* #4e9dff Word accent */
+  --primary: 212 100% 65%; /* #4e9dff accent */
   --primary-foreground: 0 0% 12%;
   --secondary: 0 0% 20%; /* #333333 */
   --secondary-foreground: 0 0% 91%;
@@ -386,14 +388,14 @@
   --input: 0 0% 24%;
   --ring: 212 100% 60%;
 
-  /* chrome palette (Word Online dark) */
+  /* chrome palette (dark) */
   --doc-surface: #1f1f1f; /* ribbon / toolbar / title bar */
   --doc-card: #2d2d2d; /* collapsed comment / suggestion cards */
   --doc-bg: #262626; /* workspace behind the page */
   --doc-bg-subtle: #2d2d2d; /* dropdowns, dialogs, panels */
   --doc-bg-hover: #3a3a3a; /* hover states */
   --doc-bg-input: #333333; /* input fields */
-  --doc-primary: #4e9dff; /* Word accent blue (Home-tab underline) */
+  --doc-primary: #4e9dff; /* accent blue (Home-tab underline) */
   --doc-primary-hover: #6cb0ff;
   --doc-primary-light: rgba(78, 157, 255, 0.18); /* selected/active bg */
   --doc-accent: #4e9dff;
@@ -453,9 +455,10 @@
   --doc-hf-dim-opacity: 0.4;
   --doc-focus-ring: rgba(78, 157, 255, 0.45);
   --doc-selection: rgba(78, 157, 255, 0.32);
+  --doc-cell-selection: rgba(78, 157, 255, 0.18);
 
   /* Document canvas in dark mode (a VIEW transform — the saved DOCX never
-    * changes). Word doesn't just swap two colors; it perceptually inverts the
+    * changes). It does not just swap two colors; it perceptually inverts the
     * LIGHTNESS of every document color while keeping its hue, so black text →
     * white, dark-navy headings → light blue, dark-red → light red, etc. We get
     * that for free by rendering the page in normal (light) colors and applying
@@ -463,7 +466,7 @@
     * the hue flip that invert() introduces, leaving only the lightness flip.
     *
     * So the page is painted light here: pre-filter #ccc inverts to the ~#333
-    * canvas Word uses; text stays #000 (→ near-white). Images are inverted back
+    * canvas; text stays #000 (→ near-white). Images are inverted back
     * to normal by the counter-filter below. */
   --doc-page-bg: #cccccc;
   --doc-page-bg-rendered: #333333;
@@ -486,7 +489,7 @@
 /* Highlights are COUNTER-INVERTED, like images.
    `invert(1) hue-rotate(180deg)` preserves hue for most colours but not on the yellow/blue
    axis: yellow inverts to blue, and the hue-rotate matrix drives the blue channel negative
-   where it clamps to zero, landing on a dark olive that reads as a redaction bar. Word keeps
+   where it clamps to zero, landing on a dark olive that reads as a redaction bar. The view keeps
    a highlight its authored colour, so the run is inverted back — the same treatment media
    already gets, for the same reason. */
 .docx-editor.dark
@@ -530,7 +533,7 @@
     .docx-page > .docx-drawing-layer
   ) {
   /* contrast(0.92) softens the pure black/white extremes a plain invert
-    * produces, landing on Word's gentler off-white text / dark-grey fills
+    * produces, landing on gentler off-white text / dark-grey fills
     * rather than #fff on #000. The page FRAME sits outside this filter, so
     * its own shadow needs no counter-treatment. */
   filter: invert(1) hue-rotate(180deg) contrast(0.92);
@@ -548,7 +551,7 @@
 }
 
 /* Printing is always on white paper: drop the inversion and paint the page
-  * white with black text (matches Word, saves toner). */
+  * white with black text (saves toner). */
 @media print {
   .docx-editor.dark {
     --doc-page-bg: #ffffff;
@@ -752,7 +755,7 @@
 /* Painted hyperlinks.
  *
  * The anchor is FURNITURE: colour and underline come from the resolved `Hyperlink`
- * character style on the runs inside it, exactly as Word paints them, so this must not
+ * character style on the runs inside it, exactly as the file asks, so this must not
  * impose a colour of its own or an authored override would be overruled by chrome.
  * What it adds is the affordance the character style cannot carry — a pointer cursor, a
  * visible focus ring — plus the inert case, where there is nothing to click. */
@@ -761,6 +764,15 @@ a.docx-hyperlink {
   /* The runs inside carry their own colour/decoration; the anchor stays transparent. */
   color: inherit;
   text-decoration: none;
+}
+
+/* A link in a table of contents row follows on Ctrl/Cmd+click only; a plain click places the
+ * caret, so the row shows the text cursor. `!important` wins over the pointer cursor the
+ * painter sets inline on every live link. The surface marks a row link it resolves under the
+ * pointer, for a row that shares its paragraph with text before the field. */
+.docx-paragraph-fragment[data-docx-read-only] a.docx-hyperlink,
+a.docx-hyperlink[data-docx-toc-link] {
+  cursor: text !important;
 }
 
 a.docx-hyperlink:not([href]) {
@@ -920,24 +932,55 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-.docx-generated-region {
-  cursor: pointer;
-  user-select: none;
-}
-
 /*
- * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
+ * Empty TOC furniture: the box on the one line that layout keeps for a TOC field with no
+ * cached result. Paint-only, never model text. It stays on at rest, so the region stays
+ * identifiable and right-clickable. No minimum height: the box is exactly the line layout
+ * reserved, so it cannot double up against the flow.
  *
- * The control-boundary rectangle is suppressed for these regions (see the surface's
- * `suppressedIds`), so this is the whole affordance: subtle enough to read as a slot,
- * always on so the region stays identifiable and right-clickable. No minimum height —
- * the box is exactly the line layout reserved, so it cannot double up against the flow.
+ * The hint is a `::before` string in the interface language (`--docx-toc-empty-hint` on
+ * the pages layer); with no string set, the box stays empty. Generated content is not document
+ * text: it is not selected, copied, saved, or measured, and it fits inside the reserved
+ * line, so it never moves the pagination. `--docx-toc-empty-size` comes from the painter.
  */
 .docx-toc-empty-placeholder {
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg-rendered));
+  /* Light-page values: the dark theme inverts the page content that holds this box. */
+  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg));
   border-radius: 3px;
-  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg));
+}
+
+.docx-toc-empty-placeholder::before {
+  content: var(--docx-toc-empty-hint, none);
+  position: absolute;
+  inset-inline: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  /* A light-page colour, from the page text token that stays dark in both themes. */
+  color: color-mix(in srgb, var(--doc-page-text, #000000) 62%, transparent);
+  font:
+    italic var(--docx-toc-empty-size, 11px) / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The box and its hint are screen furniture: a page on paper shows the empty line only. */
+@media print {
+  .docx-toc-empty-placeholder {
+    border-color: transparent;
+    background: none;
+  }
+
+  .docx-toc-empty-placeholder::before {
+    content: none;
+  }
 }
 
 /* Bookmark marks: a bracket at a bookmark's start and end, an I-beam at a point bookmark.
@@ -1010,6 +1053,13 @@ a.docx-hyperlink:focus-visible {
   user-select: none;
 }
 
+/* Furniture text on the editing surface is generated content (`setFurnitureText`). Paint adopts
+   the same rule in its own sheet; this copy keeps the text visible when a host moves the
+   editor into another document before the next paint. `attr()` shows the value as plain text. */
+.docx-page [data-docx-marker-text]::before {
+  content: attr(data-docx-marker-text);
+}
+
 /* Content-control boundary furniture — overlay only; never contributes layout. */
 .docx-content-control-boundary {
   box-sizing: border-box;
@@ -1050,19 +1100,32 @@ a.docx-hyperlink:focus-visible {
 }
 
 /*
- * Populated TOC: nothing at rest — no border, no background — and never sticky from the
- * caret or a click. The surface sets `data-hover` on the painted chrome while the pointer
- * is over the region and takes it off again on the way out.
+ * Populated TOC: nothing at rest — no border, no background. The surface sets `data-hover`
+ * on the painted chrome while the pointer is over the region, and `data-active` (which also
+ * sets `data-boundary-visible`) while the caret is in it, so the reader sees where the
+ * read-only region is.
  */
 .docx-content-control-chrome[data-docx-toc]:not([data-hover]):not([data-boundary-visible])
   .docx-content-control-boundary {
   opacity: 0;
 }
 
+/* Hover over a TOC shows where the generated, read-only region is with the light boundary,
+ * as for a read-only control. The strong state is for the caret inside it. The fill is
+ * translucent: this chrome sits over the rows, and an opaque fill hid their text, also in
+ * the viewing mode, where the read-only hover rule sets one. */
+.docx-content-control-chrome[data-docx-toc][data-hover]:not([data-active])
+  .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc]:hover:not([data-active]) .docx-content-control-boundary,
+.docx-content-control-chrome[data-docx-toc][data-read-only]:hover .docx-content-control-boundary {
+  border-color: color-mix(in srgb, var(--doc-primary) 24%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 3%, transparent);
+}
+
 /* The label tab, shown only while a control is ACTIVE or OPEN — never on plain hover.
    An inline control sits in running text with no clearance above it, so the tab lands on the
    previous line; on hover that means moving the pointer across a paragraph flashes labels over
-   the words being read. Word shows it when you are in the control, and so does this. The ring
+   the words being read. It shows only when you are in the control. The ring
    and shadow are what keep it legible over whatever line it does land on. */
 .docx-content-control-label {
   box-sizing: border-box;
@@ -1091,6 +1154,56 @@ a.docx-hyperlink:focus-visible {
   display: block;
 }
 
+/* The table of contents label tab: the region's name and a Refresh button, in the label tab
+   style, while the caret is in the table. The words come from the interface language through
+   `--docx-toc-tab-*` on the pages layer; the English text is the fallback. */
+/* An empty table of contents has no row for the caret, so the tab also shows on hover. */
+.docx-content-control-chrome[data-active] .docx-toc-tab,
+.docx-content-control-chrome[data-toc-empty][data-hover] .docx-toc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: none;
+  overflow: visible;
+}
+
+/* One tab per table of contents, where it starts: a page it continues to has none. */
+.docx-content-control-chrome[data-toc-continued] .docx-toc-tab {
+  display: none;
+}
+
+.docx-toc-tab__name::before {
+  content: var(--docx-toc-tab-name, 'Table of contents');
+}
+
+.docx-toc-tab__refresh {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: 6px;
+  border: 0;
+  border-inline-start: 1px solid color-mix(in srgb, var(--doc-on-primary) 45%, transparent);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.docx-toc-tab__refresh::before {
+  content: var(--docx-toc-tab-refresh, 'Refresh');
+}
+
+.docx-toc-tab__refresh:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+/* Refused as the context menu row is refused; the reason is the button's tooltip. */
+.docx-toc-tab__refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .docx-content-control-widget {
   box-sizing: border-box;
   border-radius: 4px;
@@ -1106,7 +1219,7 @@ a.docx-hyperlink:focus-visible {
   border-color: color-mix(in srgb, var(--doc-primary) 55%, transparent) !important;
 }
 
-/* Word shows a control's tab only while the pointer or the caret is on the control; a page
+/* A control's tab shows only while the pointer or the caret is on the control; a page
    of forms is otherwise plain text. The widget keeps its box (the press target and the
    focus stop stay where they are) and only its paint waits: it appears under the pointer,
    at the caret, while its pop-up is open, under show-all, and when it holds keyboard focus.
@@ -1171,7 +1284,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* A picture control's widget opens a file picker: a small frame with a "mountain" inside,
-   the same glyph Word draws on its picture placeholder, in `em` so it follows the zoom. */
+   the standard glyph for a picture placeholder, in `em` so it follows the zoom. */
 .docx-content-control-widget[data-docx-cc-widget='picture']::after {
   content: '';
   inset: 0.1875em;
@@ -1212,10 +1325,10 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* A checkbox control's widget is a hit target over the document's own state glyph (☐ / ☒ in
-   the state font, exactly what Word shows), so it paints nothing of its own: a drawn check over
+   the state font, exactly what the file holds), so it paints nothing of its own: a drawn check over
    a see-through chip showed both the check and the glyph on hover. The chip hugs the glyph box
    (the painter sizes it from the glyph's span), so hover and active states are a soft tint
-   behind the glyph, the way Word lights a control under the pointer, never a second box. */
+   behind the glyph, the standard hover state, never a second box. */
 .docx-content-control-widget[data-docx-cc-widget='checkbox'],
 .docx-content-control-chrome[data-read-only]:hover
   .docx-content-control-widget[data-docx-cc-widget='checkbox'] {
@@ -1305,7 +1418,7 @@ a.docx-hyperlink:focus-visible {
   border-radius: 12px;
 }
 
-/* The picker footer holds the Today shortcut, as Word's does. */
+/* The picker footer holds the Today shortcut. */
 .docx-content-control-calendar-footer {
   display: flex;
   justify-content: center;
@@ -1489,7 +1602,7 @@ a.docx-hyperlink:focus-visible {
 
 .docx-drawing {
   pointer-events: auto;
-  /* An arrow over pictures, as Word shows. Inline drawings paint INSIDE the line, so
+  /* An arrow over pictures. Inline drawings paint INSIDE the line, so
    * without this they inherit the content box's I-beam. */
   cursor: default;
 }
@@ -1642,41 +1755,308 @@ a.docx-hyperlink:focus-visible {
   pointer-events: none;
 }
 
-.docx-table-insert-row,
-.docx-table-insert-column,
-.docx-table-select-handle {
-  pointer-events: auto;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1px solid var(--doc-border-dark);
-  border-radius: 2px;
-  background: var(--doc-surface);
-  color: var(--doc-text-muted);
-  font-size: 12px;
-  line-height: 14px;
-  cursor: pointer;
-}
-
-.docx-table-select-handle[data-draggable='true'] {
-  cursor: move;
-}
-
+/* The table grip outside the table's top-right corner: a square of six dots. A press selects
+ * the table and a drag moves it. Quiet, as the row and column grips are. */
 .docx-table-select-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--doc-border);
+  border-radius: 4px;
+  background: var(--doc-surface);
+  color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-table-select-handle[data-draggable='true'] {
+  cursor: grab;
 }
 
 .docx-table-select-handle svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
+}
+
+.docx-table-select-handle:hover,
+.docx-table-select-handle:focus-visible {
+  background: var(--doc-bg-hover);
+  color: var(--doc-text);
+}
+
+.docx-table-select-handle:focus-visible {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: 1px;
 }
 
 .docx-table-drop-indicator {
   height: 2px;
   background-color: var(--doc-primary);
+}
+
+/* The row and column controls: one small horizontal rounded pill with a grip and a "+" as
+ * quiet icon buttons. A press on the grip opens the row or column menu, and a drag moves the
+ * row or column. A row's pill hangs fully outside the table's left edge (right edge in a
+ * right-to-left table), centered on the row; a column's sits fully above its top border,
+ * centered on the column. Seen while the pointer is over the row or column, a button has
+ * focus, or its menu is open. */
+.docx-table-row-controls,
+.docx-table-column-controls {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  box-sizing: border-box;
+  padding: 2px;
+  border: 1px solid var(--doc-border);
+  border-radius: 999px;
+  background: var(--doc-surface);
+  box-shadow: 0 1px 3px var(--doc-shadow-subtle);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  /* A pill that is not seen does not take the pointer: a tap there reaches the page. */
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+/* The column pill stands on its bottom side: the script sets `top` a small gap above the
+ * table's top border. */
+.docx-table-column-controls {
+  transform: translate(-50%, -100%);
+}
+
+/* The row pill hangs from its inner side: the script sets `left` a small gap outside the
+ * table edge. */
+.docx-table-row-controls[data-side='left'] {
+  transform: translate(-100%, -50%);
+}
+
+.docx-table-row-controls[data-side='right'] {
+  transform: translate(0, -50%);
+}
+
+/* A hovered pill is seen. The row pill is beside the table, so once seen it takes the
+   pointer. The column pill lies over the text above the table, so it takes the pointer only
+   while it is in use or once the pointer reaches the table's top edge or the pill. */
+.docx-table-row-controls[data-hover='true'],
+.docx-table-column-controls[data-hover='true'] {
+  opacity: 1;
+}
+
+.docx-table-row-controls[data-armed='true'],
+.docx-table-row-controls:hover,
+.docx-table-row-controls:focus-within,
+.docx-table-row-controls:has([aria-expanded='true']),
+.docx-table-row-controls:has([data-dragging='true']),
+.docx-table-column-controls[data-armed='true'],
+.docx-table-column-controls:hover,
+.docx-table-column-controls:focus-within,
+.docx-table-column-controls:has([aria-expanded='true']),
+.docx-table-column-controls:has([data-dragging='true']) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.docx-table-row-controls > button,
+.docx-table-column-controls > button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-table-row-controls > button:hover,
+.docx-table-row-controls > button:focus-visible,
+.docx-table-row-controls > button[aria-expanded='true'],
+.docx-table-column-controls > button:hover,
+.docx-table-column-controls > button:focus-visible,
+.docx-table-column-controls > button[aria-expanded='true'] {
+  background: var(--doc-bg-hover);
+  color: var(--doc-text);
+}
+
+.docx-table-row-controls > button:focus-visible,
+.docx-table-column-controls > button:focus-visible {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: -1px;
+}
+
+.docx-table-row-controls > button svg,
+.docx-table-column-controls > button svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+/* Both grips show six dots laid horizontally, along the pill. */
+.docx-table-row-controls > .docx-table-row-handle svg,
+.docx-table-column-controls > .docx-table-column-handle svg {
+  transform: rotate(90deg);
+}
+
+.docx-table-row-controls > .docx-table-row-handle,
+.docx-table-column-controls > .docx-table-column-handle {
+  cursor: grab;
+}
+
+.docx-table-row-controls > .docx-table-row-handle[data-dragging='true'],
+.docx-table-column-controls > .docx-table-column-handle[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+/* Unavailable: the icon fades, and the tooltip, which gives the reason, stays legible. */
+.docx-table-row-controls > button[aria-disabled='true'],
+.docx-table-column-controls > button[aria-disabled='true'] {
+  color: var(--doc-text-muted);
+  cursor: not-allowed;
+}
+
+.docx-table-row-controls > button[aria-disabled='true'] svg,
+.docx-table-column-controls > button[aria-disabled='true'] svg {
+  opacity: 0.5;
+}
+
+/* A button's name, and its reason when unavailable, after a short delay, above the pill: a
+ * native tooltip opens below the pointer and covers the cells. */
+.docx-table-row-controls > button::after,
+.docx-table-column-controls > button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  padding: 2px 6px;
+  border: 1px solid var(--doc-border);
+  border-radius: 4px;
+  background: var(--doc-popover-bg);
+  color: var(--doc-popover-fg);
+  box-shadow: 0 1px 3px var(--doc-shadow);
+  font-size: 12px;
+  line-height: 16px;
+  /* A long reason wraps instead of running off the page. */
+  width: max-content;
+  max-width: 240px;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.docx-table-row-controls > button::after {
+  bottom: calc(100% + 6px);
+}
+
+/* Toward the margin, so a long name does not run over the cells. */
+.docx-table-row-controls[data-side='left'] > button::after {
+  right: 0;
+}
+
+.docx-table-row-controls[data-side='right'] > button::after {
+  left: 0;
+}
+
+.docx-table-column-controls > button::after {
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.docx-table-row-controls > button:hover::after,
+.docx-table-row-controls > button:focus-visible::after,
+.docx-table-column-controls > button:hover::after,
+.docx-table-column-controls > button:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0.5s;
+}
+
+.docx-table-row-controls > button[data-dragging='true']::after,
+.docx-table-row-controls > button[aria-expanded='true']::after,
+.docx-table-column-controls > button[data-dragging='true']::after,
+.docx-table-column-controls > button[aria-expanded='true']::after {
+  display: none;
+}
+
+.docx-table-row-drop-indicator {
+  height: 2px;
+  background-color: var(--doc-primary);
+}
+
+.docx-table-column-drop-indicator {
+  width: 2px;
+  background-color: var(--doc-primary);
+}
+
+.docx-table-row-drop-indicator[data-refused='true'],
+.docx-table-column-drop-indicator[data-refused='true'] {
+  background-color: var(--doc-error);
+}
+
+/* The engine's own menu of a row or column grip, for a host that renders no table menu. */
+.docx-table-handle-menu {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+  background: var(--doc-popover-bg);
+  color: var(--doc-popover-fg);
+  box-shadow: 0 4px 12px var(--doc-shadow);
+  pointer-events: auto;
+}
+
+.docx-table-handle-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.docx-table-handle-menu__item svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.docx-table-handle-menu__item:hover,
+.docx-table-handle-menu__item:focus-visible,
+.docx-table-handle-menu__item:focus {
+  background: var(--doc-bg-hover);
+  outline: none;
+}
+
+.docx-table-handle-menu__item[data-destructive='true'] {
+  color: var(--doc-destructive);
+}
+
+.docx-table-handle-menu__item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.docx-table-handle-menu__separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--doc-border);
 }
 
 /* Table chrome — contextual border/fill controls (Task 9). */
@@ -1698,6 +2078,17 @@ a.docx-hyperlink:focus-visible {
   border-radius: 8px;
   box-shadow: 0 4px 16px var(--doc-shadow);
   padding: 6px;
+}
+
+/* The border color and cell fill popups are also colour popups (`.docx-toolbar__swatch-popup`,
+ * which anchors at the inline start). With both insets the popup took the width of its trigger,
+ * so the grid overflowed it. They anchor at the inline end, as the other table panels do, so they
+ * stay inside the viewport at its end edge, and they take the width of the grid. */
+.docx-table-chrome__panel.docx-toolbar__swatch-popup {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
 
 .docx-table-chrome__target-grid {
@@ -1964,7 +2355,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Outline / navigation toggle button (shown when the panel is collapsed).
-  * Google-Docs-style filled circular control: a resting disc + ring so it
+  * A filled circular control: a resting disc + ring so it
   * reads as a button against the gray document gutter (--doc-bg), darkening
   * on hover. Adapters supply only position (it tracks horizontal scroll). */
 .docx-outline-toggle {
@@ -2120,7 +2511,7 @@ a.docx-hyperlink:focus-visible {
   opacity: 0.6;
 }
 
-/* FIELD SHADING — the grey block Word draws behind computed text (a page number, a
+/* FIELD SHADING — the grey block drawn behind computed text (a page number, a
    cross-reference, the blank in a form). It marks where text came from, not what it says.
 
    A stylesheet rule rather than painter inline style, for the same reason the format-change
@@ -2130,15 +2521,15 @@ a.docx-hyperlink:focus-visible {
    overrides one selector instead of passing an option through every call site.
 
    `--shaded` is the resolved "draw it now" state. Legacy form fields carry it from paint
-   (Word shades them on sight); an ordinary field gets it either because the host asked for
+   (they are shaded on sight); an ordinary field gets it either because the host asked for
    `always` or because the caret is inside it, which the surface toggles as `--active`. */
 .docx-field-atom--shaded,
 .docx-field-atom--active {
   background-color: var(--doc-field-shading);
 }
 
-/* A legacy FORMCHECKBOX paints Word's square box over its glyph. The run's font decides the
-   size (`w:size` lands as `w:sz`), and the box is 1em square, which is Word's 12pt box for a
+/* A legacy FORMCHECKBOX paints the standard square box over its glyph. The run's font decides the
+   size (`w:size` lands as `w:sz`), and the box is 1em square, which is the standard 12pt box for a
    12pt field. The box, not the fallback font's ballot glyph, is what the reader sees and
    presses. The glyph stays in the DOM for copy and search. */
 .docx-page [data-docx-form-checkbox] {
@@ -2173,7 +2564,7 @@ a.docx-hyperlink:focus-visible {
   width: 1em;
   height: 1em;
   transform: translate(-50%, -50%);
-  /* Word's checked state is a bold X across the box. */
+  /* The checked state is a bold X across the box. */
   background:
     linear-gradient(
       to top right,
@@ -2212,7 +2603,7 @@ a.docx-hyperlink:focus-visible {
   }
 }
 
-/* Field shading NEVER prints — Word does not print it either. A printed form has no blanks
+/* Field shading NEVER prints — it is a view affordance only. A printed form has no blanks
    left to find, and a page number on paper is just a page number. */
 @media print {
   .docx-field-atom--shaded,
@@ -2234,6 +2625,16 @@ a.docx-hyperlink:focus-visible {
   text-decoration-color: var(--doc-revision-format);
 }
 
+/* An equation host spans its painted box, which can be taller than the line. The wash fills
+   the hit area instead, which spans the line extent like the text beside the equation. */
+.docx-equation.docx-revision-format {
+  background-color: transparent;
+}
+
+.docx-equation.docx-revision-format > .docx-equation-hit {
+  background-color: var(--doc-revision-format-wash);
+}
+
 /* A paragraph whose own properties carry a tracked change tints under the pointer and while
    its card is open. An inset shadow rather than a background: it paints over the
    paragraph's own shading without replacing it, and under the text. */
@@ -2242,7 +2643,7 @@ a.docx-hyperlink:focus-visible {
   box-shadow: inset 0 0 0 100vmax var(--doc-revision-format-hover);
 }
 
-/* Show/Hide is independent of the active revision, as in Word. */
+/* Show/Hide is independent of the active revision. */
 .docx-paragraph-mark {
   opacity: 0;
 }
@@ -2369,7 +2770,7 @@ a.docx-hyperlink:focus-visible {
   /* 1.5px, not 1: a hairline caret disappears against body text at 100% zoom on a
    * high-DPI screen, and reads as a rendering artefact rather than a cursor.
    * Not 2 either: with the contrast ring below, a 2px core read as a 4px slab that
-   * overlapped the neighbouring glyphs — Word's insertion bar is thinner. */
+   * overlapped the neighbouring glyphs — a standard insertion bar is thinner. */
   width: 1.5px;
   background: var(--doc-caret);
   /* A CONTRASTING 1px ring, because a caret position is not always beside text: the offset
@@ -2398,6 +2799,22 @@ a.docx-hyperlink:focus-visible {
 /* A caret that is being moved or dragged should not blink. */
 .docx-editor-one-surface__caret--steady {
   animation: none;
+}
+
+/* A drag of selected text: the arrow moves the text, the copy cursor copies it, and the
+   not-allowed cursor marks a point where the drop refuses. */
+.docx-pages[data-docx-text-drag='move'] {
+  cursor: default;
+}
+
+.docx-pages[data-docx-text-drag='copy'] {
+  cursor: copy;
+}
+
+.docx-pages[data-docx-text-drag='refused'],
+.docx-pages[data-docx-text-drag='refused'] * {
+  /* Painted text and field links set their own cursor while idle. */
+  cursor: not-allowed !important;
 }
 
 .docx-drop-rejection {
@@ -3138,7 +3555,7 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-on-primary);
 }
 
-/* The page floats on the workspace backdrop with a drop shadow, as in the reference. */
+/* The page floats on the workspace backdrop with a drop shadow. */
 .docx-editor__content .docx-editor-one-surface__page {
   box-shadow:
     0 1px 3px rgb(60 64 67 / 30%),
@@ -3147,7 +3564,7 @@ a.docx-hyperlink:focus-visible {
 
 /* Brand block, framework/theme toggles, and outline button (M6V.1, second pass).
  * All parity-only: this build IS the React adapter (Vue chrome is 10V.1), and the
- * document canvas is deliberately unthemed so it stays Word-faithful. */
+ * document canvas is deliberately unthemed so it stays faithful to the file. */
 .docx-editor__brand-text {
   display: flex;
   flex-direction: column;
@@ -3215,7 +3632,7 @@ a.docx-hyperlink:focus-visible {
   padding: 3px 8px;
 }
 
-/* Title indented to align with the page, as in the reference, rather than flush left. */
+/* Title indented to align with the page, rather than flush left. */
 /* Retained so an existing consumer's selector still resolves; the region is indented by
  * default now that it lives inside the header row. */
 .docx-editor__title-region--indented {
@@ -3365,7 +3782,7 @@ a.docx-hyperlink:focus-visible {
   /* A rebuilt sheet must not invalidate style/layout/paint across hundreds of sibling pages. */
   contain: layout style paint;
   /* The TOKEN, not a literal. Dark mode sets `--doc-page-bg` to #ccc precisely so the
-     page inversion lands on Word's grey canvas; a hardcoded #fff inverts to pure black
+     page inversion lands on a dark grey canvas; a hardcoded #fff inverts to pure black
      and takes the text down to unreadable with it. */
   background: var(--doc-page-bg-rendered, #fff);
   /* The page states its OWN text colour rather than inheriting the chrome's: a light chrome
@@ -3378,13 +3795,634 @@ a.docx-hyperlink:focus-visible {
   user-select: text;
   -webkit-user-select: text;
 }
+/* Only the open story shows the browser highlight. The selection is one DOM range in
+   document order, so a range in one story crosses the others painted between its lines: a
+   body range crosses the header, footer, and note bands, and a note range crosses the body
+   of the next page. The attribute comes from `setStoryEditingChrome`; a header or footer
+   band's drawing layers name their kind, and the page names the open kind.
+   `user-select: none` on a story container stops the highlight in a band that is not
+   editable: its children inherit it. Editable text still paints its highlight under `none`
+   (an editable element computes `user-select` as `contain`), so the text runs and pictures
+   inside get a transparent `::selection` too. Each selector ends in a class or a tag, never
+   `*` or `:is()`, so the browser tests it only against those elements when it restyles. */
+.docx-pages[data-docx-active-story='body'] .docx-hf,
+.docx-pages[data-docx-active-story='body'] .docx-notes,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front],
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes,
+.docx-pages[data-docx-active-story='header-footer'] .docx-hf:not([data-docx-hf-active]),
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front]),
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header'],
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header'],
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer,
+.docx-pages[data-docx-active-story='footnotes'] .docx-notes:not([data-docx-notes='footnotes']),
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer,
+.docx-pages[data-docx-active-story='endnotes'] .docx-notes:not([data-docx-notes='endnotes']) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.docx-pages[data-docx-active-story='body'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .docx-note::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-line::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .docx-note::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-notes img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer .docx-line::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer .docx-note::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front]::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .docx-line::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='body']
+  .docx-page
+  > [data-docx-hf-front]
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .docx-note::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] .layout-run::selection,
+.docx-pages[data-docx-active-story='body'] .docx-page > [data-docx-hf-front] img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page-content
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-notes img::selection,
+.docx-pages[data-docx-active-story='header-footer'] .docx-hf:not([data-docx-hf-active])::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-hf:not([data-docx-hf-active])
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page
+  > .docx-drawing-layer:not([data-docx-hf-front])
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > .docx-hf-behind-layer
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page:not([data-docx-hf-active-kind])
+  > [data-docx-hf-front]
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-behind='footer']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='header']
+  > [data-docx-hf-front='footer']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-behind='header']
+  img::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='header-footer']
+  .docx-page[data-docx-hf-active-kind='footer']
+  > [data-docx-hf-front='header']
+  img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes'] .docx-page > .docx-drawing-layer img::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='footnotes']
+  .docx-notes:not([data-docx-notes='footnotes'])
+  img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page-content
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .docx-note::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page-content img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .docx-note::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-hf img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-hf-behind-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-hf-behind-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-page
+  > .docx-drawing-layer
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes'] .docx-page > .docx-drawing-layer img::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-paragraph-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-line::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-fragment::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-row::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-table-cell::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .docx-note::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  .layout-run::selection,
+.docx-pages[data-docx-active-story='endnotes']
+  .docx-notes:not([data-docx-notes='endnotes'])
+  img::selection {
+  background-color: transparent !important;
+}
+
 /* The caret and the TEXT highlight are the BROWSER's, so they follow real glyph shapes and
    per-line metrics instead of the uniform band a hand-drawn rectangle produces. */
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-pages {
   outline: none;
 }
 
-/* The text column shows an I-beam over its whole box, as Word does — over the gaps
+/* The text column shows an I-beam over its whole box — over the gaps
  * between paragraphs and below the last one, not only over glyphs (where selectable
  * text already produces one). Anchored drawings live in sibling layers; inline
  * drawings opt back to the arrow on `.docx-drawing`. */
@@ -3392,7 +4430,7 @@ a.docx-hyperlink:focus-visible {
   cursor: text;
 }
 
-/* Inactive furniture: Word-like affordance that the band is enterable. Active band and
+/* Inactive furniture: an affordance that the band is enterable. Active band and
  * open-scope dimming live under `.docx-pages--hf-editing` so screen chrome never mutates
  * painted ink for print (print media resets opacity). */
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-hf:not([data-docx-hf-active]),
@@ -3404,7 +4442,7 @@ a.docx-hyperlink:focus-visible {
  * Invisible until hovered; the hover invites the double-click that creates the story.
  * The hint text comes from the interface language through `--docx-hf-*` properties the
  * surface sets on the pages layer, with English as the fallback, and the
- * document canvas stays Word-faithful because nothing shows until the pointer asks. */
+ * document canvas stays faithful to the file because nothing shows until the pointer asks. */
 .docx-pages .docx-hf--placeholder {
   display: flex;
   align-items: center;
@@ -3646,6 +4684,14 @@ a.docx-hyperlink:focus-visible {
 
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-cell-selection-rect {
   background-color: var(--doc-cell-selection);
+  box-shadow: inset 0 0 0 1.5px var(--doc-cell-selection-edge);
+}
+
+/* A selection is a view aid, never part of the printed page. */
+@media print {
+  :is(.docx-paginated-surface, .docx-preview-surface) .docx-selection-overlay {
+    display: none;
+  }
 }
 
 /*
@@ -3769,6 +4815,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-collaboration-status[data-collaboration-status='outOfSync'],
+.docx-collaboration-status[data-collaboration-status='reloadRequired'],
 .docx-collaboration-status[data-collaboration-status='upgradeRequired'],
 .docx-collaboration-status[data-collaboration-status='newRoomRequired'],
 .docx-collaboration-status[data-collaboration-status='stalled'],
@@ -4000,6 +5047,40 @@ a.docx-hyperlink:focus-visible {
   display: none;
 }
 
+/* Why the bar is disabled: shown while the editor refuses edits at the selection. Fixed
+ * width, so the fit costs it like a pinned group; the full sentence is its tooltip and is
+ * read by assistive technology. */
+.docx-toolbar__write-lock {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  /* At the end of the row in either direction, before the More trigger. */
+  margin-inline-start: auto;
+  /* Keep translated labels short (about 25 characters); a longer one is cut with an ellipsis
+   * and is read in full from the tooltip and by assistive technology. */
+  max-width: 220px;
+  padding: 2px 8px;
+  border: 1px solid var(--doc-border);
+  border-radius: 999px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.docx-toolbar__write-lock > span[aria-hidden] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docx-toolbar__write-lock > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
 /* The trigger sits at the row's end, whatever is in front of it. */
 .docx-toolbar__more {
   position: relative;
@@ -4007,6 +5088,11 @@ a.docx-hyperlink:focus-visible {
   align-items: center;
   flex: none;
   margin-inline-start: auto;
+}
+
+/* After the write-lock status, which takes the free space, the trigger follows it. */
+.docx-toolbar__write-lock + .docx-toolbar__more {
+  margin-inline-start: 0;
 }
 
 /* The panel scrolls when it is taller than the room under the bar. A nested menu
@@ -4271,8 +5357,8 @@ a.docx-hyperlink:focus-visible {
 
 /* The STYLE trigger is fixed width, not content width: the label changes with every
  * caret move ("Normal" -> "Heading 1" -> "List Paragraph"), and a box that resizes with it
- * shunts the whole toolbar sideways as the user clicks around the document. Word and Docs
- * both hold this box at a constant width and ellipsise. */
+ * shunts the whole toolbar sideways as the user clicks around the document. So the box keeps a
+ * constant width and ellipsises the label. */
 .docx-toolbar__style-trigger {
   width: 132px;
   flex: none;
@@ -4593,7 +5679,7 @@ a.docx-hyperlink:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Line spacing: an icon button with a caret, opening Word's combined menu (the
+/* Line spacing: an icon button with a caret, opening the combined menu (the
  * multiples, then the paragraph space-before/after rows). */
 .docx-toolbar__line-spacing {
   position: relative;
@@ -4750,7 +5836,7 @@ a.docx-hyperlink:focus-visible {
   cursor: default;
 }
 
-/* Word's picker: the clear row (Automatic / No Color), the theme matrix, the
+/* The colour picker: the clear row (Automatic / No Color), the theme matrix, the
  * standard row and the custom hex field, stacked in one panel. */
 .docx-toolbar__swatch-popup {
   position: absolute;
@@ -4787,12 +5873,12 @@ a.docx-hyperlink:focus-visible {
   gap: 3px;
 }
 
-/* Base row breathes before the tint/shade block, the way Word separates them. */
+/* Base row breathes before the tint/shade block, to separate them. */
 .docx-toolbar__swatch-grid--theme > .docx-toolbar__swatch:nth-child(10) {
   margin-bottom: 3px;
 }
 
-/* Word's highlighter is five colours per row. */
+/* The highlighter is five colours per row. */
 .docx-toolbar__swatch-grid--highlight {
   grid-template-columns: repeat(5, 18px);
 }
@@ -4872,6 +5958,16 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-text-muted);
   font-size: 12px;
   user-select: none;
+}
+
+/* A hex code is left-to-right text (#2434). In a right-to-left row, the field comes first, so
+   `#` paints to the left of the digits and the Apply button stays at the end. */
+.docx-toolbar__swatch-hash:dir(rtl) {
+  order: 1;
+}
+
+.docx-toolbar__swatch-apply:dir(rtl) {
+  order: 2;
 }
 
 .docx-toolbar__swatch-hex {
@@ -4996,6 +6092,12 @@ a.docx-hyperlink:focus-visible {
   border-radius: 6px;
   box-shadow: 0 4px 16px var(--doc-shadow);
   z-index: var(--doc-z-dropdown, 100);
+}
+
+/* A footer near the bottom of the window: the menu opens above its button. */
+.docx-hf-chrome__options-menu[data-placement='above'] {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .docx-hf-chrome__menu-row {
@@ -5433,7 +6535,7 @@ a.docx-hyperlink:focus-visible {
 
 /* ─── Hyperlink popover (DocxEditor.HyperLink) ────────────────────────────────────────
  *
- * The Google-Docs arrangement: a small panel under the clicked link, showing the target
+ * A small panel under the clicked link, showing the target
  * and the actions on it. CHROME, not document — so it is themed from the `--doc-*` tokens
  * like the toolbar, unlike the painted page it sits over.
  *
@@ -5605,6 +6707,11 @@ a.docx-hyperlink:focus-visible {
   background: var(--doc-bg-input);
   color: var(--doc-text);
   font: inherit;
+}
+
+/* The linear math value is left-to-right; the localized placeholder keeps the UI direction. */
+.docx-equation-popup__input:placeholder-shown {
+  direction: inherit;
 }
 
 .docx-equation-popup__input:focus-visible {
@@ -5818,7 +6925,7 @@ a.docx-hyperlink:focus-visible {
   border-color: var(--doc-review-author-ink, var(--doc-primary, #1a73e8));
 }
 
-/* The Word-style decision balloon: clicking a format or structural change in the page
+/* The decision balloon: clicking a format or structural change in the page
    raises its card beside the text. The wrapper is a zero-size positioning origin only —
    the balloon positions in rail coordinates, so it scrolls with the text it annotates. */
 .docx-review__balloon-root {
@@ -6121,7 +7228,7 @@ a.docx-hyperlink:focus-visible {
  * scroll container; the rule below is the one place that consumes it.
  *
  * Everything here is chrome, so it is token-driven and dark-mode-aware. The
- * document canvas underneath stays Word-faithful and untouched.
+ * document canvas underneath stays faithful to the file and untouched.
  * ========================================================================= */
 
 /* The page column moves ONLY by what the adapter computed, and only while a pane
@@ -6254,7 +7361,8 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Narrow viewports: the pane covers the page instead of pushing it off screen. The
- * adapter sets the class below `NAVIGATION_PANE_MIN_PAGE_ROOM` and publishes no shift.
+ * adapter sets the class below `NAVIGATION_PANE_MIN_PAGE_ROOM`, or under a fitted zoom when
+ * the page at the fit's floor does not fit beside the pane, and publishes no shift.
  * The panel spans the viewport less the inset on each side. */
 .docx-editor .docx-nav--overlay {
   width: 100%;
@@ -6437,7 +7545,8 @@ a.docx-hyperlink:focus-visible {
   flex: none;
 }
 
-.docx-editor .docx-nav__search-input {
+.docx-editor .docx-nav__search-input,
+.docx-editor .docx-nav__replace-input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -6448,7 +7557,8 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-text);
 }
 
-.docx-editor .docx-nav__search-input::placeholder {
+.docx-editor .docx-nav__search-input::placeholder,
+.docx-editor .docx-nav__replace-input::placeholder {
   color: var(--doc-text-placeholder);
 }
 
@@ -6482,7 +7592,8 @@ a.docx-hyperlink:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   padding-inline: 2px;
 }
 
@@ -6493,6 +7604,86 @@ a.docx-hyperlink:focus-visible {
   font-size: 12px;
   color: var(--doc-text-muted);
   cursor: pointer;
+}
+
+/* Replace: the toggle ends the options row; the field and its buttons follow it. In a narrow
+   panel the row wraps, and the toggle moves to the end of the next line instead of past the
+   panel's edge. */
+.docx-editor .docx-nav__options-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  flex: none;
+}
+
+.docx-editor .docx-nav__replace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-editor .docx-nav__replace-toggle:hover,
+.docx-editor .docx-nav__replace-toggle[aria-expanded='true'] {
+  color: var(--doc-text);
+}
+
+.docx-editor .docx-nav__replace-toggle:hover {
+  background: var(--doc-bg-hover);
+}
+
+.docx-editor .docx-nav__replace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+
+.docx-editor .docx-nav__replace-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.docx-editor .docx-nav__replace-button {
+  flex: 1;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--doc-border-input);
+  border-radius: 4px;
+  background: var(--doc-bg-input);
+  font: inherit;
+  font-size: 12px;
+  color: var(--doc-text);
+  cursor: pointer;
+}
+
+.docx-editor .docx-nav__replace-button:hover:not(:disabled) {
+  background: var(--doc-bg-hover);
+}
+
+.docx-editor .docx-nav__replace-button:disabled {
+  color: var(--doc-text-placeholder);
+  cursor: default;
+}
+
+.docx-editor .docx-nav__replace-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--doc-text-muted);
+}
+
+.docx-editor .docx-nav__replace-status:empty {
+  display: none;
 }
 
 .docx-editor .docx-nav__resultbar {
@@ -6804,6 +7995,9 @@ a.docx-hyperlink:focus-visible {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  /* Decoration: a copy of card text must not pick up the author initials. */
+  -webkit-user-select: none;
+  user-select: none;
   /* An avatar image must not spill past the disc while it loads or if it fails. */
   overflow: hidden;
 }
@@ -7062,7 +8256,7 @@ p.docx-review__refused {
   font-size: 12px;
 }
 
-/* Commented text, highlighted the way Word highlights it.
+/* Commented text, highlighted in the standard comment yellow.
  *
  * The layer sits OVER the pages and MULTIPLIES: under them the band would be hidden by the
  * opaque sheet, and a plain translucent wash on top greys the very text it is drawing
@@ -7081,7 +8275,7 @@ p.docx-review__refused {
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--doc-comment-border) 55%, transparent);
 }
 
-/* The one the caret is in. Word deepens the same yellow rather than switching colour, so the
+/* The one the caret is in deepens the same yellow rather than switching colour, so the
    reader sees "this one" without having to learn a second meaning. */
 .docx-comment-band--active {
   background: var(--doc-comment-active-bg);
@@ -7097,7 +8291,7 @@ p.docx-review__refused {
  *
  * Every band carries `data-review-author`, `data-review-author-slot` and `--doc-review-author-current` — the same
  * three hooks the review card carries, so one selector restyles a reviewer's card and the text
- * it annotates together. Nothing here paints them: Word keeps every comment the same yellow,
+ * it annotates together. Nothing here paints them: every comment keeps the same yellow,
  * and eight highlighter colours down a page reads as eight meanings rather than eight people.
  * The author is a HANDLE, not a default.
  *
@@ -7376,7 +8570,7 @@ p.docx-review__refused {
   background: var(--doc-bg-hover);
 }
 
-/* The active result reads as the one the caret is on: bordered, like Word's. */
+/* The active result reads as the one the caret is on: bordered. */
 .docx-editor .docx-nav__result--active {
   border-color: var(--doc-primary);
   color: var(--doc-text);
@@ -7722,7 +8916,7 @@ p.docx-review__refused {
   transition: background-color 0.12s ease;
 }
 
-/* An OPT-IN trigger icon. The bar has none by default — Word and Docs do not — so this
+/* An OPT-IN trigger icon. The bar has none by default, so this
  * only ever applies where a host passed one, and it inherits the trigger's colour so the
  * glyph tracks hover and open state with the label. */
 .docx-editor .docx-menubar__trigger-icon {
@@ -8186,7 +9380,8 @@ p.docx-review__refused {
 
 /* Font compatibility notice (DocxEditor.FontNotice): the bar shown between the toolbar
    and the workspace when declared faces render in fallbacks. */
-.docx-font-notice {
+.docx-font-notice,
+.docx-notice-bar {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -8203,7 +9398,8 @@ p.docx-review__refused {
   min-width: 0;
 }
 
-.docx-font-notice__dismiss {
+.docx-font-notice__dismiss,
+.docx-font-notice__allow {
   flex: none;
   height: 24px;
   padding: 0 10px;
@@ -8216,13 +9412,57 @@ p.docx-review__refused {
   cursor: pointer;
 }
 
-.docx-font-notice__dismiss:hover {
+.docx-font-notice__dismiss:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.docx-font-notice__dismiss:hover:not(:disabled) {
   background: var(--doc-bg-hover);
 }
 
-.docx-font-notice__dismiss:focus-visible {
+.docx-font-notice__dismiss:focus-visible,
+.docx-font-notice__allow:focus-visible {
   outline: 2px solid var(--doc-primary);
   outline-offset: 1px;
+}
+
+/* The one action that fixes the notice: the primary button, before Dismiss. */
+.docx-font-notice__allow {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+
+.docx-font-notice__allow:hover:not(:disabled) {
+  border-color: var(--doc-primary-hover);
+  background: var(--doc-primary-hover);
+}
+
+/* Why edits are refused at the selection (`snapshot().writeLock`), and why the reader's last
+ * action was refused (the `refusal` event). An overlay sibling of the viewport inside the
+ * positioned workspace, like the page number, so it never moves the page when the caret
+ * enters a locked region. Clicks pass through to the page under it. The two never show at
+ * the same time. */
+.docx-write-lock-notice,
+.docx-refusal-notice {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 1000;
+  max-width: min(560px, calc(100% - 32px));
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--doc-border);
+  border-radius: 6px;
+  background: var(--doc-surface);
+  box-shadow: 0 2px 8px var(--doc-shadow);
+  color: var(--doc-text);
+  font-family: var(--doc-font-ui, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
 }
 
 /* Field options use the Page Setup / Paragraph dialog visual language. */
@@ -8371,7 +9611,7 @@ p.docx-review__refused {
 /* ── Dialogs ───────────────────────────────────────────────────────────────
    Dialog parts are a public styling contract: `.docx-dialog__*` classes,
    `data-docx-dialog` kinds and `data-docx-part` names. The defaults follow the
-   Word and Google Docs dialog idiom: a white panel with rounded corners, bordered
+   standard document-editor dialog idiom: a white panel with rounded corners, bordered
    inputs, a filled primary button and an outlined secondary one.
 
    Every default rule is anchored to `.docx-editor` and carries exactly two-class
@@ -8434,6 +9674,14 @@ p.docx-review__refused {
 .docx-editor.docx-dialog:where([data-docx-dialog='watermark']) {
   max-width: 520px;
 }
+.docx-editor .docx-dialog:where([data-docx-dialog='deleteCells']),
+.docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
+  max-width: 320px;
+}
+.docx-editor .docx-dialog:where([data-docx-dialog='numberingValue']),
+.docx-editor.docx-dialog:where([data-docx-dialog='numberingValue']) {
+  max-width: 360px;
+}
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
   padding-inline-start: 24px;
@@ -8454,6 +9702,21 @@ p.docx-review__refused {
   margin: 0;
   padding: 0;
   border: 0;
+}
+/* Delete cells, page numbers, and numbering value: a short list of choices, sized to its rows. */
+.docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset {
+  flex: none;
+}
+/* A fieldset legend heads its choices, so it sizes to its text. */
+.docx-editor .docx-dialog__fieldset > legend.docx-dialog__label {
+  width: auto;
+  padding: 0;
+  margin-bottom: 4px;
 }
 .docx-editor .docx-dialog__preview {
   position: relative;
@@ -8484,10 +9747,6 @@ p.docx-review__refused {
   margin: 1px 0 0;
   accent-color: var(--doc-primary);
   cursor: pointer;
-}
-.docx-editor .docx-dialog__checkbox-row:where(:has(input:disabled)) {
-  color: var(--doc-text-subtle);
-  cursor: default;
 }
 .docx-editor .docx-dialog__range {
   flex: 1 1 auto;
@@ -8656,6 +9915,29 @@ p.docx-review__refused {
   line-height: 1.4;
   color: var(--doc-text-muted);
 }
+/* A hint that shows only while the user points at or moves the focus through its group. It
+   keeps its space, and opacity keeps it in the accessibility tree for aria-describedby. */
+.docx-editor .docx-dialog__hint--on-focus {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+.docx-editor .docx-dialog__fieldset:has(:focus-visible) .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+/* A touch screen has no hover to reveal it, so the hint stays shown there. */
+@media (hover: none) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    transition: none;
+  }
+}
 
 /* Inputs, selects and text areas */
 .docx-editor .docx-dialog__input,
@@ -8747,6 +10029,12 @@ p.docx-review__refused {
   line-height: 1.4;
   color: var(--doc-text);
   cursor: pointer;
+}
+/* After the base rule, so a disabled option reads as disabled. */
+.docx-editor .docx-dialog__checkbox-row:has(input:disabled),
+.docx-editor .docx-dialog__checkbox-row :where(input:disabled) {
+  color: var(--doc-text-subtle);
+  cursor: default;
 }
 .docx-editor .docx-dialog__checkbox-row :where(input[type='checkbox']) {
   flex: 0 0 auto;
@@ -10330,4 +11618,12 @@ p.docx-review__refused {
   width: 18px;
   height: 18px;
   fill: currentColor;
+}
+
+/* The Language picker marks the languages that hyphenate automatically with a muted word,
+   in the menu bar row and in the toolbar menu alike. */
+.docx-editor .docx-language__hint {
+  margin-inline-start: 8px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
 }

@@ -196,6 +196,58 @@ describe('createDocumentSearch', () => {
     expect(focused).toBe(1);
   });
 
+  test('navigation gives focus back when the selection write focuses the pages', () => {
+    const { editor, host } = mount();
+    const search = createDocumentSearch(editor);
+    const input = document.createElement('input');
+    document.body.append(input);
+    cleanups.push(() => input.remove());
+    // A browser focuses the editing host that gets a selection. The test DOM does not, so the
+    // stub does it, as the browser does.
+    const pages = host.querySelector<HTMLElement>('[contenteditable]')!;
+    const selectMatch = editor.selectMatch.bind(editor);
+    editor.selectMatch = (match) => {
+      pages.focus();
+      return selectMatch(match);
+    };
+    input.focus();
+    search.find('Supplier');
+    expect(search.next()).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(search.next()).toBe(true);
+    expect(search.getState().activeIndex).toBe(1);
+    expect(document.activeElement).toBe(input);
+    // The selection is on the match, and the document did not change.
+    expect(editor.query({ type: 'selectedText' })).toBe('Supplier');
+    expect(search.find('Supplier')).toHaveLength(3);
+    // Focus in the pages stays in the pages.
+    pages.focus();
+    expect(search.next()).toBe(true);
+    expect(document.activeElement).toBe(pages);
+  });
+
+  test('navigation gives focus back to a search box in a shadow root', () => {
+    const shadowHost = document.createElement('div');
+    document.body.append(shadowHost);
+    cleanups.push(() => shadowHost.remove());
+    const root = shadowHost.attachShadow({ mode: 'open' });
+    const { editor, host, scroller } = mount();
+    const input = document.createElement('input');
+    // The editor and its search box both live in the shadow root.
+    root.append(input, scroller);
+    const search = createDocumentSearch(editor);
+    const pages = host.querySelector<HTMLElement>('[contenteditable]')!;
+    const selectMatch = editor.selectMatch.bind(editor);
+    editor.selectMatch = (match) => {
+      pages.focus();
+      return selectMatch(match);
+    };
+    input.focus();
+    search.find('Supplier');
+    expect(search.next()).toBe(true);
+    expect(root.activeElement).toBe(input);
+  });
+
   test('the active match stays on its occurrence when an edit adds an earlier match', async () => {
     const { editor } = mount();
     const search = createDocumentSearch(editor);

@@ -72,7 +72,7 @@ test.each([30, 42, 54, 60, 66, 78])('compressed colon ink stays within a %s pt l
     }
 });
 
-test('Word restores colon compression after wrapping and cache reuse', () => {
+test('layout restores colon compression after wrapping and cache reuse', () => {
   const session = createLayoutSession();
   const textLines = (width: number, enabled = true) =>
     linesOf(layout(width, session, enabled)).map((line) =>
@@ -113,7 +113,7 @@ test('a centered colon retains the complete band for highlight and shading', () 
 });
 
 // Hiragino Mincho ProN W3, 12 pt, 54 pt measure.
-test('Word narrow-line origins survive every source-run split', () => {
+test('expected narrow-line origins survive every source-run split', () => {
   const text = '甲甲甲甲：【乙丙丁';
   const run = (value: string) =>
     `<w:r><w:rPr><w:sz w:val="24"/><w:kern w:val="2"/></w:rPr><w:t>${value}</w:t></w:r>`;

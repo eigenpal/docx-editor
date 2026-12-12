@@ -2,10 +2,10 @@
 // want it.
 //
 // This component registers a `document`-level keydown listener in the BUBBLE phase and binds
-// Word's Ctrl/Cmd `=` pair itself. `DocxEditor.Viewport` claims the same chord for live zoom
-// during CAPTURE, which runs first — so a host that mounts this toolbar around the new viewport
-// used to get the zoom AND the subscript toggle from one keystroke. The listener fails soft on
-// an already-claimed event, like the shared engine keymap does.
+// the Ctrl/Cmd `=` subscript/superscript pair itself. `DocxEditor.Viewport` claims the same chord
+// for live zoom during CAPTURE, which runs first — so a host that mounts this toolbar around the
+// new viewport used to get the zoom AND the subscript toggle from one keystroke. The listener fails
+// soft on an already-claimed event, like the shared engine keymap does.
 
 // MUST be first: happy-dom registration happens on import.
 import './dom-setup.ts';

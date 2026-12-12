@@ -1,9 +1,21 @@
 import type { EditorDropEvent } from './editor-drop.ts';
 import type { ResolvedRevisionMarkup } from './revision-markup.ts';
-import type { EditorError, EditorSnapshot } from './editor.ts';
+import type { EditorSnapshot } from './editor.ts';
 import type { HistoryDiagnostic } from './editor-scope.ts';
 import type { EditorDiagnostic } from './diagnostics.ts';
 import type { RevisionBatchSkipDetail } from './types.ts';
+
+/**
+ * An error the engine raised, carrying a machine-readable `code` alongside the message.
+ *
+ * `code` is optional because an `Error` from deeper down (a parser, a codec) is surfaced as-is
+ * rather than wrapped in a fabricated code. The editor's own codes: `invalidTarget` (`attach`
+ * cannot mount there), `unsupported` (a source it refuses to open), and `hostCallback` (a host
+ * callback such as a bookmark mark's `decorate` threw; the editor kept its default behavior).
+ */
+export interface EditorError extends Error {
+  readonly code?: string;
+}
 
 /**
  * What `editor.on(...)` can be subscribed to, and what each handler receives.
@@ -19,7 +31,13 @@ export interface EditorEvents {
   drop: (event: EditorDropEvent) => void;
   /** Local viewer preferences changed through the API or review dialog. */
   revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
-  /** A document mutation committed, with the ids it touched. */
+  /**
+   * A document mutation committed, with the ids it touched. A local handler runs after the edit
+   * completes. If it throws, the edit stays committed. A command that flushes buffered typing
+   * and then commits receives a typing listener's error after both edits finish. A command
+   * that makes no edit can leave the error to report as uncaught. If a listener throws while
+   * handling a peer's update, the receiver reports that error as uncaught and stays editable.
+   */
   change: (change: DocumentChange) => void;
   /**
    * A committed change added, changed, or deleted paragraphs. The ids are the `blockId`s that
@@ -52,7 +70,9 @@ export interface EditorEvents {
   /**
    * Observable editor state moved without a document change: the selection or its derived
    * formatting, the armed typing format, the open header or footer, the collaboration
-   * session's status, or the page count when pages finish laying out in the background.
+   * session's status, or the page count when pages finish laying out in the background. It
+   * also fires when a relayout changes the mark of the open note (`getNoteDisplayMark`), for
+   * example after a font loads in a document whose notes restart on each page.
    */
   selectionChange: (snapshot: EditorSnapshot) => void;
   error: (error: EditorError) => void;
@@ -122,6 +142,43 @@ export interface EditorEvents {
    * ```
    */
   hostChange: (event: EditorHostChange) => void;
+  /**
+   * The editor refused a reader's action and changed nothing: a key, typing, a clipboard
+   * action, or a table control in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
+   * shows it in `DocxEditor.RefusalNotice`, and the editor announces it through its own polite
+   * live region.
+   *
+   * It does not fire while a write lock is set (`snapshot().writeLock`), because the write-lock
+   * notice already says why. It does not fire for a refusal that only says there was nothing
+   * to do, such as `nothing to undo`, or for a picture or chart clipboard refusal, which the
+   * packaged chrome shows in a dialog.
+   *
+   * @example
+   * ```ts
+   * editor.on('refusal', ({ reason }) => {
+   *   showStatus(localizeDisabledReason(reason, t));
+   * });
+   * ```
+   */
+  refusal: (event: EditorRefusalEvent) => void;
+}
+
+/**
+ * The payload of the `refusal` event.
+ *
+ * @public
+ */
+export interface EditorRefusalEvent {
+  /**
+   * The engine's reason, in English, such as `'this content is locked'`. Translate it with
+   * `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+   */
+  readonly reason: string;
+  /**
+   * `'input'` for a key, typing, a clipboard action, or a table control in the pages, such as
+   * a row grip drag. `'command'` for an `exec()` call, such as a toolbar button.
+   */
+  readonly source: 'input' | 'command';
 }
 
 /**

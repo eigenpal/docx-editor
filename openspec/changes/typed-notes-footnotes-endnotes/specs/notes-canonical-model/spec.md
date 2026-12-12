@@ -171,9 +171,9 @@ Note parts SHALL pass both repository-owned oracles: the namespace-aware canonic
 - **WHEN** a note part contains markup outside this vocabulary
 - **THEN** it is preserved in order and reported by the digest's preserved-generic-node comparison
 
-### Requirement: Note identifiers are allocated inside the range Word accepts
+### Requirement: Note identifiers are allocated inside the range consumers accept
 
-`CT_FtnEdn/@w:id` is `ST_DecimalNumber` — `xsd:integer`, unbounded in the schema — while Word treats it as a signed 32-bit integer. Allocation SHALL seed from the maximum note id already present in the relevant note part, plus one, clamped to signed 32-bit, and SHALL NOT derive an id from a clock, timestamp, random source, or hash.
+`CT_FtnEdn/@w:id` is `ST_DecimalNumber` — `xsd:integer`, unbounded in the schema — while consumers treat it as a signed 32-bit integer. Allocation SHALL seed from the maximum note id already present in the relevant note part, plus one, clamped to signed 32-bit, and SHALL NOT derive an id from a clock, timestamp, random source, or hash.
 
 Negative and zero ids are **reserved**: the comprehensive fixture uses `-1` for `separator` and `0` for `continuationSeparator`. Allocation SHALL only produce positive ids, and SHALL NOT reuse a reserved value even when no separator note occupies it.
 
@@ -189,7 +189,7 @@ Negative and zero ids are **reserved**: the comprehensive fixture uses `-1` for 
 
 #### Scenario: Exported ids stay inside signed 32-bit
 
-- **WHEN** a package containing engine-authored notes is saved and opened in Word
+- **WHEN** a package containing engine-authored notes is saved and opened in other DOCX applications
 - **THEN** it opens without a repair prompt
 - **AND** a conformance test asserts the bound directly rather than relying on schema validation
 

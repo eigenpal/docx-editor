@@ -139,7 +139,7 @@ For a modal progress dialog, pass `job.print({ beforePrint: closeDialog })`. The
 
 ## Limits
 
-- Printing calls `save()` first, which validates form input and can refresh fields with an undo step. See [Save a document](/docs/2.x/guides/loading-and-saving#save-a-document).
+- Printing calls `save()` first. Saving validates form input and refreshes eligible fields without adding an undo step. See [Save a document](/docs/2.x/guides/loading-and-saving#save-a-document).
 - **Cancel** during preparation discards a conversion result that arrives later.
 - The packaged print action stays unavailable during preparation and while its error dialog is open.
 - Without `menu.exporters.pdf`, the browser handles the shortcut, and **File > Print** opens a setup error.

@@ -15,6 +15,7 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { hyphenationPatternsRevision } from './hyphenation/hyphenation-languages.ts';
 
 /**
  * A small retained LRU. Strings only — it pins a bounded set of control tokens, never their
@@ -61,6 +62,25 @@ export function producerWithControlContext(base: string | undefined, token: stri
   return producer;
 }
 
+/**
+ * With `w:autoHyphenation` on (ECMA-376 Part 1, §17.15.1.10), each load of hyphenation
+ * patterns can move line breaks. The producer reaches every paragraph break key and every
+ * memo of a story, so the load revision in it makes each of them lay out again. 0 when the
+ * document does not hyphenate, so a load moves nothing in it.
+ */
+function hyphenationRevisionOf(styleCascade: StyleCascadeTable | undefined): number {
+  return styleCascade?.autoHyphenation === true ? hyphenationPatternsRevision() : 0;
+}
+
+/** `producer` with the hyphenation pattern revision, for a story laid out without a pass. */
+export function withHyphenationProducer(
+  producer: string,
+  styleCascade: StyleCascadeTable | undefined
+): string {
+  const revision = hyphenationRevisionOf(styleCascade);
+  return revision > 0 ? `${producer}|hyph:${revision}` : producer;
+}
+
 interface PassProducerEntry {
   readonly base: string | undefined;
   readonly noteMarks: NoteMarkContext | undefined;
@@ -69,6 +89,7 @@ interface PassProducerEntry {
   readonly authorFilter: RevisionAuthorFilter | undefined;
   readonly pageNumberFormat: string | undefined;
   readonly compatibilityMode: number | undefined;
+  readonly hyphenation: number;
   readonly producer: string;
 }
 
@@ -90,7 +111,8 @@ function passProducerEntryMatches(
   displayMode: RevisionDisplayMode,
   authorFilter: RevisionAuthorFilter | undefined,
   pageNumberFormat: string | undefined,
-  compatibilityMode: number | undefined
+  compatibilityMode: number | undefined,
+  hyphenation: number
 ): entry is PassProducerEntry {
   return (
     entry != null &&
@@ -100,7 +122,8 @@ function passProducerEntryMatches(
     entry.displayMode === displayMode &&
     entry.authorFilter === authorFilter &&
     entry.pageNumberFormat === pageNumberFormat &&
-    entry.compatibilityMode === compatibilityMode
+    entry.compatibilityMode === compatibilityMode &&
+    entry.hyphenation === hyphenation
   );
 }
 
@@ -129,6 +152,7 @@ export function passProducerOf(
   compatibilityMode?: number
 ): string {
   const entry = styleCascade ? passProducersByCascade.get(styleCascade) : cascadeFreeProducerSlot;
+  const hyphenation = hyphenationRevisionOf(styleCascade);
   if (
     passProducerEntryMatches(
       entry,
@@ -138,7 +162,8 @@ export function passProducerOf(
       displayMode,
       authorFilter,
       pageNumberFormat,
-      compatibilityMode
+      compatibilityMode,
+      hyphenation
     )
   ) {
     return entry.producer;
@@ -151,7 +176,8 @@ export function passProducerOf(
     (displayMode === DEFAULT_REVISION_DISPLAY_MODE ? '' : `|rev:${displayMode}`) +
     (authorFilter ? `|reviewers:${authorFilter.cacheKey}` : '') +
     (pageNumberFormat !== undefined ? `|pnf:${pageNumberFormat}` : '') +
-    (compatibilityMode !== undefined ? `|compat:${compatibilityMode}` : '');
+    (compatibilityMode !== undefined ? `|compat:${compatibilityMode}` : '') +
+    (hyphenation > 0 ? `|hyph:${hyphenation}` : '');
   const fresh: PassProducerEntry = {
     base,
     noteMarks,
@@ -160,6 +186,7 @@ export function passProducerOf(
     authorFilter,
     pageNumberFormat,
     compatibilityMode,
+    hyphenation,
     producer,
   };
   if (styleCascade) passProducersByCascade.set(styleCascade, fresh);

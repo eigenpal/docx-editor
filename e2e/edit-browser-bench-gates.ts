@@ -31,7 +31,7 @@ export interface ExpectedLayoutWork {
  * single character.
  */
 export const TRACKED_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork> = {
-  // 151 reused, up from 145, since Word's cell margins stopped adding 6pt to every row of
+  // 151 reused, up from 145, since the default cell margins stopped adding 6pt to every row of
   // this fixture's tables: a one-character edit reflows less of the page it lands on, so six
   // more pages of the tail survive. `placed`, `total` and `fullPasses` are unchanged, which
   // is what makes it a like-for-like comparison — the same work over a shorter document
@@ -39,7 +39,7 @@ export const TRACKED_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork> = 
   'tracked-editing-character': { placed: 3, total: 620, reusedPages: 151, fullPasses: 1 },
   'tracked-suggesting-character': { placed: 3, total: 620, reusedPages: 151, fullPasses: 1 },
   // A 100-character tracked insert used to reflow roughly half the numbered clauses (311 of
-  // 620). Word's cell margins took 6pt off every row of this fixture's tables, and the
+  // 620). The default cell margins took 6pt off every row of this fixture's tables, and the
   // cascade collapsed with them: 8 placed, and 150 of the tail reused instead of 72.
   //
   // Checked before pinning, because a 20x drop is as likely to mean the fixture stopped
@@ -80,7 +80,7 @@ export const PINNED_HUGE_EXPECTED_LAYOUT_WORK: Record<string, ExpectedLayoutWork
 /**
  * Pinned for the ~1,000-page stress fixture (synthetic-huge-tracked.docx).
  *
- * This fixture is tracked clauses in tables, so Word's cell margins moved every row of it
+ * This fixture is tracked clauses in tables, so the default cell margins moved every row of it
  * and every counter here with them. `total` is 4,250 on both sides — the same document,
  * doing less work over it, and reusing more of the tail.
  */

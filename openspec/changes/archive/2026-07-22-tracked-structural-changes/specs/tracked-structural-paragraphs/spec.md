@@ -82,7 +82,7 @@ When suggesting mode is active, pressing Backspace at the start of a non-first p
 
 ### Requirement: Accept and reject paragraph-mark revisions
 
-The system SHALL extend accept/reject to operate on `pPrIns` and `pPrDel` attrs per Word semantics, addressable by `acceptChangeById(revisionId)` and `rejectChangeById(revisionId)`. The commands SHALL group sites by the revision triple `(id, author, date)` and resolve all matching sites in one PM transaction.
+The system SHALL extend accept/reject to operate on `pPrIns` and `pPrDel` attrs per the revision semantics, addressable by `acceptChangeById(revisionId)` and `rejectChangeById(revisionId)`. The commands SHALL group sites by the revision triple `(id, author, date)` and resolve all matching sites in one PM transaction.
 
 Per-marker rules:
 

@@ -64,7 +64,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "הדפס הערות",
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
-    "printMarkup": "סימון"
+    "printMarkup": "סימון",
+    "writeLock": {
+      "contentLocked": "תוכן נעול",
+      "dataBound": "תוכן מקושר לנתונים",
+      "preview": "תצוגה מקדימה פתוחה",
+      "protected": "מוגן",
+      "readOnly": "לקריאה בלבד",
+      "refresh": "מרענן",
+      "tableOfContents": "הסמן בתוכן העניינים",
+      "viewing": "אין עריכה בזמן צפייה"
+    },
+    "refreshToc": "רענן תוכן עניינים",
+    "insertFooter": "כותרת תחתונה",
+    "insertHeader": "כותרת עליונה",
+    "pageNumbers": "מספרי עמודים…"
   },
   "formattingBar": {
     "groups": {
@@ -81,7 +95,8 @@
       "format": "עיצוב",
       "direction": "כיוון טקסט",
       "chart": "תרשים",
-      "shape": "צורה"
+      "shape": "צורה",
+      "layout": "פריסה"
     },
     "undo": "בטל",
     "undoShortcut": "בטל (Ctrl+Z)",
@@ -235,7 +250,7 @@
     "lighterPercent": "{color}, בהיר יותר ב-{percent}%",
     "darkerPercent": "{color}, כהה יותר ב-{percent}%",
     "hexColor": "צבע הקסדצימלי",
-    "invalidHex": "הקלד צבע בתבנית #RRGGBB."
+    "invalidHex": "הקלד צבע בתבנית \u2066#RRGGBB\u2069."
   },
   "dialogs": {
     "imageProperties": {
@@ -280,6 +295,16 @@
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "החל על",
       "applyToDocument": "כל המסמך",
       "applyToSection": "מקטע זה"
@@ -389,14 +414,17 @@
       "tabRemove": "נקה",
       "tabStops": "עצירות טאב",
       "tabPositionLabel": "{position} אינץ׳",
+      "tabPositionLabelCm": "{position} ס״מ",
       "tabRemoveAt": "נקה את עצירת הטאב במיקום {position} אינץ׳",
+      "tabRemoveAtCm": "נקה את עצירת הטאב במיקום {position} ס״מ",
       "refused": "לא ניתן להחיל ערכים אלה כאן.",
       "tabMixed": "לפסקאות שנבחרו יש עצירות טאב שונות.",
       "mixed": "מעורב",
       "notShown": "לא מוצג כאן",
       "direction": "כיוון",
       "directionLtr": "משמאל לימין",
-      "directionRtl": "מימין לשמאל"
+      "directionRtl": "מימין לשמאל",
+      "menuRow": "פסקה…"
     },
     "bookmark": {
       "title": "סימנייה",
@@ -425,7 +453,47 @@
       "range": "הזינו מספר שלם מ-1 עד {max}",
       "oneCell": "פצלו לשני תאים לפחות",
       "submit": "פיצול"
+    },
+    "deleteCells": {
+      "shiftLeft": "הזזת תאים שמאלה",
+      "shiftUp": "הזזת תאים למעלה",
+      "deleteColumns": "מחק עמודה שלמה",
+      "deleteRows": "מחק שורה שלמה",
+      "ok": "אישור",
+      "title": "מחק תאים"
+    },
+    "pageNumbers": {
+      "continue": "המשך מהמקטע הקודם",
+      "format": "תבנית מספר",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "מספור עמודים",
+      "range": "הזן מספר שלם מ-0 עד {max}",
+      "scope": "החל על",
+      "scopeDocument": "כל המסמך",
+      "scopeSection": "מקטע זה",
+      "startAt": "התחל ב-",
+      "title": "מספרי עמודים",
+      "formatOther": "אחר (שמור את התבנית הנוכחית)"
+    },
+    "numberingValue": {
+      "title": "הגדרת ערך מספור",
+      "startNewList": "התחלת רשימה חדשה",
+      "continueList": "המשך מהרשימה הקודמת",
+      "value": "הגדרת הערך ל",
+      "preview": "תצוגה מקדימה: {value}",
+      "range": "יש להזין מספר שלם מ-{min} עד {max}",
+      "failed": "לא ניתן היה להגדיר את המספר",
+      "submit": "אישור",
+      "mode": "אופן מספור הפריט"
     }
+  },
+  "units": {
+    "inch": "אינץ׳",
+    "cm": "ס״מ"
   },
   "comments": {
     "unknown": "לא ידוע",
@@ -465,9 +533,19 @@
     "pasteWithoutFormatting": "הדבק ללא עיצוב",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "העתק עיצוב",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "הדבק עיצוב",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "הוסף מעבר עמוד",
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "מחיקת מעבר מקטע",
+    "sectionBreakToContinuous": "שינוי למעבר מקטע רציף",
+    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)",
+    "updateAllFields": "עדכון כל השדות",
+    "updateField": "עדכון שדה",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "המשך מספור",
+    "restartNumbering": "התחל מחדש מ-1",
+    "setNumberingValue": "הגדרת ערך מספור…"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -498,6 +576,18 @@
     "insertColumnRight": "הוסף עמודה ימינה",
     "deleteRow": "מחק שורה",
     "deleteColumn": "מחק עמודה",
+    "moveRowUp": "העבר שורה למעלה",
+    "moveRowDown": "העבר שורה למטה",
+    "moveColumnLeft": "העבר עמודה שמאלה",
+    "moveColumnRight": "העבר עמודה ימינה",
+    "dragRow": "גרור כדי להעביר את השורה",
+    "dragColumn": "גרור כדי להזיז את העמודה",
+    "dragTable": "גרור כדי להזיז את הטבלה",
+    "rowOptions": "אפשרויות שורה",
+    "columnOptions": "אפשרויות עמודה",
+    "rowGrip": "גרור כדי להעביר את השורה. לחץ לאפשרויות שורה.",
+    "columnGrip": "גרור כדי להעביר את העמודה. לחץ לאפשרויות עמודה.",
+    "tableOptions": "אפשרויות טבלה",
     "deleteTable": "מחק טבלה",
     "mergeCells": "מזג תאים",
     "splitCell": "פצל תא",
@@ -520,6 +610,13 @@
     },
     "moreOptions": "אפשרויות טבלה נוספות",
     "selectTable": "בחר את הטבלה כולה",
+    "select": "בחירה",
+    "rows": "שורות",
+    "columns": "עמודות",
+    "cells": "תאים",
+    "selectCell": "בחירת תא",
+    "selectColumn": "בחירת עמודה",
+    "selectRow": "בחירת שורה",
     "borderStyles": {
       "dashed": "מקווקו",
       "dotted": "מנוקד",
@@ -535,7 +632,10 @@
       "threePt": "3 נק'",
       "twoPt": "2 נק'"
     },
-    "clearCellFill": "נקה מילוי תא"
+    "clearCellFill": "נקה מילוי תא",
+    "deleteColumns": "מחק עמודות",
+    "deleteRows": "מחק שורות",
+    "repeatHeaderRow": "חזור כשורת כותרת"
   },
   "tableAdvanced": {
     "verticalAlignment": "יישור אנכי",
@@ -596,7 +696,9 @@
     "previewContent": "תצוגה מקדימה של השינויים המוצעים",
     "documentViewport": "עמודי המסמך",
     "grammarIssueCount": "{count, plural, =0 {אין שגיאות דקדוק.} one {שגיאת דקדוק אחת.} other {# שגיאות דקדוק.}}",
-    "spellingIssueCount": "{count, plural, =0 {אין שגיאות כתיב.} one {שגיאת כתיב אחת.} other {# שגיאות כתיב.}}"
+    "spellingIssueCount": "{count, plural, =0 {אין שגיאות כתיב.} one {שגיאת כתיב אחת.} other {# שגיאות כתיב.}}",
+    "fontAccessAllow": "אישור גישה לגופנים",
+    "fontAccessNotice": "יש לאשר גישה לגופנים במכשיר זה כדי לשמור על מעברי השורות והעמודים של מסמך זה."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "טקסט לתצוגה",
@@ -612,7 +714,10 @@
     "insertTitle": "הוסף קישור",
     "openLink": "פתח קישור",
     "refused": "לא ניתן להחיל את הקישור. בדוק את הכתובת ונסה שוב.",
-    "urlLabel": "כתובת URL"
+    "urlLabel": "כתובת URL",
+    "refusedAddress": "לא ניתן להשתמש בכתובת הזו. השתמש בכתובת אינטרנט, דוא\"ל, טלפון או FTP.",
+    "refusedBookmarkName": "לא ניתן להשתמש בשם הסימניה הזה. הקלד שם סימניה אחרי הסימן #.",
+    "refusedMissing": "הקלד כתובת או שם סימניה."
   },
   "headerFooter": {
     "header": "כותרת עליונה",
@@ -636,6 +741,10 @@
     "differentOddEvenHint": "חל על כל המסמך.",
     "linkToPrevious": "קשר לקודם",
     "unlinkFromPrevious": "נתק מהקודם",
+    "linkConfirmHeader": "למחוק את הכותרת העליונה הזו ולהשתמש בכותרת העליונה של המקטע הקודם?",
+    "linkConfirmFooter": "למחוק את הכותרת התחתונה הזו ולהשתמש בכותרת התחתונה של המקטע הקודם?",
+    "linkConfirmYes": "כן",
+    "linkConfirmNo": "לא",
     "headerDistance": "מרחק כותרת עליונה מהקצה",
     "footerDistance": "מרחק כותרת תחתונה מהקצה",
     "removeHeader": "הסר כותרת עליונה",
@@ -670,7 +779,8 @@
     "rightIndent": "כניסה ימנית",
     "topMargin": "שוליים עליונים",
     "bottomMargin": "שוליים תחתונים",
-    "hangingIndent": "כניסה תלויה"
+    "hangingIndent": "כניסה תלויה",
+    "tabStop": "עצירת טאב: {alignment}, {position}"
   },
   "loading": {
     "label": "טוען"
@@ -682,7 +792,9 @@
       "notDocx": "הקובץ אינו מסמך .docx. בחר קובץ .docx, או שמור את הקובץ כ‑.docx במעבד תמלילים שולחני ונסה שוב.",
       "tooLarge": "הקובץ גדול או מורכב מדי לפתיחה כאן. נסה עותק קטן יותר, למשל עם פחות עמודים או תמונות.",
       "blocked": "הקובץ מכיל תוכן שהעורך אינו פותח מטעמי אבטחה. שמור אותו שוב כ‑.docx במעבד תמלילים שולחני ונסה שוב.",
-      "unknown": "משהו השתבש בזמן פתיחת הקובץ. נסה שוב. אם הבעיה נמשכת, נסה עותק אחר של הקובץ."
+      "unknown": "משהו השתבש בזמן פתיחת הקובץ. נסה שוב. אם הבעיה נמשכת, נסה עותק אחר של הקובץ.",
+      "legacyFormat": "קובץ זה משתמש בתבנית \u200E.doc\u200E הישנה, שהעורך אינו תומך בה. המירו את הקובץ ל־\u200E.docx\u200E לפני פתיחתו.",
+      "passwordProtected": "מסמך זה מוגן בסיסמה. הסירו את הסיסמה ושמרו אותו שוב לפני פתיחתו."
     },
     "code": "קוד שגיאה: {code}"
   },
@@ -762,7 +874,10 @@
   "toc": {
     "refresh": "עדכון הטבלה כולה",
     "refreshPageNumbers": "עדכון מספרי עמודים בלבד",
-    "remove": "הסרת תוכן העניינים"
+    "remove": "הסרת תוכן העניינים",
+    "tabLabel": "תוכן העניינים",
+    "tabRefresh": "עדכון",
+    "emptyHint": "תוכן העניינים ריק."
   },
   "reviewers": {
     "label": "סוקרים",
@@ -797,7 +912,19 @@
       "searching": "מחפש…",
       "wholeWord": "מילים שלמות בלבד",
       "total": "{total, plural, one {תוצאה אחת} other {# תוצאות}}",
-      "totalTruncated": "{total, plural, other {#+ תוצאות}}"
+      "totalTruncated": "{total, plural, other {#+ תוצאות}}",
+      "replace": {
+        "inputAriaLabel": "החלף ב",
+        "placeholder": "החלף ב",
+        "refused": "לא ניתן להחליף התאמה זו.",
+        "refusedAll": "לא ניתן להחליף את ההתאמות.",
+        "replace": "החלף",
+        "replaceAll": "החלף הכול",
+        "replaced": "{count, plural, =0 {לא הוחלפו התאמות.} one {הוחלפה התאמה אחת.} other {הוחלפו # התאמות.}}",
+        "skipped": "{count, plural, one {לא ניתן לשנות התאמה אחת.} other {לא ניתן לשנות # התאמות.}}",
+        "toggle": "החלפה",
+        "toggleTitle": "החלפה ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "לא נמצאו כותרות. הוסף כותרות למסמך כדי לראות אותן כאן."
@@ -897,6 +1024,7 @@
     "scopeDocument": "כל המסמך",
     "scopeSection": "מקטע זה",
     "previewFallback": "הערת שוליים",
+    "openHint": "לחץ פעמיים כדי לפתוח",
     "chromeAriaLabel": "עריכת הערות",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "הערת שוליים",
@@ -952,7 +1080,8 @@
     "trackedChange": "שינוי במעקב",
     "changeAnnouncement": "{change} מאת {author}: {text}",
     "replyTargetResolved": "השינוי נפתר, ולכן התשובה לא פורסמה.",
-    "compareDocuments": "השוואת מסמכים"
+    "compareDocuments": "השוואת מסמכים",
+    "emptyInBalloons": "אין פריטים להצגה בחלונית זו. שינויים מסומנים גלויים נפתחים בבלונים."
   },
   "imageAltText": {
     "description": "תיאור",
@@ -963,15 +1092,18 @@
     "errors": {
       "readOnly": "המסמך הזה הוא לקריאה בלבד.",
       "noTarget": "שחררו על טקסט שניתן לעריכה.",
-      "unsupported": "שחררו תמונת PNG, JPEG, GIF או טקסט."
+      "unsupported": "שחררו תמונת PNG, JPEG, GIF, TIFF או טקסט.",
+      "locked": "לא ניתן לשחרר טקסט בתוכן נעול.",
+      "otherStory": "שחררו את הטקסט בטקסט הראשי של המסמך."
     }
   },
   "imageInsert": {
     "errors": {
       "title": "לא ניתן להוסיף את התמונה",
       "emptyFile": "הקובץ שנבחר ריק.",
-      "invalidSignature": "הקובץ אינו תמונת PNG, JPEG או GIF נתמכת.",
+      "invalidSignature": "הקובץ אינו תמונת PNG, JPEG, GIF או TIFF נתמכת.",
       "oversize": "התמונה חורגת מהגודל המרבי המותר.",
+      "busy": "תמונה אחרת עדיין מתווספת. נסו שוב כשהיא תופיע.",
       "refused": "לא ניתן להוסיף את התמונה.",
       "unsupportedFormat": "תבנית תמונה זו אינה נתמכת להוספה.",
       "staleTarget": "המסמך השתנה לפני שהתמונה הוכנסה. הוסיפו את התמונה שוב."
@@ -1033,6 +1165,17 @@
     "cellStructureSuggesting": "כבו את מצב ההצעות כדי למזג או לפצל תאים. אי אפשר להציע שינויים כאלה.",
     "tableDeleteSuggesting": "כבו את מצב ההצעות כדי למחוק את כל הטבלה, או מחקו את השורות שלה אחת אחת. אי אפשר להציע מחיקה של טבלה שלמה.",
     "tableMoveSuggesting": "כבו את מצב ההצעות כדי להזיז את הטבלה. אי אפשר להציע הזזה של טבלה.",
+    "rowsAtTop": "אין דבר מעל הטבלה שהשורות יכולות לעבור",
+    "rowsAtBottom": "אין דבר מתחת לטבלה שהשורות יכולות לעבור",
+    "columnsAtLeft": "העמודות כבר נמצאות בקצה השמאלי של הטבלה",
+    "columnsAtRight": "העמודות כבר נמצאות בקצה הימני של הטבלה",
+    "rowsWrapped": "בטבלה זו יש שורות בתוך פקד תוכן, ולכן לא ניתן להעביר את השורות שלה",
+    "columnsIrregular": "בטבלה זו יש שורות שאינן ממלאות את רשת העמודות שלה, ולכן לא ניתן להעביר את העמודות שלה",
+    "columnMoveSuggesting": "כבה את מצב ההצעות כדי להעביר עמודה. לא ניתן להציע העברת עמודה.",
+    "rowMoveSuggesting": "כבה את מצב ההצעות כדי להעביר שורות אלה. לא ניתן להעביר כהצעה שורות עם סימניות, הערות, הערות שוליים, שדות, תמונות, פקדי תוכן, טבלאות מקוננות או שינויים במעקב.",
+    "rowDropInMerge": "לא ניתן לשחרר שורה בתוך תאים ממוזגים",
+    "columnDropInMerge": "לא ניתן לשחרר עמודה בתוך תאים ממוזגים",
+    "rowsSplitMerge": "שורות אלה חולקות תאים ממוזגים עם שורות מחוץ לבחירה. בחר את כל השורות הממוזגות כדי להזיז אותן",
     "selectTableRowUnsupported": "בחירה של שורה שלמה בטבלה אינה זמינה",
     "selectTableColumnUnsupported": "בחירה של עמודה שלמה בטבלה אינה זמינה",
     "legacyMerge": "הטבלה משתמשת בסוג ישן של תא ממוזג שאי אפשר לשנות כאן",
@@ -1056,6 +1199,7 @@
     "unavailable": "פקודה זו אינה זמינה",
     "viewing": "מסמך זה פתוח לצפייה",
     "compareCollaboration": "השוואת מסמכים אינה זמינה בסשן עריכה משותף.",
+    "collaborationWaiting": "ממתין לשינויים האחרונים של שותפי העריכה. נסה שוב בעוד רגע.",
     "bodyOnlyNote": "הערות שוליים והערות סיום מתווספות מתוך גוף המסמך.",
     "bodyOnlySectionBreak": "מעברי מקטע מתווספים לגוף המסמך.",
     "bodyOnlyToc": "תוכן עניינים מתווסף לגוף המסמך.",
@@ -1082,6 +1226,9 @@
     "cannotIndentFurther": "לא ניתן להגדיל עוד את הכניסה של הבחירה",
     "noGoToView": "מעבר אינו זמין כאן",
     "noBookmarkDialog": "לא ניתן להוסיף סימניות כאן",
+    "cellsCannotShift": "לא ניתן להזיז את התאים האלה, כי תא ממוזג או שורה לא אחידה חוסמים אותם.",
+    "suggestingCellShift": "מצב הצעות לא יכול להזיז תאים. צא ממצב הצעות כדי להזיז אותם, או מחק שורות או עמודות שלמות.",
+    "sharedUndoRefused": "משתתף אחר ערך את התוכן הזה, ולכן אי אפשר לבטל אותו.",
     "groupMemberMove": "צורה בתוך קבוצה אינה זזה, משנה גודל או נמחקת בנפרד. הקש Escape כדי לבחור את הקבוצה.",
     "groupMemberProperties": "צורה בתוך קבוצה מקבלת את הגלישה, הטקסט החלופי והמאפיינים מהקבוצה. הקש Escape כדי לבחור את הקבוצה.",
     "drawingClipboardParts": "ציור זה מקושר לנתונים שלא ניתן להעתיק, כגון דיאגרמה או אובייקט מוטבע.",
@@ -1094,13 +1241,110 @@
     "linkedTextBoxPaste": "לא ניתן להדביק טקסט בתיבת טקסט מקושרת. מקמו את הסמן בטקסט כדי להדביק.",
     "textBoxPicturePaste": "תיבת טקסט מקבלת טקסט בלבד. הדביקו ללא עיצוב כדי להדביק את הטקסט בלבד.",
     "shapePasteText": "בצורה זו אין טקסט להדבקה. מקמו את הסמן בטקסט כדי להדביק.",
-    "textBoxPaste": "לא ניתן לערוך את הטקסט בתיבת טקסט זו. מקמו את הסמן בטקסט כדי להדביק."
+    "textBoxPaste": "לא ניתן לערוך את הטקסט בתיבת טקסט זו. מקמו את הסמן בטקסט כדי להדביק.",
+    "equationMatrix": "לא ניתן לערוך מטריצה זו בכתיב ליניארי, כי להגדרות היישור, הריווח או מציין המיקום שלה אין צורה ליניארית.",
+    "equationMatrixCell": "לא ניתן לערוך מטריצה זו בכתיב ליניארי, כי תא מכיל טקסט כגון & או @ או סוגר ללא התאמה.",
+    "equationMatrixDelimiter": "ניתן לערוך תוחם בכתיב ליניארי רק כזוג סוגריים אחד סביב מטריצה, ללא הגדרות תוחם אחרות.",
+    "equationMatrixFence": "לא ניתן לערוך את תווי התוחם האלה בכתיב ליניארי. סביב מטריצה, השתמשו ב-(), [], || או ‖‖.",
+    "equationMatrixNotationText": "לא ניתן לערוך משוואה זו בכתיב ליניארי, כי הטקסט שלה מכיל \u2066■(\u2069 או \u2066\\matrix(\u2069, שמתחילים מטריצה.",
+    "equationMatrixRagged": "ודאו שבכל שורה של המטריצה יש אותו מספר תאים.",
+    "equationTooLarge": "המשוואה גדולה מדי. השתמשו בפחות חלקים מקוננים או חוזרים.",
+    "equationTextTooLong": "המשוואה ארוכה מדי. השתמשו ב-512 תווים לכל היותר.",
+    "equationMatrixTooLarge": "מטריצה יכולה לכלול עד 64 שורות ו-64 עמודות.",
+    "equationTooLargeToEdit": "המשוואה גדולה מדי לעריכה בכתיב ליניארי.",
+    "imageTrackedReplace": "לא ניתן להחליף תמונה זו כהצעה",
+    "pictureInsertFieldResult": "לא ניתן להוסיף תמונה בתוך תוצאת שדה. מקמו את הסמן מחוץ לשדה.",
+    "pictureInsertForeign": "לא ניתן למקם תמונה בתוך הצעה של מחבר אחר כאן. הזיזו את הסמן אל מחוץ לקישור או לפקד התוכן.",
+    "pictureInsertRefused": "לא ניתן להוסיף תמונה כאן. הזיזו את הסמן.",
+    "pictureInvalid": "התמונה אינה תמונת PNG,\u200F JPEG,\u200F GIF,\u200F BMP או WebP חוקית.",
+    "previewInvalid": "התצוגה המקדימה אינה תמונת PNG,\u200F JPEG,\u200F GIF,\u200F BMP או WebP חוקית.",
+    "trackedAuthor": "מצב הצעות דורש שם מחבר. הגדירו מחבר כדי להציע שינויים.",
+    "tocReadOnly": "תוכן העניינים נוצר אוטומטית ולא ניתן לערוך אותו.",
+    "tocBlock": "פעולה זו תיכנס לתוך תוכן העניינים. הוסיפו תחילה פסקה אחרי שורה זו.",
+    "pictureInsertPosition": "לא ניתן למקם תמונה כאן. הרחיקו את הסמן מהשדה או מההפניה להערה.",
+    "pictureInsertTableCell": "לא ניתן להוסיף תמונה בתוך טקסט בתא טבלה. הזיזו את הסמן לתחילת הטקסט בתא או לסופו.",
+    "editingModeChanged": "מצב העריכה השתנה. הפעילו את הפקודה שוב.",
+    "replaceFieldResult": "מצב הצעות לא יכול להציע החלפה בתוך תוצאת שדה.",
+    "replacePosition": "מצב הצעות לא יכול להציע את ההחלפה במיקום זה.",
+    "replaceCrowded": "מצב הצעות לא יכול להציע החלפה בפסקה גדולה כל כך, עם יותר מ-128 תמונות ואובייקטים או תוכן רב מדי. החליפו אותו במצב עריכה.",
+    "replaceNoPosition": "לאובייקט זה אין מיקום משלו בטקסט, לכן מצב הצעות לא יכול להציע את החלפתו.",
+    "replacePictureControl": "פקד תוכן של תמונה מכיל תמונה אחת, לכן מצב הצעות לא יכול להציע החלפה.",
+    "objectOwner": "אובייקט בחלק זה לא יכול לקבל חלק נתונים חדש.",
+    "objectTooLarge": "הסימון של אובייקט זה גדול מדי או מקונן לעומק רב מדי כדי לכתוב אותו מחדש.",
+    "replaceUnresolved": "אובייקט זה מפנה לחלק חיצוני או חסר, לכן מצב הצעות לא יכול להציע עותק שלו.",
+    "objectNoPartName": "לחבילה אין שם פנוי לחלק נתונים חדש.",
+    "objectRelationships": "לא ניתן לכתוב את קשרי החלק שמכיל אובייקט זה.",
+    "objectNoParts": "לאובייקט זה אין תצוגה מקדימה ונתונים להחלפה.",
+    "objectTrackedDeletion": "אובייקט זה הוא מחיקה במעקב ולא ניתן להחליף אותו.",
+    "textComposing": "מתבצע הרכב טקסט. נסה שוב לאחר שיסתיים.",
+    "objectMoveSource": "אובייקט זה הוא המקור של העברה במעקב ולא ניתן להחליף אותו.",
+    "replaceMoveDestination": "מצב הצעות לא יכול להציע החלפה בתוך העברה במעקב. החלף אותו במצב עריכה.",
+    "objectLinked": "אובייקט מקושר שומר על היעד החיצוני שלו ולא ניתן להחליפו.",
+    "turnedShapeResize": "לא ניתן לשנות גודל של צורה מסובבת",
+    "dataBound": "תוכן זה מקושר לנתונים.",
+    "bodyOnlySectionBreakEdit": "ניתן לשנות מעברי מקטע רק בגוף המסמך",
+    "lockedSectionBreakDelete": "מעבר המקטע הזה נמצא בתוכן נעול או מקושר, ולכן לא ניתן להסיר אותו",
+    "noSectionBreak": "הבחירה אינה נמצאת במעבר מקטע",
+    "sectionBreakBeforeTable": "אין פסקה אחרי מעבר המקטע הזה, ולכן לא ניתן להסיר אותו",
+    "suggestingSectionBreakType": "כבו את מצב ההצעות כדי לשנות את מעבר המקטע הזה. לא ניתן להציע את הסוג שלו.",
+    "tableAtBottom": "הטבלה כבר למטה. חייבת להישאר פסקה אחריה.",
+    "tableAtTop": "הטבלה כבר למעלה",
+    "bodyOnlyPageBreak": "מעברי עמוד נמצאים בגוף המסמך.",
+    "suggestingTablePageBreak": "כבו את מצב ההצעות כדי להוסיף את מעבר העמוד הזה. הוא מפצל את הטבלה, ואת זה אי אפשר להציע.",
+    "tableLockedControl": "בחלק זה של הטבלה יש פקד תוכן נעול, ולכן לא ניתן לשנות אותו כאן.",
+    "suggestingTableJoin": "כבה את מצב ההצעות כדי לצרף את הפסקה הזו לטבלה. לא ניתן להציע את הצירוף.",
+    "staleCaret": "הסמן כבר לא נמצא במסמך. לחצו במקום שבו ברצונכם להקליד.",
+    "selectedCellsChanged": "משתתף אחר שינה את התאים שנבחרו. בחר אותם שוב.",
+    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה",
+    "fieldLocked": "השדה נעול לעדכונים.",
+    "fieldNotComputable": "העורך אינו יכול לחשב את התוצאה של שדה זה.",
+    "fieldProtected": "השדה נמצא בתוכן מוגן.",
+    "fieldUpdateSuggesting": "אי אפשר לעדכן שדות במצב הצעות. כבו את מצב ההצעות כדי לעדכן אותם.",
+    "noFieldAtSelection": "אין שדה לעדכון בבחירה.",
+    "noFieldInDocument": "אין במסמך שדה לעדכון.",
+    "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
+    "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
+    "noTocInDocument": "במסמך זה אין תוכן עניינים.",
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
+    "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
+    "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו",
+    "headerRowSuggesting": "לא ניתן לשנות שורות כותרת בזמן הצעה. הפסק להציע כדי לשנות אותן.",
+    "headerRowsAtTop": "שורות כותרת מתחילות בשורה הראשונה. סמן קודם את השורות שמעל כשורות כותרת.",
+    "headerRowsMerged": "תא ממוזג משורת כותרת משאיר שורות אלה בשורות הכותרת",
+    "listContinueFirstItem": "רק הפריט הראשון ברשימה יכול להמשיך רשימה קודמת",
+    "listContinueNone": "אין רשימה ממוספרת קודמת להמשך",
+    "listNotNumbered": "הסמן אינו בפריט של רשימה ממוספרת",
+    "listRestartHeading": "לא ניתן להתחיל מחדש מספור כותרות בכותרת אחת",
+    "listRestartNoOp": "הרשימה כבר מתחילה במספר זה כאן",
+    "listRestartValue": "ערך ההתחלה חייב להיות מספר שלם מ-0 עד 9999",
+    "listOneItem": "בחר פריט רשימה אחד כדי לשנות את המספור שלו",
+    "listItemLocked": "פריט מאוחר יותר ברשימה נעול",
+    "listContinueValue": "המספר לא יכול להיות קטן מהמספר הבא ברשימה הקודמת",
+    "listContinueUnknown": "המספר הבא ברשימה הקודמת אינו ידוע כאן",
+    "listContinueNextOnly": "מעל 9999, הרשימה ממשיכה רק במספר הבא של הרשימה הקודמת",
+    "textDragOtherStory": "שחררו את הטקסט באותו חלק של המסמך שממנו הוא הגיע.",
+    "textDragStale": "הטקסט שנגרר השתנה לפני השחרור. גררו אותו שוב.",
+    "textDragBodyOnly": "ניתן לגרור טקסט רק בטקסט הראשי של המסמך.",
+    "textDragTooLarge": "הבחירה גדולה מדי לגרירה. גזרו והדביקו אותה במקום זאת.",
+    "textDragUnsupported": "לא ניתן לגרור בחירה זו. גזרו והדביקו אותה במקום זאת.",
+    "bodyRowsAboveHeader": "לא ניתן להעביר שורות גוף מעל שורות הכותרת",
+    "headerRowsStayOnTop": "שורות הכותרת נשארות בראש הטבלה. בטל את \"חזור כשורת כותרת\" כדי להעביר אותן",
+    "rowsIntoHeaderMerge": "תא ממוזג חוצה את שורות הכותרת של הטבלה הבאה, ולכן לא ניתן למקם שורות מתחתיהן",
+    "suggestingBelowHeader": "מצב הצעות לא יכול להעביר שורות אלה אל מתחת לשורות הכותרת של הטבלה הבאה. הפסק להציע כדי להעביר אותן",
+    "pictureInsertPlaceholder": "תמונה לא יכולה להחליף טקסט מציין מיקום. בחרו טקסט מחוץ לפקד התוכן, או הקלידו בו קודם.",
+    "noHyphenationProvider": "מיקוף אינו זמין בעורך זה",
+    "trackedControlOpenRange": "מחיקה מוצעת לא יכולה להסיר את פקד התוכן הזה, כי הוא מכיל קצה אחד של סימנייה או של טווח אחר. השאירו את הפקד מחוץ לבחירה.",
+    "indivisibleContent": "לא ניתן לעשות זאת בתוך פקד תוכן, קישור או שדה. העבירו את הסמן אל מחוץ לו.",
+    "editLimit": "העריכה הזו גדולה מדי או מקוננת לעומק רב מדי. בצעו עריכה קטנה יותר, או ערכו טקסט מחוץ לקישורים ולפקדי התוכן המקוננים.",
+    "revisionUnsupported": "העריכה הזו נוגעת בשינוי במעקב שלא ניתן לשנות כאן. ערכו במקום זאת מחוץ לשינוי הזה.",
+    "deletedContentControl": "פקד התוכן הזה נמחק כשינוי מוצע. הקלידו במקום זאת לצד הפקד."
   },
   "equationPopup": {
     "apply": "החלה",
     "delete": "מחק",
     "inputLabel": "כתיב מתמטי ליניארי",
-    "placeholder": "הזן משוואה",
+    "placeholder": "הזן משוואה, לדוגמה \u2066\\matrix(a&b@c&d)\u2069",
     "refused": "לא ניתן להחיל משוואה זו. בדוק את התחביר ונסה שוב.",
     "title": "ערוך משוואה"
   },
@@ -1118,7 +1362,9 @@
       "stalled": "השינויים האחרונים לא הגיעו. הצטרפו מחדש כדי לטעון את המסמך המשותף.",
       "offlinePaused": "לא מקוון. העריכה תתחדש כשהחיבור יחזור.",
       "upgradeRequired": "האפליקציה הזו והמסמך המשותף משתמשים בגרסאות שיתוף שונות. שמרו עותק ופנו למנהל המערכת.",
-      "newRoomRequired": "המסמך המשותף הזה לא יכול להמשיך. שמרו עותק ושתפו אותו מחדש."
+      "newRoomRequired": "המסמך המשותף הזה לא יכול להמשיך. שמרו עותק ושתפו אותו מחדש.",
+      "upgrading": "העריכה הושהתה לצורך עדכון. יש להשאיר את הכרטיסייה פתוחה לחיבור מחדש אוטומטי.",
+      "reloadRequired": "יש לשמור עותק של השינויים שלא נשלחו ואז לטעון מחדש את הכרטיסייה כדי להמשיך בעריכה."
     }
   },
   "textFormField": {
@@ -1232,7 +1478,10 @@
     "sectionBreakEvenPage": "מעבר מקטע (עמוד זוגי)",
     "sectionBreakNextColumn": "מעבר מקטע (טור חדש)",
     "sectionBreakNextPage": "מעבר מקטע (עמוד חדש)",
-    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)"
+    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)",
+    "keepLinesTogether": "מנע הפרדת שורות",
+    "keepWithNext": "מנע הפרדת פסקאות",
+    "pageBreakBefore": "מעבר עמוד לפני"
   },
   "compareDocuments": {
     "author": "מחבר השינויים",
@@ -1409,7 +1658,7 @@
       "emptyBody": "בחר צורה, תיבת טקסט או קו במסמך כדי לעצב אותם.",
       "emptyTitle": "לא נבחרה צורה",
       "errors": {
-        "color": "הקלד צבע בתבנית ‎#RRGGBB או כשם של צבע.",
+        "color": "הקלד צבע בתבנית \u200E#RRGGBB או כשם של צבע.",
         "noSolidFill": "בחר תחילה צבע מילוי.",
         "transparency": "הקלד מספר בין 0 ל-100.",
         "width": "הקלד עובי בין 0.25 ל-1584 נקודות.",
@@ -1426,7 +1675,7 @@
         "picture": "תמונה",
         "solid": "אחיד"
       },
-      "hexHelp": "הקלד ‎#RRGGBB או שם של צבע, ולאחר מכן הקש Enter.",
+      "hexHelp": "הקלד \u200E#RRGGBB או שם של צבע, ולאחר מכן הקש Enter.",
       "mixedOutline": "לצורות בקבוצה זו יש קווי מתאר שונים.",
       "noFill": "ללא מילוי",
       "noOutline": "ללא קו",
@@ -1458,5 +1707,28 @@
         "sysDot": "נקודה עגולה"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "תוכן זה נעול.",
+    "dataBound": "תוכן זה מקושר לנתונים ולא ניתן לערוך אותו כאן.",
+    "preview": "העריכה מושהית בזמן שתצוגה מקדימה פתוחה. אשר או בטל את התצוגה המקדימה כדי להמשיך.",
+    "protected": "מסמך זה מוגן. רק שינויים מסוימים מותרים.",
+    "readOnly": "מסמך זה לקריאה בלבד.",
+    "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
+    "tableOfContents": "תוכן העניינים נוצר באופן אוטומטי. אפשר לרענן אותו או להעביר את הסמן אל מחוץ לתוכן העניינים כדי לערוך את הטקסט.",
+    "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "הודעת עדכון שדות",
+    "dismiss": "סגירה",
+    "message": "מסמך זה מבקש לעדכן את השדות שלו. ייתכן שהתוצאות השמורות אינן עדכניות.",
+    "update": "עדכון שדות"
+  },
+  "language": {
+    "hyphenates": "תומך במיקוף",
+    "label": "שפה"
+  },
+  "layout": {
+    "hyphenation": "מיקוף אוטומטי"
   }
 }

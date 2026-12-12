@@ -61,6 +61,11 @@ test.each([
   ['every default property', DEFAULT_CONTROL],
   ['italic spelled on', control('<w:i w:val="true"/><w:iCs w:val="1"/>')],
   ['one size', control('<w:sz w:val="24"/>')],
+  ['proofing off', control('<w:noProof/>')],
+  [
+    'a font hint',
+    control(`<w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math" w:hint="eastAsia"/>`),
+  ],
   ['every language slot', control('<w:lang w:val="pl-PL" w:eastAsia="zh-CN" w:bidi="he-IL"/>')],
 ])('treats %s control properties as default', (_name, xml) => {
   expect(equationControlPropertiesAreDefault(controlOf(xml))).toBe(true);
@@ -71,7 +76,9 @@ test.each([
   ['italic off', control('<w:i w:val="0"/>')],
   ['another font', control('<w:rFonts w:ascii="Public Math"/>')],
   ['a mixed font', control('<w:rFonts w:ascii="Cambria Math" w:hAnsi="Public Math"/>')],
-  ['a font hint', control('<w:rFonts w:hint="eastAsia"/>')],
+  ['an unknown font hint', control('<w:rFonts w:hint="latin"/>')],
+  ['a theme font', control('<w:rFonts w:asciiTheme="minorHAnsi"/>')],
+  ['proofing turned on again', control('<w:noProof w:val="0"/>')],
   ['unequal sizes', control('<w:sz w:val="22"/><w:szCs w:val="24"/>')],
   ['a zero size', control('<w:sz w:val="0"/>')],
   ['a size without a value', control('<w:sz/>')],

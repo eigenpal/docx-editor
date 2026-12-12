@@ -62,6 +62,12 @@ import { chartDrawingOf, chartFrameEdit } from './tree-op-chart-drawing.ts';
 import { DIAGRAM_FRAME_EDITS } from './tree-op-diagram-drawing.ts';
 import { isWrapElement, withCreatedNodesGeneric } from './drawing-wrap-nodes.ts';
 import { releaseTextFit } from './textbox-fit-release.ts';
+import {
+  alternateContentOf,
+  shapeGeometryTurned,
+  withResizedAlternate,
+  withShapeGeometryExtent,
+} from './shape-resize.ts';
 import { holdsDiagramGraphic, holdsShapeGraphic } from '../package/diagram-frame.ts';
 import { mergedDrawingLocks, shapeLocksOf } from '../package/drawing-shape-locks.ts';
 import { holdsChartGraphic } from '../package/mc-fallback-projection.ts';
@@ -71,12 +77,17 @@ import {
   legacyVmlDrawingOp,
   legacyVmlGeometryRejection,
 } from './tree-op-legacy-vml-geometry.ts';
-
-import { applyInsertTrackedRun, build as buildTrackedNode } from './tree-op-tracked.ts';
+import {
+  anchoredInsertRejection,
+  applyAnchoredTrackedRun,
+  applyInsertEmbeddedObject,
+  applyTrackedRunInsert,
+  insertPointRejection,
+  validateInsertEmbeddedObject,
+  withDrawingNamespaceBindings,
+} from './tree-op-embedded-object.ts';
 import { invalidRevisionAttribution } from './tree-op-types.ts';
-import { insertRunPayloadAtOffset, offsetInsideAtomicSegment } from './tree-op-insert-offset.ts';
-import { isTableNested } from './tree-op-section-address.ts';
-import { isParagraph, paragraphLength, segmentsOf, splitsSurrogate } from './tree-op-segments.ts';
+import { insertRunPayloadAtOffset } from './tree-op-insert-offset.ts';
 import type {
   DrawingTreeDocOp,
   TreeOpEffect,
@@ -249,8 +260,9 @@ function projectionOf(part: OoxmlPart, drawing: OoxmlDrawingNode): DrawingProjec
   });
 }
 
-function validateFinitePositiveEmu(value: number): boolean {
-  return Number.isFinite(value) && value > 0 && value <= ST_POSITIVE_COORDINATE_MAX;
+/** An `ST_PositiveCoordinate` extent: 0 is in range, and `resizeDrawing` says where it applies. */
+function validateFiniteExtentEmu(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= ST_POSITIVE_COORDINATE_MAX;
 }
 
 function validateCrop(crop: SourceCrop): boolean {
@@ -383,52 +395,32 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
   switch (op.op) {
     case 'moveInlineDrawing':
       return validateMoveInlineDrawing(part, op);
+    case 'insertEmbeddedObject':
+      return validateInsertEmbeddedObject(part, op);
     case 'insertDrawing': {
-      if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right')
+      if (op.afterNodeId !== undefined && !op.revision) return 'invalid-property-value';
+      const point =
+        op.afterNodeId !== undefined
+          ? anchoredInsertRejection(part, op.paragraphId, op.offset, op.afterNodeId)
+          : insertPointRejection(part, op.paragraphId, op.offset, op.bias);
+      if (point) return point;
+      const drawing = op.drawing;
+      if (drawing?.kind !== 'drawing' || !anchorRootOf(drawing)) return 'not-a-drawing';
+      if (op.runProperties && (!op.revision || op.runProperties.kind !== 'runProperties'))
         return 'invalid-property-value';
-      const paragraph = findNode(part, op.paragraphId);
-      if (!paragraph) return 'unknown-paragraph';
-      if (!isParagraph(paragraph)) return 'not-a-paragraph';
-      const len = paragraphLength(paragraph);
-      if (!Number.isInteger(op.offset) || op.offset < 0 || op.offset > len)
-        return 'offset-out-of-range';
-      if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (offsetInsideAtomicSegment(paragraph, op.offset)) return 'invalid-range';
-      const boundary = segmentsOf(paragraph).find((segment) => segment.start === op.offset);
-      // A drawing's start is a run-child boundary: the new drawing goes in before it.
-      const besideDrawing = boundary?.node.kind === 'drawing' && !op.revision;
-      if (
-        !besideDrawing &&
-        boundary?.removeNodeIds &&
-        boundary.removeNodeIds.length > 0 &&
-        boundary.node.kind !== 'textValue' &&
-        boundary.node.kind !== 'tab' &&
-        boundary.node.kind !== 'hardBreak'
-      ) {
-        return 'invalid-range';
-      }
-      if (op.drawing.kind !== 'drawing') return 'not-a-drawing';
-      const anchor = anchorRootOf(op.drawing);
-      if (!anchor) return 'not-a-drawing';
       // A chart drawing names a chart part that the same transaction adds (`insertChart`).
       // A diagram drawing keeps the parts its `dgm:relIds` name (`moveInlineDrawing`, a drag).
-      const chart = holdsChartGraphic(op.drawing) || holdsDiagramGraphic(op.drawing);
-      const projection = chart ? null : projectionOf(part, op.drawing);
+      const chart = holdsChartGraphic(drawing) || holdsDiagramGraphic(drawing);
+      const projection = chart ? null : projectionOf(part, drawing);
       if (
         !chart &&
         (!projection ||
-          (projection.picture === null &&
-            !projection.textboxStory &&
-            !holdsShapeGraphic(op.drawing)))
+          (projection.picture === null && !projection.textboxStory && !holdsShapeGraphic(drawing)))
       )
         return 'not-a-picture-drawing';
       // `CT_TrackChange` requires `@w:author` to attribute and resolve the proposal.
       if (op.revision !== undefined && invalidRevisionAttribution(op.revision)) {
         return 'invalid-property-value';
-      }
-      if (isTableNested(part, op.paragraphId) && op.offset !== len && op.offset !== 0) {
-        const boundary = segmentsOf(paragraph).find((segment) => segment.start === op.offset);
-        if (!boundary) return 'cross-cell-drawing';
       }
       return null;
     }
@@ -447,14 +439,19 @@ export function validateDrawingOp(part: OoxmlPart, op: DrawingTreeDocOp): TreeOp
       return lockBlocks(ctx.anchor, op.op);
     }
     case 'resizeDrawing': {
-      if (
-        !validateFinitePositiveEmu(op.extentEmu.cx) ||
-        !validateFinitePositiveEmu(op.extentEmu.cy)
-      ) {
+      const { cx, cy } = op.extentEmu;
+      if (!validateFiniteExtentEmu(cx) || !validateFiniteExtentEmu(cy)) {
         return 'invalid-drawing-value';
       }
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return ctx;
+      const shape = holdsShapeGraphic(ctx.drawing) && !ctx.projection.textboxStory;
+      // A zero extent is a straight line's flat axis (`ST_PositiveCoordinate` allows 0): it
+      // stays 0, so the line keeps its direction, and no other axis becomes 0.
+      const { cx: fromCx, cy: fromCy } = ctx.projection.extentEmu;
+      const flatMoved = (fromCx === 0) !== (cx === 0) || (fromCy === 0) !== (cy === 0);
+      if (shape ? flatMoved : cx === 0 || cy === 0) return 'invalid-drawing-value';
+      if (shape && shapeGeometryTurned(ctx.anchor)) return 'unsupported-property';
       return lockBlocks(ctx.anchor, op.op);
     }
     case 'cropDrawing': {
@@ -1444,18 +1441,13 @@ export function drawingWithPosition(
   } as Partial<OoxmlDrawingNode>);
 }
 
-function withDrawingNamespaceBindings(drawing: OoxmlDrawingNode): OoxmlDrawingNode {
-  const bindings = [
-    { prefix: 'wp', namespaceUri: WP_NAMESPACE_URI },
-    { prefix: 'a', namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI },
-    { prefix: 'pic', namespaceUri: PIC_NAMESPACE_URI },
-    { prefix: 'r', namespaceUri: RELATIONSHIPS_NAMESPACE_URI },
-  ];
-  const merged = [...drawing.namespaceBindings];
-  for (const binding of bindings) {
-    if (!merged.some((existing) => existing.prefix === binding.prefix)) merged.push(binding);
-  }
-  return replaceNodeShallow(drawing, { namespaceBindings: merged });
+/** `drawing` with its anchor replaced by `anchor`, which keeps the anchor's id. */
+function withAnchor(drawing: OoxmlDrawingNode, anchor: OoxmlElement): OoxmlDrawingNode {
+  return replaceNodeShallow(drawing, {
+    children: drawing.children.map((child) =>
+      child.id === anchor.id ? anchor : child
+    ) as OoxmlDrawingNode['children'],
+  });
 }
 
 function replaceDrawingAnchor(
@@ -1465,11 +1457,7 @@ function replaceDrawingAnchor(
   op: DrawingTreeDocOp,
   options?: EditOptions
 ): TreeOpResult {
-  const updatedDrawing = replaceNodeShallow(drawing, {
-    children: drawing.children.map((child) =>
-      child.id === anchor.id ? anchor : child
-    ) as OoxmlDrawingNode['children'],
-  });
+  const updatedDrawing = withAnchor(drawing, anchor);
   const replaced = replaceNode(part, drawing.id, updatedDrawing, options);
   return fromEdit(replaced, drawingEffect(part, drawing.id, op));
 }
@@ -1489,46 +1477,34 @@ export function applyDrawingOp(
   switch (op.op) {
     case 'moveInlineDrawing':
       return applyMoveInlineDrawing(part, op, options);
+    case 'insertEmbeddedObject':
+      return applyInsertEmbeddedObject(part, op, options);
     case 'insertDrawing': {
       const paragraph = findNode(part, op.paragraphId) as OoxmlParagraphNode;
-      // Tracked: the drawing's run goes into a `w:ins` through the SAME placement typed text
-      // follows (own-insertion extension, relocation past struck words), so suggesting mode
-      // proposes the picture rather than committing an unattributed edit. The drawing clones
-      // inside the tracked mint — a second allocator over the same part would collide.
-      if (op.revision) {
-        let clonedId: string | null = null;
-        const result = applyInsertTrackedRun(
+      // Tracked: the drawing's run goes into a `w:ins`, so suggesting mode proposes it.
+      if (op.revision && op.afterNodeId !== undefined)
+        return applyAnchoredTrackedRun(
           part,
-          paragraph,
-          op.offset,
-          (mint) => {
-            const cloned = withDrawingNamespaceBindings(
-              cloneWithNewIds(op.drawing, mint) as OoxmlDrawingNode
-            );
-            clonedId = cloned.id;
-            return buildTrackedNode(mint(), 'run', 'r', [], [cloned]);
-          },
+          op.paragraphId,
+          op.afterNodeId,
+          op.drawing,
           op.revision,
+          op.runProperties,
+          options
+        );
+      if (op.revision)
+        return applyTrackedRunInsert(
+          part,
+          op.paragraphId,
+          op.offset,
+          op.drawing,
+          op.revision,
+          op.runProperties,
           options,
-          1,
           op.bias
         );
-        if (!result.ok) return result;
-        // The tracked apply reports the text-lane effect; a drawing insert moves geometry
-        // beyond the line, so it keeps the drawing op's own impact and created set.
-        return {
-          ...result,
-          effect: {
-            dirty: [paragraph.id, ...(clonedId !== null ? [clonedId] : [])],
-            created: clonedId !== null ? [clonedId] : [],
-            deleted: [],
-            dependencyKeys: TEXT_DEPS,
-            impact: drawingOpImpact(op),
-          },
-        };
-      }
       const cloned = withDrawingNamespaceBindings(
-        cloneWithNewIds(op.drawing, nextId) as OoxmlDrawingNode
+        cloneWithNewIds(op.drawing, nextId) as typeof op.drawing
       );
       const edited = insertRunPayloadAtOffset(
         part,
@@ -1578,9 +1554,26 @@ export function applyDrawingOp(
     case 'resizeDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);
       if (typeof ctx === 'string') return { ok: false, reason: ctx };
-      const resized = updateExtent(ctx.anchor, op.extentEmu.cx, op.extentEmu.cy);
+      const { cx, cy } = op.extentEmu;
+      const shape = holdsShapeGraphic(ctx.drawing);
+      // A shape, group or text box also stores its size in its own `a:xfrm/a:ext`.
+      const framed = updateExtent(ctx.anchor, cx, cy);
+      const resized = shape ? withShapeGeometryExtent(framed, cx, cy) : framed;
       const updatedAnchor = op.textFit === 'release' ? releaseTextFit(resized, nextId) : resized;
-      return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
+      const alternate = shape ? alternateContentOf(part, ctx.drawing) : null;
+      if (!alternate) return replaceDrawingAnchor(part, ctx.drawing, updatedAnchor, op, options);
+      // Its VML fallback copy takes the same size, in the same transaction.
+      const drawing = withAnchor(ctx.drawing, updatedAnchor);
+      const effect = drawingEffect(part, ctx.drawing.id, op);
+      return fromEdit(
+        replaceNode(
+          part,
+          alternate.id,
+          withResizedAlternate(alternate, ctx.drawing, drawing, cx, cy),
+          options
+        ),
+        { ...effect, dirty: [...effect.dirty, alternate.id] }
+      );
     }
     case 'cropDrawing': {
       const ctx = drawingContext(part, op.drawingNodeId, op.op);

@@ -28,8 +28,16 @@ import {
   type ParagraphDigest,
 } from '@docx-editor.dev/core/store';
 import { pushAll } from './arrays.ts';
-import { comparedStoryParts } from './stories.ts';
-import { attributeOf, elementChildren, isElement, type ElementNode } from './xml-fragments.ts';
+import { comparedStoryParts, earlierFurnitureShown } from './stories.ts';
+import { relatedPart } from './related-parts.ts';
+import { defaultParagraphStyle, propertySet } from './document-defaults.ts';
+import {
+  attributeOf,
+  childNamed,
+  elementChildren,
+  isElement,
+  type ElementNode,
+} from './xml-fragments.ts';
 
 /** The compared story parts of `pkg`, the main story first. */
 const storyParts = comparedStoryParts;
@@ -315,6 +323,14 @@ export function hasRevision(node: OoxmlPart['root'] | ElementNode): boolean {
 const GUARDS = new Set(['locked', 'bound']);
 /** A decision refused for another reason, or one that left a revision behind. */
 const UNDECIDED = 'undecided';
+/** A rejected default paragraph style with other properties than the original's. */
+const DEFAULT_STYLE = 'default-style';
+
+/** The default paragraph style of a package's styles part. */
+function defaultStyleOf(pkg: OoxmlPackage): ElementNode | undefined {
+  const styles = relatedPart(pkg, 'styles');
+  return styles ? defaultParagraphStyle(styles.root as ElementNode) : undefined;
+}
 
 function resolved(
   pkg: OoxmlPackage,
@@ -421,6 +437,8 @@ export interface SelfCheckResult {
   readonly reject: boolean;
   /** Paragraph properties also agree in both directions. */
   readonly properties: boolean;
+  /** False when the text agrees but a section shows other headers or footers. */
+  readonly furniture?: boolean;
   /**
    * Why some revisions cannot be accepted or rejected, comma-separated: `locked` or `bound` for
    * a lock or a data binding on a content control, `undecided` for any other refusal or a
@@ -439,11 +457,33 @@ function firstDifference(a: string, b: string): string {
 export function selfCheck(
   output: OoxmlPackage,
   original: OoxmlPackage,
-  revised: OoxmlPackage
+  revised: OoxmlPackage,
+  /**
+   * For sections that do not pair: the revised part each output header or footer part shows
+   * after accept. The check then also compares all of each earlier section's parts.
+   */
+  furnitureSources?: ReadonlyMap<string, string | null>
 ): SelfCheckResult {
   const guards = new Set<string>();
   const accepted = resolved(output, 'acceptAllRevisions', guards);
   const rejected = resolved(output, 'rejectAllRevisions', guards);
+  // The default paragraph style can hold the revised defaults with a record of the original
+  // style's properties, `w:pPrChange` (§17.13.5.29) and `w:rPrChange` (§17.13.5.31). It must
+  // resolve both ways, and reject must give the original style's properties back.
+  const styles = relatedPart(output, 'styles');
+  const before = defaultStyleOf(original);
+  const recorded = styles && defaultStyleOf(output);
+  if (styles && recorded && hasRevision(recorded) && !(before && hasRevision(before))) {
+    decide(styles, 'acceptAllRevisions', guards);
+    const undone = defaultParagraphStyle(
+      decide(styles, 'rejectAllRevisions', guards).root as ElementNode
+    );
+    const sets = (style: ElementNode | undefined) =>
+      (['pPr', 'rPr'] as const)
+        .map((half) => propertySet(style && childNamed(style, half), half).key)
+        .join('|');
+    if (sets(undone) !== sets(before)) guards.add(DEFAULT_STYLE);
+  }
   const check = (level: Level) => {
     const a = fingerprint(accepted, level);
     const r = fingerprint(rejected, level);
@@ -461,9 +501,17 @@ export function selfCheck(
     };
   };
   const furniture = (): ReturnType<typeof check> => {
+    const main = accepted[0];
     const accept =
-      sectionFurniture(output, 'acceptAllRevisions', accepted[0], guards) ===
-      sectionFurniture(revised);
+      sectionFurniture(output, 'acceptAllRevisions', main, guards) === sectionFurniture(revised) &&
+      (!furnitureSources ||
+        !main ||
+        main.name !== output.mainDocumentPart ||
+        earlierFurnitureShown(
+          { ...output, parts: new Map(output.parts).set(main.name, main) },
+          revised,
+          furnitureSources
+        ));
     const reject =
       sectionFurniture(output, 'rejectAllRevisions', rejected[0], guards) ===
       sectionFurniture(original);
@@ -475,13 +523,15 @@ export function selfCheck(
     };
   };
   const stories = check('text');
-  const text = stories.accept && stories.reject ? furniture() : stories;
+  const sections = stories.accept && stories.reject ? furniture() : undefined;
+  const text = sections ?? stories;
   const properties = text.accept && text.reject ? check('properties') : text;
   const detail = text.detail ?? properties.detail;
   return {
     accept: text.accept,
     reject: text.reject,
     properties: properties.accept && properties.reject,
+    ...(sections ? { furniture: sections.accept && sections.reject } : {}),
     ...(guards.size > 0 ? { guard: [...guards].sort().join(',') } : {}),
     ...(detail === undefined ? {} : { detail }),
   };

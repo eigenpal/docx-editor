@@ -37,13 +37,6 @@ function paragraphPPr(body: string) {
   );
 }
 
-const HEADING1_LAST =
-  `<w:style w:type="paragraph" w:styleId="Heading1">` +
-  `<w:name w:val="Heading 1"/><w:basedOn w:val="Normal"/>` +
-  `<w:pPr><w:spacing w:before="360" w:after="200"/></w:pPr>` +
-  `<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/>` +
-  `<w:color w:val="1B3A5C"/><w:sz w:val="36"/></w:rPr></w:style>`;
-
 describe('toggle properties combine across the levels of the style hierarchy', () => {
   test('character style toggles use XOR while direct formatting stays absolute', () => {
     const styles =
@@ -106,7 +99,7 @@ describe('toggle properties combine across the levels of the style hierarchy', (
     // used ... Attempt to read the value in the style. If it does not exist and the style has
     // a basedOn element with a non-empty value, repeat step 1 using the style specified by the
     // basedOn element." The walk STOPS at the tip, so a style and its base that both say bold
-    // are one true, not two that cancel. Word writes exactly this whenever an author re-ticks
+    // are one true, not two that cancel. Files hold exactly this whenever an author re-ticks
     // bold on a style whose base is already bold.
     const styles =
       `<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:b/></w:rPr></w:style>` +
@@ -122,7 +115,7 @@ describe('toggle properties combine across the levels of the style hierarchy', (
 
   test('hidden text stays hidden when a style and its base both set w:vanish', () => {
     // The same defect as the bold one, but this is the one that leaks: a `hidden: false` here
-    // paints, selects and copies text Word does not display at all.
+    // paints, selects and copies text that does not display at all.
     const styles =
       `<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:vanish/></w:rPr></w:style>` +
       `<w:style w:type="paragraph" w:styleId="Secret"><w:basedOn w:val="Base"/>` +
@@ -168,7 +161,7 @@ describe('toggle properties combine across the levels of the style hierarchy', (
 
   test('w:dstrike is not a toggle property, so two levels do not cancel it', () => {
     // §17.7.3 enumerates the toggle properties and `w:dstrike` (§17.3.2.9) is not among them;
-    // §17.3.2.9 uses the non-toggle wording instead. Word keeps the double strikethrough on.
+    // §17.3.2.9 uses the non-toggle wording instead. The double strikethrough stays on.
     const styles =
       `<w:style w:type="paragraph" w:styleId="Heading"><w:rPr><w:dstrike/></w:rPr></w:style>` +
       `<w:style w:type="character" w:styleId="AlsoStruck"><w:rPr><w:dstrike/></w:rPr></w:style>`;
@@ -539,7 +532,7 @@ describe('toggle properties combine across the levels of the style hierarchy', (
     });
 
     test('an explicit off un-hides text a weaker level hid with w:vanish', () => {
-      // The worst shape of the defect: text Word DISPLAYS must not be dropped from paint,
+      // The worst shape of the defect: text that DISPLAYS must not be dropped from paint,
       // measurement and the clipboard.
       const styles =
         `<w:style w:type="paragraph" w:styleId="Secret"><w:rPr><w:vanish/></w:rPr></w:style>` +

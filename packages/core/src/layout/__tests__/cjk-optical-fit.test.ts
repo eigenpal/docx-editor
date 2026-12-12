@@ -171,7 +171,7 @@ const word: { text: string; width: number; lines: string[]; origins: number[]; j
   },
 ];
 for (const fixture of word)
-  test(`Word optical fit at ${fixture.width}${fixture.jc ? ` (${fixture.jc})` : ''}: ${fixture.text}`, () => {
+  test(`optical fit at ${fixture.width}${fixture.jc ? ` (${fixture.jc})` : ''}: ${fixture.text}`, () => {
     const lines = qualifiedLayout(
       fixture.text,
       fixture.width,
@@ -195,7 +195,7 @@ for (const fixture of word)
     origins.forEach((value, index) => expect(value).toBeCloseTo(fixture.origins[index]!, 3));
   });
 
-test('optical Word vectors survive each source-run seam', () => {
+test('expected optical vectors survive each source-run seam', () => {
   for (const fixture of word) {
     for (let split = 0; split <= fixture.text.length; split++) {
       const lines = qualifiedLayout(fixture.text, fixture.width, split, undefined, '', fixture.jc);
@@ -333,7 +333,7 @@ test('protected and trailing spaces preserve source-run-independent optical geom
   }
 });
 
-test('Word colon/closing compression includes authored tracking at wide and narrow measures', () => {
+test('colon/closing compression includes authored tracking at wide and narrow measures', () => {
   // Controls: Songti SC12pt, w:spacing=0/30, measures37/200pt.
   const text = '甲：、 ';
   for (const width of [37, 200])
@@ -352,7 +352,7 @@ test('Word colon/closing compression includes authored tracking at wide and narr
       }
 });
 
-test('Word compresses the colon before closing classes with left and centered colon ink', () => {
+test('layout compresses the colon before closing classes with left and centered colon ink', () => {
   // Hiragino Mincho ProN W3 outline x bounds, independently read in 1000-unit font space.
   const hiraginoBounds: Record<string, [number, number]> = {
     '：': [0.429, 0.57],

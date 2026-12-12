@@ -1,5 +1,5 @@
 // The elements a comment's body is built from: one paragraph of plain text, styled the way
-// Word styles its own comments.
+// the built-in comment styles (`CommentText`, `CommentReference`) direct.
 
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { W14_NAMESPACE_URI, XML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
@@ -96,7 +96,7 @@ export function commentParagraph(
       );
     }
   }
-  // Word's own shape: the body carries `CommentText`, and the run carries
+  // The standard shape: the body carries `CommentText`, and the run carries
   // `CommentReference`. Without them a comment renders in body formatting and the pane loses
   // the styling every other editor gives it.
   const runProperties = element(

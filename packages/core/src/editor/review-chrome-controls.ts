@@ -96,7 +96,7 @@ export const REVIEW_CHROME_GROUP = {
       state: { kind: 'command' },
     },
     {
-      // Word's Protect Document (Restrict Editing on Windows), reduced to the one restriction
+      // Protect Document (Restrict Editing), reduced to the one restriction
       // this row applies: filling in forms. The label says so, because the row offers no
       // choice of restriction and one click makes ordinary prose untypable. Pressed while the
       // document enforces a protection; a document edit, undoable.
@@ -143,6 +143,18 @@ export const REVIEW_CHROME_GROUP = {
       paths: GENERATED_ICON_PATHS['visibility'],
       defaultToolbar: false,
       state: { kind: 'command' },
+    },
+    {
+      // Packaged in the Review menu: sets the language of the selected text, `w:lang/@w:val`
+      // (ECMA-376 Part 1, §17.3.2.20), the way the font picker sets `w:rFonts`. Hyphenation
+      // and proofing read it. `language-chrome.ts` lists the choices.
+      id: 'language',
+      shape: 'dropdown',
+      labelKey: 'language.label',
+      paths: null,
+      valueKey: 'language.label',
+      defaultToolbar: false,
+      state: { kind: 'value' },
     },
     {
       // The "✎ Editing ▾" mode pill: icon + current-mode label + caret.

@@ -201,7 +201,7 @@ export function renderNotices({
     `- TinyCC: \`TINYCC_COMMIT\` in https://github.com/oven-sh/bun/blob/bun-v${bunVersion}/scripts/build/deps/tinycc.ts,`,
     '  a commit of https://github.com/oven-sh/tinycc.',
     '',
-    'You may change these libraries and relink Bun with your changes. Bun\'s license',
+    "You may change these libraries and relink Bun with your changes. Bun's license",
     'file above explains how.',
     '',
     '## HarfBuzz',
@@ -265,7 +265,7 @@ export function renderNotices({
 export function writeNotices({ metafilePath, cwd, vendorLicensesDir, bunVersion }) {
   const { packages, problems } = bundledPackages(metafilePath, cwd);
   const fontLicenses = readdirSync(vendorLicensesDir)
-    .filter((f) => /^(OFL|LICENSE-Liberation|GUST|LPPL)/i.test(f))
+    .filter((f) => /^(OFL|LICENSE-(Liberation|Caladea)|GUST|LPPL)/i.test(f))
     .sort();
   const bunLicense = readFileSync(new URL('./licenses/bun-LICENSE.md', import.meta.url), 'utf8');
   const harfbuzzLicense = readFileSync(

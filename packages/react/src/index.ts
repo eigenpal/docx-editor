@@ -46,6 +46,17 @@ export {
   type ResolvedColorMode,
   type UseEditorColorModeReturn,
 } from './editor/color-mode-context';
+export {
+  useMeasurementUnit,
+  type UseMeasurementUnitReturn,
+} from './editor/measurement-unit-context';
+export { MeasurementInput, type MeasurementInputProps } from './editor/MeasurementInput';
+export { useLanguagePicker, type UseLanguagePickerReturn } from './editor/language-options-context';
+export type { ToolbarLanguageProps } from './editor/toolbar/Language';
+export type { LanguageChoice, LanguageOption } from '@docx-editor.dev/core/editor';
+export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
+// The `localFonts` prop and the editor's local font access methods use these.
+export type { LocalFontAccess, LocalFontsMode } from '@docx-editor.dev/core/editor';
 export { LOADING_SNAPSHOT } from './editor/loading-snapshot';
 // Context-fed chrome parts (also reachable as `DocxEditor.HorizontalRuler` /
 // `.VerticalRuler` / `.DocumentOutline`): thin reactive wrappers over the props-driven
@@ -167,12 +178,50 @@ export {
   type SplitCellDialogFields,
   type UseSplitCellDialogReturn,
 } from './editor/DocxEditorSplitCell';
+export {
+  DocxEditorNumberingValueDialog,
+  useNumberingValueDialog,
+  type DocxEditorNumberingValueDialogProps,
+  type NumberingValueDialogFields,
+  type UseNumberingValueDialogReturn,
+} from './editor/DocxEditorNumberingValue';
+export {
+  DocxEditorPageNumbersDialog,
+  usePageNumbersDialog,
+  type DocxEditorPageNumbersDialogProps,
+  type PageNumbersDialogFields,
+  type UsePageNumbersDialogReturn,
+} from './editor/DocxEditorPageNumbers';
+export { MenuPageNumbers } from './editor/menu/menu-watermark';
+export {
+  DocxEditorDeleteCellsDialog,
+  type DocxEditorDeleteCellsDialogProps,
+} from './editor/DocxEditorDeleteCellsDialog';
+export type {
+  DeleteCellsChromeHandlers,
+  DeleteCellsOption,
+  DeleteCellsSession,
+} from '@docx-editor.dev/core/editor';
 export { useBookmarks, type UseBookmarksReturn } from './editor/useBookmarks';
 export {
   DocxEditorFontNotice,
   type DocxEditorFontNoticeContext,
   type DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+export {
+  DocxEditorFieldUpdateNotice,
+  type DocxEditorFieldUpdateNoticeProps,
+} from './editor/DocxEditorFieldUpdateNotice';
+export {
+  DocxEditorWriteLockNotice,
+  type DocxEditorWriteLockNoticeContext,
+  type DocxEditorWriteLockNoticeProps,
+} from './editor/DocxEditorWriteLockNotice';
+export {
+  DocxEditorRefusalNotice,
+  type DocxEditorRefusalNoticeContext,
+  type DocxEditorRefusalNoticeProps,
+} from './editor/DocxEditorRefusalNotice';
 export {
   DocxEditorOpenFailure,
   DocxEditorOpenFailureAction,
@@ -269,6 +318,7 @@ export { useHeaderFooterState, type HeaderFooterState } from './editor/useHeader
 export {
   useNotePropertiesState,
   useNoteScopeState,
+  type ActiveNoteScope,
   type NotePropertiesState,
 } from './editor/useNoteScopeState';
 // The link popover (also reachable as `DocxEditor.HyperLink`) and its headless hook. The
@@ -296,19 +346,40 @@ export {
   ContextMenuPasteFormatting,
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
+  ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
   ContextMenuSplitCell,
   ContextMenuSelectTable,
+  ContextMenuSelectCell,
+  ContextMenuSelectColumn,
+  ContextMenuSelectRow,
+  ContextMenuSelectSubmenu,
+  ContextMenuRowsSubmenu,
+  ContextMenuColumnsSubmenu,
+  ContextMenuCellsSubmenu,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
+  ContextMenuRemoveSectionBreak,
+  ContextMenuUpdateAllFields,
+  ContextMenuUpdateField,
+  ContextMenuSectionBreakType,
   useContextMenuAnchor,
   useContextMenuHighlights,
   useContextMenuTarget,
@@ -320,6 +391,17 @@ export {
   type ContextMenuTableRowProps,
   type DocxEditorContextMenuNamespace,
   type DocxEditorContextMenuProps,
+} from './editor/contextmenu';
+// The menu a table grip opens (also reachable as `DocxEditor.TableMenu`). Its rows are the
+// right-click menu's table rows.
+export {
+  DocxEditorTableMenu,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
 } from './editor/contextmenu';
 export {
   useHyperlinkPopup,
@@ -382,6 +464,7 @@ export {
   ImagePropertiesTrigger,
   ToolbarImageProperties,
   normalizeImageBytes,
+  prepareImageBytes,
   type DocxEditorImagePropertiesDialogProps,
   type ImagePropertiesTriggerProps,
   type NormalizedImagePayload,

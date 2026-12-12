@@ -51,6 +51,12 @@ describe('every refusal the section-break lane publishes is translatable', () =>
     'a section break cannot be inserted inside a table cell',
     'a section break cannot change a section that a locked or linked content control holds',
     'a section break cannot be inserted in locked or linked content',
+    'the selection is not at a section break',
+    'a section break in locked or linked content cannot be removed',
+    'a section break with no paragraph after it cannot be removed',
+    'a paragraph cannot be joined into a table while suggesting; turn off suggesting to join it',
+    'a section break type cannot be changed while suggesting; turn off suggesting to change it',
+    'section breaks can only be edited in the document body',
   ])('%s', (reason) => {
     const localized = localizeDisabledReason(reason, t);
     expect(localized).not.toBe(reason);
@@ -135,6 +141,17 @@ test('the picture-selected insert refusal is translatable', () => {
 test.each([
   'compact linear editing cannot preserve this equation source formatting',
   'compact linear text cannot spell this equation',
+  'compact linear text cannot spell the properties of this matrix',
+  'compact linear text spells a delimiter only as one fence pair around a matrix',
+  'compact linear text spells only (), [], ||, and ‖‖ around a matrix',
+  'compact linear text cannot spell the text of a matrix cell',
+  'compact linear text cannot spell text that starts a matrix',
+  'every row of a matrix needs the same number of cells',
+  'the linear text is not a valid equation',
+  'the linear text is too large for one equation',
+  'the linear text is longer than 512 characters',
+  'a matrix can have at most 64 rows and 64 columns',
+  'this equation is too large to edit as compact linear text',
   'equation replacement is not supported in suggesting mode',
   'in suggesting mode, remove the whole equation block rather than one equation',
 ])('the equation popover refusal %s is translatable', (reason) => {
@@ -154,6 +171,43 @@ test.each([
   ['suggesting cannot move a table; stop suggesting to move it', 'tableMoveSuggesting'],
   ['selecting a table row is not supported yet', 'selectTableRowUnsupported'],
   ['selecting a table column is not supported yet', 'selectTableColumnUnsupported'],
+  ['nothing is above the table for the rows to move past', 'rowsAtTop'],
+  ['body rows cannot move above the header rows', 'bodyRowsAboveHeader'],
+  [
+    'suggesting cannot move these rows below the header rows of the next table; stop suggesting to move them',
+    'suggestingBelowHeader',
+  ],
+  [
+    'a merged cell crosses the header rows of the next table, so rows cannot land below them',
+    'rowsIntoHeaderMerge',
+  ],
+  [
+    'header rows stay at the top of the table; turn off Repeat as header row to move them',
+    'headerRowsStayOnTop',
+  ],
+  ['nothing is below the table for the rows to move past', 'rowsAtBottom'],
+  ['the columns are already at the left edge of the table', 'columnsAtLeft'],
+  ['the columns are already at the right edge of the table', 'columnsAtRight'],
+  [
+    'a merged cell joins these columns to the table edge, so they cannot move this way',
+    'columnsMergedToEdge',
+  ],
+  ['this table has rows inside a content control, so its rows cannot move', 'rowsWrapped'],
+  [
+    'this table has rows that do not fill its column grid, so its columns cannot move',
+    'columnsIrregular',
+  ],
+  ['suggesting cannot move a table column; stop suggesting to move it', 'columnMoveSuggesting'],
+  [
+    'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them',
+    'rowMoveSuggesting',
+  ],
+  ['a row cannot be dropped inside merged cells', 'rowDropInMerge'],
+  ['a column cannot be dropped inside merged cells', 'columnDropInMerge'],
+  [
+    'these rows share merged cells with rows outside the selection; select all the merged rows to move them',
+    'rowsSplitMerge',
+  ],
 ] as const)('the table refusal %s is translatable', (reason, key) => {
   expect(localizeDisabledReason(reason, createT(en))).toBe(en.disabledReason[key]);
 });
@@ -165,6 +219,21 @@ test.each([
   ['nothing to redo', 'nothingToRedo'],
   ['the selection is already at the outermost level', 'outermostLevel'],
   ['the selection cannot indent any further', 'cannotIndentFurther'],
+  ['the document already has a table of contents; refresh it instead', 'tocExists'],
+  ['there is no refreshable table of contents at the selection', 'noRefreshableToc'],
+  ['the document has no table of contents', 'noTocInDocument'],
+  ['the editor cannot refresh this table of contents', 'tocNotRefreshable'],
+  ['the first page number must be a whole number from 0 to 9999', 'pageNumberStart'],
+  ['the page number format is not supported', 'pageNumberFormat'],
+  ['this section holds no paragraph to address it by', 'sectionUnaddressable'],
+  ['the paragraph is not a numbered list item', 'listNotNumbered'],
+  ['select one list item to change its numbering', 'listOneItem'],
+  ['a later item of the list is locked', 'listItemLocked'],
+  ['the list already starts at that value here', 'listRestartNoOp'],
+  ['the numbering of a heading style cannot restart at one paragraph', 'listRestartHeading'],
+  ['the start value must be a whole number from 0 to 9999', 'listRestartValue'],
+  ['no earlier numbered list to continue', 'listContinueNone'],
+  ['only the first item of a list can continue an earlier list', 'listContinueFirstItem'],
   ['no Go To view is registered', 'noGoToView'],
   ['no bookmark dialog is registered', 'noBookmarkDialog'],
 ] as const)('the chrome refusal "%s" is translatable', (reason, key) => {
@@ -194,4 +263,15 @@ describe('the Format shape refusals are translatable', () => {
   ])('%s', (reason, expected) => {
     expect(localizeDisabledReason(reason, t)).toBe(expected);
   });
+});
+
+test('the indivisible-content store refusal is translatable', () => {
+  // Keyed on the engine's `STORE_REJECTION_REASONS['indivisible-content']`, which a paragraph
+  // break inside an inline content control publishes.
+  expect(
+    localizeDisabledReason(
+      'this position is inside content that cannot be divided, such as a content control, a link, or a field',
+      createT(en)
+    )
+  ).toBe(en.disabledReason.indivisibleContent);
 });

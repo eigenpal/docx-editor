@@ -23,6 +23,12 @@ import {
 
 import { caretBoxOnLine } from './semantic-hit-test.ts';
 import { documentOrder, documentOrderIndex } from './document-order.ts';
+import {
+  isParagraphNavigation,
+  moveByParagraph,
+  stopsByParagraph,
+  type NavigationCommand,
+} from './paragraph-navigation.ts';
 export { documentOrder, everyStoryOrder } from './document-order.ts';
 export { selectionRects, keyedRangeRects, type KeyedRange } from './selection-rects.ts';
 import { xWithinLine } from './line-geometry.ts';
@@ -73,6 +79,7 @@ import {
   isDrawingOnlySegment,
 } from './semantic-caret-line.ts';
 import { bottomToTopCaretInLayout } from './table-cell-text-direction.ts';
+import { storyVerticalStop, tableNeighbourOf } from './table-vertical-navigation.ts';
 
 export { wordBoundary } from './semantic-word-navigation.ts';
 export { positionPastDeletion } from './paragraph-lines.ts';
@@ -178,7 +185,7 @@ function pushSegmentCaretStops(
     // The start of a field's result side, where it paints at the end of the first side, is
     // that end: one caret stop (`joinStopShared`).
     if (offset === 0 && joinStopShared(line, segment, measurer)) continue;
-    // VISIBLE deleted content is fully navigable — Word lets the caret rest between struck
+    // VISIBLE deleted content is fully navigable — the caret can rest between struck
     // characters, and the tracked lane already accepts inserts there (`tree-op-tracked.ts`).
     // What is skipped is a deleted offset the display mode resolved AWAY: in the proposed
     // result those characters paint no span at all, and an offset-by-offset walk would stop
@@ -518,31 +525,13 @@ export function orderPositions(
   return { from: selection.head, to: selection.anchor };
 }
 
-/**
- * One caret movement, in Word's own vocabulary.
- *
- * Visual rather than logical where the two differ: `left` means left on screen, which in
- * right-to-left text is forward through the string.
- */
-export type NavigationCommand =
-  | 'left'
-  | 'right'
-  | 'up'
-  | 'down'
-  | 'wordLeft'
-  | 'wordRight'
-  | 'lineStart'
-  | 'lineEnd'
-  | 'documentStart'
-  | 'documentEnd'
-  | 'pageUp'
-  | 'pageDown';
+export type { NavigationCommand } from './paragraph-navigation.ts';
 
 /**
  * The text of one paragraph, read back from the layout records.
  *
- * Word boundaries need characters, and the records carry them: every span holds the text it
- * was laid out from, keyed by the source range it covers. Reading them back keeps word
+ * Boundaries between words need characters, and the records carry them: every span holds the
+ * text it was laid out from, keyed by the source range it covers. Reading them back keeps word
  * motion in the interaction lane instead of making it a second consumer of the model.
  */
 export function paragraphTextFromLayout(layout: SemanticLayout, paragraphId: string): string {
@@ -673,6 +662,14 @@ export function moveCaret(
   lineId?: string;
 } | null {
   const directionOf = (stop: VisualCaretStop) => bidiDirectionOfStop(layout, stop);
+  if (isParagraphNavigation(command)) {
+    const { stops, measurer } = options;
+    const grouped = stops ? stopsByParagraph(stops) : null;
+    const order = grouped ? [...grouped.keys()] : documentOrder(layout);
+    return moveByParagraph(position, command, order, (id) =>
+      grouped ? (grouped.get(id) ?? []) : paragraphCaretStops(layout, id, measurer).stops
+    );
+  }
   if (!options.stops && (command === 'left' || command === 'right')) {
     return moveHorizontalCaret(layout, position, command === 'left' ? -1 : 1, options.measurer);
   }
@@ -750,7 +747,8 @@ export function moveCaret(
       desiredX ?? start?.x ?? null,
       documentOrder(layout),
       paragraphIndex,
-      (paragraphId) => navigationCaretStops(layout, paragraphId, options.measurer)
+      (paragraphId) => navigationCaretStops(layout, paragraphId, options.measurer),
+      tableNeighbourOf(layout, command === 'up' ? -1 : 1)
     );
     const end = moved && verticalLineEndTarget(layout, moved.position, moved.desiredX, deps);
     return end ? { ...end, desiredX: moved!.desiredX } : moved;
@@ -858,6 +856,9 @@ export function moveCaret(
     case 'up':
     case 'down': {
       const targetX = desiredX ?? current.x;
+      // Stop order lists a row's cells one after another; a table decides the next paragraph.
+      const cell = storyVerticalStop(stops, current, command, targetX, options.tableNeighbour);
+      if (cell) return { position: cell.position, desiredX: targetX };
       const lineIds: string[] = [];
       const seenLineIds = new Set<string>();
       for (const stop of stops) {
@@ -968,7 +969,7 @@ export function spansInSelection(
 }
 
 /**
- * The span a collapsed caret reports formatting from: the character to its LEFT (Word's
+ * The span a collapsed caret reports formatting from: the character to its LEFT (the standard
  * rule — typing continues what came before), falling back to the character to its right
  * at a paragraph start.
  */

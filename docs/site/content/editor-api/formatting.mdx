@@ -252,8 +252,40 @@ await context.sync();
 
 - The runtime validates the URL.
 - A partial span inside a link can be retargeted or unlinked.
+- Removing a link clears its hyperlink character style. Text keeps other character styles, direct formatting, and extension attributes.
 - Collapsed ranges and complex or nested link wrappers refuse.
 - There is no `Hyperlink` object.
+
+## Hyphenation and language
+
+Automatic hyphenation breaks words at line ends with the patterns of each text language. Text that states the wrong language does not hyphenate correctly. The following example turns on hyphenation and tags a new German paragraph:
+
+```ts
+await runtime.run(async (context) => {
+  const doc = context.document;
+  doc.load('autoHyphenation');
+  await context.sync();
+
+  if (!doc.autoHyphenation) doc.autoHyphenation = true;
+  const clause = doc.body.insertParagraph(
+    'Die Vertragsparteien verpflichten sich zur Geheimhaltung.',
+    'End'
+  );
+  // A write on a paragraph that an edit creates needs the sync that creates it.
+  await context.sync();
+
+  clause.getRange().languageId = 'German';
+  await context.sync();
+});
+```
+
+- `Document.autoHyphenation`, `hyphenateCaps`, `hyphenationZone`, and `consecutiveHyphensLimit` read and write the settings part. Load each property before you read it.
+- `hyphenationZone` is in points, from 0 to 1584. It reads 18 when the document states no zone. `consecutiveHyphensLimit` is a whole number from 0 to 32767, and 0 is no limit.
+- Assignments in one sync are one settings write. With `TrackMineOnly`, a settings write refuses with `NotSupported`. In collaboration, a settings write needs an existing settings part.
+- `Range.languageId` takes a `LanguageId` name. Each name writes one BCP 47 tag, such as `de-DE` for `German` and `nb-NO` for `NorwegianBokmol`.
+- A `languageId` read resolves the language through direct formatting, the paragraph style, and the document defaults. It answers `null` when the text mixes languages, states none, or states a tag that no name has.
+- A `languageId` write keeps the East Asian and complex-script languages of each run. With `TrackMineOnly`, it is a tracked formatting change. `LanguageNone` and `NoProofing` refuse with `NotSupported`.
+- A browser editor needs the hyphenation module to hyphenate. See [Automatic hyphenation](/docs/2.x/pro/hyphenation).
 
 ## Limits
 

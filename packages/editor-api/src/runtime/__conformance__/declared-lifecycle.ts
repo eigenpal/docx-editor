@@ -5,11 +5,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The runtime and its object model, measured against `compat/docxeditor/declarations.ts`.
 //
-// Those declarations were authored by hand, from the published Word API surface, without deriving
-// anything from a Microsoft package. This file is the other direction of the same claim: that what
-// this package ships is what they describe. It contains no runtime code — every statement here is an
-// assignability question put to the compiler, and `__tests__/runtime-declared-conformance.test.ts`
-// compiles it (plus a deliberately wrong copy, so the compiling is known to be load-bearing).
+// Those declarations were authored by hand, from the published Office.js API surface, without
+// deriving anything from an upstream Office.js package. This file is the other direction of the
+// same claim: that what this package ships is what they describe. It contains no runtime code —
+// every statement here is an assignability question put to the compiler, and
+// `__tests__/runtime-declared-conformance.test.ts` compiles it (plus a deliberately wrong copy, so
+// the compiling is known to be load-bearing).
 //
 // WHAT IS CHECKED, in two kinds:
 //

@@ -11,6 +11,7 @@ import {
   type OoxmlNode,
   type OoxmlProperty,
 } from '@docx-editor.dev/core/store';
+import { runTextEffectProperty } from './run-text-effect-extent.ts';
 import { runTextOutlineProperty } from './run-text-outline.ts';
 import {
   hyphenDisplayText,
@@ -68,6 +69,11 @@ export function propertiesOfRunContainer(container: OoxmlNode | undefined): Ooxm
     if (child.localName === 'textOutline') {
       const outline = runTextOutlineProperty(child);
       if (outline) props.push(outline);
+      continue;
+    }
+    const textEffect = runTextEffectProperty(child);
+    if (textEffect) {
+      props.push(textEffect);
       continue;
     }
     // Only `w:` qualified children and attributes set properties. Foreign extensions stay in

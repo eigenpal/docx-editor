@@ -6,7 +6,9 @@
 
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 // PRO: comments, suggesting, and tracked changes.
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
@@ -17,9 +19,11 @@ const modules = [reviewModule()];
 
 function App() {
   const [popped, setPopped] = useState(false);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   return (
-    <DocxEditor.Root document="blank" modules={modules} author="Ada Lovelace">
+    <DocxEditor.Root document="blank" fonts={fonts} modules={modules} author="Ada Lovelace">
       <DocxEditor.Window open={popped} onClose={() => setPopped(false)}>
         <div className="docx-editor" style={{ height: '100vh' }}>
           <button onClick={() => setPopped(!popped)}>{popped ? 'Bring back' : 'Pop out'}</button>

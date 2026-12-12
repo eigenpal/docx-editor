@@ -1,5 +1,5 @@
 // The paragraph a cell must end with after a nested table takes no room when its runs hold
-// no text, in every compatibility mode. Measured on reference renderings: spacing, a large
+// no text, in every compatibility mode. Spacing, a large
 // mark, an exact line height, a paragraph border and shading on it change nothing, while a
 // space, a tab, or a second paragraph between it and the table keep a line.
 

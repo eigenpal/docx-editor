@@ -6,7 +6,7 @@ Shaped (HarfBuzz) measurement only runs when the host app hands `createDocxEdito
 fully materialized `FontConfiguration` of raw font bytes. Nobody does this by default —
 the flagship demo included — so the common case is the fixed (monospace) measurer:
 glyphs paint in their real faces but wrap and pagination points are estimated rather
-than Word-accurate. The engine already extracts embedded DOCX fonts
+than exact. The engine already extracts embedded DOCX fonts
 (`readEmbeddedFonts`) but never feeds them to layout, and there is no supported path to
 obtain bytes for the fonts most documents actually use (Calibri, Times New Roman, …),
 which are proprietary and cannot be bundled.
@@ -18,7 +18,7 @@ which are proprietary and cannot be bundled.
   automatically — no config, no assets, no network. Explicit `config.fonts` sources
   take precedence over embedded faces on family/weight/style collision.
 - **New `@docx-editor.dev/fonts` companion package.** Ships metric-compatible libre
-  substitutes for Word's default faces (Carlito→Calibri, Caladea→Cambria, Liberation
+  substitutes for the common DOCX default faces (Carlito→Calibri, Caladea→Cambria, Liberation
   Serif/Sans/Mono→Times New Roman/Arial/Courier New; OFL-licensed) as lazily loaded
   assets plus a helper that returns a ready `FontConfiguration` fragment including the
   matching `substitutions` entries. Opt-in, one line for consumers; core stays slim.
@@ -66,6 +66,6 @@ which are proprietary and cannot be bundled.
 - Public API surface: `docs/api/` snapshots for core (new helper) and the new
   package; `docs/site/` feature-support matrix and a fonts guide.
 - Demo apps (`examples/vite`, `examples/vue`) opt into the substitute package so the
-  flagship demo measures Word-accurately.
+  flagship demo measures accurately.
 - No breaking changes: `fonts?: FontConfiguration` keeps its shape; zero-config
   behavior (fixed measurer) is preserved.

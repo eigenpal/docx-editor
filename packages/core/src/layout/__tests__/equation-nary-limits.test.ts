@@ -8,6 +8,7 @@ import {
   type OoxmlGenericElementNode,
 } from '@docx-editor.dev/core/store';
 import { layoutEquation, type EquationGeometry } from '../equation-layout.ts';
+import { equationInk } from '../equation-ink.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { layoutSemanticDocument, linesOf } from '../index.ts';
 import { resolveRunStyle } from '../run-style.ts';
@@ -135,15 +136,17 @@ test('display limits follow m:limLoc, and without it sit beside integrals only',
   expect(beside(display(nary('∑', 'subSup')))).toBe(true);
   expect(beside(display(nary('∫')))).toBe(true);
   expect(beside(display(nary('∫', 'undOvr')))).toBe(false);
-  // Limits below and above centre on the enlarged operator.
+  // Limits below and above centre on the enlarged operator and stay clear of its ink.
   const stacked = operatorOf(display(nary('∑')));
   expect(stacked.operator.fontSizePt).toBe(30);
-  expect(stacked.upperLimit!.box.y + stacked.upperLimit!.box.height).toBeLessThanOrEqual(
-    stacked.operator.box.y
-  );
-  expect(stacked.lowerLimit!.box.y).toBeGreaterThanOrEqual(
-    stacked.operator.box.y + stacked.operator.box.height
-  );
+  const inkOf = (part: EquationGeometry) => {
+    const ink = equationInk(part, inked);
+    const baseline = part.box.y + part.baseline;
+    return { top: baseline - ink.ascent, bottom: baseline + ink.descent };
+  };
+  const opInk = inkOf(stacked.operator);
+  expect(inkOf(stacked.upperLimit!).bottom).toBeLessThan(opInk.top);
+  expect(inkOf(stacked.lowerLimit!).top).toBeGreaterThan(opInk.bottom);
 });
 
 test('a bare m:oMath alone in its paragraph is a display equation', () => {
@@ -211,14 +214,14 @@ describe('an n-ary operator without m:chr', () => {
   });
 
   test('outside the supported subset, its text fallback paints the integral', () => {
-    for (const hidden of ['<m:subHide m:val="1"/>', '<m:grow m:val="1"/>']) {
+    for (const hidden of ['<m:subHide m:val="maybe"/>', '<m:grow m:val="2"/>']) {
       const body = unnamed(`<m:naryPr>${hidden}</m:naryPr>`);
       const projected = project(body);
       expect(projected.expression).toEqual({ kind: 'fallback', text: '∫qkx' });
       expect(inline(body)).toMatchObject({ kind: 'fallback', text: '∫qkx' });
     }
     // A named operator paints in the fallback text too.
-    const named = nary('∑').replace('</m:naryPr>', '<m:subHide m:val="1"/></m:naryPr>');
+    const named = nary('∑').replace('</m:naryPr>', '<m:subHide m:val="maybe"/></m:naryPr>');
     expect(project(named).expression).toEqual({ kind: 'fallback', text: '∑qkx' });
   });
 });

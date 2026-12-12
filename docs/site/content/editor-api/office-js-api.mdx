@@ -62,12 +62,14 @@ A supported subset covers only the listed operations, not every Office.js member
 | Search | Partial | `ignorePunct`, `ignoreSpace`, and `matchWildcards` set to `true` fail with `NotSupported` | [Search](/docs/2.x/editor-api/search-and-navigation) |
 | Bookmarks | Partial | No document-wide offsets | [Search](/docs/2.x/editor-api/search-and-navigation) |
 | Font formatting | Partial | 18 underline styles; 16-color highlight palette | [Formatting](/docs/2.x/editor-api/formatting) |
+| Hyphenation and language | Partial | `Range.languageId` only; no East Asian or complex-script language members; settings writes refuse while tracking | [Formatting](/docs/2.x/editor-api/formatting#hyphenation-and-language) |
 | Paragraph formatting | Supported subset | Values on `Paragraph`; no full `ParagraphFormat` object | [Formatting](/docs/2.x/editor-api/formatting) |
 | Styles | Partial | Read-only definitions; `Body`, `Paragraph`, and `Range` `style` setters take paragraph styles only; `Table.style` takes a table style; `nameLocal` is the `styles.xml` name | [Formatting](/docs/2.x/editor-api/formatting) |
 | Lists | Partial | No picture bullets | [Lists](/docs/2.x/editor-api/lists) |
 | Tables | Partial | Grid and merge restrictions | [Tables](/docs/2.x/editor-api/tables) |
 | Inline pictures | Partial | PNG and JPEG; no floating picture writes | [Pictures](/docs/2.x/editor-api/pictures) |
 | Fields | Partial | Inert field types only; server evaluation needs measured pagination | [Fields](/docs/2.x/editor-api/fields) |
+| Tables of contents | Partial | Main body only; reads, `delete`, and `updatePageNumbers`; no row building or property writes | [Fields](/docs/2.x/editor-api/fields#read-and-update-tables-of-contents) |
 | Sections and page setup | Partial | `Line`, `Page`, and `SectionNext` breaks only | [Page layout](/docs/2.x/editor-api/page-layout-and-stories) |
 | Footnotes and endnotes | Supported subset | No note creation | [Page layout](/docs/2.x/editor-api/page-layout-and-stories) |
 | Shapes and text boxes | Partial | Text stories only; no geometry writes, insertion, or deletion | [Page layout](/docs/2.x/editor-api/page-layout-and-stories) |

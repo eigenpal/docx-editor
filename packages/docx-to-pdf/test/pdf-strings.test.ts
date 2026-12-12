@@ -5,8 +5,18 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
 import { PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { number as coordinate } from '../src/context.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx, paragraph } from './fixture.ts';
+
+test('PDF coordinates preserve decimal rounding near half-millionths', () => {
+  for (const base of [0, 0.0000005, 0.0000015, 0.1234565, 999999.9999995]) {
+    const step = Math.max(1, base) * Number.EPSILON;
+    for (const value of [base - step, base, base + step, -base - step, -base, -base + step]) {
+      expect(coordinate(value)).toBe(String(Number(value.toFixed(6))));
+    }
+  }
+});
 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
@@ -15,6 +25,28 @@ async function savedText(body: string, extras?: Record<string, string>): Promise
   const result = await exportPdf(docx(body, extras), { useSystemFonts: false });
   return Buffer.from(result.bytes).toString('latin1');
 }
+
+// Python extractors can ignore an embedded encoding CMap even when it maps
+// each code to itself. Check the saved Type0 dictionaries for both font kinds.
+test('TrueType and CFF fonts use the predefined horizontal identity encoding', async () => {
+  const text = await savedText(
+    ['Arial', 'Century Gothic']
+      .map((family) =>
+        paragraph(
+          'Hello world 123 café',
+          `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr>`
+        )
+      )
+      .join('')
+  );
+  expect(text).toContain('/Subtype /CIDFontType2');
+  expect(text).toContain('/Subtype /CIDFontType0');
+  const fonts = text.match(/\/Subtype \/Type0\b/g) ?? [];
+  expect(fonts.length).toBeGreaterThanOrEqual(2);
+  expect(text.match(/\/Encoding \/Identity-H\b/g)).toHaveLength(fonts.length);
+  expect(text.match(/\/ToUnicode \d+ 0 R/g)).toHaveLength(fonts.length);
+  expect(text).not.toContain('/Type /CMap');
+});
 
 // `Registry` and `Ordering` are byte strings the consumer compares as bytes. Written as
 // UTF-16BE text strings behind a BOM they still decode in pdf.js, and a byte-comparing consumer

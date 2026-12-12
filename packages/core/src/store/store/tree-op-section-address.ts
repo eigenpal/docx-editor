@@ -43,16 +43,16 @@ export function bodySectionOf(part: OoxmlPart): OoxmlNode | null {
  * EVERY `w:sectPr` in the part, in document order: the mid-body ones (inside a
  * paragraph's `w:pPr`, ending a section) and the body-level one last.
  *
- * A page-setup write is "apply to whole document" — Word's dialog default — so it must
+ * A page-setup write is "apply to whole document" — the dialog default — so it must
  * reach all of them. Updating only the body-level section leaves a multi-section
  * document saying "portrait, portrait, …, landscape", which any per-section consumer
- * (Word itself) then renders as a mixed-orientation document.
+ * then renders as a mixed-orientation document.
  */
 export function allSectionNodes(part: OoxmlPart): OoxmlNode[] {
   const found: OoxmlNode[] = [];
   const walk = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
-    // A `sectPr` inside a table is not a section Word recognises and layout ignores it;
+    // A `sectPr` inside a table is not a recognised section and layout ignores it;
     // writing to one would make the dialog appear to do nothing.
     if (node.kind === 'table') return;
     if ('localName' in node && node.localName === 'sectPr') {
@@ -130,7 +130,7 @@ const clampedMargin = (raw: string | undefined, fallback: number): number => {
 };
 
 /** What the document EFFECTIVELY uses today — declared values under the read-side clamps,
- *  Word's defaults where it says nothing. */
+ *  the defaults where it says nothing. */
 export function currentSectionMetrics(part: OoxmlPart): SectionMetrics {
   return metricsOfSection(bodySectionOf(part));
 }
@@ -179,7 +179,7 @@ export function targetSectionNodes(
   // The governing section of a paragraph: the first paragraph AT or AFTER it (in
   // document order) carrying a `w:pPr/w:sectPr`, else the body-level section. The
   // anchor may sit inside a table (the table belongs to a section), but a table-nested
-  // `sectPr` is never a boundary — Word does not recognise one.
+  // `sectPr` is never a boundary — it is not a recognised section.
   let seenAnchor = false;
   let governing: OoxmlNode | null | undefined;
   const walk = (node: OoxmlNode, inTable: boolean): void => {
@@ -277,7 +277,7 @@ export function sectionBreakTypeOf(sectPr: OoxmlNode | null): string {
     : 'nextPage';
 }
 
-/** The effective metrics of ONE section node (null reads as Word's defaults). */
+/** The effective metrics of ONE section node (null reads as the defaults). */
 export function metricsOfSection(sectPr: OoxmlNode | null): SectionMetrics {
   const pgSz = sectionChild(sectPr, 'pgSz');
   const pgMar = sectionChild(sectPr, 'pgMar');

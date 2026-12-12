@@ -15,7 +15,7 @@ function project(z: string, extra = '') {
 }
 
 describe('VML stacking order has its own integer bound', () => {
-  test('accepts common Word layer IDs without treating them as huge coordinates', () => {
+  test('accepts common VML layer IDs without treating them as huge coordinates', () => {
     for (const z of [251658240, 251670528, 2147483647]) {
       const result = project(String(z));
       expect(result).toHaveLength(1);

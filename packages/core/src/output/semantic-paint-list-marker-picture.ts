@@ -23,7 +23,7 @@ export interface ListMarkerImageUrlSource {
  *
  * Null covers every fall back the marker has — no picture bullet, a missing, external,
  * malformed or oversized one, a host with no image URL port, and a resource still decoding.
- * The caller then paints the level's `w:lvlText`, which is what Word's own fallback shows.
+ * The caller then paints the level's `w:lvlText`, which is the standard fallback.
  *
  * Geometry is the one layout published: the image sits on the first line's baseline and the
  * line was made tall enough for it. Paint never rescales from the resource's intrinsic pixels.

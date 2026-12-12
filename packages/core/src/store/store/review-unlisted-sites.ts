@@ -1,12 +1,29 @@
 // The records a review queue leaves out, in the shape paint reads them.
 
+import { fnv1a64Hex } from '../comparators/canonical.ts';
 import { revisionSiteNodeIdsOf, type ReviewItem } from './review-items.ts';
 
+/** Above this many sites, an item's key is a digest of its sorted ids instead of the ids. */
+const EXACT_SITE_KEY_LIMIT = 32;
+
 /**
- * Change-element node ids of the items left out, and for each paragraph an item touches, the
- * sorted site ids of every left-out item that touches it. An item can span paragraphs and is
+ * One key per item over its sorted site ids. A tracked format change over a whole document is
+ * one item with a site in every run: its key is built once, and a digest keeps the per-paragraph
+ * keys short, so neither building nor comparing them grows with the item's size.
+ */
+function siteKeyOf(own: readonly string[]): string {
+  const joined = [...new Set(own)].sort().join('\u0000');
+  return own.length <= EXACT_SITE_KEY_LIMIT ? joined : `#${own.length}:${fnv1a64Hex(joined)}`;
+}
+
+/**
+ * Change-element node ids of the items left out, and for each paragraph an item touches, a key
+ * over the site ids of every left-out item that touches it. An item can span paragraphs and is
  * left out only when all its sites are, so a paragraph's key can change while the paragraph
  * itself does not: the key says when its painted markup must be laid out again.
+ *
+ * Linear in the items' sites and ranges: an item that touches many paragraphs adds its key to
+ * each paragraph once, not its every site once per range.
  */
 export function unlistedSitesOf(items: readonly ReviewItem[]): {
   readonly sites: string[];
@@ -18,27 +35,40 @@ export function unlistedSitesOf(items: readonly ReviewItem[]): {
    */
   readonly spanning: string[];
 } {
-  const sites: string[] = [];
+  const sites = unlistedSiteIdsOf(items);
   const spanning: string[] = [];
   const byParagraph = new Map<string, string[]>();
   for (const item of items) {
     if (item.kind !== 'revision') continue;
     const own = revisionSiteNodeIdsOf(item);
-    for (const id of own) sites.push(id);
     const touched = new Set(item.ranges.map((range) => range.start.paragraphId));
     const propertyGroup = item.revisionKind === 'format' && item.formattingKind === 'pPrChange';
     if (touched.size > 1 && !propertyGroup) for (const id of touched) spanning.push(id);
-    for (const range of item.ranges) {
-      const list = byParagraph.get(range.start.paragraphId) ?? [];
-      for (const id of own) list.push(id);
-      byParagraph.set(range.start.paragraphId, list);
+    const key = siteKeyOf(own);
+    for (const paragraphId of touched) {
+      const list = byParagraph.get(paragraphId);
+      if (list) list.push(key);
+      else byParagraph.set(paragraphId, [key]);
     }
   }
   const paragraphs = new Map<string, string>();
-  for (const [paragraphId, list] of byParagraph) {
-    paragraphs.set(paragraphId, [...new Set(list)].sort().join('\u0000'));
+  for (const [paragraphId, keys] of byParagraph) {
+    paragraphs.set(
+      paragraphId,
+      keys.length === 1 ? keys[0]! : [...new Set(keys)].sort().join('\u0001')
+    );
   }
   return { sites, paragraphs, spanning };
+}
+
+/** Change-element node ids of `items`, without the per-paragraph keys. */
+export function unlistedSiteIdsOf(items: readonly ReviewItem[]): string[] {
+  const sites: string[] = [];
+  for (const item of items) {
+    if (item.kind !== 'revision') continue;
+    for (const id of revisionSiteNodeIdsOf(item)) sites.push(id);
+  }
+  return sites;
 }
 
 /** The paragraphs `items` touch, for replacing their entries in a patched map. */

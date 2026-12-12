@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A copied cell rectangle carried grid text and a plain HTML table.",
+  "after": "A copied main-story cell rectangle carries a fragment with one table of the selected cells. Copy is a read; paste uses the existing fragment lane.",
+  "reason": "Copy reads the store and writes only the clipboard. No shared state, operation, or saved format changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-cell-block-copy.test.ts"
+  ],
+  "changeset": "copy-cell-block-table",
+  "migration": null
+}

@@ -176,12 +176,17 @@ function builtInNormalTableProperties(): OoxmlElement | undefined {
 
 /**
  * Whether a style is the built-in "Normal Table", matched by name and not id. Its authored
- * definition never applies in any compatibility mode: reference renderings drop its indent,
- * alignment, cell margins, borders, shading, and paragraph and run properties, and keep only
+ * definition never applies in any compatibility mode: layout drops its indent,
+ * alignment, cell margins, borders, shading, and paragraph and run properties, and keeps only
  * the built-in properties.
  */
-function isBuiltInNormalTable(type: string, name: string | undefined): boolean {
-  return type === 'table' && name?.toLowerCase() === 'normal table';
+function isBuiltInNormalTable(node: OoxmlElement, type: string, name: string | undefined): boolean {
+  if (type !== 'table') return false;
+  if (name?.toLowerCase() === 'normal table') return true;
+  // "Table Normal" names the same built-in style, in this spelling only: a style named
+  // `table normal` applies as written. So does a user-defined style with this name:
+  // `w:customStyle` (CT_Style, ECMA-376 Part 1, 17.7.4.17) marks a style that is not built in.
+  return name === 'Table Normal' && !isDefaultFlag(attributeValue(node, 'customStyle'));
 }
 
 export function readStyleDefinition(
@@ -190,7 +195,7 @@ export function readStyleDefinition(
   const identity = readStyleIdentity(node, LAYOUT_NAME_CAP);
   if (!identity) return null;
   const { styleId, type, name, basedOn, next, isDefault } = identity;
-  if (isBuiltInNormalTable(type, name)) {
+  if (isBuiltInNormalTable(node, type, name)) {
     return {
       styleId,
       name,

@@ -80,7 +80,6 @@ for (const [name, options] of [
   ['auto', { rule: 'auto' }],
   ['minimum', { rule: 'atLeast' }],
   ['nil', { border: 'nil' }],
-  ['compound', { border: 'double' }],
   ['cell spacing', { spacing: true }],
   ['nested middle cell', { rows: 3, middleNested: true }],
   ['supported vertical text', { rows: 3, middleVertical: true }],
@@ -94,6 +93,14 @@ for (const [name, options] of [
     expect(serializeOoxmlPart(part)).toBe(before);
   });
 }
+
+// A `double` rule (ST_Border, ECMA-376 §17.18.2) closes an exact row as a single rule as
+// wide as its band does: three times its 1.5pt `w:sz`.
+test('a double closing rule takes the terminal budget of its whole band', () => {
+  const { table } = structure({ border: 'double' });
+  const original = deps();
+  expect(tableTerminalDeps(table, original).exactTerminalBorder?.widthPt).toBeCloseTo(4.5, 6);
+});
 
 for (const align of ['top', 'center', 'bottom'] as const) {
   for (const [name, authored, room] of [
@@ -181,7 +188,7 @@ for (const refused of [false, true])
     expect(table.rows[1]!.cells[0]!.vMergeContinue).toBe(!refused);
   });
 
-test('nested and text-box dependencies refuse before scanning the structure', () => {
+test('note and text-box stories refuse before scanning the structure', () => {
   const { table } = structure();
   const watched = {
     ...table,
@@ -190,8 +197,8 @@ test('nested and text-box dependencies refuse before scanning the structure', ()
     },
   };
   for (const original of [
-    { ...deps(), tableNestingOffset: 1 as const },
-    { ...deps(), textBoxStory: true as const },
+    { ...deps(), tableNestingOffset: 1 as const, noteStory: true as const },
+    { ...deps(), tableNestingOffset: 1 as const, textBoxStory: true as const },
   ]) {
     expect(tableTerminalDeps(watched, original)).toBe(original);
   }

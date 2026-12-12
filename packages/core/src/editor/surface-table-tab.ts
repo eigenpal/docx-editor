@@ -9,8 +9,9 @@
 // Only the selection head counts. Tables in headers, footers, and notes behave the same;
 // tables in text boxes are not indexed, so Tab there keeps the paragraph behavior. When the
 // row cannot be added (a locked table, or suggesting mode with no author), Tab in the last
-// cell does nothing.
+// cell adds nothing and reports the refusal (`surface-table-key-refusal.ts`).
 
+import { isApplePlatform } from '@docx-editor.dev/i18n';
 import {
   cellAddressAt,
   cellInTabOrder,
@@ -20,7 +21,24 @@ import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { partOfNodeId } from './surface-scope.ts';
-import { planTableCommand } from './table-command-plan.ts';
+import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
+import { planTableCommand, type TableCommandPlan } from './table-command-plan.ts';
+import type { TableKeyRefusal } from './surface-table-key-refusal.ts';
+
+/** Where a table key sends a refusal that has no command caller to return to. */
+export type ReportTableKeyRefusal = (refusal: TableKeyRefusal) => void;
+
+/** Apply `plan` for a key, and report a refusal. Answers whether the plan landed. */
+export function applyForKey(
+  surface: Pick<PaginatedSurface, 'applyTableCommandPlan'>,
+  plan: TableCommandPlan,
+  report: ReportTableKeyRefusal | undefined
+): boolean {
+  const result = surface.applyTableCommandPlan(plan);
+  if (!result.ok) report?.({ reason: result.reason, published: plan.ok });
+  return result.ok;
+}
+import { moveWholeTableByKey } from './surface-table-keyboard-move.ts';
 
 /** Whether a Tab key types a tab character in a cell instead of moving to the next one. */
 export function tabTypesTabInCell(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey'>): boolean {
@@ -38,7 +56,8 @@ export function selectionHeadInTableCell(surface: PaginatedSurface): boolean {
  */
 export function moveByTabInTable(
   surface: PaginatedSurface,
-  direction: 'next' | 'previous'
+  direction: 'next' | 'previous',
+  report?: ReportTableKeyRefusal
 ): boolean {
   const { selection, cellSelection } = surface.state();
   const target = cellInTabOrder(surface.layout(), selection.head.paragraphId, direction);
@@ -50,7 +69,7 @@ export function moveByTabInTable(
     return true;
   }
   if (target === 'end') {
-    if (direction === 'next') addRowAndEnterIt(surface);
+    if (direction === 'next') addRowAndEnterIt(surface, report);
     return true;
   }
   selectCellContent(surface, target.paragraphIds);
@@ -70,7 +89,7 @@ function selectCellContent(surface: PaginatedSurface, paragraphIds: readonly str
 }
 
 /** Tab in the last cell: a row below the head's row, with the caret in its first cell. */
-function addRowAndEnterIt(surface: PaginatedSurface): void {
+function addRowAndEnterIt(surface: PaginatedSurface, report?: ReportTableKeyRefusal): void {
   const state = surface.state();
   const plan = planTableCommand({
     command: { type: 'insertRow', where: 'below' },
@@ -83,7 +102,7 @@ function addRowAndEnterIt(surface: PaginatedSurface): void {
     editable: surface.session.editable,
     viewing: surface.editingMode() === 'view',
   });
-  if (!surface.applyTableCommandPlan(plan).ok) return;
+  if (!applyForKey(surface, plan, report)) return;
   const added = cellInTabOrder(surface.layout(), state.selection.head.paragraphId, 'next');
   const first = typeof added === 'object' ? added?.paragraphIds[0] : undefined;
   if (first !== undefined)
@@ -91,4 +110,48 @@ function addRowAndEnterIt(surface: PaginatedSurface): void {
       anchor: { paragraphId: first, offset: 0 },
       head: { paragraphId: first, offset: 0 },
     });
+}
+
+/**
+ * The row-move chord: Control+Shift+Up or Down on Apple platforms, where Option+Shift extends
+ * the selection to a paragraph edge, and Alt+Shift+Up or Down elsewhere.
+ */
+export function isRowMoveChord(event: KeyboardEvent, apple = isApplePlatform()): boolean {
+  if (!event.shiftKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) {
+    return false;
+  }
+  return apple ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey;
+}
+
+/**
+ * The row-move chord (`isRowMoveChord`) in a table moves the selected rows one step, as `moveRow`
+ * does. Answers whether the key was for a table: outside one it is left to the caller. A
+ * refused move, at the table's edge for example, takes the key, moves nothing, and goes to
+ * `report`.
+ */
+export function moveRowByKey(
+  surface: PaginatedSurface,
+  direction: 'up' | 'down',
+  report?: ReportTableKeyRefusal
+): boolean {
+  // A read-only surface keeps the keys for extending the selection.
+  if (!surface.session.editable || surface.editingMode() === 'view') return false;
+  if (!selectionHeadInTableCell(surface)) return false;
+  // With the whole table selected, the chord moves the table among its sibling blocks.
+  if (moveWholeTableByKey(surface, direction, report)) return true;
+  const state = surface.state();
+  const plan = planTableCommand({
+    command: { type: 'moveRow', direction },
+    part: partOfNodeId(surface.session, state.selection.head.paragraphId) ?? surface.session.part(),
+    layout: surface.layout(),
+    storeRevision: surface.session.packageRevision(),
+    selection: state.selection,
+    cellSelection: state.cellSelection,
+    themeColors: surface.session.documentThemeColors(),
+    editable: true,
+    viewing: false,
+    ...suggestingAuthorOf(surface),
+  });
+  applyForKey(surface, plan, report);
+  return true;
 }

@@ -647,12 +647,16 @@ export interface CritiquePopupOptions {
 
 // @public
 class Document_2 extends ModelObject {
+    get autoHyphenation(): boolean;
+    set autoHyphenation(value: boolean);
     get body(): Body_2;
     get changeTrackingMode(): ChangeTrackingMode | 'Off' | 'TrackAll' | 'TrackMineOnly';
     set changeTrackingMode(mode: ChangeTrackingMode | 'Off' | 'TrackAll' | 'TrackMineOnly');
     get comments(): CommentCollection;
     compare(filePath: string, documentCompareOptions?: DocumentCompareOptions): void;
     compareFromBase64(base64File: string, documentCompareOptions?: DocumentCompareOptions): void;
+    get consecutiveHyphensLimit(): number;
+    set consecutiveHyphensLimit(value: number);
     get contentControls(): ContentControlCollection;
     deleteBookmark(name: string): void;
     get endnotes(): NoteItemCollection;
@@ -661,6 +665,10 @@ class Document_2 extends ModelObject {
     getBookmarkRange(name: string): Range_2;
     getBookmarkRangeOrNullObject(name: string): Range_2;
     getStyles(): StyleCollection;
+    get hyphenateCaps(): boolean;
+    set hyphenateCaps(value: boolean);
+    get hyphenationZone(): number;
+    set hyphenationZone(value: number);
     // @internal
     protected onLoad(request: ResolvedLoadOptions): void;
     // @internal
@@ -672,6 +680,7 @@ class Document_2 extends ModelObject {
     removeDocumentInformation(removeDocInfoType: 'Comments' | 'Revisions' | 'Versions' | 'RemovePersonalInformation' | 'EmailHeader' | 'RoutingSlip' | 'SendForReview' | 'DocumentProperties' | 'Template' | 'DocumentWorkspace' | 'InkAnnotations' | 'DocumentServerProperties' | 'DocumentManagementPolicy' | 'ContentType' | 'TaskpaneWebExtensions' | 'AtMentions' | 'DocumentTasks' | 'DocumentIntelligence' | 'CommentReactions' | 'All'): void;
     get revisions(): RevisionCollection;
     get sections(): SectionCollection;
+    get tablesOfContents(): TableOfContentsCollection;
 }
 export { Document_2 as Document }
 
@@ -1129,6 +1138,8 @@ export type FieldTypeLiteral = `${FieldType}`;
 
 // @public
 export class Font extends ModelObject {
+    // @internal
+    authorLanguage(value: unknown, target: string): void;
     get bold(): boolean | null;
     set bold(value: boolean);
     get color(): string | null;
@@ -1137,6 +1148,8 @@ export class Font extends ModelObject {
     set highlightColor(value: string);
     get italic(): boolean | null;
     set italic(value: boolean);
+    // @internal
+    loadLanguage(settle: (value: LanguageIdLiteral | null) => void): void;
     get name(): string | null;
     set name(value: string);
     // @internal
@@ -1238,6 +1251,421 @@ export enum InsertLocation {
 
 // @public
 export function isDocxEditorError(value: unknown): value is DocxEditorError;
+
+// @public
+export enum LanguageId {
+    // (undocumented)
+    afrikaans = "Afrikaans",
+    // (undocumented)
+    albanian = "Albanian",
+    // (undocumented)
+    amharic = "Amharic",
+    // (undocumented)
+    arabic = "Arabic",
+    // (undocumented)
+    arabicAlgeria = "ArabicAlgeria",
+    // (undocumented)
+    arabicBahrain = "ArabicBahrain",
+    // (undocumented)
+    arabicEgypt = "ArabicEgypt",
+    // (undocumented)
+    arabicIraq = "ArabicIraq",
+    // (undocumented)
+    arabicJordan = "ArabicJordan",
+    // (undocumented)
+    arabicKuwait = "ArabicKuwait",
+    // (undocumented)
+    arabicLebanon = "ArabicLebanon",
+    // (undocumented)
+    arabicLibya = "ArabicLibya",
+    // (undocumented)
+    arabicMorocco = "ArabicMorocco",
+    // (undocumented)
+    arabicOman = "ArabicOman",
+    // (undocumented)
+    arabicQatar = "ArabicQatar",
+    // (undocumented)
+    arabicSyria = "ArabicSyria",
+    // (undocumented)
+    arabicTunisia = "ArabicTunisia",
+    // (undocumented)
+    arabicUAE = "ArabicUAE",
+    // (undocumented)
+    arabicYemen = "ArabicYemen",
+    // (undocumented)
+    armenian = "Armenian",
+    // (undocumented)
+    assamese = "Assamese",
+    // (undocumented)
+    azeriCyrillic = "AzeriCyrillic",
+    // (undocumented)
+    azeriLatin = "AzeriLatin",
+    // (undocumented)
+    basque = "Basque",
+    // (undocumented)
+    belarusian = "Belarusian",
+    // (undocumented)
+    belgianDutch = "BelgianDutch",
+    // (undocumented)
+    belgianFrench = "BelgianFrench",
+    // (undocumented)
+    bengali = "Bengali",
+    // (undocumented)
+    bulgarian = "Bulgarian",
+    // (undocumented)
+    burmese = "Burmese",
+    // (undocumented)
+    catalan = "Catalan",
+    // (undocumented)
+    cherokee = "Cherokee",
+    // (undocumented)
+    chineseHongKongSAR = "ChineseHongKongSAR",
+    // (undocumented)
+    chineseMacaoSAR = "ChineseMacaoSAR",
+    // (undocumented)
+    chineseSingapore = "ChineseSingapore",
+    // (undocumented)
+    croatian = "Croatian",
+    // (undocumented)
+    czech = "Czech",
+    // (undocumented)
+    danish = "Danish",
+    // (undocumented)
+    divehi = "Divehi",
+    // (undocumented)
+    dutch = "Dutch",
+    // (undocumented)
+    edo = "Edo",
+    // (undocumented)
+    englishAUS = "EnglishAUS",
+    // (undocumented)
+    englishBelize = "EnglishBelize",
+    // (undocumented)
+    englishCanadian = "EnglishCanadian",
+    // (undocumented)
+    englishCaribbean = "EnglishCaribbean",
+    // (undocumented)
+    englishIndonesia = "EnglishIndonesia",
+    // (undocumented)
+    englishIreland = "EnglishIreland",
+    // (undocumented)
+    englishJamaica = "EnglishJamaica",
+    // (undocumented)
+    englishNewZealand = "EnglishNewZealand",
+    // (undocumented)
+    englishPhilippines = "EnglishPhilippines",
+    // (undocumented)
+    englishSouthAfrica = "EnglishSouthAfrica",
+    // (undocumented)
+    englishTrinidadTobago = "EnglishTrinidadTobago",
+    // (undocumented)
+    englishUK = "EnglishUK",
+    // (undocumented)
+    englishUS = "EnglishUS",
+    // (undocumented)
+    englishZimbabwe = "EnglishZimbabwe",
+    // (undocumented)
+    estonian = "Estonian",
+    // (undocumented)
+    faeroese = "Faeroese",
+    // (undocumented)
+    filipino = "Filipino",
+    // (undocumented)
+    finnish = "Finnish",
+    // (undocumented)
+    french = "French",
+    // (undocumented)
+    frenchCameroon = "FrenchCameroon",
+    // (undocumented)
+    frenchCanadian = "FrenchCanadian",
+    // (undocumented)
+    frenchCongoDRC = "FrenchCongoDRC",
+    // (undocumented)
+    frenchCotedIvoire = "FrenchCotedIvoire",
+    // (undocumented)
+    frenchHaiti = "FrenchHaiti",
+    // (undocumented)
+    frenchLuxembourg = "FrenchLuxembourg",
+    // (undocumented)
+    frenchMali = "FrenchMali",
+    // (undocumented)
+    frenchMonaco = "FrenchMonaco",
+    // (undocumented)
+    frenchMorocco = "FrenchMorocco",
+    // (undocumented)
+    frenchReunion = "FrenchReunion",
+    // (undocumented)
+    frenchSenegal = "FrenchSenegal",
+    // (undocumented)
+    frenchWestIndies = "FrenchWestIndies",
+    // (undocumented)
+    frisianNetherlands = "FrisianNetherlands",
+    // (undocumented)
+    fulfulde = "Fulfulde",
+    // (undocumented)
+    gaelicIreland = "GaelicIreland",
+    // (undocumented)
+    gaelicScotland = "GaelicScotland",
+    // (undocumented)
+    galician = "Galician",
+    // (undocumented)
+    georgian = "Georgian",
+    // (undocumented)
+    german = "German",
+    // (undocumented)
+    germanAustria = "GermanAustria",
+    // (undocumented)
+    germanLiechtenstein = "GermanLiechtenstein",
+    // (undocumented)
+    germanLuxembourg = "GermanLuxembourg",
+    // (undocumented)
+    greek = "Greek",
+    // (undocumented)
+    guarani = "Guarani",
+    // (undocumented)
+    gujarati = "Gujarati",
+    // (undocumented)
+    hausa = "Hausa",
+    // (undocumented)
+    hawaiian = "Hawaiian",
+    // (undocumented)
+    hebrew = "Hebrew",
+    // (undocumented)
+    hindi = "Hindi",
+    // (undocumented)
+    hungarian = "Hungarian",
+    // (undocumented)
+    ibibio = "Ibibio",
+    // (undocumented)
+    icelandic = "Icelandic",
+    // (undocumented)
+    igbo = "Igbo",
+    // (undocumented)
+    indonesian = "Indonesian",
+    // (undocumented)
+    inuktitut = "Inuktitut",
+    // (undocumented)
+    italian = "Italian",
+    // (undocumented)
+    japanese = "Japanese",
+    // (undocumented)
+    kannada = "Kannada",
+    // (undocumented)
+    kanuri = "Kanuri",
+    // (undocumented)
+    kashmiri = "Kashmiri",
+    // (undocumented)
+    kazakh = "Kazakh",
+    // (undocumented)
+    khmer = "Khmer",
+    // (undocumented)
+    kirghiz = "Kirghiz",
+    // (undocumented)
+    konkani = "Konkani",
+    // (undocumented)
+    korean = "Korean",
+    // (undocumented)
+    kyrgyz = "Kyrgyz",
+    // (undocumented)
+    languageNone = "LanguageNone",
+    // (undocumented)
+    lao = "Lao",
+    // (undocumented)
+    latin = "Latin",
+    // (undocumented)
+    latvian = "Latvian",
+    // (undocumented)
+    lithuanian = "Lithuanian",
+    // (undocumented)
+    macedonianFYROM = "MacedonianFYROM",
+    // (undocumented)
+    malayalam = "Malayalam",
+    // (undocumented)
+    malayBruneiDarussalam = "MalayBruneiDarussalam",
+    // (undocumented)
+    malaysian = "Malaysian",
+    // (undocumented)
+    maltese = "Maltese",
+    // (undocumented)
+    manipuri = "Manipuri",
+    // (undocumented)
+    marathi = "Marathi",
+    // (undocumented)
+    mexicanSpanish = "MexicanSpanish",
+    // (undocumented)
+    mongolian = "Mongolian",
+    // (undocumented)
+    nepali = "Nepali",
+    // (undocumented)
+    noProofing = "NoProofing",
+    // (undocumented)
+    norwegianBokmol = "NorwegianBokmol",
+    // (undocumented)
+    norwegianNynorsk = "NorwegianNynorsk",
+    // (undocumented)
+    oriya = "Oriya",
+    // (undocumented)
+    oromo = "Oromo",
+    // (undocumented)
+    pashto = "Pashto",
+    // (undocumented)
+    persian = "Persian",
+    // (undocumented)
+    polish = "Polish",
+    // (undocumented)
+    portuguese = "Portuguese",
+    // (undocumented)
+    portugueseBrazil = "PortugueseBrazil",
+    // (undocumented)
+    punjabi = "Punjabi",
+    // (undocumented)
+    rhaetoRomanic = "RhaetoRomanic",
+    // (undocumented)
+    romanian = "Romanian",
+    // (undocumented)
+    romanianMoldova = "RomanianMoldova",
+    // (undocumented)
+    russian = "Russian",
+    // (undocumented)
+    russianMoldova = "RussianMoldova",
+    // (undocumented)
+    samiLappish = "SamiLappish",
+    // (undocumented)
+    sanskrit = "Sanskrit",
+    // (undocumented)
+    serbianCyrillic = "SerbianCyrillic",
+    // (undocumented)
+    serbianLatin = "SerbianLatin",
+    // (undocumented)
+    sesotho = "Sesotho",
+    // (undocumented)
+    simplifiedChinese = "SimplifiedChinese",
+    // (undocumented)
+    sindhi = "Sindhi",
+    // (undocumented)
+    sindhiPakistan = "SindhiPakistan",
+    // (undocumented)
+    sinhalese = "Sinhalese",
+    // (undocumented)
+    slovak = "Slovak",
+    // (undocumented)
+    slovenian = "Slovenian",
+    // (undocumented)
+    somali = "Somali",
+    // (undocumented)
+    sorbian = "Sorbian",
+    // (undocumented)
+    spanish = "Spanish",
+    // (undocumented)
+    spanishArgentina = "SpanishArgentina",
+    // (undocumented)
+    spanishBolivia = "SpanishBolivia",
+    // (undocumented)
+    spanishChile = "SpanishChile",
+    // (undocumented)
+    spanishColombia = "SpanishColombia",
+    // (undocumented)
+    spanishCostaRica = "SpanishCostaRica",
+    // (undocumented)
+    spanishDominicanRepublic = "SpanishDominicanRepublic",
+    // (undocumented)
+    spanishEcuador = "SpanishEcuador",
+    // (undocumented)
+    spanishElSalvador = "SpanishElSalvador",
+    // (undocumented)
+    spanishGuatemala = "SpanishGuatemala",
+    // (undocumented)
+    spanishHonduras = "SpanishHonduras",
+    // (undocumented)
+    spanishModernSort = "SpanishModernSort",
+    // (undocumented)
+    spanishNicaragua = "SpanishNicaragua",
+    // (undocumented)
+    spanishPanama = "SpanishPanama",
+    // (undocumented)
+    spanishParaguay = "SpanishParaguay",
+    // (undocumented)
+    spanishPeru = "SpanishPeru",
+    // (undocumented)
+    spanishPuertoRico = "SpanishPuertoRico",
+    // (undocumented)
+    spanishUruguay = "SpanishUruguay",
+    // (undocumented)
+    spanishVenezuela = "SpanishVenezuela",
+    // (undocumented)
+    sutu = "Sutu",
+    // (undocumented)
+    swahili = "Swahili",
+    // (undocumented)
+    swedish = "Swedish",
+    // (undocumented)
+    swedishFinland = "SwedishFinland",
+    // (undocumented)
+    swissFrench = "SwissFrench",
+    // (undocumented)
+    swissGerman = "SwissGerman",
+    // (undocumented)
+    swissItalian = "SwissItalian",
+    // (undocumented)
+    syriac = "Syriac",
+    // (undocumented)
+    tajik = "Tajik",
+    // (undocumented)
+    tamazight = "Tamazight",
+    // (undocumented)
+    tamazightLatin = "TamazightLatin",
+    // (undocumented)
+    tamil = "Tamil",
+    // (undocumented)
+    tatar = "Tatar",
+    // (undocumented)
+    telugu = "Telugu",
+    // (undocumented)
+    thai = "Thai",
+    // (undocumented)
+    tibetan = "Tibetan",
+    // (undocumented)
+    tigrignaEritrea = "TigrignaEritrea",
+    // (undocumented)
+    tigrignaEthiopic = "TigrignaEthiopic",
+    // (undocumented)
+    traditionalChinese = "TraditionalChinese",
+    // (undocumented)
+    tsonga = "Tsonga",
+    // (undocumented)
+    tswana = "Tswana",
+    // (undocumented)
+    turkish = "Turkish",
+    // (undocumented)
+    turkmen = "Turkmen",
+    // (undocumented)
+    ukrainian = "Ukrainian",
+    // (undocumented)
+    urdu = "Urdu",
+    // (undocumented)
+    uzbekCyrillic = "UzbekCyrillic",
+    // (undocumented)
+    uzbekLatin = "UzbekLatin",
+    // (undocumented)
+    venda = "Venda",
+    // (undocumented)
+    vietnamese = "Vietnamese",
+    // (undocumented)
+    welsh = "Welsh",
+    // (undocumented)
+    xhosa = "Xhosa",
+    // (undocumented)
+    yi = "Yi",
+    // (undocumented)
+    yiddish = "Yiddish",
+    // (undocumented)
+    yoruba = "Yoruba",
+    // (undocumented)
+    zulu = "Zulu"
+}
+
+// @public
+export type LanguageIdLiteral = `${LanguageId}`;
 
 // @public
 export enum LineWidth {
@@ -1749,6 +2177,8 @@ export class PageSetup extends ModelObject {
     set pageWidth(value: number);
     get rightMargin(): number;
     set rightMargin(value: number);
+    get sectionStart(): SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage';
+    set sectionStart(value: SectionStart | 'Continuous' | 'NewColumn' | 'NewPage' | 'EvenPage' | 'OddPage');
     get topMargin(): number;
     set topMargin(value: number);
 }
@@ -1882,6 +2312,8 @@ class Range_2 extends ModelObject implements PromisedItem {
     insertParagraph(paragraphText: string, insertLocation: InsertLocation.before | InsertLocation.after | 'Before' | 'After'): Paragraph;
     insertTable(rowCount: number, columnCount: number, insertLocation: InsertLocation.before | InsertLocation.after | 'Before' | 'After', values?: string[][]): Table;
     insertText(text: string, insertLocation: InsertLocation | 'Replace' | 'Start' | 'End' | 'Before' | 'After'): Range_2;
+    get languageId(): LanguageId | LanguageIdLiteral;
+    set languageId(value: LanguageId | LanguageIdLiteral);
     // @internal
     static ofFieldResult(context: RequestContext, label: string, field: ObjectPath): Range_2;
     // @internal
@@ -2155,6 +2587,20 @@ export class SectionCollection extends HandleCollection<Section> {
 }
 
 // @public
+export enum SectionStart {
+    // (undocumented)
+    continuous = "Continuous",
+    // (undocumented)
+    evenPage = "EvenPage",
+    // (undocumented)
+    newColumn = "NewColumn",
+    // (undocumented)
+    newPage = "NewPage",
+    // (undocumented)
+    oddPage = "OddPage"
+}
+
+// @public
 type SelectionMode_2 = 'Select' | 'Start' | 'End';
 export { SelectionMode_2 as SelectionMode }
 
@@ -2385,6 +2831,58 @@ export class TableCollection extends HandleCollection<Table> {
     static over(context: RequestContext, label: string, owner: ObjectPath, scope: () => AutomationSpanRef): TableCollection;
     // (undocumented)
     protected promised(label: string, nullable: boolean): Table & PromisedItem;
+}
+
+// @public
+export class TableOfContents extends ModelObject implements PromisedItem {
+    get areBuiltInHeadingStylesUsed(): boolean;
+    set areBuiltInHeadingStylesUsed(_value: boolean);
+    get areFieldsUsed(): boolean;
+    set areFieldsUsed(_value: boolean);
+    get areHyperlinksUsedOnWeb(): boolean;
+    set areHyperlinksUsedOnWeb(_value: boolean);
+    get arePageNumbersHiddenOnWeb(): boolean;
+    set arePageNumbersHiddenOnWeb(_value: boolean);
+    get arePageNumbersIncluded(): boolean;
+    set arePageNumbersIncluded(_value: boolean);
+    get arePageNumbersRightAligned(): boolean;
+    set arePageNumbersRightAligned(_value: boolean);
+    // @internal
+    static at(context: RequestContext, label: string, address: ObjectAddress): TableOfContents;
+    delete(): void;
+    // @internal
+    hydrateAddress(address: ObjectAddress): void;
+    // @internal
+    hydrateNull(): void;
+    get lowerHeadingLevel(): number;
+    set lowerHeadingLevel(_value: number);
+    // @internal
+    protected onLoad(request: ResolvedLoadOptions): void;
+    // @internal
+    static promised(context: RequestContext, label: string, nullable: boolean): TableOfContents;
+    get range(): Range_2;
+    set(_properties: unknown): void;
+    get tabLeader(): 'Dashes' | 'Dots' | 'Heavy' | 'Lines' | 'MiddleDot' | 'Spaces';
+    set tabLeader(_value: 'Dashes' | 'Dots' | 'Heavy' | 'Lines' | 'MiddleDot' | 'Spaces');
+    get tableId(): string;
+    set tableId(_value: string);
+    updatePageNumbers(): void;
+    get upperHeadingLevel(): number;
+    set upperHeadingLevel(_value: number);
+}
+
+// @public
+export class TableOfContentsCollection extends HandleCollection<TableOfContents> {
+    add(_range: Range_2, _tableOfContentsOptions?: unknown): TableOfContents;
+    // @internal
+    protected itemAt(label: string, address: ObjectAddress): TableOfContents;
+    // @internal
+    protected listing(): AutomationOperation;
+    markTocEntry(_range: Range_2, _markEntryOptions?: unknown): Range_2;
+    // @internal
+    static of(context: RequestContext, label: string, owner: ObjectPath, plan: () => AutomationOperation): TableOfContentsCollection;
+    // @internal
+    protected promised(label: string, nullable: boolean): TableOfContents & PromisedItem;
 }
 
 // @public

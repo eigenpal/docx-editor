@@ -88,24 +88,21 @@ test('each font CID extracts as one text, as MuPDF resolves it', async () => {
         ? [new TextDecoder().decode(decodePDFRawStream(object).decode())]
         : []
     );
-  const encodings = streams.filter((s) => s.includes('/CMapType 1'));
+  expect(streams.some((s) => s.includes('/CMapType 1'))).toBe(false);
   const toUnicodes = streams.filter((s) => s.includes('/CMapType 2'));
-  expect(encodings.length).toBeGreaterThan(0);
-  expect(encodings.length).toBe(toUnicodes.length);
-  // One face per pair, in the order the writer registers them.
-  for (const [index, encoding] of encodings.entries()) {
-    const cidOf = new Map(
-      [...encoding.matchAll(/<([0-9a-fA-F]{4})> (\d+)/g)].map(([, code, cid]) => [code!, cid!])
-    );
+  expect(toUnicodes.length).toBeGreaterThan(0);
+  for (const unicode of toUnicodes) {
     const textsOfCid = new Map<string, Set<string>>();
-    for (const [, code, text] of toUnicodes[index]!.matchAll(
-      /<([0-9a-fA-F]{4})> <([0-9a-fA-F]*)>/g
-    )) {
-      const cid = cidOf.get(code!)!;
-      const texts = textsOfCid.get(cid) ?? new Set();
-      texts.add(text!.toLowerCase());
-      textsOfCid.set(cid, texts);
+    for (const [, block] of unicode.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+      for (const [, code, text] of block!.matchAll(/<([0-9a-fA-F]{4})> <([0-9a-fA-F]+)>/g)) {
+        const cid = code!.toLowerCase();
+        expect(cid).not.toBe('0000');
+        const texts = textsOfCid.get(cid) ?? new Set();
+        texts.add(text!.toLowerCase());
+        textsOfCid.set(cid, texts);
+      }
     }
+    expect(textsOfCid.size).toBeGreaterThan(0);
     for (const texts of textsOfCid.values()) expect(texts.size).toBe(1);
   }
 });

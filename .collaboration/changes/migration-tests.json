@@ -1,0 +1,55 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Regression tests that earlier records list use older file names.",
+  "after": "The same tests run under new file names with the same assertions.",
+  "reason": "Only test file names change. Shared state, operations, and package serialization are unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-html-desktop-lists.test.ts",
+    "packages/core/src/editor/__tests__/keymap-indent.test.ts",
+    "packages/core/src/layout/__tests__/table-fidelity.test.ts",
+    "packages/core/src/store/__tests__/revision-boundaries.test.ts",
+    "packages/core/src/store/__tests__/revision-oracle.test.ts",
+    "packages/pro/src/__tests__/paragraph-break-parity.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-list-indent.test.ts"
+  ],
+  "supersedesTests": [
+    {
+      "path": "packages/core/src/editor/__tests__/clipboard-html-word-lists.test.ts",
+      "by": "packages/core/src/editor/__tests__/clipboard-html-desktop-lists.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/core/src/editor/__tests__/word-keymap-indent.test.ts",
+      "by": "packages/core/src/editor/__tests__/keymap-indent.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/core/src/layout/__tests__/table-word-fidelity.test.ts",
+      "by": "packages/core/src/layout/__tests__/table-fidelity.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/core/src/store/__tests__/revision-word-boundaries.test.ts",
+      "by": "packages/core/src/store/__tests__/revision-boundaries.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/core/src/store/__tests__/revision-word-oracle.test.ts",
+      "by": "packages/core/src/store/__tests__/revision-oracle.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/pro/src/__tests__/paragraph-break-word-parity.test.ts",
+      "by": "packages/pro/src/__tests__/paragraph-break-parity.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    },
+    {
+      "path": "packages/pro/src/collaboration/__tests__/document-paste-word-list-indent.test.ts",
+      "by": "packages/pro/src/collaboration/__tests__/document-paste-list-indent.test.ts",
+      "reason": "The test moved to a new file name with the same assertions."
+    }
+  ],
+  "changeset": "neutral-comments-and-messages",
+  "migration": null
+}

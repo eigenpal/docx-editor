@@ -93,6 +93,8 @@ export type {
   FormattingChangeKind,
   HistoryDiagnosticCode,
   HistoryDiagnosticEvent,
+  HyphenationDiagnosticCode,
+  HyphenationDiagnosticEvent,
   PerformanceDiagnostic,
   PerformanceDiagnosticCode,
   SessionActivity,

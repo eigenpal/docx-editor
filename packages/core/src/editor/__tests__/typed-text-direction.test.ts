@@ -8,7 +8,8 @@ import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { typedTextDirection } from '../surface-typed-direction.ts';
 
 // Letters typed in a right-to-left script start a `w:rtl` run, as a right-to-left keyboard
-// marks them. Other text keeps the direction of the run it joins.
+// marks them. Letters typed in a left-to-right script leave a right-to-left run's `w:rtl` behind.
+// Text without letters keeps the direction of the run it joins.
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -141,13 +142,21 @@ describe('typing', () => {
     });
   });
 
-  test('Latin letters and digits keep the direction of the run they join', () => {
+  test('Latin letters typed into a right-to-left run start a left-to-right run', () => {
     withEditor(`<w:p>${run('مرحبا ', true)}${run('Hello ')}</w:p>`, (editor) => {
       caretAt(editor, 6);
       editor.surface!.type('test 12');
       caretAt(editor, 19);
       editor.surface!.type('34');
-      expect(runs(editor)).toEqual(['مرحبا test 12|rtl', 'Hello 34|ltr']);
+      expect(runs(editor)).toEqual(['مرحبا |rtl', 'test 12|ltr', 'Hello 34|ltr']);
+    });
+  });
+
+  test('digits keep the direction of the run they join', () => {
+    withEditor(`<w:p>${run('مرحبا ', true)}${run('Hello ')}</w:p>`, (editor) => {
+      caretAt(editor, 6);
+      editor.surface!.type('12');
+      expect(runs(editor)).toEqual(['مرحبا 12|rtl', 'Hello |ltr']);
     });
   });
 

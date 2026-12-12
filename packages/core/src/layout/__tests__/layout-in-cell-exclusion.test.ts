@@ -39,10 +39,10 @@ function cellLines(
 }
 
 describe('w:layoutInCell and a float anchored inside a table cell', () => {
-  // Word honours `layoutInCell="0"` only in compatibility mode 14 and below, or with no mode:
+  // Layout honours `layoutInCell="0"` only in compatibility mode 14 and below, or with no mode:
   // the object is positioned against the page and the cell's text runs straight through it.
-  // From mode 15 Word ignores the flag and lays the object out in the cell, as for `"1"`.
-  // Word 16.113 printed identical rows this way under modes absent, 12, 14, 15 and 16.
+  // From mode 15 layout ignores the flag and lays the object out in the cell, as for `"1"`.
+  // These rules hold with no mode and under modes 12, 14, 15 and 16.
   const TEXT = 'word '.repeat(60);
 
   test('a float that stays in the cell pushes the cell text across', () => {
@@ -124,7 +124,7 @@ describe('w:layoutInCell and a float anchored inside a table cell', () => {
     }
   });
 
-  // Headers, footers, notes and text boxes reuse cell flow but are not tables. Word ignores
+  // Headers, footers, notes and text boxes reuse cell flow but are not tables. Layout ignores
   // `layoutInCell` there, and before mode 15 runs header text straight under every logo.
   const headerStory = (
     layoutInCell: '0' | '1',

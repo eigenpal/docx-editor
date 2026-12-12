@@ -255,10 +255,10 @@ export interface DocxEditorServerRuntime extends DocxEditorRuntime {
 }
 
 /**
- * The tracked-revision view used by this runtime's ordinary Office-compatible text reads.
+ * The tracked-revision view used by this runtime's ordinary Office.js-compatible text reads.
  *
- * `allMarkup` preserves the historical behavior. `original` matches Word's Original review view:
- * pending deletions remain visible and pending insertions stay hidden.
+ * `allMarkup` preserves the historical behavior. `original` matches the Office.js Original review
+ * view: pending deletions remain visible and pending insertions stay hidden.
  *
  * This is a DocxEditor runtime option. It is not part of the Office.js object model.
  *

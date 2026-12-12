@@ -24,6 +24,8 @@ type RevisionCapableOp = Extract<
       | 'insertTable'
       | 'insertTableRow'
       | 'deleteTableRow'
+      | 'moveTableRows'
+      | 'moveTableRowsOut'
       | 'mergeTableCells'
       | 'splitTableCell'
       | 'setRunProperties'
@@ -34,6 +36,29 @@ type RevisionCapableOp = Extract<
       | 'setContentControlValue';
   }
 >;
+/**
+ * The ops that carry per-op revision attribution, spelled ONCE.
+ *
+ * `attributeTrackedOps` stamps exactly these and `isTrackedEdit` reports exactly these, so
+ * a new revision-capable op added to one list but not the other would either write
+ * untracked in suggesting mode — the #458 failure — or stop `onTrackedChange` firing.
+ * Tabs and breaks are members because they are insertions too: passed through
+ * unattributed, they serialized as a plain run beside the strike — an edit the review
+ * pane could neither accept nor reject, in a document whose author believed everything
+ * they did was a proposal. A page field and a note citation are members for the same
+ * reason: the field's runs go into ONE `w:ins`, and the note's reference run is wrapped
+ * while its body stays plain (rejecting the reference sweeps the body).
+ *
+ * `insertHyperlink` is deliberately NOT a member. The wrap carries no content of its
+ * own; in suggesting mode the link lane replaces the selection with tracked ops first,
+ * so the `w:hyperlink` only ever wraps this author's own `w:ins` — which is the
+ * reviewable unit.
+ *
+ * The three PROPERTY ops are members for the reason the tabs and breaks are: passed
+ * through unattributed they rewrote a `w:rPr` outright, so a suggester's Bold press was a
+ * permanent edit with no card, nothing to reject, and — once formatting learned to reach
+ * tracked text — a silent rewrite of another author's pending insertion (#495).
+ */
 const REVISION_CAPABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set<RevisionCapableOp['op']>([
   'insertText',
   'deleteText',
@@ -49,6 +74,9 @@ const REVISION_CAPABLE_OPS: ReadonlySet<TreeDocOp['op']> = new Set<RevisionCapab
   'insertTable',
   'insertTableRow',
   'deleteTableRow',
+  // A row move proposes the rows at the destination and a deleted copy at the source.
+  'moveTableRows',
+  'moveTableRowsOut',
   // Only inside the author's own proposed table: suggesting refuses them anywhere else.
   'mergeTableCells',
   'splitTableCell',
@@ -89,7 +117,7 @@ export function isTrackedEdit(op: TreeDocOp): boolean {
  *
  * Asked because `w:doNotTrackFormatting` (§17.15.1.50) turns exactly those off: a document
  * may ask for its formatting changes to be applied without a `w:rPrChange` while its text
- * edits stay tracked. That is a producer instruction, so it gates the WRITE and never how an
+ * edits stay tracked. That governs new edits, so it gates the WRITE and never how an
  * existing record is read.
  *
  * Read from the STORE's own table rather than restated here — the store shares one `@w:id`

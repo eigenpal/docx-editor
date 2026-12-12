@@ -101,6 +101,7 @@ export {
 export {
   UnsupportedScriptError,
   itemizeScriptFontSlots,
+  spanLanguage,
   styleForFontSlot,
   type FontSlot,
   type ScriptItem,
@@ -294,6 +295,7 @@ export type { ShapeReflection } from '../store/package/drawing-shape-effects.ts'
 export {
   createDocumentStyleDependencies,
   type DocumentStyleDependencies,
+  type DocumentStyleOptions,
 } from './document-style-deps.ts';
 export {
   createDocumentFurnitureSource,
@@ -315,6 +317,8 @@ export {
   type FieldLinkRegistry,
   type RegisteredFieldLink,
 } from './field-link-registry.ts';
+// Extended by `StyleSpanRecord`, so a consumer reading spans can name its paint measurements.
+export type { SpanPaintMetrics } from './span-paint-metrics.ts';
 // Named on `StyleSpanRecord`, so a consumer reading spans needs to be able to name it too.
 export type { FieldAtomMarker } from './field-pieces.ts';
 export {
@@ -406,6 +410,7 @@ export {
   MAX_MARKER_TEXT_LENGTH,
   clampListValue,
   expandLvlText,
+  formatCustomNumFmt,
   formatDecimal,
   formatDecimalZero,
   formatLowerLetter,
@@ -413,6 +418,7 @@ export {
   formatNumFmt,
   formatUpperLetter,
   formatUpperRoman,
+  type LevelNumberFormat,
 } from './numbering-format.ts';
 export {
   createListCounterState,
@@ -440,12 +446,14 @@ export {
   type EquationGeometry,
   type EquationNaryGeometry,
   type EquationRadicalGeometry,
+  type EquationRuleColor,
   type EquationRowGeometry,
   type EquationScriptGeometry,
   type EquationSpanRecord,
   type EquationTextGeometry,
 } from './equation-layout.ts';
 export type { EquationDelimiterGeometry, EquationStretch } from './equation-delimiter.ts';
+export type { EquationMatrixGeometry } from './equation-matrix.ts';
 export {
   DEFAULT_CANVAS_FONT_STACK,
   isCanvasMeasurementAvailable,
@@ -602,6 +610,8 @@ export {
   type LayoutShapingOptions,
   type ShapedMeasurerOptions,
 } from './shaped-measurer.ts';
+export { geometryOnPage } from './page-geometry.ts';
+export { pageMarginSettingsFrom } from './page-margin-settings.ts';
 export {
   DEFAULT_SECTION_PROPERTIES,
   enumerateDocumentSections,
@@ -615,6 +625,7 @@ export {
   readSectionProperties,
   type DocumentSection,
   type DocumentSectionsEnumeration,
+  type PageMarginSettings,
   type SectionBreakType,
   type SectionColumnDefinition,
   type SectionColumns,
@@ -654,10 +665,22 @@ export {
   isCjkRuledFontFamily,
   isGenericStandIn,
   isRuledFontFamily,
+  fallbackMatch,
+  isScriptFallbackFace,
+  reportsSubstitution,
   namedSubstituteFamily,
   standInLineBox,
   type FallbackLineBox,
 } from './font-fallback-rules.ts';
+export {
+  FONT_SUBSTITUTIONS,
+  fontSubstitutionFor,
+  type FontSubstitute,
+  type FontSubstituteMatch,
+  type FontSubstituteSource,
+  type FontSubstitutionRule,
+  type FontSubstitutionLineBox,
+} from './font-substitution-table.ts';
 export {
   namedFallbackFontResolver,
   standInFontResolver,
@@ -694,6 +717,11 @@ export {
   type VerticalAlign,
 } from './run-style.ts';
 export { runBorderStrokesForLine } from './run-border-strokes.ts';
+export {
+  depthBelowGlyphs,
+  type LineEffectRoom,
+  type TextEffectExtent,
+} from './run-text-effect-extent.ts';
 export { createRunProofingReader, eastAsianTextRanges, type RunProofing } from './run-proofing.ts';
 export {
   MAX_STYLE_BASED_ON_DEPTH,
@@ -711,11 +739,27 @@ export {
   // Referenced by `SemanticTableCell`: what a table style says about a cell's paragraphs.
   type TableCellStyleFormatting,
 } from './style-cascade.ts';
+// Referenced by `StyleCascadeTable`, which holds the document hyphenation settings.
+export type { AutoHyphenationSettings } from './auto-hyphenation.ts';
+// The hook through which `@docx-editor.dev/pro/hyphenation` gives line breaking its patterns.
+export {
+  hyphenationProviderInstalled,
+  installHyphenationProvider,
+  loadHyphenationLanguages,
+  type HyphenationProvider,
+  type Hyphenator,
+} from './hyphenation/hyphenation-languages.ts';
+export {
+  inspectHyphenationSupport,
+  type HyphenationLanguageSupport,
+  type HyphenationSupportReport,
+} from './hyphenation/hyphenation-support.ts';
 export {
   cellSelectionBetween,
   cellSelectionRects,
   cellSelectionText,
   paragraphsInCells,
+  remapCellSelection,
   spansInCells,
   tableContextAt,
   type CellSelection,
@@ -769,6 +813,8 @@ export {
   type SemanticPosition,
   type SemanticSelection,
 } from './semantic-interaction.ts';
+// `MoveCaretOptions.tableNeighbour` hands this out.
+export type { StoryTableNeighbour } from './table-vertical-navigation.ts';
 export {
   AUTO_PREFERRED_WIDTH,
   CELL_PAD,

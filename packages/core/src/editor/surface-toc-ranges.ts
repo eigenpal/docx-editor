@@ -1,11 +1,14 @@
 import { findNode } from '../store/package/ooxml-edit.ts';
 // Field boundaries, rather than paragraph ownership, define the generated read-only region.
 import { paragraphOffsetIndex, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import { detectBodyTocs, tocFieldRange, type DetectedToc } from '../store/package/toc-detect.ts';
 import { treeOpReach } from '../store/store/tree-op-content-controls.ts';
 import { parentOf } from '../store/store/tree-op-nodes.ts';
+import { galleryOf } from '../store/store/tree-op-toc-remove.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 
+const NO_REMOVED_TOCS: ReadonlySet<string> = new Set();
 /** The refusal of a write into a generated table of contents. */
 export const TOC_READ_ONLY_REFUSAL = 'the table of contents is generated and read-only';
 /** A table or TOC at the caret would land inside a TOC field: no paragraph boundary is there. */
@@ -50,10 +53,10 @@ export function tocParagraphRanges(part: OoxmlPart): readonly TocParagraphRange[
         startsHere,
         endsHere,
         start: startsHere ? (offsets.spanOf(toc.beginNodeId)?.start ?? 0) : 0,
-        end:
-          endsHere && field
-            ? (offsets.spanOf(field.endNodeId)?.end ?? offsets.length)
-            : offsets.length,
+        // A simple field (`w:fldSimple`) is one node: its own span ends the region.
+        end: endsHere
+          ? (offsets.spanOf(field?.endNodeId ?? toc.beginNodeId)?.end ?? offsets.length)
+          : offsets.length,
       });
     }
   }
@@ -112,13 +115,55 @@ function paragraphWriteTouches(range: TocParagraphRange): boolean {
 }
 export function tocAtPosition(
   part: OoxmlPart,
-  position: SemanticPosition
+  position: SemanticPosition,
+  /** TOCs that the write removes whole: a position in one of them is not a write into it. */
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
 ): DetectedToc | undefined {
   return tocParagraphRanges(part).find(
-    (r) => r.paragraphId === position.paragraphId && contains(r, position.offset)
+    (r) =>
+      r.paragraphId === position.paragraphId &&
+      !removed.has(r.toc.id) &&
+      contains(r, position.offset)
   )?.toc;
 }
-export function selectionTouchesTocRange(part: OoxmlPart, selection: SemanticSelection): boolean {
+/**
+ * Whether a format write over `[start, end)` of a paragraph is dropped because it reaches the
+ * generated text of a table of contents. It asks the predicate that `opTouchesTocRange` asks
+ * of each run's write ({@link rangeTouches}), so a read and the write agree on every span
+ * that holds text. A zero-width span, such as an absolute position tab (`w:ptab`,
+ * §17.3.3.23), counts when content written at its offset would land inside the field. No
+ * format write reaches a zero-width span, so the toggle read skips one anyway
+ * (`surface-format.ts`). Text before the field begins or after it ends is ordinary.
+ */
+export function tocHoldsSpan(
+  part: OoxmlPart,
+  span: { readonly paragraphId: string; readonly start: number; readonly end: number }
+): boolean {
+  return (tocRangesByParagraph(part).get(span.paragraphId) ?? []).some((r) =>
+    rangeTouches(r, span.start, span.end)
+  );
+}
+const byParagraph = new WeakMap<OoxmlPart, ReadonlyMap<string, readonly TocParagraphRange[]>>();
+/** The TOC ranges of each paragraph, so a read over many spans looks each one up once. */
+function tocRangesByParagraph(part: OoxmlPart): ReadonlyMap<string, readonly TocParagraphRange[]> {
+  let map = byParagraph.get(part);
+  if (!map) {
+    const grouped = new Map<string, TocParagraphRange[]>();
+    for (const r of tocParagraphRanges(part)) {
+      const list = grouped.get(r.paragraphId);
+      if (list) list.push(r);
+      else grouped.set(r.paragraphId, [r]);
+    }
+    map = grouped;
+    byParagraph.set(part, map);
+  }
+  return map;
+}
+export function selectionTouchesTocRange(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
+): boolean {
   const { anchor, head } = selection;
   if (anchor.paragraphId === head.paragraphId) {
     const start = Math.min(anchor.offset, head.offset),
@@ -129,7 +174,15 @@ export function selectionTouchesTocRange(part: OoxmlPart, selection: SemanticSel
   }
   // Whole controls can be removed by a surrounding selection. The operation guard checks
   // writes into generated paragraphs; selection endpoints catch edits starting inside one.
-  return tocAtPosition(part, anchor) !== undefined || tocAtPosition(part, head) !== undefined;
+  return (
+    tocAtPosition(part, anchor, removed) !== undefined ||
+    tocAtPosition(part, head, removed) !== undefined
+  );
+}
+/** The TOCs that a batch removes whole (`removeToc`). */
+export function tocsRemovedBy(ops: readonly TreeDocOp[]): ReadonlySet<string> {
+  const ids = ops.flatMap((op) => (op.op === 'removeToc' ? [op.tocId] : []));
+  return ids.length === 0 ? NO_REMOVED_TOCS : new Set(ids);
 }
 /** Maps an offset an op names back to the part before its batch; see `batchTouchesTocRange`. */
 type BatchOffset = (paragraphId: string, offset: number) => number;
@@ -138,12 +191,23 @@ const unmoved: BatchOffset = (_paragraphId, offset) => offset;
 export function opTouchesTocRange(
   part: OoxmlPart,
   op: TreeDocOp,
-  before: BatchOffset = unmoved
+  before: BatchOffset = unmoved,
+  /** TOCs that an earlier op of the batch removed (`removeToc`): nothing of them is left. */
+  removedTocIds: ReadonlySet<string> = NO_REMOVED_TOCS
 ): boolean {
-  const ranges = tocParagraphRanges(part);
+  // The table's own page-number pass rewrites only the numbers it generated, in the rows of
+  // the table it names. It is not an edit of generated text, so the guard does not stop it.
+  if (op.op === 'rewriteTocPageNumbers') return false;
+  const all = tocParagraphRanges(part);
+  const ranges =
+    removedTocIds.size === 0 ? all : all.filter((range) => !removedTocIds.has(range.toc.id));
   if (ranges.length === 0) return false;
   // A block before a paragraph inside an existing TOC would land in its field.
   if (op.op === 'insertToc' || op.op === 'insertTable') {
+    // A split anchor is a TOC paragraph cut in two: any TOC paragraph refuses it.
+    if (op.splitAt !== undefined) {
+      return ranges.some((r) => r.paragraphId === op.beforeParagraphId);
+    }
     return tocRefusesInsertBefore(part, op.beforeParagraphId);
   }
   const reach = treeOpReach(op);
@@ -207,8 +271,11 @@ export function batchTouchesTocRange(
     }
     return at;
   };
+  const removedTocIds = new Set<string>();
   for (const op of ops) {
-    if (opTouchesTocRange(part, op, before)) return true;
+    if (opTouchesTocRange(part, op, before, removedTocIds)) return true;
+    // A range deletion that covers a whole TOC removes it first (`range-toc-removal.ts`).
+    if (op.op === 'removeToc') removedTocIds.add(op.tocId);
     if (op.op === 'insertText') {
       edits.push({
         paragraphId: op.paragraphId,
@@ -230,9 +297,8 @@ export function batchTouchesTocRange(
  * that also holds a heading takes them freely.
  */
 export function tocProtectsParagraph(part: OoxmlPart, paragraphId: string): boolean {
-  return tocParagraphRanges(part).some(
-    (r) => r.paragraphId === paragraphId && paragraphWriteTouches(r)
-  );
+  // Looked up per paragraph: a toolbar read over Select All asks this of every paragraph.
+  return (tocRangesByParagraph(part).get(paragraphId) ?? []).some(paragraphWriteTouches);
 }
 /** Whether a paragraph is a closing line: it starts with a TOC's end mark. */
 export function tocIsClosingLine(part: OoxmlPart, paragraphId: string): boolean {
@@ -268,8 +334,12 @@ export function tocRefusesSectionMark(part: OoxmlPart, paragraphId: string): boo
  * of them is removed or restructured, except a first paragraph that a TOC ends in (the
  * joined text lands after its end mark, so the guard lets the next paragraph join it).
  */
-export function tocRefusesJoin(part: OoxmlPart, paragraphIds: readonly string[]): boolean {
-  const ranges = tocParagraphRanges(part);
+export function tocRefusesJoin(
+  part: OoxmlPart,
+  paragraphIds: readonly string[],
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
+): boolean {
+  const ranges = tocParagraphRanges(part).filter((r) => !removed.has(r.toc.id));
   return paragraphIds.some((id, index) =>
     ranges.some((r) => r.paragraphId === id && !(index === 0 && r.endsHere))
   );
@@ -282,11 +352,13 @@ export function tocRefusesJoin(part: OoxmlPart, paragraphIds: readonly string[])
 export function tocRefusesTextWrite(
   part: OoxmlPart,
   selection: SemanticSelection,
-  paragraphIds: readonly string[]
+  paragraphIds: readonly string[],
+  /** TOCs that the write removes whole (`tocsRemovedBy` of its range deletion plan). */
+  removed: ReadonlySet<string> = NO_REMOVED_TOCS
 ): boolean {
-  if (selectionTouchesTocRange(part, selection)) return true;
+  if (selectionTouchesTocRange(part, selection, removed)) return true;
   if (selection.anchor.paragraphId === selection.head.paragraphId) return false;
-  return tocRefusesJoin(part, paragraphIds);
+  return tocRefusesJoin(part, paragraphIds, removed);
 }
 /** Whether the end of a paragraph, where an anchored object is inserted, is generated. */
 export function tocAtParagraphEnd(part: OoxmlPart, paragraphId: string): boolean {
@@ -347,23 +419,6 @@ export function tocRefusesParagraphFormatting(
   return whole ? paragraphIds.some(touches) : paragraphIds.every(touches);
 }
 
-export function tocEscapePosition(
-  part: OoxmlPart,
-  position: SemanticPosition,
-  backwards: boolean
-): SemanticPosition | null {
-  const toc = tocAtPosition(part, position);
-  if (!toc) return null;
-  const range = tocParagraphRanges(part).find(
-    (r) =>
-      r.toc.id === toc.id &&
-      (backwards ? r.startsHere && r.start > 0 : r.endsHere && r.end < r.length)
-  );
-  return range
-    ? { paragraphId: range.paragraphId, offset: backwards ? range.start : range.end }
-    : null;
-}
-
 export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
   const partial = tocParagraphRanges(part).some(
     (range) => range.toc.id === toc.id && (range.start > 0 || range.end < range.length)
@@ -371,19 +426,111 @@ export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
   return !partial && toc.contentControlId ? toc.contentControlId : `toc:${toc.id}`;
 }
 
+/**
+ * The TOC whose content control holds a paragraph, when that control is the whole table of
+ * contents: a block `w:sdt` (§17.5.2.29) whose `w:docPartObj` (§17.5.2.13) names the
+ * "Table of Contents" gallery (`w:docPartGallery`, §17.5.2.11). Its heading and any other
+ * paragraph in it belong to the TOC, though they hold no field text.
+ */
+export function tocOwningParagraph(part: OoxmlPart, paragraphId: string): DetectedToc | undefined {
+  const controlled = detectBodyTocs(part).filter((toc) => {
+    if (toc.contentControlId === undefined || toc.id !== toc.contentControlId) return false;
+    // A wrapper control around the TOC and other content is not the TOC: only the gallery
+    // control is.
+    const control = findNode(part, toc.contentControlId);
+    return (
+      control !== null &&
+      control.kind !== 'textValue' &&
+      galleryOf(control as OoxmlElement) === 'Table of Contents'
+    );
+  });
+  if (controlled.length === 0) return undefined;
+  // A bounded walk up the node index: a body paragraph sits a few levels below the body.
+  for (let node = parentOf(part, paragraphId), depth = 0; node && depth < 64; depth += 1) {
+    const toc = controlled.find((candidate) => candidate.contentControlId === node!.id);
+    if (toc) return toc;
+    node = parentOf(part, node.id);
+  }
+  return undefined;
+}
+
+/**
+ * The TOC whose chrome (hover, label tab, right-click) a paragraph outside the field takes:
+ * {@link tocOwningParagraph}, when the chrome boxes that control. When the field fills only
+ * part of a line, the chrome boxes the field alone ({@link tocControlId}), so the rest of the
+ * control gets none. The paragraph stays editable either way.
+ */
+export function tocChromeOwningParagraph(
+  part: OoxmlPart,
+  paragraphId: string
+): DetectedToc | undefined {
+  const owner = tocOwningParagraph(part, paragraphId);
+  return owner && tocControlId(owner, part) === owner.contentControlId ? owner : undefined;
+}
+
+/**
+ * The TOC whose label tab the caret shows: the TOC at a refused write, or the one whose
+ * control holds a paragraph with no field text, such as its heading (see
+ * {@link tocChromeOwningParagraph}). The edge before the field begin, in a field paragraph,
+ * is outside, as the write-lock notice says.
+ */
+export function tocAtCaret(part: OoxmlPart, head: SemanticPosition): DetectedToc | undefined {
+  const caret = { anchor: head, head };
+  if (selectionTouchesTocRange(part, caret)) return tocAtPosition(part, head);
+  if (tocParagraphIdSet(part).has(head.paragraphId)) return undefined;
+  return tocChromeOwningParagraph(part, head.paragraphId);
+}
+
+/**
+ * The TOC a command addresses: the one named by `tocId`; else the right-click target, since a
+ * menu row carries no id and, with two tables of contents, the caret is inside neither; else
+ * the one holding `paragraphId`; else the only one.
+ */
+export function targetTocIn(
+  part: OoxmlPart,
+  tocId: string | undefined,
+  contextTocId: string | null,
+  paragraphId: string
+): DetectedToc | null {
+  const tocs = detectBodyTocs(part);
+  if (tocId) return tocs.find((toc) => toc.id === tocId) ?? null;
+  const pointed = contextTocId ? tocs.find((toc) => toc.id === contextTocId) : undefined;
+  if (pointed) return pointed;
+  return (
+    tocs.find(
+      (toc) =>
+        toc.beginParagraphId === paragraphId ||
+        toc.endParagraphId === paragraphId ||
+        toc.resultParagraphIds.includes(paragraphId)
+    ) ??
+    tocOwningParagraph(part, paragraphId) ??
+    (tocs.length === 1 ? tocs[0]! : null)
+  );
+}
+
+/**
+ * The TOC a pointer gesture on `target` in `paragraphId` addresses.
+ *
+ * A gesture on field text (a `[data-start]` run) addresses the TOC whose field result
+ * (`TOC`, ECMA-376 §17.16.5.68) covers that text. A gesture on the TOC's content control, or
+ * on a line of the field with no run under it (a tab leader, the line box, an empty closing
+ * line), addresses the TOC when the line holds no text outside the field.
+ */
 export function tocForElement(
   part: OoxmlPart,
   paragraphId: string | null | undefined,
   target: Element | null
 ): DetectedToc | undefined {
   if (!paragraphId) return undefined;
+  const owner = tocChromeOwningParagraph(part, paragraphId);
+  if (owner) return owner;
   const run = target?.closest<HTMLElement>('[data-start]');
   return tocParagraphRanges(part).find(
     (range) =>
       range.paragraphId === paragraphId &&
       (run
         ? Number(run.dataset.start) < range.end && Number(run.dataset.end) > range.start
-        : fullyProtectedTocParagraphs(part).has(paragraphId))
+        : range.start === 0 && range.end === range.length)
   )?.toc;
 }
 

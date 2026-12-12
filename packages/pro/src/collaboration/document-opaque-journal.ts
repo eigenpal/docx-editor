@@ -231,3 +231,15 @@ export function writeOpaqueParts(
 ): void {
   for (const entry of entries) registry.schema.parts.set(entry.name, makeOpaquePartEntry(entry));
 }
+
+/** Separate whole-part writes before projecting the remaining paragraph edits. */
+export function prepareOpaqueJournal(
+  port: CollaborationDocumentPort | null,
+  registry: DocumentRegistry,
+  whole: CanonicalPrimitiveJournal
+) {
+  const split = splitOpaquePartEffects(registry, whole);
+  const opaque = split ? opaquePartWrites(port, registry, split.parts) : null;
+  if (opaque && !('ok' in opaque)) return opaque;
+  return { translated: split?.journal ?? whole, opaque };
+}

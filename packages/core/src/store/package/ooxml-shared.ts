@@ -313,8 +313,8 @@ export function isRangeMarkerKind(
  * Content that is PRESERVED rather than structural, and may therefore sit anywhere a
  * `generic` child may sit.
  *
- * Bookmark markers are the reason this exists. Word writes them between block-level
- * siblings as freely as it writes them between runs — around a table, around a row, at the
+ * Bookmark markers are the reason this exists. Files carry them between block-level
+ * siblings as freely as between runs — around a table, around a row, at the
  * top of the body — so once they carry a typed kind, every container that previously
  * accepted them only as `generic` would stop recognising its own children and DEMOTE. A
  * demoted `w:body` is not a cosmetic loss: nothing downstream finds a paragraph in it, so a
@@ -433,7 +433,7 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
           child.kind === 'drawing' ||
           // Admitted DELIBERATELY WIDER than the schema: `CT_RunTrackChange` takes
           // `EG_ContentRunContent`, which does not list `w:fldSimple` (that is `EG_PContent`).
-          // Word writes the shape anyway for an inserted cross-reference, and refusing it
+          // Files carry the shape anyway for an inserted cross-reference, and refusing it
           // demoted the WRAPPER rather than the field — the revision stopped being a revision,
           // so the insertion left the page and the review surface together. Demotion is the
           // safe fallback only where the thing demoted is the odd one out; here it is not.
@@ -492,7 +492,7 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
      *
      * It is also the ONLY way to strike a simple field: `CT_RunTrackChange` takes
      * `EG_ContentRunContent`, which has no `w:fldSimple` in it, so the deletion cannot go
-     * around the field and has to go inside it. Word writes that shape, and refusing it here
+     * around the field and has to go inside it. Files carry that shape, and refusing it here
      * demoted every such field to `generic` on READ as well — losing its addressing.
      */
     case 'fldSimple':
@@ -572,7 +572,7 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
   }
 }
 
-/** XML 1.0 whitespace — the set Word uses for `w:t` boundary semantics. */
+/** XML 1.0 whitespace — the set used for `w:t` boundary semantics. */
 export function isXmlWhitespaceChar(char: string): boolean {
   return char === ' ' || char === '\t' || char === '\r' || char === '\n';
 }

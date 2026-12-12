@@ -42,6 +42,8 @@ export type PreparedBlock =
        */
       readonly borderGroupKey: string;
       readonly shading: string | undefined;
+      /** Shading + borders + box insets (`paragraphFillGroupKey`); `''` without shading. */
+      readonly fillGroupKey: string;
       readonly inheritedRunProperties: readonly OoxmlProperty[];
       readonly markRunProperties: readonly OoxmlProperty[];
       readonly tabStops: ResolvedTabStops;
@@ -50,7 +52,13 @@ export type PreparedBlock =
       readonly listItem?: ResolvedListItem;
       readonly key: string;
     }
-  | { readonly kind: 'table'; readonly table: OoxmlElement; readonly key: string };
+  | {
+      readonly kind: 'table';
+      readonly table: OoxmlElement;
+      readonly key: string;
+      /** Where the table starts in the view of the flow (`table-opening.ts`). */
+      readonly opening?: import('./table-opening.ts').TableOpening;
+    };
 
 /**
  * One section's whole prepass — prepared entries, cache keys, flow keys and document
@@ -89,6 +97,8 @@ export interface SectionPrepass {
    */
   readonly refToken: string;
   readonly flowKeys: string[];
+  /** {@link flowKeys} before the keep-chain fold: a kept head's key without its chain. */
+  readonly keepBaseKeys: string[];
   /** The extended flow keys by base key and suffix, which the next pass answers from. */
   readonly flowKeyIntern: FlowKeyIntern;
   readonly terminalTextTables: TerminalTextTableGroup | undefined;

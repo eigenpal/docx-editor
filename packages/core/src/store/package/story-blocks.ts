@@ -58,7 +58,7 @@ function storyKindOf(node: OoxmlNode): OoxmlStoryKind | null {
   if (node.kind === 'textValue') return null;
   if (node.kind === 'body') return 'body';
   // A NORMAL note only. `w:separator` and `w:continuationSeparator` are the rules drawn above
-  // a note area, not content: Word puts no caret in one, and layout paints them as a line
+  // a note area, not content: no caret goes in one, and layout paints them as a line
   // rather than as paragraphs. Counting them as stories made the tree claim two paragraphs the
   // layout never publishes, so anything ordering by layout ranked a caret in one at -1 — and a
   // selection ordered against -1 silently collapses to a single paragraph.
@@ -97,7 +97,7 @@ export function storyRootsOf(part: OoxmlPart): readonly OoxmlStoryRoot[] {
  *
  * A shape test, deliberately not `storyRootsOf(part).length > 0`. That counts EDITABLE stories,
  * and a notes part holding nothing but `w:separator` and `w:continuationSeparator` has none —
- * which is the footnotes part Word writes into every document that ever held a footnote. A
+ * which is the footnotes part kept by every document that ever held a footnote. A
  * caller asking "should I walk this part at all" that used the editable count skipped it
  * entirely, and the two callers that ask are a payload sweep and an export strip: both DELETE
  * what they conclude nothing names.

@@ -5,11 +5,13 @@
 // typed there takes the same formatting, `w:rStyle` included, and zero-length runs do not
 // count: a paragraph whose runs hold nothing is still empty.
 //
-// The mark's DIRECT properties reach the typed text through the editor's caret format, because
-// they are in the accepted run vocabulary. `w:rStyle`, `w:rtl`, and `w:cs` are preserved, not accepted
-// (`tree-op-types.ts`), so property writes cannot carry them. Insertion copies them itself,
-// when it mints the run. The value is the paragraph's own authored reference, never a caller's,
-// so the vocabulary an op may write stays as it was.
+// In a paragraph that holds only its mark, the minted run takes the mark's whole face, direct
+// properties included, because there is no run to join. Elsewhere the mark's DIRECT properties
+// reach the typed text through the editor's caret format, because they are in the accepted run
+// vocabulary. `w:rStyle`, `w:rtl`, and `w:cs` are preserved, not accepted (`tree-op-types.ts`),
+// so property writes cannot carry them. Insertion copies them itself, when it mints the run.
+// The value is the paragraph's own authored reference, never a caller's, so the vocabulary an
+// op may write stays as it was.
 
 import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
@@ -94,10 +96,25 @@ export function emptyParagraphRunProperties(
       }
     }
   }
+  // A paragraph that holds only its mark has no run to join: the first text takes the mark's
+  // whole face, the way the empty line shows it (`w:pPr/w:rPr`, ECMA-376 Part 1 §17.3.1.29).
+  // A new table row's cells are such paragraphs, so they need no empty run to carry the face.
+  if (mark && mark.kind !== 'textValue' && !paragraph.children.some((c) => c.kind === 'run')) {
+    const face = mark.children.filter(
+      (child) =>
+        child.kind !== 'textValue' &&
+        child.namespaceUri === WML_NAMESPACE_URI &&
+        !NOT_INHERITED.has(child.localName)
+    );
+    if (face.length > 0)
+      return [
+        withFreshIds({ ...mark, kind: 'runProperties', children: face } as OoxmlNode, nextId),
+      ];
+  }
   if (children.length === 0) return [];
   // An empty run that carries exactly the mark's formatting is the face the paragraph was
-  // given, a new table row's seed run among them: keep all of it. Any other empty run keeps
-  // its formatting to itself, so typed text shows the face the toolbar reported for the mark.
+  // given: keep all of it. Any other empty run keeps its formatting to itself, so typed text
+  // shows the face the toolbar reported for the mark.
   const seeded = agreeingEmptyRunProperties(paragraph, mark);
   if (seeded) return [withFreshIds(seeded, nextId)];
   return [

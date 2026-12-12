@@ -73,8 +73,8 @@ export interface ReviewModuleOptions extends ProLicenseOptions {
 
 /**
  * Build the review module. Construction never validates the key and never touches the network.
- * It installs the drawing renderers process-wide, so charts, SmartArt layout, drawing effects,
- * WordArt, and metafile pictures render without a separate `drawingModule()`.
+ * It installs the drawing renderers process-wide, so charts, DrawingML diagram layout, drawing
+ * effects, VML text paths, and metafile pictures render without a separate `drawingModule()`.
  */
 export function reviewModule(options: ReviewModuleOptions = {}): EditorModule {
   // Validate now, so a misspelled setting fails where the host wrote it.

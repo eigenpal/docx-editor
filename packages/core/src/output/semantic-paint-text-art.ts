@@ -1,4 +1,4 @@
-// VML text art (a text watermark, or WordArt on the line) as inline SVG.
+// VML text art (a text watermark, or a VML text path (`v:textpath`) on the line) as inline SVG.
 //
 // Layout fitted the glyph outlines into the unrotated box; paint draws that path and turns
 // the box about its centre. Without outlines it draws the text through the same fit. Text art

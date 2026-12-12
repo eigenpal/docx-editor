@@ -14,7 +14,7 @@ Scope-boundary rules that follow from it: select-all selects the story, not the 
 - **THEN** it applies to the header story with the same effect it would have on an equivalent body selection
 - **AND** a command is disabled in the scope only where the engine gives a reason, never because the surface is a header
 
-#### Scenario: Word-like keyboard behaviour is identical
+#### Scenario: Standard keyboard behaviour is identical
 
 - **WHEN** the user presses Enter, Backspace, Delete, Mod-B/I/U, or select-all in an open scope
 - **THEN** the resulting document state matches what the same keys produce on equivalent body content

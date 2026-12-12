@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text box whose story held a table took no caret, so its cells could not be edited.",
+  "after": "Cells of a table in a text box take a caret, typing, Tab, Up and Down, and row and column commands, through the existing text and table operations.",
+  "reason": "The edits use the existing paragraph and table operations on paragraphs that the shared document already holds; the shared state, operations, and document format do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/textbox-table-peers.test.ts",
+    "packages/core/src/editor/__tests__/textbox-table-editing.test.ts"
+  ],
+  "changeset": "textbox-table-editing",
+  "migration": null
+}

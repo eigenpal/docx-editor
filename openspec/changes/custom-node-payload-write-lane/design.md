@@ -10,18 +10,18 @@ Putting it in `core/automation` means both hosts answer the same operation, beca
 
 ## Why the store is the source of truth
 
-Word paints a bound control's text from the xpath and will not let a user type into it (verified, `sdt-custom-node-databinding-word-roundtrip.docx`). So the payload cannot drift from what the reader sees, and nothing has to detect or reconcile a disagreement.
+A bound control's text is painted from the xpath and a user cannot type into it (verified, `sdt-custom-node-databinding-roundtrip.docx`). So the payload cannot drift from what the reader sees, and nothing has to detect or reconcile a disagreement.
 
 This is worth stating as a constraint rather than a convenience, because it is what makes the rest simple. Two consequences follow:
 
 - The `<label>` in the store must always carry the exact display text. An empty label is an empty chip.
-- Per-run formatting inside `sdtContent` that is not reproducible from `sdtPr/rPr` does not survive a Word save, since Word regenerates the run.
+- Per-run formatting inside `sdtContent` that is not reproducible from `sdtPr/rPr` does not survive a native save, since the save regenerates the run.
 
 ## Why the sweep runs on open and not on save
 
 A sweep collects nodes nothing binds. On save that is wrong: a chip cut to the clipboard is unbound for as long as it sits there, so saving mid-cut destroys the payload the user is about to paste.
 
-On open, the only unbound nodes are ones a control genuinely lost — deleted here, or deleted in Word, which is the case nothing else can collect. Deletion inside the editor removes the node directly in the same transaction, so the sweep is a backstop rather than the mechanism.
+On open, the only unbound nodes are ones a control genuinely lost — deleted here, or deleted in another application, which is the case nothing else can collect. Deletion inside the editor removes the node directly in the same transaction, so the sweep is a backstop rather than the mechanism.
 
 ## Why `preserveOnExport` is three values
 

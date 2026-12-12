@@ -123,7 +123,7 @@ describe('reading the document', () => {
   test('the body reads as its paragraphs, joined by a paragraph mark', () => {
     const host = open();
     const { body } = handles(host);
-    // A carriage return, which is the separator Word's own text properties use.
+    // A carriage return, which is the separator Office.js text properties use.
     expect(textOf(host, body)).toBe('alpha\rbeta');
   });
 

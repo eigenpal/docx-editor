@@ -49,6 +49,6 @@ The engine already has the pieces. `getOutline()` is a real per-revision derivat
 Named here so the gaps are a decision rather than an omission:
 
 - **The Replace tab.** Replacing is a write with undo semantics, and `replaceAllMatches` has to apply back-to-front because each replacement shifts the offsets after it. That belongs with its own tests, not bolted onto a read.
-- **Highlight-all-matches in the document.** Word tints every match; this ships the active one only, through the existing selection band. Painting the rest needs a transient highlight set threaded through layout to the `decoration` display item — a real change to the paint path, not a panel feature.
+- **Highlight-all-matches in the document.** Tinting every match is the full behavior; this ships the active one only, through the existing selection band. Painting the rest needs a transient highlight set threaded through layout to the `decoration` display item — a real change to the paint path, not a panel feature.
 - **Table-cell text.** The search walks body-story paragraphs, matching the contract's own definition of `TextMatch.paragraphIndex` ("ordinal among PARAGRAPHS in the body, skipping tables"). Widening it means redefining that ordinal first.
 - **Following the caret in the headings list.** The list marks the heading the PANE navigated to, not the one the caret is in. Tracking the caret needs either a new engine derivation or a document walk on every selection change; the honest cheap answer is the one shipped, and the field is named for what it does.

@@ -35,7 +35,7 @@ const document = (...texts: string[]) =>
     '/word/document.xml'
   );
 
-/** `w:start` is the one Word writes when a list is told to begin elsewhere (§17.9.25). */
+/** `w:start` is the one files carry when a list is told to begin elsewhere (§17.9.25). */
 const numbering = (start: string, extras = '') =>
   load(
     `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` +

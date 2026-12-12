@@ -133,7 +133,7 @@ describe('Backspace and Delete across removed paragraphs', () => {
     expect(texts(surface)).toEqual(['AlphanoteBeta']);
   });
 
-  test('a selection across removed paragraphs deletes into one paragraph', () => {
+  test('a selection across removed paragraphs keeps the edge paragraphs apart', () => {
     const surface = mount(para('Alpha') + hidden + hidden + para('Beta'));
     const alpha = idOf(surface, 'Alpha');
     const beta = idOf(surface, 'Beta');
@@ -142,7 +142,9 @@ describe('Backspace and Delete across removed paragraphs', () => {
       head: { paragraphId: beta, offset: 1 },
     });
     surface.deleteBackward();
-    expect(texts(surface)).toEqual(['Alpeta']);
+    // A range from inside a paragraph removes the paragraph marks in between, the hidden ones
+    // too, and keeps the edge paragraphs apart (#2400).
+    expect(texts(surface)).toEqual(['Alp', 'eta']);
     expect(surface.state().lastRejection).toBeFalsy();
   });
 

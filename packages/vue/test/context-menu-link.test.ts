@@ -175,3 +175,48 @@ describe('closing the popover returns focus to the document', () => {
     expect(document.activeElement).toBe(pages);
   });
 });
+
+describe('a refused target says why', () => {
+  async function applyTarget(target: string) {
+    const view = await mount();
+    await selectAndRightClick(view);
+    linkRow(view)!.click();
+    await flush();
+    const url = view.container.querySelector<HTMLInputElement>(
+      '[data-testid="hyperlink-popup-url-input"]'
+    )!;
+    url.value = target;
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    url.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+    await flush();
+    return { view, url };
+  }
+  const error = (view: MountedEditor) =>
+    view.container.querySelector('[data-testid="hyperlink-popup-error"]')?.textContent ?? null;
+
+  test('a "#" with no bookmark name', async () => {
+    const { view } = await applyTarget('#');
+    expect(error(view)).toBe(
+      'That bookmark name cannot be used. Type a bookmark name after the # sign.'
+    );
+    expect(view.editor().surface!.hyperlinks.linkAtCaret()).toBeNull();
+  });
+
+  test('an address with a scheme the editor does not write', async () => {
+    const { view } = await applyTarget('javascript:alert(1)');
+    expect(error(view)).toBe(
+      'That address cannot be used. Use a web, email, phone, or FTP address.'
+    );
+  });
+
+  test('editing the field clears the reason', async () => {
+    const { view, url } = await applyTarget('#');
+    url.value = '#target';
+    url.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    expect(error(view)).toBeNull();
+  });
+});

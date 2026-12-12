@@ -100,6 +100,7 @@ export function applyHAnsiFontSlots(
     !piece.breakKind &&
     !piece.inlineDrawing &&
     !piece.anchoredAtom &&
+    !piece.advance &&
     !piece.equation;
   // Skip Basic Latin and text which the previous pass already assigned to eastAsia.
   if (!pieces.some((piece) => eligible(piece) && /[^\u0000-\u007f]/.test(piece.text)))

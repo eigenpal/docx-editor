@@ -41,6 +41,7 @@ try {
 
 - Requires Node.js `^20.16.0 || >=22.3.0` and one resolved copy of `@docx-editor.dev/core`.
 - `createServer()` parses before it resolves and does not retain the input array.
+- `createServer('blank')` opens the standard blank template, the same document that `document="blank"` opens in the React and Vue editors. Other strings fail with `InvalidArgument`.
 - `save()` returns a fresh, caller-owned `Uint8Array`. It does not update an open editor.
 - `dispose()` is idempotent. Later calls fail with `RuntimeDisposed`, and tracked objects become invalid.
 
@@ -48,7 +49,7 @@ try {
 
 | Factory | Entry | Returns | Save through | Notes |
 | --- | --- | --- | --- | --- |
-| `DocxEditor.createServer(bytes, options?)` | Root and `/browser` | `Promise<DocxEditorServerRuntime>` | `runtime.save()` |  |
+| `DocxEditor.createServer(bytes, options?)` | Root and `/browser` | `Promise<DocxEditorServerRuntime>` | `runtime.save()` | Pass `'blank'` instead of bytes for an empty document |
 | `DocxEditor.createCollaborative(bytes, collaboration, options?)` | Root and `/browser` | `Promise<DocxEditorServerRuntime>` | `runtime.save()` | Joins an `EditorCollaborationSession` that your application owns |
 | `DocxEditor.createBrowser(editor, options?)` | `/browser` only | `DocxEditorRuntime`, synchronously | The owning editor | Takes `CreateBrowserOptions` from the browser entry |
 

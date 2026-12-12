@@ -9,7 +9,9 @@
 
 import { hyphenDisplayOf } from '../layout/field-run-text.ts';
 import { cssListStyleTypeOf } from './clipboard-html-list-formats.ts';
-import { readOoxmlPackage, type OoxmlPackage } from '../store/package/ooxml-package.ts';
+import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import { readHalfPointMeasure } from '../store/units.ts';
+import { readFragmentPackage } from '../store/package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../store/package/ooxml-story-end-repair.ts';
 import { resolveContentType } from '../store/package/content-types.ts';
 import {
@@ -21,7 +23,7 @@ import {
   type OoxmlNode,
 } from '../store/package/ooxml-tree.ts';
 import { relationshipsOf } from '../store/package/package-edit.ts';
-import { resolveInternalTarget } from '../store/package/opc-names.ts';
+import { resolveInternalTarget, validateExternalTarget } from '../store/package/opc-names.ts';
 import type { RelationshipRecord } from '../store/package/relationships.ts';
 import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { contentControlContentOf } from '../store/package/content-control-walk.ts';
@@ -69,19 +71,19 @@ import { clipboardLanguageTag } from './clipboard-html-language.ts';
 import { htmlNumberingIndexOf, type HtmlNumberingIndex } from './clipboard-html-write-numbering.ts';
 import { noteIdsOf, renderNoteList, shippedNoteIds } from './clipboard-html-write-notes.ts';
 import { renderHtmlTable } from './clipboard-html-write-table.ts';
-import { wordTabStopsCss } from './clipboard-html-tab-stops.ts';
+import { desktopTabStopsCss } from './clipboard-html-tab-stops.ts';
 import {
-  WORD_HIGHLIGHT_COLORS,
-  WORD_JC_TO_TEXT_ALIGN,
-  wordBorderCss,
-  wordCssFontFamily,
-  wordLineSpacingCss,
-  wordNoteReferenceHtml,
-  wordParagraphClassOf,
-  wordPositionalTabHtml,
-  wordUnderlineCss,
-  type WordNoteBodyContext,
-} from './clipboard-html-word-elements.ts';
+  DESKTOP_HIGHLIGHT_COLORS,
+  DESKTOP_JC_TO_TEXT_ALIGN,
+  desktopBorderCss,
+  desktopCssFontFamily,
+  desktopLineSpacingCss,
+  desktopNoteReferenceHtml,
+  desktopParagraphClassOf,
+  desktopPositionalTabHtml,
+  desktopUnderlineCss,
+  type DesktopNoteBodyContext,
+} from './clipboard-html-desktop-elements.ts';
 
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NUMBERING_REL = `${R_NS}/numbering`;
@@ -152,10 +154,11 @@ function runCssOf(layers: RunPropertyLayers): RunCss {
     foldAttribute(sources, 'rFonts', 'eastAsia') ??
     (!rtl ? foldAttribute(sources, 'rFonts', 'cs') : undefined);
   if (font !== undefined) {
-    const family = wordCssFontFamily(font);
+    const family = desktopCssFontFamily(font);
     if (family) rules.push(`font-family:${family}`);
   }
-  const sz = parseIntValue(
+  // Half-points, or a universal measure (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
+  const sz = readHalfPointMeasure(
     (rtl ? foldAttribute(sources, 'szCs', 'val') : undefined) ??
       foldAttribute(sources, 'sz', 'val') ??
       (!rtl ? foldAttribute(sources, 'szCs', 'val') : undefined)
@@ -192,7 +195,7 @@ function runCssOf(layers: RunPropertyLayers): RunCss {
   }
   // A `w:u w:val="none"` must not emit decoration styling, and the double-strike
   // marker only travels when no underline claims text-decoration-style.
-  if (underlineOn) rules.push(...wordUnderlineCss(underline));
+  if (underlineOn) rules.push(...desktopUnderlineCss(underline));
   if (doubleStrike && !underlineOn) rules.push('text-decoration-style:double');
 
   const color = cssHexColor(foldAttribute(sources, 'color', 'val'));
@@ -203,8 +206,8 @@ function runCssOf(layers: RunPropertyLayers): RunCss {
   // Highlight wins over shading when both are present.
   const highlightVal = wmlVal(lastProperty(sources, 'highlight'));
   const highlight =
-    highlightVal !== undefined && Object.hasOwn(WORD_HIGHLIGHT_COLORS, highlightVal)
-      ? WORD_HIGHLIGHT_COLORS[highlightVal]
+    highlightVal !== undefined && Object.hasOwn(DESKTOP_HIGHLIGHT_COLORS, highlightVal)
+      ? DESKTOP_HIGHLIGHT_COLORS[highlightVal]
       : undefined;
   const shdFill = cssShading(lastProperty(sources, 'shd'));
   if (highlight) {
@@ -243,8 +246,8 @@ function paragraphCssOf(
   const rules: string[] = [];
   const jc = wmlVal(lastProperty(sources, 'jc'));
   const align =
-    jc !== undefined && Object.hasOwn(WORD_JC_TO_TEXT_ALIGN, jc)
-      ? WORD_JC_TO_TEXT_ALIGN[jc]
+    jc !== undefined && Object.hasOwn(DESKTOP_JC_TO_TEXT_ALIGN, jc)
+      ? DESKTOP_JC_TO_TEXT_ALIGN[jc]
       : undefined;
   if (align)
     rules.push(
@@ -257,7 +260,7 @@ function paragraphCssOf(
   if (after !== null && after >= 0) rules.push(`margin-bottom:${ptFromTwips(after)}`);
   const line = parseTwipsValue(foldAttribute(sources, 'spacing', 'line'));
   const lineRule = foldAttribute(sources, 'spacing', 'lineRule');
-  rules.push(...wordLineSpacingCss(line, lineRule));
+  rules.push(...desktopLineSpacingCss(line, lineRule));
 
   // Fold w:ind per SOURCE, like layout/style-cascade.ts: hanging/firstLine are one
   // mutually exclusive pair per statement, so a direct `w:firstLine="0"` cancels a
@@ -296,7 +299,7 @@ function paragraphCssOf(
   else if (firstLine !== null && firstLine !== 0)
     rules.push(`text-indent:${ptFromTwips(firstLine)}`);
 
-  const tabStops = wordTabStopsCss(lastProperty(sources, 'tabs'));
+  const tabStops = desktopTabStopsCss(lastProperty(sources, 'tabs'));
   if (tabStops) rules.push(tabStops);
 
   if (toggleOn(sources, 'pageBreakBefore')) rules.push('page-break-before:always');
@@ -309,7 +312,7 @@ function paragraphCssOf(
   const paragraphBorders = lastProperty(sources, 'pBdr');
   if (paragraphBorders) {
     for (const edge of ['top', 'left', 'bottom', 'right'] as const) {
-      const css = wordBorderCss(wmlChild(paragraphBorders, edge));
+      const css = desktopBorderCss(wmlChild(paragraphBorders, edge));
       if (css) rules.push(`border-${edge}:${css}`, `mso-border-${edge}-alt:${css}`);
     }
   }
@@ -335,7 +338,7 @@ export interface RenderContext {
   /** Ids with a definition in the package's notes parts; a reference to any other
    *  id is dangling and renders nothing instead of a dead anchor. */
   readonly availableNotes: Record<'footnote' | 'endnote', ReadonlySet<number>>;
-  readonly noteBody: WordNoteBodyContext | null;
+  readonly noteBody: DesktopNoteBodyContext | null;
   /** Conditional table-style layers for the CURRENT cell (wholeTable first, then
    *  the cell's condition) — set by the table renderer's per-cell context fork. */
   readonly tableRPr?: readonly OoxmlElement[];
@@ -486,7 +489,7 @@ function renderDrawing(ctx: RenderContext, drawing: OoxmlElement): string {
   const cx = extent ? parseIntValue(attributeValueOf(extent, 'cx', '')) : null;
   const cy = extent ? parseIntValue(attributeValueOf(extent, 'cy', '')) : null;
   // The pt CSS extents are unit-explicit, so a reader parses them the same way in
-  // both its Word and plain conventions; the px attributes serve plain receivers.
+  // both its desktop and plain conventions; the px attributes serve plain receivers.
   const ptOf = (emu: number): number => Math.round((emu / 12_700) * 100) / 100;
   const size =
     cx !== null && cy !== null && cx > 0 && cy > 0
@@ -551,12 +554,12 @@ function renderRun(
     }
     if (child.kind === 'instrText') continue;
     if ((!fields.inert && fields.stack.some((mode) => mode === 'instr')) || style.vanish) continue;
-    const positionalTab = wordPositionalTabHtml(child);
+    const positionalTab = desktopPositionalTabHtml(child);
     if (positionalTab !== '') {
       inner += positionalTab;
       continue;
     }
-    const noteReference = wordNoteReferenceHtml(
+    const noteReference = desktopNoteReferenceHtml(
       child,
       ctx.noteBody,
       (kind, id) => noteOrdinalOf(ctx, kind, id),
@@ -622,17 +625,22 @@ function renderInline(
         const inner = renderInline(ctx, child.children, paragraphPPr, fields, depth + 1);
         if (inner === '') break;
         const relId = attributeValueOf(child, 'id', RELATIONSHIPS_NAMESPACE_URI);
-        // Match by id alone: producers vary the relationship Type string, and the
+        // Match by id alone: files vary the relationship Type string, and the
         // external/fragment gate below is what actually protects the output.
         const record = relId ? ctx.docRels.find((r) => r.id === relId) : undefined;
         // An internal-mode rel target is a part path, not a URL — only its fragment
-        // form (a same-document anchor) survives into the interop flavour.
+        // form (a same-document anchor) survives into the interop flavour. An external
+        // `Target` (`CT_Relationship`, ECMA-376 Part 2, 6.5.3.4) may be a relative
+        // reference; in the pasted HTML that resolves against the RECEIVING application's
+        // origin, so a non-fragment external target must pass the absolute-URI gate too.
         const rawTarget =
           record === undefined
             ? undefined
-            : record.targetMode === 'External' || record.rawTarget.startsWith('#')
+            : record.rawTarget.startsWith('#')
               ? record.rawTarget
-              : undefined;
+              : record.targetMode === 'External' && validateExternalTarget(record.rawTarget).ok
+                ? record.rawTarget
+                : undefined;
         const target = clipboardHyperlinkTarget(
           rawTarget,
           attributeValueOf(child, 'anchor', WML_NAMESPACE_URI)
@@ -709,7 +717,7 @@ function headingLevelOf(
 function paragraphClassOf(ctx: RenderContext, ownPPr: OoxmlElement | null): string | null {
   const chain = styleChain(ctx.styles, wmlVal(wmlChild(ownPPr, 'pStyle')), 'paragraph');
   for (let index = chain.length - 1; index >= 0; index -= 1) {
-    const found = wordParagraphClassOf(
+    const found = desktopParagraphClassOf(
       attributeValueOf(chain[index]!, 'styleId', WML_NAMESPACE_URI)
     );
     if (found !== null) return found;
@@ -732,8 +740,8 @@ function renderParagraph(
   const inner = renderInline(ctx, paragraph.children, pPr, fields);
   const styleAttr = css === '' ? '' : ` style="${escapeAttr(css)}"`;
   const dirAttr = toggleOn(sources, 'bidi') ? ' dir="rtl"' : '';
-  const wordClass = paragraphClassOf(ctx, pPr);
-  const classAttr = wordClass === null ? '' : ` class="${wordClass}"`;
+  const desktopClass = paragraphClassOf(ctx, pPr);
+  const classAttr = desktopClass === null ? '' : ` class="${desktopClass}"`;
   const heading = headingLevelOf(ctx, pPr);
 
   if (options.asListItem) {
@@ -808,7 +816,7 @@ function renderBlocks(
     // A DIFFERENT list closes every open level, not just the top: a new list
     // starting at ilvl >= 1 must not nest inside the previous list's outer
     // wrapper, or the read lane hands its items the old list's identity. "Same
-    // list" compares the ABSTRACT id — Word's per-level style pattern (List
+    // list" compares the ABSTRACT id — the per-level style pattern (List
     // Number / List Number 2) uses one numId per level over one shared abstract,
     // and those levels must stay nested. A same-abstract numId switch at equal
     // depth is a restarted sibling list and closes only its own level.
@@ -843,7 +851,7 @@ function renderBlocks(
     }
     const progressKey = `${placement.abstractId}:${placement.numId}:${placement.level}`;
     listProgress.set(progressKey, (listProgress.get(progressKey) ?? 0) + 1);
-    // Word restarts sub-levels after each parent item — across the whole ABSTRACT,
+    // Sub-levels restart after each parent item — across the whole ABSTRACT,
     // so the per-level-numId pattern (List Number / List Number 2) restarts its
     // sublists too, not only keys under the current item's numId. The level is
     // the digits after the LAST separator, so a file-supplied id containing ':'
@@ -920,7 +928,7 @@ export function interopHtmlFromFragment(
   fragmentBytes: Uint8Array,
   options?: InteropHtmlOptions
 ): string {
-  const read = readOoxmlPackage(fragmentBytes);
+  const read = readFragmentPackage(fragmentBytes);
   if (!read.ok) return '';
   return interopHtmlFromFragmentPackage(withoutStoryEndParagraph(read.package), options);
 }

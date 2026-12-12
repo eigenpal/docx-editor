@@ -375,7 +375,7 @@ describe('a merge is only sized as a span where the span can hold it', () => {
   test('a row holding nothing but a merge head is still a line tall', () => {
     // Detaching a head takes it out of its row's height, and in a single-column table that
     // is the only cell there is — so nothing raised the row and it collapsed to zero, with
-    // the row below it starting at the same y. Word draws that row a line tall. The two
+    // the row below it starting at the same y. That row is drawn one line tall. The two
     // height passes skip detached cells on purpose; the floor has to come from somewhere
     // else.
     const layout = layoutTiny(

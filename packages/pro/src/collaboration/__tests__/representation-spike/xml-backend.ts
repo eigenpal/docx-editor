@@ -19,7 +19,7 @@ import type {
   TextRecord,
 } from './contract.ts';
 import { isElementRecord } from './contract.ts';
-import { wordFacingIdsOf, yjsItemKey } from './identity.ts';
+import { documentFacingIdsOf, yjsItemKey } from './identity.ts';
 import { writePart, type SeedSink } from './seed.ts';
 
 const LID = '__lid';
@@ -127,7 +127,7 @@ export class XmlBackend implements RepresentationBackend {
     return {
       logicalId,
       yjsItemKey: itemKeyOf(element),
-      wordFacingIds: wordFacingIdsOf(attributes),
+      documentFacingIds: documentFacingIdsOf(attributes),
     };
   }
 

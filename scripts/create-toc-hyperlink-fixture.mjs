@@ -13,7 +13,7 @@
  *   </w:p>
  *
  * TOC1 paragraph style defines a right-aligned dot-leader tab at 9628 twips,
- * matching how Word emits a real Table of Contents.
+ * matching how producers emit a real Table of Contents.
  */
 
 import JSZip from 'jszip';

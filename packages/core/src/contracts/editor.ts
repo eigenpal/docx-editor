@@ -15,15 +15,10 @@ import type { ResolvedReviewPane } from './review-pane.ts';
  */
 
 import type { ZoomMode } from './editor-zoom.ts';
-
-/** Keys for the table furniture's accessible names, resolved by `tableInteractionLabel`. */
-export type TableInteractionLabelKey =
-  'table.insertRowBelow' | 'table.insertColumnRight' | 'table.selectTable';
-
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
-import type { EditorFontErrorCode, FontFaceRequest } from './editor-fonts.ts';
+import type { EditorFontErrorCode, FontFaceRequest, LocalFontAccess } from './editor-fonts.ts';
 export type * from './editor-fonts.ts';
 import type { EditorEvents } from './editor-events.ts';
 import type { EditorAnchorNavigation, ScrollToAnchorOptions } from './editor-anchor.ts';
@@ -38,8 +33,10 @@ export type * from './editor-selection-range.ts';
 export type * from './editor-highlights.ts';
 import type { EditorParagraphText, ReplaceAcceptedTextCommand } from './editor-paragraph-text.ts';
 export type * from './editor-paragraph-text.ts';
-import type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
-export type { HyperlinkInfo, PageSetup } from './editor-read-models.ts';
+import type { PageSetup, SectionBreakKind } from './editor-read-models.ts';
+export type { HyperlinkInfo, PageSetup, SectionBreakKind } from './editor-read-models.ts';
+import type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
+export type { ActiveNoteScope, EditorNoteReads } from './editor-note-reads.ts';
 import type { EditorReviewHits } from './editor-review-hits.ts';
 import type { ReviewItemQuery } from './editor-review-query.ts';
 export type { ReviewItemQuery } from './editor-review-query.ts';
@@ -48,24 +45,9 @@ import type { DocumentOpenFailure } from './editor-open-failure.ts';
 import type { ReviewActivationOptions } from './review-activation.ts';
 export type { ReviewActivationOptions } from './review-activation.ts';
 import type { ReviewItemPlacement } from './editor-review-placement.ts';
-export type {
-  ReviewCommentPlacement,
-  ReviewCustomPlacement,
-  ReviewItemPlacement,
-  ReviewItemPlacementBase,
-  ReviewRevisionPlacement,
-} from './editor-review-placement.ts';
+export type * from './editor-review-placement.ts';
 export type { EditorReviewHits, ReviewItemHit } from './editor-review-hits.ts';
-export type {
-  DocumentChange,
-  EditorEvents,
-  EditorHostChange,
-  EditorHostDocument,
-  ParagraphsChangeEvent,
-  ReviewChangesResolvedEvent,
-  ReviewItemRevealEvent,
-  ReviewItemRevealSource,
-} from './editor-events.ts';
+export type * from './editor-events.ts';
 import type {
   DocumentEditingMode,
   ResolveReviewChangesOptions,
@@ -75,7 +57,7 @@ import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 export type * from './editor-review.ts';
 export type { RevisionBatchResult } from '../store/store/revision-batch.ts';
 export type { RevisionAuthorResult } from '../store/store/revision-author-change.ts';
-import type { ContentControlSummary, DocEdits, DocQueries, DocQueryResults } from './document.ts';
+import type { DocEdits } from './document.ts';
 import type {
   CommentTextOptions,
   EditorExecOptions,
@@ -110,12 +92,10 @@ export type { EditorPosition, EditorSelection } from './editor-position.ts';
 import type { CollaborationStatus } from '../collaboration/index.ts';
 import type {
   ColorValue,
-  ContentControlFilter,
   DocAnchor,
   DocRange,
   ParagraphFormatCommand,
   Rect,
-  Revision,
   RunFormatting,
   SelectionPin,
   ExecErrorCode,
@@ -134,6 +114,7 @@ import type {
   EditorFormatPainterCommands,
   FormatPainterSurfaceState,
 } from './editor-format-painter.ts';
+import type { EditorTableMoveCommands } from './editor-table-move.ts';
 import type { ImageWrapTarget } from '../store/package/drawing-projection.ts';
 import type { DocumentProtectionState } from '../store/package/document-protection.ts';
 import type { SupportedImageMime } from '../store/package/image-resources.ts';
@@ -141,21 +122,25 @@ import type { ImageCropPercent } from '../store/package/image-crop-units.ts';
 import type { ImageContext, SelectedImageState } from './editor-image-state.ts';
 import type { SetShapeFillCommand, SetShapeOutlineCommand } from './editor-shape-format.ts';
 export type * from './editor-shape-format.ts';
-import type {
-  EditorChartCommands,
-  EditorChartQueries,
-  EditorChartQueryResults,
-  SelectedChartState,
-} from './chart.ts';
-import type { BookmarkSummary, EditorBookmarkCommands } from './editor-bookmarks.ts';
+import type * as Chart from './chart.ts';
+import type { EditorBookmarkCommands } from './editor-bookmarks.ts';
+import type * as Embedded from './embedded-object.ts';
+import type { EditorWriteLock } from './editor-write-lock.ts';
+export type * from './editor-write-lock.ts';
 export type * from './types';
 export type * from './interaction';
 export type * from './editor-hf-notes.ts';
 export type * from './editor-format-painter.ts';
+export type * from './editor-table-move.ts';
+import type { EditorSectionCommands } from './editor-sections.ts';
+export type { EditorSectionCommands } from './editor-sections.ts';
+import type { EditorFieldCommands, EditorListNumberingCommands } from './editor-fields.ts';
+export type * from './editor-fields.ts';
 export type * from './editor-bookmarks.ts';
 export type * from './editor-image-state.ts';
 export type * from './diagnostics.ts';
 export type * from './chart.ts';
+export type * from './embedded-object.ts';
 export type { ImageCropPercent } from '../store/package/image-crop-units.ts';
 
 // Everything below is named by a signature IN this file, so it has to be nameable FROM this
@@ -213,21 +198,12 @@ export interface DocumentHandle {
 }
 
 /**
- * What `createDocxEditor`/`load` accept as a document: raw DOCX bytes, an existing
- * in-memory `DocumentHandle` (shared/handed off), or `'blank'`. The engine is byte-native
- * (`PackageModel` is canonical); there is intentionally no structured-tree input,
- * which would be lossy against the canonical package.
+ * Pass DOCX bytes to `createDocxEditor` or `load`. A zero-byte buffer opens a blank document.
+ * The type includes `DocumentHandle`, but loading a handle fails with `open.unsupported-source`.
  *
- * `'blank'` is Word's blank template, the same bytes `blankDocumentBytes()` returns from
- * `@docx-editor.dev/core/editor`. OMITTING the document is not a way to ask for an empty
- * one: with no document there is no editing surface, so every command refuses with "no
- * document is loaded" behind a loading screen waiting for bytes that are not coming.
- *
- * The two spellings serve different gestures. `'blank'` is a CONSTANT, so an adapter that
- * remounts on document identity holds one document — right for MOUNTING.
- * `blankDocumentBytes()` allocates, so it starts a fresh document every call — right for
- * File › New. Call the function into `load()` or host state, never inline in a prop,
- * where a new array per render rebuilds the editor per render.
+ * Use `'blank'` to mount an empty document. Omit the source while you wait for bytes.
+ * To start another blank document, call `load(blankDocumentBytes())` from your New action.
+ * Keep the document prop stable across renders.
  */
 export type DocumentSource = ArrayBuffer | Uint8Array | DocumentHandle | 'blank';
 
@@ -268,8 +244,8 @@ export type CanResult = { ok: true } | { ok: false; code: ExecErrorCode; reason:
  * Commands go through `can` before `exec` — the same check chrome uses to decide whether a
  * control is enabled, so a button and the engine never disagree about what is possible.
  *
- * `snapshot()` is version-cached: the same reference until state actually moves, with
- * reference-stable sub-objects, which is what makes it safe as a `useSyncExternalStore` source.
+ * `snapshot()` and its sub-objects keep their references until state moves, which makes it a safe
+ * `useSyncExternalStore` source. A read that lands buffered typing notifies listeners after it.
  *
  * @example
  * ```ts
@@ -283,11 +259,12 @@ export interface Editor
   extends
     EditorAnchorNavigation,
     EditorHighlights,
+    EditorNoteReads,
     EditorParagraphText,
     EditorReviewHits,
     EditorSelectionReads {
   /**
-   * Load a new document (DOCX bytes, `'blank'`, or a handle), replacing the current one.
+   * Replace the current document with DOCX bytes or `'blank'`.
    *
    * A large document mounts behind one painted frame, so a loading screen keyed on
    * `snapshot().isOpening` can show instead of a frozen page; a small one mounts before
@@ -310,20 +287,17 @@ export interface Editor
   /** Create an explicit gesture handle; creates no undo entry. */
   beginHistoryGroup(): HistoryGroup;
   exec(command: EditorCommand, options?: EditorExecOptions): ExecResult;
-  /** Dry run: reports whether `exec` would apply. Never reports `changed`. */
+  /** Dry run of `exec`, never `changed`. While a pass is pending, reads the last laid-out pages. */
   can(command: EditorCommand, options?: EditorExecOptions): CanResult;
-  /**
-   * Dry run for byte commands that require {@link Editor.executeImageCommand}.
-   * Generic {@link Editor.can} on `insertImage` / `replaceImage` refuses with an async-path
-   * reason; this method answers whether async execution can proceed right now.
-   */
+  /** Dry run of a byte command for {@link Editor.executeImageCommand}; `can` refuses them. */
   canExecuteImageCommand(
-    command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>,
-    options?: { scope?: EditorScope }
+    command: Embedded.ImageByteCommand,
+    options?: { scope?: EditorScope } & HistoryGroupOptions
   ): CanResult;
-  /** Insert or replace picture bytes as one package undo unit. */
+  /** Insert or replace picture or object bytes as one undo unit; a group is for objects only. */
   executeImageCommand(
-    command: Extract<EditorCommand, { type: 'insertImage' | 'replaceImage' }>
+    command: Embedded.ImageByteCommand,
+    options?: HistoryGroupOptions
   ): Promise<ExecResult>;
   /**
    * Whether a formatting command is currently APPLIED at the selection — distinct from
@@ -335,7 +309,7 @@ export interface Editor
    * greenfield architecture forbids in adapters.
    *
    * The derivation EXISTS for marks and alignment: `toggleMark` bold/italic/underline/
-   * strike answers from the snapshot's selection formatting (Word's agreement rule — true
+   * strike answers from the snapshot's selection formatting (the agreement rule — true
    * only when the WHOLE selection carries the mark), and `setAlignment` compares the
    * command's `align` (with justify↔`both` mapped the way `exec` writes it) to the
    * selection's paragraph alignment. Every other command still returns `false`: it must
@@ -355,11 +329,27 @@ export interface Editor
   // entries, or a comment count that is not real, is worse than a control that shows
   // nothing — see the `isActive` note above.
 
-  /** Paragraph/character styles defined by the document, for the style picker. */
+  /**
+   * Paragraph/character styles defined by the document, for the style picker.
+   *
+   * In style list order: the default paragraph style, then the quick styles (`w:qFormat`,
+   * §17.7.4.14) by `w:uiPriority` (§17.7.4.19), then the other styles, then the styles marked
+   * `w:semiHidden` (§17.7.4.16) or `w:hidden` (§17.7.4.4). A style with no `w:uiPriority` takes
+   * the priority of the `w:lsdException` (§17.7.4.8) of the same name. A picker leaves out
+   * `hidden` and `semiHidden` styles that the selection does not use.
+   */
   getDocumentStyles(): readonly {
     readonly styleId: string;
     readonly name: string;
     readonly type: string;
+    /** `w:qFormat`: a primary style of the document. */
+    readonly quickStyle?: boolean;
+    /** `w:uiPriority`: the sort order. Absent sorts last. */
+    readonly uiPriority?: number;
+    /** `w:semiHidden`: hidden from the main style list. */
+    readonly semiHidden?: boolean;
+    /** `w:hidden`: hidden from every style list. */
+    readonly hidden?: boolean;
     /**
      * How the style looks, so a picker can show each entry in its own face rather than a
      * list of identical rows. Presentation only, and already bounded for a CSS sink.
@@ -378,14 +368,14 @@ export interface Editor
 
   /**
    * Selectable standard and provider-supported families plus the configured catalog (the default face,
-   * the Word-name families the substitution map stands in for, and host-registered
+   * the proprietary-name families the substitution map stands in for, and host-registered
    * source families) merged with {@link getDocumentFonts}. Never empty — a brand-new
    * document offers the same standard choices. This does not report installed or loaded fonts.
    */
   getAvailableFonts(): readonly string[];
 
   /**
-   * The document theme's ten picker colours (`a:clrScheme`) in Word's column order
+   * The document theme's ten picker colours (`a:clrScheme`) in the standard column order
    * (Background 1, Text 1, Background 2, Text 2, Accent 1-6), each a six-digit hex
    * without '#'. Empty when the document has no complete scheme — the picker then
    * falls back to a default palette.
@@ -487,9 +477,6 @@ export interface Editor
   /** Resolved and authored note properties for the caret section — properties dialog read-model. */
   getNotePropertiesState(): NotePropertiesState | null;
 
-  /** Plain-text note preview for hover chrome. */
-  getNotePreviewText(scopeId: string): string | null;
-
   /** Tracked changes in the document — body AND header/footer stories. */
   getTrackedChanges(): readonly {
     readonly id: string;
@@ -586,7 +573,7 @@ export interface Editor
    *
    * Anchored to the RETAINED range when there is one, so a compose box that took focus does
    * not lose the words it is about — that is what retention exists for. Refused on a
-   * collapsed caret: a comment with no range has nothing to point at, and Word writes none.
+   * collapsed caret: a comment with no range has nothing to point at, and saved files carry none.
    *
    * A refused write names its cause, as every review write does: `code: 'locked'` with
    * `'the document is open for viewing'` in viewing or under read-only protection, and
@@ -730,7 +717,7 @@ export interface Editor
    * Discard the item behind a card: the destructive half of the review verbs.
    *
    * On a COMMENT it deletes the thread — the `w:comment` body, the `w15:commentEx` record and
-   * the story's range markers, in one transaction and therefore one undo step. Word deletes a
+   * the story's range markers, in one transaction and therefore one undo step. Delete removes a
    * conversation rather than one remark, and a reply whose parent is gone has nothing left to
    * answer.
    *
@@ -890,7 +877,7 @@ export interface Editor
 /**
  * In the editor a command targets the current selection unless told otherwise,
  * and authoring is ambient — the author comes from `DocxEditorConfig`/the session,
- * the way the Office JS API sources it from context — so the document layer's
+ * the way the Office.js API sources it from context — so the document layer's
  * required `target` and `author` both become optional here.
  */
 export type EditorCommandShape<T> = {
@@ -930,6 +917,7 @@ import type {
   TableColumnDividerResizeTarget,
   TableColumnOccurrenceTarget,
   TableContext,
+  TableInteractionLabelKey,
   TableRightEdgeResizeTarget,
   TableRowOccurrenceTarget,
 } from './table-targets.ts';
@@ -949,6 +937,7 @@ export type {
   TableColumnDividerResizeTarget,
   TableColumnOccurrenceTarget,
   TableContext,
+  TableInteractionLabelKey,
   TableRightEdgeResizeTarget,
   TableRowOccurrenceTarget,
 } from './table-targets.ts';
@@ -966,8 +955,13 @@ export interface EditorCommands
     EditorHeaderFooterCommands,
     EditorNoteCommands,
     EditorFormatPainterCommands,
+    EditorTableMoveCommands,
+    EditorSectionCommands,
+    EditorListNumberingCommands,
+    EditorFieldCommands,
     EditorBookmarkCommands,
-    EditorChartCommands {
+    Chart.EditorChartCommands,
+    Embedded.EditorEmbeddedObjectCommands {
   /** Switch how edits are written. A view command: it changes no document state. */
   setEditingMode: { mode: DocumentEditingMode };
   /**
@@ -991,10 +985,15 @@ export interface EditorCommands
   compareDocuments: CompareDocumentsRequest;
   /** Replace the document with a DOCX file as one undoable edit; see {@link ReplaceDocumentRequest}. */
   replaceDocument: ReplaceDocumentRequest;
-  /** Word's Show/Hide paragraph marks; presentation only. */
+  /** Show/Hide paragraph marks; presentation only. */
   toggleParagraphMarks: Record<never, never>;
-  /** Word's Protect Document: enforce filling-in-forms protection, or lift the enforced one. */
+  /** Protect Document: enforce filling-in-forms protection, or lift the enforced one. */
   toggleDocumentProtection: Record<never, never>;
+  /**
+   * Turn automatic hyphenation on or off for the document: `w:autoHyphenation` (ECMA-376
+   * Part 1, §17.15.1.10) in the settings part. One undo step, and never a tracked change.
+   */
+  setAutoHyphenation: { enabled: boolean };
   /**
    * Navigate tracked changes, including hidden formatting balloons, and wrap at the end.
    *
@@ -1039,13 +1038,13 @@ export interface EditorCommands
   /** Shrink the selection one size step, the reverse of `increaseFontSize`, down to 1 pt. */
   decreaseFontSize: Record<never, never>;
   /**
-   * Word's Clear All Formatting (Home > Font > the eraser).
+   * Clear All Formatting (Home > Font > the eraser).
    *
    * Takes direct CHARACTER formatting off the selected text, and resets every paragraph the
    * selection touches to the document's default paragraph style with its direct paragraph
    * properties dropped — alignment, indents, spacing, list membership. Character formatting
    * is a range and paragraph formatting is not, so a partial selection clears the text it
-   * covers and still resets the paragraph it sits in, which is Word's split.
+   * covers and still resets the paragraph it sits in, which is the standard split.
    *
    * Formatting inherited from a style is not touched: this removes what the document states
    * DIRECTLY, so the text falls back to what its style gives it rather than to nothing.
@@ -1053,7 +1052,7 @@ export interface EditorCommands
    * A CHARACTER STYLE survives, and so do paragraph borders and hidden text. Those live
    * outside the property vocabulary an edit can name — a run's `w:rStyle`, `w:vanish` and
    * `w:bdr`, a paragraph's `w:pBdr` and `w:outlineLvl` — and are preserved rather than
-   * dropped, which is where this stops short of Word: clearing a run that carries a
+   * dropped, which is where this stops short of a full clear: clearing a run that carries a
    * character style leaves that style's face on it.
    */
   clearFormatting: Record<never, never>;
@@ -1064,7 +1063,7 @@ export interface EditorCommands
    */
   setAlignment: { align: 'left' | 'center' | 'right' | 'justify' };
   /**
-   * Word's Left-to-Right and Right-to-Left Text Direction: the base direction (`w:bidi`) of
+   * Left-to-Right and Right-to-Left Text Direction: the base direction (`w:bidi`) of
    * every paragraph the selection touches, table cells included. `rtl` writes `w:bidi`.
    * `ltr` removes a direct `w:bidi`, and writes `w:bidi w:val="0"` only where a style would
    * otherwise make the paragraph right-to-left. Run text, run direction (`w:rtl`)
@@ -1074,9 +1073,9 @@ export interface EditorCommands
    */
   setParagraphDirection: { direction: 'ltr' | 'rtl' };
   /**
-   * Word's Line Spacing, on every paragraph the selection touches.
+   * Line Spacing, on every paragraph the selection touches.
    *
-   * `value` is in the unit the RULE implies, which is the unit Word's own dialog uses:
+   * `value` is in the unit the RULE implies, which is the unit a Paragraph dialog uses:
    * LINES for `multiple` (1, 1.15, 1.5, 2), points for `exact` and `atLeast`. The
    * OOXML attribute is one number meaning two different quantities depending on
    * `w:lineRule`, and a caller should not have to know which.
@@ -1085,7 +1084,7 @@ export interface EditorCommands
   /**
    * Space above and below a paragraph, in points, on every paragraph the selection
    * touches. Omitting a field leaves it as authored; `null` clears it, which is how
-   * Word's "Remove space before/after paragraph" differs from setting it to zero.
+   * "Remove space before/after paragraph" differs from setting it to zero.
    */
   setParagraphSpacing: { beforePt?: number | null; afterPt?: number | null };
   /**
@@ -1098,7 +1097,7 @@ export interface EditorCommands
    * `firstLine` is ONE SIGNED offset from the left indent: negative IS the hanging indent.
    * OOXML spells it as two mutually exclusive attributes (`w:firstLine`/`w:hanging`, where
    * hanging wins per §17.3.1.12); collapsing them here means a caller cannot state a
-   * contradiction, and matches the single signed value Word's own model keeps.
+   * contradiction, and matches the single signed value the Office.js model keeps.
    */
   setIndent: {
     left?: number | null;
@@ -1122,12 +1121,20 @@ export interface EditorCommands
   deleteRow: { target?: TableRowOccurrenceTarget };
   deleteColumn: { target?: TableColumnOccurrenceTarget };
   deleteTable: Record<never, never>;
+  deleteCells: { shift: 'left' | 'up' };
   mergeCells: Record<never, never>;
   splitCell: { rows: number; cols: number };
   /** Selected-cell fill. `null` clears direct fill so the table-style cascade applies again. */
   setCellFill: { color: ColorValue | null };
   /** Vertically align content inside the selected table cells. */
   setTableCellVerticalAlignment: { alignment: TableCellVerticalAlignment };
+  /**
+   * Repeat the selected rows as header rows (`w:tblHeader`, CT_OnOff in CT_TrPr, ECMA-376
+   * Part 1, 17.4.49), or stop repeating them when they all repeat. The rows must start inside
+   * the header run at the top of the table or directly after it. Turning a row off also turns
+   * off the header rows below it. Refused while suggesting. `isActive` reports whether every
+   * selected row repeats.
+   */
   toggleHeaderRow: Record<never, never>;
   /**
    * Selected-cell borders. Concrete edge scopes require a complete spec;
@@ -1140,28 +1147,36 @@ export interface EditorCommands
   /**
    * Commit an internal column-divider resize from an explicit pointer target.
    * Widths are twips for the adjacent pair; their sum must match the pre-drag total.
+   * `layoutWidthsTwips` is the laid-out width of every grid column before the drag, in grid
+   * order. With it, the resize starts from the painted widths, writes them to all columns, and
+   * keeps the table layout type. Without it, the resize starts from `w:gridCol` and sets fixed
+   * layout.
    */
   commitTableColumnDividerResize: {
     target: TableColumnDividerResizeTarget;
     leftWidthTwips: number;
     rightWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**
    * Commit an outer-right table-edge resize from an explicit pointer target.
-   * Updates the last grid column and overall table width together.
+   * Updates the last grid column and overall table width together. `layoutWidthsTwips` works
+   * as in `commitTableColumnDividerResize`.
    */
   commitTableRightEdgeResize: {
     target: TableRightEdgeResizeTarget;
     columnWidthTwips: number;
     tableWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**
-   * Select a table region — the whole table, the current row, or the current column.
-   * Legacy's table toolbar offers all three.
+   * Select, as a cell selection, the cells the selection touches (`cell`), every row or grid
+   * column it touches (`row`, `column`), or the whole table. Merged cells widen the region.
+   * No edit is planned, so it runs while viewing.
    */
-  selectTableRegion: { region: 'table' | 'row' | 'column' };
+  selectTableRegion: { region: 'table' | 'row' | 'column' | 'cell' };
 
   /**
    * Table-level properties from the table properties dialog: preferred width and
@@ -1172,30 +1187,6 @@ export interface EditorCommands
     width?: number | null;
     widthType?: string | null;
     justification?: 'left' | 'center' | 'right' | null;
-  };
-
-  // Page/section breaks go through the inherited `insertBreak`. The Office JS
-  // API we intend to expose has a single insertBreak(breakType); the section
-  // subtypes ride that open breakType — `section` and `sectionContinuous` are
-  // there now, even / odd join them when layout skips their blank sheet.
-  /**
-   * Section-level page setup: the fields Word's Page Setup dialog and the rulers'
-   * margin drags change. Twips throughout, matching OOXML. Every field is optional —
-   * a margin drag sends one, the dialog sends several — and an omitted field is left
-   * as it is rather than reset. `scope` is Word's "Apply to": `'document'` (the
-   * default) writes every section; `'section'` writes only the section the selection
-   * is in. An orientation change without explicit dimensions swaps each written
-   * section's own dimensions, preserving distinct paper sizes.
-   */
-  setPageSetup: {
-    pageWidth?: number;
-    pageHeight?: number;
-    marginTop?: number;
-    marginRight?: number;
-    marginBottom?: number;
-    marginLeft?: number;
-    orientation?: 'portrait' | 'landscape';
-    scope?: 'document' | 'section';
   };
 
   /** Remove the selection paragraphs' tab stop at this position (twips); none there: `notFound`. */
@@ -1317,7 +1308,7 @@ export interface EditorCommands
   /**
    * Insert a raster image at the caret as one package undo unit.
    *
-   * `widthPoints`/`heightPoints` are the extent to insert AT MOST: Word's insert rule, an
+   * `widthPoints`/`heightPoints` are the extent to insert AT MOST: the insert rule, an
    * extent that does not fit where the caret flows (its cell, column, or page content box)
    * is scaled down proportionally to fit. Read the committed extent back from
    * `snapshot().image` or `getSelectedImage()`; use `setImageProperties` to enlarge past
@@ -1327,7 +1318,10 @@ export interface EditorCommands
   insertTextBox: Record<never, never>;
 
   insertImage: {
-    /** Exact result from `positionAtPoint` or a drop event; stale targets refuse the insert. */
+    /**
+     * Exact result from `positionAtPoint` or a drop event; stale targets refuse the insert.
+     * After a committed insert, the caret goes after the picture, at this point or the selection.
+     */
     at?: EditorPointPosition;
     data: Uint8Array;
     mime: SupportedImageMime;
@@ -1359,18 +1353,8 @@ export interface EditorCommands
    * document; a refusal writes nothing. See {@link Watermark} for the options and defaults.
    */
   setWatermark: { watermark: Watermark | null };
-  /** Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. */
-  insertToc: Record<never, never>;
   /** Open options for the selected or context-clicked legacy text form. */
   editTextFormField: Record<never, never>;
-  refreshToc: { tocId?: string; mode?: 'entire' | 'pageNumbers' };
-  /**
-   * Remove a table of contents: its field, or the table of contents control around it with
-   * its heading. Text before and after the field stays. Without `tocId`, removes the table of
-   * contents last right-clicked, the one at the selection, or the only one. One undo step.
-   * Refuses with `notFound` when there is none, and while suggesting.
-   */
-  removeToc: { tocId?: string };
 
   undo: Record<never, never>;
   redo: Record<never, never>;
@@ -1396,7 +1380,7 @@ export interface EditorCommands
   // gets one honest `can()` for it, instead of composing it from `selectedText` +
   // `deleteText` and re-deriving enablement itself, differently, every time.
 
-  /** Select the whole body. Word's Ctrl+A, as a command rather than only a keystroke. */
+  /** Select the whole body. Ctrl+A, as a command rather than only a keystroke. */
   selectAll: Record<never, never>;
 
   /**
@@ -1464,50 +1448,9 @@ export type EditorCommand = {
   [K in keyof EditorCommands]: { type: K } & EditorCommands[K];
 }[keyof EditorCommands];
 
-/**
- * Every query the editor answers, keyed by name with its arguments as the value.
- *
- * Extends {@link DocQueries} with the reads that only mean something against a live, laid-out
- * document: the selection, its formatting, the table or hyperlink under the caret.
- */
-export interface EditorQueries extends DocQueries, EditorChartQueries {
-  selection: Record<never, never>;
-  selectionFormatting: Record<never, never>;
-  tableContext: Record<never, never>;
-  hyperlinkAt: { pos?: number; fallbackHref?: string };
-  selectedText: Record<never, never>;
-  watermark: Record<never, never>;
-  splitCellConfig: Record<never, never>;
-  contentControlAt: { filter?: ContentControlFilter };
-  isInsideToc: { pos: number };
-  trackedChanges: Record<never, never>;
-  /** Every bookmark in the document, hidden ones included, in document order. */
-  bookmarks: Record<never, never>;
-}
-
-/**
- * One query, as a discriminated union derived from {@link EditorQueries}.
- *
- * This is what `query` takes; {@link EditorQueryResults} says what each answers.
- */
-export type EditorQuery = {
-  [K in keyof EditorQueries]: { type: K } & EditorQueries[K];
-}[keyof EditorQueries];
-
-/** What each editor query returns. Keyed identically to `EditorQueries`. */
-export interface EditorQueryResults extends DocQueryResults, EditorChartQueryResults {
-  selection: DocRange | null;
-  selectionFormatting: RunFormatting | null;
-  tableContext: TableContext | null;
-  hyperlinkAt: HyperlinkInfo | null;
-  selectedText: string;
-  watermark: Watermark | null;
-  splitCellConfig: { maxRows: number; maxCols: number } | null;
-  contentControlAt: ContentControlSummary | null;
-  isInsideToc: boolean;
-  trackedChanges: readonly Revision[];
-  bookmarks: readonly BookmarkSummary[];
-}
+import type { EditorQueries, EditorQueryResults } from './editor-queries.ts';
+export type { EditorQueries, EditorQuery, EditorQueryResults } from './editor-queries.ts';
+export type { ListMarkerFormat, ListNumberingValue } from './editor-queries.ts';
 
 /**
  * A read model of the current editor state, safe to hand to framework
@@ -1575,15 +1518,17 @@ export interface EditorSnapshot {
   /**
    * The table of contents the last right-click landed on, or null.
    *
-   * NOT caret context, unlike `table`: a generated TOC refuses the caret outright, so a
-   * right-click on it leaves the selection where it was, and a host's context menu could otherwise
-   * never tell which table of contents it was opened over. Cleared by a right-click
+   * NOT caret context, unlike `table`: a right-click on a TOC row moves the caret into the row,
+   * but a right-click inside a range keeps the range, so the caret alone cannot tell a host's
+   * context menu which table of contents it was opened over. Cleared by a right-click
    * anywhere else.
    */
   readonly tocContext: { readonly id: string } | null;
   readonly image: ImageContext | null;
   /** The selected chart, while exactly one chart drawing is selected; else null. */
-  readonly chart: SelectedChartState | null;
+  readonly chart: Chart.SelectedChartState | null;
+  /** The selected embedded object, while one is selected; else null. Optional and additive. */
+  readonly embeddedObject?: Embedded.EmbeddedObjectInfo | null;
   readonly page: { readonly current: number; readonly total: number };
   /**
    * Whether undo/redo have anything to apply, derived from the session's history.
@@ -1598,6 +1543,21 @@ export interface EditorSnapshot {
    * derived it, `null` means no document is loaded.
    */
   readonly pageSetup?: PageSetup | null;
+  /**
+   * The kind of the section break at the end of the paragraph that holds the selection, which is
+   * how the next section starts. `null` when that paragraph ends no section, and outside the
+   * document body. Optional and additive like `pageSetup`.
+   */
+  readonly sectionBreak?: SectionBreakKind | null;
+  /**
+   * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
+   * PAGEREF field, or a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer.
+   * `requested` is true when the document asks for a field update on open
+   * (`w:updateFields` in the settings, or `w:dirty` on such a field or a TOC field) and no
+   * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
+   * its own. Optional and additive like `sectionBreak`.
+   */
+  readonly fieldUpdate?: { readonly atSelection: boolean; readonly requested: boolean };
   /**
    * Whether the review pane is showing its cards.
    *
@@ -1663,38 +1623,69 @@ export interface EditorSnapshot {
    */
   readonly lastRejection?: string | null;
   /**
+   * Why the editor refuses edits at the selection, or null when an ordinary edit there is
+   * allowed. One value for the whole state, so chrome that disables every control can still
+   * say why: the viewing mode, a read-only host, a refresh or preview in progress, document
+   * protection, a generated table of contents, or a locked or data-bound content control.
+   *
+   * `lastRejection` reports one refused edit after the fact; this reports the standing
+   * state before the user tries. Reference-stable while the code and the reason hold.
+   * Optional and additive: absent means the implementation has not derived it.
+   */
+  readonly writeLock?: EditorWriteLock | null;
+  /**
    * Document font families that are NOT AVAILABLE: declared by the document, but with no byte
    * source admitted, no redirect to an admitted face, nothing embedded, and nothing the platform
-   * could resolve. Chrome shows a compatibility notice from this the way Word does.
+   * could resolve. Chrome shows a compatibility notice from this.
    *
-   * A family the app answers with a metric-compatible stand-in — Word's Times New Roman
+   * A family the app answers with a metric-compatible stand-in — Times New Roman
    * with Liberation Serif — is AVAILABLE and stays out: the outlines differ, the advance
-   * widths do not, so wrap and pagination land where Word puts them. The face a `w:sym`
+   * widths do not, so wrap and pagination land where the named font puts them. The face a `w:sym`
    * names (MS Gothic for a checkbox, Wingdings for a bullet) stays out while each glyph it
    * draws has a Unicode equivalent, because any face can paint that. A `w:sym` face joins
    * when one of its glyphs is a private-use code point with no equivalent, because that
    * glyph shows as a missing-glyph box in every other face.
+   *
+   * Without a canvas (a headless editor), no family counts as installed, so the list names
+   * each family that has no font file. Read it when a `font.failed` diagnostic with code
+   * `font.missing` arrives: the diagnostic never names a family. The list holds only family
+   * names from the document, never the fonts installed on the computer.
    *
    * Optional and additive like `canUndo`: absent means the implementation has not derived
    * it; empty means every family resolved (or no document is loaded).
    */
   readonly fontSubstitutions?: readonly string[];
   /**
+   * Document font families that have no font file, but that the reader's computer supplies
+   * (`localFonts: 'detect'` or `'read'`). The browser draws and measures the installed face, so
+   * line and page breaks can differ from one reader to the next. The font notice does not list
+   * them. Read it when a `font.failed` diagnostic with code `font.installed` arrives.
+   *
+   * Without a canvas (a headless editor), the list is empty: every family without a file is in
+   * {@link EditorSnapshot.fontSubstitutions}. The list holds only family names from the
+   * document, never other fonts installed on the computer.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly installedFontFamilies?: readonly string[];
+  /**
+   * The `local-fonts` permission state that the editor last saw: `'disabled'` outside
+   * `localFonts: 'read'`, and undefined until the first answer. `'prompt'` means the reader can
+   * still allow font access; the font notice then offers its Allow button. The state stays on
+   * this computer: it never enters the document or a collaboration session.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly localFontAccess?: LocalFontAccess;
+  /**
    * Format painter arming, and the level of what it holds. Here for the same reason
    * `lastRejection` is: it moves no revision and no caret, so a mode the snapshot does not
    * carry is a mode no toolbar can reflect. Optional and additive.
    */
   readonly formatPainter?: FormatPainterSurfaceState;
-}
-
-/**
- * An error the engine raised, carrying a machine-readable `code` alongside the message.
- *
- * `code` is optional because an `Error` from deeper down (a parser, a codec) is surfaced as-is
- * rather than wrapped in a fabricated code. The editor's own codes: `invalidTarget` (`attach`
- * cannot mount there), `unsupported` (a source it refuses to open), and `hostCallback` (a host
- * callback such as a bookmark mark's `decorate` threw; the editor kept its default behavior).
- */
-export interface EditorError extends Error {
-  readonly code?: string;
+  /**
+   * The open footnote or endnote, with the mark the pages show for it, or `null` while no note
+   * is open. Reference-stable while both stay the same. Optional and additive.
+   */
+  readonly activeNote?: ActiveNoteScope | null;
 }

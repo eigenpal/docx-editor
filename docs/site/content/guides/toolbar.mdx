@@ -131,15 +131,28 @@ Custom buttons must call `preventDefault()` on `mousedown` to keep the selection
 
 For the format painter, call the `copyFormatting` and `pasteFormatting` commands. `pasteFormatting` reports a disabled reason until something is copied.
 
+To copy formatting and apply it to the next selection, pass `arm: true`: `{ type: 'copyFormatting', arm: true }`. This arms the painter for one application, the same as one press of the `format.painter` slot. The context menu **Copy formatting** row uses it. Press Escape to disarm the painter; the copied formatting stays available to `pasteFormatting`. Without `arm`, the command and the Ctrl+Alt+C shortcut copy the formatting only. In viewing mode, the command copies without arming.
+
+An armed painter applies to the final selection of each pointer gesture. A drag paints the dragged range, and a triple-click paints the paragraph. A click or a double-click paints the word under the pointer after a short pause (500 ms), so that a further click can still select more. A click elsewhere paints at once. If you edit, undo, or move the selection with the keyboard during the pause, the painter does not paint.
+
 ## Create and continue lists
 
 Use the bullet or numbering button to create a list from selected paragraphs. The buttons create independent lists without reusing heading numbering elsewhere in the document.
 
 A plain paragraph directly after a compatible list joins that list. A compatible list uses the selected marker kind at the joining level: bullets or numbers.
 
+When no compatible item sits directly above, the button continues a nearby list in this order:
+
+1. The item directly below the selection, when it uses the selected marker kind and is not a numbered heading.
+2. The nearest earlier item that the same button created. Plain paragraphs, tables, page and section breaks, and items of other lists between them do not count. If that item is not at the first level, or ends a run of two or more items of its list, the button starts a new list instead.
+
+The button continues a list below or earlier only when every selected paragraph is plain. Lists that the document authored with their own formatting continue only from directly above or below.
+
 Selections containing both list items and plain paragraphs start a separate list by default. They join an ordinary list when they start with a plain paragraph directly after that list. They do not join heading numbering; selected numbered headings keep their style and level.
 
-Paragraphs joining ordinary lists use the preceding item's level. For lists with style-linked levels, each joining paragraph's indent determines its level. A paragraph joining a level linked to a heading style takes that style.
+Paragraphs joining ordinary lists use the level of the item they continue. For lists with style-linked levels, each joining paragraph's indent determines its level. A paragraph joining a level linked to a heading style takes that style.
+
+To restart a numbered list at 1, right-click an item and select **Restart at 1**. The item and the later items of its list count again from 1. To join a list to the numbered list before it, right-click its first item and select **Continue numbering**. Each command is one undo step. To set the number of an item, right-click it and select **Set numbering value**, then start a new list or continue the previous list at the number you type.
 
 If every selected paragraph already uses the selected list kind, the button removes list membership. For programmatic list creation and level settings, see [Lists and numbering](/docs/2.x/editor-api/lists).
 

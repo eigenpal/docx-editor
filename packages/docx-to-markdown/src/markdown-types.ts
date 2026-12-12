@@ -58,6 +58,7 @@ export interface MarkdownWarning {
     | 'omitted-textbox'
     | 'font-origin-failed'
     | 'incomplete-font'
+    | 'font-substitution'
     | 'content-scan-limit'
     | 'image-placement-fallback';
   /** Human-readable description of the limitation. */
@@ -74,7 +75,7 @@ export interface MarkdownExportResult {
   readonly media: readonly MarkdownImageAsset[];
   /** Omitted content and font problems that may affect completeness or pagination. */
   readonly warnings: readonly MarkdownWarning[];
-  /** Primary physical page projections, preserving Word layout boundaries and furniture. */
+  /** Primary physical page projections, preserving page boundaries and page furniture. */
   readonly pages: readonly MarkdownPage[];
   /**
    * Every normalized comment and tracked change, including artifacts without a page occurrence.
@@ -108,7 +109,7 @@ export interface OpenMarkdownDocumentForExportOptions extends OpenDocumentForExp
   readonly reuseAcrossRevisions?: boolean;
   /**
    * Caller-supplied font bytes or resolvers, in first-wins order. These take precedence over the
-   * package's bundled metric-compatible Word substitutes. A resolver is invoked after the DOCX is
+   * package's bundled metric-compatible font substitutes. A resolver is invoked after the DOCX is
    * parsed with the bounded family list layout can render. Custom origins require immutable DOCX
    * bytes; for a live view, supply a revision-stable `measurer` instead. An explicit measurer takes
    * precedence and font origins are not invoked.

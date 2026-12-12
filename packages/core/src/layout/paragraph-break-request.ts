@@ -22,6 +22,7 @@ import { resolveCjkTypography } from './cjk-typography.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { holdsOnlyColumnBreak } from './body-flow-helpers.ts';
 import { resolveSpaceShrinkRule } from './space-shrink-rule.ts';
+import { paragraphHyphenation } from './hyphenation/automatic-hyphen-break.ts';
 
 /**
  * External values can change while the source paragraph retains its identity.
@@ -52,15 +53,16 @@ export function prepareParagraphBreakInputs(
       stops: tabStops.stops.map(({ numberingOnly: _num, ...stop }) => stop),
     };
   }
-  // A hanging paragraph has an implied left tab at its text origin. An authored stop
-  // at that position takes precedence; later custom stops must not swallow this tab.
+  // A hanging paragraph has an implied left tab at its text origin (`w:ind`, ECMA-376 Part 1
+  // 17.3.1.12), also when a negative indent puts that origin left of the margin. An authored
+  // stop at that position takes precedence; later custom stops must not swallow this tab.
   // It stays marked as implied: the numbering suffix places the indent by its own rule.
   // Stops count from the leading margin, which is the right one in a right-to-left paragraph.
   const { hanging, firstLine } = inputs.indent;
   const leading = paragraphIsRtl(inputs.props) ? inputs.indent.right : inputs.indent.left;
   if (
     (hanging > 0 || firstLine < 0) &&
-    leading > 0 &&
+    leading !== 0 &&
     !tabStops.stops.some((stop) => stop.positionPt === leading && !stop.numberingOnly)
   ) {
     tabStops = {
@@ -240,7 +242,7 @@ export function breakPreparedParagraphLazily(
 function withOpeningColumnBreakCollapsed(lines: readonly PendingLine[]): readonly PendingLine[] {
   const first = lines[0];
   if (!first || first.start !== 0 || !holdsOnlyColumnBreak(first)) return lines;
-  const { characterFillBand: _band, ...collapsed } = first;
+  const { characterFillBand: _band, effectRise: _rise, effectDepth: _depth, ...collapsed } = first;
   return [
     { ...collapsed, height: 0, baseline: 0, leading: 0, trailingSpacing: 0 },
     ...lines.slice(1),
@@ -257,6 +259,7 @@ export function breakPreparedParagraph(request: ParagraphBreakRequest): readonly
 
 function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly PendingLine[] {
   const { formatting, styleCascade } = request;
+  const justified = paragraphAlignment(formatting.props) === 'both';
   return breakParagraph(
     request.paragraph,
     request.paragraphId,
@@ -279,10 +282,19 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         formatting.props,
         styleCascade?.typography
       ),
+      hyphenation: paragraphHyphenation(styleCascade, formatting.props),
       leftTabsPastMargin: hasCompatibilityRule(request.compatibilityMode, 'leftTabStopsPastMargin'),
+      alignedTabsPastIndent: hasCompatibilityRule(
+        request.compatibilityMode,
+        'alignedTabStopsPastIndent'
+      ),
       edgeStopKeepsTrailingTabs: hasCompatibilityRule(
         request.compatibilityMode,
         'edgeStopKeepsTrailingTabs'
+      ),
+      customStopPastMarginOpensLine: hasCompatibilityRule(
+        request.compatibilityMode,
+        'customStopPastMarginOpensLine'
       ),
       inlineObjectsBesideFloats: hasCompatibilityRule(
         request.compatibilityMode,
@@ -293,7 +305,8 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'koreanHangingLineFills'
       ),
-      cjkPunctuationFit: paragraphAlignment(formatting.props) === 'both',
+      cjkPunctuationFit: justified,
+      justified,
       lineSpacing:
         formatting.lineSpacing.rule === 'auto' &&
         formatting.lineSpacing.value > 240 &&
@@ -315,8 +328,15 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
 
 /** Track releasable one-shot break entries until their paragraph has been placed. */
 export function createParagraphBreakRetention(
-  cache: ParagraphLayoutCache<readonly PendingLine[]> | undefined
+  cache: ParagraphLayoutCache<readonly PendingLine[]> | undefined,
+  /**
+   * A round of a footnote reserve walk can lay out the same section again with the same
+   * break keys (`w:footnoteReference`, CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14). The breaks
+   * then stay until the owner clears the cache. The cache byte budget bounds them.
+   */
+  round: { readonly noteRoundContext?: object } = {}
 ) {
+  const keepPlacedBreaks = round.noteRoundContext !== undefined;
   // A one-shot cache releases a paragraph only after its final placement. This preserves
   // keep-with-next lookahead hits without retaining a second document-sized line tree beside
   // the published layout. Live caches implement `release` as a no-op.
@@ -332,7 +352,7 @@ export function createParagraphBreakRetention(
   const releasePlacedBreaks = (paragraphId: string): void => {
     const keys = breakKeysByParagraph.get(paragraphId);
     if (!keys || !cache) return;
-    for (const key of keys) cache.release?.(key);
+    if (!keepPlacedBreaks) for (const key of keys) cache.release?.(key);
     breakKeysByParagraph.delete(paragraphId);
   };
 

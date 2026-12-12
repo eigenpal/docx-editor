@@ -31,6 +31,34 @@ describe('inertFieldInstruction', () => {
     expect(inertFieldInstruction('PAGE')).toBe('PAGE');
   });
 
+  test('admits a MERGEFIELD with a data field name and its own switches', () => {
+    expect(inertFieldInstruction('mergefield FirstName')).toBe('MERGEFIELD FirstName');
+    expect(inertFieldInstruction('MERGEFIELD FirstName \\* MERGEFORMAT')).toBe(
+      'MERGEFIELD FirstName \\* MERGEFORMAT'
+    );
+    expect(inertFieldInstruction('MERGEFIELD "First Name" \\b "Dear " \\f ","')).toBe(
+      'MERGEFIELD "First Name" \\b "Dear " \\f ","'
+    );
+    expect(inertFieldInstruction('MERGEFIELD City \\m \\v \\* Upper')).toBe(
+      'MERGEFIELD City \\m \\v \\* Upper'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Name \\b Mr')).toBe('MERGEFIELD Name \\b Mr');
+    expect(inertFieldInstruction('MERGEFIELD Amount \\# "0.00"')).toBe(
+      'MERGEFIELD Amount \\# "0.00"'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Due \\@ "d MMMM yyyy"')).toBe(
+      'MERGEFIELD Due \\@ "d MMMM yyyy"'
+    );
+    expect(inertFieldInstruction('MERGEFIELD Count \\* roman')).toBe('MERGEFIELD Count \\* roman');
+    // A name written with a combining mark (decomposed form) is a word too.
+    expect(inertFieldInstruction('MERGEFIELD Rene\u0301')).toBe('MERGEFIELD Rene\u0301');
+    // A quoted data field name may match a field type: it is never read as one.
+    expect(inertFieldInstruction('MERGEFIELD "Link"')).toBe('MERGEFIELD "Link"');
+    expect(inertFieldInstruction('MERGEFIELD "Print" \\* Upper')).toBe(
+      'MERGEFIELD "Print" \\* Upper'
+    );
+  });
+
   for (const refused of [
     'DDE Excel Sheet1 R1C1',
     'DDEAUTO Excel Sheet1 R1C1',
@@ -46,6 +74,26 @@ describe('inertFieldInstruction', () => {
     'REF "https://example.com"',
     'REF',
     'SEQ \\h',
+    'MERGEFIELD',
+    'MERGEFIELD ""',
+    'MERGEFIELD "  "',
+    'MERGEFIELD \\* MERGEFORMAT',
+    'MERGEFIELD Name Other',
+    'MERGEFIELD Name \\b',
+    'MERGEFIELD Name \\f \\m',
+    'MERGEFIELD Name \\* "MERGEFORMAT"',
+    'MERGEFIELD Name \\h',
+    'MERGEFIELD Name \\#',
+    'MERGEFIELD Name \\@ \\m',
+    'MERGEFIELD LI\u0308NK',
+    'REF _Ref1 LI\u0308NK',
+    'MERGEFIELD Name \\b "https://example.com"',
+    'MERGEFIELD INCLUDETEXT',
+    'MERGEFIELD Name \\f DDE',
+    'MERGEFIELD Link',
+    'MERGEFIELD Name \\b "Link"',
+    'MERGEFIELD "https://example.com"',
+    'REF "Link"',
     'PAGE \\* roman',
     'REF _Ref1\t\\h',
     'REF _Ref1 ',

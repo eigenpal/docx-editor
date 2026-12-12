@@ -4,6 +4,7 @@ import type { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { useFormControlTranslate } from './form-control-translate';
 import { DialogFrame } from './dialog-parts';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /** Invalid-value acknowledgement with editor-owned clearing and focus restoration. @public */
 export interface DocxEditorInvalidTextFormFieldDialogProps {
@@ -53,7 +54,7 @@ function InvalidForm({
       sessionSignal={session.signal}
       restoreFocus={false}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Enter' && !isComposingKeyEvent(event.nativeEvent)) {
           event.preventDefault();
           session.acknowledge();
         }

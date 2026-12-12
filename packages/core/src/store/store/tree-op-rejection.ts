@@ -74,6 +74,12 @@ export type TreeOpRejection =
    * become part of that author's proposal.
    */
   | 'unsupported-revision:foreign-insertion'
+  /**
+   * The write names an inline content control that a tracked deletion strikes whole, so the
+   * control has no live place for new text. Text typed at a caret there lands beside the
+   * deletion instead; a write that names the control as its target is refused.
+   */
+  | 'deleted-content-control'
   | 'tree-invariant'
   /** No content control in this part carries the addressed node id. */
   | 'unknown-content-control'
@@ -106,10 +112,18 @@ export type TreeOpRejection =
    * mapping cannot be trusted and the inserted row would not match it.
    */
   | 'row-hides-cell'
+  /** Nothing a row can pass (a paragraph or a block content control) is beside the table. */
+  | 'no-block-beside-table'
   /** The table carries a legacy `w:hMerge`, which grid edits cannot place. */
   | 'table-has-merge'
   /** The cells to merge do not cover one rectangle, or cover only one cell. */
   | 'cells-not-rectangle'
+  /**
+   * The cells cannot shift: a selected cell is part of a vertical merge, or, to shift up, the
+   * selection is no rectangle or a lower row has a merged cell, a cell across its edge, or a
+   * skipped grid column.
+   */
+  | 'cells-cannot-shift'
   /** A cell merged over several rows splits only into a divisor of them. */
   | 'split-rows-not-divisor'
   /** The cells hold a tracked cell insertion, deletion, or merge. */

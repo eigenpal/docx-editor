@@ -99,6 +99,12 @@ function storeTransactionError(reason: string): AutomationError {
       "the new text would land inside a container within another author's pending insertion",
       reason
     );
+  if (reason === 'deleted-content-control')
+    return automationError(
+      'unsupported-revision',
+      'a tracked deletion removes that content control, so it takes no new text',
+      reason
+    );
   const unsupported =
     reason === 'unsupported-revision' || reason.startsWith('unsupported-revision:');
   return automationError(
@@ -247,7 +253,11 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
       ...(port.replacementLanding
         ? { replacementLanding: port.replacementLanding.bind(port) }
         : {}),
+      ...(port.trackedOps ? { trackedOps: port.trackedOps.bind(port) } : {}),
       ...(port.fieldPageContext ? { fieldPageContext: port.fieldPageContext.bind(port) } : {}),
+      ...(port.paragraphPageNumbers
+        ? { paragraphPageNumbers: port.paragraphPageNumbers.bind(port) }
+        : {}),
       ...(port.select ? { select: port.select.bind(port) } : {}),
       ...(port.selectRefusal ? { selectRefusal: port.selectRefusal.bind(port) } : {}),
     });

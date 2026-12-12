@@ -244,18 +244,21 @@ test('rotated picture resize and wrap roundtrips converge without changing visib
   expect(alice.exec({ type: 'setImageProperties', wrap: 'square', widthEmu: 12700 * 120 }).ok).toBe(
     true
   );
+  // A wrap change keeps the extent, so only the explicit width changes it.
   const explicit = converge();
   expect(explicit.widthEmu).toBe(12700 * 120);
-  expect(explicit.heightEmu).toBe(12700 * 30);
+  expect(explicit.heightEmu).toBe(resized.heightEmu);
   expect(
     alice.exec({ type: 'setImageProperties', wrap: 'inline', heightEmu: 12700 * 110 }).ok
   ).toBe(true);
   const explicitInline = converge();
-  expect(explicitInline.widthEmu).toBe(12700 * 30);
+  expect(explicitInline.widthEmu).toBe(12700 * 120);
   expect(explicitInline.heightEmu).toBe(12700 * 110);
 });
 
-test('locked rotated pictures refuse wrap extent changes without partial mutation', () => {
+test('a size-locked turned picture changes its wrap and keeps its extent and frame', () => {
+  // A floating picture keeps its extent (`wp:extent`, 20.4.2.7) and turns about its centre, as
+  // an inline one does, so a wrap change resizes nothing that `noResize` locks.
   const entries = unzipSync(rotatedDocument());
   entries['word/document.xml'] = strToU8(
     new TextDecoder()
@@ -272,19 +275,25 @@ test('locked rotated pictures refuse wrap extent changes without partial mutatio
   editors.push(editor);
   const first = editor.surface!.layout().pages[0]!.fragments[0]!;
   if (first.kind !== 'paragraph') throw Error('Missing paragraph');
-  editor.surface!.setSelection({
-    anchor: { paragraphId: first.paragraphId, offset: 1 },
-    head: { paragraphId: first.paragraphId, offset: 1 },
+  const select = () =>
+    editor.surface!.setSelection({
+      anchor: { paragraphId: first.paragraphId, offset: 1 },
+      head: { paragraphId: first.paragraphId, offset: 1 },
+    });
+  select();
+  const inline = selectedDrawingOverlayTargetOf(editor.surface)!;
+  expect(editor.can({ type: 'setImageWrapType', target: 'square' }).ok).toBe(true);
+  expect(editor.exec({ type: 'setImageWrapType', target: 'square' }).ok).toBe(true);
+  select();
+  const floated = selectedDrawingOverlayTargetOf(editor.surface)!;
+  expect(floated.kind).toBe('anchored');
+  expect({ widthEmu: floated.widthEmu, heightEmu: floated.heightEmu }).toEqual({
+    widthEmu: inline.widthEmu,
+    heightEmu: inline.heightEmu,
   });
-  const before = packageFingerprint(editor.surface!.session.currentPackage());
-  expect(editor.can({ type: 'setImageWrapType', target: 'square' }).ok).toBe(false);
-  expect(editor.exec({ type: 'setImageWrapType', target: 'square' })).toMatchObject({
-    ok: false,
-    code: 'locked',
-  });
-  expect(editor.exec({ type: 'setImageProperties', wrap: 'square' })).toMatchObject({
-    ok: false,
-    code: 'locked',
-  });
-  expect(packageFingerprint(editor.surface!.session.currentPackage())).toBe(before);
+  expect(floated.width).toBeCloseTo(inline.width, 6);
+  expect(floated.height).toBeCloseTo(inline.height, 6);
+  // The float keeps the inline picture's centre (`wp:posOffset` rounds to whole EMUs).
+  expect(floated.x + floated.width / 2).toBeCloseTo(inline.x + inline.width / 2, 3);
+  expect(floated.y + floated.height / 2).toBeCloseTo(inline.y + inline.height / 2, 3);
 });

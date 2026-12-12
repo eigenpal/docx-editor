@@ -66,10 +66,10 @@ Strict font policy checks coverage and source failures. It does not prove that t
 | Content notices | `result.warnings` | `result.diagnostics`, including severity |
 | Notice page location | Optional one-based `pageNumber` | Optional one-based `pageNumber`, plus zero-based `pageIndex` |
 | Open refusal | `DocumentOpenError` | `PdfDocumentOpenError` |
-| Default revisions | `'all-markup'` | `'proposed'` |
+| Default revisions | `'all-markup'` | `'all-markup'` |
 | Default font discovery | Packaged and embedded sources | Installed, packaged, and embedded sources |
 | Optional ligatures | Disabled | Enabled unless `documentLigatures` is `false` |
-| Unsupported content | Warnings for omissions | Strict refusal by default; optional best-effort output |
+| Unsupported content | Warnings for omissions | Diagnostics by default; refusal with `fidelityPolicy: 'strict'` |
 | Comments | Structured review data | Native PDF annotations, unless `comments` is `false` |
 | Reuse | Public export sessions and detached layouts | Public font-backed export sessions |
 | Result delivery | Markdown text, JSON projection, or media bundles | PDF bytes for storage or an HTTP response |
@@ -82,16 +82,17 @@ Handle notices using each format's public fields. Do not treat a PDF `pageIndex`
 
 Open through PDF when you need both formats from one font-backed layout. Markdown-opened sessions use different font and ligature settings. PDF accepts these sessions, but strict conversion can refuse missing font identities or unshaped text.
 
-This example uses the PDF opener for both outputs:
+Both formats use the same installed and packaged fonts. The example also enables network requests for missing faces. Omit `fallbackFonts` for offline conversion.
 
 ```ts
 import { readFile } from 'node:fs/promises';
 import { openDocumentForExport, exportPdfFrom } from '@docx-editor.dev/docx-to-pdf';
 import { exportMarkdownFrom } from '@docx-editor.dev/docx-to-markdown';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const opened = await openDocumentForExport(await readFile('document.docx'), {
   displayMode: 'proposed',
-  useSystemFonts: false,
+  fallbackFonts: googleFonts(),
 });
 if (!opened.ok) throw new Error(opened.reason);
 

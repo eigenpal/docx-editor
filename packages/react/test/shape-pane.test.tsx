@@ -144,6 +144,8 @@ test('the side panel swaps to the pane; keyboard picks, typed fields, undo, and 
   await act(async () => outlineButton.click());
   await flush();
   const outlineHex = panel.querySelector<HTMLInputElement>('.docx-color-picker__hex input')!;
+  // A hex code is left-to-right text in every interface language (#2434).
+  expect(outlineHex.getAttribute('dir')).toBe('ltr');
   await act(async () => {
     fireEvent.change(outlineHex, { target: { value: '#0070C0' } });
     fireEvent.keyDown(outlineHex, { key: 'Enter' });

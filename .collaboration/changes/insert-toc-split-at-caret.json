@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Insert Table of Contents placed a new table of contents before the caret paragraph at every caret position.",
+  "after": "Insert Table of Contents places it before, after, or between the halves of the caret paragraph. A split and the insertion run as one local insertToc op with splitAt. A split heading gets its rows planned again in the same undo step.",
+  "reason": "Peers receive an ordinary paragraph split, ordinary bookmarks, and an ordinary table of contents control in the shared tree. Released readers already understand all of them, so shared meaning, identities, and repair stay unchanged. The splitAt field is local to the op and is not stored in shared state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/insert-toc-at-caret-editors.test.ts",
+    "packages/core/src/editor/__tests__/insert-toc-at-caret.test.ts",
+    "packages/core/src/store/__tests__/insert-toc-split-op.test.ts"
+  ],
+  "changeset": "insert-toc-at-caret",
+  "migration": null
+}

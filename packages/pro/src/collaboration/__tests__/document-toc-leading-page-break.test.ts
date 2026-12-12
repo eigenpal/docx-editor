@@ -6,11 +6,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A heading that opens with a page break is listed on the page of its text, for every peer.
 //
 // One peer types the break, the other writes the table of contents. Both must agree on the
-// page number, keep it through concurrent edits, undo, reconnect, and save and reopen.
+// page number and keep it through concurrent edits, undo, reconnect, save, and reopen.
 
 import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -46,9 +47,13 @@ const bytes = () =>
 
 type Editor = ReturnType<typeof createDocxEditor>;
 
-/** The page number each TOC row shows, keyed by heading text, read from the saved XML. */
+/**
+ * The page number each TOC row shows, keyed by heading text, read from the document the editor
+ * holds. Not from a save: in a session a save also refreshes stale PAGEREF results (#2468).
+ */
 async function tocPages(editor: Editor): Promise<Record<string, string>> {
-  const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+  const pkg = editor.surface!.session.currentPackage();
+  const xml = serializeOoxmlPart(pkg.parts.get(pkg.mainDocumentPart)!);
   const rows = xml.split('</w:p>').filter((row) => row.includes('w:anchor="_Toc'));
   const pages: Record<string, string> = {};
   for (const row of rows) {
@@ -58,7 +63,7 @@ async function tocPages(editor: Editor): Promise<Record<string, string>> {
   return pages;
 }
 
-test('peers list a heading that opens with a page break on the page of its text', async () => {
+test('peers list a heading after an inserted page break on the page of its text', async () => {
   const harness = createPeerHarness('toc-leading-page-break', { offlineEditing: true });
   const peers = await harness.pair(bytes());
   const editors = [peers.alice, peers.bob].map((peer) => {
@@ -107,9 +112,10 @@ test('peers list a heading that opens with a page break on the page of its text'
       changed: false,
     });
 
-    // Offline, Alice removes the break while Bob types in the same heading.
+    // Offline, Alice removes the break while Bob types in the same heading. The break ends its
+    // own paragraph, in front of the heading paragraph.
     peers.pause();
-    const breakParagraph = secondHeading();
+    const breakParagraph = surface(alice).session.paragraphIds().at(-2)!;
     surface(alice).setSelection({
       anchor: { paragraphId: breakParagraph, offset: 0 },
       head: { paragraphId: breakParagraph, offset: 1 },
@@ -117,16 +123,14 @@ test('peers list a heading that opens with a page break on the page of its text'
     surface(alice).deleteBackward();
     const bobHeading = surface(bob).session.paragraphIds().at(-1)!;
     surface(bob).setSelection({
-      anchor: { paragraphId: bobHeading, offset: 15 },
-      head: { paragraphId: bobHeading, offset: 15 },
+      anchor: { paragraphId: bobHeading, offset: 14 },
+      head: { paragraphId: bobHeading, offset: 14 },
     });
     surface(bob).type(' now');
     peers.resume();
     await converge();
     // Both offline edits survive: Bob's text is there and Alice's break is gone.
     expect(alice.findMatches('Second heading now')).toHaveLength(1);
-    const savedXml = strFromU8(unzipSync(new Uint8Array(await bob.save()))['word/document.xml']!);
-    expect(savedXml).not.toContain('w:type="page"');
 
     // After reconnect, a refresh on either peer moves the entry back to page 1.
     expect(bob.exec({ type: 'refreshToc', mode: 'pageNumbers' })).toMatchObject({ ok: true });
@@ -138,13 +142,26 @@ test('peers list a heading that opens with a page break on the page of its text'
     await converge();
     expect(await tocPages(alice)).toEqual(expected);
 
-    // Save and reopen keeps the value, and a refresh there agrees with it.
+    // The undo put the stored page 2 back, so both peers show it until the next update, and a
+    // save keeps what the pages show.
+    const savedXml = strFromU8(unzipSync(new Uint8Array(await bob.save()))['word/document.xml']!);
+    expect(savedXml).not.toContain('w:type="page"');
+    await converge();
+    expect(await tocPages(alice)).toEqual(expected);
+
+    // A refresh on either peer moves the entry back to page 1 again.
+    const refreshed = { 'First heading': '1', 'Second heading': '1' };
+    expect(alice.exec({ type: 'refreshToc', mode: 'pageNumbers' })).toMatchObject({ ok: true });
+    await converge();
+    expect(await tocPages(bob)).toEqual(refreshed);
+
+    // Save and reopen keeps the value.
     const reopened = createDocxEditor({
       container: document.createElement('div'),
       document: new Uint8Array(await alice.save()),
     });
     try {
-      expect(await tocPages(reopened)).toEqual(expected);
+      expect(await tocPages(reopened)).toEqual(refreshed);
     } finally {
       reopened.destroy();
     }

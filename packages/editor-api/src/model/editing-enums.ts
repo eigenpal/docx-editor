@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-a
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 
-/** Locations used by Office-shaped insertion calls. Each call validates its allowed subset. @public */
+/** Locations used by Office.js-shaped insertion calls. Each call validates its allowed subset. @public */
 export enum InsertLocation {
   replace = 'Replace',
   start = 'Start',
@@ -55,6 +55,19 @@ export enum PageOrientation {
   landscape = 'Landscape',
 }
 
+/**
+ * How a section starts relative to the one before it, in the Office.js spelling. A write supports
+ * `NewPage` and `Continuous`; the other kinds read back but are refused with `NotSupported`.
+ * @public
+ */
+export enum SectionStart {
+  continuous = 'Continuous',
+  newColumn = 'NewColumn',
+  newPage = 'NewPage',
+  evenPage = 'EvenPage',
+  oddPage = 'OddPage',
+}
+
 /** Tracking policy vocabulary. Unsupported policies fail explicitly at sync. @public */
 export enum ChangeTrackingMode {
   off = 'Off',
@@ -70,7 +83,7 @@ export enum VerticalAlignment {
   bottom = 'Bottom',
 }
 
-/** Office break vocabulary; enum presence does not imply support for every break kind. @public */
+/** Office.js break vocabulary; enum presence does not imply support for every break kind. @public */
 export enum BreakType {
   line = 'Line',
   page = 'Page',

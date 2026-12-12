@@ -1,6 +1,6 @@
 // `lockedControlNavigation: 'atomic'`: an inline control with locked content is ONE caret unit.
 //
-// Off (the default) the caret walks through the characters of a locked control, as in Word.
+// Off (the default) the caret walks through the characters of a locked control.
 // On, arrows step over it, Shift+arrows select it whole, a press or double click INSIDE it
 // selects it whole — and a press on an EDGE still places a caret, because that is where text is
 // typed beside a locked control. No write rule changes.

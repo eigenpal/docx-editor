@@ -54,6 +54,8 @@ for (const selectedObject of [true, false]) {
         },
       },
       flushPendingInputAndLayout() {},
+      selectionOverPrompts: () => null,
+      setSelection() {},
       cellSelection: () => null,
       orderedRange: () => ({
         from: { paragraphId: id, offset: 0 },

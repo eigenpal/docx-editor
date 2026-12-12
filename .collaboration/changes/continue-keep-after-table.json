@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The first body paragraph could move away from a final table row that kept with it.",
+  "after": "The body paragraph continues the group that starts in the table.",
+  "reason": "Both editors place the saved paragraphs with the same local layout rule.",
+  "tests": [
+    "packages/core/src/layout/__tests__/table-row-keep-chains.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-page-boundaries.test.ts"
+  ],
+  "changeset": "continue-keep-after-table",
+  "migration": null
+}

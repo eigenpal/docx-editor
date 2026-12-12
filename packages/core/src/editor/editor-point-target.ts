@@ -4,6 +4,27 @@ import type { Editor, ExecResult } from '../contracts/editor.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
+/** The reason for a change inside a data-bound content control (`w:dataBinding`, 17.5.2.6). */
+export const INSERT_BOUND_REASON = 'this content is bound to data and cannot change';
+
+/** Suggesting mode, a picture or an object in a tracked move destination (`w:moveTo`, 17.13.5.25). */
+export const MOVE_DESTINATION_REASON =
+  'suggesting mode cannot propose a replacement inside a tracked move; replace it in editing mode';
+
+/** Suggesting mode, a picture or an object in a picture content control (`w:picture`, 17.5.2.24). */
+export const PICTURE_CONTROL_REASON =
+  'a picture content control holds one picture, so suggesting mode cannot propose a replacement';
+
+/** A picture whose bytes do not decode as a supported image. */
+export const INVALID_PICTURE_REASON = 'the picture is not a valid image of a supported type';
+/** A preview picture whose bytes do not decode as a supported image. */
+export const INVALID_PREVIEW_REASON = 'the preview is not a valid picture of a supported type';
+/** An image command during input composition. */
+export const COMPOSING_REASON = 'text is being composed; try again after it ends';
+
+/** The reason for a picture insert whose target the document no longer has. */
+export const STALE_INSERT_TARGET_REASON = 'the insert target is stale; insert the image again';
+
 interface PointIdentity {
   readonly surface: PaginatedSurface;
   readonly revision: number;
@@ -20,6 +41,19 @@ export function invalidatePointTargets(surface: PaginatedSurface): void {
 }
 
 const identities = new WeakMap<EditorPointPosition, PointIdentity>();
+/** Points captured at the selected drawing, as the image-file paste lane captures them. */
+const selectedDrawingPoints = new WeakSet<EditorPointPosition>();
+
+/** Mark a captured point as the selected drawing's: an insert there acts on that selection. */
+export function markSelectedDrawingPoint(position: EditorPointPosition): EditorPointPosition {
+  selectedDrawingPoints.add(position);
+  return position;
+}
+
+/** Whether a captured point names the selected drawing (`markSelectedDrawingPoint`). */
+export function isSelectedDrawingPoint(position: EditorPointPosition): boolean {
+  return selectedDrawingPoints.has(position);
+}
 
 /** Geometry and selection helpers for the mounted browser host. */
 export function createEditorPointMembers(
@@ -78,7 +112,7 @@ export function pointTargetRefusal(
     return {
       ok: false,
       code: 'notFound',
-      reason: 'the insert target is stale; insert the image again',
+      reason: STALE_INSERT_TARGET_REASON,
     };
   }
   if (

@@ -206,6 +206,68 @@ export function contentControlWidgetDate(control: OoxmlElement | null): string |
   return undefined;
 }
 
+/**
+ * `controls` in Tab order: the ones with a `tabIndex` first, by that index, then the others.
+ * The sort is stable, so controls with equal or no `tabIndex` keep their document order.
+ */
+export function controlsInTabOrder<T extends { readonly id: string }>(
+  controls: readonly T[],
+  tabIndexOf: (id: string) => number | null
+): T[] {
+  return [...controls].sort((a, b) => {
+    const ta = tabIndexOf(a.id);
+    const tb = tabIndexOf(b.id);
+    if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+    if (ta !== null && tb === null) return -1;
+    if (ta === null && tb !== null) return 1;
+    return 0;
+  });
+}
+
+/** The control's `tabIndex` in its properties, or null when it has none or an invalid one. */
+export function contentControlTabIndex(control: OoxmlElement | null): number | null {
+  if (!control) return null;
+  for (const child of control.children) {
+    if (child.kind === 'textValue') continue;
+    if (
+      (child as { kind?: string }).kind === 'contentControlProperties' ||
+      child.localName === 'sdtPr'
+    ) {
+      for (const prop of child.children) {
+        if (prop.kind === 'textValue' || prop.localName !== 'tabIndex') continue;
+        const raw = prop.attributes.find((a) => a.localName === 'val')?.value;
+        if (raw === undefined) return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Whether a checkbox control is checked. A control without a checkbox is not. */
+export function contentControlWidgetChecked(control: OoxmlElement | null): boolean {
+  if (!control) return false;
+  for (const child of control.children) {
+    if (child.kind === 'textValue') continue;
+    if (
+      (child as { kind?: string }).kind !== 'contentControlProperties' &&
+      child.localName !== 'sdtPr'
+    ) {
+      continue;
+    }
+    for (const prop of child.children) {
+      if (prop.kind !== 'contentControlCheckbox') continue;
+      for (const state of prop.children) {
+        if (state.kind !== 'contentControlChecked') continue;
+        const val = state.attributes.find((a) => a.localName === 'val')?.value;
+        return !(val === '0' || val === 'false' || val === 'off');
+      }
+    }
+  }
+  return false;
+}
+
 /** Whether a control lists a building block gallery (`w:docPartList` in `w:sdtPr`). */
 export function isBuildingBlockGalleryControl(control: OoxmlNode | null): boolean {
   return (

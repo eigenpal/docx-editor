@@ -74,7 +74,7 @@ export const INSERT_CHROME_GROUP = {
     },
     {
       // The section that starts here keeps the sheet the previous one ended, which is
-      // how Word authors a mid-page column or margin change.
+      // how a mid-page column or margin change is authored.
       id: 'sectionBreakContinuous',
       labelKey: 'toolbar.sectionBreakContinuous',
       paths: GENERATED_ICON_PATHS['border_horizontal'],
@@ -83,6 +83,13 @@ export const INSERT_CHROME_GROUP = {
     {
       id: 'toc',
       labelKey: 'toolbar.tableOfContents',
+      paths: GENERATED_ICON_PATHS['toc'],
+      state: { kind: 'command' },
+    },
+    {
+      // Refreshes an existing table of contents: its entries and page numbers.
+      id: 'refreshToc',
+      labelKey: 'toolbar.refreshToc',
       paths: GENERATED_ICON_PATHS['toc'],
       state: { kind: 'command' },
     },
@@ -98,6 +105,26 @@ export const INSERT_CHROME_GROUP = {
       id: 'goToBookmark',
       labelKey: 'toolbar.goToBookmark',
       paths: GENERATED_ICON_PATHS['bookmarks'],
+      state: { kind: 'command' },
+    },
+    {
+      // Opens the default header of the selection's section for editing, creating it if needed.
+      id: 'header',
+      labelKey: 'toolbar.insertHeader',
+      paths: GENERATED_ICON_PATHS['vertical_align_top'],
+      state: { kind: 'command' },
+    },
+    {
+      id: 'footer',
+      labelKey: 'toolbar.insertFooter',
+      paths: GENERATED_ICON_PATHS['vertical_align_bottom'],
+      state: { kind: 'command' },
+    },
+    {
+      // Opens the Page Numbers dialog; the dialog supplies the format and the start.
+      id: 'pageNumbers',
+      labelKey: 'toolbar.pageNumbers',
+      paths: GENERATED_ICON_PATHS['format_list_numbered'],
       state: { kind: 'command' },
     },
     {

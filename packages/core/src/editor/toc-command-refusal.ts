@@ -12,6 +12,8 @@ import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { DocTarget } from '../contracts/types.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { resolveDocTargetSelection } from './doc-target-resolution.ts';
+import { orderedRangeOf, tocsRemovedByRangeDeletion } from './surface-selection-ops.ts';
+import { documentOrder } from '../layout/document-order.ts';
 import { selectedSpans } from './content-lock-format-refusal.ts';
 import { selectedParagraphIds } from './paragraph-format-lock-refusal.ts';
 import {
@@ -85,10 +87,13 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   copyFormatting: NONE,
   cut: TEXT,
   deleteBookmark: NONE,
+  deleteCells: NONE,
   deleteColumn: NONE,
   deleteImage: NONE,
   deleteNote: NONE,
   deleteRow: NONE,
+  moveColumn: NONE,
+  moveRow: NONE,
   deleteTable: NONE,
   deleteText: TEXT,
   editHeaderFooter: NONE,
@@ -133,11 +138,16 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   removeHeaderFooter: NONE,
   removeHyperlink: MARK,
   removeRepeatingSectionItem: NONE,
-  removeTabMark: PARAGRAPH_FORMAT,
+  // Writes through `setParagraphFormat`, which commits the selection as one unit.
+  removeTabMark: { kind: 'paragraphFormat', whole: true },
   removeToc: NONE,
+  updateFields: NONE,
+  // Its own lane answers: the mark it deletes is checked by the write's TOC guard.
+  removeSectionBreak: NONE,
   replaceAcceptedText: NONE,
   replaceAllMatches: NONE,
   replaceDocument: NONE,
+  replaceEmbeddedObject: NONE,
   replaceImage: NONE,
   replaceMatch: { kind: 'text', atTarget: true },
   replaceText: TEXT,
@@ -165,6 +175,8 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   decreaseFontSize: RUN_FORMAT,
   setNoteProperties: NONE,
   setPageSetup: NONE,
+  setPageNumbering: NONE,
+  setSectionBreakType: NONE,
   setParagraphDirection: PARAGRAPH_FORMAT,
   setParagraphFormat: { kind: 'paragraphFormat', whole: true },
   setParagraphSpacing: PARAGRAPH_FORMAT,
@@ -179,12 +191,15 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   setTableProperties: NONE,
   setVariable: NONE,
   setWatermark: NONE,
+  setAutoHyphenation: NONE,
   splitCell: NONE,
   splitParagraph: TEXT,
   toggleBookmarks: NONE,
   toggleDocumentProtection: NONE,
   toggleHeaderRow: NONE,
   toggleList: { kind: 'paragraphFormat', whole: true },
+  restartListNumbering: { kind: 'paragraphFormat', whole: true },
+  continueListNumbering: { kind: 'paragraphFormat', whole: true },
   toggleMark: RUN_FORMAT,
   toggleParagraphMarks: NONE,
   toggleReviewPane: NONE,
@@ -230,6 +245,73 @@ function blockAnchorRefusal(
   return { ok: false, code: 'invalidArgs', reason: TOC_BLOCK_REFUSAL };
 }
 
+/** Commands that delete the selected range before they write, as the deletion keys do. */
+const RANGE_DELETING_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set([
+  'cut',
+  'deleteText',
+  'insertText',
+  'paste',
+  'pasteWithoutFormatting',
+  'splitParagraph',
+]);
+
+/** Whether the command deletes the selected range first. A section break also writes a mark. */
+function deletesRangeFirst(command: EditorCommand): boolean {
+  if (command.type === 'insertBreak') return !command.kind.startsWith('section');
+  return RANGE_DELETING_COMMANDS.has(command.type);
+}
+
+/**
+ * The TOCs that the command's range deletion removes whole, before its write. A range deletion
+ * in editing mode removes a TOC that it covers (`range-toc-removal.ts`). The answer comes from
+ * the TOC step of the deletion plan, so `can` and `exec` agree. Asked only for a write that the
+ * TOC guard would otherwise refuse.
+ */
+function tocsRemovedFirst(
+  command: EditorCommand,
+  surface: PaginatedSurface,
+  selection: SemanticSelection
+): ReadonlySet<string> {
+  if (!deletesRangeFirst(command) || surface.editingMode() !== 'edit') return NO_TOCS;
+  if (selection.anchor.paragraphId === selection.head.paragraphId) return NO_TOCS;
+  const layout = surface.layout();
+  const part = surface.session.part();
+  const { anchor, head } = selection;
+  // Every toolbar refresh asks each command, so the plan for one state is made once.
+  const memo = lastRemoved.get(surface);
+  if (
+    memo?.layout === layout &&
+    memo.part === part &&
+    sameSemanticPosition(memo.anchor, anchor) &&
+    sameSemanticPosition(memo.head, head)
+  )
+    return memo.removed;
+  // The reading order of the layout, as the surface's own plan reads it. Only the TOC step of
+  // the plan is asked (`tocsRemovedByRangeDeletion`): it names the same TOCs as the whole plan.
+  const order = documentOrder(layout);
+  const { from, to } = orderedRangeOf(layout, selection, order);
+  const ids = tocsRemovedByRangeDeletion(layout, part, from, to, order);
+  const removed = ids.length === 0 ? NO_TOCS : new Set(ids);
+  lastRemoved.set(surface, { layout, part, anchor, head, removed });
+  return removed;
+}
+
+const NO_TOCS: ReadonlySet<string> = new Set();
+type Position = SemanticSelection['anchor'];
+const sameSemanticPosition = (a: Position, b: Position) =>
+  a.paragraphId === b.paragraphId && a.offset === b.offset;
+// One entry per surface; it goes with the surface.
+const lastRemoved = new WeakMap<
+  PaginatedSurface,
+  {
+    readonly layout: unknown;
+    readonly part: OoxmlPart;
+    readonly anchor: Position;
+    readonly head: Position;
+    readonly removed: ReadonlySet<string>;
+  }
+>();
+
 function refusesInToc(
   command: EditorCommand,
   policy: TocPolicy,
@@ -249,8 +331,10 @@ function refusesInToc(
       // (a scan of the whole story) is read only for a range across paragraphs.
       const between =
         selection.anchor.paragraphId === head ? [head] : paragraphIdsBetween(surface, selection);
+      const refuses = (removed?: ReadonlySet<string>) =>
+        tocRefusesTextWrite(part, selection, between, removed);
       return (
-        tocRefusesTextWrite(part, selection, between) ||
+        (refuses() && refuses(tocsRemovedFirst(command, surface, selection))) ||
         (sectionBreak && tocRefusesSectionMark(part, head))
       );
     }

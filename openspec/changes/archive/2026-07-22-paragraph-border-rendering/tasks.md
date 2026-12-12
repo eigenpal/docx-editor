@@ -19,5 +19,5 @@
 
 - [ ] Add E2E test with `between` borders between grouped paragraphs
 - [ ] Add E2E test with `bar` borders on paragraphs
-- [ ] Visual comparison against Word rendering
+- [ ] Visual comparison against expected rendering
 - [ ] Run `bun run typecheck`

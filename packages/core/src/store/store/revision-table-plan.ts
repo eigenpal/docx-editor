@@ -3,6 +3,7 @@ import { tableChildren, isTableWrapper } from './revision-table-children.ts';
 import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import { ancestorIdsOf } from './node-ancestors.ts';
 import { emptiedTableCells } from './revision-table-emptied-cells.ts';
+import { emptiedMovedRows } from './revision-table-moved-rows.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -94,6 +95,9 @@ export function tableRevisionRemovals(
   }
   for (const [cell, marks] of emptiedTableCells(part, sites, action))
     if (!removed.has(cell)) removed.set(cell, marks);
+  // A row a tracked move took away (accept) or brought in (reject) goes whole.
+  for (const [row, marks] of emptiedMovedRows(part, sites, action))
+    if (!removed.has(row)) removed.set(row, marks);
   if (!removed.size) return removed;
   // Only an ancestor of a removed cell or row can lose all its rows or cells.
   const ancestors = ancestorIdsOf(part, removed.keys());

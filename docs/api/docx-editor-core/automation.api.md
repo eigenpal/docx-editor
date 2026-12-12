@@ -5,10 +5,10 @@
 ```ts
 
 // @public
-export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode"];
+export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "setHyphenationSettings", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode", "deleteTableOfContents", "updateTableOfContentsPageNumbers"];
 
 // @public
-export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange"];
+export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getHyphenationSetting", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getLanguage", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange", "getTablesOfContents", "getTableOfContents", "getTableOfContentsRange"];
 
 // @public
 export const AUTOMATION_SOLITARY_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "insertTableRows", "resolveRevisionBatch", "setRevisionAuthorBatch", "insertTable", "insertInlinePicture", "insertBreak", "startNewList", "deleteNote", "insertComment", "setCommentResolved", "replyToComment", "insertCustomNode"];
@@ -269,7 +269,7 @@ export type AutomationContentControlOperation =
     readonly contentControl: AutomationHandle;
     readonly op: 'getContentControlTag';
 }
-/** `w:alias` — what Word's UI calls the title. Empty where absent. */
+/** `w:alias` — what the UI calls the title. Empty where absent. */
 | {
     readonly contentControl: AutomationHandle;
     readonly op: 'getContentControlTitle';
@@ -359,7 +359,7 @@ export type AutomationContentControlOperation =
     readonly tag?: string | null;
     readonly title?: string | null;
 }
-/** Remove the control. `keepContent` is Word's own "Remove content control". */
+/** Remove the control. `keepContent` is the standard "Remove content control". */
 | {
     readonly contentControl: AutomationHandle;
     readonly keepContent: boolean;
@@ -525,6 +525,7 @@ export interface AutomationFontWrite {
     readonly highlightColor?: string | null;
     // (undocumented)
     readonly italic?: boolean;
+    readonly language?: string;
     // (undocumented)
     readonly name?: string;
     // (undocumented)
@@ -562,6 +563,17 @@ export interface AutomationHost {
     revision(): number;
     save(): AutomationSaveResult;
     subscribe(listener: (event: AutomationChangeEvent) => void): AutomationUnsubscribe;
+}
+
+// @public
+export type AutomationHyphenationSetting = 'autoHyphenation' | 'hyphenateCaps' | 'hyphenationZone' | 'consecutiveHyphensLimit';
+
+// @public
+export interface AutomationHyphenationSettingsWrite {
+    readonly autoHyphenation?: boolean;
+    readonly consecutiveHyphensLimit?: number;
+    readonly hyphenateCaps?: boolean;
+    readonly hyphenationZone?: number;
 }
 
 // @public (undocumented)
@@ -618,7 +630,7 @@ export interface AutomationListLevelFormat {
 export type AutomationListNumbering = 'None' | 'Arabic' | 'UpperRoman' | 'LowerRoman' | 'UpperLetter' | 'LowerLetter';
 
 // @public
-export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape';
+export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape' | 'tableOfContents';
 
 // @public
 export type AutomationOperation = AutomationAuthoringOperation | AutomationContentControlOperation | {
@@ -677,6 +689,16 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly op: 'setDocumentProperties';
     readonly values: DocumentPropertyWrites;
 }
+/** One document hyphenation setting from `settings.xml`: a flag, or a number in points. */
+| {
+    readonly op: 'getHyphenationSetting';
+    readonly setting: AutomationHyphenationSetting;
+}
+/** Write document hyphenation settings. Only the fields present are written. */
+| {
+    readonly op: 'setHyphenationSettings';
+    readonly values: AutomationHyphenationSettingsWrite;
+}
 /** The main story of a document. */
 | {
     readonly document: AutomationHandle;
@@ -687,7 +709,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 *
 * Includes paragraphs inside tables — descending through rows, cells and nested tables — and
 * inside block-level content controls, because those are ordinary editable paragraphs and
-* Word's own paragraph collection contains them. A story with no paragraphs answers none.
+* the Office.js paragraph collection contains them. A story with no paragraphs answers none.
 */
 | {
     readonly body: AutomationHandle;
@@ -702,7 +724,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Text of a body or a paragraph.
 *
 * A story reads as its paragraphs joined by a carriage return — one paragraph mark, one
-* `\r` — which is the separator Word's own text property uses. Display projections expand
+* `\r` — which is the separator the Office.js text property uses. Display projections expand
 * fields, so clients must not derive model offsets from this text.
 */
 | {
@@ -774,7 +796,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * A paragraph's own identity as the DOCUMENT writes it (`w14:paraId`).
 *
 * Not an index and not a handle ref: it survives paragraphs being inserted or deleted around
-* it, and it is the same value a file written by Word carries.
+* it, and it is the same value a saved file carries.
 */
 | {
     readonly op: 'getParagraphId';
@@ -802,7 +824,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * the ones it was planned with. Addressing distinct paragraphs keeps a batch
 * order-independent.
 */
-/** Explicit inline Word revision, independent of a browser's editing mode. */
+/** Explicit inline tracked revision, independent of a browser's editing mode. */
 | {
     readonly author: string;
     readonly op: 'proposeInsertion';
@@ -884,7 +906,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Author run properties over a span. Only the fields present are written.
 *
 * A span covering a WHOLE paragraph also writes the paragraph MARK's own `w:rPr`, which is
-* what Word does — the pilcrow carries the formatting a list marker inherits its face from,
+* required — the pilcrow carries the formatting a list marker inherits its face from,
 * so sizing a bulleted paragraph without it leaves the bullet at the old size.
 */
 | {
@@ -900,6 +922,14 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 */
 | {
     readonly op: 'getStyle';
+    readonly span: AutomationSpanRef;
+}
+/**
+* The language tag (`w:lang/@w:val`) that every run a span covers resolves to through the
+* style cascade. `null` where the runs do not agree or no level states a language.
+*/
+| {
+    readonly op: 'getLanguage';
     readonly span: AutomationSpanRef;
 }
 /**
@@ -941,7 +971,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * The document's sections, in document order.
 *
-* A document nobody sectioned still has one: the body-level `w:sectPr` Word writes even for a
+* A document nobody sectioned still has one: the body-level `w:sectPr` a file carries even for a
 * file that has never been sectioned. The index a section answers to is the one the furniture
 * lifecycle ops take, so a read here and a header written afterwards agree about which section
 * is which.
@@ -956,7 +986,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly section: AutomationHandle;
 }
 /**
-* Author page geometry on ONE section — Word's "Apply to: This section".
+* Author page geometry on ONE section — "Apply to: This section".
 *
 * Only the fields present are written; the rest of that `w:sectPr` is left exactly as authored.
 * `orientation` without dimensions swaps the section's own, so a document of mixed paper sizes
@@ -1093,7 +1123,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Add a paragraph to a list, at one of its edges. Answers the NEW paragraph.
 *
 * The new paragraph is numbered with the list it joins, at the level of the item it is inserted
-* beside — which is what continuing a list means, and what Word does when the caret is at the
+* beside — which is what continuing a list means, and what happens when the caret is at the
 * end of one and Enter is pressed.
 */
 | {
@@ -1121,7 +1151,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * Make a span a link, re-aim the link it already is, or unlink it.
 *
 * `''` unlinks: the `w:hyperlink` element goes and its runs stay exactly as they were, which is
-* what Word's Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
+* what Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
 * anchor nothing declares is refused rather than written as a jump to nowhere. Anything else is
 * an external address, and it is authored only if the engine would open it: a refused scheme
 * never reaches the package, and nothing is written at all.
@@ -1132,11 +1162,42 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly target: string;
 }
 /**
+* The tables of contents of the main body, in document order (TOC field, ECMA-376 Part 1,
+* §17.16.5.68). A TOC field with `\a` or `\c` is a table of figures and is not listed.
+*/
+| {
+    readonly document: AutomationHandle;
+    readonly op: 'getTablesOfContents';
+}
+/** The switches of one table of contents. */
+| {
+    readonly op: 'getTableOfContents';
+    readonly tableOfContents: AutomationHandle;
+}
+/** The paragraphs of one table of contents, from its field begin to its field end. */
+| {
+    readonly op: 'getTableOfContentsRange';
+    readonly tableOfContents: AutomationHandle;
+}
+/** Remove one table of contents: its field, its rows, and its gallery control. */
+| {
+    readonly op: 'deleteTableOfContents';
+    readonly tableOfContents: AutomationHandle;
+}
+/**
+* Rewrite the page numbers of one table of contents from the pagination the host prepared
+* for this batch. The rows stay. Refused when the host has no pagination.
+*/
+| {
+    readonly op: 'updateTableOfContentsPageNumbers';
+    readonly tableOfContents: AutomationHandle;
+}
+/**
 * The bookmarks a scope holds, in document order.
 *
 * `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what
-* "the bookmarks of this range" means. Word's own scratch names (`_GoBack` and the rest of the
-* underscore-prefixed ones) are not answered, matching Word's default.
+* "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
+* underscore-prefixed ones) are not answered by default.
 */
 | {
     readonly op: 'getBookmarks';
@@ -1265,7 +1326,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * Resolve a comment thread, or reopen it.
 *
-* A THREAD: the comment and its replies together, which is what resolving means in Word. Marking
+* A THREAD: the comment and its replies together, which is what resolving means. Marking
 * the parent alone would leave a reply reading as open under a closed remark.
 */
 | {
@@ -1311,7 +1372,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 /**
 * The tracked changes of a story, in document order.
 *
-* Structural revisions are omitted because this protocol does not publish their exact Word
+* Structural revisions are omitted because this protocol does not publish their exact Office.js
 * subtype. Collection accept/reject can still resolve structural revisions the store supports,
 * such as a complete tracked row.
 */
@@ -1363,7 +1424,7 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly op: 'setRevisionAuthorBatch';
     readonly revisions?: readonly AutomationHandle[];
 }
-/** Word's name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
+/** The Office.js name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
 | {
     readonly op: 'getRevisionType';
     readonly revision: AutomationHandle;
@@ -1458,8 +1519,8 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 * `w:tag` caps at 64 characters, so a node whose identity is a query string fits and a node
 * carrying authors, a year and a locator does not. The payload answers that — it lives in a
 * customXml data part and the control points at it — and the store, the node and the control
-* are ONE transaction. A control bound to a store that was never written is a document Word
-* offers to repair, and repairing it throws the control away.
+* are ONE transaction. A control bound to a store that was never written makes the document
+* invalid, and repairing it throws the control away.
 *
 * It lives HERE rather than on the editor session so both hosts answer it identically: a
 * payload write needs package scope, and putting it on the session would make the browser the
@@ -1516,6 +1577,7 @@ export interface AutomationPageSetupRead {
     readonly pageWidth: number;
     // (undocumented)
     readonly rightMargin: number;
+    readonly sectionStart: AutomationSectionStart;
     // (undocumented)
     readonly topMargin: number;
 }
@@ -1538,6 +1600,7 @@ export interface AutomationPageSetupWrite {
     readonly pageWidth?: number;
     // (undocumented)
     readonly rightMargin?: number;
+    readonly sectionStart?: AutomationSectionStartWrite;
     // (undocumented)
     readonly topMargin?: number;
 }
@@ -1557,6 +1620,10 @@ export type AutomationPaginationProvider = (view: HeadlessDocumentView) => Promi
 export interface AutomationPaginationSnapshot {
     // (undocumented)
     readonly pageCount: number;
+    readonly paragraphStarts?: readonly {
+        readonly pageNumberText: string;
+        readonly paragraphId: string;
+    }[];
     // (undocumented)
     readonly ranges: readonly {
         readonly end: number;
@@ -1697,6 +1764,12 @@ export interface AutomationSearchOptions {
     readonly matchWildcards?: boolean;
     readonly projection?: AutomationTextProjection;
 }
+
+// @public
+export type AutomationSectionStart = 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' | 'nextColumn';
+
+// @public
+export type AutomationSectionStartWrite = 'nextPage' | 'continuous';
 
 // @public
 export type AutomationSelectionMode = 'select' | 'start' | 'end';
@@ -1840,6 +1913,17 @@ export type AutomationTableMutation = {
 };
 
 // @public
+export interface AutomationTableOfContentsRead {
+    readonly areBuiltInHeadingStylesUsed: boolean;
+    readonly areFieldsUsed: boolean;
+    readonly areHyperlinksUsedOnWeb: boolean;
+    readonly arePageNumbersHiddenOnWeb: boolean;
+    readonly arePageNumbersIncluded: boolean;
+    readonly lowerHeadingLevel: number;
+    readonly upperHeadingLevel: number;
+}
+
+// @public
 export type AutomationTextProjection = 'allMarkup' | 'original' | 'model';
 
 // @public
@@ -1880,6 +1964,11 @@ export type AutomationValue = {
 } | {
     readonly kind: 'shape';
     readonly shape: AutomationShapeRead;
+}
+/** The switches of one table of contents, read from its TOC field instruction. */
+| {
+    readonly kind: 'tableOfContents';
+    readonly tableOfContents: AutomationTableOfContentsRead;
 } | {
     readonly fill: AutomationShapeFillRead;
     readonly kind: 'shapeFill';
@@ -1951,6 +2040,11 @@ export type AutomationValue = {
     readonly kind: 'style';
     readonly name: string | null;
 }
+/** A BCP 47 language tag, or `null` where the text has no agreed language. */
+| {
+    readonly kind: 'language';
+    readonly tag: string | null;
+}
 /** The styles a document defines, in the order its styles part writes them. */
 | {
     readonly kind: 'styles';
@@ -1960,6 +2054,16 @@ export type AutomationValue = {
 | {
     readonly kind: 'applied';
 };
+
+// @public
+export function blankDocumentBytes(options?: BlankDocumentOptions): Uint8Array;
+
+// @public
+export interface BlankDocumentOptions {
+    readonly bidiLanguage?: string;
+    readonly direction?: 'ltr' | 'rtl';
+    readonly language?: string;
+}
 
 // @public
 export type ByteSizeBucket = '0-64KiB' | '64-128KiB' | '128-256KiB' | '256-512KiB' | '512KiB-1MiB' | '1-2MiB' | '2-4MiB' | '4-8MiB' | '8-16MiB' | '16-32MiB' | '32-64MiB' | '64-128MiB' | '128-256MiB' | '256-512MiB' | '512MiB+';
@@ -2091,7 +2195,7 @@ export function diagnosticCause(reason: string | undefined): string | undefined;
 export function diagnosticCauses(): readonly string[];
 
 // @public
-export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | CollaborationDiagnosticCode;
+export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | HyphenationDiagnosticCode | CollaborationDiagnosticCode;
 
 // @public
 export function diagnosticCodes(): readonly DiagnosticCode[];
@@ -2118,7 +2222,7 @@ export interface DiagnosticExplanation {
 export type DiagnosticPayload<T> = T extends unknown ? Omit<T, 'schemaVersion' | 'editorSessionId' | 'time'> : never;
 
 // @public
-export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
+export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.legacy-binary-format' | 'open.password-protected' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
 
 // @public
 export type DocumentPartKind = 'package' | 'content-types' | 'relationships' | 'main-document' | 'glossary' | 'styles' | 'numbering' | 'settings' | 'web-settings' | 'font-table' | 'theme' | 'header' | 'footer' | 'footnotes' | 'endnotes' | 'comments' | 'people' | 'custom-xml' | 'document-properties' | 'media' | 'embedding' | 'other';
@@ -2130,7 +2234,7 @@ export function documentPartKind(detail: string | undefined): DocumentPartKind |
 export type DocumentSaveDiagnosticCode = 'save.no-document' | 'save.document-changed' | 'save.failed';
 
 // @public
-export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
+export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.paragraph-conflict' | 'edit.tracked-paragraph-conflict' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
 
 // @public
 export function exceptionCause(): string;
@@ -2142,7 +2246,7 @@ export function explainDiagnostic(code: DiagnosticCode): DiagnosticExplanation;
 export type FailureStage = 'open-mount' | 'open-layout' | 'command' | 'review-item' | 'automation' | 'save';
 
 // @public
-export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face';
+export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured' | 'font.installed';
 
 // @public
 export type FormattingChangeKind = 'rPrChange' | 'pPrChange' | 'sectPrChange' | 'tblPrChange' | 'tblPrExChange' | 'tblGridChange' | 'trPrChange' | 'tcPrChange' | 'numberingChange' | 'other';
@@ -2171,6 +2275,9 @@ export interface HistoryGroupOutcome {
     /** @deprecated No longer reported: writes that span document parts now extend the group. */
     | 'package-unit' | 'composition';
 }
+
+// @public
+export type HyphenationDiagnosticCode = 'hyphenation.module-required' | 'hyphenation.unsupported-language';
 
 // @public
 export function isAutomationCommand(operation: AutomationOperation): boolean;

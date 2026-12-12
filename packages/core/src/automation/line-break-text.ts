@@ -1,4 +1,4 @@
-// A manual line break inside written text. `\v` is the character Office text uses for one.
+// A manual line break inside written text. `\v` is the character Office.js text uses for one.
 import type { PlannedOperation } from './plan-types.ts';
 import type { AutomationStoryReads } from './reads.ts';
 import { withBreakReadText } from '../store/store/paragraph-model-text.ts';
@@ -34,7 +34,7 @@ const SINGLE_LINE_REFUSAL: PlannedOperation = {
   error: {
     code: 'unsupported-content',
     message: 'a single-line control cannot hold a line break',
-    detail: 'line-break-in-single-line-control',
+    detail: 'invalid-text',
   },
 };
 

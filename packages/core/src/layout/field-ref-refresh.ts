@@ -1,8 +1,8 @@
 // Save-time REF result refresh: plan the `refreshFieldResults` ops that make the saved
 // bytes carry what the pages paint.
 //
-// Painted REF values are a layout projection; the file keeps Word's cached result runs, so
-// an export after a renumbering edit is stale until Word refreshes fields. The plans reuse
+// Painted REF values are a layout projection; the file keeps the cached result runs, so
+// an export after a renumbering edit is stale until fields are refreshed. The plans reuse
 // the layout's own resolution (`resolveStoryRefFields` — grammar, bookmark index, number
 // composition AND the per-field calibration verdict, all shared, so save and paint cannot
 // drift) and pair it with the store's result locator, then keep only the fields whose
@@ -20,7 +20,9 @@
 // keeps its cache untouched.
 
 import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
+import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
 import type { NoteKind } from '../store/package/note-nodes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
@@ -31,9 +33,12 @@ import {
   type RefreshFieldResultsOp,
 } from '../store/store/tree-op-field-results.ts';
 import { noteRefNumberingForPart } from './field-noteref.ts';
+import { bookmarkInOneParagraph } from './field-ref-bookmark-span.ts';
 import {
   buildPageRefTargetIndex,
   formatPageNumber,
+  paintedPageRefKey,
+  paintedPageRefVerdicts,
   pageRefCalibrationVerdict,
   type PageRefHostRecord,
 } from './field-page-furniture.ts';
@@ -41,16 +46,23 @@ import type { SemanticLayout } from './semantic-records.ts';
 import {
   noteStoriesOfPart,
   parseRefInstruction,
+  refFieldComputedValue,
+  resolveRefFieldsForUpdate,
   resolveStoryRefFieldsWithNoteNumbers,
+  type PageRefFieldProjection,
   type RefFieldContext,
   type RefNoteParts,
 } from './field-ref.ts';
+import { restoredPageRefResult } from './field-pageref-restore.ts';
+import { refSpecModifiersOf } from './field-ref-parse.ts';
+import { MAX_REF_TEXT_CHARS } from './field-ref-text.ts';
 import { walkStoryParagraphs, withResolvedListItems } from './list-resolve.ts';
 import { numberingFlowBlocks } from './hidden-paragraph-mark.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
 import type { RevisionDisplayMode } from './revision-projection.ts';
-import { storyBlocks } from './story-roots.ts';
+import { storyBlocks, textboxStoryBlocks } from './story-roots.ts';
+import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 
 export interface RefFieldRefreshOptions {
@@ -90,6 +102,22 @@ export function pageRefPageNumbersFromLayout(
   };
 }
 
+/**
+ * Whether the pages painted one PAGEREF field's computed number (true) or its cache (false),
+ * or undefined when no page painted it. When it answers, it replaces the calibration verdict,
+ * so the save carries exactly what the pages show.
+ */
+export type PageRefPaintedLive = (pageRef: PageRefFieldProjection) => boolean | undefined;
+
+/** A {@link PageRefPaintedLive} source over one finalized layout; the walk runs on first demand. */
+export function pageRefPaintedLiveFromLayout(layout: SemanticLayout): PageRefPaintedLive {
+  let verdicts: ReadonlyMap<string, boolean> | undefined;
+  return (pageRef) => {
+    verdicts ??= paintedPageRefVerdicts(layout.pages);
+    return verdicts.get(paintedPageRefKey(pageRef));
+  };
+}
+
 /** One notes part's refresh, tagged with the story scope its transaction must target. */
 export interface NoteRefFieldRefreshPlan {
   readonly noteKind: NoteKind;
@@ -100,6 +128,8 @@ interface RefRefreshResolution {
   readonly blocks: readonly OoxmlElement[];
   readonly notes: RefNoteParts | undefined;
   readonly context: RefFieldContext | null;
+  readonly listItems: ReturnType<typeof withResolvedListItems>['listItems'];
+  readonly noteNumbering: ReturnType<typeof noteRefNumberingForPart> | undefined;
 }
 
 /**
@@ -125,14 +155,17 @@ function resolveRefreshContext(
     : undefined;
   // NOTEREF results ride the same plan: the numbering input rebuilds from the package the
   // way the surface builds its notes input, so a refreshed result carries the painted value.
+  const noteNumbering = options.package
+    ? noteRefNumberingForPart(options.package, part, blocks)
+    : undefined;
   const context = resolveStoryRefFieldsWithNoteNumbers(
     blocks,
     listItems,
     notes,
-    options.package ? noteRefNumberingForPart(options.package, part, blocks) : undefined,
+    noteNumbering,
     options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE
   );
-  return { blocks, notes, context };
+  return { blocks, notes, context, listItems, noteNumbering };
 }
 
 /**
@@ -147,22 +180,46 @@ function collectStaleResultUpdates(
   paragraphs: Iterable<OoxmlElement>,
   context: RefFieldContext,
   updates: { paragraphId: string; fieldNodeId: string; text: string }[],
-  pageRefPageNumberOf?: (targetParagraphId: string) => string | null
+  pageRefPageNumberOf?: (targetParagraphId: string) => string | null,
+  pageRefPaintedLive?: PageRefPaintedLive,
+  forced?: FieldUpdateSelection
 ): void {
   for (const paragraph of paragraphs) {
     if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
+    if (forced && !forced.paragraph(paragraph.id)) continue;
     // The context already scanned every paragraph; only the ones holding recognized REF
     // specs are worth the locate walk.
     if (context.tokenForParagraph(paragraph.id) === '') continue;
     // Validation rejects the WHOLE op for a bound or content-locked paragraph, so the plan
     // must exclude it here — one locked field must not starve every other stale field in
     // the part. The same predicate validation applies, asked against the owning RAW part.
-    if (fieldResultUpdateRefusal(owningPart, paragraph.id) !== null) continue;
+    const locked = fieldResultUpdateRefusal(owningPart, paragraph.id) !== null;
+    if (locked && !forced) continue;
     for (const located of locateFieldResults(paragraph)) {
       if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
-      if (!located.rewritable) continue;
       const spec = parseRefInstruction(located.instruction);
       if (spec === null) continue;
+      if (forced) {
+        if (!forced.field(paragraph.id, located.fieldNodeId)) continue;
+        const value = forcedValue(context, located.fieldNodeId, spec, pageRefPageNumberOf, forced);
+        forced.found += 1;
+        if (locked) forced.locked += 1;
+        else if (fieldLocked(owningPart, located.fieldNodeId)) forced.fieldLocked += 1;
+        else if (
+          value === null ||
+          !located.rewritable ||
+          value.length > MAX_FIELD_RESULT_TEXT_CHARS
+        )
+          forced.uncomputable += 1;
+        else if (value !== located.cachedText && !value.includes('\r'))
+          updates.push({
+            paragraphId: paragraph.id,
+            fieldNodeId: located.fieldNodeId,
+            text: value,
+          });
+        continue;
+      }
+      if (!located.rewritable) continue;
       // The locator's field id IS the calibration anchor (begin fldChar / fldSimple node),
       // so this read returns exactly what the pages paint — or null for a field painting
       // its cache, which then saves as loaded. A PAGEREF answers through the deferred
@@ -176,9 +233,17 @@ function collectStaleResultUpdates(
           if (
             computed !== null &&
             computed.length > 0 &&
-            // NaN revision: a save-time check can neither collide with nor revoke a layout
-            // pass's provisional latch (NaN never equals any revision).
-            pageRefCalibrationVerdict(pageRef.calibration, pageRef.cached, computed, Number.NaN)
+            // The pages' own verdict first; without one, the calibration rule. NaN revision:
+            // a save-time check can neither collide with nor revoke a layout pass's
+            // provisional latch (NaN never equals any revision).
+            (pageRefPaintedLive?.(pageRef) ??
+              pageRefCalibrationVerdict(
+                pageRef.calibration,
+                pageRef.cached,
+                computed,
+                Number.NaN,
+                restoredPageRefResult(pageRef)
+              ))
           ) {
             value = computed;
           }
@@ -202,6 +267,19 @@ export function planRefFieldResultRefresh(
   part: OoxmlPart,
   options: RefFieldRefreshOptions
 ): RefreshFieldResultsOp | null {
+  return planRefFieldResultRefreshAsPainted(part, options, undefined);
+}
+
+/**
+ * {@link planRefFieldResultRefresh} with the PAGEREF verdicts the pages painted. The editor's
+ * save passes them, so a resolution that minted new calibration cells cannot disagree with
+ * the pages.
+ */
+export function planRefFieldResultRefreshAsPainted(
+  part: OoxmlPart,
+  options: RefFieldRefreshOptions,
+  pageRefPaintedLive: PageRefPaintedLive | undefined
+): RefreshFieldResultsOp | null {
   const { blocks, context } = resolveRefreshContext(part, options);
   if (context === null) return null;
   const updates: { paragraphId: string; fieldNodeId: string; text: string }[] = [];
@@ -212,7 +290,8 @@ export function planRefFieldResultRefresh(
     walkStoryParagraphs(numberingFlowBlocks(blocks)),
     context,
     updates,
-    options.pageRefPageNumberOf
+    options.pageRefPageNumberOf,
+    pageRefPaintedLive
   );
   if (updates.length === 0) return null;
   return { op: 'refreshFieldResults', updates };
@@ -257,4 +336,166 @@ export function planNoteRefFieldResultRefreshes(
     if (updates.length > 0) plans.push({ noteKind, op: { op: 'refreshFieldResults', updates } });
   }
   return plans;
+}
+
+/**
+ * Which fields an explicit update covers, and what it found. `found` counts the supported
+ * fields in scope; `uncomputable` counts the ones whose value the engine cannot compute.
+ */
+export interface FieldUpdateSelection {
+  paragraph(paragraphId: string): boolean;
+  field(paragraphId: string, fieldNodeId: string): boolean;
+  found: number;
+  uncomputable: number;
+  /** Fields in a locked or data-bound content control, or in protected content. */
+  locked: number;
+  /** Fields whose `w:fldLock` (ECMA-376 Part 1, §17.16.18, §17.16.19) forbids an update. */
+  fieldLocked: number;
+  /** Whether a bookmark starts and ends in one paragraph. Set by `planFieldUpdates`. */
+  bookmarkWhole?: (name: string) => boolean;
+}
+
+/** Whether a field's begin `w:fldChar` or `w:fldSimple` carries `w:fldLock`. */
+function fieldLocked(part: OoxmlPart, fieldNodeId: string): boolean {
+  const anchor = findNode(part, fieldNodeId);
+  return !!anchor && fieldOnOffAttribute(anchor, 'fldLock') === true;
+}
+
+/**
+ * The value an explicit update writes: the computed value, also over a cache it did not
+ * reproduce, for a plain REF (ECMA-376 Part 1, §17.16.5.51), a NOTEREF (§17.16.5.40), and a
+ * PAGEREF (§17.16.5.45). A REF with a number switch (`\n`, `\r`, `\w`) writes only a value
+ * that calibrated, because its composition is not proven for every numbering scheme.
+ */
+function forcedValue(
+  context: RefFieldContext,
+  fieldNodeId: string,
+  spec: ReturnType<typeof parseRefInstruction> & object,
+  pageRefPageNumberOf: ((targetParagraphId: string) => string | null) | undefined,
+  selection: FieldUpdateSelection
+): string | null {
+  const live = context.liveValueOf(fieldNodeId, spec);
+  if (live !== null) return live;
+  const pageRef = context.pageRefProjectionOf?.(fieldNodeId, spec);
+  if (pageRef) {
+    const page = pageRefPageNumberOf?.(pageRef.targetParagraphId) ?? null;
+    return page !== null && page.length > 0 ? page : null;
+  }
+  if (spec.numberSwitch !== null) return null;
+  // A NOTEREF reads a note number. A REF reads the text of its bookmark's start paragraph,
+  // which is the whole result only when the bookmark ends there and the text is not capped.
+  const computed = refFieldComputedValue(context, fieldNodeId, spec);
+  if (computed === null || refSpecModifiersOf(spec).noteRef) return computed;
+  if (computed.length >= MAX_REF_TEXT_CHARS) return null;
+  return selection.bookmarkWhole?.(spec.bookmark) === false ? null : computed;
+}
+
+/** An explicit field update: one op per story that changes, and what the scope found. */
+export interface FieldUpdatePlan {
+  readonly body: RefreshFieldResultsOp | null;
+  readonly notes: readonly NoteRefFieldRefreshPlan[];
+}
+
+/**
+ * Plan an explicit update of the REF, NOTEREF, and PAGEREF fields `selection` covers in the
+ * body, note, and text-box stories. The text-box stories (`w:txbxContent`, `CT_TxbxContent`,
+ * ECMA-376 Part 1, §20.4.2.38) of the body part write through the body op. PAGEREF fields in
+ * notes keep their cache: notes have no page pass.
+ */
+export function planFieldUpdates(
+  part: OoxmlPart,
+  options: RefFieldRefreshOptions,
+  selection: FieldUpdateSelection
+): FieldUpdatePlan {
+  const { blocks, notes, context, listItems, noteNumbering } = resolveRefreshContext(part, options);
+  const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
+  const boxes = textboxUpdateStories(part, displayMode, selection);
+  if (context === null && boxes.length === 0) return { body: null, notes: [] };
+  selection.bookmarkWhole = bookmarkInOneParagraph(function* () {
+    yield* walkStoryParagraphs(numberingFlowBlocks(blocks));
+    for (const notesPart of [notes?.footnotesPart, notes?.endnotesPart])
+      if (notesPart)
+        for (const story of noteStoriesOfPart(notesPart, displayMode))
+          yield* walkStoryParagraphs(numberingFlowBlocks(story));
+    for (const story of boxes) yield* walkStoryParagraphs(story);
+  });
+  const updates: { paragraphId: string; fieldNodeId: string; text: string }[] = [];
+  if (context !== null)
+    collectStaleResultUpdates(
+      part,
+      walkStoryParagraphs(numberingFlowBlocks(blocks)),
+      context,
+      updates,
+      options.pageRefPageNumberOf,
+      undefined,
+      selection
+    );
+  // Paint gives text-box stories no context, so they paint their cache. An update resolves
+  // them against a context of their own that also scans the body and the notes. Body and note
+  // fields keep the paint context and its calibration verdicts.
+  const boxContext =
+    boxes.length === 0
+      ? null
+      : resolveRefFieldsForUpdate(blocks, listItems, notes, noteNumbering, displayMode, boxes);
+  if (boxContext !== null)
+    for (const story of boxes)
+      collectStaleResultUpdates(
+        part,
+        walkStoryParagraphs(story),
+        boxContext,
+        updates,
+        options.pageRefPageNumberOf,
+        undefined,
+        selection
+      );
+  if (context === null) return { body: updates.length > 0 ? bodyOp(updates) : null, notes: [] };
+  const noteGroups: NoteRefFieldRefreshPlan[] = [];
+  for (const [noteKind, notesPart] of [
+    ['footnote', notes?.footnotesPart],
+    ['endnote', notes?.endnotesPart],
+  ] as const) {
+    if (!notesPart) continue;
+    const noteUpdates: { paragraphId: string; fieldNodeId: string; text: string }[] = [];
+    for (const story of noteStoriesOfPart(
+      notesPart,
+      options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE
+    ))
+      collectStaleResultUpdates(
+        notesPart,
+        walkStoryParagraphs(numberingFlowBlocks(story)),
+        context,
+        noteUpdates,
+        undefined,
+        undefined,
+        selection
+      );
+    if (noteUpdates.length > 0)
+      noteGroups.push({ noteKind, op: { op: 'refreshFieldResults', updates: noteUpdates } });
+  }
+  return { body: updates.length > 0 ? bodyOp(updates) : null, notes: noteGroups };
+}
+
+function bodyOp(
+  updates: { paragraphId: string; fieldNodeId: string; text: string }[]
+): RefreshFieldResultsOp {
+  return { op: 'refreshFieldResults', updates };
+}
+
+/**
+ * The blocks of each laid-out text-box story of `part` that holds a paragraph `selection`
+ * covers. A story of a hidden group member, or of a group that paints a placeholder, is left
+ * out: the user cannot reach it.
+ */
+function textboxUpdateStories(
+  part: OoxmlPart,
+  displayMode: RevisionDisplayMode,
+  selection: FieldUpdateSelection
+): readonly (readonly OoxmlElement[])[] {
+  const stories: (readonly OoxmlElement[])[] = [];
+  for (const box of textboxStoriesInPart(part)) {
+    const blocks = textboxStoryBlocks(box.root, displayMode);
+    if (walkStoryParagraphs(blocks).some((paragraph) => selection.paragraph(paragraph.id)))
+      stories.push(blocks);
+  }
+  return stories;
 }

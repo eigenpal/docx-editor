@@ -19,7 +19,7 @@ Three landable phases. Each phase is a separate PR. Phase 1 includes the snapsho
 ### Snapshot-and-restore infrastructure (shared across phases)
 
 - [ ] `packages/core/src/prosemirror/plugins/suggestionMode.ts` — add `withSuggestingSnapshot(commandImpl, snapshotter)` helper that wraps a property-edit command with snapshot-on-first-edit-per-(id,author,date) logic
-- [ ] After each property edit, compare snapshotted fields against current values; if all equal, clear the `*Change` attr (Word's "no-op net change ⇒ no revision")
+- [ ] After each property edit, compare snapshotted fields against current values; if all equal, clear the `*Change` attr (the "no-op net change ⇒ no revision" rule)
 - [ ] `packages/core/src/prosemirror/utils/restorePriorProperties.ts` (new) — utility used by reject handlers to write `prior` back into node attrs / run rPr
 
 ### Cache key
@@ -161,7 +161,7 @@ Three landable phases. Each phase is a separate PR. Phase 1 includes the snapsho
 - [ ] `deleteRow` sets `trDel` and `cellMarker: del` on the row's cells rather than removing
 - [ ] `addColumn` sets `cellMarker: ins` on each new cell
 - [ ] `deleteColumn` sets `cellMarker: del` on each affected cell
-- [ ] `mergeCells` horizontal: set `cellMarker: ins` on the merging cell and `cellMarker: del` on absorbed cells (matches Word's on-disk convention; no horizontal `cellMerge` element exists)
+- [ ] `mergeCells` horizontal: set `cellMarker: ins` on the merging cell and `cellMarker: del` on absorbed cells (matches the on-disk convention producers use; no horizontal `cellMerge` element exists)
 - [ ] `mergeCells` vertical: set `cellMarker: { kind: 'merge', vMerge: 'rest' }` on the top cell and `cellMarker: { kind: 'merge', vMerge: 'cont' }` on each cell below
 - [ ] `splitCells` clears the relevant `cellMarker` entries
 - [ ] Wrap table/row/cell property commands with `withSuggestingSnapshot`

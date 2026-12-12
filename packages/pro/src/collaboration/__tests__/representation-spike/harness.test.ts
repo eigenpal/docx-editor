@@ -57,7 +57,7 @@ describe('representation spike harness', () => {
         }
       });
 
-      test('keeps logical ids independent from Yjs items and Word-facing ids', () => {
+      test('keeps logical ids independent from Yjs items and document-facing ids', () => {
         const pair = createPair(kind, twoParagraphFixture());
         try {
           const part = pair.left.materializer.current();
@@ -65,7 +65,7 @@ describe('representation spike harness', () => {
           const meta = pair.left.backend.identityMeta(paragraph.id);
           expect(meta).not.toBeNull();
           assertIndependentIdentity(meta!);
-          expect(meta!.wordFacingIds).toContain('11111111');
+          expect(meta!.documentFacingIds).toContain('11111111');
           expect(paragraph.id).not.toBe('11111111');
           expect(meta!.yjsItemKey === null || meta!.yjsItemKey !== paragraph.id).toBe(true);
         } finally {

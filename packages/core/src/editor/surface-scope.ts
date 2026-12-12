@@ -29,6 +29,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import type { OoxmlPart, StoryScope } from '@docx-editor.dev/core/store';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hitStoryDrawingAtPoint, type StoryDrawingLayer } from '../layout/story-drawing-hit.ts';
+import { stopsByParagraph } from '../layout/paragraph-navigation.ts';
 import {
   hitTestFragments,
   hitTestPage,
@@ -40,8 +41,15 @@ import {
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { sameNoteStory } from './surface-note-story.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
+import { locateHeaderFooterPart } from '../store/store/tree-package-gates.ts';
+import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { logicalLineSegments } from '../layout/line-segments.ts';
+import {
+  storyTableNeighbour,
+  type StoryTableNeighbour,
+  type TableNavigationSource,
+} from '../layout/table-vertical-navigation.ts';
 
 export const SCOPE_BODY: ViewScope = Object.freeze({ kind: 'body' as const });
 
@@ -77,6 +85,15 @@ export type StoryScopeLookup = Pick<
   TreeDocxSessionView,
   'part' | 'headerFooterResolutionBySection' | 'partFor' | 'currentPackage' | 'storyParts'
 >;
+
+/** Read the current story without opening an editable story store. */
+export function readStoryPart(session: TreeDocxSessionView, scope: StoryScope): OoxmlPart | null {
+  if (scope.kind === 'body') return session.part();
+  const pkg = session.currentPackage();
+  if (scope.kind === 'notesPart') return resolveNotesPart(pkg, scope.noteKind) ?? null;
+  const located = locateHeaderFooterPart(pkg, scope.rId);
+  return located.ok ? located.part : null;
+}
 
 /**
  * The story a NODE lives in, which is what a write about that node must target.
@@ -461,14 +478,36 @@ export function pointerHeaderFooterState(active: ActiveHeaderFooterScope | null)
   };
 }
 
-/** Screen-only chrome classes while a furniture scope is open (print CSS resets opacity). */
-export function setHeaderFooterEditingChrome(
+/** The open story: the body (with its text boxes), a header or footer, or one note kind. */
+export type ActiveStoryKind = 'body' | 'header-footer' | 'footnotes' | 'endnotes';
+
+/**
+ * Screen-only chrome for the open story (print CSS resets opacity).
+ *
+ * `data-docx-active-story` lets the stylesheet stop the browser's selection highlight in
+ * every other story. The selection is one DOM range in document order, so Select All in the
+ * body otherwise crosses the header and footer bands (`hdr`, `ftr`: CT_HdrFtr; ECMA-376
+ * Part 1, 17.10.4 and 17.10.3) and the note areas (`footnote`, `endnote`: CT_FtnEdn; Part 1,
+ * 17.11.10 and 17.11.2) painted between the body's lines, and shows them as selected. All
+ * notes of one kind are one story, so the other kind's area is outside it.
+ */
+export function setStoryEditingChrome(
   container: HTMLElement,
   pagesLayer: HTMLElement,
-  editing: boolean
+  headerFooterOpen: boolean,
+  noteScopeId: string | null
 ): void {
-  container.classList.toggle('docx-paginated-surface--hf-editing', editing);
-  pagesLayer.classList.toggle('docx-pages--hf-editing', editing);
+  container.classList.toggle('docx-paginated-surface--hf-editing', headerFooterOpen);
+  pagesLayer.classList.toggle('docx-pages--hf-editing', headerFooterOpen);
+  const noteKind = noteScopeId ? parseNoteScopeId(noteScopeId)?.noteKind : null;
+  const story: ActiveStoryKind = headerFooterOpen
+    ? 'header-footer'
+    : noteKind === 'endnote'
+      ? 'endnotes'
+      : noteKind
+        ? 'footnotes'
+        : 'body';
+  if (pagesLayer.dataset.docxActiveStory !== story) pagesLayer.dataset.docxActiveStory = story;
 }
 
 /**
@@ -482,6 +521,48 @@ export function setHeaderFooterEditingChrome(
  */
 export function setEditingModeChrome(container: HTMLElement, mode: SurfaceEditingMode): void {
   container.classList.toggle('docx-paginated-surface--viewing', mode === 'view');
+}
+
+/**
+ * The blocks of the open header, footer, or note story, in its caret stops' coordinates: a
+ * note's stops are moved onto the page by its box (see {@link activeNoteCaretStops}).
+ */
+function activeStoryTableSources(
+  layout: SemanticLayout,
+  active: HeaderFooterScopeBinding | null,
+  noteScopeId: string | null | undefined
+): TableNavigationSource[] {
+  if (active) {
+    const page = layout.pages[active.pageIndex] ?? layout.pages[0];
+    const story = page && storyOnPage(page, active);
+    return story ? [{ blocks: story.fragments }] : [];
+  }
+  const sources: TableNavigationSource[] = [];
+  if (!noteScopeId) return sources;
+  for (const page of layout.pages) {
+    for (const area of [page.footnotes, page.endnotes]) {
+      for (const note of area?.notes ?? []) {
+        if (sameNoteStory(note.scopeId, noteScopeId)) {
+          sources.push({ blocks: note.fragments, dx: note.box.x });
+        }
+      }
+    }
+  }
+  return sources;
+}
+
+/**
+ * Up and Down through the tables of the open story (ECMA-376 Part 1 §17.4.78, `w:tr`): the
+ * story's stops list a row's cells one after another, like the body's reading order does.
+ */
+function activeStoryTableNeighbour(
+  layout: SemanticLayout,
+  stops: readonly CaretGeometry[],
+  active: HeaderFooterScopeBinding | null,
+  noteScopeId: string | null | undefined
+): StoryTableNeighbour {
+  const order = [...stopsByParagraph(stops).keys()];
+  return storyTableNeighbour(activeStoryTableSources(layout, active, noteScopeId), order);
 }
 
 /** Move the caret within body stops or an open furniture/note story's stops. */
@@ -506,9 +587,13 @@ export function navigateInActiveScope(
     : noteScopeId
       ? activeNoteCaretStops(layout, noteScopeId, measurer)
       : null;
+  const vertical = storyStops && (command === 'up' || command === 'down');
   const moved = moveCaret(layout, position, command, desiredX, {
     ...(measurer ? { measurer } : {}),
     ...(storyStops ? { stops: storyStops } : {}),
+    ...(vertical
+      ? { tableNeighbour: activeStoryTableNeighbour(layout, storyStops, active, noteScopeId) }
+      : {}),
     ...(lineId !== undefined ? { lineId } : {}),
   });
   if (!moved) return null;
@@ -587,7 +672,7 @@ export function findNoteAtSheetPoint(
 }
 
 /**
- * Word-style furniture activation band: the full header/footer margin region, not only
+ * Furniture activation band: the full header/footer margin region, not only
  * the flowed story box. Story content is often a thin strip inside a much taller margin;
  * clicks in that whitespace must still open the story.
  */
@@ -627,7 +712,7 @@ export function furnitureActivationBox(
 /**
  * The header/footer margin band of a page that has NO story of that kind, or null.
  *
- * The counterpart of {@link findStoryAtSheetPoint} for blank furniture: Word lets a reader
+ * The counterpart of {@link findStoryAtSheetPoint} for blank furniture: a reader can
  * double-click the empty top margin to create and open a header, and the hit test has to
  * answer from geometry because there is nothing painted to hit.
  */

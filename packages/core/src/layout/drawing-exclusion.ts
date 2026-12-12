@@ -1,11 +1,12 @@
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
 import { resolveParagraphAnchorPosition } from './paragraph-anchor-position.ts';
+import { storyOwnAnchorsCarved, storyOwnAnchorTop, storyOwnBand } from './story-own-anchors.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Anchored drawing exclusion zones and paint-layer ordering (typed-drawings-and-images task 9).
 //
 // Wrap exclusions feed paragraph line breaking; behind/inFront wrapNone produce none.
 
-import type { DrawingProjection, ImageWrapTarget } from '../store/package/drawing-projection.ts';
+import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import {
   anchoredDrawingAtomsInParagraph,
   drawingModelOffsetsInParagraph,
@@ -15,7 +16,11 @@ import {
   type AnchoredDrawingRecord,
   type InlineDrawingLayoutContext,
 } from './drawing-layout.ts';
-import { anchoredOutOfCell, type CellAnchorScope } from './cell-anchor-layout.ts';
+import {
+  anchoredOutOfCell,
+  breakTimeCellPlacement,
+  type CellAnchorScope,
+} from './cell-anchor-layout.ts';
 import { followsParagraphTop } from './following-anchor-tops.ts';
 import { drawingGeometryFromProjection } from './drawing-geometry.ts';
 import { paintLayerOf, sortDrawingsForPaint, type DrawingPaintLayer } from './drawing-overlap.ts';
@@ -27,18 +32,19 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
-import type { DrawingGeometry } from './drawing-geometry.ts';
 import {
   paragraphTextIntervalsOverBand,
   verticalBandOfExclusion,
   type ScanlineInterval,
   type WrapExclusionInput,
-  wrapExclusionFromProjection,
 } from './drawing-wrap.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
-import { textboxPlacementProjection } from './textbox-placement.ts';
-import { turnedWrapBox } from './textbox-wrap-box.ts';
+import { textSizedProjection } from './textbox-placement.ts';
+import { layoutBoxSize } from './turned-float-layout.ts';
+import { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
+
+export { wrapExclusionInputForProjection, wrapProducesExclusion } from './float-wrap-input.ts';
 
 export { compareDrawingPaintOrder, paintLayerOf, sortDrawingsForPaint } from './drawing-overlap.ts';
 export type { DrawingPaintLayer } from './drawing-overlap.ts';
@@ -156,6 +162,8 @@ export interface ExclusionZone {
   readonly paragraphTop?: number;
   readonly verticalBand: LayoutBox;
   readonly input: WrapExclusionInput;
+  /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
+  readonly storyPlaced?: true;
 }
 
 export interface ExclusionColumnLayout {
@@ -190,75 +198,6 @@ export function columnIndexForDrawing(
     if (centerX >= left - 0.001 && centerX < right + 0.001) return index;
   }
   return count - 1;
-}
-
-export function wrapProducesExclusion(wrap: ImageWrapTarget): boolean {
-  return wrap !== 'inline' && wrap !== 'behind' && wrap !== 'inFront';
-}
-
-function exclusionModeFromWrap(wrap: ImageWrapTarget): WrapExclusionInput['mode'] | null {
-  switch (wrap) {
-    case 'inline':
-    case 'behind':
-    case 'inFront':
-      return null;
-    case 'square':
-    case 'squareLeft':
-    case 'squareRight':
-      return 'square';
-    case 'tight':
-      return 'tight';
-    case 'through':
-      return 'through';
-    case 'topAndBottom':
-      return 'topAndBottom';
-    default:
-      return null;
-  }
-}
-
-export function wrapExclusionInputForProjection(options: {
-  readonly projection: DrawingProjection;
-  readonly geometry: DrawingGeometry;
-  readonly contentLeft: number;
-  readonly contentRight: number;
-  readonly anchorX: number;
-  readonly anchorY: number;
-}): WrapExclusionInput | null {
-  const mode = exclusionModeFromWrap(options.projection.wrap);
-  if (!mode || !options.projection.wrapGeometry) return null;
-  const wrap = options.projection.wrapGeometry;
-  const box = {
-    x: options.anchorX,
-    y: options.anchorY,
-    width: options.geometry.contentBounds.width,
-    height: options.geometry.contentBounds.height,
-  };
-  // A turned legacy text box keeps text off both its box and the box turned about its centre.
-  const turn = options.projection.textboxStory?.legacyFrame?.rotationDegrees ?? 0;
-  const contentBounds = Object.freeze(turn ? turnedWrapBox(box, turn, wrap.distancesEmu) : box);
-  return wrapExclusionFromProjection({
-    mode,
-    contentBounds,
-    geometry: options.geometry,
-    wrapDistancesEmu: wrap.distancesEmu,
-    polygonEmu: wrap.polygon,
-    crop: options.projection.picture?.crop ?? { left: 0, top: 0, right: 0, bottom: 0 },
-    transform: options.projection.picture?.transform ?? {
-      rotationDegrees: 0,
-      flipHorizontal: false,
-      flipVertical: false,
-      offsetEmu: { x: 0, y: 0 },
-      extentEmu: { cx: 0, cy: 0 },
-    },
-    extentWidthPt: options.geometry.contentBounds.width,
-    extentHeightPt: options.geometry.contentBounds.height,
-    // The wrap element's own `wrapText`: the menu target has no `largest`, which keeps text on
-    // the wider side of the float only.
-    textSide: wrap.textSide,
-    contentLeft: options.contentLeft,
-    contentRight: options.contentRight,
-  });
 }
 
 export { verticalBandOfExclusion };
@@ -357,7 +296,7 @@ export function mergeAvailableIntervalsAtY(
     available = next;
     if (available.length === 0) break;
   }
-  // Word leaves passages of a quarter inch or less beside floating tables empty,
+  // Layout leaves passages of a quarter inch or less beside floating tables empty,
   // even when individual letters fit. Apply this after all exclusions intersect,
   // so a second float cannot reduce an admitted passage to a column of letters.
   if (wrapsTable)
@@ -374,6 +313,22 @@ export function remainingWidthAtX(x: number, intervals: readonly ScanlineInterva
     }
   }
   return 0;
+}
+
+/** The passage after the one that holds `x` on the same line, or null when none follows. */
+export function nextPassageAfterX(
+  x: number,
+  intervals: readonly ScanlineInterval[]
+): ScanlineInterval | null {
+  let foundCurrent = false;
+  for (const interval of intervals) {
+    if (!foundCurrent) {
+      foundCurrent = x >= interval.start - 0.000_001 && x < interval.end - 0.000_001;
+      continue;
+    }
+    if (interval.end - interval.start > 0.001) return interval;
+  }
+  return null;
 }
 
 /** First text passage whose right edge is strictly past `x`. */
@@ -483,35 +438,6 @@ export function filterExclusionZonesForParagraphOrder(
   );
 }
 
-/**
- * Placed projections per layouter. Break synthesizes a paragraph's zones once per line, and
- * one layouter serves one layout pass, so the unwrapped story lays out once per drawing.
- */
-const placedByLayouter = new WeakMap<
-  TextboxStoryLayouter,
-  WeakMap<DrawingProjection, DrawingProjection>
->();
-
-export function placedTextboxProjection(
-  projection: DrawingProjection,
-  layoutTextboxStory: TextboxStoryLayouter | undefined
-): DrawingProjection {
-  // A story that sizes its box, unwrapped or fitted to its text, sizes the exclusion too.
-  const story = projection.textboxStory;
-  if (!(story?.noWrap || story?.fitHeightToText) || !layoutTextboxStory) return projection;
-  let placed = placedByLayouter.get(layoutTextboxStory);
-  if (!placed) {
-    placed = new WeakMap();
-    placedByLayouter.set(layoutTextboxStory, placed);
-  }
-  let result = placed.get(projection);
-  if (!result) {
-    result = textboxPlacementProjection(projection, layoutTextboxStory(projection));
-    placed.set(projection, result);
-  }
-  return result;
-}
-
 /** Paragraph-local square/tight/through zones synthesized during break. */
 export function synthesizeParagraphWrapExclusionZones(options: {
   readonly frameBase?: BodyAnchorFrameBase;
@@ -531,37 +457,43 @@ export function synthesizeParagraphWrapExclusionZones(options: {
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
   /** Lays out a text box story, so an unwrapped box carves the width its text gives it. */
   readonly layoutTextboxStory?: TextboxStoryLayouter;
+  /** A header or footer paragraph: its objects carve where they are (`story-own-anchors.ts`). */
+  readonly storyOwn?: import('./story-own-anchors.ts').StoryOwnLineAnchor | undefined;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return Object.freeze([]);
   const offsets = drawingModelOffsetsInParagraph(options.paragraph);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
   const zones: ExclusionZone[] = [];
-  for (const atom of atoms) {
-    // A drawing the display mode resolves away publishes no record, so it must carve no
-    // hole either: the original view must not wrap text around an insertion it hides.
-    if (
-      !revisionsVisible(atom.revisions, displayMode, options.revisionAuthorFilter) ||
-      revisionMarkupHidesDrawing(atom.revisions, displayMode, options.revisionAuthorFilter)
-    )
-      continue;
-    if (anchoredOutOfCell(atom.projection, options)) continue;
-    if (!wrapProducesExclusion(atom.projection.wrap) || atom.projection.wrap === 'topAndBottom')
-      continue;
+  // A drawing the display mode resolves away publishes no record, so it must carve no
+  // hole either: the original view must not wrap text around an insertion it hides.
+  const carving = atoms.filter(
+    (atom) =>
+      revisionsVisible(atom.revisions, displayMode, options.revisionAuthorFilter) &&
+      !revisionMarkupHidesDrawing(atom.revisions, displayMode, options.revisionAuthorFilter) &&
+      !anchoredOutOfCell(atom.projection, options) &&
+      wrapProducesExclusion(atom.projection.wrap) &&
+      atom.projection.wrap !== 'topAndBottom'
+  );
+  const placed = (atom: (typeof atoms)[number]) =>
+    textSizedProjection(atom.projection, options.layoutTextboxStory);
+  const storyOwn = storyOwnAnchorsCarved(carving.map(placed), options) && options.storyOwn;
+  for (const atom of carving) {
     const modelStart = offsets.get(atom.atomId);
     if (modelStart === undefined) continue;
     const lineTop = options.anchorLineTopByModelStart.get(modelStart);
     if (lineTop === undefined) continue;
-    const projection = placedTextboxProjection(atom.projection, options.layoutTextboxStory);
+    const projection = placed(atom);
     const resolved = resolveParagraphAnchorPosition(projection, {
       ...(options.frameBase ? { frameBase: options.frameBase } : {}),
       contentLeft: options.contentLeft,
       contentRight: options.contentRight,
       lineY: options.frameBase ? options.paragraphStartY + lineTop : lineTop,
       ownerPartName: options.drawingLayout.ownerPartName,
-      cellBox: options.anchorCellBox ?? null,
+      ...breakTimeCellPlacement(projection, options),
     });
-    const anchorY = options.frameBase ? resolved.y : options.paragraphStartY + lineTop;
+    const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
+    const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);
     const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
       projection,
@@ -593,8 +525,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
-        verticalBand: verticalBandOfExclusion(input),
-        input,
+        ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );
   }
@@ -613,7 +544,7 @@ export function synthesizeParagraphTopAndBottomZones(options: {
   readonly anchorLineTopByModelStart: ReadonlyMap<number, number>;
   readonly sourceOrderOf?: (drawingNodeId: string) => number | undefined;
   readonly columnIndex?: number;
-  /** Set inside a table cell; with the scope, drops the anchors Word lays out off the cell. */
+  /** Set inside a table cell; with the scope, drops the anchors laid out off the cell. */
   readonly anchorCellBox?: LayoutBox | null;
   readonly cellAnchorScope?: CellAnchorScope;
   /** Which revisions this pass resolves away — see {@link publishAnchoredDrawingsForParagraph}. */
@@ -621,6 +552,8 @@ export function synthesizeParagraphTopAndBottomZones(options: {
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
   /** The body page's frames, which place a page- or margin-framed band at its own position. */
   readonly frameBase?: BodyAnchorFrameBase;
+  /** Lays out text box stories, so a box or group that fits its text bands at that size. */
+  readonly layoutTextboxStory?: TextboxStoryLayouter;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return Object.freeze([]);
@@ -645,21 +578,30 @@ export function synthesizeParagraphTopAndBottomZones(options: {
     if (modelStart === undefined) continue;
     const lineTop = options.anchorLineTopByModelStart.get(modelStart);
     if (lineTop === undefined) continue;
-    const pageFramed = pageFramedBandY(atom.projection, options);
+    // A box or group that fits its text bands at its fitted size, and aligns by it.
+    const projection = textSizedProjection(atom.projection, options.layoutTextboxStory);
+    const pageFramed = pageFramedBandY(projection, options);
     const paragraphY = options.paragraphStartY;
-    const vertical = atom.projection.position?.vertical ?? null;
+    const vertical = projection.position?.vertical ?? null;
     const authoredY = topAndBottomBandAnchorY(paragraphY + lineTop, vertical, paragraphY);
-    const anchorY = pageFramed ?? paragraphBandTop(authoredY, atom.projection, options);
-    const measure = measureInlineDrawing(atom.projection);
+    const measure = measureInlineDrawing(projection);
+    // An aligned band puts the box the float lays out by at the anchor line. For a turned float
+    // that box is the turned box about the extent centre, so the extent starts above or below
+    // it (`turned-float-layout.ts`). An unturned box is the extent, and nothing moves.
+    const alignedShift =
+      pageFramed === null && vertical?.align != null
+        ? (measure.height - layoutBoxSize(projection, measure).height) / 2
+        : 0;
+    const anchorY = (pageFramed ?? paragraphBandTop(authoredY, projection, options)) - alignedShift;
     const geometry = drawingGeometryFromProjection({
-      projection: atom.projection,
+      projection,
       anchorX: options.contentLeft,
       anchorY,
       extentWidth: measure.width,
       extentHeight: measure.height,
     });
     const input = wrapExclusionInputForProjection({
-      projection: atom.projection,
+      projection,
       geometry,
       contentLeft: options.contentLeft,
       contentRight: options.contentRight,

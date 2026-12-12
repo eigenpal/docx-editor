@@ -31,13 +31,17 @@ import {
   type CollaborationRoomGatePayload,
   type CompactCollaborationStateOptions,
 } from './room-generation.ts';
-import {
-  collaborationMigrationNeed,
-  migrateCollaborationRoom,
-  type CollaborationMigrationCheck,
-  type CollaborationMigrationPosition,
-} from './room-migration.ts';
+import { collaborationMigrationNeed, migrateCollaborationRoom } from './room-migration.ts';
 import { prepareCollaborationServerDocument } from './server-document.ts';
+import { COLLABORATION_FORMAT_VERSION } from './document-format.ts';
+import {
+  COLLABORATION_UPGRADE_PARAMETER,
+  drainMessage,
+  drainedIdOf,
+  formatRefusalOf,
+  formatDiagnostic,
+  isUpgradeCapable,
+} from './room-upgrade.ts';
 
 /**
  * The largest saved state, in bytes, that the server upgrades while it loads the room.
@@ -50,247 +54,33 @@ import { prepareCollaborationServerDocument } from './server-document.ts';
  */
 const DEFAULT_MAX_UPGRADE_STATE_BYTES = 64 * 1024 * 1024;
 
-/** A `.docx` export of a room, with the state it was exported from. @public */
-export interface CollaborationRoomExport {
-  /** The room's document as a `.docx` file. */
-  readonly docx: Uint8Array;
-  /** The SHA-256 of the room state that `docx` was exported from, in lowercase hex. */
-  readonly stateDigest: string;
-}
+/** How long a room hold lasts without renewal. */
+const DEFAULT_HOLD_MS = 30_000;
 
-/** A room as storage holds it. @public */
-export interface StoredCollaborationRoom {
-  /** The room state: one Yjs update. */
-  readonly state: Uint8Array;
-  /**
-   * The export of `state`. In `save`, `null` means that this store has no new export: keep
-   * the export that storage already holds. In `load`, `null` means that storage holds none.
-   */
-  readonly export: CollaborationRoomExport | null;
-}
+/** The close code for the sockets of a room that storage replaced under this server. */
+const SUPERSEDED_CLOSE_CODE = 4410;
 
-/**
- * Where `collaborationServerExtension` keeps rooms. Implement it over your database or object
- * storage.
- *
- * Write `state` and `export` in one atomic operation where storage allows. If it does not,
- * write the state first, and the export and its digest together. The digest then protects
- * an upgrade: an export of another state is never used, and the next load replaces it.
- *
- * @public
- */
-export interface CollaborationRoomStorage {
-  /** The stored room, or `null` when storage holds no room of this name. */
-  load(roomName: string): Promise<StoredCollaborationRoom | null> | StoredCollaborationRoom | null;
-  /** Store the room. When `room.export` is `null`, keep the stored export. */
-  save(roomName: string, room: StoredCollaborationRoom): Promise<void> | void;
-  /**
-   * Keep the state of an earlier format before an upgraded room replaces it. Called once
-   * for each upgrade, before `save`. An error from it stops the upgrade and leaves the
-   * stored room as it is. Without this method, the earlier state is not kept.
-   */
-  backUp?(roomName: string, state: Uint8Array): Promise<void> | void;
-}
+/** How long a drain waits for its clients. */
+const DEFAULT_DRAIN_TIMEOUT_MS = 2000;
 
-/**
- * Why the server did not upgrade a saved room of an earlier format.
- *
- * - `disabled`: `upgradeOnLoad` is `false`.
- * - `no-export`: storage holds no export of the room.
- * - `stale-export`: the export was made from another state than the stored one.
- * - `too-large`: the state is larger than `maxUpgradeStateBytes`.
- * - `check-failed`: the upgraded room differs from the export.
- * - `error`: the state or the export cannot be read; `code` says why.
- *
- * @public
- */
-export type CollaborationRoomUpgradeRefusal =
-  'disabled' | 'no-export' | 'stale-export' | 'too-large' | 'check-failed' | 'error';
+import type {
+  CollaborationBackfillResult,
+  CollaborationDrainResult,
+  CollaborationRoomHolder,
+  CollaborationRoomStorage,
+  CollaborationRoomUpgradeRefusal,
+  CollaborationServerConnection,
+  CollaborationServerEvent,
+  CollaborationServerExtension,
+  CollaborationServerInstance,
+  CollaborationServerLoad,
+  CollaborationServerOptions,
+  CollaborationServerSocket,
+  CollaborationServerStore,
+  StoredCollaborationRoom,
+} from './collaboration-server-types.ts';
 
-/** Something the collaboration server did to a room, for logs and metrics. @public */
-export type CollaborationServerEvent =
-  | {
-      /** The server upgraded a saved room to this build's format and stored it. */
-      readonly type: 'room-upgraded';
-      readonly roomName: string;
-      /** The earlier format, or `unversioned`. */
-      readonly from: string;
-      /** This build's format. */
-      readonly to: string;
-      /** Paragraphs the editor can neither show nor edit in the upgraded room. */
-      readonly hidden: number;
-      /** Where the first such paragraphs are, at most 20. */
-      readonly hiddenAt: readonly CollaborationMigrationPosition[];
-    }
-  | {
-      /**
-       * The server left a saved room of an earlier format as it is, and refused the load.
-       * Clients get `saved-room-unavailable`.
-       */
-      readonly type: 'room-upgrade-refused';
-      readonly roomName: string;
-      readonly reason: CollaborationRoomUpgradeRefusal;
-      /** The failure code, for `error`. */
-      readonly code?: string;
-      /** The checks that failed, for `check-failed`. */
-      readonly failed?: readonly CollaborationMigrationCheck[];
-      /** The XML parts that differ, for `check-failed`. */
-      readonly changedParts?: readonly string[];
-      /** Where the first paragraphs differ, for `check-failed`. Positions, never text. */
-      readonly differencesAt?: readonly CollaborationMigrationPosition[];
-    }
-  | {
-      /**
-       * The server refused to load a saved room, and left it as it is. `code` is
-       * `collaboration-format-mismatch` for a room that a later release wrote, and
-       * `invalid-saved-room` for state that forms no document.
-       */
-      readonly type: 'room-load-refused';
-      readonly roomName: string;
-      readonly code: string;
-    }
-  | {
-      /** A compaction on load failed. The room loaded as it was stored. */
-      readonly type: 'room-compaction-failed';
-      readonly roomName: string;
-      readonly code: string;
-    }
-  | {
-      /**
-       * The room does not export as a document, so the server did not store it. Storage
-       * keeps the last room that exported.
-       */
-      readonly type: 'room-export-failed';
-      readonly roomName: string;
-      readonly code: string;
-    };
-
-/** What a new room starts from. @public */
-export interface CreateCollaborationRoomRequest {
-  /** The room's name on the server. */
-  readonly roomName: string;
-  /** The context that `onAuthenticate` returned for the connection that opens the room. */
-  readonly context: unknown;
-}
-
-/** Options for {@link collaborationServerExtension}. @public */
-export interface CollaborationServerOptions {
-  /**
-   * Where rooms are kept. With it, the server loads each room from storage, checks it, and
-   * stores it with a `.docx` export. Without it, load and store the room in your own hooks.
-   */
-  readonly storage?: CollaborationRoomStorage;
-  /**
-   * The state of a room that storage does not hold, such as the result of
-   * `createCollaborationState`. The server stores it before anyone syncs. Return `null` to
-   * leave the room empty, for its first participant to seed. Throw to refuse the room. Used
-   * only with `storage`.
-   */
-  readonly createRoom?: (
-    request: CreateCollaborationRoomRequest
-  ) => Promise<Uint8Array | null> | Uint8Array | null;
-  /**
-   * Upgrade a saved room of an earlier collaboration format when the server loads it, from
-   * its stored export. Default `true`. With `false`, the server refuses such a room.
-   */
-  readonly upgradeOnLoad?: boolean;
-  /**
-   * The largest saved state, in bytes, that the server upgrades while it loads the room.
-   * Default 64 MiB. The upgrade runs on the server's thread, so every room on the process
-   * waits for it: on a laptop, 0.5 seconds for a 75 KB document (4 MiB of state) and
-   * 7 seconds for a 521-page document (46 MiB). A larger room is refused with `too-large`;
-   * upgrade it in a job with `migrateCollaborationRoom`. Lower the value to keep long
-   * upgrades off the server.
-   */
-  readonly maxUpgradeStateBytes?: number;
-  /**
-   * Compact a stored room when the server loads it, with `compactCollaborationState`, and
-   * store the result. Default `false`. Pass options to set the gain that makes a compaction
-   * worth it. A compacted room is a new generation: a replica of the room before it is
-   * refused with `room-generation-changed`, and rejoins.
-   */
-  readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
-  /**
-   * The shortest time, in milliseconds, between two exports of one room while people are
-   * connected. Default 0: every store exports, so every stored state is one that exports.
-   * An export runs on the server's thread: on a laptop, 0.2 seconds for a 75 KB document
-   * and 2 seconds for a 521-page document. Raise this for large documents.
-   *
-   * A store inside the interval writes a state that the server did not check, and leaves
-   * the stored export stale. A room always exports before it unloads. If the server stops
-   * before that, the next load in the same format replaces the export; a load in a later
-   * format refuses the room. If an unchecked state does not export, every later load
-   * refuses it with `invalid-saved-room`, and the stored export holds the last document
-   * that exported.
-   */
-  readonly exportIntervalMs?: number;
-  /**
-   * The collaboration format a connecting client names. The default reads the
-   * `collaborationFormat` query parameter, which the provider hooks and
-   * `createHocuspocusCollaboration` send. Replace it to read the format from your own
-   * token. The claim prevents accidental mixed rooms; it does not authenticate a client.
-   */
-  readonly readClientFormat?: (connection: CollaborationServerConnection) => unknown;
-  /** Called for each event. Errors it throws are ignored. Events hold no document text. */
-  readonly onEvent?: (event: CollaborationServerEvent) => void;
-}
-
-/** What the server knows about a connecting client in `onAuthenticate`. @public */
-export interface CollaborationServerConnection {
-  /** The room the client asks for. */
-  readonly documentName: string;
-  /** The token the provider sent. */
-  readonly token: string;
-  /** The query parameters of the connection URL. */
-  readonly requestParameters: URLSearchParams;
-}
-
-/** What Hocuspocus passes to `onLoadDocument`, as far as the extension reads it. @public */
-export interface CollaborationServerLoad {
-  /** The room's name on the server. */
-  readonly documentName: string;
-  /** The room's server-side `Y.Doc`, still empty. */
-  readonly document: Y.Doc;
-  /** The context that `onAuthenticate` returned for the connection that opens the room. */
-  readonly context: unknown;
-}
-
-/** What Hocuspocus passes to `onStoreDocument`, as far as the extension reads it. @public */
-export interface CollaborationServerStore {
-  /** The room's name on the server. */
-  readonly documentName: string;
-  /** The room's server-side `Y.Doc`. */
-  readonly document: Y.Doc;
-  /** Connections to the room when Hocuspocus built the payload. */
-  readonly clientsCount?: number;
-}
-
-/**
- * The Hocuspocus extension that {@link collaborationServerExtension} returns. Pass it in the
- * `extensions` of your server configuration.
- *
- * @public
- */
-export interface CollaborationServerExtension {
-  /** The extension's name in Hocuspocus. */
-  readonly extensionName: string;
-  /** High, so the extension runs before the other extensions and your own hooks. */
-  readonly priority: number;
-  /** Refuses a client of another collaboration format. */
-  onAuthenticate(connection: CollaborationServerConnection): Promise<void>;
-  /** Prepares the room document and, with `storage`, loads the room. */
-  onLoadDocument(payload: CollaborationServerLoad): Promise<void>;
-  /** Sends the loaded room to nobody, so the first participant receives it once. */
-  afterLoadDocument(payload: CollaborationServerLoad): Promise<void>;
-  /** Refuses a replica of an earlier room generation. */
-  beforeHandleMessage(payload: CollaborationRoomGatePayload): Promise<void>;
-  /** Stores a room whose last store wrote no export or failed, before the room unloads. */
-  beforeUnloadDocument(payload: CollaborationServerStore): Promise<void>;
-  /** Forgets when the room was last exported. */
-  afterUnloadDocument(payload: { readonly documentName: string }): Promise<void>;
-  /** Stores the room with its export. Present only with `storage`. */
-  onStoreDocument?(payload: CollaborationServerStore): Promise<void>;
-}
+export type * from './collaboration-server-types.ts';
 
 /** Runs before every other extension and your own hooks, and after a telemetry wrapper. */
 const EXTENSION_PRIORITY = Number.MAX_SAFE_INTEGER - 1;
@@ -391,12 +181,133 @@ export function collaborationServerExtension(
     ((connection: CollaborationServerConnection) =>
       connection.requestParameters.get(COLLABORATION_FORMAT_PARAMETER));
 
+  const serverId = options.serverId ?? globalThis.crypto.randomUUID();
+  const holdMs = options.holdMs ?? DEFAULT_HOLD_MS;
+  if (!Number.isFinite(holdMs) || holdMs < 0) {
+    throw new TypeError('holdMs must be a number of milliseconds, 0 or more.');
+  }
+  let instance: CollaborationServerInstance | null = null;
+  /** The digest of the state this server last read or stored, for each open room. */
+  const lastDigest = new Map<string, string | null>();
+  /** Open rooms that storage replaced under this server. Their state is never stored. */
+  const superseded = new Set<string>();
+  /** Open rooms this server holds in storage. */
+  const held = new Map<string, CollaborationRoomHolder>();
+  const roomNames = new WeakMap<Y.Doc, string>();
+  const renewing = new WeakSet<CollaborationRoomHolder>();
+  let holdTimer: ReturnType<typeof setInterval> | null = null;
+  /** The sockets of each room that hold the upgrade protocol. */
+  const capable = new Map<string, Set<string>>();
+  /** The servers whose `destroy` drains first. */
+  const drainsOnStop = new WeakSet<object>();
+  /** The running drain: its ID and how many clients answered. */
+  let draining: { readonly id: string; answer(room: string, socket: string): void } | null = null;
+  const isCapable = (parameters: URLSearchParams | undefined): boolean =>
+    isUpgradeCapable(parameters?.get(COLLABORATION_UPGRADE_PARAMETER));
+
   const emit = (event: CollaborationServerEvent): void => {
     try {
       options.onEvent?.(event);
     } catch {
       // A failing log sink must not refuse a room.
     }
+  };
+
+  /** Store the room on the condition that storage holds the state this server last saw. */
+  const saveRoom = async (
+    store: CollaborationRoomStorage,
+    roomName: string,
+    room: StoredCollaborationRoom,
+    replaces: string | null
+  ): Promise<boolean> => {
+    if (
+      (await store.save(roomName, room, {
+        replaces,
+        ...(held.has(roomName) ? { serverId } : {}),
+      })) === false
+    )
+      return false;
+    lastDigest.set(roomName, await sha256Hex(room.state));
+    return true;
+  };
+
+  const conflict = (roomName: string): void => {
+    if (superseded.has(roomName)) return;
+    superseded.add(roomName);
+    unsaved.delete(roomName);
+    staleExports.delete(roomName);
+    emit({ type: 'room-store-conflict', roomName });
+    // Close the sockets, not only the room's connections on them: a client opens a new
+    // socket by itself, and its next request is answered with the state of the deployment.
+    for (const connection of instance?.documents.get(roomName)?.getConnections?.() ?? []) {
+      try {
+        connection.webSocket?.close(SUPERSEDED_CLOSE_CODE, 'room-upgrade-pending');
+      } catch {
+        // A socket that is closed already needs nothing.
+      }
+    }
+  };
+
+  const renewHolds = (store: CollaborationRoomStorage): void => {
+    for (const [roomName, previous] of held) {
+      if (superseded.has(roomName)) continue;
+      if (previous.until <= Date.now()) {
+        conflict(roomName);
+        continue;
+      }
+      if (renewing.has(previous)) continue;
+      renewing.add(previous);
+      const next = { ...previous, until: Date.now() + holdMs };
+      void Promise.resolve()
+        .then(() => store.hold?.(roomName, next, serverId))
+        .then((ok) => {
+          if (held.get(roomName) !== previous) return;
+          if (ok === false) conflict(roomName);
+          else held.set(roomName, next);
+        })
+        .catch(() => {
+          // Retry only while the last confirmed hold remains valid.
+        })
+        .finally(() => renewing.delete(previous));
+    }
+  };
+
+  const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
+    if (!store.hold || holdMs === 0) return;
+    const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
+    if ((await store.hold(roomName, holder, null)) === false) {
+      const current = await store.load(roomName);
+      if (current?.holder)
+        emit({ type: 'room-upgrade-deferred', roomName, heldBy: current.holder.serverId });
+      throw refusal('room-upgrade-pending');
+    }
+    held.set(roomName, holder);
+    if (holdTimer === null) {
+      holdTimer = setInterval(() => renewHolds(store), Math.max(1, Math.floor(holdMs / 3)));
+      (holdTimer as { unref?: () => void }).unref?.();
+    }
+  };
+
+  const releaseHold = async (roomName: string): Promise<void> => {
+    if (!held.delete(roomName)) return;
+    if (held.size === 0) stopHolds();
+    try {
+      await storage?.hold?.(roomName, null, serverId);
+    } catch {
+      // Storage expires the hold if a release fails.
+    }
+  };
+
+  const stopHolds = (): void => {
+    if (holdTimer !== null) clearInterval(holdTimer);
+    holdTimer = null;
+  };
+
+  /** The other server that holds the room now, or null. */
+  const holderElsewhere = (stored: StoredCollaborationRoom): CollaborationRoomHolder | null => {
+    const holder = stored.holder;
+    if (!holder || holder.serverId === serverId) return null;
+    return typeof holder.until === 'number' && holder.until > Date.now() ? holder : null;
   };
 
   /** Refuse the load of a room of an earlier format, and say why to the operator only. */
@@ -417,6 +328,12 @@ export function collaborationServerExtension(
     roomName: string,
     stored: StoredCollaborationRoom
   ): Promise<Uint8Array> => {
+    // That server can still accept edits, and an upgrade now would not contain them.
+    const holder = holderElsewhere(stored);
+    if (holder) {
+      emit({ type: 'room-upgrade-deferred', roomName, heldBy: holder.serverId });
+      throw refusal('room-upgrade-pending');
+    }
     if (!upgradeOnLoad) return refuseUpgrade(roomName, 'disabled');
     if (!stored.export) return refuseUpgrade(roomName, 'no-export');
     if (stored.state.byteLength > maxUpgradeStateBytes) return refuseUpgrade(roomName, 'too-large');
@@ -450,10 +367,20 @@ export function collaborationServerExtension(
     await store.backUp?.(roomName, stored.state);
     // The check proved that the upgraded room holds the document of this export, so the
     // export stays, now as the export of the upgraded state.
-    await store.save(roomName, {
-      state: migrated.state,
-      export: { docx: stored.export.docx, stateDigest: await sha256Hex(migrated.state) },
-    });
+    const saved = await saveRoom(
+      store,
+      roomName,
+      {
+        state: migrated.state,
+        export: { docx: stored.export.docx, stateDigest: await sha256Hex(migrated.state) },
+      },
+      stored.export.stateDigest
+    );
+    if (!saved) {
+      // Another server replaced the room in this time. The client loads that room next.
+      emit({ type: 'room-store-conflict', roomName });
+      throw refusal('room-upgrade-pending');
+    }
     emit({
       type: 'room-upgraded',
       roomName,
@@ -469,7 +396,7 @@ export function collaborationServerExtension(
    * Refuse saved state that is not a complete room of this build's format. Returns the
    * room's `.docx` export, which is the proof that the room forms a document.
    */
-  const checkStoredRoom = (roomName: string, state: Uint8Array): Uint8Array => {
+  const checkStoredRoom = (roomName: string, state: Uint8Array, quiet = false): Uint8Array => {
     const candidate = new Y.Doc();
     try {
       prepareCollaborationServerDocument(candidate);
@@ -481,7 +408,7 @@ export function collaborationServerExtension(
         error instanceof CollaborationSchemaError && FORMAT_MISMATCHES.has(error.code)
           ? error.code
           : 'invalid-saved-room';
-      emit({ type: 'room-load-refused', roomName, code });
+      if (!quiet) emit({ type: 'room-load-refused', roomName, code });
       throw refusal(code, error);
     } finally {
       candidate.destroy();
@@ -493,18 +420,24 @@ export function collaborationServerExtension(
     payload: CollaborationServerLoad
   ) => {
     const roomName = payload.documentName;
+    superseded.delete(roomName);
     const stored = await store.load(roomName);
     if (!stored) {
+      lastDigest.set(roomName, null);
       const created = (await createRoom?.({ roomName, context: payload.context })) ?? null;
       if (!created) return;
       const docx = checkStoredRoom(roomName, created);
       // Hocuspocus does not store state applied during a load, so a restart before the
       // first edit would create the room a second time. The export goes with it: a room
       // that nobody edits is never stored again, and must still upgrade.
-      await store.save(roomName, {
-        state: created,
-        export: { docx, stateDigest: await sha256Hex(created) },
-      });
+      const saved = await saveRoom(
+        store,
+        roomName,
+        { state: created, export: { docx, stateDigest: await sha256Hex(created) } },
+        null
+      );
+      // Another server created the room in this time. The client loads that room next.
+      if (!saved) throw refusal('room-upgrade-pending');
       Y.applyUpdate(payload.document, created);
       return;
     }
@@ -517,12 +450,22 @@ export function collaborationServerExtension(
     }
     if (need === 'later-format') {
       emit({ type: 'room-load-refused', roomName, code: 'collaboration-format-mismatch' });
-      throw refusal('collaboration-format-mismatch');
+      // A later server wrote the room, so the deployment has not reached this server yet.
+      throw refusal(
+        isCapable(payload.requestParameters)
+          ? 'collaboration-server-outdated'
+          : 'collaboration-format-mismatch'
+      );
     }
     if (need === 'earlier-format') {
       // The migration read the upgraded room as a complete document already.
       Y.applyUpdate(payload.document, await upgrade(store, roomName, stored));
       return;
+    }
+    const holder = holderElsewhere(stored);
+    if (holder && store.hold && holdMs > 0) {
+      emit({ type: 'room-upgrade-deferred', roomName, heldBy: holder.serverId });
+      throw refusal('room-upgrade-pending');
     }
     const docx = checkStoredRoom(roomName, stored.state);
     // The room loads as it was stored when a compaction fails: the check above passed.
@@ -541,13 +484,20 @@ export function collaborationServerExtension(
     // another state, gets a current one here. That covers a room stored before the server
     // used the extension, and a server that stopped between two exports. A compacted room
     // holds the same document, so the same export is its export.
-    const current =
-      stored.export !== null && stored.export.stateDigest === (await sha256Hex(stored.state));
+    const storedDigest = await sha256Hex(stored.state);
+    lastDigest.set(roomName, storedDigest);
+    const current = stored.export !== null && stored.export.stateDigest === storedDigest;
     if (compacted || !current) {
-      await store.save(roomName, {
-        state,
-        export: { docx, stateDigest: await sha256Hex(state) },
-      });
+      const saved = await saveRoom(
+        store,
+        roomName,
+        { state, export: { docx, stateDigest: await sha256Hex(state) } },
+        storedDigest
+      );
+      if (!saved) {
+        emit({ type: 'room-store-conflict', roomName });
+        throw refusal('room-upgrade-pending');
+      }
     }
     Y.applyUpdate(payload.document, state);
   };
@@ -558,6 +508,9 @@ export function collaborationServerExtension(
     force = false
   ) => {
     const roomName = payload.documentName;
+    // Storage holds a room that replaced this one. Its clients reconnect and load that room.
+    if (superseded.has(roomName)) return;
+    const replaces = lastDigest.get(roomName) ?? null;
     const state = Y.encodeStateAsUpdate(payload.document);
     // Hocuspocus builds the payload when the room changes and may run the store later, so
     // `clientsCount` can be the count at the last edit. The document knows the count now.
@@ -569,7 +522,8 @@ export function collaborationServerExtension(
     const due = force || unloading || last === undefined || Date.now() - last >= exportIntervalMs;
     if (!due) {
       unsaved.add(roomName);
-      await store.save(roomName, { state, export: null });
+      if (!(await saveRoom(store, roomName, { state, export: null }, replaces)))
+        return conflict(roomName);
       unsaved.delete(roomName);
       staleExports.add(roomName);
       return;
@@ -589,27 +543,159 @@ export function collaborationServerExtension(
       return;
     }
     unsaved.add(roomName);
-    await store.save(roomName, { state, export: { docx, stateDigest: await sha256Hex(state) } });
+    const stored = await saveRoom(
+      store,
+      roomName,
+      { state, export: { docx, stateDigest: await sha256Hex(state) } },
+      replaces
+    );
+    if (!stored) return conflict(roomName);
     unsaved.delete(roomName);
     exportedAt.set(roomName, Date.now());
     staleExports.delete(roomName);
   };
 
+  const backfillExports = async (): Promise<CollaborationBackfillResult> => {
+    const result = { exported: 0, current: 0, skipped: 0, failed: 0 };
+    if (!storage?.list) return result;
+    for await (const roomName of storage.list()) {
+      // An open room exports itself with each store.
+      if (instance?.documents.has(roomName)) {
+        result.skipped += 1;
+        continue;
+      }
+      const stored = await storage.load(roomName);
+      if (!stored) continue;
+      let need;
+      try {
+        need = collaborationMigrationNeed(stored.state);
+      } catch {
+        result.failed += 1;
+        continue;
+      }
+      if (need !== 'current' || holderElsewhere(stored)) {
+        result.skipped += 1;
+        continue;
+      }
+      const stateDigest = await sha256Hex(stored.state);
+      if (stored.export?.stateDigest === stateDigest) {
+        result.current += 1;
+        continue;
+      }
+      let docx: Uint8Array;
+      try {
+        docx = checkStoredRoom(roomName, stored.state, true);
+      } catch {
+        result.failed += 1;
+        emit({ type: 'room-export-failed', roomName, code: 'invalid-saved-room' });
+        continue;
+      }
+      // A participant can open the room during the check. That load gives it its export.
+      if (instance?.documents.has(roomName)) {
+        result.skipped += 1;
+        continue;
+      }
+      const saved = await storage.save(
+        roomName,
+        { state: stored.state, export: { docx, stateDigest } },
+        { replaces: stateDigest }
+      );
+      if (saved === false) {
+        result.skipped += 1;
+        continue;
+      }
+      result.exported += 1;
+      emit({ type: 'room-export-backfilled', roomName });
+      // One room for each turn of the event loop, so that open rooms keep their turns.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    return result;
+  };
+
+  let stoppingServer = false;
+  const runDrain = async (
+    drainOptions: { readonly timeoutMs?: number } = {}
+  ): Promise<CollaborationDrainResult> => {
+    const timeoutMs = drainOptions.timeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
+    const rooms = instance ? [...instance.documents.entries()] : [];
+    const pending = new Map(rooms.map(([name]) => [name, new Set(capable.get(name))]));
+    let asked = 0;
+    for (const sockets of pending.values()) asked += sockets.size;
+    let answered = 0;
+    if (asked > 0) {
+      const id = globalThis.crypto.randomUUID();
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, timeoutMs);
+        draining = {
+          id,
+          answer(room, socket) {
+            if (!pending.get(room)?.delete(socket)) return;
+            answered += 1;
+            if (answered < asked) return;
+            clearTimeout(timer);
+            resolve();
+          },
+        };
+        for (const [, document] of rooms) document.broadcastStateless?.(drainMessage(id));
+      });
+      draining = null;
+    }
+    const result = { rooms: rooms.length, asked, answered: Math.min(answered, asked) };
+    emit({ type: 'rooms-drained', ...result });
+    return result;
+  };
+
+  let activeDrain: Promise<CollaborationDrainResult> | null = null;
+  const drain: typeof runDrain = (options) =>
+    (activeDrain ??= runDrain(options).finally(() => {
+      draining = null;
+      activeDrain = null;
+    }));
+
   return {
     extensionName: 'docx-editor-collaboration',
     priority: EXTENSION_PRIORITY,
     async onAuthenticate(connection: CollaborationServerConnection): Promise<void> {
+      // Storage holds a room that replaced the one this server has open. The room unloads
+      // when its connections are gone, and the next request loads the stored room.
+      if (stoppingServer || draining || superseded.has(connection.documentName))
+        throw refusal('room-upgrade-pending');
+      const format = readClientFormat(connection);
       try {
-        assertCollaborationFormatCompatibility(readClientFormat(connection));
+        assertCollaborationFormatCompatibility(format);
       } catch (error) {
-        if (error instanceof CollaborationSchemaError) throw refusal(error.code, error);
-        throw error;
+        if (!(error instanceof CollaborationSchemaError)) throw error;
+        // A client that holds the upgrade protocol learns which side is older, so that it
+        // loads the current app or waits, without a person.
+        const reason = formatRefusalOf(
+          format,
+          COLLABORATION_FORMAT_VERSION,
+          isCapable(connection.requestParameters)
+        );
+        const failure = refusal(reason, error);
+        // Hocuspocus logs message and sends only the stable reason to the participant.
+        failure.message = formatDiagnostic(format, COLLABORATION_FORMAT_VERSION, reason);
+        throw failure;
       }
     },
     async onLoadDocument(payload: CollaborationServerLoad): Promise<void> {
       // First, before any update reaches it, so the server never writes a change of its own.
       prepareCollaborationServerDocument(payload.document);
-      if (storage) await loadFromStorage(storage, payload);
+      if (!storage) return;
+      // Claim before reading. Otherwise a competing load can upgrade the same snapshot.
+      const name = payload.documentName;
+      await takeHold(storage, name);
+      roomNames.set(payload.document, name);
+      try {
+        await loadFromStorage(storage, payload);
+        if (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
+          throw refusal('room-upgrade-pending');
+      } catch (error) {
+        lastDigest.delete(name);
+        superseded.delete(name);
+        await releaseHold(name);
+        throw error;
+      }
     },
     async afterLoadDocument(payload: CollaborationServerLoad): Promise<void> {
       // Hocuspocus holds back a small update until its next turn, and then sends it to every
@@ -618,6 +704,14 @@ export function collaborationServerExtension(
       (payload.document as { flush?: () => void }).flush?.();
     },
     async beforeHandleMessage(payload: CollaborationRoomGatePayload): Promise<void> {
+      const name = roomNames.get(payload.document);
+      if (
+        name !== undefined &&
+        (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
+      ) {
+        conflict(name);
+        throw refusal('room-upgrade-pending');
+      }
       checkCollaborationRoomGeneration(payload);
     },
     async beforeUnloadDocument(payload: CollaborationServerStore): Promise<void> {
@@ -631,10 +725,59 @@ export function collaborationServerExtension(
       }
     },
     async afterUnloadDocument(payload: { readonly documentName: string }): Promise<void> {
-      exportedAt.delete(payload.documentName);
-      staleExports.delete(payload.documentName);
-      unsaved.delete(payload.documentName);
+      const roomName = payload.documentName;
+      exportedAt.delete(roomName);
+      staleExports.delete(roomName);
+      unsaved.delete(roomName);
+      lastDigest.delete(roomName);
+      capable.delete(roomName);
+      superseded.delete(roomName);
+      await releaseHold(roomName);
     },
+    async onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
+      instance = payload.instance;
+      if (storage?.list && options.backfillExports !== false) {
+        const timer = setTimeout(() => {
+          void backfillExports().catch(() => {
+            // The pass is an optimization. A room without an export gets one when it loads.
+          });
+        }, 0);
+        (timer as { unref?: () => void }).unref?.();
+      }
+    },
+    async onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
+      // The Hocuspocus `Server` stops on a signal with no hook before it closes its
+      // connections. Its `destroy` drains first, so a deployment that stops the server as it
+      // always did loses no edit of a connected client.
+      const server = payload.instance.server;
+      if (!server || options.drainOnStop === false || drainsOnStop.has(server)) return;
+      drainsOnStop.add(server);
+      const destroy = server.destroy.bind(server);
+      let stopping: Promise<void> | null = null;
+      server.destroy = () => {
+        stoppingServer = true;
+        return (stopping ??= drain().then(destroy, destroy));
+      };
+    },
+    async connected(payload: CollaborationServerSocket): Promise<void> {
+      if (!isCapable(payload.requestParameters)) return;
+      const sockets = capable.get(payload.documentName) ?? new Set<string>();
+      sockets.add(payload.socketId);
+      capable.set(payload.documentName, sockets);
+    },
+    async onDisconnect(payload: CollaborationServerSocket): Promise<void> {
+      capable.get(payload.documentName)?.delete(payload.socketId);
+    },
+    async onStateless({ documentName, connection, payload }): Promise<void> {
+      if (connection && draining && drainedIdOf(payload) === draining.id) {
+        draining.answer(documentName, connection.socketId);
+      }
+    },
+    async onDestroy(): Promise<void> {
+      stopHolds();
+    },
+    drain,
+    backfillExports,
     ...(storage
       ? {
           async onStoreDocument(payload: CollaborationServerStore): Promise<void> {

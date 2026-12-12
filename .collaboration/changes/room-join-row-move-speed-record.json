@@ -1,0 +1,17 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each participant walked every node of a story part to resolve remote carets after a structural edit. An editor that joined a room ran a forced layout pass while it mounted, and checked the node ids of the installed room document with an ancestor walk per node.",
+  "after": "Remote carets resolve through per-block memos, so a structural edit re-reads only the blocks it rebuilt. The join mount reads the published layout for its fit and page indicator. A room document that shares no node with the installed one skips the ancestor walk, because the walk over its nodes already proves each id unique.",
+  "reason": "These changes only read shared state faster. Shared data, operation fields, text offsets, remote caret addresses, validation results, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/collaboration/__tests__/presence-address-walk.test.ts",
+    "packages/core/src/collaboration/__tests__/body-paragraph-lookup.fuzz.test.ts",
+    "packages/core/src/store/__tests__/delta-id-uniqueness.test.ts",
+    "packages/core/src/editor/__tests__/zoom-controller-layout-reads.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-presence.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows.test.ts"
+  ],
+  "changeset": "room-join-row-move-speed",
+  "migration": null
+}

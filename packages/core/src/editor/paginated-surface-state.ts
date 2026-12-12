@@ -38,6 +38,8 @@ export interface SurfaceFormatting {
   readonly fontSizeHalfPoints: number | null;
   readonly color: string | null;
   readonly highlight: string | null;
+  /** `w:lang/@w:val` (§17.3.2.20); null when the text states none or the selection mixes them. */
+  readonly language?: string | null;
   readonly alignment: 'left' | 'center' | 'right' | 'both' | null;
   /** Paragraph base direction through the cascade; null when the selection mixes them. */
   readonly direction: 'ltr' | 'rtl' | null;
@@ -61,7 +63,7 @@ export interface SurfaceFormatting {
    *
    * The one field here that does NOT go null on disagreement: the values are the FIRST
    * touched paragraph's and `mixed` reports the disagreement per field, because a ruler
-   * must draw its handles somewhere and Word draws them at the first selected paragraph.
+   * must draw its handles somewhere and the first selected paragraph is where they go.
    */
   readonly indent: IndentFormatting | null;
   /**
@@ -143,7 +145,7 @@ export interface PaginatedSurfaceState {
   readonly collaborationStatus: CollaborationStatus | 'inactive';
   readonly lastRejection: string | null;
   /**
-   * The typing format armed at the caret (Word's stored marks), or null.
+   * The typing format armed at the caret (stored marks), or null.
    *
    * NOT document state — nothing is written until the next characters are typed — but it
    * IS observable state: `formatting()` reports it, so a host that reflects the toolbar
@@ -161,8 +163,8 @@ export interface PaginatedSurfaceState {
   /**
    * The TOC the last right-click landed on, or null.
    *
-   * A TOC refuses the caret entirely, so a right-click on one leaves the caret where it was
-   * and `selection` can never say which table of contents the user is pointing at.
+   * A right-click on a TOC row moves the caret into the row, but one inside a range keeps the
+   * range, so `selection` cannot always say which table of contents the user is pointing at.
    * This is how a host's context menu learns it. Surface chrome, not document state.
    */
   readonly contextTocId: string | null;

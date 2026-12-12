@@ -6,6 +6,14 @@ category: Export formats
 
 The converter measures text to find line wraps, row heights, and page breaks. Fonts change page references, not the Markdown font. Your renderer controls the displayed font.
 
+## Set up fonts
+
+Markdown export uses substitutes from `@docx-editor.dev/fonts` automatically. It skips system fonts when you call `exportMarkdown()`. To match PDF page breaks, [open one PDF session](/docs/2.x/export/pdf/markdown-contract#export-both-formats-from-one-session) and pass it to `exportMarkdownFrom()` and `exportPdfFrom()`.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
+
 ## Supply font files
 
 The following example registers four licensed Aptos faces through `fonts` and loads missing faces from Google Fonts through `fallbackFonts`:
@@ -65,7 +73,7 @@ The bundled substitutes match character widths for the glyphs they cover:
 | `fontPolicy` | Behavior |
 | --- | --- |
 | `'best-effort'` (default) | Allows approximate measurement for unresolved fonts. |
-| `'strict'` | Rejects font-source failures, and missing regular, bold, italic, or bold-italic faces among checked families. Fails with `ExportResourceError` code `layoutFailed`. |
+| `'strict'` | Rejects font-source failures, missing regular, bold, italic, or bold-italic faces among checked families, and families drawn in a `similar` or `coverage` substitute. Fails with `ExportResourceError` code `layoutFailed`. |
 
 Strict mode checks all four static faces, even when the document uses only regular text. It also fails when another source recovered from a font-source failure. Strict mode does not guarantee matching page breaks.
 
@@ -98,7 +106,8 @@ The exporter does not await callback promises. `fontPolicy` and `onFontResolutio
 
 | Symptom | Action |
 | --- | --- |
-| Page breaks differ from a reference rendering | Supply the source fonts through `fonts` and match `displayMode`. |
+| Page breaks differ from the expected layout | Supply the source fonts through `fonts` and match `displayMode`. |
+| `font-substitution` warning | Supply the original font, or map the family to a font with the same widths through `customFonts({ substitute })`. A CJK, mathematics, symbol, Arabic, or emoji fallback face gets no warning. |
 | `incomplete-font` warning | Supply the regular, bold, italic, and bold italic faces that `faces` does not list. |
 | `font-origin-failed` warning | Fix the resolver or path in `fontResolution.originFailures`. For remote sources, check network access. |
 | Google Fonts does not change a font | Move the replacement to `fonts`. `fallbackFonts` never overrides a resolved face. |

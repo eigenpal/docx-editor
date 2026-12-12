@@ -1,11 +1,12 @@
-// Caret motion and Shift selection around a generated table of contents. Its cached rows are
-// read-only: a motion crosses them, stops on an editable closing line, or stops at the nearest
-// editable position on its own side when nothing editable lies past the TOC.
+// Caret motion and Shift selection through a generated table of contents (TOC field;
+// ECMA-376 Part 1, 17.16.5.68). The caret moves through its cached rows as through other
+// text. Writes into the rows are refused, so the rows keep the field's generated result.
 
 import { afterEach, expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import type { NavigationCommand } from '../../layout/semantic-interaction.ts';
+import { TOC_READ_ONLY_REFUSAL } from '../surface-toc-ranges.ts';
 
 const run = (s: string) => `<w:r><w:t>${s}</w:t></w:r>`;
 const begin =
@@ -40,153 +41,145 @@ for (const [shape, toc] of [
   ['bare field', bare],
   ['content control', controlled],
 ] as const) {
-  test(`Ctrl+Home and Page Up after a TOC that starts the document stop on its closing line (${shape})`, () => {
-    const { at, from } = mount(`${toc}<w:p>${run('After')}</w:p><w:p>${run('More')}</w:p>`);
-    for (const command of ['documentStart', 'pageUp', 'up'] as const) {
-      expect(from(2, 3, command).head).toEqual(at(1, 0));
-      expect(from(2, 3, command, true)).toEqual({ anchor: at(2, 3), head: at(1, 0) });
-    }
-    // Home stays on the caret's own line.
-    expect(from(2, 3, 'lineStart').head).toEqual(at(2, 0));
+  test(`Down, Up, Right, and Left step into the rows and out of them one line at a time (${shape})`, () => {
+    const { at, from } = mount(`<w:p>${run('Before')}</w:p>${toc}<w:p>${run('After')}</w:p>`);
+    // 0 Before, 1 the row "Entry", 2 the closing line, 3 After.
+    expect(from(0, 5, 'down').head.paragraphId).toBe(at(1, 0).paragraphId);
+    expect(from(0, 6, 'right').head).toEqual(at(1, 0));
+    expect(from(1, 0, 'right').head).toEqual(at(1, 1));
+    expect(from(1, 5, 'right').head).toEqual(at(2, 0));
+    expect(from(2, 0, 'left').head).toEqual(at(1, 5));
+    expect(from(2, 0, 'up').head.paragraphId).toBe(at(1, 0).paragraphId);
+    expect(from(1, 0, 'left').head).toEqual(at(0, 6));
+    expect(from(1, 2, 'down').head.paragraphId).toBe(at(2, 0).paragraphId);
   });
 }
 
-test('Ctrl+Home after a TOC without a closing line stops at the first editable position', () => {
-  const { at, from } = mount(`<w:p>${begin}${run('Entry')}${end}</w:p><w:p>${run('After')}</w:p>`);
-  for (const command of ['documentStart', 'pageUp'] as const) {
-    expect(from(1, 3, command).head).toEqual(at(1, 0));
-  }
-});
-
-test('Ctrl+End and Page Down stop before a TOC whose end mark sits in its last row', () => {
-  const lastToc = `<w:p>${begin}${run('F1')}</w:p><w:p>${run('F2')}${end}</w:p>`;
-  const { at, from } = mount(
-    `<w:p>${run('Before')}</w:p>${bare}<w:p>${run('Mid')}</w:p>${lastToc}`
-  );
-  for (const command of ['documentEnd', 'pageDown'] as const) {
-    expect(from(0, 0, command).head).toEqual(at(3, 3));
-    expect(from(3, 0, command).head).toEqual(at(3, 3));
-    expect(from(0, 2, command, true)).toEqual({ anchor: at(0, 2), head: at(3, 3) });
-  }
-  // Down crosses the first TOC's rows to its closing line, then to the paragraph after it.
-  expect(from(0, 0, 'down').head).toEqual(at(2, 0));
-  expect(from(2, 0, 'down').head.paragraphId).toBe(at(3, 0).paragraphId);
-});
-
-test('Ctrl+End stops on the closing line of an earlier TOC when nothing lies between', () => {
-  const lastToc = `<w:p>${begin}${run('F1')}</w:p><w:p>${run('F2')}${end}</w:p>`;
-  const { at, from } = mount(`<w:p>${run('Before')}</w:p>${bare}${lastToc}`);
-  expect(from(0, 0, 'documentEnd').head).toEqual(at(2, 0));
-});
-
-test('arrows and Shift+arrows stop on the closing line, then cross the rows', () => {
-  const { surface, editor, at, from } = mount(
+test('Shift+arrows extend the selection into the rows and shrink it back', () => {
+  const { surface, at, from } = mount(
     `<w:p>${run('Before')}</w:p>${bare}<w:p>${run('After')}</w:p>`
   );
-  // [command, start paragraph, start offset, where the head lands]
-  for (const [command, index, offset, landing] of [
-    ['down', 0, 6, at(2, 0)],
-    ['right', 0, 6, at(2, 0)],
-    ['up', 3, 0, at(2, 0)],
-    ['left', 3, 0, at(2, 0)],
-    ['up', 2, 0, at(0, 0)],
-    ['left', 2, 0, at(0, 6)],
-    ['down', 2, 0, at(3, 0)],
-    ['right', 2, 0, at(3, 0)],
-  ] as const) {
-    const plain = from(index, offset, command).head;
-    expect(plain.paragraphId).toBe(landing.paragraphId);
-    if (command !== 'up') expect(plain).toEqual(landing);
-    expect(from(index, offset, command, true)).toEqual({ anchor: at(index, offset), head: plain });
-  }
-  // Shift in the opposite direction shrinks the selection back.
-  from(0, 6, 'down', true);
-  surface.navigate('up', true);
-  expect(surface.state().selection.head.paragraphId).toBe(at(0, 0).paragraphId);
-  // Typing over a selection that covers the rows is refused, as for a mouse selection.
-  from(0, 6, 'documentEnd', true);
-  expect(surface.state().selection.head).toEqual(at(3, 5));
-  expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: false });
+  expect(from(0, 6, 'right', true)).toEqual({ anchor: at(0, 6), head: at(1, 0) });
+  surface.navigate('right', true);
+  expect(surface.state().selection).toEqual({ anchor: at(0, 6), head: at(1, 1) });
+  surface.navigate('left', true);
+  surface.navigate('left', true);
+  expect(surface.state().selection).toEqual({ anchor: at(0, 6), head: at(0, 6) });
 });
 
-test('Shift+Down onto a closing line that ends the document selects up to it', () => {
-  const { at, from } = mount(`<w:p>${run('Before')}</w:p>${bare}`);
-  expect(from(0, 6, 'down', true)).toEqual({ anchor: at(0, 6), head: at(2, 0) });
-  expect(from(0, 6, 'documentEnd', true)).toEqual({ anchor: at(0, 6), head: at(2, 0) });
-});
-
-test('a document that holds only a TOC keeps the caret on its closing line', () => {
-  const { at, from } = mount(bare);
-  for (const command of ['documentStart', 'documentEnd', 'up', 'down', 'pageUp'] as const) {
-    expect(from(1, 0, command).head).toEqual(at(1, 0));
-  }
-});
-
-test('Left, Right, and word steps across the rows continue at the text beside them', () => {
+test('Home, End, and word steps work inside a row', () => {
   const { at, from } = mount(
-    `<w:p>${run('Before text')}</w:p>${bare}<w:p>${run('After text')}</w:p>`
+    `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry one')}</w:p><w:p>${end}</w:p>`
   );
-  for (const command of ['left', 'wordLeft'] as const) {
-    expect(from(2, 0, command).head).toEqual(at(0, 11));
-    expect(from(2, 0, command, true)).toEqual({ anchor: at(2, 0), head: at(0, 11) });
-  }
-  for (const command of ['right', 'wordRight'] as const) {
-    expect(from(0, 11, command).head).toEqual(at(2, 0));
-    expect(from(0, 11, command, true)).toEqual({ anchor: at(0, 11), head: at(2, 0) });
-  }
+  expect(from(1, 3, 'lineEnd').head).toEqual(at(1, 9));
+  expect(from(1, 3, 'lineStart').head).toEqual(at(1, 0));
+  expect(from(1, 0, 'wordRight').head.paragraphId).toBe(at(1, 0).paragraphId);
+  expect(from(1, 0, 'wordRight').head.offset).toBeGreaterThan(0);
 });
 
-test('Home and End stay in a paragraph that shares a line with the TOC', () => {
-  const { at, from } = mount(
-    `<w:p>${run('Before')}${begin}${run('Entry 1')}</w:p><w:p>${run('Pg')}${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`
-  );
-  // End from the text before the field stops where the field begins.
-  expect(from(0, 2, 'lineEnd').head).toEqual(at(0, 6));
-  // Home from the heading after the end mark stops after the mark.
-  expect(from(1, 6, 'lineStart').head).toEqual(at(1, 2));
-  expect(from(1, 6, 'lineStart', true)).toEqual({ anchor: at(1, 6), head: at(1, 2) });
-});
-
-test('Left after a TOC that starts the document stops on its closing line', () => {
+test('Ctrl+Home and Ctrl+End reach the rows at either end of the document', () => {
   const { at, from } = mount(`${bare}<w:p>${run('After')}</w:p>`);
-  expect(from(2, 0, 'left').head).toEqual(at(1, 0));
-  expect(from(1, 0, 'left').head).toEqual(at(1, 0));
-});
-
-test('Up and Down across a TOC keep the column on a closing line that holds a heading', () => {
-  const { at, from } = mount(
-    `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry')}</w:p><w:p>${end}${run('Heading')}</w:p>`
+  expect(from(2, 3, 'documentStart').head).toEqual(at(0, 0));
+  expect(from(2, 3, 'documentStart', true)).toEqual({ anchor: at(2, 3), head: at(0, 0) });
+  const last = mount(
+    `<w:p>${run('Before')}</w:p><w:p>${begin}${run('F1')}</w:p><w:p>${run('F2')}${end}</w:p>`
   );
-  expect(from(0, 3, 'down').head).toEqual(at(2, 3));
-  expect(from(0, 3, 'down', true)).toEqual({ anchor: at(0, 3), head: at(2, 3) });
-  expect(from(2, 3, 'up').head).toEqual(at(0, 3));
+  expect(last.from(0, 0, 'documentEnd').head).toEqual(last.at(2, 2));
 });
 
-test('Shift+Up and Shift+Down cross a TOC with many rows in one step', () => {
+test('Up and Down step through every row of a long TOC', () => {
   const rows = Array.from({ length: 12 }, (_, index) => `<w:p>${run(`Entry ${index + 2}`)}</w:p>`);
-  const { at, from } = mount(
+  const { surface, at, from } = mount(
     `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p>${rows.join('')}<w:p>${end}${run('Heading')}</w:p>`
   );
   // 0 Before, 1-13 cached rows, 14 the end mark + "Heading".
-  expect(from(14, 3, 'up', true)).toEqual({ anchor: at(14, 3), head: at(0, 3) });
-  expect(from(0, 3, 'down', true)).toEqual({ anchor: at(0, 3), head: at(14, 3) });
+  from(0, 3, 'down');
+  for (let index = 1; index <= 13; index += 1) {
+    expect(surface.state().selection.head.paragraphId).toBe(at(index, 0).paragraphId);
+    surface.navigate('down');
+  }
+  expect(surface.state().selection.head.paragraphId).toBe(at(14, 0).paragraphId);
 });
 
-test('Up and Down cross two adjacent TOCs', () => {
-  const second = `<w:p>${begin}${run('Other')}</w:p><w:p>${end}${run('Heading')}</w:p>`;
-  const first = `<w:p>${begin}${run('Entry')}</w:p><w:p>${run('Last row')}${end}</w:p>`;
-  const { at, from } = mount(`<w:p>${run('Before')}</w:p>${first}${second}`);
-  // 0 Before, 1-2 the first TOC (end mark in its last row), 3 a row of the second, 4 its end.
-  expect(from(0, 3, 'down').head).toEqual(at(4, 3));
-  expect(from(4, 3, 'up').head).toEqual(at(0, 3));
-  expect(from(0, 3, 'down', true)).toEqual({ anchor: at(0, 3), head: at(4, 3) });
+test('typing at a caret in a row is refused, so the generated rows stay as they are', () => {
+  const { editor, surface, at } = mount(
+    `<w:p>${run('Before')}</w:p>${bare}<w:p>${run('After')}</w:p>`
+  );
+  surface.setSelection({ anchor: at(1, 2), head: at(1, 2) });
+  expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({
+    ok: false,
+    reason: TOC_READ_ONLY_REFUSAL,
+  });
+  expect(surface.session.bodyText()).toContain('Entry');
+  expect(surface.session.bodyText()).not.toContain('EnXtry');
 });
 
-test('arrows cross a TOC without cached rows, whose closing line is hidden', () => {
+test('typing over a selection that covers the whole TOC replaces it', () => {
+  const { editor, surface, at, from } = mount(
+    `<w:p>${run('Before')}</w:p>${bare}<w:p>${run('After')}</w:p>`
+  );
+  from(0, 6, 'documentEnd', true);
+  expect(surface.state().selection.head).toEqual(at(3, 5));
+  expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
+  expect(surface.session.bodyText()).toBe('BeforeX');
+});
+
+test('arrows step past the placeholder of a TOC without cached rows', () => {
   const empty = `<w:p>${begin}</w:p><w:p>${end}</w:p>`;
   const { at, from } = mount(`<w:p>${run('Before')}</w:p>${empty}<w:p>${run('After')}</w:p>`);
-  // 0 Before, 1 begin and separator only, 2 the hidden closing line, 3 After.
+  // 0 Before, 1 begin and separator only (the placeholder), 2 the hidden closing line, 3 After.
+  // The placeholder is paint only, so the caret never stops in it.
   expect(from(0, 6, 'right').head).toEqual(at(3, 0));
   expect(from(3, 0, 'left').head).toEqual(at(0, 6));
   expect(from(0, 3, 'down').head.paragraphId).toBe(at(3, 0).paragraphId);
+  expect(from(3, 3, 'up').head.paragraphId).toBe(at(0, 0).paragraphId);
+});
+
+test('Ctrl+Home, Ctrl+End, Page Up, and Page Down settle past an empty TOC at either end', () => {
+  const empty = `<w:p>${begin}</w:p><w:p>${end}</w:p>`;
+  const first = mount(`${empty}<w:p>${run('After text')}</w:p>`);
+  // 0 the placeholder, 1 the hidden closing line, 2 After text.
+  for (const command of ['documentStart', 'pageUp'] as const) {
+    expect(first.from(2, 5, command).head).toEqual(first.at(2, 0));
+    expect(first.from(2, 5, command, true)).toEqual({
+      anchor: first.at(2, 5),
+      head: first.at(2, 0),
+    });
+  }
+  const last = mount(`<w:p>${run('Before')}</w:p>${empty}`);
+  for (const command of ['documentEnd', 'pageDown'] as const) {
+    expect(last.from(0, 2, command).head).toEqual(last.at(0, 6));
+  }
+});
+
+test('a plain click on a row link places the caret only, also when text precedes the field', () => {
+  const link = '<w:hyperlink w:anchor="_Toc1"><w:r><w:t>Introduction</w:t></w:r></w:hyperlink>';
+  const heading =
+    '<w:p><w:bookmarkStart w:id="1" w:name="_Toc1"/>' +
+    `${run('Introduction')}<w:bookmarkEnd w:id="1"/></w:p>`;
+  for (const first of [
+    `<w:p>${begin}${link}</w:p>`,
+    `<w:p>${run('Contents ')}${begin}${link}</w:p>`,
+  ]) {
+    const { editor, surface } = mount(`${first}<w:p>${end}</w:p>${heading}`);
+    const anchor = editor.surface!.hostElement().querySelector<HTMLElement>('a.docx-hyperlink')!;
+    // The pointer over the link marks it, so it shows the text cursor of a row. A pointer
+    // event reads its target in the live tree, so the editor is mounted for it.
+    let root: HTMLElement = anchor;
+    while (root.parentElement) root = root.parentElement;
+    document.body.append(root);
+    anchor
+      .querySelector('[data-start]')!
+      .dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(anchor.hasAttribute('data-docx-toc-link')).toBe(true);
+    const before = surface.state().selection;
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(surface.state().selection).toEqual(before);
+    // Ctrl+click follows it to the bookmark on the heading.
+    anchor.dispatchEvent(
+      new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true })
+    );
+    expect(surface.state().selection.head.paragraphId).toBe(surface.session.paragraphIds()[2]);
+    root.remove();
+  }
 });

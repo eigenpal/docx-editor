@@ -1,4 +1,4 @@
-// Word emits decorative rules and signature marks as `wps:wsp` custom-geometry shapes
+// Documents carry decorative rules and signature marks as `wps:wsp` custom-geometry shapes
 // wrapped in run-level `mc:AlternateContent` (Choice Requires="wps", Fallback VML).
 // The projection must (1) select the wps Choice branch instead of dropping the atom, and
 // (2) type solid-fill polygon geometry so paint can draw the shape instead of a card.
@@ -71,7 +71,7 @@ function projectWithDiagnostics(part: OoxmlPart, diagnostics: DrawingDiagnostic[
   );
 }
 
-/** Double-rule custGeom shape, verbatim structure from Word's cover-page separator. */
+/** Double-rule custGeom shape, verbatim structure from a standard cover-page separator. */
 function doubleRuleShapeDrawing(): string {
   return (
     '<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" ' +
@@ -557,7 +557,7 @@ describe('wps vector shape projection', () => {
 
   // `rot` is `ST_Angle`, which derives from `xsd:int` — so it carries the same fixed
   // `whiteSpace="collapse"` facet as the flip flags, plus a sign and leading zeros. Every
-  // spelling of zero below is a shape Word paints upright; comparing the raw string to `'0'`
+  // spelling of zero below is a shape that paints upright; comparing the raw string to `'0'`
   // refused all but the bare one. Both `a:xfrm` sites read `rot`, so both are driven. A shape
   // and a group turn by any legal angle.
   test('every legal spelling of a rotation paints, on a shape and on a group', () => {

@@ -8,7 +8,7 @@ seoTitle: 'Vite DOCX editor setup'
 ## Install
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Mount the editor
@@ -18,7 +18,7 @@ Vite renders on the client, so you do not need a server-rendering boundary. Moun
 ```tsx
 // src/main.tsx
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import App from './App';
 
 const container = document.getElementById('root');
 if (container) {
@@ -26,23 +26,162 @@ if (container) {
 }
 ```
 
+The Vite template's `src/index.css` gives `#root` a fixed width and centered text, which constrain the editor. Replace its rules with `body { margin: 0; }`. If you delete `src/index.css` instead, remove its import from `src/main.tsx` and add `body { margin: 0; }` elsewhere, or the page shows a second scroll bar.
+
 The app imports the stylesheet and fills a container with a height:
 
 ```tsx
 // src/App.tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
-export function App() {
+export default function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
 ```
 
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
+
 To open and download files, use the component from the [quickstart](/docs/2.x/quickstart).
+
+## Load the editor on demand
+
+The editor is a large dependency. To keep it out of your app's entry chunk, move the editor and its stylesheet into a separate module:
+
+```tsx
+// src/Editor.tsx
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import '@docx-editor.dev/core/styles/editor.css';
+
+export default function Editor() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
+  return <DocxEditor document="blank" fonts={fonts} />;
+}
+```
+
+Then load that module with `lazy()` and show a fallback in `Suspense`:
+
+```tsx
+// src/App.tsx
+import { lazy, Suspense } from 'react';
+
+const Editor = lazy(() => import('./Editor'));
+
+export default function App() {
+  return (
+    <div style={{ height: '100vh' }}>
+      <Suspense fallback={<p>Loading the editor…</p>}>
+        <Editor />
+      </Suspense>
+    </div>
+  );
+}
+```
+
+The browser downloads the editor chunk the first time `Editor` renders. Do not import `@docx-editor.dev/react` from other modules in the entry chunk, or the editor moves back into it. For Next.js, use [`dynamic()` with `ssr: false`](/docs/2.x/frameworks/nextjs).
+
+### Open and save files in the lazy editor
+
+Keep the file input in the entry chunk, and put the editor, its ref, and the download button in the lazy module. The ref then stays in the module that renders `DocxEditor`, so you do not forward it through `lazy()`:
+
+```tsx
+// src/Editor.tsx
+import { useRef } from 'react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
+import '@docx-editor.dev/core/styles/editor.css';
+
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export default function Editor({ bytes, fileName }: { bytes: Uint8Array; fileName: string }) {
+  const fonts = useFonts(packagedFonts(), googleFonts());
+  const editorRef = useRef<DocxEditorRef>(null);
+
+  async function download() {
+    const buffer = await editorRef.current?.save();
+    if (!buffer) return;
+    const url = URL.createObjectURL(new Blob([buffer], { type: DOCX_TYPE }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <button onClick={download} style={{ alignSelf: 'start', margin: 8 }}>
+        Download .docx
+      </button>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <DocxEditor ref={editorRef} document={bytes} title={fileName} fonts={fonts} />
+      </div>
+    </div>
+  );
+}
+```
+
+The app reads the picked file and loads the editor chunk only after a file is picked:
+
+```tsx
+// src/App.tsx
+import { lazy, Suspense, useState, type ChangeEvent } from 'react';
+
+const Editor = lazy(() => import('./Editor'));
+
+export default function App() {
+  const [file, setFile] = useState<{ name: string; bytes: Uint8Array }>();
+
+  async function pick(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    if (picked) setFile({ name: picked.name, bytes: new Uint8Array(await picked.arrayBuffer()) });
+  }
+
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <input type="file" accept=".docx" onChange={pick} style={{ margin: 8 }} />
+      <div style={{ flex: 1, minHeight: 0 }}>
+        {file && (
+          <Suspense fallback={<p>Loading the editor…</p>}>
+            <Editor bytes={file.bytes} fileName={file.name} />
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+`title` shows the file name in the title bar, and the download keeps that name.
+
+## Build for production
+
+`vite build` prints `Some chunks are larger than 500 kB after minification` for the editor chunk. The warning is expected: the editor chunk is about 5.7 MB minified and 1.7 MB with gzip, and the browser loads it on demand. To keep the build output quiet, raise the warning limit:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  build: {
+    chunkSizeWarningLimit: 8000, // kB
+  },
+});
+```
+
+The build output also holds the packaged font files, about 13 MB. The browser downloads only the fonts that a document uses. See [Plan for the deploy size](/docs/2.x/guides/fonts#plan-for-the-deploy-size).
 
 ## Limits
 

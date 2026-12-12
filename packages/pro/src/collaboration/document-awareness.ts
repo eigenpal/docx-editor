@@ -237,3 +237,17 @@ export function awarenessPayload(value: unknown): AwarenessPayload | null {
   const selection = encodedSelection(record.selection);
   return selection ? { ...base, selection } : base;
 }
+
+/** Encode the local identity and its last selection for peers. */
+export function localAwarenessPayload(
+  identity: CollaborationIdentity,
+  selection?: EncodedSelection
+): AwarenessPayload {
+  return {
+    actorId: identity.actorId,
+    name: identity.name,
+    ...(identity.color ? { color: identity.color } : {}),
+    role: identity.role ?? 'human',
+    ...(selection ? { selection } : {}),
+  };
+}

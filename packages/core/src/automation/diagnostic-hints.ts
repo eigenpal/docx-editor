@@ -35,36 +35,40 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     "The editor was given something that is not DOCX bytes. Pass a Uint8Array or an ArrayBuffer of a .docx file, or 'blank'.",
   'open.zip-corrupt':
     'The file is not a valid ZIP archive, or a compressed entry is damaged. Ask for a fresh copy of the file.',
+  'open.legacy-binary-format':
+    'The file is a compound file, such as a legacy binary .doc, not a .docx package. The editor does not read this format. Convert the file to .docx first.',
+  'open.password-protected':
+    'The file is a password-protected .docx, stored as an encrypted compound file. The editor does not decrypt documents. Remove the password and save the file again.',
   'open.zip-invalid-entry-name':
     'The archive contains an entry with an unsafe path, such as ".." or a leading "/". The editor refuses it for safety.',
   'open.zip-entry-limit':
-    'The archive has more entries than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.zip.maxEntries in createServer.',
+    'The archive has more entries than the open limit allows. For a trusted file, set a higher limits.zip.maxEntries in createDocxEditor or createServer.',
   'open.zip-size-limit':
-    'The archive expands to more than the total size limit. For a trusted file, the server API accepts a higher limit: limits.zip.maxTotalBytes in createServer.',
+    'The archive expands to more than the total size limit. For a trusted file, set a higher limits.zip.maxTotalBytes in createDocxEditor or createServer.',
   'open.zip-ratio-limit':
-    'The file expands to many times its compressed size, which is how a decompression bomb looks. For a trusted file, the server API accepts a higher limit: limits.zip.maxRatio in createServer.',
+    'The file expands to many times its compressed size, which is how a decompression bomb looks. For a trusted file, set a higher limits.zip.maxRatio in createDocxEditor or createServer.',
   'open.xml-malformed':
     'An XML part of the document is not well formed. Opening and saving the file in a desktop editor usually repairs it.',
   'open.xml-dtd-forbidden':
     'An XML part declares a DTD or an entity. The editor refuses these to block XML entity attacks.',
   'open.xml-part-size-limit':
-    'One XML part is larger than the per-part size limit. For a trusted file, the server API accepts a higher limit: limits.xml.maxBytes in createServer.',
+    'One XML part is larger than the per-part size limit. For a trusted file, set a higher limits.xml.maxBytes in createDocxEditor or createServer.',
   'open.xml-depth-limit':
     'An XML part nests deeper than the depth limit, often through deeply nested tables. This limit is fixed; flatten the nesting to open the file.',
   'open.xml-element-limit':
-    'An XML part has more elements than the element limit. For a trusted file, the server API accepts a higher limit: limits.xml.maxElements in createServer.',
+    'An XML part has more elements than the element limit. For a trusted file, set a higher limits.xml.maxElements in createDocxEditor or createServer.',
   'open.invalid-limits':
-    'The limits passed to createServer are not valid numbers. Check the limits option.',
+    'The package limits are not valid. Counts and sizes must be integers of zero or more. Check the limits option.',
   'open.content-types-invalid':
-    'The file has no valid [Content_Types].xml part, so it is not a usable Office package. Save it again as .docx.',
+    'The file has no valid [Content_Types].xml part, so it is not a usable Office Open XML package. Save it again as .docx.',
   'open.missing-main-document':
-    'The package has no main document part. The file may be a different Office format, such as .xlsx or .pptx, renamed to .docx.',
+    'The package has no main document part. The file may be a different Office Open XML format, such as .xlsx or .pptx, renamed to .docx.',
   'open.relationships-invalid':
     'A relationship in the package is invalid or duplicated. Opening and saving the file in a desktop editor usually repairs it.',
   'open.relationship-limit':
-    'The package has more relationships than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.maxRelationships in createServer.',
+    'The package has more relationships than the open limit allows. For a trusted file, set a higher limits.maxRelationships in createDocxEditor or createServer.',
   'open.part-limit':
-    'The package has more XML parts than the open limit allows. For a trusted file, the server API accepts a higher limit: limits.maxXmlParts in createServer.',
+    'The package has more XML parts than the open limit allows. For a trusted file, set a higher limits.maxXmlParts in createDocxEditor or createServer. Each XML part is one archive entry, so above 10,000 parts also raise limits.zip.maxEntries.',
   'open.failed':
     'The document could not be opened for a reason without a specific code. Report it with the engine version.',
   'save.no-document':
@@ -85,7 +89,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.tracked-drawing-delete-unsupported':
     'This operation cannot record a drawing deletion as a tracked change, so nothing was deleted. Leave the drawing and report it, or ask a person to delete it in the editor, which records the deletion as a tracked change.',
   'edit.tracked-structure-unsupported':
-    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or ask a person to make the change with tracking off.',
+    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or leave the change for a person. Never switch tracking off to make the edit succeed.',
   'edit.tracked-operation-unsupported':
     'This editing API operation cannot be recorded as a tracked change, so nothing was applied. Use text edits such as range.insertText or range.delete, which tracking records. Never switch tracking off to make the edit succeed.',
   'edit.tracking-mode-unsupported':
@@ -103,15 +107,15 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.tracking-required':
     'Document protection allows edits only as tracked changes. Switch to suggesting mode, or set document.changeTrackingMode to TrackMineOnly in an editing API batch, then edit again.',
   'edit.tracked-image-replace-unsupported':
-    'Replacing a picture cannot be recorded as a tracked change, so the picture did not change. Insert the new picture as a tracked insertion, or ask a person to replace it with tracking off.',
+    'This picture or embedded object replacement cannot be recorded as a tracked change, so nothing changed. Leave it and report it, or ask a person to replace it with tracking off; never switch tracking off to make it succeed.',
   'edit.tracked-deleted-text-only':
     'The tracked deletion or replacement covers only text that is already deleted, so nothing was applied. Include live text in the range, or insert next to the deleted text instead.',
   'edit.tracked-foreign-revision-unsupported':
     'The tracked edit touches a pending change of another author in a way this editor cannot record: their paragraph mark, formatting, move, or structural change, or a link or content control inside their insertion. Nothing was applied. Edit outside that change, or leave it for a person to review first. A formatting change that leaves the formatting unchanged has no review card but still counts; Accept All or Reject All over the story clears it.',
   'edit.tracked-own-pending-change':
-    "The tracked edit covers or borders your own pending change and would merge with that decision, so nothing was applied. Read the proposed text with getReviewedText('Current'), then edit a range outside your pending change. To change your proposal itself, reject it and propose again.",
+    "The tracked edit borders your own pending change, or covers one that is not your inserted text, and would merge with that decision, so nothing was applied. Read the proposed text with getReviewedText('Current'), then edit a range outside that change. Your own inserted text can be replaced or deleted in place, one paragraph at a time.",
   'edit.picture-selected':
-    'A drawing is selected in suggesting mode, so the new picture cannot be proposed beside it and nothing was inserted. Place the caret in text, then insert again.',
+    'In suggesting mode, a floating drawing is selected, or the caret was placed at its anchor. The new picture would go to that anchor, away from the drawing, so nothing was inserted. Place the caret elsewhere in the text, then insert again.',
   'edit.cross-structure-join':
     'The edit would join paragraphs that live in different containers, such as two table cells. Edit each container separately.',
   'edit.indivisible-content':
@@ -119,7 +123,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.field-structure':
     'The edit would break the structure of a field. Edit the field result as a whole, or remove the whole field.',
   'edit.field-unsupported':
-    'The field type or instruction is not one the editing API writes. Fields that fetch, embed, link, run, or prompt always refuse. Use Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, or TOC with supported arguments. The instruction is written as text and never run.',
+    'The field type or instruction is not one the editing API writes. Fields that fetch, embed, link, run, or prompt always refuse. Use Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time, MergeField, or TOC with supported arguments. The instruction is written as text and never run.',
   'edit.field-result-unsupported':
     "The operation is not one a field result supports. A field result reads its text and takes insertText(text, 'Replace') with plain text; its other range members refuse. A result write also refuses when the result holds content other than plain runs. Read or write the result with those members only.",
   'edit.ooxml-unsupported':
@@ -129,7 +133,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.no-styles-defined':
     'The document has no styles part, so it defines no styles and no style name applies. Leave the style as it is, or start from a document whose styles part defines the style you need.',
   'edit.section-mark':
-    'The edit would remove a section break that holds page layout settings. Remove the section break on its own.',
+    'The edit would remove a section break that holds page layout settings. Without change tracking, remove the section break on its own. A tracked edit cannot remove it, so leave it for a person.',
   'edit.content-required':
     'The edit would remove the last paragraph of a body, note, comment, text box, or table cell, or the last row or column of a table. Each of them must keep that content. Clear the text instead, or delete the whole table.',
   'edit.table-structure-unsupported':
@@ -152,10 +156,14 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'The browser changed the page in a way the editor could not express as a document edit, so the change was undone.',
   'edit.stale-target':
     'The operation addresses content that no longer exists, usually after a remote or undone change. Read the document again and retry.',
+  'edit.paragraph-conflict':
+    'Two edits in one sync change the same paragraph in ways that cannot both apply, so nothing was applied. Sync after the first edit, read the range again, then make the second edit.',
+  'edit.tracked-paragraph-conflict':
+    'Each tracked text edit claims its whole paragraph for one sync, so a second edit in that paragraph in the same sync was refused and nothing was applied. Sync after each tracked edit in a paragraph, then search again before the next edit.',
   'edit.invalid-argument':
     'The arguments are not valid for this target, such as text with a character the call does not take, a value out of range, or a range that spans more than the call allows. Check each argument against the method or editor command you called.',
   'edit.resource-limit':
-    'The edit would exceed a size or nesting limit. Split the change into smaller edits.',
+    'The edit would exceed a size or nesting limit. Split the change into smaller edits, or edit less deeply nested text.',
   'edit.refresh-in-progress':
     'An external document refresh is in progress. Retry the edit after the refresh completes.',
   'edit.preview-active':
@@ -195,7 +203,9 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'font.load-failed':
     'A font face could not be loaded. The editor uses a substitute. Check the font source URL and its CORS headers.',
   'font.missing':
-    'A font the document asks for is not available. The editor uses a substitute. Add the face to the fonts option.',
+    'A font the document asks for has no font file, so the editor uses a fallback font. Layout is approximate: page numbers, line counts, and page fits can differ from the original. Add packagedFonts() and googleFonts(), or your own font files, to the fonts option. For document text, read the families from snapshot().fontSubstitutions.',
+  'font.installed':
+    'Document text uses a font family with no font file, and the computer of the reader supplies it, so the browser draws and measures it. Layout can differ for each reader. Add font files for the families in snapshot().installedFontFamilies to get the same pages for every reader.',
   'font.integrity-mismatch':
     'A font face does not match its declared hash or metadata, so the editor refused it and used a substitute.',
   'font.malformed':
@@ -214,6 +224,12 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'A custom node points at a payload the document does not contain, often after a partial export or a manual edit. The node opened without its data.',
   'font.unsupported-face':
     'A font face uses a format or face index the editor does not support. The editor uses a substitute.',
+  'font.browser-measured':
+    'A font face loaded and paints with its own glyphs, but the browser measures it: the shaper cannot apply its shaping tables or a variation axis. Line breaks can differ between platforms. Nothing failed.',
+  'hyphenation.module-required':
+    'The document turns on automatic hyphenation, but no hyphenation module is installed, so words stay whole and lines can break differently from the original. Add hyphenationModule() from @docx-editor.dev/pro/hyphenation to the editor modules, or call installHyphenation() on a server.',
+  'hyphenation.unsupported-language':
+    'The document uses a language that the installed hyphenation module has no patterns for, so words in that language stay whole. Read inspectHyphenationSupport(pkg).languages for the tags and the languages that the module supports.',
   'performance.slow-interaction':
     'More than one key press or click in 20 took over 200 ms to reach the screen. Compare the layout and paint timings in this event: slow layout follows document size, slow paint follows the pages on screen.',
 };
@@ -266,6 +282,12 @@ const COLLABORATION_HINTS: Readonly<Record<CollaborationDiagnosticCode, string>>
   'collab.collaboration-format-mismatch': COLLAB_FORMAT,
   'collab.protocol-version-mismatch': COLLAB_FORMAT,
   'collab.schema-version-mismatch': COLLAB_FORMAT,
+  'collab.collaboration-client-outdated':
+    'The room server uses a newer format. Save unsent edits before refreshing. If this repeats, check cached web assets.',
+  'collab.collaboration-server-outdated':
+    'The room server uses an older format. The provider retries. Check that all room servers use the updated build.',
+  'collab.room-upgrade-pending':
+    'The room is draining, recovering, or waiting for ownership. Keep the editor open. Check server leases if this persists.',
   'collab.blob-digest-mismatch': COLLAB_ROOM,
   'collab.concurrent-seed': COLLAB_ROOM,
   'collab.port-already-attached': COLLAB_ROOM,

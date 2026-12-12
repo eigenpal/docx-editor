@@ -16,13 +16,27 @@
 // The name that a run uses (`w:rFonts`, `CT_Fonts`, ECMA-376 Part 1, §17.3.2.26) and the name
 // of the bytes can be two names of one font: a localized East Asian name and its English name.
 // Bytes under either name are the family's own faces, in both directions.
+//
+// A face that a source declares but fails to supply is missing, not a gap. The run properties
+// bold (`w:b`, ECMA-376 Part 1, §17.3.2.1) and italics (`w:i`, §17.3.2.16), both `CT_OnOff`,
+// select the face, and the regular form serves a run with neither (`w:embedRegular`,
+// `CT_FontRel`, §17.8.3.6). A failed regular file must not make such a run draw in the bold
+// face, as the bold form serves only bold runs (`w:embedBold`, §17.8.3.3). So the nearest face
+// never steps past an unavailable face (`unavailableFontFaces`): paint holds a placeholder in
+// that slot, CSS font matching selects it first, finds no glyph there, and moves on to the next
+// family in the stack. Measurement then reads the run through that same stack.
 
-import type { FontConfiguration, FontSourceSubstitution } from '../contracts/editor.ts';
+import type {
+  FontConfiguration,
+  FontFaceRequest,
+  FontSourceSubstitution,
+} from '../contracts/editor.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { fontRequestKey } from './font-resource.ts';
+import { HARD_MAX_FONT_SOURCES, fontRequestKey } from './font-resource.ts';
+import { isFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 
 type Face = FontSourceSubstitution['from'];
-type Supplied = Pick<FontSourceSubstitution, 'to' | 'lineMetrics'>;
+type Supplied = Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'>;
 
 const fold = (family: string): string => family.trim().toLowerCase();
 
@@ -56,6 +70,60 @@ export function nearestFaceOrder(
  */
 export function isOwnFamilyHostFace(from: Face, to: Face): boolean {
   return from.style === to.style && fold(from.family) !== fold(to.family);
+}
+
+/** A face request that a host or a font source handed over, when it is well formed. @internal */
+export function wellFormedFace(value: unknown): FontFaceRequest | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { family, weight, style } = value as Partial<Record<keyof FontFaceRequest, unknown>>;
+  if (typeof family !== 'string' || family.trim().length === 0 || family.length > 256)
+    return undefined;
+  if (typeof weight !== 'number' || !Number.isInteger(weight) || weight < 1 || weight > 1000)
+    return undefined;
+  if (style !== 'normal' && style !== 'italic') return undefined;
+  return { family, weight, style };
+}
+
+/**
+ * The faces that a source declared but did not supply (`fontRequestKey`, with the face).
+ *
+ * - `failed` lists the faces that failed to load or that admission refused: a `loadFonts`
+ *   failure, a refused or dropped source (each as the face, or as an entry with the face as
+ *   its `request`), an embedded face that the file declares
+ *   (`w:embedRegular`, `CT_FontRel`, ECMA-376 Part 1, §17.8.3.6) but whose bytes are unusable.
+ *   Values are host-supplied, so a malformed entry is ignored and the count is bounded.
+ * - A substitution whose target has no bytes is not a failure by itself. A target family can
+ *   have one weight only, and a substitution can name a face that no source declares. A
+ *   failed fetch of a target face reaches `failed` as its own entry.
+ *
+ * A face that has bytes in `configuration` is never unavailable: a later load or a retry that
+ * supplies it takes over.
+ * @internal
+ */
+export function unavailableFontFaces(
+  configuration: FontConfiguration,
+  failed: Iterable<unknown> = []
+): ReadonlyMap<string, FontFaceRequest> {
+  const supplied = new Set(configuration.sources.map((source) => fontRequestKey(source.request)));
+  const out = new Map<string, FontFaceRequest>();
+  const add = (candidate: unknown): void => {
+    if (out.size >= HARD_MAX_FONT_SOURCES) return;
+    // A per-face load failure or a refused source carries its face as `request`.
+    const face =
+      wellFormedFace(candidate) ??
+      (typeof candidate === 'object' && candidate !== null
+        ? wellFormedFace((candidate as { readonly request?: unknown }).request)
+        : undefined);
+    if (!face) return;
+    const key = fontRequestKey(face);
+    if (!supplied.has(key) && !out.has(key)) out.set(key, face);
+  };
+  let seen = 0;
+  for (const request of failed) {
+    if (++seen > HARD_MAX_FONT_SOURCES * 4) break;
+    add(request);
+  }
+  return out;
 }
 
 /** The faces of a family in the order that decides which family serves it. */
@@ -95,7 +163,17 @@ export interface ServedFontFamilies {
   ownNearestFace(family: string, request: Face): Supplied | undefined;
 }
 
-export function servedFontFamilies(configuration: FontConfiguration): ServedFontFamilies {
+/**
+ * `unavailable` holds the faces that a source declared but did not supply
+ * (`unavailableFontFaces`). The nearest face stops at such a face, as CSS font matching stops at
+ * the placeholder that paint registers for it (`embedded-font-faces.ts`).
+ */
+export function servedFontFamilies(
+  configuration: FontConfiguration,
+  unavailable: ReadonlyMap<string, FontFaceRequest> = new Map()
+): ServedFontFamilies {
+  const failed = (family: string, weight: number, style: 'normal' | 'italic'): boolean =>
+    unavailable.size > 0 && unavailable.has(fontRequestKey({ family, weight, style }));
   const sources = new Map(
     configuration.sources.map((source) => [fontRequestKey(source.request), source.request])
   );
@@ -120,13 +198,17 @@ export function servedFontFamilies(configuration: FontConfiguration): ServedFont
     const face = fontRequestKey({ ...from, family: key });
     if (!entry.faces.has(face)) entry.faces.set(face, supplied);
   };
+  const slotFills = new WeakSet<Supplied>();
   for (const substitution of configuration.substitutions ?? []) {
     const to = sources.get(fontRequestKey(substitution.to));
     if (!to) continue;
-    serve(
-      substitution.from,
-      substitution.lineMetrics ? { to, lineMetrics: substitution.lineMetrics } : { to }
-    );
+    const supplied = {
+      to,
+      ...(substitution.lineMetrics ? { lineMetrics: substitution.lineMetrics } : {}),
+      ...(substitution.match ? { match: substitution.match } : {}),
+    };
+    if (isFailedSlotStandIn(substitution)) slotFills.add(supplied);
+    serve(substitution.from, supplied);
   }
   const localizedByEnglish = new Map<string, string>();
   for (const [key, { name }] of served) {
@@ -142,11 +224,12 @@ export function servedFontFamilies(configuration: FontConfiguration): ServedFont
   };
   // The family that serves the regular face (or the first served face) decides: one paint
   // alias holds every face of a document family, so every face stands in through one family.
+  // The fallback face of a failed slot fills that slot only (`isFailedSlotStandIn`).
   const servingFamily = (key: string): Supplied | undefined => {
     const faces = served.get(key)!.faces;
     for (const [weight, style] of SERVING_ORDER) {
       const supplied = faces.get(fontRequestKey({ family: key, weight, style }));
-      if (supplied) return supplied;
+      if (supplied && !slotFills.has(supplied)) return supplied;
     }
     return undefined;
   };
@@ -154,6 +237,7 @@ export function servedFontFamilies(configuration: FontConfiguration): ServedFont
     for (const [w, s] of nearestFaceOrder(weight, style)) {
       const to = sources.get(fontRequestKey({ family, weight: w, style: s }));
       if (to) return to;
+      if (failed(family, w, s)) return undefined;
     }
     return undefined;
   };
@@ -173,11 +257,17 @@ export function servedFontFamilies(configuration: FontConfiguration): ServedFont
     nearestFace(family, request) {
       const key = servingKey(family);
       if (key === undefined) return undefined;
+      if (failed(family, request.weight, request.style)) return undefined;
       const serving = servingFamily(key);
       if (!serving) return undefined;
       const to = nearestSource(serving.to.family, request);
       if (!to) return undefined;
-      return serving.lineMetrics ? { to, lineMetrics: serving.lineMetrics } : { to };
+      // The face keeps the match of the family that serves it.
+      return {
+        to,
+        ...(serving.lineMetrics ? { lineMetrics: serving.lineMetrics } : {}),
+        ...(serving.match ? { match: serving.match } : {}),
+      };
     },
     suppliesOwnFaces: (family) => ownName(family) !== undefined,
     ownNearestFace(family, request) {
@@ -193,6 +283,9 @@ export function servedFontFamilies(configuration: FontConfiguration): ServedFont
         const from = { family, weight, style };
         const host = hosted?.get(fontRequestKey({ ...from, family: key }));
         if (host && isOwnFamilyHostFace(from, host.to)) return host;
+        // A declared face that failed is missing: no other weight or style stands in for it,
+        // or for a face behind it in the matching order.
+        if (failed(name, weight, style) || failed(family, weight, style)) return undefined;
       }
       return undefined;
     },

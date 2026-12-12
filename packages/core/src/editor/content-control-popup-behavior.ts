@@ -1,5 +1,7 @@
 /** Shared focus and placement for engine and host value pop-ups. */
 
+import { isComposingKeyEvent } from './input-method-keys.ts';
+
 /** Place a popup against an anchor, within the viewport or its visible sheet. @public */
 export function positionContentControlPopup(panel: HTMLElement, anchor: HTMLElement): void {
   const view = panel.ownerDocument.defaultView;
@@ -106,7 +108,7 @@ export function contentControlPopupKeyDown(
   cancel: () => void
 ): void {
   event.stopPropagation();
-  if (event.isComposing) return;
+  if (isComposingKeyEvent(event)) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     cancel();

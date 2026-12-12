@@ -28,10 +28,11 @@ Right-to-left scripts and Chinese, Japanese, and Korean text work in the editing
 | Arabic, Hebrew, Persian, and Urdu | <FeatureBadge id="text.rtl" /> | Shaping and joining, mixed-direction order, right-to-left paragraphs, lists, tables, and columns. See [Right-to-left text](/docs/2.x/guides/right-to-left). |
 | Chinese, Japanese, and Korean | <FeatureBadge id="text.cjk" /> | Input-method typing, East Asian font selection, line-breaking rules, and fallback fonts. See [Chinese, Japanese, and Korean text](/docs/2.x/guides/cjk). |
 | East Asian typography | <FeatureBadge id="paragraphs.east-asian-typography" /> | Inter-script spacing, punctuation compression, and punctuation overflow. See [East Asian text](#east-asian-text). |
+| Indic and Southeast Asian scripts | <FeatureBadge id="text.indic-southeast-asian" /> | Script shaping for Devanagari, Bengali, Tamil, Telugu, Thai, Khmer, Myanmar, and the other Brahmic scripts. See [Fonts and text direction](#fonts-and-text-direction). |
 | Thai, Lao, Khmer, and Myanmar | <FeatureBadge id="paragraphs.complex-script-line-breaks" /> | Line breaks at character clusters. See [Complex-script line breaks](#complex-script-line-breaks). |
 | Interface languages | <FeatureBadge id="collab.i18n" /> | Controls in 15 languages, including Italian. See [@docx-editor.dev/i18n](/docs/2.x/i18n). |
 
-Before you deploy, test your target browsers and input methods. Start composition in an empty paragraph, in a table cell, and beside an inline picture.
+Before you deploy, test your target browsers and input methods. Start composition in an empty paragraph, in a table cell, beside an inline picture, and in right-to-left text.
 
 ## Feature matrix
 
@@ -66,14 +67,19 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="paragraphs" />
 
-- `w:keepNext` paragraphs form one group, of any length. Explicit page breaks and section boundaries end the group.
-- With widow control, a following three-line paragraph stays whole. `w:keepLines` keeps the whole following paragraph with the group when the group fits.
+- `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
+- A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
 - The word cannot break after the stop when the page has a floating object or the paragraph has an anchor. It also cannot break when it holds a field or mark that cannot break. The tab then moves only when the word fits after the stop.
-- A tab to a center, right, or decimal stop after the right indent, up to the margin, stays on its line when the text after it fits before the stop.
+- Text at a center, right, or decimal stop ends at a bound. A stop before the right indent or past the margin ends its text at the indent. A stop from the indent up to the margin ends it at the margin.
+- Text that would pass the bound moves back to end there, but never starts before the tab. When the text does not fit, the line keeps the words that fit, and the stop aligns them.
+- A decimal stop aligns the first decimal character (`.`) or the end of the first number, whichever is first. Commas are part of a number, and text with neither aligns its end. In right-to-left text, only the decimal character counts.
+- In [legacy mode](#compatibility-mode-differences), a center, right, or decimal stop at or past the right indent keeps its position. Its text runs past the margin without a wrap.
+- In left-to-right text, text at a center, right, or decimal stop before the margin can pass the right indent. A later tab that starts the next line has no width there. The text after that tab starts at the line start and wraps at the indent.
+- In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
 - A custom left stop after the right indent, up to the margin, keeps its tab on the line. In compatibility mode 15, the word after the tab then starts the next line. In [legacy mode](#compatibility-mode-differences), a stop at or past the right indent keeps the tab, and the word can run past the margin.
-- A left tab whose next stop lies past the right edge starts the next line, also in table cells and text frames, even with no text after it.
+- When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).
 
@@ -110,8 +116,8 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 
 | Feature | Rendering and editing | Round-trip |
 | --- | --- | --- |
-| Anchored text boxes | Insert and edit text boxes in the body, headers, and footers, with collaboration support. Boxes with tables are read-only. Linked boxes, automatic sizing, and rotation can clip content or show a placeholder. | Preserved |
-| Drawing shapes | Supported shapes and groups, nested ones too, display with fills, outlines, and outer shadows; empty shapes add no PDF paint. Select, move, and delete shapes, lines, and groups; resizing and shape text stay read-only. A group leaves out a member that it cannot display; other effects require the [drawing module](/docs/2.x/pro/drawing). | Preserved |
+| Anchored text boxes | Insert and edit text boxes and their tables in the body, headers, and footers, with collaboration support. Linked boxes, automatic sizing, and rotation can clip content or show a placeholder. | Preserved |
+| Drawing shapes | Supported shapes and groups, nested ones too, display with fills, outlines, and outer shadows; empty shapes add no PDF paint. Select, move, resize, and delete shapes, lines, and groups; turned shapes do not resize, and shape text stays read-only. A group leaves out a member that it cannot display; other effects require the [drawing module](/docs/2.x/pro/drawing). | Preserved |
 | WMF and EMF | Editor previews use at most 2,048 pixels per side; the drawing module exports PDF vectors. Failed conversions show placeholders; PDF export omits them and reports an error. These images are read-only. | Full |
 | Charts | Insert [charts](/docs/2.x/guides/charts), resize, move, and wrap them, and edit their type, elements, colors, and data. The [drawing module](/docs/2.x/pro/drawing) paints them in the editor and PDF. Unsupported charts use previews or placeholders; content locks and data bindings prevent chart edits. | Preserved |
 | DrawingML diagrams | Renders the saved diagram drawing. You can resize, move, wrap, and delete a diagram, but not edit its content. A diagram without its drawing needs the drawing module. | Full |
@@ -121,10 +127,14 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.
 - A member that reaches past the group frame displays whole, and a table cell still cuts it. A picture fill that does not rotate with its shape stays upright.
 - Text boxes in groups display `vert`, `eaVert`, and `vert270` text, and turn with rotated or flipped groups. Hidden group members do not display.
+- A text box that fits its text takes the height of its text, and text wraps around it. In a group, upright rectangular members without a picture fill fit, and the group takes their bounds. Rotated or flipped groups keep their saved size.
+- A centered text box outline with no fill and a set width insets the text by half its width, as a painted outline does.
 - `w14:textOutline` renders when it is an opaque solid RGB outline. PDF export does not paint text outlines.
 - A pie chart draws its first series, and its legend lists that series' categories.
 - Charts take the picture frame commands but refuse crop, replace, and rotate. Deleting a chart removes its fallback too.
 - A right-to-left line beside a floating object fills the passage to the right of the object first. Text never reorders across the object.
+- In mode 11, 14, and 15 or later, a quarter-turned floating object aligns and wraps by its turned box. Its wrap polygon turns with it in every mode.
+- A body object that wraps text stays inside the page width, or inside its table cell. Header and footer objects, and objects without text wrap, can reach past the page edge.
 
 ### Page layout, headers, and footers
 
@@ -167,9 +177,11 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Header or footer text beside a floating table or wrapping object in the same part | Wraps beside it or moves below it. The part grows with that text. | Ignores the object. |
 | Page- or margin-anchored floating table past the bottom | The first part ends at the bottom margin. | Breaks only past the page edge, and can reach that edge. |
 | Tab after text that ends on a custom stop at the right edge, with no stop past it | Starts the next line. | Stays on the line, except in a table cell, where it starts the next line. |
+| Tab after content whose next stop is a custom left stop past the margin | Starts the next line, outside table cells and away from wrapped objects. | Stays on the line. |
 | No-overlap floating table | Can move left or right of an earlier table. | Moves right only, then below. |
 | Right-aligned floating table in the body | Keeps its position. | Moves right by its right cell margin. |
 | Floating table with an offset or a left alignment | Its outer edge takes the position. | Its first cell content takes the position. |
+| Table indent of a floating table | No effect. | Left-to-right tables only. The indent widens the positioning frame: the table and the text beside it move by it. |
 | `w:doNotBreakWrappedTables` | No effect. | Floating tables never break. A table past the bottom page edge moves up to end there. |
 | Percentage-width tables | A percentage excludes the outer side rules. | Top-level tables measure against the text column plus outer cell margins, and align content with the text edge. |
 | Right-to-left table | Moves left by half the mean width of its outer side rules. | No shift. |
@@ -181,10 +193,13 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | First body row below a repeated header | Reserves the border it shares with the row above. | Reserves the wider of its top border and the header's bottom border. |
 | Row that does not fit below repeated headers | The repeat is omitted. The row starts the page. | Headers stay. The row stays whole below them and runs past the bottom margin. |
 | Unsplittable row taller than a page | Splits on a fresh page. Header rows repeat on the page after it. | Stays whole on a fresh page, past the bottom margin. Lines past the page edge do not show. Header rows repeat above it. |
+| Continuation notice footnote | Takes room below the notes only on a page where a note continues. | Every footnote area at the page bottom or beneath the text keeps the height of the notice below its notes. The notice shows only where a note continues. |
+| `w:keepNext` group that cannot fit its page | The nearest kept paragraph that can split gives its last lines to the next page. The paragraphs above it stay. | The group moves whole from its first paragraph. A group that starts its page stays. |
 | Punctuation compression to fit a line | Justified and distributed lines only. | Lines at every alignment. A group of East Asian text joins a line only when it needs at most half its own width of compression beyond what its own marks give, on justified lines too. Korean text wraps, and Korean marks and marks after Hangul keep their widths. |
 | Line-end punctuation overflow | Hangs in justified and distributed paragraphs. | Hangs at every alignment, whatever the kinsoku switch. |
 | Korean paragraph-final mark with punctuation compression | Marks other than `。` and `、` can hang. | Starts the next line. |
 | Space shrink before a hanging mark | Justified and distributed lines shrink spaces first. | With punctuation compression and an East Asian default face, lines at any alignment shrink spaces to keep one more word. |
+| Space beside a no-break space (U+00A0) | No line breaks at the space. The words on both sides wrap as one word. | Mode 14 behaves as mode 15. In mode 13 or earlier, or with no declared mode, a line can break at the space. |
 | Hyphen-minus before a letter, digit, or symbol, with punctuation compression | A line can break after the hyphen. | The hyphen stays with the text after it. A word wider than the line still splits. |
 | Kana fitting in Traditional Chinese runs | Off. | On. |
 | Distributed text with pair kerning | Kerned runs keep their letters together. | Kerned runs spread too. |
@@ -201,13 +216,18 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 | --- | --- |
 | Letters | Latin and Greek letters use mathematical italic from the math font, unless `m:sty` sets plain, bold, or bold italic. Run bold and italic do not change them. |
 | Digits | ASCII digits in an authored text font use that font with the math style and run bold or italic. Bold math styles keep mathematical bold digits. |
-| Mixed fonts | `w:rFonts` slots select faces by script, as in ordinary text. A run that needs two faces shows a text fallback. |
+| Mixed fonts | `w:rFonts` slots select faces by script, as in ordinary text. An East Asian `w:hint` can give non-ASCII text the `w:eastAsia` face. A run that needs two faces, or a theme font for its own text, shows a text fallback. |
+| Color and shading | Runs draw their `w:color` value, `w:highlight`, and `w:shd` as body text does. Operators, delimiters, radical signs, and rules draw the `m:ctrlPr` color. Theme colors draw their hex value. |
 | Sizes | Each run and control uses its `w:sz`, from 1 through 9999 half-points. `w:szCs` alone does not set the size. |
 | Complex-script formatting | `w:bCs` and a `w:szCs` that differs from `w:sz` format only complex-script characters, such as Hebrew, Arabic, and Thai. Controls and text without such characters ignore both. A run with such characters shows a text fallback. |
 | Script and fraction text | 73 percent of the run size, rounded down to a half point. Nested scripts use 60 percent. |
 | Display equations | `m:oMathPara`, or an `m:oMath` alone in its paragraph. No display style: they use inline fraction rules and part sizes. |
-| N-ary operators | Inline: limits sit to the right, whatever `m:limLoc` says. Display: the operator enlarges and limits follow `m:limLoc`. |
+| N-ary operators | Inline limits sit to the right, and display limits follow `m:limLoc` around an enlarged operator. A hidden empty limit takes no space, and hidden content moves to the next shown limit or the body. With `m:grow`, sums, products, unions, and integrals grow to their operand height. |
 | Delimiters | `m:d` brackets, braces, and bars grow to the ink of their contents, evenly about the math axis or matched with `m:shp`. Other characters keep their size. A grown glyph stretches vertically, so it is narrower than a large glyph variant. |
+| Matrices | `m:m` cells align in columns by `m:mcJc`. `m:baseJc` sets the alignment with the text around the matrix. Rows of unequal length show a text fallback. |
+| Matrix spacing | `m:cSp`, `m:cGpRule`, and `m:cGp` set column widths and gaps. `m:rSpRule` and `m:rSp` set the least baseline distance between rows. Rule 3 counts twentieths of a point, and rule 4 counts half ems or half lines. |
+| Empty matrix cells | Empty cells keep the room of a placeholder. The editor draws no placeholder, even when `m:plcHide` is off. |
+| Equation size | An equation with more than 2,048 OMML nodes or 512 characters of text shows a text fallback. Run and control properties count as nodes, so formatted matrices reach the limit sooner. |
 | Operators | Take math spacing by class. A hyphen-minus draws as a minus sign. |
 | Line height | Later runs add only their glyph height and math leading. Multiple and exact line spacing apply as for text. |
 | Math settings | Document-wide limit defaults in `m:mathPr` are not read. |
@@ -216,9 +236,13 @@ The editor calculates layout from document fonts, themes, section geometry, and 
 Compact equation replacement is disabled when it cannot keep the source. The equation popover shows the reason. This applies to:
 
 - Integrals, because replacement writes only sums.
-- Limit location `subSup`.
+- Limit location `subSup`, hidden limits, and `m:grow`.
 - Mixed source sizes.
-- Run formatting, bars, delimiters, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Run formatting, bars, or control properties (`m:ctrlPr`) other than one shared default: Cambria Math, italic, one size, and a language.
+- Delimiters, except one fence pair of `()`, `[]`, `||`, or `‖‖` around a matrix.
+- Matrices with a base justification, spacing, column width, hidden placeholders, or a column justification other than center.
+
+To type matrices in the popover, change equations from code, and learn how concurrent equation edits merge, see [Equations](/docs/2.x/guides/equations).
 
 ### Text frames
 
@@ -228,7 +252,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.
-- Header frames support page-anchored numeric positions. Headers with fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
+- Header frames support page-anchored numeric positions. A self-sized header or footer frame with page fields takes its `w:xAlign` position in every number format. Headers with other fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
 - You cannot create, move, or resize frames. Save keeps every frame property.
 
 ### Table layout
@@ -282,6 +306,8 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 | Area | Behavior |
 | --- | --- |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
+| Inserted page break | Goes in a paragraph of its own between the text before and after the caret. The caret and the next typed or composed text start the next page. In a table cell, the table splits before the current row; in suggesting mode that split is refused. |
+| Standalone page break | If the break font is larger, the paragraph mark sets the line height. This rule applies when the mark stays on the same page. |
 | Page break exceptions | A paragraph with only one break, or with hidden content after it, keeps the ordinary rule. So does a paragraph that anchors a floating object. |
 | Page break and line break | A page break directly followed by a line break starts no page. |
 | Column break at paragraph start | The following content starts in the next column, or on the next page after the last column. |
@@ -289,6 +315,7 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 | Continuous section | Shares the previous page when page size and orientation match. Its header and footer start on the next page. |
 | Odd-page and even-page sections | Can insert an empty sheet. `NUMPAGES` counts it; `SECTIONPAGES` does not. |
 | Empty paragraph that ends a section | Ignores its own page break before and adds no blank page. Text, a tab, hidden text, or a field turns this off. |
+| Empty section end after a page break | Stays on the page that the break ends. A click or right-click on its caret keeps the caret after the break, so a paste lands there. |
 | Table at the end of a story | A body, note, or text box gets an empty paragraph after the table. It takes a line and can start a page. Headers and footers add none. |
 | Line grids | Automatic body lines, including inline picture lines, snap to whole grid steps. Table cells snap only with `w:adjustLineHeightInTable`. Headers, footers, and text boxes do not snap. |
 | Paragraph spacing | Adjacent spacing uses the larger value. `w:doNotUseHTMLParagraphAutoSpacing` adds the values and turns off automatic spacing. |
@@ -298,19 +325,24 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
-- Note properties in `settings.xml` do not apply. The endnote position is the exception: it comes from `settings.xml` only, for the whole document.
+- The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
+- A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.
+- A footnote area draws the separator (`w:separator`). In compatibility modes before 15, or with no compatibility mode, a page that continues footnotes from an earlier page draws the continuation separator (`w:continuationSeparator`) instead. This also applies when a footnote moves whole to the next page.
+- The first page that holds endnotes draws the separator, also when the endnotes start on a later page. Each later page of those endnotes draws the continuation separator. When two sections end their endnotes on one page, each section's endnotes keep their own separator.
 - For placement and continuation, see [Footnotes and endnotes](/docs/2.x/guides/footnotes-and-endnotes).
 
 ### Fonts and text direction
 
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
+- A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
 - Symbol bullets and `w:sym` characters map Greek letters, math signs, arrows, and the dash to Unicode. Extension pieces and the euro sign keep their private-use codes. The PDF export leaves Symbol characters in the Latin-1 range, such as `±` and `°`, unpainted when the font is missing.
 - No-break spaces and word joiners keep their break behavior across runs.
 - Paragraph `w:bidi` controls alignment and group order. Run `w:rtl` controls direction within a group.
 - `w:themeFontLang` selects theme fonts for Latin, East Asian, and complex-script tokens.
+- Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Tibetan, Myanmar, and Khmer text shapes with its own script rules in every paragraph direction. Measured line widths match the painted text.
 
 ### Complex-script line breaks
 
@@ -319,6 +351,16 @@ Compact equation replacement is disabled when it cannot keep the source. The equ
 - Line breaks never split a cluster. A Khmer coeng or Myanmar virama keeps its stacked consonant.
 - Table AutoFit keeps an unspaced run of these scripts whole.
 - In every script, a dash between letters is a break position across runs.
+
+### Automatic hyphenation
+
+- With `w:autoHyphenation` on and the [hyphenation module](/docs/2.x/pro/hyphenation), words hyphenate at line ends in each language that you supply patterns for. The run language (`w:lang`) selects the patterns.
+- Without the module, or for a language without patterns, every word stays whole. The document keeps its hyphenation settings when you save it.
+- `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply. `w:hyphenationZone` applies before compatibility mode 15.
+- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- A word that does not fit on a full line hyphenates before it is cut at a character.
+- The patterns of a language load the first time a document needs them. The editor then lays out the document again. Exports wait for the patterns.
+- The hyphen at a line end is not document text. Copy, search, and saved files do not contain it.
 
 ### East Asian text
 

@@ -10,25 +10,27 @@ The [Release workflow](../.github/workflows/release.yml) uses Changesets:
 
 ## Packages
 
-| Package                             | Path                        | Published |
-| ----------------------------------- | --------------------------- | --------- |
-| `@docx-editor.dev/core`             | `packages/core`             | Yes       |
-| `@docx-editor.dev/react`            | `packages/react`            | Yes       |
-| `@docx-editor.dev/editor-api`       | `packages/editor-api`       | Yes       |
-| `@docx-editor.dev/vue`              | `packages/vue`              | Yes       |
-| `@docx-editor.dev/nuxt`             | `packages/nuxt`             | No        |
-| `@docx-editor.dev/i18n`             | `packages/i18n`             | Yes       |
-| `@docx-editor.dev/pro`              | `packages/pro`              | Yes       |
-| `@docx-editor.dev/fonts`            | `packages/fonts`            | Yes       |
-| `@docx-editor.dev/docx-to-markdown` | `packages/docx-to-markdown` | Yes       |
-| `@docx-editor.dev/docx-to-pdf`      | `packages/docx-to-pdf`      | Yes       |
-| `@docx-editor.dev/fonts-cjk`        | `packages/fonts-cjk`        | Yes       |
+| Package                                 | Path                            | Published |
+| --------------------------------------- | ------------------------------- | --------- |
+| `@docx-editor.dev/core`                 | `packages/core`                 | Yes       |
+| `@docx-editor.dev/react`                | `packages/react`                | Yes       |
+| `@docx-editor.dev/editor-api`           | `packages/editor-api`           | Yes       |
+| `@docx-editor.dev/vue`                  | `packages/vue`                  | Yes       |
+| `@docx-editor.dev/nuxt`                 | `packages/nuxt`                 | No        |
+| `@docx-editor.dev/i18n`                 | `packages/i18n`                 | Yes       |
+| `@docx-editor.dev/pro`                  | `packages/pro`                  | Yes       |
+| `@docx-editor.dev/fonts`                | `packages/fonts`                | Yes       |
+| `@docx-editor.dev/docx-to-markdown`     | `packages/docx-to-markdown`     | Yes       |
+| `@docx-editor.dev/docx-to-pdf`          | `packages/docx-to-pdf`          | Yes       |
+| `@docx-editor.dev/fonts-cjk`            | `packages/fonts-cjk`            | Yes       |
+| `@docx-editor.dev/hyphenation-patterns` | `packages/hyphenation-patterns` | No        |
+| `@docx-editor.dev/telemetry`            | `packages/telemetry`            | Yes       |
 
 `@docx-editor.dev/editor-api`, `@docx-editor.dev/pro`, and `@docx-editor.dev/docx-to-pdf` use the EigenPal Pro License. See the [editor-api terms](../packages/editor-api/LICENSE.md), [Pro terms](../packages/pro/LICENSE.md), and [DOCX to PDF terms](../packages/docx-to-pdf/LICENSE.md). Their manifests use `LicenseRef-EigenPal-Pro-Evaluation-1.0`.
 
-Core, React, Vue, Nuxt, i18n, and DOCX to Markdown use Apache 2.0. The fonts package uses `Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License`. The CJK font package uses `Apache-2.0 AND OFL-1.1`.
+Core, React, Vue, Nuxt, i18n, and DOCX to Markdown use Apache 2.0. The fonts package uses `Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License`. The CJK font package uses `Apache-2.0 AND OFL-1.1`. The hyphenation patterns package is private and outside the fixed release group until its license and distribution are settled. `@docx-editor.dev/pro` does not depend on it.
 
-The ten published packages are in a fixed group in `.changeset/config.json`. Changesets assigns them the same release version.
+The published packages are in a fixed group in `.changeset/config.json`. Changesets assigns them the same release version.
 
 Example applications and the Nuxt package are private workspaces (`"private": true`). They are not published to npm. Private workspace versioning and tagging are disabled in Changesets, so these workspaces do not receive release version bumps or appear in the release PR's release notes. Keep example applications private when adding them to the workspace.
 

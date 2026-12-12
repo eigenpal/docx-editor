@@ -350,7 +350,9 @@ for (const flag of ['rtl', 'cs']) {
       withEditor(body, styles, (editor) => {
         select(editor, [0, 0], [0, 0]);
         editor.surface!.setRunProperty('b');
-        editor.surface!.type('x');
+        // Latin letters leave a right-to-left mark behind, so the right-to-left mark types a
+        // Hebrew letter, as a right-to-left keyboard does.
+        editor.surface!.type(flag === 'rtl' && on ? '\u05d0' : 'x');
         const changed = authoredRunProperties(editor)[0]![0]!;
         expect(changed).toContain(`${flag}=${on ? 1 : 0}`);
         expect(changed.includes('bCs')).toBe(on);

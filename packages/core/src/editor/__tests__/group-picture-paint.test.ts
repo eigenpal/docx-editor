@@ -53,7 +53,7 @@ const LINKED_RELATIONSHIP =
   'Target="https://example.invalid/letterhead.png" TargetMode="External"/>';
 
 interface GroupOptions {
-  /** Wrap the drawing in `mc:AlternateContent`, as Word does. Defaults to true. */
+  /** Wrap the drawing in `mc:AlternateContent`, as saved files do. Defaults to true. */
   readonly alternateContent?: boolean;
   readonly effectExtent?: string;
   readonly relationships?: string;

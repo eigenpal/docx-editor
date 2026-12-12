@@ -53,3 +53,21 @@ export function drawingResourceLayoutToken(resource: ImageResourceState): string
       return (resource as ImageResourceState).kind;
   }
 }
+
+/**
+ * Push the resource tokens of one drawing record: its own picture, then each picture layer
+ * of a group (`wpg:wgp`). Each layer's `a:blip` (CT_Blip, ECMA-376 Part 1, 20.1.8.13) settles
+ * on its own clock, so a token of the own picture alone misses a layer that settles later.
+ */
+export function pushDrawingRecordResourceTokens(
+  drawing: {
+    readonly resource: ImageResourceState;
+    readonly groupPictureLayers?: readonly { readonly resource: ImageResourceState }[];
+  },
+  tokens: string[]
+): void {
+  tokens.push(drawingResourceLayoutToken(drawing.resource));
+  for (const layer of drawing.groupPictureLayers ?? []) {
+    tokens.push(drawingResourceLayoutToken(layer.resource));
+  }
+}

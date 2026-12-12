@@ -133,7 +133,7 @@ export interface ReviewRevisionItem {
    *
    * `w:ins` wrapping `w:del` is content one reviewer added and another struck. Both stay
    * pending, so both are cards, over one identical range — and a range then cannot say which
-   * change a caret is in. Word treats the innermost as the operative one, so it wins the caret
+   * change a caret is in. The innermost is the operative one, so it wins the caret
    * and the change enclosing it stays listed and reachable.
    */
   readonly nesting: number;
@@ -463,7 +463,7 @@ function rangeGrip(
   if (target < start || target > end) return null;
   if (target === start && position.offset < range.start.offset) return null;
   if (target === end && position.offset > range.end.offset) return null;
-  // A format change, a paragraph mark, or a marker pair a producer wrote empty decorates no
+  // A format change, a paragraph mark, or a marker pair written empty decorates no
   // characters at all. It covers its own offset and nothing else, which is what makes it the
   // most specific thing a caret at that offset can be pointing at.
   if (start === end && range.start.offset === range.end.offset) return GRIP_POINT;
@@ -542,7 +542,7 @@ export function reviewItemsAt(
       }
       // NESTING is the last word, and the only one that separates two changes whose ranges are
       // identical: `w:ins` wrapping `w:del`, content one reviewer added and another struck.
-      // Word reads the innermost as the operative change — the words are struck on the page
+      // The innermost is the operative change — the words are struck on the page
       // because of the deletion, and accepting the change under them deletes them — so the
       // deepest wins. Without it the order fell out of the tree walk and sort stability, which
       // put the WRAPPER first: a click on struck text opened an "Added" card, and the deletion

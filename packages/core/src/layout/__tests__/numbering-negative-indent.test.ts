@@ -1,6 +1,6 @@
 // Negative indents on a list level / list paragraph (CT_Ind, §17.3.1.12).
 //
-// `w:start`(`left`) and `w:end`(`right`) are ST_SignedTwipsMeasure: Word pulls the paragraph
+// `w:start`(`left`) and `w:end`(`right`) are ST_SignedTwipsMeasure: they pull the paragraph
 // OUT into the margin when they are negative. Clamping them to zero silently moved every
 // such list back to the text edge.
 

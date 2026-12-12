@@ -1,14 +1,15 @@
 // Equations in the interop `text/html` flavour.
 //
-// Each `m:oMath` or `m:oMathPara` atom copies twice. Word reads OMML from an
+// Each `m:oMath` or `m:oMathPara` atom copies twice. Receivers read OMML from an
 // `<!--[if gte msEquation 12]>` comment when the document root declares the `m` prefix;
 // italic and bold variables travel as `<i>` and `<b>` wrappers, and run color as a span.
-// Browsers and other editors read the MathML in the downlevel `<![if !msEquation]>` block.
+// Other receivers read the MathML in the downlevel `<![if !msEquation]>` block.
 // All text and values are escaped, so no comment can close early, and node and depth
 // limits bound the walk.
 import { escapeXml, escapeXmlAttribute } from '../store/package/sinks.ts';
 import {
   OFFICE_MATH_NAMESPACE_URI,
+  equationMatrixColumnJustification,
   projectOmmlEquation,
   type EquationExpression,
 } from '../store/package/omml-equation.ts';
@@ -20,8 +21,8 @@ import {
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 
-/** The namespace Word's HTML uses for the `m` prefix. */
-export const WORD_HTML_MATH_NAMESPACE = 'http://schemas.microsoft.com/office/2004/12/omml';
+/** The namespace that clipboard HTML uses for the `m` prefix. */
+export const DESKTOP_HTML_MATH_NAMESPACE = 'http://schemas.microsoft.com/office/2004/12/omml';
 const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
 
 const MAX_NODES = 4096;
@@ -64,7 +65,7 @@ function textOf(node: OoxmlNode, walk: Walk, depth: number): string {
   return out;
 }
 
-/** One math run with Word's clipboard formatting wrappers. */
+/** One math run with the clipboard formatting wrappers. */
 function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
   if (run.kind === 'textValue') return '';
   let text = '';
@@ -93,7 +94,7 @@ function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
   if (text.length === 0) return '';
   let html = `<m:r>${escapeXml(text)}</m:r>`;
   if (color !== undefined) html = `<span style="color:#${color}">${html}</span>`;
-  // Word reads an unwrapped run as upright text; the math default is italic.
+  // Receivers read an unwrapped run as upright text; the math default is italic.
   const italic = !normal && (style === undefined || style === 'i' || style === 'bi');
   const bold = style === 'b' || style === 'bi';
   if (italic) html = `<i>${html}</i>`;
@@ -104,7 +105,7 @@ function runHtml(run: OoxmlNode, walk: Walk, depth: number): string {
 function ommlHtml(node: OoxmlNode, walk: Walk, depth: number): string {
   if (node.kind === 'textValue' || !isMath(node) || !enter(walk, depth)) return '';
   if (node.localName === 'r') return runHtml(node, walk, depth);
-  // Word's clipboard carries run properties as HTML wrappers, never as `m:ctrlPr` markup.
+  // The clipboard carries run properties as HTML wrappers, never as `m:ctrlPr` markup.
   if (node.localName === 'ctrlPr') return '';
   const value = valueOf(node, OFFICE_MATH_NAMESPACE_URI);
   const attribute = value === undefined ? '' : ` m:val="${escapeXmlAttribute(value)}"`;
@@ -115,14 +116,22 @@ function ommlHtml(node: OoxmlNode, walk: Walk, depth: number): string {
     : `<m:${node.localName}${attribute}/>`;
 }
 
-function textTokens(text: string): string {
+/**
+ * The `mathcolor` attribute for a `w:color` (ISO/IEC 29500-1 17.3.2.6) or `m:ctrlPr` color:
+ * six hex digits. `auto` and other values add nothing.
+ */
+function colorAttribute(color: string | undefined): string {
+  return color !== undefined && /^[0-9A-Fa-f]{6}$/.test(color) ? ` mathcolor="#${color}"` : '';
+}
+
+function textTokens(text: string, attributes = ''): string {
   let out = '';
   for (const token of text.match(/\d+(?:\.\d+)?|\p{L}|\s+|./gu) ?? []) {
     if (/^\s+$/.test(token)) continue;
     const escaped = escapeXml(token);
-    if (/^\d/.test(token)) out += `<mn>${escaped}</mn>`;
-    else if (/^\p{L}$/u.test(token)) out += `<mi>${escaped}</mi>`;
-    else out += `<mo>${escaped}</mo>`;
+    if (/^\d/.test(token)) out += `<mn${attributes}>${escaped}</mn>`;
+    else if (/^\p{L}$/u.test(token)) out += `<mi${attributes}>${escaped}</mi>`;
+    else out += `<mo${attributes}>${escaped}</mo>`;
   }
   return out;
 }
@@ -131,18 +140,22 @@ function mathml(expression: EquationExpression, depth: number): string {
   if (depth > MAX_DEPTH) return '';
   const row = (inner: EquationExpression): string => `<mrow>${mathml(inner, depth + 1)}</mrow>`;
   switch (expression.kind) {
-    case 'text':
+    case 'text': {
+      const color = colorAttribute(expression.format?.color);
       return expression.format?.normalText
-        ? `<mtext>${escapeXml(expression.value)}</mtext>`
-        : textTokens(expression.value);
+        ? `<mtext${color}>${escapeXml(expression.value)}</mtext>`
+        : textTokens(expression.value, color);
+    }
     case 'fallback':
       return `<mtext>${escapeXml(expression.text)}</mtext>`;
     case 'row':
       return expression.items.map((item) => mathml(item, depth + 1)).join('');
-    case 'bar':
+    case 'bar': {
+      const bar = `<mo${colorAttribute(expression.controlColor)}>¯</mo>`;
       return expression.position === 'top'
-        ? `<mover accent="true">${row(expression.body)}<mo>¯</mo></mover>`
-        : `<munder accentunder="true">${row(expression.body)}<mo>¯</mo></munder>`;
+        ? `<mover accent="true">${row(expression.body)}${bar}</mover>`
+        : `<munder accentunder="true">${row(expression.body)}${bar}</munder>`;
+    }
     case 'borderBox': {
       const notation = [
         expression.hidden.top ? '' : 'top',
@@ -159,7 +172,8 @@ function mathml(expression: EquationExpression, depth: number): string {
       return `<menclose notation="${notation}">${row(expression.body)}</menclose>`;
     }
     case 'delimiter': {
-      const stretchy = expression.grow ? '' : ' stretchy="false"';
+      const stretchy =
+        (expression.grow ? '' : ' stretchy="false"') + colorAttribute(expression.controlColor);
       const fence = (character: string) =>
         character ? `<mo fence="true"${stretchy}>${escapeXml(character)}</mo>` : '';
       const separator = expression.separator
@@ -170,6 +184,26 @@ function mathml(expression: EquationExpression, depth: number): string {
         expression.items.map(row).join(separator) +
         `${fence(expression.closing)}</mrow>`
       );
+    }
+    case 'matrix': {
+      // The first or last row sits on the baseline for `top` and `bottom`; MathML centers a
+      // table on the math axis by default, as a centered matrix does.
+      const align =
+        expression.baseJustification === 'top'
+          ? ' align="baseline 1"'
+          : expression.baseJustification === 'bottom'
+            ? ' align="baseline -1"'
+            : '';
+      const columns = expression.rows[0]!.map((_, index) =>
+        equationMatrixColumnJustification(expression.columns, index)
+      );
+      const rows = expression.rows
+        .map((cells) => `<mtr>${cells.map((cell) => `<mtd>${row(cell)}</mtd>`).join('')}</mtr>`)
+        .join('');
+      const columnAlign = columns.every((column) => column === 'center')
+        ? ''
+        : ` columnalign="${columns.join(' ')}"`;
+      return `<mtable${align}${columnAlign}>${rows}</mtable>`;
     }
     case 'fraction':
       return `<mfrac>${row(expression.numerator)}${row(expression.denominator)}</mfrac>`;
@@ -187,9 +221,16 @@ function mathml(expression: EquationExpression, depth: number): string {
       return base;
     }
     case 'nary': {
-      const operator = `<mo>${escapeXml(expression.operator)}</mo>`;
-      const lower = expression.lowerLimit ? row(expression.lowerLimit) : '';
-      const upper = expression.upperLimit ? row(expression.upperLimit) : '';
+      // `m:grow` (22.1.2.43) makes the operator stretchy. A hidden limit (`m:subHide`,
+      // 22.1.2.113; `m:supHide`, 22.1.2.115) does not appear, so the MathML leaves it out with
+      // its content, and the OMML half of the copy keeps the source.
+      const operator =
+        `<mo${expression.grow ? ' stretchy="true"' : ''}${colorAttribute(expression.controlColor)}>` +
+        `${escapeXml(expression.operator)}</mo>`;
+      const lower =
+        expression.lowerLimit && !expression.lowerLimitHidden ? row(expression.lowerLimit) : '';
+      const upper =
+        expression.upperLimit && !expression.upperLimitHidden ? row(expression.upperLimit) : '';
       const [both, under, over] =
         expression.limitLocation === 'subSup'
           ? ['msubsup', 'msub', 'msup']
@@ -226,7 +267,7 @@ export function equationHtml(node: OoxmlNode): string {
   return `<!--[if gte msEquation 12]>${omml}<![endif]--><![if !msEquation]>${fallback}<![endif]>`;
 }
 
-/** True when interop HTML carries Word equations, so its root must declare `m`. */
+/** True when interop HTML carries equations, so its root must declare `m`. */
 export function hasEquationHtml(html: string): boolean {
   return html.includes('<!--[if gte msEquation 12]>');
 }

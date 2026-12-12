@@ -5,7 +5,7 @@
 // colour into its fill and paints as one solid colour. Measurement never reads shading —
 // resolve and paint only.
 //
-// Paragraph shading geometry is the line/content band only: Word does not extend `w:pPr/w:shd`
+// Paragraph shading geometry is the line/content band only: layout does not extend `w:pPr/w:shd`
 // into before/after spacing or bottom-border extent. Layout publishes that box; paint must not
 // invent it from the fragment outer box.
 
@@ -25,7 +25,7 @@ export function resolveStrictHexFill(raw: string | undefined): string | undefine
   return raw.toUpperCase();
 }
 
-/** How much of a hatch pattern its colour covers, in ten-thousandths, from reference renderings. */
+/** How much of a hatch pattern its colour covers, in ten-thousandths. */
 // A Map, so a file-supplied `val` such as `constructor` never reads an Object prototype key.
 const HATCH_COVERAGE: ReadonlyMap<string, number> = new Map([
   ['horzStripe', 5000],
@@ -79,17 +79,17 @@ function mixHex(fill: string, color: string, coverage: number): string {
 /**
  * Resolve a `w:shd` attribute bag to a validated RRGGBB fill, or undefined.
  *
- * `w:themeFill` is a REFERENCE, and Word always writes the value it resolved to alongside
+ * `w:themeFill` is a REFERENCE, and files carry the value it resolved to alongside
  * it: `<w:shd w:val="clear" w:fill="D9E2F3" w:themeFill="accent1" w:themeFillTint="33"/>`.
  * Reading `w:fill` in that case is not inventing a colour from the theme — it is reading
- * the colour the producer computed. Dropping the fill because a theme reference sat next
+ * the colour resolved at save time. Dropping the fill because a theme reference sat next
  * to it left every accent-shaded cell and paragraph unpainted.
  *
  * `val="nil"` clears shading, and `clear` paints the fill alone. Any other pattern mixes
  * `w:color` into `w:fill` by the share it covers: `pct50` is half of each, `solid` is the colour
- * alone. Each channel rounds half a step away from the fill, as reference renderings do. Under
+ * alone. Each channel rounds half a step away from the fill. Under
  * a pattern an `auto` colour is black and an `auto` or absent fill is white. A hatch (stripes
- * and crosses) paints as one colour of the same average, where the reference draws its lines.
+ * and crosses) paints as one colour of the same average instead of drawing its lines.
  */
 export function resolveOoxmlShadingFill(
   attributes: Readonly<Record<string, string>> | undefined
@@ -159,7 +159,7 @@ export function paragraphShading(props: readonly OoxmlProperty[]): string | unde
  * Page-content box for paragraph shading: union of this fragment's line boxes.
  *
  * Excludes collapsed before/after spacing and bottom-border extent so the painted band
- * matches Word's content-area fill (character shading height on a single line).
+ * matches the content-area fill (character shading height on a single line).
  */
 export function paragraphShadingBox(
   lines: readonly { readonly box: LayoutBox }[],

@@ -61,7 +61,7 @@ describe('setParagraphStyle', () => {
     expect(
       editor.getDocumentStyles().map(({ styleId, name, type }) => ({ styleId, name, type }))
     ).toEqual([
-      // Word's gallery order, not the order styles.xml happens to list them in.
+      // The standard gallery order, not the order styles.xml happens to list them in.
       { styleId: 'Normal', name: 'Normal', type: 'paragraph' },
       { styleId: 'Heading1', name: 'heading 1', type: 'paragraph' },
       { styleId: 'Emphasis', name: 'Emphasis', type: 'character' },

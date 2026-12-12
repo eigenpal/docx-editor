@@ -1,4 +1,5 @@
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
+import { noteAreaSeparators } from './note-area-boxes.ts';
 import type {
   BlockFragmentRecord,
   LayoutBox,
@@ -187,7 +188,9 @@ export function readCellTextDirection(
   );
   if (!node || node.kind === 'textValue') return 'horizontal';
   const value = node?.attributes.find((attribute) => attribute.localName === 'val')?.value;
-  return value === 'btLr' ? 'btLr' : 'horizontal';
+  // `lr` is the Strict spelling of `btLr` (`ST_TextDirection`; ECMA-376 Part 1, 17.18.93, and
+  // Part 4, 14.11.7, which defines `btLr` as semantically equivalent to `lr`).
+  return value === 'btLr' || value === 'lr' ? 'btLr' : 'horizontal';
 }
 
 /** Map a sheet point into the horizontal local plane used to lay out `btLr` content. */
@@ -292,8 +295,7 @@ function pageBottomToTopLocations(page: PageRecord) {
   if (page.footer) visit(page.footer.fragments);
   for (const area of [page.footnotes, page.endnotes]) {
     if (!area) continue;
-    if (area.separator) visit(area.separator.fragments);
-    if (area.continuationNotice) visit(area.continuationNotice.fragments);
+    for (const separator of noteAreaSeparators(area)) visit(separator.fragments);
     for (const note of area.notes) visit(note.fragments);
   }
   locationsByPage.set(page, found);

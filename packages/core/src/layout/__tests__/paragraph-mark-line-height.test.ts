@@ -47,7 +47,7 @@ const AUTO_460_EXTRA = RUN_H * (460 / 240) - RUN_H;
 
 describe('auto line spacing and paragraph-mark height', () => {
   test('unformatted marks do not inflate smaller text in body or table cells', () => {
-    // Word: 9pt Arial text advances about 10.32pt even with an 11pt Normal
+    // Expected: 9pt Arial text advances about 10.32pt even with an 11pt Normal
     // style. The style still sizes an empty paragraph's caret line.
     const styles = readOoxmlPart(
       `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +

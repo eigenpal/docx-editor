@@ -4,7 +4,8 @@ import { commentPackageContext } from './comment-package-edit.ts';
 //
 // This is the write the package transaction exists for. One reply touches the story (three
 // markers), `comments.xml` (the body, created if the package has none), `commentsExtended.xml`
-// (the parent link, likewise), the relationship part and the content types. All of it commits
+// (the thread record every new comment gets, and a reply's parent link, likewise), the
+// relationship part and the content types. All of it commits
 // together or none of it does, so there is never a story referencing a comment that does not
 // exist, and one undo takes the whole reply back.
 //
@@ -49,7 +50,6 @@ import {
   collectUsedParaIds,
   commentsPartNameForStory,
   createCommentScanBudget,
-  metadataPartNamesFor,
   type CommentScanBudget,
 } from '../package/comment-lifecycle-scan.ts';
 import { indexCommentThread } from '../package/comment-lifecycle.ts';
@@ -66,20 +66,16 @@ import { commentBodyText } from './review-text.ts';
 import { rewriteExtendedRoot, stampThreadParaIds } from './comment-resolution-rewrites.ts';
 import type { TreeDocumentStore, TreeModelChange } from './tree-store.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
-
-const COMMENTS_PART = '/word/comments.xml';
-const COMMENTS_EXTENDED_PART = '/word/commentsExtended.xml';
-const COMMENTS_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml';
-const COMMENTS_EXTENDED_TYPE =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml';
-const COMMENTS_EXTENDED_TYPES = [
+import {
+  COMMENTS_EXTENDED_REL,
   COMMENTS_EXTENDED_TYPE,
-  'application/vnd.ms-word.commentsExtended+xml',
-] as const;
-const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
-const COMMENTS_EXTENDED_REL =
-  'http://schemas.microsoft.com/office/2011/relationships/commentsExtended';
-const W15_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2012/wordml';
+  COMMENTS_PART,
+  COMMENTS_REL,
+  COMMENTS_TYPE,
+  W15_NAMESPACE_URI,
+  commentsPartNameFor,
+  extendedPartNameFor,
+} from './comment-part-names.ts';
 
 /** Where a comment is anchored, in the model offset space of one story. */
 export interface CommentAnchorRequest {
@@ -107,7 +103,7 @@ export interface AddCommentRequest {
   /** The comment this replies to. Its thread link is written to `commentsExtended.xml`. */
   readonly replyToCommentId?: string;
   /**
-   * Collaboration actor that mints `@w:id`. Absent keeps Word's dense solo sequence.
+   * Collaboration actor that mints `@w:id`. Absent keeps the standard dense solo sequence.
    *
    * Concurrent peers that both take "highest + 1" mint the same comment id, and the CRDT
    * then cross-links their anchors. The actor is the store transaction's `actorId`.
@@ -144,51 +140,9 @@ function attribute(
 }
 
 /**
- * The part a relationship of `type` names, when the package agrees it is that kind of part.
- *
- * The relationship alone is not enough. `Type` is an attacker-controlled attribute in a file
- * an attacker wrote, so a crafted package can declare a comments relationship pointing at
- * `settings.xml`, `document.xml`, or any other part it wants a comment write to land in.
- * Requiring the target's declared CONTENT TYPE to be the comments type as well means a
- * redirect can only ever aim at a part that already is what it claims — and a name the
- * package does not hold yet is fine, because this write is the thing that will create it with
- * the right type.
- */
-function relatedPartName(
-  pkg: OoxmlPackage,
-  storyPartName: string,
-  relationshipType: string,
-  contentType: string | readonly string[],
-  conventional: string
-): string {
-  // The story first, then the MAIN document, because that is where Word keeps the comments
-  // relationship and where this lane now mints it. A story that names its own part still wins.
-  const owners =
-    storyPartName === pkg.mainDocumentPart
-      ? [storyPartName]
-      : [storyPartName, pkg.mainDocumentPart];
-  for (const owner of owners) {
-    for (const record of relationshipsOf(pkg, owner)) {
-      if (record.type !== relationshipType) continue;
-      const resolved = resolveInternalTarget(owner, record.rawTarget);
-      if (!resolved.ok) continue;
-      if (!pkg.parts.has(resolved.partName)) return resolved.partName;
-      const actual = resolveContentTypeOf(pkg, resolved.partName);
-      if (
-        actual !== null &&
-        (typeof contentType === 'string' ? actual === contentType : contentType.includes(actual))
-      ) {
-        return resolved.partName;
-      }
-    }
-  }
-  return conventional;
-}
-
-/**
  * The package with the MAIN DOCUMENT relating `targetPartName`, added only if it is missing.
  *
- * Word resolves the comments part through the main document's relationship and through no
+ * The comments part resolves through the main document's relationship and through no
  * other, so that is where this lane mints one. Two things make it a helper rather than a call:
  * `withRelationship` appends unconditionally, so a second call would write a duplicate record;
  * and the part may already exist because a STORY relates it, in which case the creation branch
@@ -198,7 +152,7 @@ function relatedPartName(
  * through `withRelationshipsPartFor` so a package that loaded without a modeled `.rels` tree
  * still records `putRelationship` instead of publishing `comments.xml` that nothing points at.
  */
-function withMainDocumentRelationship(
+export function withMainDocumentRelationship(
   pkg: OoxmlPackage,
   relationshipType: string,
   targetPartName: string
@@ -211,7 +165,7 @@ function withMainDocumentRelationship(
   }
   // Mint an empty `.rels` tree when the owner has none. `withRelationship` refuses that
   // case rather than guessing, and a comment write that created `comments.xml` with no
-  // relationship left Word to repair the part away. Hyperlink and furniture writes already
+  // relationship left an orphan part that a repair removes. Hyperlink and furniture writes already
   // go through `withRelationshipsPartFor` so the journal carries `putXmlPart` of the empty
   // root and then `putRelationship`.
   const prepared = withRelationshipsPartFor(pkg, owner);
@@ -221,24 +175,6 @@ function withMainDocumentRelationship(
   // branch was re-entered on every comment and the write was refused outright.
   return withRelationship(prepared, owner, relationshipType, relativeTarget(owner, targetPartName))
     .pkg;
-}
-
-/** The comment part this story points at, or the conventional name when it has none yet. */
-function commentsPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
-  return relatedPartName(pkg, storyPartName, COMMENTS_REL, COMMENTS_TYPE, COMMENTS_PART);
-}
-
-function extendedPartNameFor(pkg: OoxmlPackage, storyPartName: string): string {
-  const commentsPart = commentsPartNameForStory(pkg, storyPartName);
-  const existing = metadataPartNamesFor(pkg, storyPartName, commentsPart).extended;
-  if (existing !== null) return existing;
-  return relatedPartName(
-    pkg,
-    storyPartName,
-    COMMENTS_EXTENDED_REL,
-    COMMENTS_EXTENDED_TYPES,
-    COMMENTS_EXTENDED_PART
-  );
 }
 
 /** Every paraId already used or named anywhere in the package, so a mint cannot collide. */
@@ -273,7 +209,7 @@ function paraIdOfComment(part: OoxmlPart | undefined, commentId: string): string
   return found;
 }
 
-/** The last paragraph of a comment, where Word keys its `w15:commentEx` state. */
+/** The last paragraph of a comment, where the file keys its `w15:commentEx` state. */
 function lastParagraphOfComment(
   part: OoxmlPart | undefined,
   commentId: string
@@ -303,7 +239,7 @@ function lastParagraphOfComment(
  *
  * `w14:paraId` cannot be written into a part whose root does not declare the namespace: the
  * attribute's prefix would resolve to nothing and the tree invariants reject it as an invalid
- * QName. Word's own comment parts often do not declare `w14`, because until something needs a
+ * QName. Real comment parts often do not declare `w14`, because until something needs a
  * paraId nothing in them uses it.
  */
 function withW14Binding(part: OoxmlPart): { part: OoxmlPart; prefix: string } {
@@ -404,7 +340,7 @@ function commentElement(
   );
 }
 
-function emptyPart(name: string, xml: string): OoxmlElement | null {
+export function emptyPart(name: string, xml: string): OoxmlElement | null {
   const parsed = readOoxmlPart(xml, { name, contentType: 'application/xml' });
   return parsed.ok ? parsed.part.root : null;
 }
@@ -472,6 +408,15 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
   const parentParaId = existingParentParaId ?? mintedParentParaId;
 
   const endParagraphId = request.anchor.endParagraphId ?? request.anchor.paragraphId;
+  const threadCommentIds =
+    request.replyToCommentId === undefined
+      ? undefined
+      : threadOf(
+          commentsPart,
+          pkg.parts.get(extendedName),
+          request.replyToCommentId,
+          existingParentParaId
+        );
 
   const result = store.transact(
     (transaction) => {
@@ -508,61 +453,47 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         return appended.ok ? withPart(current, appended.part) : current;
       });
 
-      // Thread state only when there is a thread. A file with no reply gains no sibling part,
-      // which is what keeps an untouched round trip untouched.
-      if (parentParaId !== null) {
-        ctx.applyPackage((current) => {
-          const withExtended = current.parts.has(extendedName)
-            ? current
-            : (() => {
-                const root = emptyPart(
-                  extendedName,
-                  `<w15:commentsEx xmlns:w15="${W15_NAMESPACE_URI}"/>`
-                );
-                return root
-                  ? withNewPart(current, extendedName, root, COMMENTS_EXTENDED_TYPE)
-                  : null;
-              })();
-          if (withExtended === null) return current;
-          return withMainDocumentRelationship(withExtended, COMMENTS_EXTENDED_REL, extendedName);
-        });
+      // Every new comment (ECMA-376 Part 1, 17.13.4.2, `CT_Comment`) gets its own `w15:commentEx`
+      // record, an extension element outside ISO/IEC 29500: `w15:paraId` is the comment's last
+      // paragraph, `w15:done` is 0, and only a reply carries `w15:paraIdParent`. A comment
+      // without a record has its thread inferred from a coincident range, so a new comment on
+      // the exact range of an older one would read back as its reply. Only a comment write
+      // creates the part, so an untouched round trip stays untouched.
+      // An existing part is always reached by a relationship (`extendedPartNameFor`), which
+      // can come from `comments.xml`, so it keeps it. A part created here gets a relationship
+      // from the main document.
+      ctx.applyPackage((current) => {
+        if (current.parts.has(extendedName)) return current;
+        const root = emptyPart(extendedName, `<w15:commentsEx xmlns:w15="${W15_NAMESPACE_URI}"/>`);
+        if (!root) return current;
+        const withExtended = withNewPart(current, extendedName, root, COMMENTS_EXTENDED_TYPE);
+        return withMainDocumentRelationship(withExtended, COMMENTS_EXTENDED_REL, extendedName);
+      });
 
-        ctx.applyPackage((current) => {
-          const part = current.parts.get(extendedName);
-          if (!part) return current;
-          const entries = extendedEntries(part);
-          // Word expects commentsExtended.xml to describe BOTH ends of a thread. Our reader can
-          // follow a child-only parent pointer, but Word discards that incomplete thread and draws
-          // two independent comments on the coincident range. Preserve an existing parent record
-          // verbatim (including resolved state or its own parent link); otherwise add the top-level
-          // record before the reply.
-          const additions = [
-            ...(entries.has(parentParaId.toUpperCase())
-              ? []
-              : [
-                  resolvedEntry(
-                    `${extendedName}#ex-${parentParaId}`,
-                    parentParaId,
-                    undefined,
-                    false
-                  ),
-                ]),
-            resolvedEntry(`${extendedName}#ex-${paraId}`, paraId, parentParaId, false),
-          ];
-          const appended = insertChildren(
-            part,
-            part.root.id,
-            part.root.children.length,
-            additions,
-            {
-              deferValidation: true,
-            }
-          );
-          return appended.ok ? withPart(current, appended.part) : current;
+      ctx.applyPackage((current) => {
+        const part = current.parts.get(extendedName);
+        if (!part) return current;
+        const entries = extendedEntries(part);
+        // Consumers expect commentsExtended.xml to describe BOTH ends of a thread. Our reader can
+        // follow a child-only parent pointer, but consumers discard that incomplete thread and draw
+        // two independent comments on the coincident range. Preserve an existing parent record
+        // verbatim (including resolved state or its own parent link); otherwise add the top-level
+        // record before the reply.
+        const additions = [
+          ...(parentParaId === null || entries.has(parentParaId.toUpperCase())
+            ? []
+            : [
+                resolvedEntry(`${extendedName}#ex-${parentParaId}`, parentParaId, undefined, false),
+              ]),
+          resolvedEntry(`${extendedName}#ex-${paraId}`, paraId, parentParaId ?? undefined, false),
+        ];
+        const appended = insertChildren(part, part.root.id, part.root.children.length, additions, {
+          deferValidation: true,
         });
-      }
+        return appended.ok ? withPart(current, appended.part) : current;
+      });
 
-      // The story markers last. `insertCommentMarker` orders coincident markup for Word
+      // The story markers last. `insertCommentMarker` orders coincident markup in the expected sequence
       // (starts outer→inner, ends inner→outer, refs outer→inner). REFERENCE is applied before
       // END so a brand-new range still serializes end→ref; both go in before START when the
       // range is in one paragraph, because splitting the run at the start reshapes the children
@@ -573,6 +504,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.end,
         commentId,
         marker: 'reference',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
       ctx.applyTo(storyPartName, {
         op: 'insertCommentMarker',
@@ -580,6 +512,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.end,
         commentId,
         marker: 'end',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
       ctx.applyTo(storyPartName, {
         op: 'insertCommentMarker',
@@ -587,6 +520,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         offset: request.anchor.start,
         commentId,
         marker: 'start',
+        ...(threadCommentIds ? { threadCommentIds } : {}),
       });
     },
     authored.actorId === undefined ? {} : { actorId: authored.actorId }
@@ -596,7 +530,30 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
   return { ok: true, commentId, change: result.change };
 }
 
-/** Whether resolving a thread applied. Marks the comment AND every reply to it, as Word does. */
+/**
+ * The comments of the thread a reply joins: the parent, and each reply whose record names the
+ * parent's `w14:paraId`. The reply's markers go beside theirs (`insertCommentMarker`).
+ */
+function threadOf(
+  commentsPart: OoxmlPart | undefined,
+  extendedPart: OoxmlPart | undefined,
+  parentId: string,
+  parentParaId: string | null
+): readonly string[] {
+  if (!commentsPart || parentParaId === null) return [parentId];
+  const replyParaIds = new Set<string>();
+  for (const [paraId, entry] of extendedEntries(extendedPart)) {
+    const parent = attribute(entry, W15_NAMESPACE_URI, 'paraIdParent');
+    if (parent?.toUpperCase() === parentParaId) replyParaIds.add(paraId);
+  }
+  if (replyParaIds.size === 0) return [parentId];
+  const replies = commentsOfPart(commentsPart).filter(
+    (comment) => comment.paraId !== undefined && replyParaIds.has(comment.paraId.toUpperCase())
+  );
+  return [parentId, ...replies.map((comment) => comment.id)];
+}
+
+/** Whether resolving a thread applied. Marks the comment AND every reply to it. */
 export type SetCommentResolvedResult =
   | {
       readonly ok: true;
@@ -732,9 +689,9 @@ function resolvedEntry(
 /**
  * Mark a comment thread resolved, or reopen it.
  *
- * A THREAD, not one remark: Word resolves a conversation, and its own pane greys the replies with
+ * A THREAD, not one remark: resolution applies to a conversation, and review panes grey the replies with
  * the comment they answer. Resolving only the parent would leave a file whose reply still reads as
- * open under a closed remark — a state Word does not produce and no reader would draw sensibly.
+ * open under a closed remark — a state no valid thread has and no reader would draw sensibly.
  *
  * The thread is the bounded, relationship-scoped index {@link indexCommentThread}: nested
  * `@w15:paraIdParent` and `@w16cid:parentId` descendants, plus coincident-anchor replies the
@@ -819,7 +776,7 @@ export function setCommentResolvedWithBudget(
     return { ok: true, changed: false, change: null };
   }
 
-  const extendedName = indexed.extendedPartName ?? COMMENTS_EXTENDED_PART;
+  const extendedName = indexed.extendedPartName ?? extendedPartNameFor(pkg, storyPartName);
   const createRelationship = indexed.extendedPartName === null;
 
   const result = store.transact((transaction) => {
@@ -835,7 +792,7 @@ export function setCommentResolvedWithBudget(
         // Through `withMainDocumentRelationship`, not a raw `withRelationship` on the story.
         // A package that loaded without a modeled `.rels` tree would otherwise skip
         // `putRelationship`, and a peer would hold `commentsExtended.xml` that nothing
-        // points at — Word repairs that part away and the resolved state never lands.
+        // points at — a repair removes that orphan part and the resolved state never lands.
         next = createRelationship
           ? withMainDocumentRelationship(withExtended, COMMENTS_EXTENDED_REL, extendedName)
           : withExtended;
@@ -897,7 +854,7 @@ function commentsWithId(part: OoxmlPart, commentId: string): OoxmlElement[] {
  * Only the body changes. The `w:comment` keeps its id, author, initials, date and any other
  * attribute, and the new paragraph keeps the `w14:paraId` of the old LAST paragraph as written:
  * that is the key `commentsExtended.xml` uses for the resolved state and for a reply's parent, so
- * a new one would detach the thread in Word. The body becomes one paragraph of plain text, as
+ * a new one would detach the thread. The body becomes one paragraph of plain text, as
  * `addComment` writes it. The story's range markers are not touched.
  *
  * Unchanged means unchanged on the card: text equal to what the card reads succeeds and writes

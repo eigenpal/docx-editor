@@ -182,7 +182,7 @@ describe('a table stays when nothing else could host the caret', () => {
 describe('the comprehensive fixture', () => {
   const FIXTURE = resolve(
     import.meta.dir,
-    '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+    '../../../../../e2e/fixtures/comprehensive-element-test.docx'
   );
 
   interface Census {
@@ -229,10 +229,10 @@ describe('the comprehensive fixture', () => {
     // controls participated in layout, two tables whose paragraphs lived only inside SDTs
     // were invisible to select-all and stayed (with their text). Typed content-control
     // layout now emits those paragraphs, so the gesture clears their cells and removes
-    // the form table entirely. One emptied six-row table shell still cannot be said to be
-    // fully covered for structural removal, and residual checkbox controls remain join
-    // boundaries — hence a handful of empty paragraphs beside them.
-    expect(after.tables).toBe(1);
+    // the form table entirely. A table with a vertically merged cell goes too: it is judged
+    // on the paragraphs the reader can select (`w:vMerge`, ECMA-376 Part 1, 17.4.84).
+    // Residual checkbox controls remain join boundaries — hence a few empty paragraphs.
+    expect(after.tables).toBe(0);
     expect(after.pages).toBeLessThan(before.pages / 5);
     expect(after.paragraphs).toBeLessThan(before.paragraphs / 10);
     // Residual characters are checkbox-control markers layout still hosts, not body copy.

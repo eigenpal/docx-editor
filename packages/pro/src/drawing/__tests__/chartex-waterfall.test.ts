@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Waterfall charts, with the rules measured against reference renderings: running totals
+// Waterfall charts, with their layout rules: running totals
 // reset at each subtotal, data colours 0/1/2 for increase/decrease/total, columns one and a
 // half gap widths apart, connector lines between column ends, labels against the end each
 // column grows to, and the automatic frame (title, legend row, plot top).

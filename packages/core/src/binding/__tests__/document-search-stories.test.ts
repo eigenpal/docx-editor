@@ -1,4 +1,4 @@
-// Navigation Find ordering and scope metadata across addressable Word stories.
+// Navigation Find ordering and scope metadata across addressable document stories.
 
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';

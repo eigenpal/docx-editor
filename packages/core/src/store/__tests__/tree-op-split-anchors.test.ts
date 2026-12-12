@@ -18,7 +18,7 @@ import {
 } from '../package/ooxml-tree.ts';
 import { applyTreeOp, paragraphTextOf, type TreeDocOp } from '../store/tree-ops.ts';
 
-const FIXTURE = `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-word-element-test.docx`;
+const FIXTURE = `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-element-test.docx`;
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 // Read once: the package is a zip of trees, and every test here reads the same document.
@@ -142,8 +142,8 @@ describe('a split places zero-length content by its position (comprehensive fixt
   });
 
   test('a comment range keeps its text between its markers', () => {
-    // Enter inside comment 0's annotated run: the range now spans the break, which is what
-    // Word writes — the start marker stays with the head, the end marker travels with the
+    // Enter inside comment 0's annotated run: the range now spans the break, which is the usual
+    // file shape — the start marker stays with the head, the end marker travels with the
     // rest of the annotated text.
     const [head, tail] = halves(document(), COMMENTED, 40);
     expect(shapeOf(head)).toEqual(['r', 'commentRangeStart#0', 'r']);

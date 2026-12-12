@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An armed painter painted the word under the first click of a double-click or triple-click.",
+  "after": "An armed painter waits one multi-click interval after a click and paints the final selection once.",
+  "reason": "Only when the local painter applies changes; the same formatting ops reach the store and peers.",
+  "tests": [
+    "packages/core/src/editor/__tests__/format-painter.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-format-painter-pause.test.ts"
+  ],
+  "changeset": "painter-multi-click",
+  "migration": null
+}

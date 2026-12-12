@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The header and footer Options menu always opened below its button.",
+  "after": "The menu opens above its button when it does not fit below.",
+  "reason": "Menu placement is local chrome geometry. It adds no shared node, operation shape, or package serialization.",
+  "tests": ["packages/core/src/editor/__tests__/submenu-placement.test.ts"],
+  "changeset": "header-options-flip",
+  "migration": null
+}

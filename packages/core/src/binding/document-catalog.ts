@@ -419,7 +419,7 @@ function isPrivateUseText(text: string): boolean {
  * `collectDocumentFonts` answers what the document DECLARES, which is what a font picker
  * wants: a catalog of names. A font-substitution notice asks a different question — is
  * any text rendering in the wrong face — and a declaration alone never renders anything.
- * A freshly created document carries Word's `w:docDefaults` (Calibri) over a single empty
+ * A freshly created document carries the standard `w:docDefaults` (Calibri) over a single empty
  * paragraph, so it declares a family while showing no glyph of it.
  *
  * Deliberately literal characters only: `w:t` (typed or demoted to generic) holding a
@@ -445,8 +445,8 @@ export function documentRendersText(roots: readonly OoxmlElement[]): boolean {
 }
 
 /**
- * How a style LOOKS, for a picker to preview it in its own face — Word shows the gallery
- * that way, and a list of identical rows makes the user apply a style to find out what it
+ * How a style LOOKS, for a picker to preview it in its own face — a styles gallery shows
+ * them that way, and a list of identical rows makes the user apply a style to find out what it
  * is. PRESENTATION ONLY: these are the few properties a one-line preview can show, not the
  * cascade layout resolves. Every value is already bounded here (the family against the same
  * shape the CSS sink enforces, the colour against six hex digits), because a picker renders
@@ -468,6 +468,14 @@ export interface DocumentStyleEntry {
   readonly name: string;
   readonly type: string;
   readonly preview: DocumentStylePreview;
+  /** `w:qFormat` (§17.7.4.14): a primary style of this document, for a quick style list. */
+  readonly quickStyle?: boolean;
+  /** `w:uiPriority` (§17.7.4.19), the sort order of a style list. Absent sorts last. */
+  readonly uiPriority?: number;
+  /** `w:semiHidden` (§17.7.4.16): hidden from the main style list. */
+  readonly semiHidden?: boolean;
+  /** `w:hidden` (§17.7.4.4): hidden from every style list. */
+  readonly hidden?: boolean;
 }
 
 const STYLE_TYPES = new Set(['paragraph', 'character', 'table', 'numbering']);
@@ -482,7 +490,7 @@ const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
 const BASED_ON_DEPTH = 16;
 
 /**
- * Word's Styles gallery order, which is NOT the order `styles.xml` lists definitions in —
+ * The standard Styles gallery order, which is NOT the order `styles.xml` lists definitions in —
  * a round-tripped file commonly puts Heading 6 above Heading 1, and a picker showing that
  * looks broken. Everything unranked keeps its document order after the ranked ones.
  */
@@ -613,18 +621,127 @@ export function collectDocumentStyles(
     };
   };
 
+  const latent = latentStyleExceptions(stylesRoot);
   const entries: DocumentStyleEntry[] = [];
+  const defaults = new Set<string>();
   for (const [styleId, definition] of definitions) {
     const type = attributeValue(definition, 'type');
     if (type === undefined || !STYLE_TYPES.has(type)) continue;
     const nameElement = childElementNamed(definition, 'name');
     const name = boundedString(nameElement ? attributeValue(nameElement, 'val') : undefined);
-    entries.push({ styleId, name: name ?? styleId, type, preview: previewOf(styleId) });
+    const display = name ?? styleId;
+    // Last wins, as in the style cascade: one default paragraph style opens the list.
+    if (type === 'paragraph' && isOnValue(attributeValue(definition, 'default') ?? '0')) {
+      defaults.clear();
+      defaults.add(styleId);
+    }
+    entries.push({
+      styleId,
+      name: display,
+      type,
+      preview: previewOf(styleId),
+      ...listSettingsOf(definition, latent.get(display.toLowerCase())),
+    });
   }
-  // Stable: equal ranks keep document order, so an unranked style never jumps around
-  // between reads of the same document.
+  // Stable: equal keys keep document order, so a style never jumps around between reads of
+  // the same document.
   return entries
-    .map((entry, index) => ({ entry, index, rank: styleRank(entry) }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((entry, index) => ({
+      entry,
+      index,
+      rank: styleRank(entry),
+      // The document's default paragraph style opens the list, whatever it states.
+      group: defaults.has(entry.styleId) ? DEFAULT_GROUP : listGroup(entry),
+    }))
+    .sort(
+      (a, b) =>
+        a.group - b.group ||
+        (a.group === QUICK_GROUP ? priorityOf(a.entry) - priorityOf(b.entry) : 0) ||
+        a.rank - b.rank ||
+        a.index - b.index
+    )
     .map((row) => row.entry);
+}
+
+/**
+ * The default paragraph style first, then the quick styles by priority, then the other listed
+ * styles, then the styles a list hides.
+ */
+const DEFAULT_GROUP = -1;
+const QUICK_GROUP = 0;
+const OTHER_GROUP = 1;
+const HIDDEN_GROUP = 2;
+
+function listGroup(entry: DocumentStyleEntry): number {
+  if (entry.hidden || entry.semiHidden) return HIDDEN_GROUP;
+  return entry.quickStyle ? QUICK_GROUP : OTHER_GROUP;
+}
+
+/** An absent `w:uiPriority` sorts to the end of the list (§17.7.4.19). */
+function priorityOf(entry: DocumentStyleEntry): number {
+  return entry.uiPriority ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** The priority a `w:lsdException` states for one built-in style name (§17.7.4.8). */
+interface LatentListSettings {
+  readonly uiPriority?: number;
+}
+
+/** `ST_OnOff` (§17.17.4): a present element or attribute with no value is on. */
+function isOnValue(raw: string | undefined): boolean {
+  return raw === undefined || (raw !== '0' && raw !== 'false' && raw !== 'off');
+}
+
+/** `w:uiPriority/@w:val` as `ST_DecimalNumber`, bounded; anything else is no priority. */
+function priorityValue(raw: string | undefined): number | undefined {
+  if (raw === undefined || !/^-?\d{1,9}$/.test(raw)) return undefined;
+  return Number(raw);
+}
+
+/**
+ * The `w:lsdException` priorities of `w:latentStyles` by lowercase style name. Bounded by the
+ * element count of the styles part.
+ */
+function latentStyleExceptions(stylesRoot: OoxmlElement): ReadonlyMap<string, LatentListSettings> {
+  const result = new Map<string, LatentListSettings>();
+  const latent = childElementNamed(stylesRoot, 'latentStyles');
+  if (!latent) return result;
+  for (const child of childrenOf(latent)) {
+    if (!isElement(child) || child.localName !== 'lsdException') continue;
+    const name = boundedString(attributeValue(child, 'name'));
+    if (name === null || result.has(name.toLowerCase())) continue;
+    const uiPriority = priorityValue(attributeValue(child, 'uiPriority'));
+    if (uiPriority !== undefined) result.set(name.toLowerCase(), { uiPriority });
+  }
+  return result;
+}
+
+/**
+ * The list settings of one style: `w:qFormat`, `w:uiPriority`, `w:semiHidden`, and `w:hidden`
+ * on the style itself. The priority falls back to the latent exception of the same name.
+ */
+function listSettingsOf(
+  definition: OoxmlElement,
+  latent: LatentListSettings | undefined
+): Pick<DocumentStyleEntry, 'quickStyle' | 'uiPriority' | 'semiHidden' | 'hidden'> {
+  const flag = (localName: string): boolean | undefined => {
+    const element = childElementNamed(definition, localName);
+    return element ? isOnValue(attributeValue(element, 'val')) : undefined;
+  };
+  const priorityElement = childElementNamed(definition, 'uiPriority');
+  const uiPriority =
+    (priorityElement ? priorityValue(attributeValue(priorityElement, 'val')) : undefined) ??
+    latent?.uiPriority;
+  // Only the priority falls back: a latent exception describes a style the document does not
+  // define (§17.7.4.5), and a defined style states its own flags. Its priority is often stated
+  // only there, for example the priority 0 of Normal.
+  const quickStyle = flag('qFormat') ?? false;
+  const semiHidden = flag('semiHidden') ?? false;
+  const hidden = flag('hidden') ?? false;
+  return {
+    quickStyle,
+    ...(uiPriority !== undefined ? { uiPriority } : {}),
+    semiHidden,
+    hidden,
+  };
 }

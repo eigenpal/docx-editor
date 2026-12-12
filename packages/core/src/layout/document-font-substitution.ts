@@ -17,7 +17,8 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { servedFontFamilies } from './served-font-families.ts';
+import { fallbackMatchField, reportsSubstitution } from './font-fallback-rules.ts';
+import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
 import { resolveRunStyle } from './run-style.ts';
@@ -48,7 +49,10 @@ export interface DocumentFontSubstitutionPlan {
   readonly standIns?: ReadonlyMap<string, readonly string[]>;
 }
 
-/** Report admitted document substitutions without reporting generic host metric twins. */
+/**
+ * Report admitted document substitutions without reporting generic host metric twins, and the
+ * host substitutions to a face of only similar widths.
+ */
 export function admittedDocumentSubstitutions(
   configuration: FontConfiguration,
   plan: DocumentFontSubstitutionPlan,
@@ -64,7 +68,7 @@ export function admittedDocumentSubstitutions(
   const hostServed = new Set(
     (hostSubstitutions ?? []).map((substitution) => substitution.from.family.trim().toLowerCase())
   );
-  // A document fallback named by its Word family reaches its face through the host's own
+  // A document fallback named by its document family reaches its face through the host's own
   // substitution (Times New Roman to Liberation Serif), so either name is the planned target.
   const hostTargets = new Map<string, string>();
   for (const substitution of configuration.substitutions ?? []) {
@@ -93,6 +97,11 @@ export function admittedDocumentSubstitutions(
       families.add(substitution.from.family.toLowerCase());
     }
   }
+  // A host face that only resembles the family draws its text, but its lines can break at
+  // other places than the original's. The rule that PDF and Markdown conversion use too.
+  for (const substitution of hostSubstitutions ?? [])
+    if (reportsSubstitution(substitution.from.family, substitution.to.family, substitution.match))
+      families.add(substitution.from.family.trim().toLowerCase());
   return families;
 }
 
@@ -304,11 +313,18 @@ export function documentFontResolutionRequest(
   };
 }
 
-/** A direct face wins. A whole table alias precedes a host's generic substitute. */
+/**
+ * A direct face wins. A whole table alias precedes a host's generic substitute.
+ *
+ * `failed` lists the faces that a source declared but did not supply: failed loads, and refused
+ * or dropped sources. No other weight or style of the family stands in for such a face, or for a
+ * face behind it in CSS font matching; see `unavailableFontFaces`.
+ */
 export function applyDocumentFontSubstitutions(
   configuration: FontConfiguration,
   plan: DocumentFontSubstitutionPlan,
-  fallbackFamilies: ReadonlyMap<string, string> = plan.fallbacks
+  fallbackFamilies: ReadonlyMap<string, string> = plan.fallbacks,
+  failed: Iterable<unknown> = []
 ): FontConfiguration {
   const sources = new Map(
     configuration.sources.map((source) => [fontRequestKey(source.request), source.request])
@@ -317,9 +333,9 @@ export function applyDocumentFontSubstitutions(
   const existing = new Set(
     (configuration.substitutions ?? []).map((substitution) => fontRequestKey(substitution.from))
   );
-  // A fallback named by its Word family (Times New Roman, Calibri) reaches bytes through the
+  // A fallback named by its document family (Times New Roman, Calibri) reaches bytes through the
   // host's own substitution (Liberation Serif, Carlito), with that substitution's line box.
-  // Looking for a source of the Word name alone dropped every such fallback, and the text
+  // Looking for a source of the document name alone dropped every such fallback, and the text
   // then painted in whatever face the browser picked.
   const hostSubstitutions = new Map(
     (configuration.substitutions ?? []).map((substitution) => [
@@ -329,17 +345,22 @@ export function applyDocumentFontSubstitutions(
   );
   const supply = (
     request: FontSourceSubstitution['from']
-  ): Pick<FontSourceSubstitution, 'to' | 'lineMetrics'> | undefined => {
+  ): Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'> | undefined => {
     const direct = sources.get(fontRequestKey(request));
     if (direct) return { to: direct };
     const hosted = hostSubstitutions.get(fontRequestKey(request));
     const target = hosted && sources.get(fontRequestKey(hosted.to));
     if (!hosted || !target) return undefined;
-    return hosted.lineMetrics ? { to: target, lineMetrics: hosted.lineMetrics } : { to: target };
+    return {
+      to: target,
+      ...(hosted.lineMetrics ? { lineMetrics: hosted.lineMetrics } : {}),
+      ...(hosted.match ? { match: hosted.match } : {}),
+    };
   };
   // A family that the configuration serves for any face is available, so it gets no class
   // fallback; see `served-font-families.ts`.
-  const served = servedFontFamilies(configuration);
+  const unavailable = unavailableFontFaces(configuration, failed);
+  const served = servedFontFamilies(configuration, unavailable);
   const standIns = new Set<string>();
   let remaining = Math.max(0, HARD_MAX_FONT_SOURCES - existing.size);
   for (const family of plan.families) {
@@ -355,7 +376,9 @@ export function applyDocumentFontSubstitutions(
       for (const style of ['normal', 'italic'] as const) {
         const from = { family, weight, style };
         if (sources.has(fontRequestKey(from))) continue;
-        const push = (supplied: Pick<FontSourceSubstitution, 'to' | 'lineMetrics'>): boolean => {
+        const push = (
+          supplied: Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'>
+        ): boolean => {
           if (!existing.has(fontRequestKey(from))) {
             if (remaining === 0) return false;
             remaining--;
@@ -383,7 +406,12 @@ export function applyDocumentFontSubstitutions(
             if (!candidate || candidate.trim().toLowerCase() === key) continue;
             const supplied = supply({ family: candidate, weight, style });
             if (supplied) {
-              push(supplied);
+              // A fallback face states how closely it keeps the family's widths.
+              push(
+                candidate === fallback && !supplied.match
+                  ? { ...supplied, ...fallbackMatchField(family, supplied.to.family) }
+                  : supplied
+              );
               break;
             }
           }
@@ -419,7 +447,21 @@ export function applyDocumentFontSubstitutions(
     substitutions: [...substitutions, ...(configuration.substitutions ?? [])],
   });
   if (standIns.size > 0) standInFacesOf.set(result, standIns);
+  if (unavailable.size > 0) unavailableFacesOf.set(result, [...unavailable.values()]);
   return result;
+}
+
+const unavailableFacesOf = new WeakMap<FontConfiguration, readonly FontFaceRequest[]>();
+
+/**
+ * The faces that a source declared but did not supply when `applyDocumentFontSubstitutions`
+ * built `configuration`. Paint holds a placeholder for each in the family's alias, so CSS font
+ * matching does not draw the face in another weight or style (`registerEmbeddedFontFaces`).
+ */
+export function documentUnavailableFaces(
+  configuration: FontConfiguration
+): readonly FontFaceRequest[] {
+  return unavailableFacesOf.get(configuration) ?? [];
 }
 
 const standInFacesOf = new WeakMap<FontConfiguration, ReadonlySet<string>>();

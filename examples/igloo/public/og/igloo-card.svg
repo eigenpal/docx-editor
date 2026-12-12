@@ -82,7 +82,7 @@
   </g>
 
   <!-- ── The page the berg carries ────────────────────────────────────────────────────
-       Untinted on purpose: the demo themes the chrome and leaves the canvas Word's. -->
+       Untinted on purpose: the demo themes the chrome and leaves the canvas as painted. -->
   <g transform="rotate(-5 906 180)">
     <!-- Cast shadow on the ice, then the contact shadow where the sheet meets it. -->
     <rect x="826" y="66" width="188" height="234" rx="3" fill="#1a5a7e" opacity="0.4"

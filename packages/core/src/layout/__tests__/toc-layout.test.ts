@@ -3,7 +3,6 @@ import {
   applyTreeOp,
   detectBodyTocs,
   readOoxmlPart,
-  TOC_LEVEL_INDENT_TWIPS,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import {
@@ -16,7 +15,8 @@ import {
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const RIGHT_MARGIN_PT = 468;
-const INDENT_STEP_PT = TOC_LEVEL_INDENT_TWIPS / 20;
+/** The TOCn style indent step in the fixture below, in points (240 twips). */
+const INDENT_STEP_PT = 12;
 
 function load(body: string): OoxmlPart {
   const result = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
@@ -27,7 +27,7 @@ function load(body: string): OoxmlPart {
   return result.part;
 }
 
-// Word's own shape: begin, the instruction and the separator open the field INSIDE the first
+// The standard shape: begin, the instruction and the separator open the field INSIDE the first
 // entry's paragraph, followed by that entry's text. Verified against the TOC in a saved
 // corpus document, whose opening paragraph carries a `w:hyperlink` with the first heading, a tab
 // and its PAGEREF. A paragraph holding ONLY the opening is a different shape, covered below.
@@ -245,7 +245,21 @@ describe('TOC field chrome layout', () => {
     expect(fragment.box.height).toBeGreaterThan(0);
   });
 
-  test('nested TOC entries indent monotonically through level five', () => {
+  test('nested TOC entries indent monotonically through level five from their styles', () => {
+    // The rows carry no direct indent: each takes its level indent from its TOCn style.
+    const styles = readOoxmlPart(
+      `<w:styles xmlns:w="${W}">` +
+        [1, 2, 3, 4, 5]
+          .map(
+            (n) =>
+              `<w:style w:type="paragraph" w:styleId="TOC${n}"><w:name w:val="toc ${n}"/>` +
+              `<w:pPr><w:ind w:left="${(n - 1) * 240}"/></w:pPr></w:style>`
+          )
+          .join('') +
+        '</w:styles>',
+      { name: '/word/styles.xml', contentType: 'application/xml' }
+    );
+    if (!styles.ok) throw new Error(styles.reason);
     const stale =
       '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC </w:instrText><w:fldChar w:fldCharType="separate"/></w:r></w:p>' +
       '<w:p><w:r><w:t>Old</w:t></w:r></w:p>' +
@@ -269,7 +283,10 @@ describe('TOC field chrome layout', () => {
     if (!replaced.ok) return;
     part = replaced.part;
     const tocAfter = detectBodyTocs(part)[0]!;
-    const layout = layoutSemanticDocument(part, 1, { measurer: createFixedMeasurer(6, 14) });
+    const layout = layoutSemanticDocument(part, 1, {
+      measurer: createFixedMeasurer(6, 14),
+      styleCascade: buildStyleCascadeTable(styles.part.root),
+    });
     const fragments = layout.pages
       .flatMap((page) => paragraphFragmentsOf(page))
       .filter((fragment) => tocAfter.resultParagraphIds.includes(fragment.paragraphId));

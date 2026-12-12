@@ -381,7 +381,7 @@ export function bodyOnlyPage(page: PageRecord): PageRecord {
   // every time, and a page record is what the painter reuses BY IDENTITY — so a document
   // with a notes part and no notes at all handed the painter a whole new set of pages on
   // every pass, and every visible page's DOM was rebuilt on every keystroke. The lane runs
-  // for any package that HAS a footnotes or endnotes part, which is nearly every Word file.
+  // for any package that HAS a footnotes or endnotes part, which is nearly every DOCX file.
   // Its three siblings — `withPageFieldSources`, `attachContentControlBoundaries` and
   // `reprojectBodyNoteMarks` — all return the original page when nothing moved.
   if (

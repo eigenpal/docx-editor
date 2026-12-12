@@ -92,7 +92,7 @@ function locate(
   if (!paragraph || paragraph.kind !== 'paragraph') return 'unknown-paragraph';
   const field = legacyCheckboxFieldsOf(paragraph).find((f) => f.fieldNodeId === op.fieldNodeId);
   if (!field) return 'invalidArgs';
-  // A disabled field is Word's "this box is not yours to tick"; the lock and binding checks
+  // A disabled field means "this box is not yours to tick"; the lock and binding checks
   // are the same ones every field-result write answers to.
   if (!field.enabled) return 'locked';
   if (isBoundAt(part, op.paragraphId)) return 'bound';

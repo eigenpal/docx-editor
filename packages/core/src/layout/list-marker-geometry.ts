@@ -12,7 +12,10 @@ import {
 } from './paragraph-tabs.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
+import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import { markerScriptWidth } from './list-marker-script.ts';
+import { markerComplexStyle, rtlMarkerRuns } from './list-marker-complex-face.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
 export function listMarkerDisplayText(item: ResolvedListItem): string {
@@ -21,7 +24,7 @@ export function listMarkerDisplayText(item: ResolvedListItem): string {
 
 /**
  * The space suffix in ems of the marker's size, whatever the marker's face: the advance of the
- * Arial space (569 of 2048 units). Reference renderings give the same gap after markers in
+ * Arial space (569 of 2048 units). The gap after markers is the same in
  * Times New Roman, Courier New, Arial, and Wingdings, at every size, superscript included.
  */
 const SUFFIX_SPACE_EM = 569 / 2048;
@@ -41,7 +44,28 @@ export function listSuffixSpaceWidth(style: ResolvedRunStyle): number {
 /** The ascent of the marker glyphs as they paint, or 0 for an empty or hidden marker. */
 export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
-  return measurer.lineMetrics(item.markerStyle, listMarkerDisplayText(item)).baseline;
+  // Right-to-left characters in the complex-script face raise the line by that face's ascent.
+  const runs = complexFaceRuns(item);
+  if (runs) {
+    return Math.max(
+      ...runs.map(
+        (run) => lineBoxMetrics(measurer, run.style, displayText(run.text, run.style)).baseline
+      )
+    );
+  }
+  return lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item)).baseline;
+}
+
+/** The direction runs of a marker with a complex-script face, or undefined without one. */
+function complexFaceRuns(item: ResolvedListItem) {
+  const complex = markerComplexStyle(item);
+  return complex ? rtlMarkerRuns(item.markerText, item.markerStyle, complex) : undefined;
+}
+
+/** The part of {@link listMarkerAscent} that is room for the marker's text effects, or 0. */
+export function listMarkerEffectRoom(item: ResolvedListItem): number {
+  if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
+  return textEffectLineBox({ height: 0, baseline: 0 }, item.markerStyle).baseline;
 }
 
 /**
@@ -52,7 +76,19 @@ export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer)
  */
 export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.picBullet) return item.picBullet.width;
-  return measurer.measure(listMarkerDisplayText(item), item.markerStyle);
+  // A marker with a complex-script face measures each face's run, as it paints.
+  const runs = complexFaceRuns(item);
+  if (runs) {
+    return runs.reduce(
+      (sum, run) => sum + measurer.measure(displayText(run.text, run.style), run.style),
+      0
+    );
+  }
+  // A marker that mixes scripts measures each script with its own shaping.
+  return (
+    markerScriptWidth(item.markerText, item.markerStyle, measurer) ??
+    measurer.measure(listMarkerDisplayText(item), item.markerStyle)
+  );
 }
 
 /** Whether this item paints anything in its marker slot at all. */
@@ -89,7 +125,7 @@ export function listMarkerBox(
 function markerSlotX(item: ResolvedListItem, markerWidth: number): number {
   const textLeft = item.indent.left;
   const hanging = item.indent.hanging;
-  // The hanging spelling wins when a hostile file states both (Word's collapse); a
+  // The hanging spelling wins when a hostile file states both; a
   // NEGATIVE firstLine is the hang spelled the other way and stays on the hanging model.
   const firstLineOffset = hanging > 0 ? -hanging : item.indent.firstLine;
   // A hanging marker may pass the margin, on either side and from any indent: measured

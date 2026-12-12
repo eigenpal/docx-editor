@@ -66,7 +66,7 @@ export function isRevisionWrapper(shell: OoxmlElement): boolean {
  * Paragraph-level wrappers a revision cannot hold: `w:ins` and `w:del` admit run content only
  * (CT_RunTrackChange), so a revision always goes inside a link or a simple field.
  */
-const OUTSIDE_REVISIONS = new Set(['hyperlink', 'fldSimple']);
+export const OUTSIDE_REVISIONS: ReadonlySet<string> = new Set(['hyperlink', 'fldSimple']);
 
 function holdsNoRevision(shell: ElementShell): boolean {
   return shell.namespaceUri === WML_NAMESPACE_URI && OUTSIDE_REVISIONS.has(shell.localName);

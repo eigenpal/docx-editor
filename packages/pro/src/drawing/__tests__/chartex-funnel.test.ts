@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Funnel charts, with the rules measured against reference renderings: one centred bar per
+// Funnel charts, with their layout rules: one centred bar per
 // category, top to bottom, its width the share of the largest value; bars the slot over one
 // plus the gap width (0.34 when unset); category labels right-aligned beside the plot, every
 // n-th one when slots are short; data labels centred on their bar in the light text colour,

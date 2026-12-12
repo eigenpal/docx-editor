@@ -13,7 +13,6 @@ import {
   canonicalOoxmlFingerprint,
   readOoxmlPart,
   serializeOoxmlPart,
-  type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';

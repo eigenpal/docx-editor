@@ -1,10 +1,10 @@
 ## Why
 
-The current color pickers (text color, highlight, table border) are basic grids of preset colors. Users need a full-featured color picker with theme color support, tint/shade variations, custom hex input, and a visual gradient/hue selector — similar to what Microsoft Word and Google Docs provide. Additionally, while the OOXML parsing/serialization handles theme colors, tints, and shading, there are gaps in round-trip fidelity that need test coverage to ensure correctness.
+The current color pickers (text color, highlight, table border) are basic grids of preset colors. Users need a full-featured color picker with theme color support, tint/shade variations, custom hex input, and a visual gradient/hue selector — similar to what common document editors provide. Additionally, while the OOXML parsing/serialization handles theme colors, tints, and shading, there are gaps in round-trip fidelity that need test coverage to ensure correctness.
 
 ## What Changes
 
-- **Replace text color picker** with an advanced picker featuring: theme color row with tint/shade matrix (10x6 grid like Word), standard colors row, custom color dialog with gradient picker and hex/RGB input, "No Color" option, recently used colors
+- **Replace text color picker** with an advanced picker featuring: theme color row with tint/shade matrix (10x6 grid), standard colors row, custom color dialog with gradient picker and hex/RGB input, "No Color" option, recently used colors
 - **Replace highlight color picker** with an advanced picker featuring: named highlight colors grid matching OOXML's 16 highlight values, "No Highlight" option, visual consistency with the new text color picker
 - **Replace table border color picker** with an advanced picker matching the new text color picker style (theme colors + standard colors + custom), integrated into the existing table options dropdown
 - **Add comprehensive tests** for OOXML color round-trips: theme colors with tint/shade, RGB colors, highlight colors, border colors, character shading — verifying parse → model → serialize produces correct XML

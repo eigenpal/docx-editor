@@ -4,7 +4,7 @@
 // as child runs — there is no `separate` marker, so none of the complex-field machine applies to
 // it. Layout used to advance one model unit past the element and emit nothing, which kept every
 // offset correct and painted the result as blank. A document that writes its cross-references
-// this way showed empty space where Word shows text.
+// this way showed empty space where the result text belongs.
 //
 // The single model unit is the part that must not move: it is what keeps `paragraphTextOf`,
 // selection and the caret agreeing that a field is one thing.
@@ -125,7 +125,7 @@ describe('a simple PAGE field', () => {
   const page = '<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>';
 
   test('evaluates per sheet rather than painting the cached number', () => {
-    // The cached result is whatever sheet the producer last saved from. Painting it verbatim
+    // The cached result is whatever sheet the file was last saved from. Painting it verbatim
     // put that number on every page — a wrong page number is quieter than a blank one, not
     // smaller.
     for (const [pageNumber, expected] of [

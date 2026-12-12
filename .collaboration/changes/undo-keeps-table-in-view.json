@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Undo and redo of a table edit scrolled the view to the caret. A border drag made with the caret on another page jumped to that page, and undo of a table deletion scrolled to the end of the restored table.",
+  "after": "A table command made with the caret outside the table records a caret at the start of that table for undo and redo. Undo and redo keep the view when the changed block is on screen, and otherwise show the start of the block.",
+  "reason": "The recorded caret and the scroll position are local to each participant. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-undo-reveal.test.ts",
+    "packages/core/src/editor/__tests__/history-reveal-scroll.test.ts"
+  ],
+  "changeset": "undo-keeps-table-in-view",
+  "migration": null
+}

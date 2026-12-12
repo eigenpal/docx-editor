@@ -53,7 +53,7 @@ export interface StylePickerProps {
 }
 
 // ============================================================================
-// DEFAULT STYLES (matching Google Docs order and appearance)
+// DEFAULT STYLES
 // ============================================================================
 
 const DEFAULT_STYLES: StyleOption[] = [

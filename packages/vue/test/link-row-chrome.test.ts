@@ -179,3 +179,44 @@ test('a caret inside a word opens the panel with that word, and Apply links it',
   expect(link?.text).toBe('example');
   expect(editor().surface!.session.bodyText()).toBe('Visit example today');
 });
+
+/** A keydown with the fields that happy-dom's constructor may leave out. */
+function keydown(key: string, init: { isComposing?: boolean; keyCode?: number } = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'isComposing', { value: init.isComposing ?? false });
+  Object.defineProperty(event, 'keyCode', { value: init.keyCode ?? 0 });
+  return event;
+}
+
+test('Enter or Escape that an input method owns neither applies nor dismisses the panel', async () => {
+  const { container, editor } = await mount(true);
+  toolbarLink(container).click();
+  await flush();
+  const url = container.querySelector<HTMLInputElement>(
+    '[data-testid="hyperlink-popup-url-input"]'
+  )!;
+  url.value = 'https://typed.example';
+  url.dispatchEvent(new Event('input', { bubbles: true }));
+  // An ordinary key lets the document classify the keys that commit a composition.
+  url.dispatchEvent(keydown('Shift'));
+  await flush();
+
+  // Enter and Escape during the composition belong to the input method.
+  url.dispatchEvent(keydown('Enter', { isComposing: true }));
+  url.dispatchEvent(keydown('Escape', { isComposing: true }));
+  await flush();
+  expect(popup(container)).not.toBeNull();
+  // Safari sends the commit Enter after `compositionend`, with keyCode 229.
+  url.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  url.dispatchEvent(keydown('Enter', { keyCode: 229 }));
+  await flush();
+  expect(popup(container)).not.toBeNull();
+  expect(editor().surface!.hyperlinks.linksInCaretParagraph()).toHaveLength(0);
+
+  // The next Enter is the user's own and applies the link.
+  url.dispatchEvent(keydown('Enter'));
+  await flush();
+  expect(popup(container)).toBeNull();
+  const [link] = editor().surface!.hyperlinks.linksInCaretParagraph();
+  expect(link?.href).toBe('https://typed.example');
+});

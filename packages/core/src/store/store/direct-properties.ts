@@ -28,6 +28,11 @@ import {
   type FormattingRevisionAuthorFilter,
 } from './formattable-runs.ts';
 import { paragraphOffsetIndex, segmentsOf } from './tree-op-segments.ts';
+import {
+  MATH_RUN_FORMAT_PROPERTIES,
+  equationsCoveredBy,
+  mathFormatTarget,
+} from './math-run-format.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import { noteReferenceEndingAt, noteTypingSourceRun } from './note-typing-boundary.ts';
 import {
@@ -37,6 +42,7 @@ import {
 import {
   ACCEPTED_PARAGRAPH_PROPERTIES,
   ACCEPTED_RUN_PROPERTIES,
+  ADDITIVE_RUN_PROPERTIES,
   type OoxmlProperty,
 } from './tree-op-types.ts';
 
@@ -58,8 +64,11 @@ export const AUTHORABLE_RUN_PROPERTIES: ReadonlySet<string> = new Set(ACCEPTED_R
  * caret moved.
  */
 export function isAuthorableRunProperty(localName: string): boolean {
-  return AUTHORABLE_RUN_PROPERTIES.has(localName);
+  return AUTHORABLE_RUN_PROPERTIES.has(localName) || ADDITIVE.has(localName);
 }
+
+/** The additive run properties (`w:rtl`, `w:lang`): an op may add them, and keeps them. */
+const ADDITIVE: ReadonlySet<string> = new Set(ADDITIVE_RUN_PROPERTIES);
 
 /**
  * A node's own property container (`w:pPr`, `w:rPr`) among its children.
@@ -192,7 +201,7 @@ const FONT_SLOT_THEMES: ReadonlyMap<string, string> = new Map([
  * `w:rFonts` is the one run property carrying SEVERAL independent settings, so replacing it
  * wholesale to change the Latin font deleted the run's East Asian and complex-script faces
  * and its `w:hint`. That loss is invisible here — this engine resolves the Latin slot — and
- * shows up on save: CJK text in that run reopens in Word in a different font.
+ * shows up on save: CJK text in that run reopens in a different font.
  *
  * `w:hint` rides along untouched. It says which slot ambiguous characters resolve through,
  * which is a property of the text, not of the font just picked.
@@ -455,6 +464,17 @@ function withMultiSettingsKept(
   return additions.map((property) => mergedMultiSettingProperty(authored, property));
 }
 
+const mathEdits = new WeakSet<RunPropertyEdit>();
+
+/**
+ * True for an edit of a math run or structure inside an equation (`math-run-format.ts`). A
+ * caller that adds properties to each edit leaves these alone: only a highlight goes there.
+ * @internal
+ */
+export function isMathRunPropertyEdit(edit: RunPropertyEdit): boolean {
+  return mathEdits.has(edit);
+}
+
 /**
  * A range run-property change, split into ONE edit per run it covers, each merged over that
  * run's own `w:rPr`.
@@ -532,6 +552,40 @@ export function runPropertyEditsWithContext(
       properties: mergedProperties(authored, withMultiSettingsKept(authored, resolved, complex)),
       ...(formatOwned.has(covered.run.id) ? { targetRunIds: [covered.run.id] } : {}),
     });
+  }
+  // An equation is one atom with no `w:r`: its math runs and structures take the formats they
+  // carry (`math-run-format.ts`), one targeted edit per node.
+  for (const equation of equationsCoveredBy(paragraph, start, end)) {
+    for (const node of equation.targets) {
+      const container = mathFormatTarget(node, () => '')?.existing ?? undefined;
+      const authored = authoredProperties(container, AUTHORABLE_RUN_PROPERTIES);
+      const resolved =
+        typeof incoming === 'function'
+          ? incoming({ part, paragraph, container, mark: false, authored })
+          : incoming;
+      const carried = (Array.isArray(resolved) ? resolved : [resolved]).filter(
+        (property: OoxmlProperty) => MATH_RUN_FORMAT_PROPERTIES.has(property.localName)
+      );
+      if (carried.length === 0) continue;
+      // No highlight removes the node's own highlight and writes nothing new: `none` would
+      // count as formatting and turn compact editing of the equation off.
+      const off = carried.filter((property) => property.attributes?.val === 'none');
+      const kept = authored.filter(
+        (property) => !off.some((o) => o.localName === property.localName)
+      );
+      if (off.length > 0 && kept.length === authored.length && off.length === carried.length)
+        continue;
+      edits.push({
+        start: equation.start,
+        end: equation.end,
+        properties: mergedProperties(
+          kept,
+          carried.filter((property) => !off.includes(property))
+        ),
+        targetRunIds: [node.id],
+      });
+      mathEdits.add(edits[edits.length - 1]!);
+    }
   }
   return edits;
 }

@@ -1,9 +1,9 @@
 // MACROBUTTON / GOTOBUTTON fields display everything after their first argument.
 //
-// Word paints the display text and real files carry no cached result for these fields, so
+// The display text paints and real files carry no cached result for these fields, so
 // without synthesis they paint nothing. The macro / jump target is never executed, resolved,
-// or navigated — display only. A cached result, when a file does carry one, wins: it is what
-// Word last painted.
+// or navigated — display only. A cached result, when a file does carry one, wins: it is the
+// last saved display.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '@docx-editor.dev/core/store';
@@ -193,7 +193,7 @@ describe('a simple MACROBUTTON / GOTOBUTTON field', () => {
 
 describe('a button whose only cached result is wrapped in w:del', () => {
   // The result exists on paper but the PROPOSED view resolves it away — after accepting,
-  // Word shows the display text there. Suppressing synthesis painted nothing at all.
+  // the display text shows there. Suppressing synthesis painted nothing at all.
   const DEL = '<w:del w:id="1" w:author="A"><w:r><w:delText>Old</w:delText></w:r></w:del>';
 
   test('complex: the proposed view synthesizes the display text', () => {

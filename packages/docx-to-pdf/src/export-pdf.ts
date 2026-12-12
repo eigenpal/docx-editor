@@ -37,6 +37,15 @@ export async function exportPdf(
   source: Uint8Array,
   options: PdfExportOptions = {}
 ): Promise<PdfExportResult> {
+  return convertPdf(source, options, 'export');
+}
+
+/** Warm-up uses a blank document and must not consume the first real font setup message. */
+export async function convertPdf(
+  source: Uint8Array,
+  options: PdfExportOptions,
+  mode: 'export' | 'warmup'
+): Promise<PdfExportResult> {
   if (!(source instanceof Uint8Array)) throw new TypeError('source must be a Uint8Array');
   validateOptions(options);
   return withPdfWork(options, async (work, phase) => {
@@ -48,7 +57,7 @@ export async function exportPdf(
       maxPages: _pages,
       ...open
     } = options;
-    const opened = await openExportSession(source, open, work.signal);
+    const opened = await openExportSession(source, open, work.signal, mode);
     if (!opened.ok) throw new PdfDocumentOpenError(opened.reason, opened.detail);
     try {
       return await renderSession(opened.session, options, work, phase, phase());
@@ -103,7 +112,7 @@ async function renderSession(
   openMs: number
 ): Promise<PdfExportResult> {
   const { maxBytes, maxPages } = validateOptions(options);
-  const { comments = true, fidelityPolicy = 'strict' } = options;
+  const { comments = true, fidelityPolicy = 'best-effort' } = options;
   work.check();
   const layout = await waitForPdfWork(
     () => (options.displayMode ? session.layoutFor(options.displayMode) : session.layout()),
@@ -127,6 +136,8 @@ async function renderSession(
   await paint(doc, session, layout, work, comments);
   const paintMs = phase() - openMs - layoutMs;
   const diagnostics = Object.freeze([...work.diagnostics]);
+  // Strict refuses each diagnostic that is not `information`. `font-diagnostics.ts` decides the
+  // severity of font substitutes (a script fallback face is `information`).
   if (fidelityPolicy === 'strict' && diagnostics.some((d) => d.severity !== 'information'))
     throw new PdfFidelityError(diagnostics);
   work.check();
@@ -136,6 +147,17 @@ async function renderSession(
   const bytes = await doc.save({ useObjectStreams: false, objectsPerTick: 1000 });
   work.check();
   if (bytes.byteLength > maxBytes) throw new PdfOutputLimitError(maxBytes, bytes.byteLength);
+  // ECMA-376 §17.3.2.26 w:rFonts (CT_Fonts) selects a face, but it can lack a glyph.
+  // Report lost text once per output. Keep document names and text out of server logs.
+  const omitted = diagnostics.find(({ code }) =>
+    ['missing-glyph', 'unshaped-text', 'font-embedding', 'font-identity'].includes(code)
+  );
+  if (omitted)
+    console.error(
+      `[docx-to-pdf] A font problem can leave text out of this PDF (${omitted.code}). ` +
+        'Check result.diagnostics and supply an embeddable font that covers the text. ' +
+        "Use fidelityPolicy: 'strict' to reject incomplete output."
+    );
   return Object.freeze({
     bytes,
     pageCount: layout.pages.length,

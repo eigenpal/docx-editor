@@ -40,6 +40,8 @@ for (const deletion of [false, true]) {
       )
     );
     expect(result.ok).toBe(false);
+    // A nesting limit, not a bad range: the caller's offsets are valid (`edit.resource-limit`).
+    if (!result.ok) expect(result.reason).toBe('resource-limit');
     expect(serializeOoxmlPart(store.part)).toBe(before);
     expect(paragraphTextOf(store.part, paragraphId)).toBe('AB');
     expect(store.canUndo).toBe(false);

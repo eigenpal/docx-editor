@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An n-ary operator with m:grow kept its own size, control properties (m:ctrlPr) did not color operators, delimiters, radical signs, or rules, w:shd in math runs drew as plain text, and copied MathML lost run color.",
+  "after": "A grown n-ary operator matches its operand height, control properties color the structure characters and rules, math runs draw their shading, and copied MathML keeps run and control color and leaves hidden limits out.",
+  "reason": "Only the read-only projection, layout, paint, and clipboard output of stored OMML change. Stored OMML, operation encoding, stored fields, identities, and repair rules do not change, so peers project the same shared tree to the same drawing.",
+  "tests": [
+    "packages/core/src/layout/__tests__/equation-control-paint.test.ts",
+    "packages/core/src/layout/__tests__/equation-producer-properties.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-equation-source-editors.test.ts"
+  ],
+  "changeset": "omml-control-color-grow",
+  "migration": null
+}

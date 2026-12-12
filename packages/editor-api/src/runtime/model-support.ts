@@ -20,6 +20,7 @@ export { DocxEditorError, fail, type DocxEditorErrorCode } from './errors.ts';
 export {
   hydratedApplied,
   hydratedFlag,
+  hydratedLanguage,
   hydratedFont,
   hydratedShapeFill,
   hydratedHandle,
@@ -32,6 +33,7 @@ export {
   hydratedSpans,
   hydratedStyle,
   hydratedStyles,
+  hydratedTableOfContents,
   hydratedText,
 } from './hydrate.ts';
 export { internalsOf, type ContextInternals, type RootHandles } from './internals.ts';

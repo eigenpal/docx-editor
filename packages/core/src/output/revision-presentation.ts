@@ -1,18 +1,20 @@
 // How a tracked change LOOKS.
 //
-// OOXML says nothing about this. A revision carries `@w:author` and no colour: Word assigns
-// colours per author, in the application, and the choice never reaches the file. So this is
+// OOXML says nothing about this. A revision carries `@w:author` and no colour: the viewer assigns
+// colours per author, and the choice never reaches the file. So this is
 // presentation policy, and it belongs where a host can replace it — the colours resolve through
 // `--doc-review-author-N` tokens rather than literals, and the author-to-slot mapping is one
 // pure function.
 //
-// The decorations follow Word: an insertion is underlined, a deletion struck through, and the
-// two halves of a MOVE are drawn distinguishably from an ordinary delete/insert pair, because
-// they are one decision and a reviewer resolving one half resolves both.
+// The decorations follow review convention: an insertion is underlined, a deletion struck
+// through, and the two halves of a MOVE are drawn distinguishably from an ordinary
+// delete/insert pair, because they are one decision and a reviewer resolving one half resolves
+// both.
 
 import type { RevisionAttribution } from '../layout/revision-projection.ts';
 import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
 import { blockContentSummary } from './block-content-summary.ts';
+import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
 
 /** How many author slots the token ramp defines. */
 export const REVIEW_AUTHOR_SLOTS = 8;
@@ -77,9 +79,9 @@ export interface RevisionAuthorAssignments {
  *
  * - `'author'` (the DEFAULT) — every change takes its author's colour from the
  *   `--doc-review-author-N` ramp. An attached document seeds slots by order of first
- *   appearance, then keeps those assignments stable for that session. Word's own default,
- *   and the reason it is this engine's: a paragraph three people edited has to read as three
- *   people. Restyle a slot under `.docx-editor` to change the ramp.
+ *   appearance, then keeps those assignments stable for that session. It is the default
+ *   because a paragraph three people edited has to read as three people. Restyle a slot under
+ *   `.docx-editor` to change the ramp.
  * - `'kind'` — insertions and deletions take the two kind colours
  *   (`--doc-revision-insertion` / `--doc-revision-deletion`), so "added" and "removed" are
  *   what a reader tells apart at a glance, whoever proposed them.
@@ -358,7 +360,7 @@ export function revisionStyleContextOf(
   layout: SemanticLayout,
   authorSlots?: ReadonlyMap<string, number>
 ): RevisionStyleContext | null {
-  // OMITTED MEANS BY AUTHOR. Word's default, and the one this engine takes: colour answers
+  // OMITTED MEANS BY AUTHOR, the default this engine takes: colour answers
   // who proposed the change, decoration answers what it was. `'kind'` is the opt-out.
   if (option === 'kind') return null;
   const cached = contextCache.get(layout);
@@ -440,7 +442,7 @@ const slotCache = new WeakMap<SemanticLayout, ReadonlyMap<string, number>>();
 /**
  * Which colour slot each author gets, by ORDER OF FIRST APPEARANCE in the document.
  *
- * Word's model, and the reason it is worth the walk: a hash of the name is stable but collides,
+ * This is worth the walk: a hash of the name is stable but collides,
  * and two reviewers drawn in one colour is not a cosmetic defect — it tells the reader the wrong
  * thing about who proposed what. Two ordinary names collide in an eight-slot hash often enough
  * to hit on the first document you try.
@@ -468,8 +470,7 @@ export function authorSlotsOf(layout: SemanticLayout): ReadonlyMap<string, numbe
     for (const area of [page.footnotes, page.endnotes]) {
       if (!area) continue;
       // The separator is an authored story too, and `paintPageNoteAreas` paints it.
-      if (area.separator) fold(area.separator.fragments);
-      if (area.continuationNotice) fold(area.continuationNotice.fragments);
+      for (const separator of noteAreaSeparators(area)) fold(separator.fragments);
       for (const note of area.notes) fold(note.fragments);
     }
     // Text boxes: anchored on the page, and on the furniture stories that carry their own.
@@ -591,13 +592,12 @@ export function revisionPresentationOf(
     // A deletion nested in an insertion still reads as removed: the strike wins over the
     // underline its container would have drawn.
     line: deleted && line === 'underline' ? 'line-through' : line,
-    // An insertion follows Word with a solid rule. Colour and the revision wash distinguish it
+    // An insertion takes a solid rule. Colour and the revision wash distinguish it
     // from an authored `w:u`; a move stays double because it is one decision with two halves.
     decorationStyle: kind === 'moveFrom' || kind === 'moveTo' ? 'double' : 'solid',
     // Coloured by KIND, not by author: a reader scanning a page needs "added" and "removed"
-    // to be the two things they can tell apart at a glance, and Word's own default view draws
-    // them that way. The per-author ramp stays available for the review cards, where the
-    // question is "who" rather than "what".
+    // to be the two things they can tell apart at a glance. The per-author ramp stays available
+    // for the review cards, where the question is "who" rather than "what".
     color: deleted ? 'var(--doc-revision-deletion)' : 'var(--doc-revision-insertion)',
     // The author's colour, for a surface that colours by person instead: the host's when
     // their style names one, otherwise the author's ramp slot.

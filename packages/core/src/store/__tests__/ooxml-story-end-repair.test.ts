@@ -1,5 +1,5 @@
 // A body, a note and a text box that a file ends with a table read with an empty paragraph
-// after it, as reference renderings show: it takes a line below the table and can open a page.
+// after it: it takes a line below the table and can open a page.
 // Headers, footers and cells read as written. Each case saves the paragraph and reads back the
 // same.
 import { describe, expect, test } from 'bun:test';

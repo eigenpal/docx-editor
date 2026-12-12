@@ -61,6 +61,7 @@ export interface HoldOutArgs {
   readonly nextPage: PageRecord | undefined;
   /** Height of `bodyPage`'s existing note area (0 when it has none). */
   readonly existingAreaHeight: number;
+  /** Notice height the page's area holds, or would hold from its start; a split adds no more. */
   readonly existingNoticeHeight?: number;
   /**
    * The reserve `bodyPage` needs for its own references, eviction included (defaults to
@@ -75,8 +76,14 @@ export interface HoldOutArgs {
    */
   readonly pageBottomRefsOf: (page: PageRecord) => readonly HoldOutRef[];
   readonly footnotesPart: OoxmlPart | null;
+  /** The special footnote list of settings.xml; see `NotesLayoutInput`. */
+  readonly listedSpecialFootnoteIds?: readonly number[];
   readonly opts: LayoutNoteStoryOptions;
-  /** Height of the plain (non-continuation) footnote separator at this page's width. */
+  /**
+   * Height every new footnote area on this page starts with: the plain (non-continuation)
+   * separator at this page's width, plus the notice room that every area keeps in the legacy
+   * compatibility modes (`keptNoticeRoomPt`).
+   */
   readonly plainSeparatorHeight: number;
   readonly noteLayoutCache: NoteStoryLayoutCache;
 }
@@ -398,19 +405,27 @@ export function holdOutReserveNeed(args: HoldOutArgs): number {
       admitsSplit || (args.existingNoticeHeight ?? 0) > 0
         ? 0
         : (footnoteContinuationNotice(
-            args.footnotesPart,
+            args,
             contentWidth,
             contentHeight,
             args.opts,
             args.noteLayoutCache
           )?.flowHeight ?? 0);
     const room = remaining - noticeHeight;
+    // The area builder measures a note's room down to the bottom of the reference LINE, not
+    // of the opening the paragraph's orphan control brings back with it. A note that fits
+    // whole in that taller room is placed whole, so a split admitted here would never be
+    // built: the area would outgrow the released reserve and the page would not settle.
+    const wholeInBuilderRoom =
+      laid.flowHeight <=
+      contentHeight - returnTop - lineBandHeight - existingArea - pulledNotesHeight + 0.001;
     if (
       paragraphSplitsAllowed &&
       band.evictable &&
       band.tableRow !== true &&
       joinedOffset < columnBudget &&
       laid.flowHeight > remaining + 0.001 &&
+      !wholeInBuilderRoom &&
       splitNoteKeepsParagraphReference(laid, room, columnBudget - noticeHeight)
     ) {
       pulledNotesHeight +=

@@ -6,6 +6,7 @@ import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts'
 import {
   CJK_FALLBACK_FAMILY,
   canonicalFontFamily,
+  fallbackMatchField,
   genericStandInFamily,
   isCjkRuledFontFamily,
   isRuledFontFamily,
@@ -15,6 +16,8 @@ import {
 import type { FontResolutionRequest } from './font-composition.ts';
 import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
+import { failedOriginFaces } from './failed-origin-faces.ts';
+import { markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 import { nearestFaceOrder } from './served-font-families.ts';
 
 /**
@@ -75,7 +78,10 @@ const STATIC_FACES = [
  */
 export function substitutionsToFallback(family: string, target: string): FontSourceSubstitution[] {
   const { bold, italic } = canonicalFontFamily(family);
+  // How closely the fallback face keeps the family's widths, stated on each substitution.
+  const match = fallbackMatchField(family, target);
   return STATIC_FACES.map(([weight, style]) => ({
+    ...match,
     from: face(family, weight, style),
     // The CJK, symbol and mathematics fallback faces come in one weight and one style.
     to: target.startsWith('Noto')
@@ -129,6 +135,19 @@ const backed = (
 };
 
 /**
+ * Keep the substitutions whose exact target face has bytes. A failed slot without its fallback
+ * face keeps the host's own answer for it, which paint holds with a placeholder.
+ */
+const exactlyBacked = (
+  substitutions: readonly FontSourceSubstitution[],
+  sources: readonly FontSource[],
+  earlier: readonly FontRequest[] | undefined
+): FontSourceSubstitution[] => {
+  const faces = paintedFaces([...sources.map((source) => source.request), ...(earlier ?? [])]);
+  return substitutions.filter(({ to }) => faces(to.family, to.weight, to.style));
+};
+
+/**
  * The fallback faces by name, read on demand.
  *
  * Serves a fallback face that the request names (a glyph fallback, or a document that names
@@ -178,7 +197,11 @@ export function namedFallbackFontResolver(read: FallbackFaceReader): FallbackFon
  * ({@link genericStandInFamily}), with the line box that the rules keep for it. A family with
  * some faces covered points each other face at its nearest covered face
  * (`nearestFaceOrder`), which the renderer emboldens or slants: every symbol face, most CJK
- * faces, and a family that ships in bold only.
+ * faces, and a family that ships in bold only. A face that an earlier origin declared but
+ * failed to load is not such a gap (`failed-origin-faces.ts`). The fallback face of the
+ * family's class fills its slot, and each face that reaches that slot first in the order draws
+ * in that same face. This is CSS font matching over the family's faces with the fallback face
+ * in the failed slot, so the editor paints what this resolver measures.
  * Legacy symbol families never get a text stand-in; their private-use bullets belong to the
  * glyph fallback path.
  */
@@ -186,21 +209,59 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
   return defineFontResolver(async (request: FontResolutionRequest) => {
     const { families, signal, resolvedFaces } = request;
     const has = paintedFaces(resolvedFaces);
+    const failed = paintedFaces(failedOriginFaces(request));
+    /** Whether the text needs this face, by static weight. Every face when the request names none. */
+    const asks = (family: string, weight: number, style: FaceStyle): boolean =>
+      !request.faces ||
+      request.faces.some(
+        (one) =>
+          one.family.toLowerCase() === family.toLowerCase() &&
+          (one.weight >= 600 ? 700 : 400) === weight &&
+          (one.style === 'italic' ? 'italic' : 'normal') === style
+      );
     const targets = new Map<string, string>();
+    /** The fallback faces that fill failed slots, by `faceKey`: the reader loads only these. */
+    const slotFaces = new Map<string, FontRequest>();
     const nearest: FontSourceSubstitution[] = [];
     const generic: FontSourceSubstitution[] = [];
+    /** The fallback faces of failed slots: each needs its exact face, not only its family. */
+    const slots: FontSourceSubstitution[] = [];
     const wanted = new Set<string>();
     for (const family of families) {
       if (STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
         for (const [weight, style] of STATIC_FACES) {
           if (has(family, weight, style)) continue;
-          const [toWeight, toStyle] = nearestFaceOrder(weight, style).find(([w, s]) =>
-            has(family, w, s)
+          const [toWeight, toStyle] = nearestFaceOrder(weight, style).find(
+            ([w, s]) => has(family, w, s) || failed(family, w, s)
           )!;
-          nearest.push({
-            from: face(family, weight, style),
-            to: face(family, toWeight, toStyle),
-          });
+          if (has(family, toWeight, toStyle)) {
+            nearest.push({
+              from: face(family, weight, style),
+              to: face(family, toWeight, toStyle),
+            });
+            continue;
+          }
+          // A failed face comes first: this face draws in the fallback face of that slot, in the
+          // slot's style. Paint holds the fallback face in the slot only, so CSS font matching
+          // over the family's faces picks it for this face as well. A fallback face in this
+          // face's own style would also join the alias and take faces that stand in through
+          // the family's own faces (bold italic through the bold face, say).
+          const target = genericStandInFamily(family);
+          wanted.add(target);
+          const lineMetrics = standInLineBox(canonicalFontFamily(family).family, target);
+          const [{ to }] = substitutionsToFallback(family, target).filter(
+            ({ from }) => from.weight === toWeight && from.style === toStyle
+          );
+          if (asks(family, weight, style))
+            slotFaces.set(faceKey(to.family, to.weight, to.style), to);
+          slots.push(
+            markFailedSlotStandIn({
+              from: face(family, weight, style),
+              to,
+              ...(lineMetrics ? { lineMetrics } : {}),
+              ...fallbackMatchField(family, to.family),
+            })
+          );
         }
         continue;
       }
@@ -221,13 +282,18 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
             italic || style === 'italic' ? 'italic' : 'normal'
           ),
           ...(lineMetrics ? { lineMetrics } : {}),
+          ...fallbackMatchField(family, target),
         });
     }
-    const sources =
-      wanted.size > 0 ? await read(wanted, signal, targetFaces(request.faces, targets)) : [];
+    const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];
+    const sources = wanted.size > 0 ? await read(wanted, signal, faces) : [];
     return {
       sources: [...sources],
-      substitutions: [...nearest, ...backed(generic, sources, resolvedFaces)],
+      substitutions: [
+        ...nearest,
+        ...backed(generic, sources, resolvedFaces),
+        ...exactlyBacked(slots, sources, resolvedFaces),
+      ],
     };
   });
 }

@@ -1,5 +1,5 @@
 import { withStoryLineGrid } from './line-grid.ts';
-import { cellEdgeNeighbours } from './cell-edge-neighbours.ts';
+import { cellEdgeNeighbours, withNestedTableLead } from './cell-edge-neighbours.ts';
 import { listLayoutToken } from './list-marker-reuse.ts';
 import { reuseParagraphAtWidth } from './paragraph-cache-width-reuse.ts';
 import { cellParagraphInputs, cellParagraphBreakInputs } from './cell-paragraph-inputs.ts';
@@ -50,6 +50,8 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { withoutAnchorSinks } from './table-probe-deps.ts';
+import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
+import { lineEffectRoom } from './run-text-effect-extent.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
 import {
   clipInlineDrawingRecordToRegion,
@@ -128,8 +130,14 @@ import { cellReservedMarkHeights } from './table-cell-end-mark.ts';
 import { mergedRowSizing, unsizedRowFloorPt } from './table-unsized-row-floor.ts';
 import { DEFAULT_RUN_STYLE } from './run-style.ts';
 import { type StyleCascadeTable, type TableCellStyleFormatting } from './style-cascade.ts';
-import { cellBorderContinuation, paragraphBorderGroupKey } from './cell-border-groups.ts';
-import { paragraphShadingBox } from './ooxml-shading.ts';
+import { cellBorderContinuation, cellGroupKeys } from './cell-border-groups.ts';
+import {
+  groupOpeningEdge,
+  groupOpeningExtentPt,
+  groupOpeningGapPt,
+  paragraphBarStroke,
+  paragraphFillBox,
+} from './paragraph-fragment-borders.ts';
 import {
   type SemanticTableCell,
   type SemanticTableRow,
@@ -171,6 +179,7 @@ import { finalizeTableRows } from './table-fragment-finalize.ts';
 import { cellAnchorFlow, cellAnchorScope } from './cell-anchor-layout.ts';
 import { cellBottomWithAnchors, publishCellParagraphAnchors } from './cell-paragraph-anchors.ts';
 import { cellAnchorPageFit } from './cell-paragraph-anchors.ts';
+import { storyParagraphAnchorFlow } from './story-own-anchors.ts';
 export { finalizeTableRows } from './table-fragment-finalize.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -248,10 +257,7 @@ export interface TableFlowDeps {
   readonly pageContext?: FieldPageContext;
   /** Derived footnote/endnote marks for noteReference / noteRef projection. */
   readonly noteMarks?: import('./note-projection.ts').NoteMarkContext;
-  /**
-   * Precomputed body-story list items (including cell paragraphs). Absent for header/footer
-   * stories that do not share the body counter stream.
-   */
+  /** Body list items (cells too); absent for stories off the body counter stream. */
   readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
   /** Text-box story layout and its host break-key invalidation, structurally inseparable. */
   readonly hostedStory?: HostedStoryFlowDeps;
@@ -268,6 +274,8 @@ export interface TableFlowDeps {
   readonly tableNestingOffset?: 1;
   /** The story is a text box's content. */
   readonly textBoxStory?: true;
+  /** The story is a footnote or endnote. Its exact rows keep their rules inside them. */
+  readonly noteStory?: true;
   /** The cell content belongs to a fixed-layout table (`nestedAutofitStructure`). */
   readonly parentTableFixed?: true | undefined;
   /**
@@ -459,7 +467,7 @@ function placeCellParagraph(
     layoutInputs.contextualSpacing,
     styleId,
     contextualCellNeighbours(paragraph, options?.borderNeighbours),
-    deps.styleCascade,
+    deps,
     options?.tableCellStyle,
     options?.inTableCell === true ? deps.cellEdges?.get(paragraph.id) : undefined
   );
@@ -469,19 +477,20 @@ function placeCellParagraph(
   // interior boundary carries `w:between` or nothing. This is the cell twin of the body
   // flow's rule, so one document cannot draw the same callout two ways depending on whether
   // it sits in a `w:tc`.
-  const { continuesAbove, continuesBelow } = cellBorderContinuation(
-    paragraph,
-    paragraphBorderGroupKey(layoutInputs),
-    {
-      styleCascade: deps.styleCascade,
-      tableCellStyle: options?.tableCellStyle,
-      listItems: deps.listItems,
-    },
-    options?.borderNeighbours
-  );
-  const topEdge = continuesAbove ? undefined : borders.top;
-  // What closes the paragraph: the bottom rule, or the `between` rule when the block runs on.
-  const closingEdge = continuesBelow ? borders.between : bottomBorder;
+  const { continuesAbove, continuesBelow, fillContinuesAbove, fillContinuesBelow } =
+    cellBorderContinuation(
+      paragraph,
+      cellGroupKeys(layoutInputs),
+      {
+        styleCascade: deps.styleCascade,
+        tableCellStyle: options?.tableCellStyle,
+        listItems: deps.listItems,
+      },
+      options?.borderNeighbours
+    );
+  const topEdge = groupOpeningEdge(continuesAbove, borders);
+  // What closes the paragraph: the bottom rule, or nothing when the group runs on below.
+  const closingEdge = continuesBelow ? undefined : bottomBorder;
   const { tabStops, properties: breakProperties } = cellParagraphBreakInputs(
     paragraph,
     layoutInputs,
@@ -493,10 +502,10 @@ function placeCellParagraph(
     }
   );
   // A cell paragraph breaks like a body paragraph: same line spacing, same first-line
-  // offset. Contextual spacing compares neighbours within this cell.
+  // offset. Contextual spacing compares across cell and table edges (`cell-edge-neighbours.ts`).
   // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
   // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-  // level), and Word's `w:suff` puts the text back at `left` — or after the marker, or at
+  // level), and `w:suff` puts the text back at `left` — or after the marker, or at
   // the next tab stop past an overflowing one (§17.9.30).
   const startOffset = options?.startOffset ?? 0;
   const startsParagraph = startOffset === 0 && (options?.lineStart ?? 0) === 0;
@@ -506,8 +515,48 @@ function placeCellParagraph(
     startOffset === 0
       ? directionalListFirstLineShift(listItem, indent, deps.measurer, tabStops, available, rtl)
       : 0;
+  // ONE question, asked once, so the next kind of furniture is caught by construction rather
+  // than arriving as the third late special case. The caller settles POSITION — last block of
+  // a cell, behind a table that actually emitted, structurally empty. What decides whether
+  // the collapse is SAFE is resolved here, and the line runs between two kinds of thing:
+  //
+  //   sized OFF the line box   borders, shading — a zero box paints a zero band, which is
+  //                            what "occupies no space" should look like. These collapse.
+  //   own intrinsic size       a list marker glyph, and the pilcrow and change bar a tracked
+  //                            `w:ins`/`w:del` on the paragraph MARK publishes. A zero box
+  //                            does not hide these, it MISPLACES them — paint centres the
+  //                            marker half a line above its row and drops the change bar
+  //                            entirely. These block the collapse.
+  //
+  // The mark revisions are read only in All Markup — that is the only view where the pilcrow
+  // and the change bar exist. In the resolved or original view a terminator whose mark is
+  // tracked-INSERTED publishes neither, so blocking there would keep a line that the accept-all
+  // output does not have. (A tracked DELETE is a different case and never reaches here: the
+  // resolved view merges that paragraph away upstream.)
+  // Check intrinsic glyphs only behind the collapse or hideMark placement gates.
+  const publishesPlacedGlyphs = (): boolean =>
+    listItem !== undefined ||
+    (deps.displayMode === 'all-markup' &&
+      paragraphMarkMarkupVisible(paragraph, 'all-markup', deps.revisionAuthorFilter));
+  // An empty final paragraph in a `w:hideMark` cell collapses (`cellTerminatorCollapses`).
+  // In an otherwise empty cell, a paragraph border still draws and keeps the line.
+  const keepsBorderedLine =
+    (options?.collapseInEmptyCell ?? false) && (topEdge !== undefined || closingEdge !== undefined);
+  const collapseHeight =
+    (options?.collapseHeight ?? false) && !keepsBorderedLine && !publishesPlacedGlyphs();
+
+  const appliedBefore =
+    startsParagraph && !collapseHeight
+      ? collapsedSpaceBefore(spacing.before, previousSpaceAfter)
+      : 0;
+  // The top rule and its gap are flow height above the first line, exactly as the bottom rule
+  // is flow height below the last — so the cell's content band has to reserve it or a boxed
+  // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
+  // only: a paragraph continued onto the next page opens once, the way it closes once.
+  const topExtent =
+    startsParagraph && !collapseHeight ? groupOpeningExtentPt(continuesAbove, borders) : 0;
   const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId);
-  const storyFrame = !anchorScope.inTableCell ? deps.anchorFrameBase?.() : undefined;
+  const story = storyParagraphAnchorFlow(deps, anchorScope, paragraph, appliedBefore + topExtent);
   const rawZones = (anchorScope.anchorsWrapText && deps.pageExclusionZones?.()) || [];
   // The cell's own content box: tabs measure against it, and cell anchors resolve in it.
   const cellBoxWidth = indent.left + available + indent.right;
@@ -527,7 +576,7 @@ function placeCellParagraph(
   // paragraph starts. Two cells of the same text and width under the same float would
   // otherwise share a cache entry and the one that sits clear of the picture would inherit
   // the wrapped break of the one that does not.
-  const exclusionToken = exclusionLayoutToken(pageZones);
+  const exclusionToken = exclusionLayoutToken(pageZones) + story.token;
   const positionedExclusionToken = positionedParagraphExclusionToken(exclusionToken, top);
   // `positioned` false names the break apart from where the paragraph sits, for a held break.
   const keyParts = cellBreakKeyParts(
@@ -589,7 +638,7 @@ function placeCellParagraph(
           contentRight: cellBoxWidth,
           paragraphStartY: top,
           ...cellAnchorFlow(cellBoxWidth, available, anchorScope),
-          ...(storyFrame?.storyKind === 'header' ? { anchorFrameBase: storyFrame } : {}),
+          ...story.flow,
           ...(pageZones.length > 0 ? { pageExclusionZones: pageZones } : {}),
         },
       }),
@@ -615,47 +664,8 @@ function placeCellParagraph(
   const maxBottom = options?.maxBottom ?? Number.POSITIVE_INFINITY;
   const includeAfter = options?.includeAfter ?? true;
   const includeBottomBorder = options?.includeBottomBorder ?? true;
-  // ONE question, asked once, so the next kind of furniture is caught by construction rather
-  // than arriving as the third late special case. The caller settles POSITION — last block of
-  // a cell, behind a table that actually emitted, structurally empty. What decides whether
-  // the collapse is SAFE is resolved here, and the line runs between two kinds of thing:
-  //
-  //   sized OFF the line box   borders, shading — a zero box paints a zero band, which is
-  //                            what "occupies no space" should look like. These collapse.
-  //   own intrinsic size       a list marker glyph, and the pilcrow and change bar a tracked
-  //                            `w:ins`/`w:del` on the paragraph MARK publishes. A zero box
-  //                            does not hide these, it MISPLACES them — paint centres the
-  //                            marker half a line above its row and drops the change bar
-  //                            entirely. These block the collapse.
-  //
-  // The mark revisions are read only in All Markup — that is the only view where the pilcrow
-  // and the change bar exist. In the resolved or original view a terminator whose mark is
-  // tracked-INSERTED publishes neither, so blocking there would keep a line Word's accept-all
-  // output does not have. (A tracked DELETE is a different case and never reaches here: the
-  // resolved view merges that paragraph away upstream.)
-  // Check intrinsic glyphs only behind the collapse or hideMark placement gates.
-  const publishesPlacedGlyphs = (): boolean =>
-    listItem !== undefined ||
-    (deps.displayMode === 'all-markup' &&
-      paragraphMarkMarkupVisible(paragraph, 'all-markup', deps.revisionAuthorFilter));
-  // An empty final paragraph in a `w:hideMark` cell collapses (`cellTerminatorCollapses`).
-  // In an otherwise empty cell, a paragraph border still draws and keeps the line.
   const lines = brokenLines;
-  const keepsBorderedLine =
-    (options?.collapseInEmptyCell ?? false) && (topEdge !== undefined || closingEdge !== undefined);
-  const collapseHeight =
-    (options?.collapseHeight ?? false) && !keepsBorderedLine && !publishesPlacedGlyphs();
-
-  const appliedBefore =
-    startsParagraph && !collapseHeight
-      ? collapsedSpaceBefore(spacing.before, previousSpaceAfter)
-      : 0;
   const fragmentX = originX + indent.left;
-  // The top rule and its gap are flow height above the first line, exactly as the bottom rule
-  // is flow height below the last — so the cell's content band has to reserve it or a boxed
-  // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
-  // only: a paragraph continued onto the next page opens once, the way it closes once.
-  const topExtent = startsParagraph && !collapseHeight ? paragraphBorderExtentPt(topEdge) : 0;
   const rawRecords: LineRecord[] = [];
   let y = cellParagraphFirstTop(top, appliedBefore, topExtent);
   let nextLineIndex = lineStart;
@@ -765,7 +775,7 @@ function placeCellParagraph(
         x: originX + indent.left,
         y,
         width: available,
-        // ZERO-height, not just zero flow: selection bands, `paragraphShadingBox` and
+        // ZERO-height, not just zero flow: selection bands, the shading fill and
         // `caretBoxOnLine` all read this box, so a line that keeps its height while the cell
         // stops at `y` paints caret and highlight below the row. It costs the terminator its
         // caret until something is typed into it, which un-collapses it.
@@ -777,6 +787,7 @@ function placeCellParagraph(
         : pendingLine.baseline,
       leading: collapseHeight ? 0 : pendingLine.leading,
       trailingSpacing: collapseHeight ? 0 : pendingLine.trailingSpacing,
+      ...(collapseHeight ? {} : lineEffectRoom(pendingLine)),
       ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),
       ...(pendingLine.characterFillBand && !collapseHeight
         ? { characterFillBand: pendingLine.characterFillBand }
@@ -827,9 +838,12 @@ function placeCellParagraph(
   const boxWidth = Math.max(boxRight - boxLeft, 0);
   if (topExtent > 0 && topEdge) {
     const topStroke = paragraphBorderStrokeWidthPt(topEdge);
-    const ruleY = linesTop - topEdge.spacePt - topStroke;
+    // A `w:between` rule opens the fragment, above the space before (§17.3.1.5).
+    const ruleY = continuesAbove
+      ? top + groupOpeningGapPt(true, borders)
+      : linesTop - topEdge.spacePt - topStroke;
     strokes.push({
-      side: 'top',
+      side: continuesAbove ? 'between' : 'top',
       edge: topEdge,
       box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
     });
@@ -848,16 +862,13 @@ function placeCellParagraph(
       width: boxWidth,
       height: closeStroke,
     };
-    // `bottomBorder` stays the BOTTOM rule alone: a `between` rule closing a grouped
-    // paragraph is a different edge, and a consumer reading it as the box's bottom would
-    // draw the block's frame at every interior boundary.
-    if (!continuesBelow) bottomBorderRecord = { edge: closingEdge, box };
-    strokes.push({ side: continuesBelow ? 'between' : 'bottom', edge: closingEdge, box });
+    bottomBorderRecord = { edge: closingEdge, box };
+    strokes.push({ side: 'bottom', edge: closingEdge, box });
     contentBottom = ruleY + closeStroke;
   }
   const appliedAfter = complete && includeAfter && !collapseHeight ? spacing.after : 0;
   // Side rules run corner to corner of THIS fragment's frame. Horizontally they are
-  // publish-only: Word draws them outside the text column and never re-breaks the lines for
+  // publish-only: they draw outside the text column and never re-break the lines for
   // them, which is why `available` above is untouched by a box.
   //
   // Inside a `w:between` group they run THROUGH the inter-paragraph gap instead, so the box
@@ -892,33 +903,22 @@ function placeCellParagraph(
   // `w:bar` is the change-bar rule beside the paragraph, not part of the frame — it runs the
   // text only and adds no flow height, so a barred cell paragraph is exactly as tall as a
   // bare one.
-  if (borders.bar) {
-    const barStroke = paragraphBorderStrokeWidthPt(borders.bar);
-    strokes.push({
-      side: 'bar',
-      edge: borders.bar,
-      box: {
-        x: fragmentX - borders.bar.spacePt - barStroke,
-        y: linesTop,
-        width: barStroke,
-        height: Math.max(linesBottom - linesTop, 0),
-      },
-    });
-  }
+  if (borders.bar) strokes.push(paragraphBarStroke(borders.bar, fragmentX, linesTop, linesBottom));
   const bottom = contentBottom + appliedAfter;
-  // Shading fills the FRAME when there is one (a side rule is what makes it a box), and the
-  // line area otherwise — the body flow's rule, stated once more for the cell lane.
+  // Shading (§17.3.1.31) fills from rule to rule and through the spacing shared with a
+  // neighbour that paints the same fill — the body flow's rule (`paragraphFillBox`).
   const shadingBox =
     shading === undefined
       ? undefined
-      : borders.left || borders.right
-        ? {
-            x: boxLeft,
-            y: contentTop,
-            width: boxWidth,
-            height: Math.max(contentBottom - contentTop, 0),
-          }
-        : paragraphShadingBox(rawRecords, fragmentX, available);
+      : paragraphFillBox({
+          borders,
+          columnLeft,
+          columnRight,
+          boxLeft,
+          boxRight,
+          top: fillContinuesAbove && startsParagraph ? top : contentTop,
+          bottom: fillContinuesBelow && complete ? contentBottom + appliedAfter : contentBottom,
+        });
   // The paragraph MARK, on the fragment that finishes the paragraph — the cell lane publishes
   // it for the same reason the body lane does, and until it did, a tracked split or merge
   // inside a `w:tc` drew nothing at all: no pilcrow, no margin rule, no review card.
@@ -1182,7 +1182,7 @@ function flowBlocksInBoxBounded(
         right,
         y,
         depth + 1,
-        deps,
+        withNestedTableLead(deps, blocks, blockIndex, inTableCell, tableCellStyle),
         maxBottom,
         nestedTable,
         !fitted && deps.rowAtPageStart === true
@@ -1356,7 +1356,7 @@ export interface LayoutRowBoundedResult {
  * - `auto` — content-sized (no invented floor);
  * - `atLeast` — floor the finished fragment to the authored minimum when it fits the
  *   budget; mid-row page splits stay content-driven so the floor cannot overflow the page;
- * - `exact` — fixed height, content clipped (Word 17.18.37). Overflow is not continued.
+ * - `exact` — fixed height, content clipped (17.18.37). Overflow is not continued.
  *
  * `vMerge` is what a vertical merge does here (17.4.84): a head covering later rows paints
  * from this row bounded by its span, DETACHED from the row's own height.
@@ -1394,7 +1394,7 @@ export function layoutRowFragmentBounded(
       : undefined;
   const atLeastHeightPt = heightRule.rule === 'atLeast' ? heightRule.valuePt : undefined;
   const terminalBorderPt =
-    !isHeaderRepeat && !isContinuation && depth === 0 && cellSpacingPt === 0
+    !isHeaderRepeat && !isContinuation && cellSpacingPt === 0
       ? exactTerminalBorderPt(row, deps)
       : 0;
   // The same spacing opens a gap above each row's cells, so content starts that much lower.
@@ -1407,7 +1407,7 @@ export function layoutRowFragmentBounded(
   const deferredRowAnchors: DeferredRowAnchor[] = [];
   // Exact rows clip to their authored box; never flow past it even when the page allows more.
   const { flowMaxBottom, pageBottom } = rowFlowBounds(maxBottom, rowTop, exactHeightPt);
-  const cellEdges = cellEdgeNeighbours(row, deps.styleCascade, deps.tableTopLeads?.get(row.id));
+  const cellEdges = cellEdgeNeighbours(row, deps, deps.tableTopLeads?.get(row.id));
   const { rowDeps, flushDeferred } = rowDepsForAnchors(
     { ...deps, cellPageBottom: pageBottom, cellEdges },
     deferredRowAnchors
@@ -1497,6 +1497,7 @@ export function layoutRowFragmentBounded(
       }
     );
     if (onlyContinuations && firstCellPt === null) firstCellPt = continuationPt;
+    const spent = isContinuation && cursor.blockIndex >= cell.blocks.length;
     let blocks: readonly BlockFragmentRecord[] = [];
     let contentBottom = contentTop;
     let nextCursor = cursor;
@@ -1571,7 +1572,9 @@ export function layoutRowFragmentBounded(
             : rowTop
           : fitted
             ? contentBottom + insets.bottom
-            : rowTop + topInset + defaultLineHeight + insets.bottom
+            : // A cell that ended on an earlier page holds no line in the rest of its split row
+              // (`w:cantSplit` absent, 17.4.6): only its padding counts.
+              rowTop + topInset + (spent ? 0 : defaultLineHeight) + insets.bottom
       )
     );
     if (cellBottom > rowBottom && !isDetached) rowBottom = cellBottom;
@@ -1673,7 +1676,7 @@ export function layoutRowFragmentBounded(
       entry.cell.vAlign !== 'top' &&
       blocks.length > 0
     ) {
-      const contentHeight = entry.contentBottom - entry.contentTop;
+      const contentHeight = cellAlignedContentHeight(entry, deps);
       const available =
         entry.cell.textDirection === 'btLr'
           ? entry.width - entry.insets.left - entry.insets.right - contentHeight

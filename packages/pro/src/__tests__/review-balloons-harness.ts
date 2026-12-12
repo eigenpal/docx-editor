@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { moveSelectedText } from '../../../core/src/editor/surface-text-move.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
@@ -152,6 +153,24 @@ export const REPLY_SOURCE = zipSync({
     `<Relationships xmlns="${REL}">` +
       `<Relationship Id="rIdC" Type="${COMMENTS_REL}" Target="comments.xml"/>` +
       '</Relationships>'
+  ),
+});
+
+/** One plain paragraph, for a tracked drag of `Track me` to the end of the line. */
+export const DRAG_SOURCE = zipSync({
+  '[Content_Types].xml': strToU8(
+    `<Types xmlns="${CT}">` +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '</Types>'
+  ),
+  '_rels/.rels': strToU8(
+    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+  ),
+  'word/document.xml': strToU8(
+    `<w:document xmlns:w="${W}"><w:body>` +
+      '<w:p><w:r><w:t>Suggest line: Track me to the end.</w:t></w:r></w:p>' +
+      '</w:body></w:document>'
   ),
 });
 
@@ -662,4 +681,55 @@ export async function checkReplyCards(
     ).toHaveLength(1);
     expect(shown(text)).toBe(1);
   }
+}
+
+/**
+ * With `revisionsIn: 'balloons'`, the open pane lists no tracked change. After a tracked drag
+ * (`w:del` and `w:ins`, ECMA-376 Part 1 §17.13.5.14 and §17.13.5.18), its empty text says
+ * where the changes are, not that the document has none. Mount `DRAG_SOURCE` with balloons.
+ */
+export async function checkEmptyPaneNamesBalloons(
+  container: HTMLElement,
+  editor: DocxEditorInstance,
+  change: Change
+): Promise<void> {
+  const empty = () => q(container, '[data-testid="review-empty"]')?.textContent ?? null;
+  const cards = () =>
+    all(container, '[data-testid="review-card"]').map((card) => card.dataset.kind);
+  if (!editor.isReviewPaneOpen()) await change(() => editor.exec({ type: 'toggleReviewPane' }));
+  expect(editor.isReviewPaneOpen()).toBe(true);
+  expect(empty()).toBe('No changes or comments');
+
+  // The drop entry point that a pointer release calls, in suggesting mode.
+  await change(() => {
+    editor.setEditingMode('suggesting');
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    surface.setSelection({
+      anchor: { paragraphId, offset: 14 },
+      head: { paragraphId, offset: 22 },
+    });
+    const order = () => surface.session.paragraphIdsIn(surface.storyScope());
+    const host = { surface, paragraphOrder: order, copy: () => surface.copyFlavours() };
+    expect(moveSelectedText(host, { paragraphId, offset: 34 }, false).ok).toBe(true);
+  });
+  const kinds = editor
+    .getReviewItems({ placement: false })
+    .map((item) => (item.kind === 'revision' ? item.revisionKind : item.kind));
+  expect(kinds).toEqual(['delete', 'insert']);
+  expect(cards()).toEqual([]);
+  expect(empty()).toBe('No items appear in this pane. Visible tracked changes open in balloons.');
+
+  // The pane setting lists the same changes as cards.
+  await change(() => editor.setReviewPaneOptions({ revisionsIn: 'pane' }));
+  expect(cards()).toEqual(['delete', 'insert']);
+  expect(empty()).toBeNull();
+  // The setting change closes a pane that lists no card; the reader opens it again.
+  await change(() => editor.setReviewPaneOptions({ revisionsIn: 'balloons' }));
+  if (!editor.isReviewPaneOpen()) await change(() => editor.exec({ type: 'toggleReviewPane' }));
+  expect(empty()).toBe('No items appear in this pane. Visible tracked changes open in balloons.');
+
+  await change(() => editor.exec({ type: 'rejectAllRevisions' }));
+  expect(editor.surface!.session.bodyText()).toBe('Suggest line: Track me to the end.');
+  expect(empty()).toBe('No changes or comments');
 }

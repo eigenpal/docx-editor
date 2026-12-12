@@ -6,9 +6,9 @@ import { IconGridDropdown, type IconGridOption } from './IconGridDropdown';
 import { useTranslation } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 
-// Mirrors Word's simplified Picture > Wrap Text dropdown — five options.
-// Top-and-bottom and tight/through live in the right-click image menu where
-// Word also surfaces the full set.
+// The simplified Picture > Wrap Text dropdown — five options.
+// Top-and-bottom and tight/through live in the right-click image menu, which
+// surfaces the full set.
 const WRAP_OPTIONS: (Omit<IconGridOption, 'label'> & { labelKey: TranslationKey })[] = [
   { value: 'inline', labelKey: 'imageWrap.inline', iconName: 'wrap_text' },
   // Square Left = image anchored on the left, text wraps on the right.

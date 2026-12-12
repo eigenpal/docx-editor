@@ -543,7 +543,7 @@ export function MarkdownExportDemo({ embedded = false }: { embedded?: boolean })
         <div className="md-topbar-pane md-topbar-pane--source">
           {embedded ? (
             <div className="md-export-identity md-source-identity">
-              <strong>Word document</strong>
+              <strong>DOCX document</strong>
             </div>
           ) : (
             <div className="md-brand-lockup">

@@ -13,7 +13,9 @@
 // page; remove it and the comments still exist, they just have no rail.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
@@ -30,6 +32,8 @@ export function RoastMyDoc() {
   const editorRef = useRef<DocxEditorRef>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const seed = useMemo(() => seedDocx(), []);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   // Stable identity: `EditorBridge`'s effect depends on it, and an inline arrow
   // would tear the panel's runtime down on every render.
@@ -56,6 +60,7 @@ export function RoastMyDoc() {
         <DocxEditor
           ref={editorRef}
           document={seed}
+          fonts={fonts}
           author="You"
           modules={PRO_MODULES}
           title={title}

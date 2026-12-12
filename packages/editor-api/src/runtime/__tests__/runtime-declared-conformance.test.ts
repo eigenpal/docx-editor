@@ -5,10 +5,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The runtime against the declarations, and the generator against the runtime.
 //
-// Task 1 authored `compat/docxeditor/declarations.ts` by hand from the published Word API surface,
-// deliberately without deriving it from any Microsoft package. This runtime has to be the thing
-// those declarations describe — otherwise the compatibility story is two documents that happen to
-// use the same words.
+// Task 1 authored `compat/docxeditor/declarations.ts` by hand from the published Office.js API
+// surface, deliberately without deriving it from any upstream Office.js package. This runtime has
+// to be the thing those declarations describe — otherwise the compatibility story is two documents
+// that happen to use the same words.
 //
 // Two halves are checked now. The lifecycle — `sync()`, a context on every proxy, `isNullObject`,
 // and a `run` that returns the callback's value — and the object model's call shapes: every member

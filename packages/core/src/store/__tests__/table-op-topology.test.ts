@@ -16,21 +16,16 @@ import { applyTreeOp } from '../store/tree-ops.ts';
 import { withRepeated } from './repeated-node-support.ts';
 import {
   CT_TBLPR_SEQUENCE,
-  CT_TRPR_SEQUENCE,
   CT_TCPR_SEQUENCE,
   insertTblGridColumn,
   patchPropertyChild,
   patchTblGridColumn,
-  patchTblPrChild,
-  patchTcPrChild,
-  patchTrPrChild,
   removeTcPrChild,
   removeTblPrChild,
   removeTrPrChild,
 } from '../store/tree-op-table-properties.ts';
 import {
   DEFAULT_TABLE_TOPOLOGY_LIMITS,
-  MAX_TABLE_COLUMNS,
   resolveTableTopologyLimits,
   type TableTopologyLimits,
 } from '../store/table-constraints.ts';

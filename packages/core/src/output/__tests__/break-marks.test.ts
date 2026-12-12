@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/index.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/index.ts';
 import { withSectionBreakMarks } from '../../layout/section-break-marks.ts';
-import { paintSemanticLayout } from '../semantic-paint.ts';
+import { paintSemanticLayout, paintSemanticLayoutWithAuthorSlots } from '../semantic-paint.ts';
 import {
   DEFAULT_BREAK_MARK_STRINGS,
   breakMarkStringsFromTranslate,
@@ -277,4 +277,28 @@ test('the empty line kept before a leading page break paints no label', () => {
   const breakMarks = breakMarksOfLayout(layout, DEFAULT_BREAK_MARK_STRINGS);
   paintParagraphEndFurniture(document, kept, lines, { showParagraphMarks: true, breakMarks }, 1);
   expect(lines[0]!.querySelector('.docx-break-mark')).toBeNull();
+});
+
+test('the editing surface draws break labels from an attribute in the direction of their language', () => {
+  const layout = layoutSemanticDocument(
+    part(
+      '<w:p><w:r><w:t>A</w:t><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:br w:type="column"/></w:r></w:p>'
+    ),
+    0,
+    { measurer: createFixedMeasurer(6, 14) }
+  );
+  const container = document.createElement('div');
+  paintSemanticLayoutWithAuthorSlots(container, layout, {
+    scale: 1,
+    showParagraphMarks: true,
+    breakMarkStrings: { ...DEFAULT_BREAK_MARK_STRINGS, pageBreak: '(\u05e2\u05de\u05d5\u05d3)' },
+  });
+  const drawn = [...container.querySelectorAll<HTMLElement>('.docx-break-mark-label')].map(
+    (label) => [label.textContent, label.dataset.docxMarkerText, label.dir]
+  );
+  // `dir="auto"` reads text nodes only, so each label states its direction.
+  expect(drawn).toEqual([
+    ['', '(\u05e2\u05de\u05d5\u05d3)', 'rtl'],
+    ['', 'Column break', 'ltr'],
+  ]);
 });

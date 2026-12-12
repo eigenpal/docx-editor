@@ -15,6 +15,7 @@ import { defaultFonts } from '@docx-editor.dev/fonts';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { DocxEditor, useDocxEditor, useDocxSource } from '@docx-editor.dev/react';
+import { createDocumentLifecycleBench } from './lifecycle-bench-bridge.ts';
 import { createDocxEditorE2EHook } from './table-editing-e2e-hook.ts';
 
 const PERFORMANCE_MODULES = [reviewModule()];
@@ -26,8 +27,10 @@ function PerformanceBridge() {
 
   useEffect(() => {
     window.__DOCX_EDITOR_E2E__ = createDocxEditorE2EHook(() => editorRef.current);
+    window.__DOCX_LIFECYCLE_BENCH__ = createDocumentLifecycleBench(() => editorRef.current);
     return () => {
       delete window.__DOCX_EDITOR_E2E__;
+      delete window.__DOCX_LIFECYCLE_BENCH__;
     };
   }, []);
 

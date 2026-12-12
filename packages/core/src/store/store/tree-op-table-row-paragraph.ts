@@ -1,14 +1,17 @@
 // The paragraph content an inserted table row's cells start with.
 //
-// Inserting a row copies each source cell's first-paragraph properties, paragraph mark
-// included, into the new cell's empty paragraph, so a new row matches the row it was made
-// from instead of falling back to the document defaults. Only the paragraph mark's run
-// properties carry over as the text face. The source's text runs never do: a bold "Label:"
-// at the start of a cell is that cell's content, not the face of values written below it.
+// Inserting a row copies each source cell's first-paragraph properties into the new cell's
+// empty paragraph, so a new row matches the row it was made from instead of falling back to
+// the document defaults (`w:tr`, ECMA-376 Part 1 §17.4.78; `w:tc`, §17.4.65).
 //
-// A mark formats only the empty line; text written into the cell needs a run that carries the
-// face. So when the mark has formatting, the new paragraph also holds an empty run with it:
-// written or typed text joins it, the way it joins any run already in a paragraph.
+// The new paragraph mark (`w:pPr/w:rPr`, §17.3.1.29) takes the run properties (`w:rPr`,
+// §17.3.2.28) of the source cell's first character. Generated tables often format every run
+// directly and leave the mark empty, and an absent mark element is an unformatted mark, so
+// copying the mark alone gave the new row the style default. A source cell with no text keeps
+// its own mark. Only the face carries over: the source text never does.
+//
+// The new paragraph holds only its mark, with no empty run. The first text written or typed
+// into a paragraph that holds only its mark takes the mark's face (`mark-character-style-run.ts`).
 //
 // Only WordprocessingML properties are copied, re-spelled under the prefix the new row uses.
 // An extension namespace may be bound only on the source paragraph, where a copy cannot
@@ -55,7 +58,7 @@ function withChildren(node: OoxmlElement, children: readonly OoxmlNode[]): Ooxml
 }
 
 interface SourceContent {
-  /** The new paragraph's children before respelling: `w:pPr`, then the seed run. */
+  /** The new paragraph's children before respelling: its `w:pPr`. */
   readonly nodes: readonly OoxmlNode[];
   /** Their node count, an upper bound on what respelling creates. */
   readonly count: number;
@@ -79,6 +82,64 @@ function nodeCount(node: OoxmlNode): number {
   return count;
 }
 
+/** Text-bearing run content: a character the reader sees. */
+const CHARACTER_CONTENT = new Set(['t', 'tab', 'sym', 'noBreakHyphen', 'softHyphen']);
+/** Wrappers whose runs are not characters of the cell: struck text, moved-away text. */
+const SKIPPED_WRAPPERS = new Set(['del', 'moveFrom', 'pPr']);
+/** Content whose face belongs to it alone: a link, a field, a note reference mark. */
+const OWN_FACE_WRAPPERS = new Set(['hyperlink', 'fldSimple']);
+const OWN_FACE_RUN_CONTENT = new Set(['fldChar', 'footnoteReference', 'endnoteReference']);
+/** A bound on the nodes one walk visits: a hostile file must not make it unbounded. */
+const WALK_LIMIT = 10_000;
+
+function isWml(node: OoxmlNode): node is OoxmlElement {
+  return node.kind !== 'textValue' && node.namespaceUri === WML_NAMESPACE_URI;
+}
+
+function holdsCharacter(run: OoxmlElement): boolean {
+  return run.children.some(
+    (child) =>
+      isWml(child) &&
+      CHARACTER_CONTENT.has(child.localName) &&
+      (child.localName !== 't' ||
+        child.children.some((value) => value.kind === 'textValue' && value.value.length > 0))
+  );
+}
+
+/**
+ * The run that holds the first visible character of `paragraph`, `'none'` when that character
+ * has a face of its own (a link, a field, a note reference), or null when there is no text.
+ * A new row does not take a link's face, and does not reach past the link for another one.
+ */
+function firstCharacterRun(paragraph: OoxmlElement): OoxmlElement | 'none' | null {
+  const pending: OoxmlNode[] = [...paragraph.children].reverse();
+  let ownFace = 0;
+  for (let visits = 0; pending.length > 0 && visits < WALK_LIMIT; visits += 1) {
+    const node = pending.pop()!;
+    if (node === CLOSE) {
+      ownFace -= 1;
+      continue;
+    }
+    if (!isWml(node) || SKIPPED_WRAPPERS.has(node.localName)) continue;
+    if (node.localName === 'r') {
+      if (node.children.some((child) => isWml(child) && OWN_FACE_RUN_CONTENT.has(child.localName)))
+        return 'none';
+      if (holdsCharacter(node)) return ownFace > 0 ? 'none' : node;
+      continue;
+    }
+    if (OWN_FACE_WRAPPERS.has(node.localName)) {
+      ownFace += 1;
+      pending.push(CLOSE);
+    }
+    for (let index = node.children.length - 1; index >= 0; index -= 1)
+      pending.push(node.children[index]!);
+  }
+  return null;
+}
+
+/** Marks the end of an own-face wrapper in the walk. */
+const CLOSE: OoxmlNode = Object.freeze({ id: '', kind: 'textValue', value: '' }) as OoxmlNode;
+
 function sourceContent(cell: OoxmlElement): SourceContent | null {
   const cached = sources.get(cell);
   if (cached !== undefined) return cached;
@@ -88,19 +149,31 @@ function sourceContent(cell: OoxmlElement): SourceContent | null {
     const pPr = paragraphPropertiesNodeOf(paragraph);
     const ownMark = pPr?.children.find((child) => isWmlElement(child, 'rPr')) as
       OoxmlElement | undefined;
-    // The mark copies as the source mark is: list markers and the empty line take their face
-    // from it. A mark holding only revision markers has no formatting of its own.
-    const ownChildren = ownMark ? wmlChildren(ownMark, MARK_DROPPED) : [];
-    const mark = ownChildren.length > 0 ? withChildren(ownMark!, ownChildren) : undefined;
-    // The seed run carries the face written text shows: the mark's, and nothing else.
-    const face = mark;
+    // The first character's face when the cell has text, else the source mark's. A container
+    // holding only revision markers or visibility has no formatting of its own.
+    const first = firstCharacterRun(paragraph as OoxmlElement);
+    const faceSource =
+      first === 'none'
+        ? undefined
+        : first
+          ? (first.children.find((child) => isWmlElement(child, 'rPr')) as OoxmlElement | undefined)
+          : ownMark;
+    const faceChildren = faceSource ? wmlChildren(faceSource, MARK_DROPPED) : [];
+    const mark =
+      faceChildren.length > 0
+        ? withChildren(
+            { ...faceSource!, kind: 'runProperties', localName: 'rPr' } as OoxmlElement,
+            faceChildren
+          )
+        : undefined;
     const properties = pPr ? wmlChildren(pPr, PPR_DROPPED) : [];
     const pPrChildren = mark ? [...properties, mark] : properties;
     const nodes: OoxmlNode[] = [];
+    // A source with no `w:pPr` still gets one when its first character has a face.
     if (pPrChildren.length > 0)
-      // Non-empty only when the source has a `w:pPr`: the mark comes from it.
-      nodes.push(element(pPr!, 'paragraphProperties', 'pPr', pPrChildren));
-    if (face) nodes.push(element(face, 'run', 'r', [face]));
+      nodes.push(
+        element(pPr ?? (paragraph as OoxmlElement), 'paragraphProperties', 'pPr', pPrChildren)
+      );
     if (nodes.length > 0)
       result = { nodes, count: nodes.reduce((total, node) => total + nodeCount(node), 0) };
   }

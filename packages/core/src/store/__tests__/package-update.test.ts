@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { openTreeSession, type TreeDocxSession } from '../../binding/tree-session.ts';
 import type { CanonicalPrimitiveJournal } from '../package/canonical-primitive-journal.ts';
 import { writeOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
@@ -98,6 +98,38 @@ describe('applyPackageUpdate', () => {
     const result = session.applyPackageUpdate(open(updateFixture(BASE)).currentPackage());
     expect(result).toEqual({ ok: true, change: null });
     expect(session.canUndo()).toBe(false);
+  });
+
+  // XML gives attribute order and an unused namespace declaration no meaning, so an
+  // update that differs only there holds what the document holds. A file saved by the editor
+  // differs from its source in exactly these ways, and replacing the document with it is
+  // not an edit.
+  test('an update that differs only in XML form records nothing', () => {
+    const session = open(updateFixture(BASE));
+    const files = unzipSync(updateFixture(BASE));
+    const text = (name: string) => strFromU8(files[name]!);
+    files['word/_rels/document.xml.rels'] = strToU8(
+      text('word/_rels/document.xml.rels').replace(
+        /<Relationship Id="([^"]+)" Type="([^"]+)" Target="([^"]+)"\/>/g,
+        '<Relationship Target="$3" Type="$2" Id="$1"/>'
+      )
+    );
+    const document = text('word/document.xml');
+    expect(document).toContain('<w:document ');
+    files['word/document.xml'] = strToU8(
+      document.replace('<w:document ', '<w:document xmlns:unused="urn:example:unused" ')
+    );
+    const result = session.applyPackageUpdate(open(zipSync(files)).currentPackage());
+    expect(result).toEqual({ ok: true, change: null });
+    expect(session.canUndo()).toBe(false);
+  });
+
+  test('the saved file of an opened document records nothing', () => {
+    const session = open(updateFixture(BASE));
+    const result = session.applyPackageUpdate(
+      open(writeOoxmlPackage(session.currentPackage())).currentPackage()
+    );
+    expect(result).toEqual({ ok: true, change: null });
   });
 
   test('earlier undo steps survive below the update', () => {

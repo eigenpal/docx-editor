@@ -2,7 +2,7 @@
 
 The table toolbar provides border presets (All borders, Left border, etc.) and color pickers for border color and cell fill. Two bugs exist:
 
-1. **Border preset bug**: After applying "All borders" with a color, clicking individual presets like "Left border" does nothing. Root cause: `DocxEditor.tsx` dispatches `setCellBorder('left', borderSpecRef.current)`, but `borderSpecRef.current` defaults to `{ style: 'single', size: 4, color: { rgb: '000000' } }` and only updates when the border color picker is used explicitly. The individual border presets in the dropdown (`borderLeft`, `borderTop`, etc.) call `setCellBorder` but need to **remove all borders first, then apply only the requested side** — matching Google Docs behavior where "Left border" means "only left border, remove the rest."
+1. **Border preset bug**: After applying "All borders" with a color, clicking individual presets like "Left border" does nothing. Root cause: `DocxEditor.tsx` dispatches `setCellBorder('left', borderSpecRef.current)`, but `borderSpecRef.current` defaults to `{ style: 'single', size: 4, color: { rgb: '000000' } }` and only updates when the border color picker is used explicitly. The individual border presets in the dropdown (`borderLeft`, `borderTop`, etc.) call `setCellBorder` but need to **remove all borders first, then apply only the requested side** — so "Left border" means "only left border, remove the rest."
 
 2. **Cell fill picker**: `CellBackgroundPicker.tsx` uses a hardcoded 36-color grid. The new `AdvancedColorPicker` (PR #100) provides theme-aware colors with tint/shade matrix, standard colors, and custom hex input — already used for border color via `TableBorderColorPicker.tsx`.
 
@@ -26,7 +26,7 @@ The table toolbar provides border presets (All borders, Left border, etc.) and c
 
 **Decision**: When user clicks "Left border", clear all borders on selected cells first, then apply only the left border with the current border spec.
 
-**Rationale**: This matches Google Docs / Word behavior. "Left border" means "show only left border" — it's a preset, not an additive toggle. The current implementation tries to set a single side without clearing others, and the border spec may not reflect user intent.
+**Rationale**: "Left border" means "show only left border" — it's a preset, not an additive toggle. The current implementation tries to set a single side without clearing others, and the border spec may not reflect user intent.
 
 **Alternative considered**: Toggle individual sides (add/remove). Rejected because the UI uses preset icons (similar to alignment presets) which imply exclusive selection, not toggles.
 
@@ -46,5 +46,5 @@ The table toolbar provides border presets (All borders, Left border, etc.) and c
 
 ## Risks / Trade-offs
 
-- **[Risk] Border preset behavior change** → Users accustomed to additive border behavior may be surprised. Mitigation: This matches Word/Docs behavior, so it's the expected UX.
+- **[Risk] Border preset behavior change** → Users accustomed to additive border behavior may be surprised. Mitigation: This matches common document editors, so it's the expected UX.
 - **[Risk] Theme color data loss in fill** → Cell fill currently stores only RGB hex. If we emit `ColorValue` with theme info, we need `setCellFillColor` to accept and store it. Mitigation: Start with RGB-only (matching current behavior), theme persistence can be a follow-up.

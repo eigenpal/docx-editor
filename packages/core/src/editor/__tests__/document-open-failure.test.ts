@@ -2,10 +2,10 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { strToU8 } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocumentOpenDiagnosticCode } from '../../automation/diagnostic-vocabulary.ts';
 import { createDocxEditor } from '../docx-editor.ts';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { createDocumentOpenFailureState, documentOpenFailure } from '../document-open-failure.ts';
 import { createEditorDiagnostics } from '../editor-diagnostics.ts';
 import { resolveEditorModules } from '../../contracts/modules.ts';
@@ -55,6 +55,46 @@ describe('snapshot().openFailure', () => {
     editor.load(blankDocumentBytes());
     expect(editor.snapshot().openFailure).toBeNull();
     expect(editor.snapshot().parseError).toBeNull();
+  });
+
+  test('zero bytes open as a blank one-page document', () => {
+    for (const empty of [new Uint8Array(0), new ArrayBuffer(0)]) {
+      const editor = createDocxEditor({
+        container: document.createElement('div'),
+        document: empty,
+      });
+      expect(editor.snapshot().openFailure).toBeNull();
+      expect(editor.snapshot().parseError).toBeNull();
+      expect(editor.surface!.state().pageCount).toBe(1);
+    }
+    const loaded = createDocxEditor({ container: document.createElement('div') });
+    loaded.load(new Uint8Array(0));
+    expect(loaded.snapshot().openFailure).toBeNull();
+    expect(loaded.surface!.state().pageCount).toBe(1);
+  });
+
+  test('a compound file reads as the legacy format or as password-protected', () => {
+    const compound = (stream: string): Uint8Array => {
+      const bytes = new Uint8Array(512 * 3);
+      bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+      const entry = 512 + 128;
+      for (let i = 0; i < stream.length; i++) bytes[entry + i * 2] = stream.charCodeAt(i);
+      bytes[entry + 0x40] = (stream.length + 1) * 2;
+      bytes[entry + 0x42] = 2;
+      return bytes;
+    };
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.on('error', () => {});
+    editor.load(compound('WordDocument'));
+    expect(editor.snapshot().openFailure).toEqual({
+      code: 'open.legacy-binary-format',
+      reason: 'legacy-format',
+    });
+    editor.load(compound('EncryptedPackage'));
+    expect(editor.snapshot().openFailure).toEqual({
+      code: 'open.password-protected',
+      reason: 'password-protected',
+    });
   });
 
   test('a source that is not bytes reads as not a .docx document', () => {
@@ -162,5 +202,91 @@ describe('snapshot().openFailure', () => {
     for (const [code, reason] of Object.entries(codes)) {
       expect(documentOpenFailure(code as DocumentOpenDiagnosticCode).reason).toBe(reason as never);
     }
+  });
+});
+
+describe('package kinds at open', () => {
+  const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+  const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+  const RELS_DEFAULT =
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>';
+
+  test('a workbook renamed to .docx reads as not a .docx document', () => {
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.on('error', () => {});
+    editor.load(
+      zipSync({
+        '[Content_Types].xml': strToU8(
+          `<Types xmlns="${CT}">${RELS_DEFAULT}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>`
+        ),
+        '_rels/.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="xl/workbook.xml"/></Relationships>`
+        ),
+        'xl/workbook.xml': strToU8(
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'
+        ),
+      })
+    );
+    expect(editor.snapshot().openFailure).toEqual({
+      code: 'open.missing-main-document',
+      reason: 'not-docx',
+    });
+    editor.destroy();
+  });
+
+  test('a main part stored in another letter case opens and saves under its stored name', async () => {
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.load(
+      zipSync({
+        '[Content_Types].xml': strToU8(
+          `<Types xmlns="${CT}">${RELS_DEFAULT}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+        ),
+        '_RELS/.RELS': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+        ),
+        'Word/Document.xml': strToU8(
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Stored name</w:t></w:r></w:p></w:body></w:document>'
+        ),
+      })
+    );
+    expect(editor.snapshot().openFailure).toBeNull();
+    expect(editor.surface?.session.bodyText()).toContain('Stored name');
+    const names = Object.keys(unzipSync(new Uint8Array(await editor.save()))).sort();
+    expect(names).toEqual(['Word/Document.xml', '[Content_Types].xml', '_RELS/.RELS'].sort());
+    editor.destroy();
+  });
+
+  test('an unreadable custom XML part keeps its relationships part after an edit and save', async () => {
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const itemRels = `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/customXmlProps" Target="itemProps1.xml"/></Relationships>`;
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.load(
+      zipSync({
+        '[Content_Types].xml': strToU8(
+          `<Types xmlns="${CT}">${RELS_DEFAULT}<Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>`
+        ),
+        '_rels/.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+        ),
+        'word/document.xml': strToU8(
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>'
+        ),
+        'word/_rels/document.xml.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${R}/customXml" Target="../customXml/item1.xml"/></Relationships>`
+        ),
+        'customXml/item1.xml': strToU8('<root><a>truncated'),
+        'customXml/_rels/item1.xml.rels': strToU8(itemRels),
+        'customXml/itemProps1.xml': strToU8(
+          '<ds:datastoreItem ds:itemID="{0B6E2C4A-1F3D-4E5A-8B7C-9D0E1F2A3B4C}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>'
+        ),
+      })
+    );
+    expect(editor.snapshot().openFailure).toBeNull();
+    expect(editor.exec({ type: 'insertText', text: 'x' }).ok).toBe(true);
+    const saved = unzipSync(new Uint8Array(await editor.save()));
+    expect(Object.keys(saved)).toContain('customXml/_rels/item1.xml.rels');
+    expect(new TextDecoder().decode(saved['customXml/item1.xml'])).toBe('<root><a>truncated');
+    editor.destroy();
   });
 });

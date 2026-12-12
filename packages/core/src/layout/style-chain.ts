@@ -24,7 +24,7 @@ export function styleIdFromProps(
  * Resolve the `basedOn` chain base-first, stopping on missing ids, cycles, or depth.
  *
  * The tip must match `expectedType`; other types named by `w:pStyle` / `w:rStyle` contribute
- * nothing (Word ignores them for that inheritance axis).
+ * nothing (they have no effect on that inheritance axis).
  */
 export function styleChain(
   table: { readonly styles: ReadonlyMap<string, StyleDefinition> },

@@ -1,6 +1,6 @@
 import { createContextualRunFormatting } from '../layout/complex-script-formatting.ts';
 
-// Word's Format Painter over the selection (paginated-surface seam).
+// The format painter over the selection (paginated-surface seam).
 //
 // Two halves that never meet in the document: a CAPTURE, which reads and writes nothing,
 // and an APPLY, which writes formatting and never moves text. They sit in their own lane
@@ -34,6 +34,7 @@ import { wordRangeAt } from './surface-selection-ops.ts';
 import { inlineControlEdges } from '../layout/word-navigation-boundaries.ts';
 import { hiddenRevisionRanges, wordTextFromLayout } from '../layout/caret-word.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
+import { MULTI_CLICK_MS } from './surface-multi-click.ts';
 import type {
   FormatPainterMode,
   FormatPainterOps,
@@ -75,17 +76,22 @@ export interface SurfaceFormatPainterDeps {
     run: () => TreeApplyResult | boolean,
     nextSelection?: () => SemanticSelection | null,
     options?: { readonly keepCellSelection?: boolean }
-  ): void;
+  ): string | null;
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   textOf(paragraphId: string): string;
   paragraphOrder(): readonly string[];
   /** The cells a rectangular table selection covers, when one is live. */
   selectedCells?(): readonly string[] | undefined;
-  /** Arm run formatting for the next characters typed — the collapsed-caret lane. */
+  /**
+   * Arm run formatting for the next characters typed — the collapsed-caret lane. It records
+   * no undo step: the click armed the caret, and a caret move discards the format again.
+   */
   armPendingFormats(properties: readonly SurfaceProperty[]): void;
   /** Monotonic clock, for the double-press window. */
   now(): number;
+  /** Run `run` after `delayMs` on the editor's host window; the result cancels it. */
+  schedule(run: () => void, delayMs: number): () => void;
   /** Report observable surface state moving, so a toolbar's pressed state follows. */
   publish(): void;
 }
@@ -94,7 +100,7 @@ export interface SurfaceFormatPainterDeps {
  * The captured RUN formatting, spelled out as run properties.
  *
  * Every property is stated, including the ones that are OFF. That is what makes painting
- * subtractive as well as additive: Word's painter un-bolds bold text when the source is not
+ * subtractive as well as additive: the painter un-bolds bold text when the source is not
  * bold, and a capture that listed only what was on could never do that.
  *
  * EVERY property the op vocabulary admits is stated, not just the ones a toolbar shows.
@@ -114,7 +120,7 @@ export interface SurfaceFormatPainterDeps {
 function runPropertiesOf(style: ResolvedRunStyle): readonly SurfaceProperty[] {
   const onOff = (on: boolean): { val: string } => ({ val: on ? '1' : '0' });
   const halfPointsOf = (pt: number) => String(Math.max(2, Math.min(3276, Math.round(pt * 2))));
-  // Word's painter copies each lane into its own properties. A `w:rtl` or `w:cs` source
+  // The painter copies each lane into its own properties. A `w:rtl` or `w:cs` source
   // shows its complex-script lane and keeps its Latin one in `latinLane`; every source
   // carries its complex-script lane in `complexLane`, so an LTR source run from an Arabic
   // document still hands its `w:szCs` and `w:bCs` to an Arabic target.
@@ -188,10 +194,27 @@ function runPropertiesOf(style: ResolvedRunStyle): readonly SurfaceProperty[] {
   return properties;
 }
 
-/** The painter, plus the one hook the composition root drives from a settled gesture. */
+/** The painter, plus the hooks the composition root drives from a pointer gesture. */
 export type SurfaceFormatPainter = FormatPainterOps & {
-  /** Paint and stand down, if armed. Called when a selection gesture settles. */
-  applyIfArmed(): void;
+  /**
+   * Paint and stand down, if armed. Called when a selection gesture settles.
+   *
+   * A settle that is not `final` (a click that placed a caret or selected a word) waits one
+   * multi-click interval, because a further click of the same gesture selects more: the
+   * painter paints the final selection of a double-click or a triple-click once.
+   */
+  applyIfArmed(settle?: { readonly final: boolean }): void;
+  /**
+   * A selection press began. A further click of the same multi-click drops a paint that
+   * waits, so the next settle decides; any other press paints it first, so a quick click on
+   * another word does not lose the paint of the last one.
+   */
+  pressStarted(continues: boolean): void;
+  /**
+   * Drop a paint that waits for the multi-click interval. The surface calls it on each local
+   * edit, undo, and redo, and when it is destroyed. A remote edit does not drop it.
+   */
+  dropWaitingPaint(): void;
 };
 
 export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): SurfaceFormatPainter {
@@ -235,9 +258,10 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
    *
    * The engine has no separate offset for the pilcrow, so the proxy is the one every other
    * write in this lane already uses: a range that covers a paragraph's whole text, or that
-   * reaches past it into another paragraph, owns that paragraph's mark. A collapsed caret
-   * counts too — Word copies paragraph formatting from a caret, and a caret has no range
-   * for character formatting to mean anything else.
+   * reaches past it into another paragraph, owns that paragraph's mark. A caret or a part of
+   * one paragraph copies character formatting only, so painting a word in a list item keeps
+   * its `w:numPr` (`CT_NumPr`, ECMA-376 Part 1 §17.3.1.19). A caret in an EMPTY paragraph is the one caret
+   * that holds the whole paragraph, so it copies the paragraph formatting.
    */
   const coversAParagraphMark = (
     from: SemanticPosition,
@@ -246,9 +270,9 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   ): boolean => {
     if (rectangular) return true;
     if (from.paragraphId !== to.paragraphId) return true;
-    if (from.offset === to.offset) return true;
     const text = deps.textOf(from.paragraphId);
-    return from.offset === 0 && to.offset === text.length && text.length > 0;
+    if (text.length === 0) return true;
+    return from.offset === 0 && to.offset === text.length;
   };
 
   /** The capture itself. Silent, so a caller that also moves the MODE reports once. */
@@ -262,9 +286,13 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // no style contributes no `w:pStyle`, which is exactly right: the apply below is a
     // REPLACING write, so an unnamed style drops the target's and the target falls back to
     // the document default — the style the source paragraph is itself written in.
-    const paragraphProperties = coversAParagraphMark(from, to, rectangular)
-      ? directParagraphProperties(storyPart(), from.paragraphId)
-      : null;
+    // A caret with no face to read, as beside a lone picture, copies the paragraph instead.
+    const caretWithoutFace =
+      !style && from.paragraphId === to.paragraphId && from.offset === to.offset;
+    const paragraphProperties =
+      coversAParagraphMark(from, to, rectangular) || caretWithoutFace
+        ? directParagraphProperties(storyPart(), from.paragraphId)
+        : null;
     // NO SPAN IS NOT NO CAPTURE. An EMPTY paragraph publishes no style span at all, and a
     // caret in one is exactly where a paragraph-level copy earns its keep: copying a blank
     // heading's style, alignment and indents onto another paragraph is what the user is
@@ -281,29 +309,23 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const capture = (): boolean => {
+    dropWaitingPaint();
     if (!captureNow()) return false;
     deps.publish();
     return true;
   };
 
   /**
-   * The paint, and the two different things a caller wants to know about it.
-   *
-   * `wrote` is whether the DOCUMENT moved — the only honest answer to "did it work". `armed`
-   * is the collapsed-caret consolation: no text to paint, so the character half went to the
-   * stored-marks lane instead. The public `apply` reports either; the armed painter stands
-   * down only for `wrote`, because a click that painted no text is the FIRST half of Word's
-   * paint-a-word double-click and the painter has to still be live for the second.
+   * The text a paint reaches, before any write: the selection, or the WORD under a caret.
+   * `can` reads it, so a lock is judged on the span the paint would write.
    */
-  const applyNow = (): { wrote: boolean; armed: boolean; built: boolean } => {
-    const held = captured;
-    if (!held) return { wrote: false, armed: false, built: false };
+  const paintSpan = () => {
     const cells = deps.selectedCells?.();
     const rectangular = cells !== undefined && cells.length > 0;
     const { from, to } = deps.orderedRange();
     const caret = !rectangular && from.paragraphId === to.paragraphId && from.offset === to.offset;
-    // A CARET takes the WORD under it, which is what a single click with the painter armed
-    // means in Word. Without it the click painted no text at all: the character half went to
+    // A CARET takes the WORD under it, so a single click with the painter armed paints that
+    // word. Without it the click painted no text at all: the character half went to
     // the stored-marks lane, the painter had nothing to spend its arming on, and it stayed
     // live with the copy cursor on the pages until the user pressed Escape.
     //
@@ -330,14 +352,30 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
           )
         )
       : null;
-    const spanFrom = word?.from ?? from;
-    const spanTo = word?.to ?? to;
+    return { cells, rectangular, caret, spanFrom: word?.from ?? from, spanTo: word?.to ?? to };
+  };
+
+  /**
+   * The paint, and the two different things a caller wants to know about it.
+   *
+   * `wrote` is whether the DOCUMENT took the paint — it moved, or it already carried the
+   * captured format — the only honest answer to "did it work". `armed`
+   * is the collapsed-caret consolation: no text to paint, so the character half went to the
+   * stored-marks lane instead. The public `apply` reports either; the armed painter stands
+   * down only for `wrote`, because a click that painted no text is the FIRST half of the
+   * paint-a-word double-click and the painter has to still be live for the second.
+   */
+  const applyNow = (): { wrote: boolean; armed: boolean; built: boolean } => {
+    const held = captured;
+    if (!held) return { wrote: false, armed: false, built: false };
+    const { cells, rectangular, caret, spanFrom, spanTo } = paintSpan();
     // Still a caret for the stored-marks lane when the word came back empty — a click in the
     // whitespace at the end of a line — so the format is armed for what is typed next.
     const collapsed = caret && spanFrom.offset === spanTo.offset;
-    const paragraphIds = rectangular
-      ? [...paragraphsInCells(deps.layout(), cells)]
-      : paragraphsInRange(deps.paragraphOrder(), { from: spanFrom, to: spanTo });
+    const paragraphIds =
+      rectangular && cells
+        ? [...paragraphsInCells(deps.layout(), cells)]
+        : paragraphsInRange(deps.paragraphOrder(), { from: spanFrom, to: spanTo });
     if (paragraphIds.length === 0) return { wrote: false, armed: false, built: false };
     const part = storyPart();
     const displayMode = deps.displayMode();
@@ -416,16 +454,20 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // pressing the chord have already landed and moved the revision. Sampled earlier, this
     // would read their transaction as the paint's own and call a refused paint a success.
     const before = session.packageRevision();
+    let refusal: string | null = null;
     if (ops.length > 0) {
-      deps.commit(
+      refusal = deps.commit(
         () => session.applyTreeOps(ops, deps.selectionMark(), undefined, deps.storyScope()),
         undefined,
         { keepCellSelection: rectangular }
       );
     }
-    const wrote = session.packageRevision() !== before;
+    // A write the document took but that changed nothing — the target already carries the
+    // captured format — still paints: the target now looks like the source. The store records
+    // no undo step for it, so the revision stands still and the refusal is what tells them apart.
+    const wrote = session.packageRevision() !== before || (ops.length > 0 && refusal === null);
     // At a collapsed caret there is no text to paint, so the character half of the capture
-    // arms for the next characters typed instead — Word's stored-marks lane, and the same
+    // arms for the next characters typed instead — the stored-marks lane, and the same
     // thing picking a font with nothing selected does. AFTER the commit, because a commit
     // that moves the caret discards what is armed at the old one. Only once the write landed:
     // arming a format the document just refused would let the next keystroke carry it in.
@@ -435,6 +477,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const apply = (): FormatPainterPaintResult => {
+    // An explicit paint or copy replaces a paint that waits for the multi-click interval.
+    dropWaitingPaint();
     const result = applyNow();
     // A single-application arming is spent by the paint, whichever gesture ran it. Left
     // standing after a Ctrl+Alt+V, the painter kept the copy cursor on the pages and the next
@@ -456,7 +500,24 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     deps.publish();
   };
 
+  /** A paint that waits for the multi-click interval to end, when one does. */
+  let cancelWaitingPaint: (() => void) | null = null;
+  let waitingPaint: (() => void) | null = null;
+  const dropWaitingPaint = (): void => {
+    cancelWaitingPaint?.();
+    cancelWaitingPaint = null;
+    waitingPaint = null;
+  };
+
+  const paintSettled = (): void => {
+    if (mode === 'off' || captured === null) return;
+    // Only a paint that reached the DOCUMENT consumes a single-application arming. A refused
+    // write does not consume it.
+    if (applyNow().wrote && mode === 'once') disarm();
+  };
+
   const disarm = (): void => {
+    dropWaitingPaint();
     // The window goes with it, because this is the lane a press does NOT come through —
     // `Esc`, and a finished single application. The press after either of those starts a
     // fresh gesture rather than reading as the second half of the last one.
@@ -469,8 +530,13 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     state,
     capture,
     apply,
+    targetRange() {
+      const { rectangular, spanFrom, spanTo } = paintSpan();
+      return rectangular ? null : { from: spanFrom, to: spanTo };
+    },
     disarm,
     press(): boolean {
+      dropWaitingPaint();
       const at = deps.now();
       const doublePress = lastPressAt !== null && at - lastPressAt < DOUBLE_PRESS_WINDOW_MS;
       const previous = mode;
@@ -498,8 +564,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
         deps.publish();
         return true;
       }
-      // Any other press while it is armed stands it down, which is what a second click on a
-      // live painter means in Word — including a click on a LOCKED one. `standDown`, not
+      // Any other press while it is armed stands it down: a second click on a live painter
+      // turns it off — including a click on a LOCKED one. `standDown`, not
       // `disarm`: the window has to keep running for the branch below.
       if (previous !== 'off') {
         standDown();
@@ -521,13 +587,43 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       deps.publish();
       return true;
     },
-    applyIfArmed() {
-      if (mode === 'off' || captured === null) return;
-      // Only a paint that reached the DOCUMENT consumes a single-application arming. A click
-      // with a character-level capture selects nothing to paint, and Word's gesture there is
-      // the double-click whose SECOND release selects the word — so the painter has to still
-      // be armed when that release arrives. A refused write does not consume it either.
-      if (applyNow().wrote && mode === 'once') disarm();
+    armOnce(): boolean {
+      dropWaitingPaint();
+      if (!captureNow()) return false;
+      // A fresh gesture: a toolbar press right after this must not read as its second half.
+      lastPressAt = null;
+      dismissedLockAt = null;
+      if (mode !== 'locked') mode = 'once';
+      deps.publish();
+      return true;
     },
+    applyIfArmed(settle) {
+      dropWaitingPaint();
+      if (mode === 'off' || captured === null) return;
+      if (settle?.final !== false) {
+        paintSettled();
+        return;
+      }
+      // A click or a double-click: a further click of the same gesture can still select the
+      // word or the paragraph, so the paint waits for the multi-click interval. It paints
+      // only the selection the gesture left; a selection moved since then is not its target.
+      const settled = deps.selection();
+      const paintIfUnmoved = () => {
+        cancelWaitingPaint = null;
+        waitingPaint = null;
+        const now = deps.selection();
+        const same = (a: SemanticPosition, b: SemanticPosition) =>
+          a.paragraphId === b.paragraphId && a.offset === b.offset;
+        if (same(now.anchor, settled.anchor) && same(now.head, settled.head)) paintSettled();
+      };
+      waitingPaint = paintIfUnmoved;
+      cancelWaitingPaint = deps.schedule(paintIfUnmoved, MULTI_CLICK_MS);
+    },
+    pressStarted(continues) {
+      const waiting = waitingPaint;
+      dropWaitingPaint();
+      if (!continues) waiting?.();
+    },
+    dropWaitingPaint,
   };
 }

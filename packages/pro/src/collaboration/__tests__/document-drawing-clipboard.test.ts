@@ -182,12 +182,16 @@ test('a cut while the other participant types in the box converges and undoes', 
   resume();
   converged();
   for (const editor of [alice, bob]) expect(editor.findMatches('Cut box')).toHaveLength(0);
-  // The cut copy pastes back. Collaboration undo groups edits inside its capture window, so one
-  // undo reverts the paste and the cut, and the original returns with Bob's typing in it.
+  // The cut copy pastes back. The paste and the cut are separate commands, so each is its own
+  // undo step: the first undo removes the paste, and the second returns the original with
+  // Bob's typing in it.
   pasteAt(alice, 1, cut);
   converged();
   expect(bob.findMatches('Cut box')).toHaveLength(1);
   expect(bob.findMatches('Typed Cut box')).toHaveLength(0);
+  expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+  converged();
+  for (const editor of [alice, bob]) expect(editor.findMatches('Cut box')).toHaveLength(0);
   expect(alice.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
   converged();
   for (const editor of [alice, bob]) expect(editor.findMatches('Typed Cut box')).toHaveLength(1);

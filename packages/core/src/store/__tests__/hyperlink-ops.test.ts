@@ -248,8 +248,8 @@ describe('removeHyperlink gives the runs back unchanged', () => {
       anchor: 'top',
     });
     const unlinked = apply(linked, { op: 'removeHyperlink', linkId: linkIdOf(linked) });
-    // The RUNS were cut in three by the insert and are not re-joined by the unlink — Word
-    // behaves the same way — so text and shape are what matter, not node count.
+    // The RUNS were cut in three by the insert and are not re-joined by the unlink —
+    // so text and shape are what matter, not node count.
     expect(paragraphTextOf(unlinked, PARAGRAPH)).toBe('Visit example today');
     expect(shapeOf(unlinked, PARAGRAPH)).toEqual(['r', 'r', 'r']);
   });
@@ -489,7 +489,7 @@ describe('CT_Hyperlink’s full attribute set (ECMA-376 §17.16.22)', () => {
 
 describe('a link nested in a link', () => {
   // `CT_Hyperlink`'s content model is `EG_PContent`, which lists `w:hyperlink` among its own
-  // members — so a link inside a link is schema-legal, and Word can write one. The reader
+  // members — so a link inside a link is schema-legal, and files can carry one. The reader
   // keeps BOTH typed. Demoting the inner one to `generic` would be the easier type and would
   // reintroduce the bug typing this element fixed: a generic link's runs never reach the
   // token stream, so the words inside it stop painting.

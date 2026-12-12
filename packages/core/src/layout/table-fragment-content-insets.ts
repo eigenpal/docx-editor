@@ -33,10 +33,13 @@ export function firstRowContentDeps(
   for (const [index, cell] of row.cells.entries())
     band = Math.max(band, own[index]! - cell.margins.top);
   let extension = 0;
+  // The band this row borrowed from the bottom rule of the row above, in its authored place.
+  let borrowed = 0;
   for (const [index, cell] of row.cells.entries()) {
     const top = Math.max(own[index]!, cell.margins.top + band);
     const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
     extension = Math.max(extension, top - before.top);
+    borrowed = Math.max(borrowed, before.top - top);
     // There is no cell above a fragment's first row to share this stroke.
     insets.set(cell.id, { ...before, top });
     const minimum = minimumInsets.get(cell.id) ?? cell.minimumContentInsets;
@@ -47,7 +50,19 @@ export function firstRowContentDeps(
     cellContentInsets: insets,
     ...(minimumInsets.size ? { cellMinimumContentInsets: minimumInsets } : {}),
   };
-  return withExactOpeningExtension(structure, row, opened, extension);
+  // A row with no top rule of its own (`w:tcBorders` top or the table's `w:insideH`,
+  // ECMA-376 Part 1 §17.4.66, §17.4.22) holds the bottom rule of the row above inside its
+  // exact height (`w:trHeight`, §17.4.80). Opening a continuation fragment, the row leaves
+  // that rule on the previous page, and its exact height loses the band with it.
+  const ownsTop = row.cells.some(
+    (cell) =>
+      effectiveBorderSide(
+        cell.borders.top,
+        (cell.rowTableBorders ?? structure.tableBorders).insideH
+      ).state === 'edge'
+  );
+  const opening = extension > 0.001 || ownsTop ? extension : -borrowed;
+  return withExactOpeningExtension(structure, row, opened, opening);
 }
 
 /** The last row uses its own outer edge, without the next page's neighbor. */
@@ -133,9 +148,6 @@ export function repeatedHeaderContinuationDeps(
   return { ...deps, cellContentInsets: insets };
 }
 
-const isCompound = (side: SemanticTableRow['cells'][number]['borders']['top']): boolean =>
-  side.state === 'edge' && simpleBandWidthPt(side) === 0;
-
 /**
  * The top band, in points, that a complete body row reserves directly below a repeated
  * header, or undefined when the row keeps the band of the row it was authored under.
@@ -143,8 +155,8 @@ const isCompound = (side: SemanticTableRow['cells'][number]['borders']['top']): 
  * Before mode 15 (`repeatBoundaryUsesHeaderRule`) the row meets the repeated header, not its
  * authored neighbor: the band is the wider of the row's own top rule and the bottom rule of
  * the last header row above its columns. From mode 15 the row keeps its authored band, also
- * where the row above it on the original page has the wider rule. Compound rules keep their
- * own extent geometry, so they also answer undefined.
+ * where the row above it on the original page has the wider rule. A compound line style is
+ * a rule as wide as its band (ST_Border, ECMA-376 §17.18.2).
  */
 export function repeatBoundaryBandPt(
   structure: SemanticTableStructure,
@@ -164,11 +176,6 @@ export function repeatBoundaryBandPt(
   if (!header) return undefined;
   let widest = 0;
   for (const cell of row.cells) {
-    const own = effectiveBorderSide(
-      cell.borders.top,
-      (cell.rowTableBorders ?? structure.tableBorders).insideH
-    );
-    if (isCompound(own)) return undefined;
     let headerBand = 0;
     for (const above of header.cells) {
       if (above.gridColumn + above.gridSpan <= cell.gridColumn) continue;
@@ -177,7 +184,6 @@ export function repeatBoundaryBandPt(
         above.borders.bottom,
         (above.rowTableBorders ?? structure.tableBorders).insideH
       );
-      if (isCompound(bottom)) return undefined;
       headerBand = Math.max(headerBand, simpleBandWidthPt(bottom));
     }
     widest = Math.max(

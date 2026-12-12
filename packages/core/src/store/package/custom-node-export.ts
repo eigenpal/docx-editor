@@ -41,7 +41,7 @@ export interface CustomNodeExportRequest {
   /**
    * Payload namespaces the caller CLAIMS.
    *
-   * The store cleanup runs only over these. Word's own Cover Page Properties store rides in most
+   * The store cleanup runs only over these. The standard Cover Page Properties store rides in most
    * templates, and an export that tidied every customXml part would be deleting from documents it
    * was only asked to strip its own markup from.
    */
@@ -73,7 +73,7 @@ export type CustomNodeExportResult =
  * Order matters and is the reverse of the write's. The BODY goes first, so the sweep that follows
  * sees the controls that actually survive; the stores go last, once nothing binds them. Doing it
  * the other way would strip a store while a control still quoted its `w:storeItemID`, which is a
- * document Word opens and offers to repair.
+ * document that needs repair.
  */
 export function withExportedCustomNodes(
   pkg: OoxmlPackage,

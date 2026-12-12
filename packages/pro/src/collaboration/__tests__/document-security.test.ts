@@ -146,6 +146,107 @@ describe('shared-state security and limits', () => {
     }
   });
 
+  test('admits a journal that adds a part or relationship before it removes one', async () => {
+    const replica = await seedReplica(loadPackage(collaborationDocx()));
+    try {
+      // The room is at both caps. The journal is over a cap only in the middle.
+      const limited = new DocumentRegistry(replica.doc, {
+        maxParts: replica.registry.partCount(),
+        maxRelationships: replica.registry.relationshipCount(),
+      });
+      const parts = limited.partCount();
+      const relationships = limited.relationshipCount();
+      const rootLogicalId = replica.mint.take();
+      replica.doc.transact(() => replica.registry.putText(rootLogicalId, 'x'));
+      const owner = replica.registry.mainDocumentPart();
+      const swapped = applyPrimitiveJournal(limited, {
+        effects: [
+          { kind: 'putXmlPart', name: '/word/extra.xml', rootLogicalId },
+          { kind: 'deleteXmlPart', name: '/word/extra.xml' },
+          {
+            kind: 'putRelationship',
+            owner,
+            record: {
+              ownerPart: owner,
+              id: 'rIdSwap',
+              type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink',
+              rawTarget: 'https://example.com/',
+              targetMode: 'External',
+              order: 900,
+            },
+          },
+          { kind: 'deleteRelationship', owner, relationshipId: 'rIdSwap' },
+        ],
+      });
+      expect(swapped.ok).toBe(true);
+      expect(limited.partCount()).toBe(parts);
+      expect(limited.relationshipCount()).toBe(relationships);
+    } finally {
+      destroyReplica(replica);
+    }
+  });
+
+  test('refuses one journal whose parts or relationships together cross a cap', async () => {
+    const replica = await seedReplica(loadPackage(collaborationDocx()));
+    try {
+      const parts = replica.registry.partCount();
+      const relationships = replica.registry.relationshipCount();
+      const limited = new DocumentRegistry(replica.doc, {
+        maxParts: parts + 1,
+        maxRelationships: relationships + 1,
+      });
+      const roots = [replica.mint.take(), replica.mint.take()];
+      replica.doc.transact(() => {
+        for (const root of roots) replica.registry.putText(root, 'x');
+      });
+      // Each effect alone stays under the cap. The two together go over it.
+      const twoParts = applyPrimitiveJournal(limited, {
+        effects: roots.map((rootLogicalId, at) => ({
+          kind: 'putXmlPart' as const,
+          name: `/word/extra${at}.xml`,
+          rootLogicalId,
+        })),
+      });
+      expect(twoParts).toMatchObject({ ok: false, code: 'too-many-parts' });
+      expect(limited.partCount()).toBe(parts);
+
+      const owner = replica.registry.mainDocumentPart();
+      const relationship = (id: string) => ({
+        kind: 'putRelationship' as const,
+        owner,
+        record: {
+          ownerPart: owner,
+          id,
+          type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink',
+          rawTarget: 'https://example.com/',
+          targetMode: 'External' as const,
+          order: 900,
+        },
+      });
+      const twoRelationships = applyPrimitiveJournal(limited, {
+        effects: [relationship('rIdCapA'), relationship('rIdCapB')],
+      });
+      expect(twoRelationships).toMatchObject({ ok: false, code: 'too-many-relationships' });
+      expect(limited.relationshipCount()).toBe(relationships);
+
+      // A relationship written twice, or removed and written again, counts once.
+      const sameTwice = applyPrimitiveJournal(limited, {
+        effects: [relationship('rIdCapA'), relationship('rIdCapA')],
+      });
+      expect(sameTwice.ok).toBe(true);
+      const removedAndAdded = applyPrimitiveJournal(limited, {
+        effects: [
+          { kind: 'deleteRelationship', owner, relationshipId: 'rIdCapA' },
+          relationship('rIdCapB'),
+        ],
+      });
+      expect(removedAndAdded.ok).toBe(true);
+      expect(limited.relationshipCount()).toBe(relationships + 1);
+    } finally {
+      destroyReplica(replica);
+    }
+  });
+
   test('skips hostile Y.Map keys while reading shared records', async () => {
     const replica = await seedReplica(loadPackage(collaborationDocx()));
     try {

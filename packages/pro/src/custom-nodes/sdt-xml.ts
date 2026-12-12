@@ -8,7 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // zip rewrite — can author one. This builder produces that markup from a definition, with
 // the same tag codec and the same locked-by-default contract as `insertCustomNode`, so a
 // chip written on a server is recognized identically when the document opens in the editor
-// (and rides through Word untouched).
+// (and rides through other DOCX applications untouched).
 //
 // DOM-free and editor-free on purpose: it runs in Node.
 
@@ -35,7 +35,7 @@ import { CUSTOM_NODE_STORE_ROOT, customNodeDataFor, customNodeNamespace } from '
  * Minimal XML escaping for the attribute and text positions this builder writes, PLUS
  * removal of the control characters XML 1.0 cannot represent at all (U+0000–U+0008,
  * U+000B, U+000C, U+000E–U+001F). Escaped they would still be invalid; passed through
- * they make the assembled document.xml malformed and Word refuses the whole file — a
+ * they make the assembled document.xml malformed and DOCX applications refuse the whole file — a
  * template splicing one stray NUL from a database would silently author a broken
  * document.
  */
@@ -56,14 +56,14 @@ function escapeXml(value: string): string {
  * @public
  */
 export interface CustomNodeXmlOptions<Schema extends StandardSchemaV1 | undefined = undefined> {
-  /** `w:alias` — the human title Word shows on the control. */
+  /** `w:alias` — the human title shown on the control. */
   readonly alias?: string;
   /** `w:lock`. Defaults to `contentLocked`, matching `insertCustomNode`. `false` omits it. */
   readonly lock?: false | 'sdtLocked' | 'sdtContentLocked' | 'contentLocked';
   /**
-   * `w:id` — Word's own numeric control identity (positive, non-zero). Defaults to a
+   * `w:id` — the numeric control identity (positive, non-zero). Defaults to a
    * deterministic FNV-1a over the tag and text; pass one to control it. Two IDENTICAL
-   * nodes in one document then share an id — Word tolerates this and regenerates on
+   * nodes in one document then share an id — applications tolerate this and regenerate on
    * open, but a caller splicing many copies of the same node can pass distinct ids.
    */
   readonly id?: number;
@@ -79,7 +79,7 @@ export interface CustomNodeXmlOptions<Schema extends StandardSchemaV1 | undefine
   /**
    * Which `/customXml/itemN.xml` this store claims. Defaults to 1.
    *
-   * A caller splicing into a template that ALREADY carries a store — Word's Cover Page
+   * A caller splicing into a template that ALREADY carries a store — the Cover Page
    * Properties rides in most of them — has to pick a free index, and only the caller can see
    * the package to know which one is free.
    */
@@ -88,7 +88,7 @@ export interface CustomNodeXmlOptions<Schema extends StandardSchemaV1 | undefine
    * The node's id inside the store, which the binding's xpath quotes. Defaults to `cx1`.
    *
    * Splicing several nodes into one document means several ids: two nodes sharing one makes
-   * the xpath ambiguous, and Word resolves an ambiguous xpath to the first match — so the
+   * the xpath ambiguous, and an ambiguous xpath resolves to the first match — so the
    * second chip would paint the first one's text forever.
    */
   readonly nodeId?: string;
@@ -98,7 +98,7 @@ export interface CustomNodeXmlOptions<Schema extends StandardSchemaV1 | undefine
  * The package a spliced payload needs, as parts a caller adds to the zip it is assembling.
  *
  * Everything here is required. A control carrying a `w:dataBinding` whose store is missing is a
- * document Word opens and offers to repair, and repairing it throws the control away.
+ * document that DOCX applications offer to repair, and repairing it throws the control away.
  *
  * @public
  */
@@ -179,11 +179,11 @@ export function customNodeXml<Schema extends StandardSchemaV1 | undefined = unde
     return {
       ok: false,
       code: 'invalidArgs',
-      reason: `the encoded tag is ${encoded.length} characters; Word caps w:tag at 64 — shorten the attrs`,
+      reason: `the encoded tag is ${encoded.length} characters; DOCX applications cap w:tag at 64 — shorten the attrs`,
     };
   }
   const lock = options.lock === undefined ? 'contentLocked' : options.lock;
-  // Word writes `w:id` on every control it authors, and Word Online DROPS an id-less
+  // Producers write `w:id` on every control they author, and web editors DROP an id-less
   // control on resave — a chip authored without one silently vanished on a cloud
   // round-trip. Deterministic by default so a rebuilt template is byte-stable.
   const wordId =
@@ -196,8 +196,8 @@ export function customNodeXml<Schema extends StandardSchemaV1 | undefined = unde
     return { ok: false, code: 'invalidArgs', reason: payload.reason };
   }
 
-  // CT_SdtPr is a schema-ordered sequence: alias, tag, id, lock, dataBinding. Out of order Word
-  // refuses the whole document rather than ignoring the element.
+  // CT_SdtPr is a schema-ordered sequence: alias, tag, id, lock, dataBinding. Out of order, DOCX
+  // applications refuse the whole document rather than ignoring the element.
   const properties =
     (options.alias !== undefined ? `<w:alias w:val="${escapeXml(options.alias)}"/>` : '') +
     `<w:tag w:val="${escapeXml(encoded.tag)}"/>` +
@@ -245,7 +245,7 @@ function buildStore(
   // The SAME derivation the in-package writer uses, seeded from what a splice can actually see.
   // A template has no document identity to fold in, so a caller assembling several documents
   // from one template and pasting between them should let the editor author the store instead:
-  // Word's data store dedupes on this GUID.
+  // The data store dedupes on this GUID.
   const storeItemId = datastoreItemIdFor(`${namespaceUri} ${itemPartName} ${nodeId}`);
   const binding = customNodeBinding(
     { partName: itemPartName, propsPartName, itemId: storeItemId, namespaceUri },

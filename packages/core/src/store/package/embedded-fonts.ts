@@ -5,7 +5,7 @@
 // part per style through `w:embedRegular`, `w:embedBold`, `w:embedItalic` and
 // `w:embedBoldItalic`.
 //
-// Word obfuscates those parts. The first 32 bytes are XORed with a key derived from a GUID
+// Those parts are obfuscated. The first 32 bytes are XORed with a key derived from a GUID
 // on the relationship, so the bytes are not a usable face until that is undone — reading them
 // straight through yields a font every shaper rejects.
 //
@@ -53,7 +53,7 @@ const EMBED_ELEMENTS = new Map<string, FontStyleKey>([
 const OBFUSCATED_PREFIX = 32;
 
 /**
- * Undo Word's embedded-font obfuscation (ECMA-376 Part 4 §2.8.1).
+ * Undo the embedded-font obfuscation (ECMA-376 Part 4 §2.8.1).
  *
  * The key is the `w:fontKey` GUID's 16 bytes in REVERSED order — not the per-group
  * little-endian reading a GUID usually gets. It is XORed over the first 32 bytes of the

@@ -35,6 +35,9 @@ import type {
 } from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { paragraphStartPages } from './paragraph-start-page.ts';
+import { pageRefCalibrationVerdict, pageRefLatched } from './field-pageref-calibration.ts';
+import { restoredPageRefResult } from './field-pageref-restore.ts';
+import type { PageRefFieldProjection } from './field-ref.ts';
 import {
   completedStories,
   deferLiveStory,
@@ -53,8 +56,8 @@ import {
  * finalize substitutes the value the atom lands on ({@link substituteBodyPageFields}). The field
  * is measured at this one-digit width. A one-digit value lays out exactly. A multi-digit value
  * that is NOT last on its line paints its extra digits over the following same-line content,
- * because that content was placed at the one-digit x; Word instead re-measures and reflows.
- * Last-on-line and label usage (the common cases) are unaffected.
+ * because that content was placed at the one-digit x; a full implementation re-measures and
+ * reflows. Last-on-line and label usage (the common cases) are unaffected.
  *
  * A field with a `\#` picture measures through {@link pageFieldPlaceholder} instead: the
  * picture states the width, so there is no reason to guess at one digit.
@@ -447,48 +450,7 @@ export interface PageRefHostRecord {
   readonly format?: string;
 }
 
-/**
- * Sticky PAGEREF calibration latches, keyed weakly on each field's calibration cell.
- *
- * The cell (minted and carried across passes by `field-ref.ts`) is the identity; the latch
- * lives here so writing it never mutates a span marker that fragment signatures serialize.
- * The latch records the REVISION it was taken at because one document revision can finalize
- * more than once — the body pass first, then the note pass after overflow sheets shifted
- * body pages — and only the pass's LAST word is the pagination the calibration rule speaks
- * about. So the latch is provisional within its own revision (a same-revision re-finalize
- * whose computed number no longer reproduces the cache revokes it) and sticky across
- * revisions (after an edit the live value diverges from the cache by design, and re-comparing
- * would flip every fresh TOC number back to stale). A compare that FAILS re-checks on later
- * finalizes, so a field whose cache matches only the post-note numbering still goes live.
- */
-const pageRefLiveLatches = new WeakMap<object, { revision: number }>();
-
-/**
- * Whether one PAGEREF field paints its computed number, taking the calibration against a
- * non-empty cache under the rules above. Shared with the save-time result refresh so the
- * exported bytes and the painted pages read the same verdict; the refresh passes `NaN` as
- * its revision, which can neither latch-collide with nor revoke a layout pass's latch.
- */
-export function pageRefCalibrationVerdict(
-  cell: object,
-  cached: string,
-  computed: string,
-  revision: number
-): boolean {
-  const latch = pageRefLiveLatches.get(cell);
-  if (latch) {
-    if (cached.length > 0 && computed !== cached && latch.revision === revision) {
-      pageRefLiveLatches.delete(cell);
-      return false;
-    }
-    return true;
-  }
-  const live = cached.length === 0 || cached === computed;
-  // Only a real layout revision may latch: a save-time (NaN) latch could never be revoked
-  // by the note pass, so it must stay a one-shot answer.
-  if (live && Number.isFinite(revision)) pageRefLiveLatches.set(cell, { revision });
-  return live;
-}
+export { pageRefCalibrationVerdict } from './field-pageref-calibration.ts';
 
 /** Collect the PAGEREF target ids one block's markers name, into `into`. */
 function collectPageRefTargets(block: BlockFragmentRecord, into: Set<string>): void {
@@ -506,6 +468,51 @@ function collectPageRefTargets(block: BlockFragmentRecord, into: Set<string>): v
       for (const inner of cell.blocks) collectPageRefTargets(inner, into);
     }
   }
+}
+
+/**
+ * The PAGEREF verdicts one finalized page list painted, keyed by target paragraph id and
+ * normalized cache. True means the field painted its computed number, false its cache.
+ *
+ * Paint reads each span's own calibration cell. A fragment that layout reused can carry the
+ * cell of an earlier resolution, so a save that asks a fresh resolution can get a different
+ * answer than the pages show. This reads the cells the pages hold. Two fields with the same
+ * target and the same cache compute the same number, so one painted live counts for both.
+ */
+export function paintedPageRefVerdicts(pages: readonly PageRecord[]): ReadonlyMap<string, boolean> {
+  const verdicts = new Map<string, boolean>();
+  const visit = (block: BlockFragmentRecord): void => {
+    if (block.kind !== 'paragraph') {
+      for (const row of block.rows) {
+        for (const cell of row.cells) for (const inner of cell.blocks) visit(inner);
+      }
+      return;
+    }
+    for (const line of block.lines) {
+      for (const span of line.spans) {
+        const pageRef = span.fieldAtom?.pageRef;
+        if (!pageRef) continue;
+        const key = paintedPageRefKey(pageRef);
+        const live = pageRefLatched(pageRef.calibration);
+        verdicts.set(key, live || verdicts.get(key) === true);
+      }
+    }
+  };
+  for (const page of pages) {
+    if (page.hasBodyPageFields === false) continue;
+    for (const fragment of page.fragments) visit(fragment);
+  }
+  return verdicts;
+}
+
+/**
+ * The {@link paintedPageRefVerdicts} key of one PAGEREF field. A field whose stored result an
+ * undo or redo put back calibrates on its own, so it never shares a verdict with a live field
+ * that has the same target and the same stored text.
+ */
+export function paintedPageRefKey(pageRef: PageRefFieldProjection): string {
+  const restored = restoredPageRefResult(pageRef) === undefined ? '' : '\u0000restored';
+  return `${pageRef.targetParagraphId}\u0000${pageRef.cached}${restored}`;
 }
 
 /** The resolved PAGEREF target → host-page map for one finalize, plus its reuse token. */
@@ -607,7 +614,8 @@ function substituteBodyPageFieldLine(
         pageRef.calibration,
         pageRef.cached,
         computed,
-        pageRefs!.revision
+        pageRefs!.revision,
+        restoredPageRefResult(pageRef)
       );
       // A revoked latch must also UNDO: the note pass re-finalizes pages an earlier finalize
       // of the same revision already substituted, and leaving the span alone would keep the

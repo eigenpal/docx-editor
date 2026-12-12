@@ -67,7 +67,7 @@ const REMOVAL_LOCKED = docx(
 );
 const BOUND = docx(
   sdt(
-    `<w:alias w:val="Bound"/><w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:text/>`,
+    `<w:alias w:val="Bound"/><w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:richText/>`,
     p('from xml')
   )
 );
@@ -534,7 +534,7 @@ for (const mode of ['native', 'custom', 'component', 'manual'] as const) {
     }
     if (mode === 'custom' || mode === 'component') {
       // The packaged dropdown is the same list the engine paints: one option per entry, the
-      // current value marked, and a press commits at once — no Apply step, as in Word.
+      // current value marked, and a press commits at once — no Apply step.
       // Scoped to the pop-up: the painted widget button itself carries role="listbox".
       const popup = view.container.querySelector<HTMLElement>(
         '[data-docx-popup="contentControlWidget"]'

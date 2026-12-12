@@ -10,6 +10,7 @@ import type {
   ParagraphFragmentRecord,
   TableFragmentRecord,
 } from '../layout/semantic-records.ts';
+import { noteAreaSeparators } from '../layout/note-area-boxes.ts';
 
 /** Minimal paint context (scale) — shared shape with semantic-paint without a cycle. */
 export interface NotePaintContext {
@@ -67,8 +68,7 @@ function paintNoteArea(
   areaEl.style.width = `${area.box.width * options.scale}px`;
   areaEl.style.height = `${area.box.height * options.scale}px`;
 
-  for (const separator of [area.separator, area.continuationNotice]) {
-    if (!separator) continue;
+  for (const separator of noteAreaSeparators(area)) {
     const sep = document.createElement('div');
     sep.className = 'docx-note-separator';
     sep.dataset.docxNoteSeparator = separator.kind;
@@ -155,7 +155,7 @@ function paintSeparatorRule(
     host.style.height = `${heightPt * scale}px`;
     return;
   }
-  // Double: two short rules stacked with a Word-like gap (layout box already sized).
+  // Double: two short rules stacked with a standard gap (layout box already sized).
   host.style.opacity = '0.85';
   const gap = Math.max(1, scale * 1.25);
   for (const top of [0, stroke + gap]) {

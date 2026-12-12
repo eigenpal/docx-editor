@@ -205,6 +205,26 @@ describe('typing over a pending suggestion', () => {
       expect(xml).not.toMatch(/New/);
     });
   });
+
+  test('typing over your own insertion that holds an equation lands where it was', () => {
+    // An equation (`m:oMath`) is one unit outside any run. It leaves with the rest of your
+    // insertion, so the typed words must land that much earlier too.
+    const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+    const own =
+      '<w:ins w:id="7" w:author="Ada Lovelace" w:date="2026-09-01T00:00:00Z">' +
+      `<w:r><w:t xml:space="preserve">sum </w:t></w:r><m:oMath xmlns:m="${M}"><m:r><m:t>x</m:t></m:r></m:oMath>` +
+      '<w:r><w:t xml:space="preserve"> is</w:t></w:r></w:ins>';
+    withSurface(
+      `<w:p><w:r><w:t xml:space="preserve">Head </w:t></w:r>${own}<w:r><w:t>abc</w:t></w:r></w:p>`,
+      (surface) => {
+        selectIn(surface, 0, 'Head '.length, 'Head sum x is'.length);
+        typeEach(surface, 'NEW');
+        expect(surface.state().lastRejection).toBeNull();
+        expect(paragraphTexts(surface)).toEqual(['Head NEWabc']);
+        expect(surface.state().selection.head.offset).toBe('Head NEW'.length);
+      }
+    );
+  });
 });
 
 // TAKING A BREAK BACK IS NOT A SECOND PROPOSAL.
@@ -214,7 +234,7 @@ describe('typing over a pending suggestion', () => {
 // `proposeParagraphMerge`, which never asked whether the mark was this author's own. Enter
 // then Backspace therefore wrote a `w:del` on top of the `w:ins` from a second earlier: two
 // cards in the rail for a decision nobody made, an empty paragraph left standing, and a mark
-// whose Reject makes permanent the very break the user had just taken back. Word retracts it.
+// whose Reject makes permanent the very break the user had just taken back. Backspace must retract it.
 describe('Enter then Backspace, in suggesting mode', () => {
   test('the paragraph break goes away instead of stacking a deletion on it', () => {
     withSurface(listItem('Introduction') + listItem('Analysis'), (surface) => {
@@ -555,14 +575,15 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
       selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
       typeEach(surface, 'XY');
       expect(surface.state().lastRejection).toBeNull();
-      // Every covered cell keeps its struck text; only the first one hosts the replacement.
+      // Only the first cell is struck and hosts the replacement; the other cells are unchanged.
       expect(paragraphTexts(surface)).toEqual(['AaXY', 'Bb', 'Cc', 'Dd', 'after']);
       const xml = serializeOoxmlPart(surface.session.part());
       expect(xml).toMatch(
         /<w:delText[^>]*>Aa<\/w:delText><\/w:r><\/w:del><w:ins[^>]*><w:r><w:t[^>]*>XY<\/w:t>/
       );
-      for (const struck of ['Bb', 'Cc', 'Dd']) {
-        expect(xml).toMatch(new RegExp(`<w:delText[^>]*>${struck}</w:delText>`));
+      for (const kept of ['Bb', 'Cc', 'Dd']) {
+        expect(xml).not.toMatch(new RegExp(`<w:delText[^>]*>${kept}</w:delText>`));
+        expect(xml).toMatch(new RegExp(`<w:t>${kept}</w:t>`));
       }
       // The caret follows the typing — that is what made the SECOND character land after
       // the first instead of relocating back in front of it.
@@ -716,15 +737,16 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
     });
   });
 
-  test('a paste over the rectangle lands in the same place as typing', () => {
+  test('a paste over the rectangle lands after the strike in every cell', () => {
     withSurface(TABLE_2X2 + plainParagraph('after'), (surface) => {
       selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
       surface.insertPlainText('Zz');
       expect(surface.state().lastRejection).toBeNull();
-      expect(paragraphTexts(surface)).toEqual(['AaZz', 'Bb', 'Cc', 'Dd', 'after']);
+      expect(paragraphTexts(surface)).toEqual(['AaZz', 'BbZz', 'CcZz', 'DdZz', 'after']);
+      // The caret goes to the start of the pasted text in the first cell.
       expect(surface.state().selection.head).toEqual({
         paragraphId: surface.session.paragraphIds()[0]!,
-        offset: 'AaZz'.length,
+        offset: 'Aa'.length,
       });
     });
   });
@@ -808,7 +830,7 @@ describe('typing over a cell rectangle, in suggesting mode', () => {
 
 describe('a section break that retypes the following section cannot be suggested', () => {
   // `w:type` lands on the section that STARTS at the mark, which hangs on a paragraph the
-  // break does not touch. Word records that as `w:sectPrChange`; this engine refuses
+  // break does not touch. The format records that as `w:sectPrChange`; this engine refuses
   // `sectPrChange` in accept and reject, so writing it here would leave a layout change no
   // reviewer could undo — the split would come back out and the retype would stay.
   const WITH_ODD_PAGE =

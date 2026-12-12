@@ -8,6 +8,8 @@ export declare const exportMarkdownFrom: typeof API.exportMarkdownFrom;
 export declare const exportMarkdownLayout: typeof API.exportMarkdownLayout;
 export declare const openDocumentForExport: typeof API.openDocumentForExport;
 export declare const createFontSource: typeof API.createFontSource;
+export declare const customFonts: typeof API.customFonts;
+export declare const createPackagedFileFetch: typeof API.createPackagedFileFetch;
 export declare const defineFontResolver: typeof API.defineFontResolver;
 export declare const REVISION_MARKUP_COLORS: typeof API.REVISION_MARKUP_COLORS;
 export declare const forEachSemanticDrawing: typeof API.forEachSemanticDrawing;

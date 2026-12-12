@@ -153,7 +153,7 @@ describe('nested revisions resolve by containment', () => {
   });
 
   test('a wrapper reduced to markers is hollow too, and the markers are hoisted', () => {
-    // Word writes proofing marks and bookmark / comment-range boundaries directly inside a
+    // Files carry proofing marks and bookmark / comment-range boundaries directly inside a
     // wrapper, beside the runs. Striking the runs leaves the markers; each pairs with a
     // counterpart elsewhere, so they stay in the paragraph while the wrapper goes.
     for (const [open, close] of [
@@ -174,7 +174,7 @@ describe('nested revisions resolve by containment', () => {
   });
 
   test('a wrapper that arrived hollow is not this decision’s to remove', () => {
-    // A producer-written `<w:ins/>` at a content position, empty or holding only a marker,
+    // An authored `<w:ins/>` at a content position, empty or holding only a marker,
     // stays: the sweep removes only what the resolution itself emptied, so an unrelated
     // accept by another author changes nothing else.
     for (const inner of ['', '<w:proofErr w:type="spellStart"/>']) {
@@ -250,7 +250,7 @@ describe('a move is one decision', () => {
 
   test('the range markers go with the move they described', () => {
     // Left behind, they would be an empty named bookmark pair that pairs with nothing on the
-    // next read. Word removes them when the move resolves.
+    // next read. Resolving the move removes them.
     const out = xml(apply(doc(), accept(QA)));
     expect(out).not.toContain('moveFromRangeStart');
     expect(out).not.toContain('moveToRangeEnd');
@@ -555,7 +555,7 @@ describe('a body that a decision would leave ending with a table', () => {
 
 describe('a move recorded on the paragraph mark', () => {
   // `EG_ParaRPrTrackChanges` is `ins? del? moveFrom? moveTo?`. When a whole paragraph moves
-  // with tracking on, Word records it on the MARK: `w:moveFrom` on the copy the paragraph
+  // with tracking on, the change is recorded on the MARK: `w:moveFrom` on the copy the paragraph
   // left, `w:moveTo` on the copy it arrived at. Reading only `ins`/`del` there left the move
   // raising no card at all, so a reviewer had nothing to accept.
   const moved = (name: 'moveFrom' | 'moveTo') =>
@@ -596,7 +596,7 @@ describe('a move recorded on the paragraph mark', () => {
 });
 
 describe('a run of removed paragraph marks', () => {
-  // Word merges all of them into the paragraph whose mark survives. Resolving pairwise left
+  // Resolution merges all of them into the paragraph whose mark survives. Resolving pairwise left
   // every second paragraph behind, so accepting sixteen deleted marks produced eight
   // paragraphs and eight blank lines that no decision asked for.
   const delMark = (text: string) =>
@@ -636,7 +636,7 @@ describe('a run of removed paragraph marks', () => {
     expect(out).not.toContain('before after');
   });
 
-  test('a removed mark before a table merges into its first cell, as in Word', () => {
+  test('a removed mark before a table merges into its first cell', () => {
     // `followed` looked at any later paragraph, so the text merged into the one AFTER the
     // table and arrived behind it — in a place the reader never put it.
     const table =

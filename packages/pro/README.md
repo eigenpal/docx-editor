@@ -17,13 +17,15 @@
 
 # @docx-editor.dev/pro
 
-Add advanced drawing rendering, review, collaboration, and custom content to the [docx-editor.dev](https://docx-editor.dev) React and Vue editors. The package provides these capabilities:
+Add advanced drawing rendering, review, collaboration, browser spellcheck, automatic hyphenation, and custom content to the [docx-editor.dev](https://docx-editor.dev) React and Vue editors. The package provides these capabilities:
 
 - [Tracked changes](https://www.docx-editor.dev/docs/2.x/pro/tracked-changes): Suggesting mode, markup rendering, accept, and reject.
 - [Comments](https://www.docx-editor.dev/docs/2.x/pro/comments): Threads anchored to a range, with replies.
 - [Collaboration](https://www.docx-editor.dev/docs/2.x/pro/collaboration): Provider-neutral sessions with WebRTC and Hocuspocus helpers.
 - [Custom nodes](https://www.docx-editor.dev/docs/2.x/pro/custom-nodes): Inline node types stored as content controls.
 - [Advanced drawing rendering](https://www.docx-editor.dev/docs/2.x/pro/drawing): Charts, DrawingML diagram layout, shape effects, VML text paths, and EMF and WMF pictures.
+- [Browser spellcheck](https://www.docx-editor.dev/docs/2.x/pro/spellcheck): Spelling marks and fixes from the browser spellchecker and proofing extensions, with undo, tracked changes, and collaboration.
+- [Automatic hyphenation](https://www.docx-editor.dev/docs/2.x/pro/hyphenation): Hyphenation at line ends in the editor and in PDF export, with hyphenation patterns that you supply. Import it from `@docx-editor.dev/pro/hyphenation`.
 
 ```bash
 npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/pro
@@ -36,14 +38,16 @@ The framework-neutral entry is `@docx-editor.dev/pro`. Framework chrome lives at
 Pass capability modules to the editor root. Keep the module array stable across renders to avoid rebuilding the editor.
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule, DocxEditorReview } from '@docx-editor.dev/pro/react';
 
 const MODULES = [reviewModule()];
 
 export function Reviewer({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
-    <DocxEditor.Root document={bytes} modules={MODULES} author="Jess Lin">
+    <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES} author="Jess Lin">
       <DocxEditor.Toolbar />
       <DocxEditor.Viewport>
         <DocxEditor.Content />
@@ -113,7 +117,7 @@ Items come from the document tree. Anchors come from layout records. These sourc
 
 ## Custom nodes
 
-Define inline nodes such as citations, mentions, and merge fields. Each node uses a content control with its identity and attributes in `w:tag`. Other DOCX editors display the node's text and preserve the control.
+Define inline nodes such as citations, mentions, and merge fields. Each node uses a content control with its identity and attributes in `w:tag`. Without the node definition, the control still shows the node's text, and a save keeps the control.
 
 ```ts
 import { defineCustomNode, customNodesModule } from '@docx-editor.dev/pro';
@@ -148,6 +152,7 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Highlight ranges](https://www.docx-editor.dev/docs/2.x/recipes/highlight-ranges) | `useHighlights(name, source, options)` | Not applicable |
 | [Custom review rail cards](https://www.docx-editor.dev/docs/2.x/recipes/custom-review-cards) | `DocxEditorReview` with `preset` set to `false`, `useReviewCardHeights`, `useStackedReviewPositions`, and `useReviewRailMetrics` | Not applicable |
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
+| [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).
@@ -169,7 +174,7 @@ For headless use, call `installDrawing()` from the same entry before you open do
 
 This package uses the [EigenPal Pro License](https://github.com/eigenpal/docx-editor/blob/main/packages/pro/LICENSE.md). See [pricing](https://www.docx-editor.dev/pricing) for license and support options.
 
-`reviewModule`, `customNodesModule`, `collaborationModule`, `drawingModule`, and `installDrawing` accept an optional `licenseKey`. Pass the key once, to any of them. The key is optional and is never validated or sent anywhere: every module works the same with or without it. Production use requires an EigenPal Pro License, and the key identifies yours when you contact support. The key is not a secret, so you can ship it in browser code. Construction never validates it and never touches the network.
+`reviewModule`, `customNodesModule`, `collaborationModule`, `browserSpellcheckModule`, `drawingModule`, `installDrawing`, `hyphenationModule`, and `installHyphenation` accept an optional `licenseKey`. Pass the key once, to any of them. The key is optional and is never validated or sent anywhere: every module works the same with or without it. Production use requires an EigenPal Pro License, and the key identifies yours when you contact support. The key is not a secret, so you can ship it in browser code. Construction never validates it and never touches the network.
 
 ## Documentation
 

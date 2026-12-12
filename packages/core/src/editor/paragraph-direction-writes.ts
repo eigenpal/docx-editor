@@ -1,6 +1,6 @@
 // Paragraph writes whose OOXML spelling depends on the paragraph's direction.
 //
-// Word reads `w:jc` `left`/`right` as the LEADING and TRAILING sides of a bidi paragraph, so
+// `w:jc` `left`/`right` read as the LEADING and TRAILING sides of a bidi paragraph, so
 // a physical alignment request ("align right") needs a per-paragraph spelling, and a direction
 // request needs to know what the paragraph inherits. Every writer that takes one goes through
 // here, so the toolbar, the keyboard and the Paragraph dialog cannot disagree about one

@@ -2,14 +2,15 @@
 // byte-fingerprinting trust boundaries sit; this import + re-export keeps the layout entry
 // point and every shaping consumer unchanged. layout → store is a lane-legal edge.
 import { sha256FontBytes, sha256OwnedFontBytesAsync } from '../store/package/sha256.ts';
+import type { FontSubstituteMatch } from './font-substitution-table.ts';
+import { readFontVariationAxes, type FontVariationAxis } from './font-variation-axes.ts';
 export { sha256FontBytes };
 
 /**
  * A face, as something asks for it: family plus the two axes this engine admits.
  *
- * Only static weights and slants. Variable-font axes are deliberately outside this vocabulary —
- * the shaper refuses variation axes, and a variable file admitted here would render bold at
- * regular weight.
+ * Only weights and slants. A variable face answers a request with one instance: shaping sets its
+ * `wght` axis to `weight`, the weight the browser paints it at (`font-variation-axes.ts`).
  */
 export interface FontRequest {
   readonly family: string;
@@ -31,6 +32,8 @@ export interface FontSubstitution {
     readonly heightEm: number;
     readonly baselineEm: number;
   };
+  /** How closely the resolved face keeps the requested face's widths. Omitted means `metric`. */
+  readonly match?: FontSubstituteMatch;
 }
 
 const RESOLVED_FONT_BRAND: unique symbol = Symbol('validated-resolved-font');
@@ -155,7 +158,26 @@ export interface DeclaredFontSubstitution {
     readonly heightEm: number;
     readonly baselineEm: number;
   };
+  /** How closely `to` keeps the widths of `from`. Omitted means `metric`. */
+  readonly match?: FontSubstituteMatch;
 }
+
+const SUBSTITUTE_MATCHES: ReadonlySet<unknown> = new Set<FontSubstituteMatch>([
+  'near-metric',
+  'similar',
+  'coverage',
+]);
+
+/**
+ * A substitution's `match` as a field to spread, kept only when it is a known value other than
+ * `metric`. The value comes from a host, so anything else reads as the default.
+ *
+ * @internal
+ */
+export const sampledMatch = (
+  match: unknown
+): { readonly match: Exclude<FontSubstituteMatch, 'metric'> } | Record<string, never> =>
+  SUBSTITUTE_MATCHES.has(match) ? { match: match as Exclude<FontSubstituteMatch, 'metric'> } : {};
 
 /** Whether bytes parse as a usable font, with a diagnostic when they do not. */
 export type FontValidationResult =
@@ -398,6 +420,7 @@ class OwnedResolvedFont implements ResolvedFont {
         ...(substitution.lineMetrics
           ? { lineMetrics: freezeLineMetrics(substitution.lineMetrics) }
           : {}),
+        ...sampledMatch(substitution.match),
       });
     }
     Object.freeze(this);
@@ -411,19 +434,31 @@ class OwnedResolvedFont implements ResolvedFont {
 const validatedFonts = new WeakSet<object>();
 const ownedFontBytes = new WeakMap<object, Uint8Array>();
 const ownedFontTableTags = new WeakMap<object, ReadonlySet<string>>();
+const ownedFontVariationAxes = new WeakMap<object, readonly FontVariationAxis[]>();
 
 const createOwnedResolvedFont = (
   definition: Omit<FontResourceDefinition, 'bytes'> & { readonly byteLength: number },
   bytes: Uint8Array,
   tableTags: ReadonlySet<string>,
+  variationAxes: readonly FontVariationAxis[],
   substitution?: FontSubstitution
 ): ResolvedFont => {
   const font = new OwnedResolvedFont(definition, substitution);
   ownedFontBytes.set(font, bytes);
   ownedFontTableTags.set(font, tableTags);
+  ownedFontVariationAxes.set(font, variationAxes);
   validatedFonts.add(font);
   return font;
 };
+
+/**
+ * Read-only table inspection for w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26).
+ * The public getter copies the entire face. Internal readers can inspect owned bytes in
+ * place. Structural font implementations still supply their own byte view.
+ */
+export function fontTableBytes(font: ResolvedFont): Uint8Array {
+  return ownedFontBytes.get(font) ?? font.bytes;
+}
 
 /** Module-internal capability for trusted shaping and font-installation code. */
 export const trustedFontBytes = (font: ResolvedFont): Uint8Array => {
@@ -439,6 +474,17 @@ export const trustedFontTableTags = (font: ResolvedFont): ReadonlySet<string> =>
   const tags = ownedFontTableTags.get(font);
   if (!tags) throw new TypeError('Resolved font has no admitted table metadata');
   return tags;
+};
+
+/**
+ * Module-internal admission metadata: the face's variation axes, read once with bounds checks.
+ * Empty for a static face.
+ */
+export const trustedFontVariationAxes = (font: ResolvedFont): readonly FontVariationAxis[] => {
+  assertValidatedResolvedFont(font);
+  const axes = ownedFontVariationAxes.get(font);
+  if (!axes) throw new TypeError('Resolved font has no admitted variation metadata');
+  return axes;
 };
 
 /** Internal package assertion used by shaping contracts; not re-exported from the package entry. */
@@ -577,7 +623,8 @@ const storeResource = (
     font: createOwnedResolvedFont(
       { ...definition, byteLength: ownedBytes.byteLength },
       ownedBytes,
-      tableTags
+      tableTags,
+      tableTags.has('fvar') ? readFontVariationAxes(ownedBytes, definition.faceIndex) : []
     ),
   } as const;
   instrumentation?.onAdmission?.();
@@ -684,6 +731,7 @@ export const createFontResourceSnapshot = (
                 }),
               }
             : {}),
+          ...sampledMatch((substitution as { readonly match?: unknown }).match),
         })
       );
     }
@@ -704,6 +752,7 @@ export const createFontResourceSnapshot = (
     {
       readonly to: FontRequest;
       readonly lineMetrics?: NonNullable<FontSubstitution['lineMetrics']>;
+      readonly match?: FontSubstituteMatch;
     }
   >();
   for (const substitution of sampledSubstitutions) {
@@ -716,6 +765,7 @@ export const createFontResourceSnapshot = (
         ...(substitution.lineMetrics
           ? { lineMetrics: freezeLineMetrics(substitution.lineMetrics) }
           : {}),
+        ...sampledMatch(substitution.match),
       })
     );
   }
@@ -758,10 +808,12 @@ export const createFontResourceSnapshot = (
       },
       trustedFontBytes(stored.font),
       trustedFontTableTags(stored.font),
+      trustedFontVariationAxes(stored.font),
       {
         requested: safeRequested,
         resolved: substituted.to,
         ...(substituted.lineMetrics ? { lineMetrics: substituted.lineMetrics } : {}),
+        ...sampledMatch(substituted.match),
       }
     );
   };

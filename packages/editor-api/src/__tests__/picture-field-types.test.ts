@@ -19,11 +19,11 @@ function supportedSource(range: Range): void {
   field.updateResult();
   field.delete();
   range.insertField('After', 'Empty', 'PAGE', false);
-  // These Office types compile but their unsupported runtime domains explicitly refuse.
+  // These Office.js types compile but their unsupported runtime domains explicitly refuse.
   range.insertField('After', FieldType.date, '\\@ yyyy', true);
 }
 
-test('pictures and fields expose Office signatures through browser and server public entries', () => {
+test('pictures and fields expose Office.js signatures through browser and server public entries', () => {
   expectTypeOf<BrowserField>().toEqualTypeOf<Field>();
   expectTypeOf<BrowserPicture>().toEqualTypeOf<InlinePicture>();
   expectTypeOf<Field['code']>().toEqualTypeOf<string>();

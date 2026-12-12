@@ -34,9 +34,9 @@ import type {
 /** UTF-16 placeholder for one atomic note unit in `paragraphTextOf` / segments. */
 export const NOTE_ATOM_CHAR = '\uFFFC';
 
-/** Signed 32-bit Word-compatible note id range (positive allocation only). */
+/** Signed 32-bit compatible note id range (positive allocation only). */
 export const NOTE_ID_MIN = 1;
-/** Largest note id Word accepts — signed 32-bit. */
+/** Largest valid note id — signed 32-bit. */
 export const NOTE_ID_MAX = 0x7fffffff;
 
 /** Reserved separator / continuation ids — never allocated for normal notes. */
@@ -47,11 +47,11 @@ export const NOTE_CONTINUATION_SEPARATOR_ID = 0;
 /** Which notes part a note lives in. Decides both placement and numbering rules. */
 export type NoteKind = 'footnote' | 'endnote';
 
-/** Authored `ST_FtnEdn` including explicit `normal`. Absent means Word default (normal). */
+/** Authored `ST_FtnEdn` including explicit `normal`. Absent means the default (normal). */
 /**
  * What a note entry IS.
  *
- * Only `normal` is a note a reader sees. The others are the furniture Word stores in the same
+ * Only `normal` is a note a reader sees. The others are the furniture stored in the same
  * part — the rules and notices drawn around the note area — reached by reserved ids.
  */
 export type NoteType = 'normal' | 'separator' | 'continuationSeparator' | 'continuationNotice';
@@ -298,7 +298,7 @@ export const MAX_NOTES_PER_PART = 10_000;
 /**
  * Allocate the next positive signed 32-bit note id for a notes-part root.
  *
- * Solo: `max(existing)+1`, the dense sequence Word writes. `null` on exhaustion, so the
+ * Solo: `max(existing)+1`, the standard dense sequence. `null` on exhaustion, so the
  * caller refuses rather than wrapping onto an id a note already holds.
  *
  * With a collaboration actor bound — explicit argument, or the open store transaction — the
@@ -308,7 +308,7 @@ export const MAX_NOTES_PER_PART = 10_000;
  * becomes unreachable.
  *
  * The reserved ids stay reserved either way. `0` (continuation separator) is seeded as used,
- * so a residue of 0 advances one class instead of taking Word's furniture, and a stripe walk
+ * so a residue of 0 advances one class instead of taking the note furniture, and a stripe walk
  * only ever climbs from a non-negative residue, so `-1` (separator) is unreachable.
  */
 export function allocateNoteId(notesRoot: OoxmlNode, actorId?: string): number | null {

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A tracked row move listed one review card per moved paragraph mark and cell text, and a moved row holding a nested table was not treated as moved.",
+  "after": "A tracked row move lists one card per half, and a moved row holding a nested table is removed whole by a decision.",
+  "reason": "Review cards are derived locally from the shared tree. Decisions emit the same row and table removal operations as other row decisions. Node kinds, offsets, operation shapes, and serialization stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/revision-moved-rows.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-moved-row-review.test.ts"
+  ],
+  "changeset": "tracked-row-move-cards",
+  "migration": null
+}

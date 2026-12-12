@@ -1,4 +1,5 @@
 import { inlineEffectInsetsPt, inlinePictureExtent } from './inline-picture-extent.ts';
+import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 // Drawing extents convert from EMUs to points here; intrinsic image dimensions do not resize layout.
@@ -53,7 +54,7 @@ import {
 } from './drawing-geometry.ts';
 import { shiftGeometry } from './inline-drawing-clip.ts';
 import type { LayoutBox } from './semantic-records.ts';
-import { textboxPlacementProjection } from './textbox-placement.ts';
+import { textboxStoryOf, textSizedProjection } from './textbox-placement.ts';
 import { withGroupTextboxStories } from './group-textbox-layout.ts';
 import {
   drawingPaintFields,
@@ -398,7 +399,8 @@ export {
   clipInlineDrawingToBodyBand,
 } from './inline-drawing-clip.ts';
 
-export type DrawingAnchorStoryKind = 'body' | 'header' | 'footer' | 'footnote' | 'endnote';
+export type { DrawingAnchorStoryKind } from './drawing-anchor-frame-context.ts';
+import type { DrawingAnchorFrameContext } from './drawing-anchor-frame-context.ts';
 
 /** Named fallback when a positioning frame cannot be resolved (OpenSpec 4.6). */
 export type AnchoredDrawingLayoutFallback = 'unresolvable-frame' | 'page-defer-exhausted';
@@ -425,76 +427,7 @@ const VERTICAL_FRAMES: ReadonlySet<string> = new Set([
   'topMargin',
 ]);
 
-export interface DrawingAnchorFrameContext {
-  readonly pageNumber: number;
-  readonly pageWidth: number;
-  readonly pageHeight: number;
-  readonly marginLeft: number;
-  readonly marginRight: number;
-  /**
-   * Authored `w:pgMar` bottom. The bottom margin band (the `bottomMargin` frame, and the
-   * `insideMargin` and `outsideMargin` frames on even pages) starts there: a page-setup
-   * landmark, so a footer taller than that margin must not move it.
-   */
-  readonly marginBottom: number;
-  /**
-   * Distance from the frame origin (the body content box top) up to the sheet top, and from
-   * the content box bottom down to the sheet bottom. NOT the authored `w:pgMar` values: a
-   * header taller than the top margin pushes the body content box down, and a page-relative
-   * anchor resolved against the authored margin then lands that difference too low (#274).
-   * HF stories keep authored page/landmark insets; attached pages supply effective margin frames.
-   * Horizontal insets stay authored because nothing pushes the content box sideways; future
-   * gutters or binding offsets need their own field.
-   */
-  readonly contentInsetTop: number;
-  readonly contentInsetBottom: number;
-  readonly contentWidth: number;
-  readonly verticalMarginFrame?: { readonly top: number; readonly height: number };
-  /** Sheet top in header story coordinates. Body stories use their content inset. */
-  readonly topMarginFrameOrigin?: number;
-  /**
-   * Height of the top margin band: from the sheet top to the body content top on this page. A
-   * header taller than the top margin pushes the body down and makes the band taller. Header
-   * and footer stories set it; the body uses its content inset, which already includes that.
-   */
-  readonly topMarginBandHeight?: number | undefined;
-  /** Body flow height on the current page (may shrink for notes/HF reserves). */
-  readonly contentHeight: number;
-  /** Content band between the insets: pageHeight − contentInsetTop − contentInsetBottom. */
-  readonly contentBandHeight: number;
-  readonly paragraphBox: LayoutBox;
-  readonly anchorLineBox: LayoutBox;
-  readonly anchorCharacterX: number;
-  readonly columnBox: LayoutBox;
-  readonly cellBox: LayoutBox | null;
-  /** Cell text column, excluding padding; the physical cell still owns clipping. */
-  readonly cellContentBox?: LayoutBox;
-  readonly layoutInCell: boolean;
-  /** The cell box is a real table cell, not a header, footer or text-box story box. */
-  readonly inTableCell?: boolean;
-  readonly ownerPartName: string;
-  readonly storyKind: DrawingAnchorStoryKind;
-  /**
-   * A wrapping body object positioned from its paragraph never starts above the content box
-   * top (`wrappedAnchorsStayBelowTopMargin`). Set by the body frame base in modern modes.
-   */
-  readonly wrappedParagraphAnchorsBelowContentTop?: boolean;
-  /** A column `left`/`right` alignment keeps the paragraph indents (legacy modes). */
-  readonly columnAlignmentFollowsIndents?: boolean;
-  /**
-   * Where a wrapping body object positioned from its paragraph or line must end: the content
-   * box bottom in modern modes (`wrappedAnchorsEndAtBottomMargin`), the sheet bottom in legacy
-   * modes (`wrappedAnchorsEndOnSheet`). Set only by the body frame base, so a story without a
-   * real sheet never lifts an object.
-   */
-  readonly wrappedParagraphAnchorBottom?: 'margin' | 'sheet';
-  /**
-   * Called whenever a frame or alignment resolution reads the parity of
-   * {@link pageNumber}. Incremental layout listens so it knows a section's
-   * geometry depends on where in the document its pages start.
-   */
-  readonly onPageParityRead?: () => void;
-}
+export type { DrawingAnchorFrameContext } from './drawing-anchor-frame-context.ts';
 
 export interface ResolvedAnchoredPosition {
   readonly x: number;
@@ -612,8 +545,8 @@ function horizontalEdges(
 
   const pageLeft = -ctx.marginLeft;
   const pageRight = ctx.contentWidth + ctx.marginRight;
-  const contentLeft = 0;
-  const contentRight = ctx.contentWidth;
+  const contentLeft = ctx.horizontalMarginFrame?.left ?? 0;
+  const contentRight = contentLeft + (ctx.horizontalMarginFrame?.width ?? ctx.contentWidth);
   const columnLeft = ctx.columnBox.x;
   const columnRight = ctx.columnBox.x + ctx.columnBox.width;
 
@@ -621,7 +554,7 @@ function horizontalEdges(
     case 'page':
       return { left: pageLeft, right: pageRight, center: (pageLeft + pageRight) / 2 };
     case 'margin':
-      return { left: contentLeft, right: contentRight, center: contentLeft + ctx.contentWidth / 2 };
+      return { left: contentLeft, right: contentRight, center: (contentLeft + contentRight) / 2 };
     case 'column':
       return { left: columnLeft, right: columnRight, center: columnLeft + ctx.columnBox.width / 2 };
     case 'character':
@@ -932,45 +865,35 @@ export function resolveAnchoredDrawingPosition(
     });
   }
 
-  const x = positionFromHorizontal(
-    horizontalFrame,
-    position.horizontal.align,
-    position.horizontal.offsetEmu,
-    measure.width,
-    ctx
-  );
-  const y = positionFromVertical(
-    verticalFrame,
-    position.vertical.align,
-    position.vertical.offsetEmu,
-    measure.height,
-    ctx
-  );
-  if (x === null || y === null) {
-    return Object.freeze({
-      x: 0,
-      y: 0,
-      horizontalFrame,
-      verticalFrame,
-      horizontalFrameOrigin,
-      verticalFrameOrigin,
-      layoutFallback: 'unresolvable-frame',
-    });
-  }
-
+  const horizontal = position.horizontal;
+  const vertical = position.vertical;
+  const placed = placeFloatLayoutBox({
+    projection,
+    extent: measure,
+    ctx,
+    horizontal: (size) =>
+      positionFromHorizontal(horizontalFrame, horizontal.align, horizontal.offsetEmu, size, ctx),
+    horizontalAligned: horizontal.align !== null,
+    vertical: (size) =>
+      positionFromVertical(verticalFrame, vertical.align, vertical.offsetEmu, size, ctx),
+    verticalAligned: vertical.align !== null,
+    settleTop: (top, height) =>
+      wrappedParagraphAnchorBottomTop(
+        wrappedParagraphAnchorTop(top, verticalFrame, projection.wrap, ctx),
+        height,
+        verticalFrame,
+        projection.wrap,
+        ctx
+      ),
+  });
   return Object.freeze({
-    x,
-    y: wrappedParagraphAnchorBottomTop(
-      wrappedParagraphAnchorTop(y, verticalFrame, projection.wrap, ctx),
-      measure.height,
-      verticalFrame,
-      projection.wrap,
-      ctx
-    ),
+    x: placed?.x ?? 0,
+    y: placed?.y ?? 0,
     horizontalFrame,
     verticalFrame,
     horizontalFrameOrigin,
     verticalFrameOrigin,
+    ...(placed ? {} : { layoutFallback: 'unresolvable-frame' as const }),
   });
 }
 
@@ -1209,12 +1132,11 @@ export function publishAnchoredDrawingsForParagraph(
       layoutInCell,
       inTableCell: options.cellAnchorScope?.inTableCell === true,
     });
-    // An unwrapped text box sizes its own width, so its story lays out before placement.
-    const textboxStory =
-      projection.textboxStory && options.layoutTextboxStory
-        ? options.layoutTextboxStory(projection)
-        : undefined;
-    const placed = textboxPlacementProjection(projection, textboxStory);
+    // The story the record paints.
+    const textboxStory = textboxStoryOf(projection, options.layoutTextboxStory);
+    // A text box, or a group of text boxes, that its text sizes places, paints and wraps at
+    // that size; the same placement wrap zones and line heights read.
+    const placed = textSizedProjection(projection, options.layoutTextboxStory);
     const resolved = resolveAnchoredDrawingPosition(placed, frameContext);
     // A record laid out in its cell resolves against the cell box, in story coordinates.
     const resolvedInCell = layoutInCell && usableCellBox(options.cellBox);
@@ -1268,7 +1190,7 @@ export function publishAnchoredDrawingsForParagraph(
         : {}),
       ...(textboxStory !== undefined ? { textboxStory } : {}),
     });
-    records.push(withGroupTextboxStories(record, projection, options.layoutTextboxStory));
+    records.push(withGroupTextboxStories(record, placed, options.layoutTextboxStory));
   }
   return Object.freeze(records);
 }

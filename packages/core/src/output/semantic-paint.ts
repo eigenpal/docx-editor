@@ -1,4 +1,4 @@
-import { fontFamilyStack } from '../layout/glyph-fallback-aliases.ts';
+import { paintedFontFamily } from './semantic-paint-font-family.ts';
 import {
   applySyntheticBoldSpacing,
   fieldAnchorStart,
@@ -24,18 +24,25 @@ import {
 import type { TableRowFragmentRecord } from '../layout/semantic-records.ts';
 import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
-import { appendEmptyLineAnchor } from './semantic-paint-empty-line.ts';
+import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
+import { listMarkerGlyphBand } from './semantic-paint-list-marker-glyph.ts';
+import { setFurnitureText } from './semantic-paint-furniture-text.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
 import { paintRunBorders } from './semantic-paint-run-borders.ts';
 import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
 import { automaticGapFillAfter, paintAutomaticGapFill } from './semantic-paint-automatic-gap.ts';
 import { HIGHLIGHT_COLOR_HEX } from './semantic-paint-highlight-colors.ts';
+import {
+  applyTabAdvanceUnderline,
+  mountRunText,
+  underlineDecorationOf,
+} from './semantic-paint-run-decoration.ts';
 import { paintLegacyDropdown } from './semantic-paint-legacy-dropdown.ts';
 import { paintLegacyCheckbox } from './semantic-paint-legacy-checkbox.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
+import { isAutomaticHyphenSpan } from '../layout/hyphenation/automatic-hyphen-break.ts';
 import { DEFAULT_RUN_STYLE } from '../layout/run-style.ts';
-
 import { paintedSpanText } from '../layout/optional-hyphen-break.ts';
 import { paintManualLineBreak } from './semantic-paragraph-marks.ts';
 import {
@@ -63,9 +70,9 @@ import {
   glyphSizeFactorOf,
   TAB_LEADER_GLYPH,
 } from '@docx-editor.dev/core/layout';
-import { fallbackStackForFamily } from '../layout/canvas-measurer.ts';
 import { isolatePageFromHost } from './page-host-isolation.ts';
-import { styleForFontSlot } from '../layout/script-itemization.ts';
+import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
+import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
 import {
   applyAutomaticText,
   automaticTextCss,
@@ -133,18 +140,19 @@ import {
 import { mountEquationForSpan } from './semantic-paint-equation.ts';
 import { applyEquationRevision } from './semantic-paint-equation.ts';
 import { prepareTextPaintHost } from './semantic-paint-line-end-whitespace.ts';
+import { lineEndBlankWidth, paintLineEndBlank } from './semantic-paint-line-end-blank.ts';
 import { applyTextOutline } from './semantic-paint-text-outline.ts';
 
 /**
- * When a field's result is drawn on its grey block, following Word's own View option.
+ * When a field's result is drawn on its grey block, following the standard View option.
  *
- * `when-selected` is Word's default and the reason the option exists at all: a document dense
+ * `when-selected` is the standard default and the reason the option exists at all: a document dense
  * with cross-references turns largely grey under `always`, and under `never` a reader cannot
  * tell computed text from typed text at all.
  */
 export type FieldShadingMode = 'never' | 'when-selected' | 'always';
 
-/** Word's default: shaded only while the caret is inside the field. */
+/** The standard default: shaded only while the caret is inside the field. */
 export const DEFAULT_FIELD_SHADING: FieldShadingMode = 'when-selected';
 
 /**
@@ -199,9 +207,9 @@ export interface PaintContext {
   /** Host port for ready-image blob URLs; omitted means ready images paint as placeholders. */
   readonly imageUrlPort?: PaintImageUrlPort;
   /**
-   * How field results are shaded, mirroring what Word draws.
+   * How field results are shaded on screen.
    *
-   * Word keeps two independent rules, and this is the one for ORDINARY fields (PAGE, REF, TOC):
+   * There are two independent rules, and this is the one for ORDINARY fields (PAGE, REF, TOC):
    * an application preference, defaulting to `when-selected`, that never reaches the file.
    * LEGACY FORM FIELDS follow the document's own `w:doNotShadeFormData` instead, which is why
    * {@link shadeFormFields} is separate — a form's blanks stay findable whatever this says.
@@ -303,7 +311,7 @@ export interface PaintOptions {
   readonly shadeFormFields?: boolean;
   /**
    * How tracked changes are coloured: by AUTHOR through the `--doc-review-author-N`
-   * ramp (the default, as in Word), by kind, or by author with host-pinned colours.
+   * ramp (the default), by kind, or by author with host-pinned colours.
    * See {@link RevisionStyles}.
    */
   readonly revisionStyles?: RevisionStyles;
@@ -318,7 +326,7 @@ export interface PaintOptions {
    */
   readonly changeBars?: ChangeBarsMode;
   /**
-   * Whether a change bar takes the pointer as Word's does — a click swaps Simple and All
+   * Whether a change bar takes the pointer — a click swaps Simple and All
    * Markup. Only a host that can act on the press should set it; the bars stay inert
    * furniture otherwise.
    */
@@ -402,6 +410,7 @@ type DrawingPaintHostContext = PaintContext &
     readonly urlRegistry?: DrawingUrlRegistry | null;
     readonly changeBars?: ChangeBarsMode;
     readonly changeBarsToggle?: boolean;
+    readonly furnitureTextAsAttribute?: boolean; // See `paintSemanticLayoutWithAuthorSlots`.
     /** Per-page discriminator for drawing element reuse (see DrawingPaintContext). */
     readonly paintInstance?: string;
   };
@@ -540,137 +549,17 @@ function appendAnchoredDrawingsForRecords(
 }
 
 const HEX = /^[0-9A-Fa-f]{6}$/;
-// Unicode-aware: `\w` is ASCII-only, so every CJK family name — 游ゴシック, 맑은 고딕 — failed
-// validation and the run silently fell back to the inherited face, losing the typeface of an
-// entire document. Comma and semicolon are part of one family name: the sink always writes
-// the name as a double-quoted CSS string through the `fontFamily` style property, so neither
-// can split the family list or end the declaration. Quote, backslash and control characters
-// stay excluded, which is what keeps that quoted string unbreakable.
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
-
-/** ST_Underline to the nearest CSS decoration style. */
-// MAPS, not object literals. These are indexed by a value that came out of a document, so
-// an object literal would answer `constructor` and `__proto__` with something inherited —
-// `?? 'solid'` never fires for `constructor`, because a function is not nullish.
-const UNDERLINE_STYLE = new Map<string, string>(
-  Object.entries({
-    single: 'solid',
-    words: 'solid',
-    thick: 'solid',
-    double: 'double',
-    dotted: 'dotted',
-    dottedHeavy: 'dotted',
-    dash: 'dashed',
-    dashedHeavy: 'dashed',
-    dashLong: 'dashed',
-    dashLongHeavy: 'dashed',
-    dotDash: 'dashed',
-    dashDotHeavy: 'dashed',
-    dotDotDash: 'dashed',
-    dashDotDotHeavy: 'dashed',
-    wave: 'wavy',
-    wavyHeavy: 'wavy',
-    wavyDouble: 'wavy',
-  })
-);
-
-type StrikeKind = 'none' | 'single' | 'double';
-
-interface UnderlineDecoration {
-  readonly cssStyle: string;
-  /** Validated RRGGBB, or null when the underline follows the text colour. */
-  readonly color: string | null;
-  readonly heavy: boolean;
-}
-
-/** `w:dstrike` wins when both strike toggles are present (Word's Font dialog exclusivity). */
-function strikeKindOf(style: ResolvedRunStyle): StrikeKind {
-  if (style.doubleStrike) return 'double';
-  if (style.strike) return 'single';
-  return 'none';
-}
-
-function underlineHeavy(variant: string): boolean {
-  return variant === 'thick' || variant.endsWith('Heavy');
-}
-
-function underlineDecorationOf(style: ResolvedRunStyle): UnderlineDecoration | null {
-  if (!style.underline) return null;
-  const color =
-    style.underline.color && HEX.test(style.underline.color) ? style.underline.color : null;
-  return {
-    cssStyle: UNDERLINE_STYLE.get(style.underline.variant) ?? 'solid',
-    color,
-    heavy: underlineHeavy(style.underline.variant),
-  };
-}
-
-/**
- * Apply one CSS text-decoration family to an element.
- *
- * Underline and strike must never share a single `text-decoration-*` declaration when their
- * style, colour or thickness differ — CSS applies those properties to every line on the
- * element. Callers nest independent layers when both families are present.
- */
-function applyTextDecoration(
-  css: CSSStyleDeclaration,
-  line: 'underline' | 'line-through',
-  decorationStyle: string,
-  options: { color?: string | null; heavy?: boolean; scale: number }
-): void {
-  css.textDecorationLine = line;
-  css.textDecorationStyle = decorationStyle;
-  if (options.color) css.textDecorationColor = `#${options.color}`;
-  if (options.heavy) {
-    // Word's thick / *Heavy underlines are roughly twice a single rule. Floor scales with
-    // paint zoom so a 200% surface does not keep a 100%-thin heavy line.
-    css.textDecorationThickness = `max(${2 * options.scale}px, 0.12em)`;
-  }
-}
-
-function applyStrikeDecoration(css: CSSStyleDeclaration, strike: StrikeKind, scale: number): void {
-  if (strike === 'none') return;
-  applyTextDecoration(css, 'line-through', strike === 'double' ? 'double' : 'solid', { scale });
-}
-
-function applyUnderlineDecoration(
-  css: CSSStyleDeclaration,
-  underline: UnderlineDecoration,
-  scale: number
-): void {
-  applyTextDecoration(css, 'underline', underline.cssStyle, {
-    color: underline.color,
-    heavy: underline.heavy,
-    scale,
-  });
-}
-
-/**
- * Underline a tab's reserved ADVANCE, not its invisible `\t` glyph.
- *
- * Form blanks are often authored as `w:u` on a bare `w:tab` (thick/single). Word draws the
- * rule across the distance to the stop. CSS `text-decoration` on a clipped `\t` paints no
- * visible ink over that width, so the advance box itself carries a bottom border instead.
- * `wavy` is not a border style — fall back to solid rather than inventing a wave path.
- */
-function applyTabAdvanceUnderline(
-  css: CSSStyleDeclaration,
-  underline: UnderlineDecoration,
-  scale: number
-): void {
-  const color = underline.color ? `#${underline.color}` : 'currentColor';
-  // Plain px widths — `max()` is fine on `text-decoration-thickness` but happy-dom (and
-  // some engines) drop it on `border-*-width`, which would erase the whole form blank.
-  css.borderBottomWidth = `${(underline.heavy ? 2 : 1) * scale}px`;
-  css.borderBottomStyle = underline.cssStyle === 'wavy' ? 'solid' : underline.cssStyle;
-  css.borderBottomColor = color;
-}
 
 /**
  * Face / box styles only — decorations are applied separately so underline and strike can
  * live on independent nested layers without sharing style/colour/thickness.
  */
-function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: PaintContext): void {
+function applyRunFaceStyle(
+  element: HTMLElement,
+  style: ResolvedRunStyle,
+  ctx: PaintContext,
+  text = ''
+): void {
   const css = element.style;
   const scale = ctx.scale;
   applyTextOutline(css, style, scale);
@@ -679,36 +568,17 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
   // measuring them small made every line containing one slightly too wide.
   const sizeFactor = glyphSizeFactorOf(style);
   css.fontSize = `${style.fontSizePt * sizeFactor * scale}px`;
-  if (style.bold) css.fontWeight = 'bold';
-  if (style.italic) css.fontStyle = 'italic';
-  // Re-validated here even though the resolver already checked: this is the sink, and a
-  // sink that trusts its caller is one refactor away from being the hole. A run with no
-  // resolved family paints in the surface's default face — the face it was MEASURED in —
-  // never in whatever font the page happens to inherit.
-  const family =
-    style.fontFamily && FONT_NAME.test(style.fontFamily)
-      ? style.fontFamily
-      : ctx.defaultFontFamily && FONT_NAME.test(ctx.defaultFontFamily)
-        ? ctx.defaultFontFamily
-        : null;
-  if (family) {
-    // An alias names bytes the host registered for THIS document under a family a file
-    // cannot collide with. It leads, with the declared family behind it: document text
-    // gets the embedded glyphs while the page-global CSS font namespace keeps its own
-    // meaning for the declared name. `FONT_NAME` gates the declared family; the alias is
-    // engine-minted, never file-derived.
-    const alias = ctx.fontAlias?.(family);
-    // The measurer's fallback stack trails the family so an unresolvable name falls
-    // back to the SAME face measurement fell back to — not to the inherited font.
-    const stack = fallbackStackForFamily(family, undefined, ctx.serifHangulFace);
-    css.fontFamily = fontFamilyStack(ctx.fontAlias, alias, family, stack);
-  }
+  css.fontWeight = style.bold ? 'bold' : 'normal'; // Explicit, never inherited from the host:
+  css.fontStyle = style.italic ? 'italic' : 'normal'; // Part 1, 17.3.2.1 and Part 1, 17.3.2.16.
+  const fontFamily = paintedFontFamily(style, text, ctx);
+  if (fontFamily) css.fontFamily = fontFamily;
+  // No family: the engine sheet states the measurer's fallback face (painted-text-sheet.ts).
   if (style.color && HEX.test(style.color)) css.color = `#${style.color}`;
   const highlight = style.highlight ? HIGHLIGHT_COLOR_HEX.get(style.highlight) : undefined;
   if (highlight) {
     css.backgroundColor = highlight;
     // Marked so dark mode can counter-invert it: a highlight keeps its authored colour in
-    // Word, and the lightness inversion turns yellow into a near-black bar.
+    // dark mode, and the lightness inversion turns yellow into a near-black bar.
     element.dataset.highlight = style.highlight ?? '';
   } else if (style.shading && HEX.test(style.shading)) {
     // Highlight overrides character shading; only paint `w:shd` when no recognised highlight.
@@ -716,9 +586,9 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     // Automatic text takes white on dark shading and black on light, over any paragraph's.
     if (!css.color) css.color = automaticTextCss(style.shading);
   }
-  if (style.caps) css.textTransform = 'uppercase';
+  css.textTransform = style.caps ? 'uppercase' : 'none';
   css.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
-  if (style.smallCaps) css.fontVariant = 'small-caps';
+  css.fontVariant = style.smallCaps ? 'small-caps' : 'normal';
   // Super/subscript shift with a RELATIVE offset, not `vertical-align`. Vertical alignment
   // grows the line box to contain the raised glyph, which pushes a line's selection band
   // past the line layout published and over its neighbour. A relative offset moves the
@@ -728,9 +598,7 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.position = 'relative';
     css.top = `${-shiftPt * scale}px`;
   }
-  if (style.characterSpacingPt !== 0) {
-    css.letterSpacing = `${style.characterSpacingPt * scale}px`;
-  }
+  if (style.characterSpacingPt !== 0) css.letterSpacing = `${style.characterSpacingPt * scale}px`;
   if (style.horizontalScalePercent !== 100) {
     // `w:w` stretches glyphs horizontally, and a transform does not change the space the
     // element occupies — so the stretched glyphs, and the selection band drawn over them,
@@ -739,49 +607,6 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
     css.transformOrigin = 'left';
     css.transform = `scaleX(${style.horizontalScalePercent / 100})`;
   }
-}
-
-/**
- * Mount glyph text under the correct decoration layer(s).
- *
- * The outer layout-run keeps geometry, model range, highlight and shading. When underline
- * and strike both apply, nested inert spans each own one decoration family so CSS cannot
- * leak `text-decoration-style` / colour / thickness across them.
- *
- * Tab advances apply underline via {@link applyTabAdvanceUnderline} on the outer run; this
- * path must not also set `text-decoration` on `\t` or the two mechanisms fight.
- *
- * Returns the element that holds the text.
- */
-function mountRunText(
-  document: Document,
-  run: HTMLElement,
-  text: string,
-  style: ResolvedRunStyle,
-  scale: number
-): HTMLElement {
-  const underline = text === '\t' ? null : underlineDecorationOf(style);
-  const strike = strikeKindOf(style);
-  let host: HTMLElement = run;
-
-  if (underline && strike !== 'none') {
-    const underlineLayer = document.createElement('span');
-    underlineLayer.dataset.docxDeco = 'underline';
-    applyUnderlineDecoration(underlineLayer.style, underline, scale);
-    const strikeLayer = document.createElement('span');
-    strikeLayer.dataset.docxDeco = 'strike';
-    applyStrikeDecoration(strikeLayer.style, strike, scale);
-    underlineLayer.append(strikeLayer);
-    run.append(underlineLayer);
-    host = strikeLayer;
-  } else if (underline) {
-    applyUnderlineDecoration(run.style, underline, scale);
-  } else if (strike !== 'none') {
-    applyStrikeDecoration(run.style, strike, scale);
-  }
-
-  host.textContent = text; // SAFE: textContent, never innerHTML
-  return host;
 }
 
 function positioned(
@@ -804,7 +629,7 @@ function positioned(
  *
  * Applied to the run BOX rather than the inner text layers: `w:u` and `w:strike` already own
  * those, and a revision's decoration is a second, independent statement about the same glyphs.
- * Word draws both — struck-through text that was also underlined by its author keeps both rules.
+ * Both draw — struck-through text that was also underlined by its author keeps both rules.
  *
  * The colour lands as a custom property on the element rather than a resolved value, so a host
  * restyling `--doc-review-author-N` under `.docx-editor` changes the painted document with it.
@@ -814,10 +639,10 @@ function positioned(
  * id — comment and revision metadata are attacker-controlled.
  */
 /**
- * The grey block Word draws behind a field's result.
+ * The grey block drawn behind a field's result.
  *
  * A view affordance, never document formatting: it says "this text was computed, not typed",
- * and Word does not print it. So it lands as a CLASS, not as inline style — the stylesheet owns
+ * and it does not print. So it lands as a CLASS, not as inline style — the stylesheet owns
  * the colour and the `@media print` rule that drops it, and it must lose cleanly to a revision
  * wash, which is inline and therefore outranks it. That ordering is the point: a deleted field
  * has to read as deleted first and as a field second.
@@ -847,6 +672,18 @@ function applyFieldShading(element: HTMLElement, span: StyleSpanRecord, ctx: Pai
   if (field.formField || (ctx.fieldShading ?? DEFAULT_FIELD_SHADING) === 'always') {
     element.classList.add('docx-field-atom--shaded');
   }
+}
+
+/**
+ * The run's proofing settings, for the browser's spellchecker and for assistive technology:
+ * `w:lang` (ECMA-376 Part 1, 17.3.2.20, `CT_Language`) as `lang`, by the span's script, and
+ * `w:noProof` (17.3.2.21, `CT_OnOff`) as `spellcheck="false"`. Both tags are checked short
+ * ASCII language tags (`resolveRunStyle`).
+ */
+function applyRunProofing(element: HTMLElement, span: StyleSpanRecord): void {
+  const language = spanLanguage(span.style, span.fontSlot, span.text);
+  if (language !== undefined) element.setAttribute('lang', language);
+  if (span.style.noProof) element.setAttribute('spellcheck', 'false');
 }
 
 function paintSpan(
@@ -881,7 +718,7 @@ function paintSpan(
   // The browser draws a selection band to the box it finds, and a plain inline shares the
   // line box with everything else on the line — so a line mixing 8pt and 36pt highlighted
   // as one slab as tall as the largest run. An inline-block gives every run a box of its
-  // own size, which is how Word draws it: the band steps with the text.
+  // own size, so the band steps with the text.
   element.style.display = 'inline-block';
   element.style.verticalAlign = 'baseline';
   // THE BAND IS THE BOX; `extraLeadingPt` IS SPACE ABOVE THE GLYPHS INSIDE IT.
@@ -915,7 +752,8 @@ function paintSpan(
     element.setAttribute('aria-hidden', 'true');
     element.contentEditable = 'false';
   }
-  applyRunFaceStyle(element, faceStyle, ctx);
+  applyRunFaceStyle(element, faceStyle, ctx, span.text);
+  applyRunProofing(element, span);
   applySyntheticBoldSpacing(element, span, ctx.scale);
   if (!kernsText(faceStyle, span.text)) element.style.fontKerning = 'none';
   applyFieldShading(element, span, ctx);
@@ -938,7 +776,7 @@ function paintSpan(
     // takes it out of the baseline calculation entirely; the box still clips, and its top
     // is exactly where a baseline-aligned run of the same band lands anyway.
     element.style.verticalAlign = 'top';
-    // Form blanks: `w:u` on `w:tab` underlines the ADVANCE (Word), not the `\t` glyph.
+    // Form blanks: `w:u` on `w:tab` underlines the ADVANCE, not the `\t` glyph.
     // An underscore leader already supplies that rule with repeated glyphs in the active
     // face. Adding the advance border as well paints two parallel lines; retain the border
     // for every other leader, where underline remains independent.
@@ -958,12 +796,18 @@ function paintSpan(
   paintUnspacedBlanks(document, element, textElement, span, ctx.scale);
   paintLegacyCheckbox(element, span, ctx.scale);
   paintLegacyDropdown(element, span);
-  if (span.projected) {
+  if (span.projected && !isAutomaticHyphenSpan(span)) {
     element.dataset.docxField = '';
     element.setAttribute('contenteditable', 'false');
+    // SELECTABLE, NOT EDITABLE: no `user-select: none`. A field result (CT_FldChar, CT_SimpleField;
+    // ECMA-376 Part 1, 17.16, 17.16.18, and 17.16.19) is text the field inserts, and a note
+    // reference (Part 1, 17.11.14, CT_FtnEdnRef) is a run character. A range over one selects it
+    // and an edit removes it, so the native highlight covers it in every story, headers too.
+    // Legacy check box and drop-down form fields (Part 1, 17.16.7 and 17.16.9) are atoms too.
+    // `contenteditable=false` keeps the caret out; the press handlers below own the pointer, and
+    // `semanticSelectionFromDom` maps a native endpoint inside an atom to the atom's edge.
     // Note citations stay pointer-interactive for navigation; PAGE fields stay inert.
     if (span.noteNav) {
-      element.style.userSelect = 'none';
       if (span.noteNav.direction === 'to-note') {
         element.dataset.docxNoteRef = '';
         element.dataset.docxNoteScope = span.noteNav.scopeId;
@@ -977,11 +821,9 @@ function paintSpan(
     } else if (span.fieldAtom?.formControl) {
       // A legacy form control takes the press itself: pointer events stay on so the surface
       // can find it under the pointer, and the cursor says it is a control, not text.
-      element.style.userSelect = 'none';
       element.style.cursor = 'pointer';
     } else {
       element.style.pointerEvents = 'none';
-      element.style.userSelect = 'none';
     }
   }
   return element;
@@ -1022,8 +864,8 @@ function paintHyperlinkAnchor(
   //
   // Nothing is lost by taking it out of the tab order, because tabbing was never how a link
   // is reached here: the caret is, and Ctrl/Cmd+K opens the popover on the link the caret is
-  // in. That is Word's model rather than a browser's tab-through-links model, and it is the
-  // one the rest of this surface already implements.
+  // in. That is the document-editing model rather than a browser's tab-through-links model,
+  // and it is the one the rest of this surface already implements.
   element.setAttribute('tabindex', '-1');
   // Inert furniture links (headers and footers) are not activation targets either: header
   // editing is a later slice, so a live `href` there would be the one part of the furniture
@@ -1038,7 +880,7 @@ function paintHyperlinkAnchor(
     // the anchor leaves the editable surface entirely.
     if (link.kind === 'external') element.setAttribute('rel', 'noopener noreferrer');
   }
-  // `w:tooltip` is Word's hover text. `title` takes a plain string, not markup.
+  // `w:tooltip` is the hover text. `title` takes a plain string, not markup.
   if (link.tooltip) element.setAttribute('title', link.tooltip);
   // SHRINK-WRAPPED, BASELINE-ALIGNED — the same box model the runs inside it use.
   //
@@ -1097,7 +939,7 @@ function paintLine(
   element.style.left = `${line.contentX * scale}px`;
   element.style.height = `${line.box.height * scale}px`;
   // Each run keeps its OWN box, which is how a mixed-size line should highlight: an 8pt
-  // run gets an 8pt band and a 36pt run a 36pt one, stepped, the way Word draws it.
+  // run gets an 8pt band and a 36pt run a 36pt one, stepped.
   // Forcing the line's height onto every run instead paints one uniform slab.
   //
   // Kill the anonymous line strut that inherits the host page's 16px font-size. That strut
@@ -1125,7 +967,7 @@ function paintLine(
   // a margin is never highlighted, but a space character's advance is.
   // Per-run band heights, chosen so the browser's line-box math cannot move a glyph:
   // the tallest run's band is the glyph band (own height + space-above leading), and any
-  // remaining line-box depth is padding-bottom — Word's auto/atLeast extras sit BELOW the
+  // remaining line-box depth is padding-bottom — auto/atLeast extras sit BELOW the
   // text. Capped at the line height so an `exact`-spaced line cannot grow past its box.
   //
   // The leading is READ, not recovered from the box. The marker and the tab leader place
@@ -1138,7 +980,7 @@ function paintLine(
       leading,
       ...line.spans.map((span) => span.box.height + leading),
       // Empty lines use the paragraph mark's depth, excluding trailing spacing.
-      line.spans.length === 0 ? line.box.height - (line.trailingSpacing ?? 0) : 0
+      emptyLineBand(line)
     ),
     line.box.height
   );
@@ -1176,6 +1018,10 @@ function paintLine(
   const bidi =
     line.spans.some((span) => span.style.shaping !== undefined) ||
     (line.drawings ?? []).some(pictureIsRtl);
+  // The line paints `direction: ltr` with each run placed by layout, so the composition
+  // preview reads here that runs are placed, and the paragraph's base direction (`w:bidi`,
+  // CT_OnOff, ECMA-376 Part 1 17.3.1.6).
+  if (bidi) element.dataset.docxBidi = paragraphRtl ? 'rtl' : 'ltr';
   let logicalAdvance = 0;
   // How far the flow reaches; a picture's spacer reaches its far edge, past any jump before it.
   let flowRight = line.contentX;
@@ -1279,7 +1125,10 @@ function paintLine(
       logicalAdvance += span.box.width;
     }
     const margin = pendingGap !== 0 && !previousSpanAbsorbedGap ? pendingGap : slackAfterPicture;
-    if (Math.abs(margin) > 0.001) painted.style.marginLeft = `${margin * scale}px`;
+    // Added to a margin the span paints with itself: an equation host starts left of its
+    // advance by its painted overhang.
+    if (Math.abs(margin) > 0.001)
+      painted.style.marginLeft = `${margin * scale + (parseFloat(painted.style.marginLeft) || 0)}px`;
     // A justify gap is drawn INSIDE the span before it wherever that span can stretch its
     // trailing space: the browser highlights a space's advance but never a margin, so a
     // margin gap broke the selection band into one block per word on justified lines.
@@ -1291,18 +1140,23 @@ function paintLine(
       painted.style.wordSpacing = `${(gapAfter - syntheticBoldSpacingPt(span)) * scale}px`;
     else if (owner === 'letterSpacing')
       painted.style.letterSpacing = letterGapSpacing(painted, span, gapAfter, scale);
-    const blank = hangingMarkBlankAt(line, span);
-    if (blank > 0) clipHangingMarkBlank(painted, span, blank, scale);
+    const hangingBlank = hangingMarkBlankAt(line, span);
+    // The spaces that end the line carry no formatting (`lineEndBlankWidth`); a hanging mark's
+    // compressed blank, where larger, keeps its clip.
+    const lineBlank = lineEndBlankWidth(line, span);
+    if (hangingBlank > 0 && hangingBlank >= lineBlank)
+      clipHangingMarkBlank(painted, span, hangingBlank, scale);
     pendingGap = gapAfter;
     // The run before a `w:autoSpaceDE`/`w:autoSpaceDN` advance fills it with its `w:highlight`
     // or `w:shd`; the advance stays a margin. A shaped line places the advance inside the
     // run's own box, so its background covers it. On a line with a character fill band the
     // band layer takes the fill (and clears the run background), so it also covers the advance.
     const automaticGap =
-      !owner && next && !span.equation && span.box.width > 0
+      !owner && next && !span.equation && span.box.width > 0 && lineBlank === 0
         ? automaticGapFillAfter(span, next, gapAfter)
         : 0;
-    fills?.add(painted, span, owner ? gapAfter : automaticGap);
+    fills?.add(painted, span, lineBlank > 0 ? -lineBlank : owner ? gapAfter : automaticGap);
+    if (lineBlank > hangingBlank) paintLineEndBlank(painted, span, lineBlank, scale);
     if (automaticGap > 0)
       finishGapFill = paintAutomaticGapFill(painted, automaticGap, span.box.width, scale);
     const link = span.link;
@@ -1360,7 +1214,9 @@ function paintLine(
   fills?.mount(element);
   paintRunBorders(document, element, line, scale);
   if (ctx.showParagraphMarks && line.manualBreakAfter)
-    paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl);
+    paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl, {
+      textAsAttribute: ctx.furnitureTextAsAttribute,
+    });
   const drawingCtx = drawingContextOf(asResolvedPaintContext(ctx));
   if (line.drawings && line.drawings.length > 0) {
     for (const painted of paintInlineDrawingsOnLine(
@@ -1406,6 +1262,9 @@ function interSpanGapBefore(
   return paintedGapBetween(previous, current);
 }
 
+/** Largest size of the empty table of contents hint, in points: a chrome size, not a body one. */
+const EMPTY_TOC_HINT_MAX_PT = 8.25;
+
 function paintFragment(
   document: Document,
   fragment: ParagraphFragmentRecord,
@@ -1418,14 +1277,25 @@ function paintFragment(
   if (!ctx.unbound) element.dataset.paragraphId = fragment.paragraphId;
   element.dataset.fragmentIndex = String(fragment.fragmentIndex);
   if (!ctx.unbound) applyParagraphFormatAnchor(element, fragment);
+  // Generated TOC rows take the caret, so they stay editable to the browser: a keystroke there
+  // fires `beforeinput`, and the engine refuses the write with its reason instead of the
+  // browser dropping the key.
   if (ctx.readOnlyParagraphIds?.has(fragment.paragraphId)) {
     element.classList.add('docx-generated-region');
     element.dataset.docxReadOnly = '';
-    element.setAttribute('contenteditable', 'false');
   }
   if (ctx.emptyTocPlaceholderIds?.has(fragment.paragraphId)) {
+    // The placeholder's text is paint only, not document text, so no caret goes into it.
     element.classList.add('docx-toc-empty-placeholder');
     element.dataset.docxTocEmpty = '';
+    element.setAttribute('contenteditable', 'false');
+    // The hint in the box is a stylesheet `::before` string, so it is never document text: it
+    // is not selected, copied, saved, or measured. It fits the one line that layout keeps
+    // for the empty field, so its size follows that line and the zoom.
+    element.style.setProperty(
+      '--docx-toc-empty-size',
+      `${Math.min(fragment.box.height * 0.6, EMPTY_TOC_HINT_MAX_PT) * scale}px`
+    );
   }
   // Fragment box remains the flow/hit region (includes before/after spacing). Paragraph
   // shading paints from the published line-area box — never the outer fragment background.
@@ -1470,7 +1340,7 @@ function paintFragment(
     lineElements.push(painted);
   }
   paintParagraphEndFurniture(document, fragment, lineElements, ctx, scale);
-  // Layout owns border geometry. Side rules sit OUTSIDE the text column — Word draws them
+  // Layout owns border geometry. Side rules sit OUTSIDE the text column — they draw
   // there and never reflows the text for them — so a painter deriving an edge from the
   // fragment box would put the frame through the words.
   if (fragment.borders) {
@@ -1495,7 +1365,8 @@ function paintFragment(
  * Paint a list marker from layout-published geometry.
  *
  * Inert to editing/selection (`data-docx-marker`), same exclusion class as header/footer
- * furniture. Text is `textContent` only; face styles come from the resolved marker style.
+ * furniture. The text is a text node, or the `data-docx-marker-text` attribute on the editing
+ * surface (see `setFurnitureText`); face styles come from the resolved marker style.
  */
 function paintListMarker(
   document: Document,
@@ -1504,10 +1375,10 @@ function paintListMarker(
 ): HTMLElement {
   const marker = fragment.marker!;
   const scale = ctx.scale;
-  const picture = paintListMarkerPicture(document, fragment, asResolvedPaintContext(ctx));
+  const resolved = asResolvedPaintContext(ctx);
+  const picture = paintListMarkerPicture(document, fragment, resolved);
   if (picture) return picture;
-  // The marker belongs to the paragraph's FIRST line, which is the line it is drawn beside.
-  const leading = fragment.lines[0]?.leading ?? 0;
+  const { leading, glyphBand, trailing } = listMarkerGlyphBand(fragment);
   const element = positioned(document, 'span', marker.box, scale);
   element.className = 'docx-list-marker';
   element.dataset.docxMarker = '';
@@ -1518,23 +1389,6 @@ function paintListMarker(
   element.style.display = 'block';
   element.style.overflow = 'visible';
   element.style.whiteSpace = 'pre';
-  // Mirror `paintLine`: content band at the top (plus any above-leading), auto extras as
-  // padding-bottom so the marker shares the text baseline on spaced lines.
-  const firstLine = fragment.lines[0];
-  // The same band `paintLine` gives the text beside it, including its EMPTY-line arm: a list
-  // item with no runs — the one Enter has just opened, and every blank item in a list — has
-  // no spans to take a height from, and `Math.max` over none collapsed the band to zero. The
-  // browser then centred the marker glyph on a zero-height line box and drew it half a line
-  // ABOVE its own row, overlapping the item before it until the next edit repainted.
-  const band = firstLine
-    ? Math.max(
-        leading,
-        ...firstLine.spans.map((span) => span.box.height + leading),
-        firstLine.spans.length === 0 ? firstLine.box.height - (firstLine.trailingSpacing ?? 0) : 0
-      )
-    : marker.box.height;
-  const glyphBand = Math.min(band, marker.box.height);
-  const trailing = Math.max(0, marker.box.height - glyphBand);
   element.style.fontSize = '0';
   element.style.boxSizing = 'border-box';
   element.style.paddingBottom = `${trailing * scale}px`;
@@ -1546,9 +1400,11 @@ function paintListMarker(
   glyph.style.height = `${glyphBand * scale}px`;
   glyph.style.paddingTop = `${leading * scale}px`;
   glyph.style.lineHeight = `${(glyphBand - leading) * scale}px`;
-  applyRunFaceStyle(glyph, marker.style, ctx);
-  if (marker.pieces) glyph.dir = 'rtl'; // A right-to-left marker: `1.` shows as `.1`.
-  mountRunText(document, glyph, marker.text, marker.style, scale);
+  applyRunFaceStyle(glyph, marker.style, ctx, marker.text);
+  // A right-to-left marker: `1.` shows as `.1`. Left-to-right pieces only split scripts.
+  if (marker.pieces?.[0]?.style.shaping?.baseLevel === 1) glyph.dir = 'rtl';
+  const host = mountRunText(document, glyph, '', marker.style, scale);
+  setFurnitureText(host, marker.text, resolved.furnitureTextAsAttribute);
   element.append(glyph);
   return element;
 }
@@ -1622,14 +1478,14 @@ function paintTabLeader(
   const glyphs = document.createElement('span');
   glyphs.style.display = 'inline-block';
   glyphs.style.verticalAlign = 'baseline';
-  applyRunFaceStyle(glyphs, span.style, ctx);
+  applyRunFaceStyle(glyphs, span.style, ctx, span.text);
   glyphs.style.boxSizing = 'border-box';
   glyphs.style.height = `${band * scale}px`;
   glyphs.style.paddingTop = `${leading * scale}px`;
   glyphs.style.lineHeight = `${(band - leading) * scale}px`;
   if (span.tabLeader === 'heavy') glyphs.style.fontWeight = 'bold';
   // ONE GLYPH PER ITS OWN ADVANCE — the leader is the same character typed over and over,
-  // and Word spaces it exactly as typing it would. Layout measured that advance in this
+  // and it spaces exactly as typing it would. Layout measured that advance in this
   // run's face; guessing it (a fifth of the em, deliberately short so the repeat overfilled
   // and the clip decided where it ended) left the dots at whatever spacing an over-long
   // string happened to produce, reading as a fine dotted rule rather than periods. Falls
@@ -1655,7 +1511,7 @@ function paintTabLeader(
 /**
  * Paint paragraph shading from layout-published geometry.
  *
- * Height/position come from `shadingBox` (line union) — not from fragment outer height or
+ * Height/position come from `shadingBox` (`paragraphFillBox`) — not from fragment outer height or
  * computed style. Colour is re-validated at the sink like every other file-derived fill.
  */
 function paintParagraphShading(
@@ -1696,7 +1552,7 @@ function paintParagraphBorder(
   const publishedLeft = (stroke.box.x - fragment.box.x) * scale;
   const publishedTop = (stroke.box.y - fragment.box.y) * scale;
   // Preserve layout geometry, but snap a very thin SINGLE rule to a visible screen hairline.
-  // Word's 1/4pt header rules otherwise become 0.33 CSS px at 96dpi and effectively disappear.
+  // 1/4pt header rules otherwise become 0.33 CSS px at 96dpi and effectively disappear.
   // Compound styles already inflate in layout, so they keep the published thickness.
   const vertical = stroke.side === 'left' || stroke.side === 'right' || stroke.side === 'bar';
   const publishedThickness = (vertical ? stroke.box.width : stroke.box.height) * scale;
@@ -2030,7 +1886,7 @@ function paintPage(
     // A SLIM strip where a real header/footer would FLOW — the default furniture distance
     // from the sheet edge — not the whole margin and not the content edge: anchored to
     // content, a cover page with a deep top area drew the invitation halfway down the
-    // page, glued to its own heading. Word's header area is a couple of lines near the
+    // page, glued to its own heading. The header area is a couple of lines near the
     // edge; the pointer still accepts the full margin band, so the visual stays modest
     // without shrinking the target.
     const marginHeight =
@@ -2054,7 +1910,7 @@ function paintPage(
   for (const hint of hfHints) element.append(hint);
 
   paintContentControlChrome(document, element, page, options);
-  // CHANGE BARS. Word draws a rule in the margin beside every line a revision touches, in
+  // CHANGE BARS. A rule sits in the margin beside every line a revision touches, in
   // one column per sheet. Painted from the whole page — body, notes, header, footer and
   // text boxes — so a change that crosses a paragraph or a cell boundary is one unbroken
   // rule. LAST on the sheet, which is also where block adoption puts a rebuilt one.
@@ -2261,7 +2117,7 @@ export function paintSemanticLayout(
   layout: SemanticLayout,
   options: PaintOptions = {}
 ): void {
-  paintSemanticLayoutWithAuthorSlots(container, layout, options);
+  paintSemanticLayoutWithAuthorSlots(container, layout, options, undefined, 'text');
 }
 
 /**
@@ -2269,15 +2125,22 @@ export function paintSemanticLayout(
  *
  * Internal editor-to-output seam. Standalone consumers use {@link paintSemanticLayout}.
  *
+ * The editing surface puts the text of list markers, paragraph and line-break marks, and
+ * break labels in an attribute that the engine sheet draws (see `setFurnitureText`). Such a
+ * text node near an empty editable line makes the browser lose an input-method composition
+ * there (#2227). Standalone paint keeps the text nodes.
+ *
  * @internal
  */
 export function paintSemanticLayoutWithAuthorSlots(
   container: HTMLElement,
   layout: SemanticLayout,
   options: PaintOptions,
-  authorSlots?: ReadonlyMap<string, number>
+  authorSlots?: ReadonlyMap<string, number>,
+  furnitureText: 'text' | 'attribute' = 'attribute'
 ): void {
   captureUnsupportedElementFocus(container);
+  adoptPaintedTextSheet(container);
   container.classList.toggle('docx-show-paragraph-marks', options.showParagraphMarks ?? false);
   const chrome = options.contentControlChrome;
   // `hoverIds` is absent ON PURPOSE — see its doc comment. Including it made a pointer
@@ -2342,6 +2205,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     ...(options.showParagraphMarks ? { breakMarks: breakMarksOfLayout(layout, breakStrings) } : {}),
     changeBars: options.changeBars ?? 'all-markup',
     changeBarsToggle: options.changeBarsToggle ?? false,
+    furnitureTextAsAttribute: furnitureText === 'attribute',
     ...(options.shadeFormFields !== undefined ? { shadeFormFields: options.shadeFormFields } : {}),
     ...(revisionStyles ? { revisionStyles } : {}),
     ...(revisionCellStyles ? { revisionCellStyles } : {}),
@@ -2383,7 +2247,7 @@ export function paintSemanticLayoutWithAuthorSlots(
     `markup:${JSON.stringify(options.revisionMarkup)}|facing:${options.facingPages}|rev:${revisionStyleContextKey(revisionStyles)}|cells:${revisionStyleContextKey(revisionCellStyles)}|marks:${options.showParagraphMarks ?? false}|` +
     // A reused page keeps its painted labels, so the labels and the section kinds key reuse.
     `${resolved.breakMarks ? `breaks:${breakMarkStringsCacheToken(breakStrings)}:${resolved.breakMarks.token}|` : ''}` +
-    `bars:${resolved.changeBars}:${resolved.changeBarsToggle}`;
+    `bars:${resolved.changeBars}:${resolved.changeBarsToggle}|furnitureText:${furnitureText}`;
   const previous = retainedPaints.get(container);
   const parametersUnchanged = previous?.parameters === parameters;
   const reusable = parametersUnchanged

@@ -2,8 +2,8 @@
 // band: the dash family, the two three-dimensional styles and `dashDotStroked`.
 //
 // Shared by paragraph (`w:pBdr`, §17.3.1.24), table (`w:tblBorders` §17.4.38, `w:tcBorders`
-// §17.4.66) and page borders, so every painter draws the same marks. Each value here was
-// measured in reference renders with `w:sz` from 2 to 96 eighths of a point.
+// §17.4.66) and page borders, so every painter draws the same marks. Each value here holds
+// for `w:sz` from 2 to 96 eighths of a point.
 
 import {
   compoundBorderStrokesForExtentPt,

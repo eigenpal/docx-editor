@@ -29,8 +29,8 @@ function stableColumns(columns: readonly number[]): boolean {
 function simple(side: TableBorderSide): boolean {
   return (
     side.state !== 'edge' ||
-    (side.style !== 'double' &&
-      side.style !== 'triple' &&
+    (side.line !== 'double' &&
+      side.line !== 'triple' &&
       Number.isFinite(side.widthPt) &&
       side.widthPt > 0)
   );

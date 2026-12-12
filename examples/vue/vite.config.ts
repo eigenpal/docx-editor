@@ -14,8 +14,8 @@ function canonicalFixturePlugin(): Plugin {
   const fixtures = new Map([
     ['/sample.docx', path.join(monorepoRoot, 'examples/vite/public/sample.docx')],
     [
-      '/comprehensive-word-element-test.docx',
-      path.join(monorepoRoot, 'e2e/fixtures/comprehensive-word-element-test.docx'),
+      '/comprehensive-element-test.docx',
+      path.join(monorepoRoot, 'e2e/fixtures/comprehensive-element-test.docx'),
     ],
     [
       '/harfbuzz-text-fidelity.docx',
@@ -137,6 +137,15 @@ export default defineConfig({
           {
             find: '@docx-editor.dev/pro/drawing',
             replacement: path.join(monorepoRoot, 'packages/pro/src/drawing/index.ts'),
+          },
+          {
+            find: '@docx-editor.dev/pro/hyphenation',
+            replacement: path.join(monorepoRoot, 'packages/pro/src/hyphenation/index.ts'),
+          },
+          // The pattern data of one language, from the generated JSON file.
+          {
+            find: /^@docx-editor\.dev\/hyphenation-patterns\/([a-z]+)$/,
+            replacement: `${path.join(monorepoRoot, 'packages/hyphenation-patterns/src')}/$1.json`,
           },
           {
             find: '@docx-editor.dev/pro/vue/webrtc',

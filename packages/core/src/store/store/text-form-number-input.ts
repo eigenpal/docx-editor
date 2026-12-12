@@ -1,4 +1,4 @@
-/** Normalize the protected numeric filling forms observed in Word. */
+/** Normalize the protected numeric filling forms that number fields accept. */
 export function normalizeTextFormNumber(text: string): string | null {
   let input = text.replace(/[A-Za-z\s$#,]/g, '');
   const accounting = input.startsWith('(') && input.endsWith(')');
@@ -11,7 +11,7 @@ export function normalizeTextFormNumber(text: string): string | null {
   return (accounting || minus !== -1 ? '-' : '') + (input || '0');
 }
 
-/** Word's empty numeric picture truncates, rather than rounds, the result. */
+/** An empty numeric picture truncates, rather than rounds, the result. */
 export function truncateTextFormNumber(input: string): string {
   let integer = input.replace(/^[+-]/, '').replace(/%$/, '').split('.')[0] || '0';
   if (input.endsWith('%')) integer = integer.length > 2 ? integer.slice(0, -2) : '0';

@@ -2,7 +2,7 @@
 //
 // What these tests pin down: after an edit, `editor.save()` exports the value the pages
 // paint (the cached result runs are rewritten first); a document whose results are already
-// fresh saves byte-identically with no revision bump and no undo entry; revision-marked
+// fresh saves byte-identically with no revision bump; a stale refresh adds no undo entry; revision-marked
 // results are left untouched; and a refresh+save+reopen document digests identically across
 // a second save (the D9 oracle for the rewrite being a fixed point). Fixtures mount FRESH —
 // the calibration gate requires a field's computed value to reproduce its cache once before
@@ -149,13 +149,28 @@ describe('save() refreshes stale REF results', () => {
     editor.destroy();
   });
 
-  test('a stale refresh is one ordinary transaction: revision bumps and it is undoable', async () => {
+  test('a stale refresh bumps the revision but adds no undo step', async () => {
     const editor = mount(FRESH_BODY);
+    const session = editor.surface!.session;
+    const loaded = new Uint8Array(session.save());
     editTarget(editor);
     const revisionAfterEdit = editor.getDocumentHandle().revision;
     await editor.save();
     expect(editor.getDocumentHandle().revision).toBeGreaterThan(revisionAfterEdit);
-    expect(editor.surface!.session.canUndo()).toBe(true);
+    // A save is not an edit: the first undo reverses the edit, and nothing remains.
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(new Uint8Array(session.save())).toEqual(loaded);
+    expect(session.canUndo()).toBe(false);
+    editor.destroy();
+  });
+
+  test('repeated saves add no undo steps', async () => {
+    const editor = mount(FRESH_BODY);
+    editTarget(editor);
+    await editor.save();
+    await editor.save();
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(editor.surface!.session.canUndo()).toBe(false);
     editor.destroy();
   });
 

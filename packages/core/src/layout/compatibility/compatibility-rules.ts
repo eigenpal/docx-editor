@@ -1,4 +1,4 @@
-// Every layout behavior that depends on the Word compatibility mode or on a compatibility
+// Every layout behavior that depends on the compatibility mode or on a compatibility
 // option, as a named rule. Layout asks `hasCompatibilityRule(compatibilityMode, 'name')` or
 // `profile.has('name')` and never compares mode numbers itself; the
 // `docx/no-raw-compatibility-mode` lint rule enforces that. See
@@ -9,11 +9,10 @@ import type { CompatibilityProfile } from './compatibility-profile.ts';
 /**
  * How a mode value lays out.
  *
- * - `legacy`: no declaration, 11, 12 or 14. Word lays out a document without a declaration
+ * - `legacy`: no declaration, 11, 12 or 14. Layout treats a document without a declaration
  *   as one that declares 12, the [MS-DOCX] default.
- * - `modern`: 15 and every value above it. Word lays out 16, 17, 99 and 9999 as 15.
- * - `unlisted`: any other value, such as 13, which Word reports as unreadable content. No
- *   rule applies.
+ * - `modern`: 15 and every value above it. Layout treats 16, 17, 99 and 9999 as 15.
+ * - `unlisted`: any other value, such as 13, which is an invalid declaration. No rule applies.
  */
 export type CompatibilityModeClass = 'legacy' | 'modern' | 'unlisted';
 
@@ -59,6 +58,10 @@ export const MODE_RULES = {
     'With automatic hyphenation on, an autofit column minimum lets a word break between letters; legacy modes keep each word whole',
     'ECMA-376 Part 1 §17.15.1.10 autoHyphenation'
   ),
+  hyphenationIgnoresZone: modern(
+    'Automatic hyphenation does not read the hyphenation zone: a word that does not fit hyphenates at any room left on the line',
+    'ECMA-376 Part 1 §17.15.1.53 hyphenationZone'
+  ),
   autofitRefitsNestedCells: modern(
     'A nested autofit table whose stated cell widths pass its room gives way above each column content minimum',
     'ECMA-376 Part 1 §17.4.52 tblLayout'
@@ -80,7 +83,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.18.44 ST_Jc'
   ),
   fixedTableContentEdgeOrigin: legacy(
-    'A table with an absolute width aligns the content edge of its aligned outer cell with the text column, with or without cell spacing; a leading alignment without a stated indent or table style keeps the outer edge',
+    'A table with an absolute width aligns the content edge of its aligned outer cell with the text column, with or without cell spacing; a leading alignment without a stated indent keeps the outer edge, and a conditional left cell margin moves it out',
     'ECMA-376 Part 1 §17.4.52 tblLayout'
   ),
   rowExceptionAlignment: legacy(
@@ -94,6 +97,10 @@ export const MODE_RULES = {
   floatingTableContentOrigin: legacy(
     'A floating table with a numeric offset or a left, inside, right, or outside alignment positions its cell content, not its outer edge',
     'ECMA-376 Part 1 §17.4.57 tblpPr'
+  ),
+  floatingTableIndentFrame: legacy(
+    'A floating table that is not right-to-left sits its table indent inside its positioning frame: w:tblpPr places the frame, which is the indent wider than the table, and text wraps around the frame',
+    'ECMA-376 Part 1 §17.4.50 tblInd'
   ),
   floatingTableBandHoldsSpaceAfter: legacy(
     'The last line of a paragraph and its space after must both clear a floating table band; later modes test the line alone',
@@ -128,7 +135,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.15.3.3 balanceSingleByteDoubleByteWidth'
   ),
   keepNextGivesTailLines: modern(
-    'A keep-with-next paragraph that fits whole gives its last lines to the next page with its successor',
+    'When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page',
     'ECMA-376 Part 1 §17.3.1.15 keepNext'
   ),
   legacyPercentTableContentWidth: legacy(
@@ -148,7 +155,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.4.1 bidiVisual'
   ),
   modernGridLineSideRules: modern(
-    'Side rules center on grid lines for covered dxa/auto shapes and one-rule percent widths; edge-aligned grids move by half a rule',
+    'Simple side rules center on grid lines for dxa/auto widths and one-rule percent widths; edge-aligned grids move by half the outer rule',
     'ECMA-376 Part 1 §17.4.38 tblBorders'
   ),
   noteAreaHoldsLineSpacing: modern(
@@ -158,6 +165,14 @@ export const MODE_RULES = {
   noteAreaHoldsSpaceAfter: modern(
     'A paragraph space after must fit above the footnote area; legacy modes let a paragraph that cites no footnote cross the area as it crosses a bottom margin',
     'ECMA-376 Part 1 §17.11 Footnotes and Endnotes'
+  ),
+  noteAreaKeepsNoticeRoom: legacy(
+    'Every footnote area keeps the height of the continuation notice below its notes; later modes take that height only where a note continues',
+    'ECMA-376 Part 1 §17.11.10 footnote'
+  ),
+  noteContinuationKeepsSeparator: modern(
+    'A footnote area that continues a note from an earlier page draws the separator; legacy modes draw the continuation separator',
+    'ECMA-376 Part 1 §17.11.23 separator'
   ),
   noteTableCellKeeps: modern(
     'Note reference bands in table rows honor cell widow control and keep-lines cuts',
@@ -172,11 +187,19 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §20.4.2.3 anchor'
   ),
   leftTabStopsPastMargin: legacy(
-    'A custom left tab stop past the margin is honoured, and the text after it may run past the margin. In modern modes the stop reaches the margin and its text wraps there',
+    'A custom left tab stop past the margin is honoured, the text after it may run past the margin, and later tabs stay on that line. In modern modes the stop reaches the margin and its text wraps there',
     'ECMA-376 Part 1 §17.3.1.37 tabs'
+  ),
+  alignedTabStopsPastIndent: legacy(
+    'A center, right, or decimal tab stop at or past the right indent keeps its position, the text aligned at it runs past the margin without a wrap, and later tabs stay on that line. In modern modes the stop reaches the margin at most, and its text ends at the margin for a stop up to the margin, or at the right indent for a stop past it',
+    'ECMA-376 Part 1 §17.3.1.37 tab'
   ),
   edgeStopKeepsTrailingTabs: legacy(
     'Outside a table cell, a tab after text that ends on a custom stop at the right edge stays on that line when no stop lies past it. In modern modes, and in table cells in every mode, the tab opens the next line',
+    'ECMA-376 Part 1 §17.3.3.32 tab'
+  ),
+  customStopPastMarginOpensLine: modern(
+    'Outside a table cell and away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin opens the next line and reaches its first stop there. A stop up to the margin takes the tab on its line. In legacy modes the tab stays on its line',
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
   oversizedRowKeepGroupReleases: legacy(
@@ -214,6 +237,10 @@ export const MODE_RULES = {
   pageBreakLinesStretch: legacy(
     'A justified line that ends in a page or column break stretches to the measure, unless it is the last line of its paragraph',
     'ECMA-376 Part 1 §17.3.3.1 br'
+  ),
+  noBreakSpacesStretch: legacy(
+    'On a justified line a no-break space (U+00A0) that ends a span stretches as a space does. Modern modes keep its advance',
+    'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
   repeatBoundaryUsesHeaderRule: legacy(
     "A complete body row directly below a repeated header row reserves the wider of its own top border and the header row's bottom border; modern modes keep the band of the row it follows in the table",
@@ -263,14 +290,33 @@ export const MODE_RULES = {
     'A wrapping object positioned from its paragraph never starts above the top margin',
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
+  sectionMarkAfterTableKeepsLine: modern(
+    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after when a table is directly before it. Its space before is not applied. In legacy modes it takes no room there either',
+    'ECMA-376 Part 1 §17.6.18 sectPr'
+  ),
   ownTableKeepsPageTopSpaceBefore: legacy(
     'A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area',
     'ECMA-376 Part 1 §17.4.57 tblpPr'
   ),
 } as const satisfies Record<string, ModeRule>;
 
-/** Rules that read compatibility options, so they need the parsed settings. */
+/**
+ * Rules that read compatibility options, or a mode value that the two mode classes do not
+ * separate, so they need the parsed settings.
+ */
 export const PROFILE_RULES = {
+  noBreakSpaceJoinsSpaces: {
+    behavior:
+      'A space beside a no-break space (U+00A0) is no line-break opportunity: the words on both sides of the group wrap as one word, across runs too, and an autofit column minimum holds the group. Mode 14 and modern modes apply it; no option turns it on. It separates mode 14 from the other legacy modes, so it reads the mode value',
+    source: 'ECMA-376 Part 1 §17.3.3.31 t',
+    applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
+  },
+  quarterTurnedFloatsLayOutTurned: {
+    behavior:
+      'A floating DrawingML shape, text box, picture, or group that turns at least 45° and less than 135°, or at least 225° and less than 315°, aligns and wraps text by its turned box: its extent with the width and height swapped about the same centre. An offset position still places the extent. Modes 11, 14, and modern modes apply it; mode 12 and a document without a declaration keep the extent. A wrap polygon turns with the object in every mode',
+    source: 'ECMA-376 Part 1 §20.1.7.6 xfrm (CT_Transform2D)',
+    applies: (p) => p.modeValue === 11 || p.modeValue === 14 || p.modeClass === 'modern',
+  },
   noColumnBalance: {
     behavior:
       'Fill text columns in source order without balancing a section. Only legacy modes read the option',

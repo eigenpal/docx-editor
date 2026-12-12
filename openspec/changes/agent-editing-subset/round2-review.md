@@ -1,7 +1,7 @@
 # Second extensive review
 
 This review follows the fresh consumer review and the initial PR checks.
-The root reviewer inspected text preservation, runtime queue ownership, errors, docs, and Word round trips.
+The root reviewer inspected text preservation, runtime queue ownership, errors, docs, and manual round trips.
 An independent high-reasoning reviewer inspected structural editing and cross-reviewed the queue fix.
 See `round2-structural-review.md` and `round2-queue-cross-review.md` for independent findings.
 
@@ -23,33 +23,33 @@ It exercises plain and split runs, hyperlinks, inline controls, bookmarks, and e
 Every matrix case must succeed, preserve wrapper metadata, and retain exact text after save/reopen.
 The matrix does not treat unexpected refusals as success.
 
-## Local Microsoft Word verification
+## Local manual verification
 
-Verified disposable documents in local Microsoft Word on 2026-09-13.
+Verified disposable documents manually on 2026-09-13.
 No inspected file displayed a repair prompt.
 
 - Report: four-row table values, header formatting, cell shading, nested lists, image recognition, and final sentinel.
 - Structural report: portrait first page, landscape appendix, table, visible blue inline image, header, and two-page layout.
 - Page fields: the appendix and footer displayed page 2; the total-page field displayed 2.
 - Pending contract: populated controls, targeted signer/date edits, hyperlink, tracked insertion/deletion, and confidential sentinel.
-- Review thread: resolved comment, reply text, and Word's reopen-thread action were visible.
+- Review thread: resolved comment, reply text, and the reopen-thread action were visible.
 
-The pending contract also completed a true Word serialization round trip:
+The pending contract also completed a true native-save serialization round trip:
 
-1. Open the API-generated contract in Word.
-2. Append ` — WORD CHECK` to its title using native Word editing.
+1. Open the API-generated contract in a desktop word processor.
+2. Append ` — ROUNDTRIP CHECK` to its title using native editing in that application.
 3. Undo the edit, verify its removal, redo it, and verify its return.
-4. Save in Word. The package changes from 2,424 bytes to 16,691 bytes.
-5. Read the Word-saved package through built editor-api exports under Node.
+4. Save in that word processor. The package changes from 2,424 bytes to 16,691 bytes.
+5. Read the saved package through built editor-api exports under Node.
 6. Verify the native edit, controls and locks, hyperlink, resolved comment, reply, and pending revisions.
 7. Accept revisions through editor-api, save, and reopen through editor-api.
-8. Open that result in Word. Confirm accepted text, retained title marker, hyperlink, and resolved-comment marker.
+8. Open that result in the word processor again. Confirm accepted text, retained title marker, hyperlink, and resolved-comment marker.
 
-The permanent checker is `examples/editor-api-consumers/word-roundtrip-check.ts`.
+The permanent checker is `examples/editor-api-consumers/roundtrip-check.ts`.
 Its README documents the manual preparation steps.
-Disposable evidence files are under `/tmp/pr811-word-round2/`; they are not committed fixtures.
+Disposable evidence files are under `/tmp/pr811-roundtrip-round2/`; they are not committed fixtures.
 Saving the unedited report and structural fixture did not change their bytes.
-Those two checks establish Word rendering, not a Word serialization round trip.
+Those two checks verify rendering, not a native serialization round trip.
 Native Office.js execution was unavailable because no document-control session was connected.
 This review does not claim exhaustive runtime equivalence with native Office.js.
 
@@ -58,7 +58,7 @@ This review does not claim exhaustive runtime equivalence with native Office.js.
 - The final full local suite passed 13,100 tests across 1,049 files, with zero failures.
 - Workspace typechecks and core/editor-api builds passed.
 - Both fresh consumer apps passed under Node against built exports.
-- The Word round-trip checker passed against those built exports.
+- The native round-trip checker passed against those built exports.
 - The Chromium report app passed with no console errors. Its saved file passed server preservation checks.
 - Documentation parsing, neutral-lane checks, and strict OpenSpec validation passed.
 - Structural follow-up passed 16 tests, including three inherited-style refusals and one positive namespace/instance case.

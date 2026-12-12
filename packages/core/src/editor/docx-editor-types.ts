@@ -8,13 +8,18 @@ import type { FieldResultsMode } from '../store/package/field-result-mode.ts';
 import type { ReviewPaneOptions } from '../contracts/review-pane.ts';
 import type { ReviewDisplayMode } from '../layout/revision-projection.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
+import type { LocalFontsMode } from './local-fonts.ts';
+import type { LocalFontAccess } from './local-font-files.ts';
 import type {
   PopupChromeRegistrationOptions,
   ContentControlWidgetChromeHandlers,
   InvalidTextFormFieldChromeHandlers,
+  DeleteCellsChromeHandlers,
 } from './popup-sessions.ts';
 import type { TextFormFieldChromeHandlers } from './text-form-field-session.ts';
+import type { TableMenuChromeHandlers } from './table-menu-chrome.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import type { LockedControlNavigation } from './paginated-surface-options.ts';
 /**
  * Instance-level types for `createDocxEditor` — kept out of the composition root so
@@ -66,20 +71,25 @@ export interface DocxEditorConfig {
    */
   container?: HTMLElement;
   /**
-   * A document to load at construction: DOCX bytes, or `'blank'` for Word's blank
+   * A document to load at construction: DOCX bytes, or `'blank'` for the standard blank
    * template. A `DocumentHandle` cannot be re-opened (the handle is identity, not
    * content), so passing one emits a typed `error` event rather than silently loading
    * nothing. Omitting this mounts NO document, which is not the same as an empty one.
    */
   document?: DocumentSource;
   /**
-   * Font bytes for Word-accurate (HarfBuzz-shaped) line wrap and pagination. Omitted,
-   * layout falls back to a fixed-width estimate; fonts embedded in the document are
-   * wired in automatically either way. For Word's default faces (Calibri, Times New
-   * Roman, …) pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` — a bare
-   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or
-   * merge several origins yourself with `composeFontConfiguration`. Sampled per load;
-   * failures degrade to the fixed measurer and report through `onFontError`.
+   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Every editor needs
+   * them: pass `packagedFonts()` and `googleFonts()` from `@docx-editor.dev/fonts`, or your own
+   * font files. Fonts embedded in the document are wired in automatically either way. A bare
+   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or merge
+   * several origins yourself with `composeFontConfiguration`. Sampled per load; failures
+   * degrade to the fixed measurer and report through `onFontError`.
+   *
+   * The type lets you omit it, but each editor needs a font choice. Omitted, text without a
+   * font file uses browser measurement or fallback metrics, and the editor prints a setup error
+   * to the console at run time, also for a blank document. Pass `[]` to use no font files on
+   * purpose: layout is the same, and the console stays quiet. The `font.missing` and
+   * `font.installed` diagnostics report in each case.
    *
    * Pass a {@link FontResolver} instead to resolve ON DEMAND: the function is called once
    * per load, after the document is parsed, with the families it actually declares, and
@@ -87,9 +97,26 @@ export interface DocxEditorConfig {
    * nothing. Note that a fetching resolver makes opening a document perform network
    * requests — the engine never supplies one, so that stays your call.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping execution limits. Omitted, the per-face byte ceiling remains 16 MiB. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts that are installed on the reader's computer, for a family that
+   * no font source and no metric-compatible substitute serves.
+   *
+   * - `'detect'` (default): use the installed font. The browser draws it and measures it.
+   * - `'off'`: never draw or measure the declared family from the computer. The family renders
+   *   in its fallback face and the font notice lists it. The fallback stacks can still name
+   *   installed faces: for the same line breaks on every computer, also supply font sources.
+   * - `'read'`: as `'detect'`, and read the font file when the browser grants `local-fonts` to
+   *   the origin, so that HarfBuzz measures it. The editor never prompts by itself. While the
+   *   permission can still be granted, the font notice offers an Allow button; see
+   *   {@link DocxEditorInstance.requestLocalFontAccess}. Chromium desktop browsers only.
+   *
+   * It never changes document fonts, app fonts, or metric-compatible substitutes. Change it
+   * later with {@link DocxEditorInstance.setLocalFonts}.
+   */
+  localFonts?: LocalFontsMode;
   author?: string;
   /** BCP-47 locale for regional date input and generated labels; defaults to en-US. */
   locale?: string;
@@ -106,10 +133,25 @@ export interface DocxEditorConfig {
    * Opt-in relaxation of content-control `w:lock`: with `allowFormattingInLockedContent`,
    * `contentLocked` / `sdtContentLocked` controls refuse typing, pasting and deleting their
    * text as always, but accept run formatting (toolbar, shortcuts, automation `setFont`) —
-   * for hosts that protect WHAT a control says and let authors style it. Default: Word's
+   * for hosts that protect WHAT a control says and let authors style it. Default: the standard
    * behaviour, where a content lock refuses every edit including formatting.
    */
   contentLockPolicy?: ContentLockPolicy;
+  /**
+   * Budgets for the bounded package read of the documents this editor opens: archive entries
+   * and size, XML parts, relationships, and XML bytes and elements.
+   *
+   * They apply to the document at creation, `load()`, `replaceDocument`, a document refresh, and
+   * the result of a document compare. Pasted content has fixed budgets of its own, and a
+   * collaboration room has its own limits. Every field is optional, inside `zip` and `xml` too;
+   * an unset field keeps its default. A document over a budget does not open: `openFailure` has
+   * the reason `too-large` and a code such as `open.part-limit`. Each XML part is one archive
+   * entry, so raise `zip.maxEntries` with `maxXmlParts` above 10,000. The engine ceilings on XML
+   * bytes and elements still apply. Fixed for the instance. Counts and byte sizes must be
+   * integers of zero or more, and `zip.maxRatio` a finite number of zero or more, as
+   * `createServer` requires; any other value throws a `TypeError` that names the field.
+   */
+  limits?: OoxmlPackageLimits;
   /**
    * The mode the editor opens in — one prop, matching the toolbar's three-state pill.
    *
@@ -130,7 +172,7 @@ export interface DocxEditorConfig {
    * How painted tracked changes are coloured. Presentation only — nothing is serialised.
    *
    * - `'author'` (the DEFAULT) — every change takes its author's colour from the
-   *   `--doc-review-author-N` ramp, by order of first appearance, as Word does. Restyle a
+   *   `--doc-review-author-N` ramp, by order of first appearance. Restyle a
    *   slot under `.docx-editor` to change the ramp.
    * - `'kind'` — insertions green, deletions red, so "added" and "removed" are what a
    *   glance tells apart, whoever proposed them.
@@ -179,8 +221,8 @@ export interface DocxEditorConfig {
   fieldDate?: Date;
   /**
    * How the caret moves through an inline control with a content lock. `'atomic'` makes such a
-   * control one caret unit; `'characters'` (the default) walks through its characters, as Word
-   * does. Fixed for the instance.
+   * control one caret unit; `'characters'` (the default) walks through its characters. Fixed
+   * for the instance.
    */
   lockedControlNavigation?: LockedControlNavigation;
   /** Override raster decode for insert/replace image commands; defaults to browser/headless. */
@@ -321,7 +363,7 @@ export interface BookmarkMarkOptions {
   readonly print?: boolean;
 }
 
-/** Host chrome that edits a clicked Office Math equation. */
+/** Host chrome that edits a clicked OMML equation. */
 export interface EquationChromeHandlers {
   readonly onPopover?: (activation: EquationActivation) => void;
 }
@@ -365,6 +407,43 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   setFonts(fonts: DocxEditorConfig['fonts']): Promise<void>;
+
+  /**
+   * Change the `localFonts` mode of the open document. Edits, undo history, the selection, and
+   * a collaboration session stay. Leaving `'read'` forgets the faces read from installed files.
+   * Document and app fonts stay installed, so the pages lay out again once, when the fonts
+   * settle. Resolves when the fonts settle.
+   *
+   * Rejects with code `invalidArgs` for a value that is not a mode, and keeps the current
+   * mode. Rejects with code `destroyed` after `destroy()`.
+   * @public
+   */
+  setLocalFonts(mode: LocalFontsMode): Promise<void>;
+  /**
+   * The state of the `local-fonts` permission for this editor. It never shows a prompt.
+   *
+   * The state belongs to the window that the editor is attached to. Before the first
+   * `attach()`, it waits for that attach, and resolves to `'unsupported'` when no attach comes
+   * within 5 seconds. A host can call it as soon as it has the editor.
+   * @public
+   */
+  localFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * Ask the reader for the `local-fonts` permission, so that `localFonts: 'read'` can read the
+   * files of installed fonts. Call it from a click or a key press: the browser shows its
+   * prompt only during a user activation. The font notice calls it from its Allow button.
+   *
+   * On a grant, the editor reads the families that have no font file, and the pages lay out
+   * again once. Resolves to the state after the prompt. Resolves to `'disabled'` outside
+   * `'read'` mode and after `destroy()`, and to `'unsupported'` or `'blocked'` where no prompt
+   * can show. A second call while the prompt is open joins the first. It resolves when the
+   * reader answers, before the files are read. When the editor moves to another window or
+   * loads another document while the prompt is open, it resolves to the answer of the first
+   * window, and `snapshot().localFontAccess` follows the window the editor is in. It never
+   * changes the mode.
+   * @public
+   */
+  requestLocalFontAccess(): Promise<LocalFontAccess>;
 
   /** Bumps on mount, detach, destroy, and document reload — guards async image intents. */
   readonly mountGeneration: number;
@@ -432,9 +511,30 @@ export interface DocxEditorInstance extends Editor {
     handlers: ContentControlWidgetChromeHandlers,
     options?: PopupChromeRegistrationOptions
   ): Unsubscribe;
+  /**
+   * Register the Delete cells dialog. Backspace over a block of selected cells that is neither
+   * whole rows nor whole columns sends a `DeleteCellsSession`; with no registration,
+   * Backspace clears the cells. Disposal cancels the registration's open sessions. Manual
+   * renderers take priority over fallback renderers.
+   */
+  setDeleteCellsChrome(
+    handlers: DeleteCellsChromeHandlers,
+    options?: PopupChromeRegistrationOptions
+  ): Unsubscribe;
   /** Register invalid protected-field acknowledgement chrome. */
   setInvalidTextFormFieldChrome(
     handlers: InvalidTextFormFieldChromeHandlers,
+    options?: PopupChromeRegistrationOptions
+  ): Unsubscribe;
+  /**
+   * Register the menu that the grip of a table row, column, or table opens. Before each
+   * request the engine selects that row, column, or table, so menu rows act on the selection.
+   * Returns an unsubscribe. A manual registration takes priority over a `fallback` one, and
+   * the most recent one of each wins. With no registration for a kind, the engine paints its
+   * own menu for rows and columns, and a table grip press only selects the table.
+   */
+  setTableMenuChrome(
+    handlers: TableMenuChromeHandlers,
     options?: PopupChromeRegistrationOptions
   ): Unsubscribe;
   /** Wire the host equation popover to painted equation clicks. */
@@ -478,7 +578,7 @@ export interface DocxEditorInstance extends Editor {
   stateVersion(): number;
   /**
    * Which measurer the current document's layout runs on, and whether shaped
-   * resolution is still in flight — the honest "are wrap points Word-accurate yet?"
+   * resolution is still in flight — the honest "are wrap points accurate yet?"
    * readout a host shows instead of guessing. `fixed` with `resolving: false` is the
    * steady state for a document with no usable font source (the documented zero-config
    * fallback); `shaped` means HarfBuzz measurement over real font bytes. Changes bump
@@ -486,7 +586,7 @@ export interface DocxEditorInstance extends Editor {
    */
   fontMeasurement(): FontMeasurementState;
   /**
-   * Every author the review surface DRAWS, in Word's slot order, with the colour the review
+   * Every author the review surface DRAWS, in slot order, with the colour the review
    * chrome draws them in. The discovery surface a legend or colour picker builds on —
    * authors depend on the loaded file, so they cannot be known at configuration time.
    *

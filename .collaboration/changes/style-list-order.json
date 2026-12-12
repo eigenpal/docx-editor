@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The style catalog listed styles by a fixed name rank and document order.",
+  "after": "The catalog reads qFormat, uiPriority, semiHidden, and hidden, and orders and flags the entries for a style list.",
+  "reason": "The catalog is a local read of styles.xml for the picker. No operation, shared state, or synchronization changes.",
+  "tests": [
+    "packages/core/src/binding/__tests__/document-catalog.test.ts",
+    "packages/react/test/paragraph-style-list.test.tsx",
+    "packages/vue/test/paragraph-style-list.test.ts"
+  ],
+  "changeset": "style-list-quick-styles",
+  "migration": null
+}

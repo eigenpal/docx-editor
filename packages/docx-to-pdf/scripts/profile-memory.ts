@@ -15,7 +15,7 @@ import { HARD_MAX_FONT_BYTES } from '@docx-editor.dev/core/layout';
 import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 import {
   cjkFonts,
-  installedWordFonts,
+  installedFonts,
   supplementalFonts,
   PDF_GLYPH_FALLBACKS,
 } from '../src/font-provisioning.ts';
@@ -65,7 +65,7 @@ const opened = await openFontBackedDocumentForExport(bytes, {
   displayMode: 'proposed',
   reuseAcrossRevisions: false,
   glyphFallbacks: PDF_GLYPH_FALLBACKS,
-  fonts: [installedWordFonts, fonts, supplementalFonts, cjkFonts],
+  fonts: [installedFonts, fonts, supplementalFonts, cjkFonts],
 });
 if (!opened.ok) throw new Error(opened.reason);
 record('opened');

@@ -67,7 +67,7 @@ test('keeps in-word hyphens readable across DOCX run and style boundaries', () =
   expect(structuralBoundary.finish()).toBe('source<br>\\-to');
 });
 
-test('keeps one style delimiter around Word runs split at spaces', () => {
+test('keeps one style delimiter around runs split at spaces', () => {
   const writer = new MarkdownInlineWriter({
     tableCell: false,
     displayMode: 'all-markup',

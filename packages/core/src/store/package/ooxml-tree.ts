@@ -5,6 +5,7 @@
 // and the name/namespace machinery all three share in ooxml-shared.ts — everything is
 // re-exported from here, so importers keep one module to reach for.
 
+import { transitionalAttributes, transitionalNamespaceUri } from './strict-identifiers.ts';
 import { readXml, type XmlLimits, type XmlNode, type XmlRejection } from './xml-reader.ts';
 import { noteKindCompatible } from './ooxml-note-kinds.ts';
 import {
@@ -276,7 +277,7 @@ export interface OoxmlParagraphNode extends OoxmlElementBase<
  * Nothing here is a runtime URL — the sanitized projection is computed separately (see
  * `hyperlinkTargetOf`), and only that reaches a DOM or navigation sink.
  *
- * Bookmark markers are admitted as children because Word writes them inside links; anything
+ * Bookmark markers are admitted as children because files carry them inside links; anything
  * else it can carry (a drawing, a field, a nested SDT) stays `generic` at its position, so a
  * link around a picture keeps both the picture and the link.
  *
@@ -1186,7 +1187,7 @@ export interface OoxmlContentControlDataBindingNode extends OoxmlElementBase<
 }
 
 /**
- * `w14:checkbox` — Microsoft extension, not an ECMA-376 type choice. Distinguishable from
+ * `w14:checkbox` — a vendor extension, not an ECMA-376 type choice. Distinguishable from
  * untyped rich-text controls that merely wrap a `w:sym`.
  */
 export interface OoxmlContentControlCheckboxNode extends OoxmlElementBase<
@@ -1633,7 +1634,8 @@ function namespaceDeclarations(
   const authored: OoxmlNamespaceBinding[] = [];
   for (const name in element.attributes) {
     if (name !== 'xmlns' && !name.startsWith('xmlns:')) continue;
-    const namespaceUri = element.attributes[name]!;
+    // A Strict namespace reads as its Transitional equivalent (`strict-identifiers.ts`).
+    const namespaceUri = transitionalNamespaceUri(element.attributes[name]!);
     bindings ??= new Map(inherited);
     const prefix = name === 'xmlns' ? '' : name.slice('xmlns:'.length);
     if (
@@ -1798,7 +1800,7 @@ export function openElement(
 ): OpenedElement {
   const declarations = namespaceDeclarations(element, inherited);
   const name = resolveElementName(element.name, declarations.bindings);
-  const { resolvedAttributes, attributes } = metadata.recordRead(
+  const { resolvedAttributes, attributes: authoredAttributes } = metadata.recordRead(
     element.attributes,
     declarations.bindings,
     () => {
@@ -1809,6 +1811,7 @@ export function openElement(
       };
     }
   );
+  const attributes = transitionalAttributes(name.namespaceUri, name.localName, authoredAttributes);
   validateQNameAttributeValues(
     attributes,
     declarations.bindings,

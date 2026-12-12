@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A participant typed in a paragraph that a peer joined into the paragraph before it, and then typed again after that text while the peer undid the join. The second write copied the first text into the joined paragraph as a moved copy. A moved copy named no character it showed after, so when the undo took the joined text out, the copy stayed at the end of the first paragraph, hid its original in the restored paragraph, and took the later typing with it.",
+  "after": "A copy that a write makes of following text records, in an ordinary follow mark, the character it showed after. When the characters before that copy are deleted, the copy follows that character as typed text does, with the rest of its insert and the text typed right after it. A copy without such a mark, as earlier writers made, shows where it stands, as before.",
+  "reason": "The writer adds one follow mark per adopted copy, a mark kind that every replica of this format already reads. The read rule reads marks, deleted flags, and holders that every replica holds alike, so every replica of this release shows one result in either client order. A released participant reads such a mark on a copy with its earlier rule and shows the copy where it stands, the result before this change, only after this race. Its edits project against its own view and write valid shared updates, which this release reads with the new rule. No stored field changes meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-join-peer-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-following-copy-hides-original.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-undo-cycle-fuzz.test.ts"
+  ],
+  "changeset": "collab-undo-join-peer-typing",
+  "migration": null
+}

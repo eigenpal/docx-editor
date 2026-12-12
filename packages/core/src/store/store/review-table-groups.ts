@@ -61,7 +61,7 @@ function rowLevelChildren(node: OoxmlElement): OoxmlNode[] {
   return out;
 }
 
-// Word-created nested rows include tracked cell paragraph marks. Those marks
+// Tracked nested rows in files include tracked cell paragraph marks. Those marks
 // distinguish a complete row decision from a standalone nested row-end marker.
 function hasTrackedCellParagraphs(
   row: OoxmlElement,
@@ -101,7 +101,7 @@ function hasTrackedCellParagraphs(
 }
 
 /**
- * Word presents consecutive tracked rows by one author as a single table fragment.
+ * Review presents consecutive tracked rows by one author as a single table fragment.
  * Their same-direction text and paragraph marks belong to that decision even when
  * their revision IDs, timestamps, or authors differ. Cell/property revisions and
  * opposite-direction content remain independent decisions.
@@ -220,7 +220,7 @@ function groupRowRevisions(
     for (const child of node.children) walk(child, tableDepth + (isW(node, 'tbl') ? 1 : 0));
   };
   walk(part.root);
-  // Nested markers appear at the row end in Word's review flow. They join
+  // Nested markers appear at the row end in the review flow. They join
   // following same-author text before the enclosing cell ends, rather than
   // unconditionally joining the outer row. An unchanged row breaks the chain.
   let pending: { marker: OoxmlElement; row: OoxmlElement } | undefined;

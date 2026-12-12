@@ -55,9 +55,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * });
  * ```
  *
- * This is a DocxEditor-owned API whose shape is compatible with a documented subset of Word's
- * JavaScript object model. It is not Office.js, it does not run in an Office add-in host, and it
- * depends on no Microsoft package: every type in this surface is independently authored here.
+ * This is a DocxEditor-owned API whose shape is compatible with a documented subset of the
+ * Office.js object model. It is not Office.js, it does not run in an Office.js add-in host, and it
+ * depends on no upstream Office.js package: every type in this surface is independently authored
+ * here.
  *
  * @packageDocumentation
  * @public
@@ -85,8 +86,16 @@ export * from './runtime/public.ts';
  * @public
  */
 export interface DocxEditorNamespace {
-  /** A runtime over DOCX bytes. Additionally offers `save()`. */
-  createServer(bytes: Uint8Array, options?: CreateServerOptions): Promise<DocxEditorServerRuntime>;
+  /**
+   * A runtime over DOCX bytes. Additionally offers `save()`.
+   *
+   * Pass `'blank'` to start from the standard blank template, the same document that the React
+   * and Vue editors open for `document="blank"`. Any other string refuses with `InvalidArgument`.
+   */
+  createServer(
+    source: Uint8Array | 'blank',
+    options?: CreateServerOptions
+  ): Promise<DocxEditorServerRuntime>;
   /** A DOM-free runtime over one experimental collaboration replica. */
   createCollaborative(
     bytes: Uint8Array,
@@ -112,6 +121,9 @@ export interface DocxEditorNamespace {
  *   await context.sync();
  * });
  * const saved = await runtime.save();
+ *
+ * // Or start from an empty document.
+ * const fresh = await DocxEditor.createServer('blank', { author: 'Payroll bot' });
  * ```
  *
  * @public

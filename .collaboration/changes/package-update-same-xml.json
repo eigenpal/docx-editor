@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An update that differs from the open package only in XML form (attribute order, unused namespace declarations) installs and records a package edit.",
+  "after": "Such an update keeps the open part and records nothing. A real difference records the same effects as before.",
+  "reason": "Peers that do not have this change still receive and apply the same journals for real updates; a no-op update now sends no journal.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/replace-document-peers.test.ts",
+    "packages/core/src/store/__tests__/package-update.test.ts"
+  ],
+  "changeset": "replace-same-xml-no-change",
+  "migration": null
+}

@@ -7,13 +7,14 @@ import { useTranslation } from '../i18n';
 import { useDocxEditor } from './context';
 import { absolutePointInScroller } from './scroller-geometry.ts';
 import { useEditorState } from './useEditorState.ts';
-import { isDomNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isDomNode } from '@docx-editor.dev/core/editor';
 
 interface EquationPopupState {
   readonly activation: EquationActivation;
   readonly mountGeneration: number;
   readonly draft: string;
-  readonly error: boolean;
+  /** The localized reason of the last refused apply or delete, or null. */
+  readonly error: string | null;
 }
 
 const selectSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => snapshot;
@@ -80,7 +81,7 @@ export function DocxEditorEquation() {
           activation,
           mountGeneration: editor.mountGeneration,
           draft: activation.equation.linear,
-          error: false,
+          error: null,
         });
       },
     });
@@ -107,7 +108,7 @@ export function DocxEditorEquation() {
     const view = ownerDocument?.defaultView;
     if (!panel || !ownerDocument || !view) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       close(true);
     };
@@ -145,22 +146,33 @@ export function DocxEditorEquation() {
 
   const apply = useCallback((): boolean => {
     if (!state || !editor?.surface || !mutationAvailability.replaceEnabled) return false;
-    const applied = editor.surface.equations.applyEquation(
-      state.activation.equation.id,
-      state.draft
-    );
-    if (applied) close(true);
-    else setState((current) => (current ? { ...current, error: true } : current));
-    return applied;
-  }, [editor, state, close, mutationAvailability.replaceEnabled]);
+    const equations = editor.surface.equations;
+    const equationId = state.activation.equation.id;
+    const applied = equations.applyEquation(equationId, state.draft);
+    if (applied) {
+      close(true);
+      return true;
+    }
+    // The engine says why the typed text was refused, for example ragged matrix rows.
+    const check = equations.can(equationId, 'replace', state.draft);
+    // A reason without a translation falls back to the generic text, never to engine English.
+    const reason = check.ok ? null : check.reason;
+    const localized = localizeDisabledReason(reason, t);
+    const error = localized && localized !== reason ? localized : t('equationPopup.refused');
+    setState((current) => (current ? { ...current, error } : current));
+    return false;
+  }, [editor, state, close, mutationAvailability.replaceEnabled, t]);
 
   const remove = useCallback((): boolean => {
     if (!state || !editor?.surface || !mutationAvailability.removeEnabled) return false;
     const removed = editor.surface.equations.removeEquation(state.activation.equation.id);
     if (removed) close(true);
-    else setState((current) => (current ? { ...current, error: true } : current));
+    else
+      setState((current) =>
+        current ? { ...current, error: t('equationPopup.refused') } : current
+      );
     return removed;
-  }, [editor, state, close, mutationAvailability.removeEnabled]);
+  }, [editor, state, close, mutationAvailability.removeEnabled, t]);
 
   if (!state) return null;
   const describedBy = [
@@ -188,17 +200,19 @@ export function DocxEditorEquation() {
         ref={inputRef}
         className="docx-equation-popup__input"
         data-testid="equation-popup-input"
+        // Linear math is left-to-right notation in every locale.
+        dir="ltr"
         value={state.draft}
         placeholder={t('equationPopup.placeholder')}
         spellCheck={false}
         aria-describedby={describedBy || undefined}
         onChange={(event) =>
           setState((current) =>
-            current ? { ...current, draft: event.target.value, error: false } : current
+            current ? { ...current, draft: event.target.value, error: null } : current
           )
         }
         onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           apply();
         }}
@@ -210,7 +224,7 @@ export function DocxEditorEquation() {
           data-testid="equation-popup-error"
           role="alert"
         >
-          {t('equationPopup.refused')}
+          {state.error}
         </div>
       ) : null}
       {mutationAvailability.reason ? (

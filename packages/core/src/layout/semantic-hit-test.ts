@@ -30,7 +30,7 @@ import { snapToSoundMarkCluster } from './sound-mark-hit.ts';
 // range, no element rectangle and no remeasurement of painted output. That is what makes the
 // behaviour identical between adapters and provable headlessly.
 //
-// The rules it encodes are the ones a word processor is expected to follow, and every one of
+// The rules it encodes are the expected editing behavior, and every one of
 // them is about a point that is NOT on a glyph:
 //
 //   - left of a line's first glyph (an indent, a margin, a cell's left padding) is the START
@@ -71,8 +71,15 @@ import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layou
 import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origin.ts';
 import { pointInDrawingClip } from './drawing-wrap.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
-import { blockDistance, isCollapsedSectionMark, weightedDistance } from './hit-test-blocks.ts';
+import {
+  blockDistance,
+  collapsedMarkAtPoint,
+  isCollapsedSectionMark,
+  paintsAt,
+  weightedDistance,
+} from './hit-test-blocks.ts';
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { bottomToTopCaretInLayout, pointInBottomToTopCell } from './table-cell-text-direction.ts';
 import { hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
 
@@ -540,11 +547,14 @@ function resolveBlocks(
   if (blocks.length === 0) return null;
 
   // A collapsed section mark keeps a fragment for the caret, but it shows nothing and takes no
-  // flow height, so it overlaps the next section's first line. A press reaches it only when no
-  // other block on the page can answer.
+  // flow height, so it overlaps the next section's first line. A press reaches it on its own
+  // line band when no other block holds the point, or when no other block can answer.
   const marks = blocks.filter(isCollapsedSectionMark);
   if (marks.length > 0 && marks.length < blocks.length) {
     const others = blocks.filter((block) => !isCollapsedSectionMark(block));
+    const owner = collapsedMarkAtPoint(marks, others, point);
+    const owned = owner ? resolveOneBlock(owner, point, context, cell) : null;
+    if (owned) return owned;
     return (
       resolveBlocks(others, point, context, cell) ?? resolveBlocks(marks, point, context, cell)
     );
@@ -552,14 +562,22 @@ function resolveBlocks(
 
   // Positioned paragraphs may overlap. Resolve their shared band in reverse paint order,
   // including ordinary anchor text painted after them. Keep ordinary flow's edge rules.
-  if (
-    blocks.some(
-      (block) => block.kind === 'paragraph' && block.outOfFlow && contains(block.box, point)
-    )
-  ) {
+  const positioned = blocks.filter(
+    (block) => block.kind === 'paragraph' && block.outOfFlow && contains(block.box, point)
+  );
+  if (positioned.length > 0) {
+    // A body frame carries its placement; a frame of a header or footer story does not.
+    const storyFrame = positioned.some(
+      (block) => block.kind === 'paragraph' && !block.positionedFrame
+    );
     for (let index = blocks.length - 1; index >= 0; index -= 1) {
       const block = blocks[index]!;
       if (!contains(block.box, point)) continue;
+      // Beside a frame of a header or footer story, an ordinary paragraph answers only over
+      // what it paints. The blank part of its line under the frame, such as a page number
+      // beside the footer text, belongs to the frame.
+      if (storyFrame && block.kind === 'paragraph' && !block.outOfFlow && !paintsAt(block, point))
+        continue;
       const hit = resolveOneBlock(block, point, context, cell);
       if (hit) return hit;
     }
@@ -1080,7 +1098,7 @@ export function spanOffsetX(
  *
  * The height comes from the RUN at the insertion point, not from the line. A line is as tall
  * as its largest run, so a caret in 11pt text on a line that also carries 36pt text was drawn
- * three times the height of the text it sits in. Word sizes the insertion point to the run it
+ * three times the height of the text it sits in. The engine sizes the insertion point to the run it
  * would type into, which is also how the painter already draws the selection band: every run
  * is its own inline box, and the band steps with the text.
  *
@@ -1123,7 +1141,7 @@ export function caretBoxOnLine(
     // Subtracting `leading` alone was right only while every rule put its extra above — the
     // rules that put it below leave `leading` at zero, so the whole spaced box read as text.
     const leading = line.leading ?? 0;
-    const band = Math.max(0, line.box.height - leading - (line.trailingSpacing ?? 0));
+    const band = Math.max(0, line.box.height - leading - depthBelowGlyphs(line));
     // A line with NO BOX AT ALL — height zero, not merely a box its spacing consumes — is
     // the empty `w:p` a cell must end with after a nested table. It takes no flow height, so
     // there is no band to size a caret from, and falling through to zero paints a 0px caret

@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Table autofit measured a legacy check box by its placeholder glyph, which is narrower than the drawn box, so the cell could be too narrow for its line.",
+  "after": "Autofit measures the box one font size wide, as line layout draws it.",
+  "reason": "The change is confined to table column widths in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/legacy-checkbox-autofit-width.test.ts"],
+  "changeset": "checkbox-autofit-width",
+  "migration": null
+}

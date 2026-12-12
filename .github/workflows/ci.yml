@@ -72,7 +72,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: "${{ matrix.check == 'lint' && '0' || '1' }}"
+          # `typecheck` and `packages` compare with the base branch to decide whether to run the
+          # Vue type checks.
+          fetch-depth: "${{ (matrix.check == 'lint' || matrix.check == 'typecheck' || matrix.check == 'packages') && '0' || '1' }}"
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -141,6 +143,11 @@ jobs:
       - name: Type check
         if: "matrix.check == 'typecheck'"
         run: bun run typecheck
+      # bun check skips `.vue` files. Pull requests run vue-tsc only when they touch Vue code;
+      # pushes to main always run it, so a core change that breaks a `.vue` file is still caught.
+      - name: Vue type check
+        if: "matrix.check == 'typecheck'"
+        run: node scripts/typecheck-vue.mjs --project vue ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
       - name: i18n locale + typed-exports sync check
         if: "matrix.check == 'typecheck'"
         run: bun run i18n:validate
@@ -185,6 +192,11 @@ jobs:
       - name: Check demo loading backgrounds
         if: "matrix.check == 'browser'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/demo-loading-background.interaction.spec.ts
+      # Closing the Paragraph dialog keeps the scroll position and a collapsed caret, which
+      # happy-dom cannot reproduce.
+      - name: Check Paragraph dialog focus and scroll
+        if: "matrix.check == 'browser'"
+        run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/paragraph-dialog.interaction.spec.ts
       - name: Check table revision grouping in the editor
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/table-review-grouping.interaction.spec.ts
@@ -229,6 +241,9 @@ jobs:
       - name: PDF packed consumer check
         if: "matrix.check == 'packages'"
         run: "bun run --filter '@docx-editor.dev/docx-to-pdf' check:consumer"
+      - name: Fonts packed consumer check
+        if: "matrix.check == 'packages'"
+        run: "bun run --filter '@docx-editor.dev/fonts' check:consumer"
       - name: Published-package artifact check
         if: "matrix.check == 'packages'"
         run: bun run check:package-artifacts
@@ -244,6 +259,11 @@ jobs:
       - name: Root and example type check
         if: "matrix.check == 'packages'"
         run: bun run typecheck:root
+      # Nuxt loads its module from packages/nuxt/dist, which `build:packages` does not build.
+      # The script builds it only when the check runs.
+      - name: Nuxt example type check
+        if: "matrix.check == 'packages'"
+        run: node scripts/typecheck-vue.mjs --project nuxt --build-nuxt ${{ github.event_name == 'push' && '--all' || format('--base origin/{0}', github.base_ref) }}
       - name: Example regression tests
         if: "matrix.check == 'packages'"
         run: bun test ./examples/shared/example-text.test.ts ./examples/vite/src/CollaborationDemo.test.tsx
@@ -273,7 +293,7 @@ jobs:
       - name: Fonts package Google catalog check
         if: "matrix.check == 'packages'"
         run: bun run check:google-catalog
-      - name: Word font width fidelity
+      - name: Font width fidelity
         if: "matrix.check == 'packages'"
         timeout-minutes: 5
         run: bun run check:font-width-fidelity
@@ -346,6 +366,10 @@ jobs:
           else
             bun run collaboration:check --base "$BASE_SHA" --target "$TARGET_BRANCH"
           fi
+      - name: Check collaboration storage and recovery
+        run: |
+          node examples/collaboration-hocuspocus/server/check-storage.ts
+          bun test ./examples/collaboration-hocuspocus/server/sqlite-rooms.test.ts
       - name: Pack collaboration candidate
         run: node scripts/collaboration/cli.mjs pack
       - name: Upload collaboration candidate and build

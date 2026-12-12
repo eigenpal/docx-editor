@@ -10,38 +10,41 @@ seoTitle: 'Documentation and API reference'
 
 ## Install an editor
 
-Install an adapter and the engine:
+Install an adapter, the engine, and the font package:
 
 <FrameworkTabs>
 <Framework value="react">
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
 <Framework value="vue">
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
 </FrameworkTabs>
 
-Render the editor in a container with a height:
+Render the editor in a container with a height. The `fonts` option supplies font files for accurate line and page breaks:
 
 <FrameworkTabs>
 <Framework value="react">
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export default function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
@@ -52,13 +55,17 @@ export default function App() {
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
@@ -66,7 +73,7 @@ import '@docx-editor.dev/vue/styles.css';
 </Framework>
 </FrameworkTabs>
 
-To open and save files, continue with the [quickstart](/docs/2.x/quickstart). In server-rendered frameworks, mount the editor on the client only. See [Installation](/docs/2.x/installation).
+To open and save files, continue with the [quickstart](/docs/2.x/quickstart). In server-rendered frameworks, mount the editor on the client only. See [Installation](/docs/2.x/installation). For other font sources, see the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 ## Choose an integration
 
@@ -74,6 +81,7 @@ To open and save files, continue with the [quickstart](/docs/2.x/quickstart). In
 | --- | --- | --- |
 | Edit DOCX in a React or Vue app | `@docx-editor.dev/react` or `@docx-editor.dev/vue`, plus `@docx-editor.dev/core` | [Quickstart](/docs/2.x/quickstart) |
 | Show tracked changes and comments | Add `@docx-editor.dev/pro` | [Pro package](/docs/2.x/pro) |
+| Check spelling with the browser, Grammarly, LanguageTool, or Harper | Add `@docx-editor.dev/pro` | [Browser spellcheck](/docs/2.x/pro/spellcheck) |
 | Edit from a server, worker, or agent | `@docx-editor.dev/editor-api` | [Editing API](/docs/2.x/editor-api) |
 | Automate an open browser editor | `@docx-editor.dev/editor-api/browser` | [Editing API](/docs/2.x/editor-api) |
 | Convert DOCX to Markdown | `@docx-editor.dev/docx-to-markdown` | [Markdown export](/docs/2.x/export/markdown) |
@@ -96,6 +104,7 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Highlight ranges](/docs/2.x/recipes/highlight-ranges) | `useHighlights(name, source, options)` | Not applicable |
 | [Custom review rail cards](/docs/2.x/recipes/custom-review-cards) | `DocxEditorReview` with `preset` set to `false`, `useReviewCardHeights`, `useStackedReviewPositions`, and `useReviewRailMetrics` | Not applicable |
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
+| [Supply fonts and font substitutes](/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
 For worked examples, see [Task recipes](/docs/2.x/recipes).
@@ -110,7 +119,7 @@ For worked examples, see [Task recipes](/docs/2.x/recipes).
 | [`@docx-editor.dev/editor-api`](/docs/2.x/editor-api) | Browser and server automation through a documented Office.js-compatible subset | EigenPal Pro License |
 | [`@docx-editor.dev/docx-to-markdown`](/docs/2.x/export/markdown) | DOCX to Markdown conversion with pages and media | Apache 2.0 |
 | [`@docx-editor.dev/docx-to-pdf`](/docs/2.x/export/pdf) | DOCX to PDF conversion on Node.js | EigenPal Pro License |
-| [`@docx-editor.dev/pro`](/docs/2.x/pro) | Tracked changes, comments, and custom nodes | EigenPal Pro License |
+| [`@docx-editor.dev/pro`](/docs/2.x/pro) | Tracked changes, comments, custom nodes, collaboration, and browser spellcheck | EigenPal Pro License |
 | [`@docx-editor.dev/telemetry`](/docs/2.x/telemetry) | Anonymous diagnostics, metrics, and error reporting | EigenPal Pro License |
 | [`@docx-editor.dev/i18n`](/docs/2.x/i18n) | Shared interface translations | Apache 2.0 |
 | [`@docx-editor.dev/fonts`](/docs/2.x/guides/fonts) | Open-licensed substitutes for common DOCX default fonts | Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License |

@@ -9,7 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Positions come from the records, never from our own PDF: a text extractor reassembles the
  * per-glyph text matrices the writer emits into words of its own choosing, and the result
  * is not what layout said. Everything here is in points from the page's top-left corner,
- * with `unitsOf` for the 0.24pt device grid the reference renders on.
+ * with `unitsOf` for the 0.24pt device grid that painted output uses.
  */
 import { PDFDocument } from 'pdf-lib';
 import { forEachSemanticSpan } from '@docx-editor.dev/core/layout';

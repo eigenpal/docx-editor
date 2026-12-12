@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Delete in suggesting mode struck the character after the caret as a tracked deletion (w:del) and left the caret in front of it. The next Delete aimed at the same struck character and changed nothing. Ctrl+Delete and Delete at a paragraph end, which strikes the paragraph mark, stopped the same way.",
+  "after": "After a forward deletion, the caret moves past the part of the reach that the paragraph still holds: struck text, already deleted text, or a struck paragraph mark. Removed text, such as the author's own pending insertion, closes up and the caret stays. In suggesting mode, Delete and Backspace at a paragraph mark that is already deleted move the caret over it and send no op, so the mark keeps its original author.",
+  "reason": "Only local op planning and the local caret change. The ops that reach the room are the same deleteText and paragraph-mark ops that released clients send, or no op when the mark is already deleted. No stored field, identity, conflict rule, or canonical mapping changes, and released replicas read every value the fixed editor writes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-suggesting-forward-delete.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-forward-delete.test.ts"
+  ],
+  "changeset": "suggesting-forward-delete",
+  "migration": null
+}

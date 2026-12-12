@@ -3,7 +3,7 @@
 //
 // Both walks skip such an inner field's cached digits and append the projected per-sheet
 // value when the inner field's own `end` closes, so a `STYLEREF` wrapping `PAGE` never stamps
-// the producer's saved sheet number onto every page. The tracker is LEVEL-AWARE: it records
+// the file's saved sheet number onto every page. The tracker is LEVEL-AWARE: it records
 // the nesting level whose `separate` armed it, and only that level's matching `end` appends
 // and disarms. Everything at a DEEPER level while armed — begins, separates, ends, cached
 // text — is part of the replaced inner result and is ignored, so a begin/end pair inside a

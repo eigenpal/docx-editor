@@ -292,7 +292,7 @@ test('a group with a member that cannot paint reports it and paints the others',
       message: `Shape group paints without ${count} of its members`,
     } as const;
     // Strict export refuses the lost content.
-    const error = await exportPdf(bytes, { useSystemFonts: false }).catch(
+    const error = await exportPdf(bytes, { useSystemFonts: false, fidelityPolicy: 'strict' }).catch(
       (cause: unknown) => cause
     );
     expect(error).toBeInstanceOf(PdfFidelityError);

@@ -1,5 +1,5 @@
-// The list definitions this engine MINTS have to be schema-valid, or Word calls
-// `numbering.xml` unreadable content, repairs the file, and drops the part — and every
+// The list definitions this engine MINTS have to be schema-valid. An invalid
+// `numbering.xml` is unreadable content, and a repair drops the part — and every
 // list in the document with it.
 //
 // Three separate ways that happened, all on the first-bullet path of a document that never
@@ -78,7 +78,7 @@ const ROOT_RELS =
 
 const DOC_RELS = `<Relationships xmlns="${REL_NS}"></Relationships>`;
 
-/** `rootPrefix` writes the whole part under a prefix, the shape OPC permits and Word does not. */
+/** `rootPrefix` writes the whole part under a namespace prefix, a shape OPC permits. */
 function contentTypes(extra = '', rootPrefix = ''): string {
   const q = (name: string): string => (rootPrefix ? `${rootPrefix}:${name}` : name);
   const xmlns = rootPrefix ? `xmlns:${rootPrefix}="${CT_NS}"` : `xmlns="${CT_NS}"`;
@@ -407,7 +407,7 @@ describe('the saved package reopens with the list intact', () => {
   test('the SERIALIZED part carries the CT_Lvl order, not just the in-memory tree', () => {
     const next = ensured(load(), 'bullet').pkg;
     const xml = serializeOoxmlPart(next.parts.get(NUMBERING_PART)!);
-    // What Word actually reads: the emitted bytes, in schema order.
+    // What the saved file actually holds: the emitted bytes, in schema order.
     expect(xml).toContain(
       '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText'
     );
@@ -476,9 +476,9 @@ describe('the saved package reopens with the list intact', () => {
   });
 });
 
-// ── B15: Word's own bullet codepoints ───────────────────────────────────────────────────
+// ── B15: the standard bullet codepoints ───────────────────────────────────────────────────
 
-describe('B15 — minted bullet glyphs are the codepoints Word writes', () => {
+describe('B15 — minted bullet glyphs are the standard codepoints', () => {
   test('levels 0/1/2 are U+F0B7 Symbol, o Courier New, U+F0A7 Wingdings', () => {
     const next = ensured(load(), 'bullet').pkg;
     const abstract = named(numberingRoot(next), 'abstractNum')[0]!;
@@ -542,7 +542,7 @@ describe('the minted definition carries the content CT_AbstractNum/CT_Num requir
     const abstractId = attribute(minted, 'abstractNumId')!;
     const numId = attribute(mintedNum, 'numId')!;
     expect(Number(abstractId)).toBeGreaterThan(0);
-    // `w:numId` 0 is Word's "no numbering" sentinel; a minted id must never be it.
+    // `w:numId` 0 is the "no numbering" sentinel; a minted id must never be it.
     expect(Number(numId)).toBeGreaterThan(0);
     expect(attribute(named(mintedNum, 'abstractNumId')[0]!, 'val')).toBe(abstractId);
     // No id collides with the ones already in the part.
@@ -580,7 +580,7 @@ describe('an attached actor stripes numbering ids', () => {
   });
 });
 
-/** `w:numId` 0 is Word's "no numbering" sentinel, so stripe 0 advances one class. */
+/** `w:numId` 0 is the "no numbering" sentinel, so stripe 0 advances one class. */
 function stripedNumberingId(actorId: string): string {
   const stripe = actorStripe(actorId);
   return String(stripe === 0 ? ACTOR_ID_STRIPE : stripe);

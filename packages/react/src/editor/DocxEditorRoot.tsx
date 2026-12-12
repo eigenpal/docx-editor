@@ -10,13 +10,16 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   LockedControlNavigation,
+  OoxmlPackageLimits,
 } from '@docx-editor.dev/core/editor';
 import { FormControlTranslateProvider } from './form-control-translate';
 import { DialogProvider } from './dialog-host';
 import { PopupConfigProvider, type DocxEditorPopups } from './popup-config';
 import { warnFieldResultsChanged } from './field-results-warning';
 import { warnContentLockPolicyChanged } from './content-lock-policy-warning';
+import { warnLimitsChanged } from './limits-warning';
 import { warnFieldDateChanged } from './field-date-warning';
 import { warnLockedControlNavigationChanged } from './locked-control-navigation-warning';
 import type { DocxEditorChildren } from '../docx-editor-children';
@@ -47,6 +50,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
   resolveRevisionMarkup,
@@ -59,8 +63,10 @@ import type {
   FontConfigurationFragment,
   FontResolver,
   ImageDecodePort,
+  MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { useTranslation, type TranslationKey } from '../i18n';
+import { MeasurementUnitContext } from './measurement-unit-context';
 import { DocxEditorContext, ReviewRailContext, type ReviewRailRegistry } from './context';
 import type { useDocxEditor } from './context';
 import {
@@ -70,6 +76,8 @@ import {
 } from './useHyperlinkPopup';
 import { ContentControlContext, useContentControlInstance } from './useContentControl';
 import { ImageInsertProvider } from './images/ImageInsert';
+import { LanguageOptionsContext } from './language-options-context';
+import { normalizeLanguageOptions, type LanguageOption } from '@docx-editor.dev/core/editor';
 import {
   NavigationLayoutContext,
   createNavigationLayoutStore,
@@ -82,31 +90,40 @@ import {
 
 /**
  * Props for `DocxEditor.Root`. `document` and `imageDecodePort` identity changes remount the
- * editor. Changing `fontShaping.maxFontBytes` also remounts. Later `fonts`, `author`, `locale`,
- * `mode`, `translate`, `zoom`, and `zoomMode` changes use instance setters, so edits, selection
- * and undo history survive them. `modules` is sampled at mount only.
+ * editor. Changing `fontShaping.maxFontBytes` also remounts. Later `fonts`, `localFonts`,
+ * `author`, `locale`, `mode`, `translate`, `zoom`, and `zoomMode` changes use instance setters,
+ * so edits, selection and undo history survive them. `modules` is sampled at mount only.
  *
  * @public
  */
 export interface DocxEditorRootProps {
   /** Customize automatically mounted popups. Set an entry to false for manual ownership. */
   popups?: DocxEditorPopups;
-  /** A document to load: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * Identity change remounts; `'blank'` is a constant, so holding it across renders does
-   * not. Omitting this mounts NO document, which is not the same as an empty one. */
+  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
   document?: DocumentSource;
   /**
-   * Font bytes for Word-accurate (HarfBuzz-shaped) wrap and pagination. Omitted, layout
-   * uses a fixed-width estimate; fonts embedded in the document are wired automatically
-   * either way. Pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` for
-   * Word's default faces — a bare fragment is accepted — or compose several origins
-   * with `composeFontConfiguration`. An identity change replaces the fonts in place
-   * (`setFonts`), keeping the document, selection and undo history; keep the reference stable
-   * across renders. Failures degrade to the fixed measurer and report through `onFontError`.
+   * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Pass
+   * `useFonts(packagedFonts(), googleFonts())`, or your own font files. Fonts embedded in the
+   * document are wired automatically either way. An identity change replaces the fonts in
+   * place (`setFonts`), keeping the document, selection and undo history; keep the reference
+   * stable across renders. Failures degrade to the fixed measurer and report through
+   * `onFontError`.
+   *
+   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
+   * no font files on purpose: every empty list counts as the same value.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Author for later comments, replies, and tracked changes. Changes apply without a remount. */
   author?: string;
   /**
@@ -115,6 +132,21 @@ export interface DocxEditorRootProps {
    * For UI translations, wrap Root and its chrome in LocaleProvider with an i18n catalog.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers when they have no `unit` of their own. Omitted, it follows
+   * `locale`, else the `_lang` of the catalog from `LocaleProvider`: inches for `en-US`, a bare
+   * `en`, or neither, and centimeters for most others (see `defaultMeasurementUnit`). Display
+   * only: the document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker offers (`review.language`, which sets `w:lang`): tags
+   * such as `'de-DE'`, or `{ tag, label }` options. Omitted, the picker offers
+   * `LANGUAGE_CHOICES`. Malformed and duplicate tags are dropped with a console warning. Rows
+   * without a `label` show the language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   /** Live drawing and form-control labels; defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /**
@@ -180,8 +212,17 @@ export interface DocxEditorRootProps {
    */
   contentLockPolicy?: ContentLockPolicy;
   /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
+  /**
    * How the caret moves through an inline content control whose content is locked.
-   * `'characters'` (the default) walks through its characters, as Word does. `'atomic'` makes
+   * `'characters'` (the default) walks through its characters. `'atomic'` makes
    * the control one caret unit. Read once, when the editor is created: a later change is
    * ignored, with a development warning.
    */
@@ -283,6 +324,9 @@ function useProvidedDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorR
 
 export { useProvidedDocxEditor as provideDocxEditor };
 
+/** Whether `value` is an empty list: the `fonts` value that chooses no font files. */
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;
+
 /**
  * Creates and owns a `DocxEditorInstance` and provides it to the subtree. Renders no
  * DOM — compose it with `DocxEditor.Viewport` + `DocxEditor.Content` for the painted
@@ -295,8 +339,11 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     document: doc,
     fonts,
     fontShaping,
+    localFonts,
     author,
     locale,
+    measurementUnit,
+    languages,
     translate,
     mode,
     zoom,
@@ -307,7 +354,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     children,
   } = props;
   const chromeDark = useResolvedDark(colorMode);
-  const { t: catalogT } = useTranslation();
+  const { t: catalogT, lang: catalogLang } = useTranslation();
   const defaultTranslate = useCallback(
     (key: string, params?: Record<string, string | number>) =>
       catalogT(key as TranslationKey, params),
@@ -330,10 +377,14 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   const createdFieldDate = useRef(props.fieldDate);
   /** The `contentLockPolicy` the current instance was created with. */
   const createdContentLockPolicy = useRef(props.contentLockPolicy);
+  /** The `limits` the current instance was created with. */
+  const createdLimits = useRef(props.limits);
   /** The `lockedControlNavigation` the current instance was created with. */
   const createdLockedControlNavigation = useRef(props.lockedControlNavigation);
   /** The `fonts` the current instance holds: created with, or last handed to `setFonts`. */
   const createdFonts = useRef(props.fonts);
+  /** The `localFonts` mode the current instance holds. */
+  const createdLocalFonts = useRef(props.localFonts);
 
   // The channel `<DocxEditor.ColorByChangeType>` / `<DocxEditor.AuthorStyle>` declare through.
   // A store: declarations register from anywhere in the subtree, and identity must hold
@@ -362,12 +413,14 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     createdFieldResults.current = p.fieldResults;
     createdFieldDate.current = p.fieldDate;
     createdContentLockPolicy.current = p.contentLockPolicy;
+    createdLimits.current = p.limits;
     createdLockedControlNavigation.current = p.lockedControlNavigation;
     const instance = createDocxEditor({
       unsupportedElementRules: unsupportedRegistry.current(),
       ...(p.document !== undefined ? { document: p.document } : {}),
       ...(p.fonts ? { fonts: p.fonts } : {}),
       ...(p.fontShaping ? { fontShaping: p.fontShaping } : {}),
+      ...(p.localFonts !== undefined ? { localFonts: p.localFonts } : {}),
       ...(p.author !== undefined ? { author: p.author } : {}),
       ...(p.locale !== undefined ? { locale: p.locale } : {}),
       translate,
@@ -376,6 +429,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.fieldResults !== undefined ? { fieldResults: p.fieldResults } : {}),
       ...(p.fieldDate !== undefined ? { fieldDate: p.fieldDate } : {}),
       ...(p.contentLockPolicy !== undefined ? { contentLockPolicy: p.contentLockPolicy } : {}),
+      ...(p.limits !== undefined ? { limits: p.limits } : {}),
       ...(p.lockedControlNavigation !== undefined
         ? { lockedControlNavigation: p.lockedControlNavigation }
         : {}),
@@ -389,6 +443,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       onFontError: (error) => propsRef.current.onFontError?.(error),
     });
     createdFonts.current = p.fonts;
+    createdLocalFonts.current = p.localFonts;
     const offMarkup = instance.on('revisionMarkupChange', (settings) => {
       if (applyingMarkup.current) return;
       propsRef.current.onRevisionMarkupChange?.(settings);
@@ -408,11 +463,26 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   // A new `fonts` value replaces the instance's fonts in place. The instance a remount just
   // created already has them, so only a change after creation reaches `setFonts`.
   useEffect(() => {
-    if (!editor || createdFonts.current === fonts) return;
+    // Every `[]` is the same choice, so an inline `fonts={[]}` does not replace the fonts.
+    const same =
+      createdFonts.current === fonts || (isEmptyList(createdFonts.current) && isEmptyList(fonts));
+    if (!editor || same) return;
     createdFonts.current = fonts;
     // Rejects only after destroy; font failures report through `onFontError`.
     editor.setFonts(fonts).catch(() => {});
   }, [editor, fonts]);
+
+  // A new `localFonts` mode applies to the live document, like `fonts`.
+  useEffect(() => {
+    if (!editor || createdLocalFonts.current === localFonts) return;
+    createdLocalFonts.current = localFonts;
+    // A value that is not a mode keeps the current one: say so, as the constructor does.
+    editor
+      .setLocalFonts(localFonts ?? 'detect')
+      .catch((error: { code?: string; message?: string }) => {
+        if (error?.code === 'invalidArgs') console.warn(`[docx-editor] ${error.message}`);
+      });
+  }, [editor, localFonts]);
 
   // Fired AFTER the instance is published: this effect runs in the commit that rendered
   // the new editor, after child layout effects — so a `DocxEditor.Content` in the tree
@@ -539,6 +609,11 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       warnContentLockPolicyChanged(createdContentLockPolicy.current, props.contentLockPolicy);
   }, [editor, props.contentLockPolicy]);
 
+  // Compared by value, so an inline limits object re-created on each render does not warn.
+  useEffect(() => {
+    if (editor) warnLimitsChanged(createdLimits.current, props.limits);
+  }, [editor, props.limits]);
+
   // Read once at creation, like `fieldResults`.
   useEffect(() => {
     if (editor) {
@@ -619,6 +694,19 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     return () => unsupportedRegistry.connect(null);
   }, [unsupportedRegistry, editor]);
 
+  // The catalog language stands in for a missing `locale`, so `i18n={de}` alone shows
+  // centimeters in German number format. A stray unit from plain JavaScript falls back too.
+  const lengthLocale = locale ?? catalogLang;
+  const lengthUnit =
+    measurementUnit === 'inch' || measurementUnit === 'cm'
+      ? measurementUnit
+      : defaultMeasurementUnit(lengthLocale);
+  const measurement = useMemo(
+    () => ({ unit: lengthUnit, locale: lengthLocale }),
+    [lengthUnit, lengthLocale]
+  );
+  const languageOptions = useMemo(() => normalizeLanguageOptions(languages), [languages]);
+
   return (
     // The resolved colour mode, for the parts that put `.docx-editor` on themselves.
     <ChromeDarkContext.Provider value={chromeDark}>
@@ -636,7 +724,12 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
                       {/* Outside the picture insert, which shows its refusal through the registry. */}
                       <PopupConfigProvider value={props.popups}>
                         <ImageInsertProvider>
-                          <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                          {/* Around the dialogs, which show lengths in this unit. */}
+                          <MeasurementUnitContext.Provider value={measurement}>
+                            <LanguageOptionsContext.Provider value={languageOptions}>
+                              <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                            </LanguageOptionsContext.Provider>
+                          </MeasurementUnitContext.Provider>
                         </ImageInsertProvider>
                       </PopupConfigProvider>
                     </ContentControlProvider>

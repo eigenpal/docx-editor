@@ -25,11 +25,13 @@ const MODE_MATRIX = {
   anchorOnlyParagraphWrapExclusion: 'modern',
   anchorsLayOutInCell: 'modern',
   cellFloatMovedDownIndents: 'modern',
+  customStopPastMarginOpensLine: 'modern',
   distributedLinesSpreadCharacters: 'legacy',
   fixedTableContentEdgeOrigin: 'legacy',
   rowExceptionAlignment: 'legacy',
   firstRowExceptionAlignsTable: 'modern',
   floatingTableContentOrigin: 'legacy',
+  floatingTableIndentFrame: 'legacy',
   raisedFloatKeepsUnbalancedPlace: 'legacy',
   floatingTableOverlapMovesLeft: 'modern',
   headerFooterAnchorsWrapText: 'modern',
@@ -41,6 +43,7 @@ const MODE_MATRIX = {
   legacySpacedFrameRuleCenters: 'legacy',
   modernBidiTableRuleShift: 'modern',
   modernGridLineSideRules: 'modern',
+  noteContinuationKeepsSeparator: 'modern',
   noteTableCellKeeps: 'modern',
   oversizedRowKeepGroupReleases: 'legacy',
   positionedTableBreaksAtMargin: 'modern',
@@ -58,6 +61,7 @@ const MODE_MATRIX = {
   wrappedAnchorsEndOnSheet: 'legacy',
   wrappedAnchorsStayBelowTopMargin: 'modern',
   lineAnchorsBeforeBandPush: 'legacy',
+  sectionMarkAfterTableKeepsLine: 'modern',
   ownTableKeepsPageTopSpaceBefore: 'legacy',
   columnAlignmentFollowsIndents: 'legacy',
 } as const satisfies Record<ModeRuleName, 'legacy' | 'modern'>;
@@ -113,6 +117,12 @@ const PROFILE_MATRIX: Record<
   keyof typeof PROFILE_RULES,
   { options: string; on: readonly string[]; withoutOptions?: readonly string[] }
 > = {
+  // No option: the mode value turns it on, in mode 14 and in the modern modes.
+  noBreakSpaceJoinsSpaces: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
   // Only legacy modes read the option; mode 13 has no rules.
   noColumnBalance: {
     options: '<w:noColumnBalance/>',

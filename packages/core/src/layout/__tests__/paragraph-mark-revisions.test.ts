@@ -81,9 +81,8 @@ describe('a paragraph mark can carry more than one decision', () => {
 });
 
 describe('a mark inside a table cell is a mark', () => {
-  // `CT_Tbl` declares `w:tblPr` without `minOccurs`, so it is required, and Word writes
-  // `w:tcW` on every cell. A fixture the reader happens to accept is still a document Word
-  // would call damaged.
+  // `CT_Tbl` declares `w:tblPr` without `minOccurs`, so it is required, and files carry
+  // `w:tcW` on every cell. A fixture the reader happens to accept is still a damaged document.
   const CELL_DOC =
     '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
     '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
@@ -103,7 +102,7 @@ describe('a mark inside a table cell is a mark', () => {
 });
 
 describe('a resolved view shows no attribution', () => {
-  // Word draws the mark in All Markup only. `proposed` and `original` answer what the document
+  // The mark draws in All Markup only. `proposed` and `original` answer what the document
   // WOULD be once every decision is taken, and a document that has taken them has nothing left
   // to attribute.
   for (const mode of ['proposed', 'original'] as const) {
@@ -120,7 +119,7 @@ describe('a resolved view shows no attribution', () => {
 });
 
 describe('a moved paragraph carries its mark like any other', () => {
-  // `EG_ParaRPrTrackChanges` is `ins? del? moveFrom? moveTo?`. Word writes `w:moveFrom` on the
+  // `EG_ParaRPrTrackChanges` is `ins? del? moveFrom? moveTo?`. Files carry `w:moveFrom` on the
   // mark of the copy the paragraph left and `w:moveTo` on the copy it arrived at, so a move of
   // whole paragraphs is recorded on the mark and nowhere else.
   test('both move halves are projected', () => {
@@ -147,7 +146,7 @@ describe('a moved paragraph carries its mark like any other', () => {
 
 describe('a format change on the mark reaches the page', () => {
   // `w:rPrChange` on `w:pPr/w:rPr` (§17.13.5.32) is the mark's own formatting changing under
-  // tracking. It draws no pilcrow — Word draws none either — but it needs geometry, or a
+  // tracking. It draws no pilcrow, but it needs geometry, or a
   // review card has no place on the page to point at.
   const CHANGED =
     '<w:p><w:pPr><w:rPr><w:b/>' +

@@ -308,7 +308,7 @@ test('tracked alignment merges into a pending change that records only alignment
 
 const bound = (inner: string, lock = '') =>
   '<w:sdt><w:sdtPr><w:tag w:val="field"/>' +
-  `${lock}<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:text/></w:sdtPr>` +
+  `${lock}<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:richText/></w:sdtPr>` +
   `<w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
 
 test('a data binding lets every paragraph property op through and keeps its text', () => {

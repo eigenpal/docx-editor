@@ -24,7 +24,7 @@ const source = (family: string) => ({
 });
 
 describe('configuredDefaultFontFamily', () => {
-  test('answers Word default when nothing is configured', () => {
+  test('answers the standard default when nothing is configured', () => {
     expect(configuredDefaultFontFamily(undefined)).toBe('Calibri');
     expect(configuredDefaultFontFamily({})).toBe('Calibri');
   });
@@ -65,7 +65,7 @@ describe('availableFontFamilies', () => {
     expect(availableFontFamilies(undefined, ['Arial', 'Georgia'])).toEqual(STANDARD_FONTS);
   });
 
-  test('substitution Word-names are offered; their stand-in faces are not', () => {
+  test('substitution family names are offered; their stand-in faces are not', () => {
     const catalog = availableFontFamilies(
       {
         sources: [source('Carlito'), source('Liberation Serif')],
@@ -101,7 +101,7 @@ describe('availableFontFamilies', () => {
   test('a face supplied for a symbol is offerable, like every other honoured family', () => {
     // The editor asks the resolver for the face a `w:sym` names. Once an app answers, the
     // editor can honour that family for text too, which is the only question this catalog
-    // asks — Word lists installed symbol fonts in its own picker for the same reason. A
+    // asks — a font picker lists installed symbol fonts for the same reason. A
     // symbol face nothing supplied never reaches here: `collectDocumentFonts` reads
     // `w:rFonts` declarations, and a `w:sym` face is not one.
     const catalog = availableFontFamilies({ sources: [source('Wingdings')] }, ['Georgia']);

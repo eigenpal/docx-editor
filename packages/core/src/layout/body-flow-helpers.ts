@@ -27,6 +27,8 @@ interface BodyAnchorFrameInput {
     readonly width: number;
     readonly height: number;
     readonly margin: { readonly left: number; readonly right: number; readonly bottom: number };
+    /** The side margins of the sheet a continued section starts on (`hostSheetGeometry`). */
+    readonly hostMargin?: { readonly left: number; readonly right: number };
   };
   readonly insets: { readonly top: number; readonly bottom: number; readonly height: number };
   readonly contentWidth: number;
@@ -46,6 +48,14 @@ export function bodyAnchorFrameBase(input: BodyAnchorFrameInput): BodyAnchorFram
     marginLeft: geometry.margin.left,
     marginRight: geometry.margin.right,
     marginBottom: marginInset(geometry.margin.bottom),
+    ...(geometry.hostMargin
+      ? {
+          horizontalMarginFrame: {
+            left: geometry.hostMargin.left - geometry.margin.left,
+            width: geometry.width - geometry.hostMargin.left - geometry.hostMargin.right,
+          },
+        }
+      : {}),
     // Effective insets keep page-relative anchors stable when tall furniture moves body text.
     contentInsetTop: insets.top,
     contentInsetBottom: insets.bottom,
@@ -54,6 +64,7 @@ export function bodyAnchorFrameBase(input: BodyAnchorFrameInput): BodyAnchorFram
     contentBandHeight: insets.height,
     ownerPartName: input.ownerPartName,
     storyKind: 'body',
+    wrappingFloatsStayOnSheet: true,
     ...(hasCompatibilityRule(input.compatibilityMode, 'columnAlignmentFollowsIndents')
       ? { columnAlignmentFollowsIndents: true }
       : {}),
@@ -109,6 +120,19 @@ export function paragraphHoldsNothing(
       !line.columnBreakAfter &&
       line.spans.every((span) => span.text.length === 0)
   );
+}
+
+/**
+ * Whether the empty paragraph that carries a section mark (`w:sectPr`, ECMA-376 Part 1, 17.6.18)
+ * holds nothing. Its paragraph borders (`w:pBdr`, 17.3.1.24) do not count: before a continuous
+ * section such a mark takes no height, bordered or not.
+ */
+export function sectionMarkHoldsNothing(
+  entry: PaintableParagraph,
+  lines: readonly PendingLine[],
+  drawingContext: InlineDrawingLayoutContext | undefined
+): boolean {
+  return paragraphHoldsNothing({ ...entry, borders: {} }, lines, drawingContext);
 }
 
 /** Whether a line holds text or a picture, not just break characters. */

@@ -33,7 +33,7 @@ const item = (text: string) =>
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
   `<w:r><w:t>${text}</w:t></w:r></w:p>`;
 
-const WORD_HTML =
+const DESKTOP_HTML =
   '<html><head><style>' +
   '@list l0:level1 {mso-level-text:"%1\\)";margin-left:54.0pt;text-indent:-27.0pt;' +
   'color:red;mso-ansi-font-weight:bold;}\n' +
@@ -128,7 +128,7 @@ test('a pasted list keeps its levels while the peer edits the same list', async 
 
   pause();
   caret(alice, 1, 3);
-  expect(alice.surface!.pasteRich('Alpha\nBravo', WORD_HTML)).toBe(true);
+  expect(alice.surface!.pasteRich('Alpha\nBravo', DESKTOP_HTML)).toBe(true);
   caret(bob, 0, 3);
   bob.surface!.splitParagraph();
   resume();
@@ -145,9 +145,9 @@ test('two peers pasting the same list at once keep separate numbering', async ()
   const { alice, bob, converged, pause, resume } = await pairedEditors();
   pause();
   caret(alice, 1, 3);
-  expect(alice.surface!.pasteRich('Alpha\nBravo', WORD_HTML)).toBe(true);
+  expect(alice.surface!.pasteRich('Alpha\nBravo', DESKTOP_HTML)).toBe(true);
   caret(bob, 2, 3);
-  expect(bob.surface!.pasteRich('Alpha\nBravo', WORD_HTML)).toBe(true);
+  expect(bob.surface!.pasteRich('Alpha\nBravo', DESKTOP_HTML)).toBe(true);
   resume();
   const numbering = converged();
   pastedLevels(numbering);

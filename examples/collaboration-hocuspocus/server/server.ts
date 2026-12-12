@@ -17,10 +17,14 @@
 // Run it with Node 22.18 or later: `node server/server.ts`. Node strips the types.
 // Hocuspocus v4 targets Node, not Bun.
 
+import { randomUUID } from 'node:crypto';
+import { openSqliteRooms } from './sqlite-rooms.ts';
+import { recoverBeforeListen, finishRecovery } from './recover-rooms.ts';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Server } from '@hocuspocus/server';
 import {
+  COLLABORATION_FORMAT_VERSION,
   CollaborationSchemaError,
   createCollaborationState,
   collaborationServerExtension,
@@ -88,7 +92,7 @@ async function createRoom({ roomName, context }: CreateCollaborationRoomRequest)
       maxBytes: SEED_MAX_BYTES,
     });
   } catch (error) {
-    console.warn(`[room ${roomName}] no seed: ${(error as Error).message}`);
+    console.warn(`[room ${roomName}] Cannot seed the room. Check the seed file and size limit.`);
     // An unreadable seed file is a document that cannot open, as a refused one is.
     throw admissionError(
       error instanceof CollaborationSchemaError ? error.code : 'invalid-baseline'
@@ -102,12 +106,51 @@ function logRoomEvent(event: CollaborationServerEvent): void {
     console.log(`[room ${event.roomName}] upgraded from ${event.from} to ${event.to}`);
   } else if (event.type === 'room-upgrade-refused') {
     console.warn(`[room ${event.roomName}] not upgraded: ${event.reason} ${event.code ?? ''}`);
+  } else if (event.type === 'room-upgrade-deferred') {
+    console.info(
+      `[room ${event.roomName}] room-upgrade-pending. Wait for the owner to release the room. Check routing if this persists.`
+    );
   } else if (event.type === 'room-export-failed') {
     console.warn(`[room ${event.roomName}] not stored, no .docx export: ${event.code}`);
-  } else {
+  } else if (event.type === 'rooms-drained') {
+    if (event.answered < event.asked)
+      console.warn(
+        `Only ${event.answered} of ${event.asked} clients confirmed the update. Keep the previous build available for recovery.`
+      );
+  } else if ('code' in event) {
     console.warn(`[room ${event.roomName}] ${event.type}: ${event.code}`);
+  } else if (event.type === 'room-store-conflict') {
+    console.warn(
+      `[room ${event.roomName}] Storage rejected an outdated save. Check room ownership and the stored state digest before retrying.`
+    );
   }
 }
+
+const serverId = randomUUID();
+const recovery = process.env.COLLAB_RECOVER_FORMAT;
+const filename = process.env.COLLAB_SQLITE_PATH;
+if (recovery && (recovery !== COLLABORATION_FORMAT_VERSION || !filename))
+  throw new Error('Wrong recovery build or database');
+const sqlite = filename
+  ? openSqliteRooms(filename, serverId, COLLABORATION_FORMAT_VERSION, !!recovery)
+  : null;
+if (sqlite && !recovery && process.env.COLLAB_PREVIOUS_SERVER) {
+  await recoverBeforeListen(sqlite, process.env.COLLAB_PREVIOUS_SERVER);
+}
+const blocked = sqlite?.pendingRooms() ?? 0;
+if (blocked)
+  console.warn(
+    `Room recovery pending for ${blocked} room(s). Keep the previous build available and retry recovery after clients reconnect.`
+  );
+const extension = collaborationServerExtension({
+  storage: sqlite?.storage ?? createRoomStorage(),
+  serverId,
+  createRoom,
+  drainOnStop: !recovery,
+  // A returning replica needs the original generation to upload pending edits.
+  compactOnLoad: !sqlite,
+  onEvent: logRoomEvent,
+});
 
 const { config, rooms } = withCollaborationTelemetry(
   {
@@ -129,7 +172,8 @@ const { config, rooms } = withCollaborationTelemetry(
       const { createRoom } = authenticateDemoToken(token, TOKEN);
       // Only the tab that starts a room may create it. An invite link to a room the server
       // does not know is refused here, before the room loads.
-      if (!createRoom && !(await roomIsKnown(documentName))) throw admissionError('unknown-room');
+      if (!createRoom && !(sqlite ? sqlite.known(documentName) : await roomIsKnown(documentName)))
+        throw admissionError('unknown-room');
       return { room: documentName, createRoom };
     },
 
@@ -141,16 +185,7 @@ const { config, rooms } = withCollaborationTelemetry(
       console.log(`[room ${documentName}] client left, ${clientsCount} remaining`);
     },
     // The room's part of the server. It runs before the hooks below.
-    extensions: [
-      collaborationServerExtension({
-        storage: createRoomStorage(),
-        createRoom,
-        // A saved room at least twice the size of a fresh build of its content is compacted
-        // when it loads: nobody is connected yet, so no edit is in flight.
-        compactOnLoad: true,
-        onEvent: logRoomEvent,
-      }),
-    ],
+    extensions: sqlite ? [sqlite.recoveryGuard, extension, sqlite.presence] : [extension],
   },
   {
     exporters: [metrics],
@@ -177,6 +212,11 @@ const server = new Server({
 });
 
 await server.listen();
+if (sqlite && recovery) {
+  await finishRecovery(sqlite, extension, server);
+  sqlite.close();
+  process.exit(0);
+}
 console.log(`Hocuspocus is listening on ws://127.0.0.1:${PORT}`);
-console.log(`Rooms are stored in ${DATA_DIR}`);
+console.log(`Rooms are stored in ${filename ?? DATA_DIR}`);
 console.log(`Metrics: http://127.0.0.1:${PORT}/metrics (set METRICS_TOKEN to serve /rooms)`);

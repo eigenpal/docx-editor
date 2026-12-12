@@ -10,7 +10,7 @@
 
 ### S1: Keep flattening; type the wrapper
 
-Word renders a block control's content in place, so the flow must too. The `w:sdt` wrapper is not a box, not a fragment boundary, and not a line-break opportunity.
+A block control's content renders in place, so the flow must too. The `w:sdt` wrapper is not a box, not a fragment boundary, and not a line-break opportunity.
 
 Typing the wrapper is orthogonal to flattening it. Today the wrapper is generic, which means every question about it — is it locked, is this a prompt, what type is it, where does it start — is answered by walking `localName` strings, which D1 exists to prevent.
 
@@ -43,7 +43,7 @@ There is no "inner lock overrides outer" rule. The strictest ancestor on each ax
 
 ### S4: Placeholder is a state with a transition, not a string
 
-Twelve of seventeen controls in the fixture set `w:showingPlcHdr`. Flattened, their grey italic prompts are ordinary text: the user types next to "Enter project name" instead of replacing it, and the file saves with `showingPlcHdr` still set over data. Word's contract for a literal-only prompt is a one-way transition — first input replaces the whole prompt and clears the flag.
+Twelve of seventeen controls in the fixture set `w:showingPlcHdr`. Flattened, their grey italic prompts are ordinary text: the user types next to "Enter project name" instead of replacing it, and the file saves with `showingPlcHdr` still set over data. The contract for a literal-only prompt is a one-way transition — first input replaces the whole prompt and clears the flag.
 
 **No durable restore without glossary resolution.** For literal-only placeholders (`w:showingPlcHdr` with no resolved `w:placeholder/w:docPart`), the prompt text lives only in `w:sdtContent`. Once replaced, that source is gone; emptying the control later leaves it empty and does **not** reassert `w:showingPlcHdr`. Undo through D10 history may restore the prior tree state including the flag and prompt; that is history, not an automatic empty-content transition. Glossary-referenced placeholders remain preserve-only — `w:placeholder/w:docPart` round-trips, the glossary part is not read, and no restore is invented from the reference.
 
@@ -59,7 +59,7 @@ When `w:sdtPr/w:temporary` is present, the control SHALL remove itself — unwra
 
 ### S5: The fixture's checkboxes are real `w14:checkbox` controls
 
-The fixture's four checkbox-style controls are Word-authored checkbox content controls. Detecting them requires searching `w:sdtPr` for the `w14:`-prefixed extension as well as the `w:`-prefixed ECMA-376 type elements; a scan for `w:`-prefixed types alone reports them as untyped.
+The fixture's four checkbox-style controls are standard checkbox content controls. Detecting them requires searching `w:sdtPr` for the `w14:`-prefixed extension as well as the `w:`-prefixed ECMA-376 type elements; a scan for `w:`-prefixed types alone reports them as untyped.
 
 ```xml
 <w:sdtPr><w14:checkbox>
@@ -69,13 +69,13 @@ The fixture's four checkbox-style controls are Word-authored checkbox content co
 </w14:checkbox></w:sdtPr>
 ```
 
-The `w:sym` is their **content**, which is exactly how Word renders a checkbox: the control's state selects between `w14:checkedState` and `w14:uncheckedState`, and the chosen glyph is written into `w:sdtContent`. So the toggle operation is real, and it is not "swap a character" — it sets `w14:checked` and rewrites the content glyph from the control's own declared states.
+The `w:sym` is their **content**, which is exactly how a checkbox renders: the control's state selects between `w14:checkedState` and `w14:uncheckedState`, and the chosen glyph is written into `w:sdtContent`. So the toggle operation is real, and it is not "swap a character" — it sets `w14:checked` and rewrites the content glyph from the control's own declared states.
 
-Two consequences. First, the fixture is a valid checkbox fixture and `inline-checkbox-controls.docx` is a second one, so this path needs no new file. Second, `w14:checkbox` is a Microsoft extension outside `CT_SdtPr`'s type choice, which means a control can carry it _and_ declare no ECMA-376 type element — so "untyped" and "checkbox" are not mutually exclusive, and the model must read the extension before concluding a control is untyped. Three controls in the comprehensive fixture are genuinely untyped; the other four are checkboxes.
+Two consequences. First, the fixture is a valid checkbox fixture and `inline-checkbox-controls.docx` is a second one, so this path needs no new file. Second, `w14:checkbox` is a vendor extension outside `CT_SdtPr`'s type choice, which means a control can carry it _and_ declare no ECMA-376 type element — so "untyped" and "checkbox" are not mutually exclusive, and the model must read the extension before concluding a control is untyped. Three controls in the comprehensive fixture are genuinely untyped; the other four are checkboxes.
 
 ### S6: Data binding is preserved and refused, not half-supported
 
-`w:dataBinding` means the control's value comes from a custom XML part. Editing the content without writing the binding target produces a file where the two disagree, and Word will overwrite the content from the binding on open — so the user's edit silently disappears.
+`w:dataBinding` means the control's value comes from a custom XML part. Editing the content without writing the binding target produces a file where the two disagree, and consumers overwrite the content from the binding on open — so the user's edit silently disappears.
 
 Refusing with `bound` — a code `ExecResult` already has — is the honest behaviour until binding is implemented. Silently editing is worse than refusing, because the loss is invisible until the file is reopened elsewhere.
 
@@ -138,11 +138,11 @@ Insert-authoring controls (Developer-tab parity) are deferred to a follow-up; th
 
 ## Open questions
 
-1. **Tab inside a table cell.** Tab already means "next cell" in a table. A control inside a cell — five of them in the fixture — makes the binding ambiguous. The requirement demands a defined, consistent answer; which one is right needs a Word comparison, not a coin toss. Task 5.4.
+1. **Tab inside a table cell.** Tab already means "next cell" in a table. A control inside a cell — five of them in the fixture — makes the binding ambiguous. The requirement demands a defined, consistent answer; which one is right needs a verified comparison, not a coin toss. Task 5.4.
 
-2. **Repeating sections.** `w15:repeatingSection` is a Microsoft extension, not ECMA-376, and is the feature most template consumers actually want. Deliberately out of scope; it needs its own change because add/remove-item interacts with numbering, bookmarks, and tracked changes.
+2. **Repeating sections.** `w15:repeatingSection` is a vendor extension, not ECMA-376, and is the feature most template consumers actually want. Deliberately out of scope; it needs its own change because add/remove-item interacts with numbering, bookmarks, and tracked changes.
 
-3. **`w:docPartObj` galleries.** Preserved, not resolved. A TOC control — the fixture has one — is a `docPartObj` in Word's own output when generated from the gallery; here it is an untyped control wrapping a `TOC` field. Field evaluation is owned by `scoped-header-footer-editing`, which keeps every non-page-number instruction inert. The TOC therefore paints its cached result, and this change does not change that.
+3. **`w:docPartObj` galleries.** Preserved, not resolved. A TOC control — the fixture has one — is a `docPartObj` in standard output when generated from the gallery; here it is an untyped control wrapping a `TOC` field. Field evaluation is owned by `scoped-header-footer-editing`, which keeps every non-page-number instruction inert. The TOC therefore paints its cached result, and this change does not change that.
 
 4. **Interaction with tracked changes.** Setting a control's value in suggesting mode should produce a tracked replacement of its content. Owned by `typed-revisions-and-comments`; whichever lands second reconciles.
 

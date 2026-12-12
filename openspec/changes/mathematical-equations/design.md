@@ -25,7 +25,7 @@ Layout is DOM-free and owns all geometry. Paint cannot measure an equation after
 
 ### Keep OMML generic and add a bounded semantic projector
 
-The canonical parser will continue to preserve OMML as generic nodes. A layout projector will recognize the Office Math namespace and produce an immutable equation expression tree. This avoids widening the canonical typed vocabulary before mutation needs stable identities.
+The canonical parser will continue to preserve OMML as generic nodes. A layout projector will recognize the OMML namespace and produce an immutable equation expression tree. This avoids widening the canonical typed vocabulary before mutation needs stable identities.
 
 The projector will cap node count, nesting depth, and text length. Unsupported structures will flatten their bounded descendant text instead of disappearing.
 
@@ -60,7 +60,7 @@ The surface will classify an equation click and publish the equation plus its vi
 ## Risks / Trade-offs
 
 - [The first projector supports only part of OMML] → Preserve all source XML and show bounded descendant text for unsupported structures.
-- [Equation metrics can differ from Word] → Use one deterministic point-based composer and add sample geometry tests.
+- [Equation metrics can differ from the expected layout] → Use one deterministic point-based composer and add sample geometry tests.
 - [Large hostile OMML can consume CPU] → Enforce depth, node, and text budgets before composition.
 - [One atom prevents internal caret editing] → Open the linear editor for the complete equation and replace it atomically.
 - [Adapter chrome can drift] → Share engine state and add cross-adapter behavior tests.

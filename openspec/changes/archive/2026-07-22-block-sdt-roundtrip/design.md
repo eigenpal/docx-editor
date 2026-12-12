@@ -16,7 +16,7 @@
 
 ## Key Decision: capture-and-replay the raw `sdtPr`
 
-The original plan ("emit modeled fields, then spread back unmodeled children") is **wrong** — `CT_SdtPr` is a sequence, so partitioning into "managed then raw" reorders children and can place `dataBinding` or a passthrough element after the type-marker choice, producing invalid OOXML that Word repairs (silently dropping data binding). It also risks double-emitting elements we both model and pass through, and loses attributes like `dropDownList/@lastValue`.
+The original plan ("emit modeled fields, then spread back unmodeled children") is **wrong** — `CT_SdtPr` is a sequence, so partitioning into "managed then raw" reorders children and can place `dataBinding` or a passthrough element after the type-marker choice, producing invalid OOXML that consumers repair (silently dropping data binding). It also risks double-emitting elements we both model and pass through, and loses attributes like `dropDownList/@lastValue`.
 
 Instead, because Phase 1 is **round-trip only — the `sdtPr` is never edited** — the serializer **captures the entire `<w:sdtPr>` (and `<w:sdtEndPr>`) at parse time and re-emits it verbatim**. The modeled `SdtProperties` fields (`id`, `alias`, `tag`, `lock`, `placeholderDocPart`, `showingPlaceholder`, `sdtType`, `listItems`, `dateFormat`) become a **read-only projection** for downstream tooling (tag/alias addressing, future template extraction) and are **not** the serialization source. This single decision resolves four issues at once:
 
@@ -27,7 +27,7 @@ Instead, because Phase 1 is **round-trip only — the `sdtPr` is never edited** 
 
 Synthesis from the modeled fields is the **fallback only** for a `BlockSdt` that has no captured raw (e.g. one created programmatically). For Phase 1's parse→serialize path this branch is not exercised, but it must emit a minimal, sequence-valid `sdtPr` so the path is total.
 
-The raw string is produced by re-stringifying the captured `sdtPr` element with `xml-js` `js2xml` (the repo already depends on `xml-js`; `xmlParser.ts` uses `xml2js`). This is faithful for element/attribute content; whitespace/quote-style normalization is immaterial to Word and to tag-addressing consumers. (Implementation note: confirm `js2xml` round-trips namespaced names like `w15:repeatingSection` unchanged; if not, fall back to a small recursive stringifier that preserves child order and attributes.)
+The raw string is produced by re-stringifying the captured `sdtPr` element with `xml-js` `js2xml` (the repo already depends on `xml-js`; `xmlParser.ts` uses `xml2js`). This is faithful for element/attribute content; whitespace/quote-style normalization is immaterial to DOCX consumers and to tag-addressing consumers. (Implementation note: confirm `js2xml` round-trips namespaced names like `w15:repeatingSection` unchanged; if not, fall back to a small recursive stringifier that preserves child order and attributes.)
 
 ## Content recursion — widen to `BlockContent[]`
 
@@ -63,7 +63,7 @@ The enum is projection-only in Phase 1 (serialization is verbatim), but it shoul
 
 - `dropdown` → rename to **`dropDownList`** (schema element `w:dropDownList`). Verified blast radius is **3 files** — the enum (`sdt.ts:20`), the inline parser (`paragraphParser/content.ts:96`), and the inline serializer (`serializer/paragraphSerializer/content.ts:218`). The PM-conversion files do **not** hardcode the `'dropdown'` literal (they pass `sdtType` through generically), so the rename is safe and small; a round-trip test locks the value. (`SdtExtension.ts` only mentions `dropdown` in a doc comment — update for accuracy.)
 - `plainText` ↔ schema `w:text` (CT_SdtText, `@multiLine`) — keep the friendly name, document the mapping.
-- `checkbox` is **not** base ECMA-376; it is the `w14:checkbox` (Office 2010) extension — detect in the `w14` namespace and document it as an extension.
+- `checkbox` is **not** base ECMA-376; it is the `w14:checkbox` (2010 `w14` namespace) extension — detect in the `w14` namespace and document it as an extension.
 - `buildingBlockGallery` collapses schema's distinct `w:docPartObj` (gallery) and `w:docPartList` (list) — lossy for the projection only; verbatim serialization preserves the real element.
 - Add or explicitly account for `equation`, `citation`, `bibliography`.
 - **Typeless `sdtPr` defaults to `richText`** (the spec default). A type marker that is _present but unmodeled_ must map to **`unknown`**, never coerced to `richText`, so the projection stays honest.

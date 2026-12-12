@@ -14,6 +14,7 @@ import {
   CJK_FALLBACK_FAMILY as CJK_FAMILY,
   CJK_SUBSTITUTED_FAMILIES,
   FALLBACK_FACE_FAMILIES,
+  FONT_SUBSTITUTIONS,
   GLYPH_FALLBACK_FACES,
   LOCALIZED_FONT_FAMILIES,
   canonicalFontFamily,
@@ -106,16 +107,22 @@ for (const [localized, english] of Object.entries(localizedFamilies)) {
 
 /** The family a document names, read through the shared rules of `@docx-editor.dev/core/layout`. */
 export const canonicalFamily = canonicalFontFamily;
-const substituteFor = namedSubstituteFamily;
 
 /** The packaged face that stands in for a family nothing else resolved; a shared rule. */
 export const genericSubstituteFor = genericStandInFamily;
 
-/** The faces this package ships, by case-folded name: never read from a system copy. */
+/**
+ * The faces this package ships, by case-folded name: never read from a system copy. They are
+ * the fallback faces and every packaged substitute of the substitution table.
+ */
 const shippedFamilies = new Set<string>(
-  [...FALLBACK_FACE_FAMILIES, CJK_FAMILY, 'TeX Gyre Adventor', 'Selawik'].map((family) =>
-    family.toLowerCase()
-  )
+  [
+    ...FALLBACK_FACE_FAMILIES,
+    CJK_FAMILY,
+    ...FONT_SUBSTITUTIONS.flatMap((row) =>
+      row.substitutes.filter((one) => one.source === 'packaged').map((one) => one.family)
+    ),
+  ].map((family) => family.toLowerCase())
 );
 
 /** The optional package that carries the CJK face. */
@@ -171,8 +178,6 @@ const paintedFaces = (resolvedFaces: readonly FontRequest[] | undefined) => {
     covered.has(`${family.toLowerCase()}/${weight}/${style}`);
 };
 
-const substitutionsTo = substitutionsToFallback;
-
 /**
  * Substitutions that point every face of `family` at the nearest painted face of `target`,
  * another name of the same font, in the editor's order (`nearestFaceOrder`). A face that
@@ -208,7 +213,7 @@ const STATIC_FACES = [
  * The packaged resolvers, over one way to locate the CJK face.
  *
  * The locator runs at most once per instance, and its answer holds for the process: a
- * package is installed or it is not. Whether the face resolved is decided per export: a Word
+ * package is installed or it is not. Whether the face resolved is decided per export: a common
  * CJK family that no source covers takes the generic stand-in of its class, which the export
  * reports. When the locator found no package, missing CJK glyphs also name it. Tests supply
  * their own locator.
@@ -262,7 +267,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
 
   /**
    * The CJK face from `@docx-editor.dev/fonts-cjk`, with the substitutions that point the
-   * Word CJK families at it.
+   * common CJK families at it.
    *
    * Only a family no earlier origin paints goes to the CJK face. A family with a painted face
    * keeps it: its missing faces resolve to its nearest face through the stand-in, as a
@@ -281,7 +286,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
       STATIC_FACES.some(([weight, style]) => painted(family, weight, style));
     const aliases: FontSourceSubstitution[] = [];
     const planned = families.filter((family) => {
-      if (substituteFor(family) !== CJK_FAMILY || paintsAny(family)) return false;
+      if (namedSubstituteFamily(family) !== CJK_FAMILY || paintsAny(family)) return false;
       const english = canonicalFamily(family).family;
       const sameFont = [
         ...(english === family ? [] : [english]),
@@ -307,7 +312,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
       sources,
       substitutions: [
         ...aliases,
-        ...planned.flatMap((family) => substitutionsTo(family, CJK_FAMILY)),
+        ...planned.flatMap((family) => substitutionsToFallback(family, CJK_FAMILY)),
       ],
     };
   });
@@ -333,7 +338,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
     standInFonts,
     /**
      * Whether a face resolved through the generic stand-in rather than a metric-compatible
-     * plan: a substitution whose family this package does not answer for, or a Word CJK
+     * plan: a substitution whose family this package does not answer for, or a common CJK
      * family in its stand-in rather than the CJK face. The writer reports these, since the
      * page carries the text in another font's metrics.
      */
@@ -358,7 +363,7 @@ export const {
   missingGlyphHint,
 } = packagedFontResolvers();
 
-const wordFontRoots =
+const docxFontRoots =
   process.platform === 'darwin'
     ? [
         '/System/Library/Fonts/Supplemental',
@@ -396,7 +401,7 @@ const systemFontRoots =
           join(homedir(), '.fonts'),
         ];
 /** Internal factory: tests supply isolated trusted directories without mocking global fs. */
-export function installedWordFontResolver(
+export function installedFontResolver(
   roots: readonly string[],
   indexRoots: readonly string[] = roots
 ) {
@@ -457,7 +462,8 @@ export function installedWordFontResolver(
     return found;
   };
   return defineFontResolver(async ({ families, defaultFamily, signal }) => {
-    // Filename stems that take Word's ` Bold` / `bd` style suffixes.
+    // Filename stems of INSTALLED fonts, which take the ` Bold` / `bd` style suffixes. These are
+    // not substitutes: the substitutes come from `FONT_SUBSTITUTIONS` in core.
     const names: Record<string, readonly string[]> = {
       Arial: ['Arial', 'arial'],
       'Times New Roman': ['Times New Roman', 'times'],
@@ -475,7 +481,7 @@ export function installedWordFontResolver(
       'MS UI Gothic': ['MS UI Gothic'],
       'Arial Narrow': ['Arial Narrow', 'ArialNarrow'],
       'Malgun Gothic': ['malgun'],
-      // Legacy symbol-encoded faces. A Word bullet is the font's own byte plus 0xF000
+      // Legacy symbol-encoded faces. A DOCX bullet is the font's own byte plus 0xF000
       // (U+F0B7 in Symbol), a private-use codepoint only these faces carry — and the face
       // also SIZES the line it sits on, because a 12 pt Symbol ascends 12.06 pt where a
       // 12 pt text face ascends 11.52. Without them the glyph falls to the shared symbol
@@ -617,7 +623,7 @@ function collectionFaceMatches(
 }
 
 /**
- * Read known Word font filenames from trusted OS font locations, and any other installed
+ * Read known DOCX font filenames from trusted OS font locations, and any other installed
  * family from an index of the OS font folders.
  */
-export const installedWordFonts = installedWordFontResolver(wordFontRoots, systemFontRoots);
+export const installedFonts = installedFontResolver(docxFontRoots, systemFontRoots);

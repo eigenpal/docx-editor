@@ -166,6 +166,20 @@ describe('bidi text around an ignored cell page break', () => {
     }
   );
 
+  test.each([
+    ['1', '2 abc'],
+    ['1,', '234 x'],
+    ['12', ' x'],
+  ])('a break inside or after a number keeps its end on a decimal stop: %s|%s', (before, after) => {
+    const control = layout(cell(tabs(false), run(tab + text(before + after))));
+    const sameRun = layout(cell(tabs(false), run(tab + text(before) + pageBreak + text(after))));
+    const ownRun = layout(
+      cell(tabs(false), run(tab + text(before)) + run(pageBreak) + run(text(after)))
+    );
+    expect(tabBox(sameRun)).toEqual(tabBox(control));
+    expect(tabBox(ownRun)).toEqual(tabBox(control));
+  });
+
   test('a formatting change before the point still ends the decimal lookback', () => {
     const bold = run(text('.3'), '<w:b/>');
     const control = layout(cell(tabs(true), run(tab + text('12אב')) + bold));

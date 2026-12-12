@@ -5,7 +5,7 @@
  *
  * This is a read-only, in-memory AST walk (TypeScript compiler API) over
  * text the caller supplies — it never reads files, never touches the
- * network, and never emits Microsoft declaration source. The output is
+ * network, and never emits upstream declaration source. The output is
  * exactly the shape `reference-normalize.mjs` expects: symbol/member
  * names, upstream UIDs, parameter/return *shapes* (not full type
  * declarations), and `[Api set: ...]` requirement-set metadata.
@@ -30,7 +30,7 @@ const OBJECT_LITERAL_TYPE = /^\{[\s\S]*\}$/;
  * Splits a top-level union type's text on `|`, respecting that an inline
  * object-literal type's own members may (in principle) contain further
  * unions — the split only needs to be correct for the shapes actually
- * present in the manifest-selected members of this task's Word subset, all
+ * present in the manifest-selected members of this task's Office.js subset, all
  * of which keep object-literal alternatives free of top-level `|`.
  */
 /**

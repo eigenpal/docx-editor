@@ -382,7 +382,7 @@ describe('rich paste', () => {
     expect(markup).toContain('<w:b/>');
   });
 
-  test('Word list markers resolve after a blank document has already laid out', () => {
+  test('clipboard list markers resolve after a blank document has already laid out', () => {
     const target = mount(paragraph(''));
     target.surface.layout();
     putCaret(target.surface, 0);
@@ -402,7 +402,7 @@ describe('rich paste', () => {
     expect(markup.match(/<w:numPr>/g)).toHaveLength(2);
   });
 
-  test('a pasted right-aligned Word number sits in its hanging slot, not left of the margin', () => {
+  test('a pasted right-aligned list number sits in its hanging slot, not left of the margin', () => {
     const target = mount(paragraph(''));
     putCaret(target.surface, 0);
     const item = (level: number, alt: string, marker: string, text: string): string =>
@@ -452,7 +452,7 @@ describe('rich paste', () => {
     expect(item.box.x - marker.box.x).toBeCloseTo(27, 3);
   });
 
-  test('external Word footnotes land as referenced note parts', () => {
+  test('external clipboard footnotes land as referenced note parts', () => {
     const target = mount(paragraph(''));
     putCaret(target.surface, 0);
     target.surface.pasteRich(
@@ -471,7 +471,7 @@ describe('rich paste', () => {
     expect(serializeOoxmlPart(notes!)).toContain('Source note.');
   });
 
-  test('a Word caption keeps its paragraph alignment at a paragraph end', () => {
+  test('a pasted caption keeps its paragraph alignment at a paragraph end', () => {
     const target = mount(paragraph(''));
     putCaret(target.surface, 0);
     target.surface.pasteRich(
@@ -485,20 +485,20 @@ describe('rich paste', () => {
     expect(caption).toContain('w:jc w:val="center"');
   });
 
-  test('a Word heading pasted within text remains a heading paragraph', () => {
+  test('a heading pasted within text remains a heading paragraph', () => {
     const target = mount(paragraph('host'));
     putCaret(target.surface, 2);
     target.surface.pasteRich(
-      'Word heading',
+      'Pasted heading',
       '<html xmlns:w="urn:schemas-microsoft-com:office:word"><body>' +
-        '<h2>Word heading</h2></body></html>'
+        '<h2>Pasted heading</h2></body></html>'
     );
     const markup = serializeOoxmlPart(target.surface.session.part());
-    const heading = markup.split('</w:p>').find((entry) => entry.includes('Word heading'));
+    const heading = markup.split('</w:p>').find((entry) => entry.includes('Pasted heading'));
     expect(heading).toContain('<w:pStyle w:val="Heading2"/>');
-    const pastedRun = heading!.split('</w:r>').find((entry) => entry.includes('Word heading'));
+    const pastedRun = heading!.split('</w:r>').find((entry) => entry.includes('Pasted heading'));
     expect(pastedRun).not.toContain('w:sz w:val="52"');
     expect(pastedRun).not.toContain('<w:b/>');
-    expect(target.surface.session.bodyText()).toContain('Word heading');
+    expect(target.surface.session.bodyText()).toContain('Pasted heading');
   });
 });

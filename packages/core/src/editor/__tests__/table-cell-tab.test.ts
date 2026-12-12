@@ -1,6 +1,6 @@
 // Tab in a table cell moves between cells and selects the content of the cell it reaches; Tab
-// in the last cell adds a row; Option+Tab or Ctrl+Tab types a tab character. Measured in the
-// reference word processor: a caret, text selected in the cell, and a list item all move.
+// in the last cell adds a row; Option+Tab or Ctrl+Tab types a tab character. In each
+// case a caret, text selected in the cell, and a list item all move.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

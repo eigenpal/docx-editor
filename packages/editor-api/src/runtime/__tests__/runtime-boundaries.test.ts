@@ -228,7 +228,7 @@ describe('what the runtime imports', () => {
     expect(escapes).toEqual([]);
   });
 
-  test('no Microsoft package, and no upstream declaration bundle', () => {
+  test('no upstream Office.js package, and no upstream declaration bundle', () => {
     const microsoft = bareSpecifiers(files).filter((specifier) =>
       /office|microsoft|word-js/i.test(specifier)
     );

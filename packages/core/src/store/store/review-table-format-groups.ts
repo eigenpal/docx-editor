@@ -19,7 +19,7 @@ interface FormatGroup {
   alignment?: string;
 }
 
-/** Word's row/cell formatting entries, kept separate from text/property-run decisions. */
+/** Row/cell formatting review entries, kept separate from text/property-run decisions. */
 export function groupTableFormatting(
   part: OoxmlPart,
   items: readonly ReviewRevisionItem[],
@@ -72,7 +72,7 @@ export function groupTableFormatting(
           continue;
         }
         // Cell histories within one row are one entry even across authors.
-        // Word attributes that entry to the last property history in the row.
+        // Review attributes that entry to the last property history in the row.
         const author = authorOf(found[found.length - 1]!);
         if (!current || current.author !== author) {
           current = { ids: new Set(), author, tableId: node.id };
@@ -96,7 +96,7 @@ export function groupTableFormatting(
           last.ids.add(alignment.node.id);
           last.alignment = alignment.node.id;
         }
-        // Word writes unchanged table snapshots alongside a cell-width edit.
+        // Files often carry unchanged table snapshots alongside a cell-width edit.
         // With one unambiguous row group, those snapshots belong to its entry.
         // Keep meaningful table changes and multi-group lifetimes independent.
         if (tableGroups.length === 1 && grid.length > 0)

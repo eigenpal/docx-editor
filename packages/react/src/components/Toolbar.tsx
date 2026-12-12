@@ -44,7 +44,7 @@ import { ImageTransformDropdown } from './ui/ImageTransformDropdown';
 import type { TableAction } from './ui/TableToolbar';
 import { cn } from '../lib/utils';
 import { EditorToolbarContext } from './EditorToolbarContext';
-import { hostDocumentOf, hostWindowOf } from '@docx-editor.dev/core/editor';
+import { hostDocumentOf, hostWindowOf, isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 const ICON_SIZE = 18;
 
@@ -243,6 +243,16 @@ export interface ToolbarProps {
     columnCount?: number;
     canSplitCell?: boolean;
     hasMultiCellSelection?: boolean;
+    /**
+     * Rows the selection covers, as `snapshot().table.selectedRows` reports it. Above 1, the
+     * table menu reads "Delete rows".
+     */
+    selectedRows?: number;
+    /**
+     * Grid columns the selection covers, as `snapshot().table.selectedColumns` reports it.
+     * Above 1, the table menu reads "Delete columns".
+     */
+    selectedColumns?: number;
     cellBorderColor?: ColorValue;
     cellBackgroundColor?: string;
   } | null;
@@ -588,10 +598,10 @@ export function Toolbar(explicitProps: ToolbarProps) {
       //
       // This is a `document`-level BUBBLE listener, so anything the host claimed on the way
       // down has already run: `DocxEditor.Viewport` takes Ctrl/Cmd `=` (and its shifted `+`
-      // spelling) for live zoom during capture, and Word's subscript/superscript is bound to
+      // spelling) for live zoom during capture, and subscript/superscript is bound to
       // the same chord below. Without this, a host that mounts this toolbar around the new
       // viewport got the zoom AND the script toggle from one keystroke.
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || isComposingKeyEvent(event)) return;
       const target = event.target as HTMLElement;
       const editorContainer = editorRef?.current;
       const barContainer = barRef.current;

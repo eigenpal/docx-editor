@@ -1,5 +1,5 @@
 /**
- * Font Size Picker Component (Google Docs Style)
+ * Font Size Picker Component
  *
  * A font size control with minus/plus buttons and editable input.
  * Features:
@@ -16,7 +16,7 @@ import { MaterialSymbol } from './MaterialSymbol';
 import { cn } from '../../lib/utils';
 import { useFixedDropdown } from '../../hooks/useFixedDropdown';
 import { useTranslation } from '../../i18n';
-import { hostWindowOf } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, hostWindowOf } from '@docx-editor.dev/core/editor';
 
 // ============================================================================
 // TYPES
@@ -161,7 +161,7 @@ export function FontSizePicker({
     setIsEditing(false);
     const size = parseFloat(inputValue);
     if (!isNaN(size) && size >= minSize && size <= maxSize) {
-      // Round to nearest 0.5 to match Word's font size granularity
+      // Round to nearest 0.5 to match the standard font size granularity
       const rounded = Math.round(size * 2) / 2;
       onChange?.(rounded);
     }
@@ -170,6 +170,7 @@ export function FontSizePicker({
   // Handle input keydown
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (isComposingKeyEvent(e.nativeEvent)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         handleInputBlur();

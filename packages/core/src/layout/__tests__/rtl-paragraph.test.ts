@@ -51,7 +51,7 @@ test('inherited bidi gives logical start alignment and permits an explicit off o
   expect(
     paragraphAlignment([{ localName: 'bidi' }, { localName: 'jc', attributes: { val: 'end' } }])
   ).toBe('left');
-  // Word 16 reads `left`/`right` as the leading and trailing edges of a bidi paragraph.
+  // Layout reads `left`/`right` as the leading and trailing edges of a bidi paragraph.
   expect(paragraphAlignment(bidiJc('left'))).toBe('right');
   expect(paragraphAlignment(bidiJc('right'))).toBe('left');
   expect(paragraphAlignment(bidiJc('lowKashida'))).toBe('both');
@@ -218,7 +218,6 @@ test('scaled RTL ink preserves the published outer band width', () => {
   expect(parseFloat(ink.style.width) * 2).toBeCloseTo(span.box.width);
 });
 
-// Word PDF controls: /tmp/docx-word-compare/word-followup-numeric-bidi-reference.pdf.
 // Each label is a separate paragraph. Expected orders come from physical word bounds.
 test.each([
   ['1 980', ['1', '980'], ['980', '1']],
@@ -227,7 +226,7 @@ test.each([
   ['(1 980)', ['1', '980'], ['980', '1']],
   ['العربية 1 980', ['980', '1'], ['980', '1']],
   ['1 980 العربية', ['1', '980'], ['980', '1']],
-])('numeric groups match Word physical order for %s', (text, ordinaryOrder, rtlOrder) => {
+])('numeric groups match the expected physical order for %s', (text, ordinaryOrder, rtlOrder) => {
   for (const rPr of ['', '<w:rtl/>', '<w:rtl w:val="0"/>']) {
     const line = linesOf(layout(text, '<w:jc w:val="both"/>', false, 180, rPr))[0]!;
     const groups = Array.from(text.matchAll(/[0-9\u0660-\u0669]+/gu)).map((match) => {
@@ -326,7 +325,7 @@ test.each([
     undefined,
   ],
 ] as const)(
-  'run direction boundaries keep numeric units in Word order: %j',
+  'run direction boundaries keep numeric units in expected order: %j',
   (runs, expected, arabicSide) => {
     const text = runs.map(([text]) => text).join('');
     const xml = runs

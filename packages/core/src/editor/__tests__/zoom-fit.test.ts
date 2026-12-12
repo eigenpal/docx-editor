@@ -13,7 +13,9 @@ import {
   FIXED_ZOOM_MODE,
   ZOOM_MAX,
   ZOOM_MIN,
+  fitBelowCap,
   fitZoom,
+  fitZoomFloor,
   isFitMode,
   resolveZoomMode,
   reviewPaneEntitledZoom,
@@ -218,5 +220,79 @@ describe('isFitMode', () => {
   test('separates the two', () => {
     expect(isFitMode(AUTO_ZOOM_MODE)).toBe(true);
     expect(isFitMode(FIXED_ZOOM_MODE)).toBe(false);
+  });
+});
+
+describe('fitBelowCap', () => {
+  // The navigation pane docks while this is true, and the fit sizes the page by the same cap.
+  // Any disagreement makes the pane and the fit chase each other every frame (#2289).
+  const fit = (minZoom?: number, maxZoom?: number) =>
+    ({
+      type: 'fit',
+      fit: 'pageWidth',
+      ...(minZoom !== undefined ? { minZoom } : {}),
+      ...(maxZoom !== undefined ? { maxZoom } : {}),
+    }) as const;
+
+  test('a fixed mode is never below a cap', () => {
+    expect(fitBelowCap(FIXED_ZOOM_MODE, 0.5)).toBe(false);
+    expect(fitBelowCap(undefined, 0.5)).toBe(false);
+  });
+
+  test('the default fit is below its cap anywhere under 100%, the floor included', () => {
+    expect(fitBelowCap(AUTO_ZOOM_MODE, 1)).toBe(false);
+    expect(fitBelowCap(AUTO_ZOOM_MODE, 0.99)).toBe(true);
+    expect(fitBelowCap(AUTO_ZOOM_MODE, AUTO_ZOOM_FLOOR)).toBe(true);
+  });
+
+  test('an uncapped fit is below the contract maximum', () => {
+    expect(fitBelowCap(fit(), 2.4)).toBe(true);
+    expect(fitBelowCap(fit(), ZOOM_MAX)).toBe(false);
+  });
+
+  test('a non-finite cap is absent, as it is for the fit', () => {
+    expect(fitBelowCap(fit(0.5, Number.NaN), 1.6)).toBe(true);
+    expect(fitBelowCap(fit(0.5, Number.POSITIVE_INFINITY), 1.6)).toBe(true);
+  });
+
+  test('a cap above the contract maximum is the contract maximum', () => {
+    expect(fitBelowCap(fit(0.5, 10), ZOOM_MAX)).toBe(false);
+    expect(fitBelowCap(fit(0.5, 10), 4.99)).toBe(true);
+  });
+
+  test('a floor above the cap wins, so the fit rests at the floor and is not below its cap', () => {
+    expect(fitBelowCap(fit(0.8, 0.6), 0.8)).toBe(false);
+  });
+
+  test('agrees with the scale fitZoom lands on at its cap', () => {
+    for (const mode of [fit(0.5, 1), fit(0.5, Number.NaN), fit(0.5, 10), fit(0.8, 0.6)]) {
+      const capped = fitZoom({
+        availableWidthPx: 100_000,
+        pageWidthPx: 100,
+        ...(mode.minZoom !== undefined ? { minZoom: mode.minZoom } : {}),
+        ...(mode.maxZoom !== undefined ? { maxZoom: mode.maxZoom } : {}),
+      })!;
+      expect(fitBelowCap(mode, capped)).toBe(false);
+    }
+  });
+});
+
+describe('fitZoomFloor', () => {
+  test('is the lower bound the fit applies, or null for a fixed mode', () => {
+    expect(fitZoomFloor(FIXED_ZOOM_MODE)).toBeNull();
+    expect(fitZoomFloor(undefined)).toBeNull();
+    expect(fitZoomFloor(AUTO_ZOOM_MODE)).toBe(AUTO_ZOOM_FLOOR);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth' })).toBe(ZOOM_MIN);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth', minZoom: Number.NaN })).toBe(ZOOM_MIN);
+    expect(fitZoomFloor({ type: 'fit', fit: 'pageWidth', minZoom: 10 })).toBe(ZOOM_MAX);
+  });
+
+  test('agrees with the scale fitZoom lands on in a box too small for the page', () => {
+    for (const minZoom of [0.25, 0.5, 0.75]) {
+      const mode = { type: 'fit', fit: 'pageWidth', minZoom, maxZoom: 1 } as const;
+      expect(fitZoom({ availableWidthPx: 10, pageWidthPx: 800, minZoom, maxZoom: 1 })).toBe(
+        fitZoomFloor(mode)
+      );
+    }
   });
 });

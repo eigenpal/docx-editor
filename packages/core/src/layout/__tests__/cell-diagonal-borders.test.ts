@@ -128,7 +128,17 @@ test('diagonal endpoints follow both physical directions without affecting edges
 });
 
 test('diagonal compound strokes have bounded parallel geometry and authored thickness', () => {
-  const r = cellDiagonalRecords(box({ tl2br: edge('double'), tr2bl: edge('triple') }), 80, 30);
+  // A `double` or `triple` edge is a rule as wide as its band that keeps its authored size.
+  const compound = (line: 'double' | 'triple') => ({
+    ...edge('single', null, 0.5 * (line === 'double' ? 3 : 5)),
+    line,
+    sizePt: 0.5,
+  });
+  const r = cellDiagonalRecords(
+    box({ tl2br: compound('double'), tr2bl: compound('triple') }),
+    80,
+    30
+  );
   expect(r).toHaveLength(5);
   for (const s of r) {
     expect(s.widthPt).toBe(0.5);

@@ -96,11 +96,16 @@ export async function packCandidate(destination = resolve(CACHE, 'candidate')) {
       hash: sha(readFileSync(join(directory, packed.filename))),
     };
   }
+  // The installed packages and every packed package that they depend on, such as the pattern
+  // data of `pro`. A sibling that is not on npm yet must come from its tarball.
+  const installed = PACKAGES.map((name) => '@docx-editor.dev/' + name);
+  for (const full of installed) {
+    const manifest = json(`packages/${full.split('/')[1]}/package.json`);
+    for (const name of Object.keys(manifest.dependencies ?? {}))
+      if (packages[name] && !installed.includes(name)) installed.push(name);
+  }
   const dependencies = Object.fromEntries(
-    PACKAGES.map((name) => {
-      const full = '@docx-editor.dev/' + name;
-      return [full, 'file:./' + packages[full].filename];
-    })
+    installed.map((full) => [full, 'file:./' + packages[full].filename])
   );
   for (const name of ['yjs', 'y-protocols', 'fflate']) {
     const match = read('bun.lock').match(new RegExp(`"${name}": \\["${name}@([^"\\s]+)"`));

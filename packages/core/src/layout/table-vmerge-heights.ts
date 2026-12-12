@@ -7,14 +7,14 @@
 // the merge paints as one band of the first row's fill.
 //
 // The surplus — merged content taller than the rows it covers — goes to the LAST row of the
-// span, not evenly across the span. A reference rendering of a four-row merge settles that:
-// every row but the last painted at exactly its `w:trHeight` minimum and the last one painted
-// 6pt over its minimum, which is the whole surplus. An even split would have moved the
-// second and third band edges as well, and the reference left them where the minimums put
+// span, not evenly across the span. In a four-row merge,
+// every row but the last paints at exactly its `w:trHeight` minimum and the last one paints
+// 6pt over its minimum, which is the whole surplus. An even split would move the
+// second and third band edges as well, which must stay where the minimums put
 // them. A last row with `w:trHeight hRule="exact"` cannot grow (17.18.37), and the surplus
 // does NOT move up to an earlier row: every row keeps the height its own cells give it, and
-// the merged content is clipped at the span bottom. Reference renderings of two- and
-// three-row merges over an exact last row show exactly that.
+// the merged content is clipped at the span bottom. Two- and
+// three-row merges over an exact last row behave exactly so.
 //
 // A span is decided ONE AT A TIME, by the caller, against the page it will really land on:
 //
@@ -79,13 +79,13 @@
 // merges can join in turn. One walk goes top to bottom over every row of the decision, with
 // all of its heads detached. When the walk reaches a merge's last row, that row grows to what
 // the merge still needs below its rows above, so every merge sees the surplus an earlier one
-// put in its rows. Reference renderings of two- and three-step staircases place each row
+// put in its rows. Two- and three-step staircases place each row
 // exactly so: the first merge grows the row the two share, and the second merge only adds
 // what that grown row does not give it. Merges of different lengths from one head row follow
 // the same rule: the head row keeps the height of its own cells, the shortest merge grows its
 // own last row, and each longer merge only adds what the rows above its last row do not give
-// it. Reference renderings of two and three lengths from one head row, over auto, `atLeast`,
-// and `exact` rows, and of two lengths from a head row inside a longer merge, place each row
+// it. Two and three lengths from one head row, over auto, `atLeast`,
+// and `exact` rows, and two lengths from a head row inside a longer merge, place each row
 // exactly so. The whole decision is one admission (it fits the page from the first head, or
 // none of it is taken), one commit, and one withdrawal.
 //

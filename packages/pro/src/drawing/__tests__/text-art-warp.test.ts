@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// WordArt along text paths: the VML path tracer, the guides of a text path shape, gradient
+// Text along VML text paths: the path tracer, the guides of a text path shape, gradient
 // fills, extrusion, and the laid-out components the engine paints.
 
 import { describe, expect, test } from 'bun:test';

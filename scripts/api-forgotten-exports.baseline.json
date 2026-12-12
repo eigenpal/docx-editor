@@ -550,7 +550,9 @@
       "MenuTableGrid",
       "MenuWatermark",
       "Navigation_2",
+      "NumberingValueDialogRoot",
       "OutlineProps",
+      "PageNumbersDialogRoot",
       "PageSetupDialogRoot",
       "ParagraphDialogRoot",
       "ParagraphStyle",
@@ -575,9 +577,11 @@
       "ToolbarColorSplitComponent",
       "ToolbarGroupProps",
       "ToolbarHostGroup",
+      "ToolbarLanguage",
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "TrackedChangeSummary",
       "UseEditorStateOptions",
       "VerticalRulerProps",
@@ -658,9 +662,11 @@
       "ToolbarButton",
       "ToolbarColorSplitComponent",
       "ToolbarHostGroup",
+      "ToolbarLanguage",
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "UseEditorStateOptions"
     ]
   }

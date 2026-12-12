@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A transaction copied the package parts map once per operation and resolved the settings part several times per operation. Undo and redo of a format change laid out every page that the selection held before the commit returned.",
+  "after": "A transaction copies the parts map once and writes later parts into that copy, and resolves the settings part once per operation. Undo and redo of a format-only change keep the deferred layout of the pages after the screen.",
+  "reason": "The operations, their results, the canonical primitive journal, and the shared state are unchanged. Only the local cost of staging a transaction and the order of local layout work change. A peer's change still lays out the selection pages in the commit, as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/deferred-format-layout.test.ts",
+    "packages/core/src/store/__tests__/tree-store.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-format.test.ts"
+  ],
+  "changeset": "format-whole-document-speed",
+  "migration": null
+}

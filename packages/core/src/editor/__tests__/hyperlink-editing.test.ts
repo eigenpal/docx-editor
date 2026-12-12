@@ -18,7 +18,7 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-/** Word's own hyperlink character style, for the documents that declare one. */
+/** The built-in hyperlink character style, for the documents that declare one. */
 const STYLES_WITH_HYPERLINK =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
@@ -362,7 +362,7 @@ describe('editing a hyperlink through the editor', () => {
     // Without this a new link is indistinguishable from the words around it and the user
     // cannot tell the command worked. By REFERENCE (`w:rStyle`), never by baking the
     // style's colour and underline onto the run — the two look identical and only one of
-    // them saves as what Word wrote.
+    // them saves as what the file carried.
     const mounted = mount(p('Visit example today'), '', STYLES_WITH_HYPERLINK);
     select(mounted, 0, 6, 13);
     expect(mounted.editor.exec({ type: 'insertHyperlink', href: 'https://example.com' }).ok).toBe(
@@ -401,7 +401,7 @@ describe('editing a hyperlink through the editor', () => {
   });
 
   test('a link’s text can be restyled, and the direct formatting wins over the style', () => {
-    // Word lets you select a hyperlink and make it red, bold, whatever — the `Hyperlink`
+    // A user can select a hyperlink and make it red, bold, whatever — the `Hyperlink`
     // character style is a default, not a lock. Formatting must therefore reach the runs
     // INSIDE the `w:hyperlink` (they are ordinary runs at a depth the ops address by id),
     // and the direct property must beat the style reference in the cascade.
@@ -647,7 +647,7 @@ describe('external activation has exactly one gate', () => {
     expect(mounted.editor.surface!.navigation.goToBookmark('unknown')).toBe(false);
   });
 
-  test('Word’s own _GoBack scratch bookmark is not a jump target', () => {
+  test('the _GoBack scratch bookmark is not a jump target', () => {
     const mounted = mount(
       `<w:p><w:bookmarkStart w:id="0" w:name="_GoBack"/><w:r><w:t>one</w:t></w:r></w:p>`
     );

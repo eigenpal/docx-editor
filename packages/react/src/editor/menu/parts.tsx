@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { isValidElement, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { mergeArrangement, unwrapFragment } from '../merge-arrangement';
 import {
+  isComposingKeyEvent,
   CHROME_MENUS,
   chromeProbeForSlot,
   chromeSlotIsToggle,
@@ -47,8 +48,8 @@ import { usePlatformShortcut } from '../usePlatformShortcut';
 import { focusBy, focusEdge, panelItems } from './menu-keyboard';
 import { useImageInsertOptional } from '../images/ImageInsert';
 import { MenuTableGrid } from './menu-flyouts';
-import { MenuChartPicker } from './menu-chart';
-import { MenuWatermark } from './menu-watermark';
+import { MenuValuePicker } from './menu-chart';
+import { INSERT_DIALOG_SLOTS, InsertDialogRow } from './menu-watermark';
 import { MenuBookmark, MenuGoToBookmarkRow } from './menu-bookmark';
 import { MenuLinkRow } from './menu-link-row';
 
@@ -111,7 +112,7 @@ export interface MenuRowProps {
  * One menu row: icon column, label, shortcut column.
  *
  * The icon column is reserved even when a row has no icon, so labels line up down the
- * panel the way Word's and Docs' menus do.
+ * panel the way word-processor menus do.
  *
  * @public
  */
@@ -121,6 +122,8 @@ export function MenuRow(props: MenuRowProps) {
   const value = props['data-value'];
   const shortcutText = usePlatformShortcut();
   const reasonId = useId();
+  const labelId = useId();
+  const shortcutId = useId();
   const tabIndex = useContext(MenuRowTabIndexContext);
   // `aria-disabled`, NOT the native attribute. A natively-disabled button leaves the tab
   // order and stops firing pointer events, so its `title` never renders and a screen
@@ -128,7 +131,10 @@ export function MenuRow(props: MenuRowProps) {
   // disabled, with the reason" design delivering nothing to the users who most need it.
   // The APG says a disabled menu item stays focusable for exactly this reason. The reason
   // itself rides `aria-describedby`, so it is ANNOUNCED rather than hover-only.
+  // Name the row by its label and shortcut only. A name from content also takes the
+  // disabled reason, which is already the description (`aria-describedby`).
   const describe = disabled && title ? reasonId : undefined;
+  const labelledBy = shortcut ? `${labelId} ${shortcutId}` : labelId;
   const role =
     active === undefined
       ? 'menuitem'
@@ -147,6 +153,7 @@ export function MenuRow(props: MenuRowProps) {
       {...(active ? { 'data-active': '' } : {})}
       {...(disabled ? { 'data-disabled': '', 'aria-disabled': true } : {})}
       {...(active !== undefined ? { 'aria-checked': active } : {})}
+      aria-labelledby={labelledBy}
       {...(describe ? { 'aria-describedby': describe } : {})}
       {...(title ? { title } : {})}
       onMouseDown={guardToolbarMousedown}
@@ -155,12 +162,16 @@ export function MenuRow(props: MenuRowProps) {
       <span className="docx-menubar__item-icon" aria-hidden="true">
         {icon}
       </span>
-      <span className="docx-menubar__item-label">{children}</span>
+      <span id={labelId} className="docx-menubar__item-label">
+        {children}
+      </span>
       {/* The chord is one accelerator in the engine (`event.metaKey || event.ctrlKey`), so a
           Mac reader presses ⌘ where a Windows reader presses Ctrl. The catalogue can only
           state one spelling; `platformShortcut` makes the printed one match the keyboard. */}
       {shortcut ? (
-        <span className="docx-menubar__item-shortcut">{shortcutText(shortcut)}</span>
+        <span id={shortcutId} className="docx-menubar__item-shortcut">
+          {shortcutText(shortcut)}
+        </span>
       ) : null}
       {describe ? (
         <span id={reasonId} className="docx-editor-sr-only">
@@ -459,7 +470,7 @@ function MenuParagraphDialogImpl({ className, hidden }: MenuActionProps) {
   const label = useMenuLabel();
   if (hidden) return null;
   const control = chromeControlForSlot('paragraph.dialog');
-  const text = label(control?.labelKey ?? 'lineSpacing.options');
+  const text = label('dialogs.paragraph.menuRow');
   const enabled = engineOk && !!context.onParagraphDialog;
   return (
     <MenuRow
@@ -549,7 +560,7 @@ export interface MenuSubmenuBaseProps {
  *
  * The parent row runs nothing — disclosure is not a command — so it stays interactive
  * regardless of what its children can do, and each child answers for itself. Opening on
- * hover AND on click is what both Word and Docs do; keyboard users get the same panel
+ * hover AND on click is standard word-processor behavior; keyboard users get the same panel
  * through focus.
  *
  * @public
@@ -626,7 +637,11 @@ export function MenuSubmenu({
           queueMicrotask(() => {
             if (panelRef.current) focusEdge(panelItems(panelRef.current), 'first');
           });
-        } else if ((event.key === keys.close || event.key === 'Escape') && open) {
+        } else if (
+          (event.key === keys.close || event.key === 'Escape') &&
+          open &&
+          !isComposingKeyEvent(event.nativeEvent)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);
@@ -656,7 +671,7 @@ export function MenuSubmenu({
         // wrapper, so `onMouseEnter` has set `open` — a toggle would read the state hover
         // just wrote and close the panel the click was meant to open, and no further
         // `mouseEnter` fires while the pointer stays put. Closing is `onMouseLeave`'s and
-        // the blur handler's job, which is also how Word and Docs behave.
+        // the blur handler's job, which is also standard word-processor behavior.
         onClick={() => setOpen(true)}
       >
         <span className="docx-menubar__item-icon" aria-hidden="true">
@@ -775,12 +790,12 @@ export function MenuEntry({ entry, children }: { entry: ChromeMenuEntry; childre
   if (entry.slot === 'file.print') return <MenuPrint />;
   if (entry.slot === 'file.pageSetup') return <MenuPageSetup />;
   if (entry.slot === 'paragraph.dialog') return <MenuParagraphDialog />;
-  if (entry.slot === 'insert.watermark') return <MenuWatermark />;
+  if (INSERT_DIALOG_SLOTS.has(entry.slot)) return <InsertDialogRow slot={entry.slot} />;
   if (entry.slot === 'insert.bookmark') return <MenuBookmark />;
   if (entry.slot === 'insert.goToBookmark') return <MenuGoToBookmarkRow />;
   if (entry.slot === 'image.insert') return <MenuImageInsert />;
   if (entry.picker === 'tableGrid') return <MenuTablePicker entry={entry} />;
-  if (entry.picker === 'chartType') return <MenuChartPicker entry={entry} />;
+  if (entry.picker) return <MenuValuePicker entry={entry} />; // Chart types or languages.
   return (
     <MenuItem
       slotId={entry.slot}
@@ -863,8 +878,8 @@ export interface MenuProps {
   /**
    * Icon shown before the trigger's label.
    *
-   * OPT-IN and unset by default, because neither Word nor Docs puts icons on a menu bar and
-   * the packaged bar should look like the thing it is imitating. It exists because every
+   * OPT-IN and unset by default, because a classic menu bar shows text labels only, and
+   * the packaged bar keeps that look. It exists because every
    * other control in this library takes one — toolbar parts, menu rows — and a product with
    * its own visual language should not have to rebuild the trigger to add a glyph to it.
    *
@@ -981,7 +996,7 @@ export function Menu({
             openedByKey.current = true;
             setOpenMenu(id);
           } else if (event.key === 'ArrowUp') {
-            // Word and Docs both open UPWARDS-from-the-bottom on ArrowUp.
+            // Standard menus open UPWARDS-from-the-bottom on ArrowUp.
             event.preventDefault();
             openedByKey.current = true;
             setOpenMenu(id);
@@ -1050,7 +1065,7 @@ export function Menu({
             } else if (event.key === 'End') {
               event.preventDefault();
               focusEdge(items, 'last');
-            } else if (event.key === 'Escape') {
+            } else if (event.key === 'Escape' && !isComposingKeyEvent(event.nativeEvent)) {
               // Stopped here so the root's document listener does not ALSO close the bar
               // and race the focus restore below.
               event.preventDefault();

@@ -12,6 +12,9 @@ import {
 } from '../ooxml-shading.ts';
 import { resolveRunStyle } from '../run-style.ts';
 
+/** A fill reaches 28 twips (1.4pt) past the text column on each side without a side rule. */
+const outset = (x: number, width: number) => ({ x: x - 1.4, width: x + width + 1.4 - (x - 1.4) });
+
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 function load(body: string): OoxmlPart {
@@ -60,8 +63,8 @@ describe('resolveOoxmlShadingFill', () => {
   });
 
   test('a theme reference keeps the fill the producer resolved next to it', () => {
-    // Word writes both: the reference AND the computed value. Reading `w:fill` here is
-    // reading what the producer resolved, not inventing a colour from the theme.
+    // Files carry both: the reference AND the computed value. Reading `w:fill` here is
+    // reading the value resolved at save time, not inventing a colour from the theme.
     expect(resolveOoxmlShadingFill({ themeFill: 'accent1', fill: 'F0F4F8' })).toBe('F0F4F8');
     expect(
       resolveOoxmlShadingFill({
@@ -81,8 +84,8 @@ describe('resolveOoxmlShadingFill', () => {
 describe('pattern shading mixes its colour into its fill', () => {
   const red = (val: string) => resolveOoxmlShadingFill({ val, color: 'FF0000', fill: 'FFFFFF' });
 
-  test('percent patterns match reference renderings, eighths included', () => {
-    // Each pair is a pattern and the solid colour reference renderings paint for it.
+  test('percent patterns match the expected colours, eighths included', () => {
+    // Each pair is a pattern and the solid colour it paints as.
     const measured: [string, string][] = [
       ['pct5', 'FFF2F2'],
       ['pct10', 'FFE5E5'],
@@ -233,9 +236,8 @@ describe('layout publishes paragraph and run shading without affecting measureme
     expect(fragment.box.x).toBe(36);
     expect(fragment.box.width).toBe(468 - 36);
     expect(fragment.shadingBox).toEqual({
-      x: 36,
+      ...outset(36, 432),
       y: fragment.lines[0]!.box.y,
-      width: 432,
       height: 14,
     });
     expect(fragment.lines[0]!.spans[0]!.style.shading).toBe('FFEEAA');
@@ -289,11 +291,10 @@ describe('paragraph shading geometry excludes before/after spacing', () => {
     expect(fragment.box.height).toBe(10 + 14 + 6);
     expect(fragment.shading).toBe('F0F4F8');
     expect(fragment.shadingBox).toBeDefined();
-    // Band matches the single line — Word Online parity with character shading height.
+    // Band matches the single line — parity with character shading height.
     expect(fragment.shadingBox).toEqual({
-      x: fragment.box.x,
+      ...outset(fragment.box.x, fragment.box.width),
       y: fragment.lines[0]!.box.y,
-      width: fragment.box.width,
       height: 14,
     });
     expect(fragment.shadingBox!.y - fragment.box.y).toBe(10);
@@ -354,9 +355,8 @@ describe('paragraph shading geometry excludes before/after spacing', () => {
     expect(fragment.spacing.before).toBe(5);
     expect(fragment.spacing.after).toBe(6);
     expect(fragment.shadingBox).toEqual({
-      x: fragment.box.x,
+      ...outset(fragment.box.x, fragment.box.width),
       y: fragment.lines[0]!.box.y,
-      width: fragment.box.width,
       height: 14,
     });
     expect(fragment.box.height).toBe(5 + 14 + 6);

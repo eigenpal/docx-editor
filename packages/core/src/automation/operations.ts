@@ -89,7 +89,7 @@ export interface AutomationSearchOptions {
  * Which text an automation read exposes.
  *
  * `allMarkup` includes pending insertions, deletions, and both sides of replacements. `original`
- * matches Word's Original review view: deletions remain visible and insertions are hidden.
+ * matches the Original review view: deletions remain visible and insertions are hidden.
  * Both are display text and expand saved field results. `model` returns raw model text with
  * atomic fields represented by `U+FFFC`. Only `model` shares the protocol's offset vocabulary.
  */
@@ -158,6 +158,16 @@ export type AutomationOperation =
       readonly op: 'setDocumentProperties';
       readonly values: import('../store/package/document-property-writes.ts').DocumentPropertyWrites;
     }
+  /** One document hyphenation setting from `settings.xml`: a flag, or a number in points. */
+  | {
+      readonly op: 'getHyphenationSetting';
+      readonly setting: import('./hyphenation-settings.ts').AutomationHyphenationSetting;
+    }
+  /** Write document hyphenation settings. Only the fields present are written. */
+  | {
+      readonly op: 'setHyphenationSettings';
+      readonly values: import('./hyphenation-settings.ts').AutomationHyphenationSettingsWrite;
+    }
   /** The main story of a document. */
   | { readonly op: 'getBody'; readonly document: AutomationHandle }
   /**
@@ -165,7 +175,7 @@ export type AutomationOperation =
    *
    * Includes paragraphs inside tables — descending through rows, cells and nested tables — and
    * inside block-level content controls, because those are ordinary editable paragraphs and
-   * Word's own paragraph collection contains them. A story with no paragraphs answers none.
+   * the Office.js paragraph collection contains them. A story with no paragraphs answers none.
    */
   | { readonly op: 'getParagraphs'; readonly body: AutomationHandle }
   /** The paragraphs a span covers, in reading order. */
@@ -174,7 +184,7 @@ export type AutomationOperation =
    * Text of a body or a paragraph.
    *
    * A story reads as its paragraphs joined by a carriage return — one paragraph mark, one
-   * `\r` — which is the separator Word's own text property uses. Display projections expand
+   * `\r` — which is the separator the Office.js text property uses. Display projections expand
    * fields, so clients must not derive model offsets from this text.
    */
   | {
@@ -242,7 +252,7 @@ export type AutomationOperation =
    * A paragraph's own identity as the DOCUMENT writes it (`w14:paraId`).
    *
    * Not an index and not a handle ref: it survives paragraphs being inserted or deleted around
-   * it, and it is the same value a file written by Word carries.
+   * it, and it is the same value a saved file carries.
    */
   | { readonly op: 'getParagraphId'; readonly paragraph: AutomationHandle }
   /**
@@ -267,7 +277,7 @@ export type AutomationOperation =
    * the ones it was planned with. Addressing distinct paragraphs keeps a batch
    * order-independent.
    */
-  /** Explicit inline Word revision, independent of a browser's editing mode. */
+  /** Explicit inline tracked revision, independent of a browser's editing mode. */
   | {
       readonly op: 'proposeInsertion';
       readonly span: AutomationSpanRef;
@@ -343,7 +353,7 @@ export type AutomationOperation =
    * Author run properties over a span. Only the fields present are written.
    *
    * A span covering a WHOLE paragraph also writes the paragraph MARK's own `w:rPr`, which is
-   * what Word does — the pilcrow carries the formatting a list marker inherits its face from,
+   * required — the pilcrow carries the formatting a list marker inherits its face from,
    * so sizing a bulleted paragraph without it leaves the bullet at the old size.
    */
   | { readonly op: 'setFont'; readonly span: AutomationSpanRef; readonly font: AutomationFontWrite }
@@ -354,6 +364,11 @@ export type AutomationOperation =
    * routinely different, and the id is not the vocabulary an object model talks in.
    */
   | { readonly op: 'getStyle'; readonly span: AutomationSpanRef }
+  /**
+   * The language tag (`w:lang/@w:val`) that every run a span covers resolves to through the
+   * style cascade. `null` where the runs do not agree or no level states a language.
+   */
+  | { readonly op: 'getLanguage'; readonly span: AutomationSpanRef }
   /**
    * Apply a paragraph style, by name, to every paragraph a span covers.
    *
@@ -380,7 +395,7 @@ export type AutomationOperation =
   /**
    * The document's sections, in document order.
    *
-   * A document nobody sectioned still has one: the body-level `w:sectPr` Word writes even for a
+   * A document nobody sectioned still has one: the body-level `w:sectPr` a file carries even for a
    * file that has never been sectioned. The index a section answers to is the one the furniture
    * lifecycle ops take, so a read here and a header written afterwards agree about which section
    * is which.
@@ -389,7 +404,7 @@ export type AutomationOperation =
   /** One section's page geometry, in points. */
   | { readonly op: 'getPageSetup'; readonly section: AutomationHandle }
   /**
-   * Author page geometry on ONE section — Word's "Apply to: This section".
+   * Author page geometry on ONE section — "Apply to: This section".
    *
    * Only the fields present are written; the rest of that `w:sectPr` is left exactly as authored.
    * `orientation` without dimensions swaps the section's own, so a document of mixed paper sizes
@@ -493,7 +508,7 @@ export type AutomationOperation =
    * Add a paragraph to a list, at one of its edges. Answers the NEW paragraph.
    *
    * The new paragraph is numbered with the list it joins, at the level of the item it is inserted
-   * beside — which is what continuing a list means, and what Word does when the caret is at the
+   * beside — which is what continuing a list means, and what happens when the caret is at the
    * end of one and Enter is pressed.
    */
   | {
@@ -518,18 +533,34 @@ export type AutomationOperation =
    * Make a span a link, re-aim the link it already is, or unlink it.
    *
    * `''` unlinks: the `w:hyperlink` element goes and its runs stay exactly as they were, which is
-   * what Word's Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
+   * what Remove Hyperlink does. `#name` points at a bookmark THIS document declares — an
    * anchor nothing declares is refused rather than written as a jump to nowhere. Anything else is
    * an external address, and it is authored only if the engine would open it: a refused scheme
    * never reaches the package, and nothing is written at all.
    */
   | { readonly op: 'setHyperlink'; readonly span: AutomationSpanRef; readonly target: string }
   /**
+   * The tables of contents of the main body, in document order (TOC field, ECMA-376 Part 1,
+   * §17.16.5.68). A TOC field with `\a` or `\c` is a table of figures and is not listed.
+   */
+  | { readonly op: 'getTablesOfContents'; readonly document: AutomationHandle }
+  /** The switches of one table of contents. */
+  | { readonly op: 'getTableOfContents'; readonly tableOfContents: AutomationHandle }
+  /** The paragraphs of one table of contents, from its field begin to its field end. */
+  | { readonly op: 'getTableOfContentsRange'; readonly tableOfContents: AutomationHandle }
+  /** Remove one table of contents: its field, its rows, and its gallery control. */
+  | { readonly op: 'deleteTableOfContents'; readonly tableOfContents: AutomationHandle }
+  /**
+   * Rewrite the page numbers of one table of contents from the pagination the host prepared
+   * for this batch. The rows stay. Refused when the host has no pagination.
+   */
+  | { readonly op: 'updateTableOfContentsPageNumbers'; readonly tableOfContents: AutomationHandle }
+  /**
    * The bookmarks a scope holds, in document order.
    *
    * `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what
-   * "the bookmarks of this range" means. Word's own scratch names (`_GoBack` and the rest of the
-   * underscore-prefixed ones) are not answered, matching Word's default.
+   * "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
+   * underscore-prefixed ones) are not answered by default.
    */
   | { readonly op: 'getBookmarks'; readonly scope: AutomationSpanRef }
   /** The name a bookmark is declared with. */
@@ -619,7 +650,7 @@ export type AutomationOperation =
   /**
    * Resolve a comment thread, or reopen it.
    *
-   * A THREAD: the comment and its replies together, which is what resolving means in Word. Marking
+   * A THREAD: the comment and its replies together, which is what resolving means. Marking
    * the parent alone would leave a reply reading as open under a closed remark.
    */
   | {
@@ -663,7 +694,7 @@ export type AutomationOperation =
   /**
    * The tracked changes of a story, in document order.
    *
-   * Structural revisions are omitted because this protocol does not publish their exact Word
+   * Structural revisions are omitted because this protocol does not publish their exact Office.js
    * subtype. Collection accept/reject can still resolve structural revisions the store supports,
    * such as a complete tracked row.
    */
@@ -704,7 +735,7 @@ export type AutomationOperation =
       /** Keep only changes these authors made. Not allowed with `revisions`. */
       readonly authors?: readonly string[];
     }
-  /** Word's name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
+  /** The Office.js name for the kind of change: `Insert`, `Delete`, `Replace`, `Property`, … */
   | { readonly op: 'getRevisionType'; readonly revision: AutomationHandle }
   | { readonly op: 'getRevisionAuthor'; readonly revision: AutomationHandle }
   /** `@w:date` verbatim, or empty where the file wrote none. */
@@ -765,8 +796,8 @@ export type AutomationOperation =
    * `w:tag` caps at 64 characters, so a node whose identity is a query string fits and a node
    * carrying authors, a year and a locator does not. The payload answers that — it lives in a
    * customXml data part and the control points at it — and the store, the node and the control
-   * are ONE transaction. A control bound to a store that was never written is a document Word
-   * offers to repair, and repairing it throws the control away.
+   * are ONE transaction. A control bound to a store that was never written makes the document
+   * invalid, and repairing it throws the control away.
    *
    * It lives HERE rather than on the editor session so both hosts answer it identically: a
    * payload write needs package scope, and putting it on the session would make the browser the
@@ -781,11 +812,11 @@ export type AutomationOperation =
       readonly at?: AutomationPoint;
       /** Text to wrap, in place of `at`. The node's label replaces it. */
       readonly span?: AutomationSpanRef;
-      /** The node's identity, as its definition encoded it. Word caps this at 64 characters. */
+      /** The node's identity, as its definition encoded it. Capped at 64 characters. */
       readonly tag: string;
-      /** The literal text the control holds — what Word and a reader without this library see. */
+      /** The literal text the control holds — what another application or reader without this library sees. */
       readonly text: string;
-      /** `w:alias` — the title Word shows on the control. */
+      /** `w:alias` — the title shown on the control. */
       readonly title?: string;
       /** `w:lock`; omitted writes none. */
       readonly lock?: AutomationContentControlLock;
@@ -809,7 +840,7 @@ export interface AutomationCustomNodePayload {
   readonly rootLocalName: string;
   /** The node's id inside the store, which the binding's xpath quotes. */
   readonly nodeId: string;
-  /** The text Word paints the control from. Empty is an empty chip. */
+  /** The text the control paints from. Empty is an empty chip. */
   readonly label: string;
   /** The payload, serialized. */
   readonly data: string;

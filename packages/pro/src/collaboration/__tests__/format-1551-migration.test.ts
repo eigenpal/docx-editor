@@ -4,8 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // "Upgrade rooms to format 1.5.5.1", step by step as the guide writes it: a format 1.5.4.1
-// room with a text box as Word saves it is refused unchanged, exported, migrated in a dry run and
-// for real, and the migrated room opens in the current format with the box's wrap, fit, text,
+// room with a text box as files store it is refused unchanged, exported, migrated in a dry run
+// and for real, and the migrated room opens in the current format with the box's wrap, fit, text,
 // and VML copy kept. The export and migration functions are the guide's own code.
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';

@@ -18,7 +18,12 @@ import {
   useReviewLabel,
 } from './review-context.ts';
 import { COMPOSE_KEY, guardMousedown, reviewDateFormat } from './review-shared.ts';
-import { isCardControl, keepsPressFocus } from '../review/card-controls.ts';
+import {
+  endsTextSelection,
+  isCardControl,
+  keepsPressFocus,
+  notePressSelection,
+} from '../review/card-controls.ts';
 import { authorCardStyle, authorSlot } from './review-author-styles.ts';
 import { ACCEPT_ICON, DELETE_ICON, REJECT_ICON, icon } from './review-icons.tsx';
 import { ResolvedCommentCard, createCommentResolutionParts } from './review-comment-resolution.tsx';
@@ -27,6 +32,7 @@ import { ReviewActionSlot } from './review-action-slot.tsx';
 import { ReviewCommentActions } from './review-comment-actions.tsx';
 import { ReviewCommentText } from './review-comment-edit.tsx';
 import { revisionItemLabel } from './review-labels.ts';
+import { reviewEmptyLabelKey } from '../review/review-empty.ts';
 import { reviewRefusalFallbackKey, reviewRefusalLabelKey } from '../review/review-refusal.ts';
 
 export const { ReviewResolve, ReviewReopen } = createCommentResolutionParts({
@@ -48,13 +54,15 @@ export const { ReviewDraft, ReviewReply, ReviewBalloonReply } = createReviewComp
 /** Shown when nothing is pending. @public */
 export function ReviewEmpty({ className, hidden, children }: ReviewPartProps) {
   const t = useReviewLabel();
+  const { revisionsIn, allItems } = useRail();
   if (hidden) return null;
   return (
     <div
       className={`docx-review__empty${className ? ` ${className}` : ''}`}
       data-testid="review-empty"
+      data-review-selectable=""
     >
-      {children ?? t('review.empty')}
+      {children ?? t(reviewEmptyLabelKey(revisionsIn, allItems))}
     </div>
   );
 }
@@ -105,11 +113,16 @@ export function ReviewCard({ className, asChild, hidden, children }: ReviewPartP
     ...(!resolvedCollapsible
       ? {
           onMouseDown: (event: React.MouseEvent) => {
+            notePressSelection(event.currentTarget as HTMLElement);
             if (keepsPressFocus(event.target)) return;
             (event.currentTarget as HTMLElement).focus({ preventScroll: true });
           },
           onClick: (event: React.MouseEvent) => {
-            if (!isCardControl(event.target) && !entry.isActive) review.setActive(entry.key);
+            // A drag that selected card text is a copy gesture, not an activation. Read it
+            // first: the check also clears this press's record.
+            const selecting = endsTextSelection(event.currentTarget as HTMLElement);
+            if (selecting || isCardControl(event.target) || entry.isActive) return;
+            review.setActive(entry.key);
           },
           onKeyDown: (event: React.KeyboardEvent) => {
             if (event.target !== event.currentTarget) return;

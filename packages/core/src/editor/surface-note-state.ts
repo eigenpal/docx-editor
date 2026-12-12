@@ -28,6 +28,7 @@ import {
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import {
   layoutProjectionOf,
@@ -116,6 +117,50 @@ export function listNormalNoteIds(
     .filter((note) => isNormalNote(note))
     .map((note) => noteIdOf(note))
     .filter((id): id is number => id !== null);
+}
+
+const displayMarksByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, string | null>>();
+
+/**
+ * The mark the laid-out pages show for one note, by scope id (`footnote:N` / `endnote:N`).
+ *
+ * `w:id` only pairs a note with its reference (footnote and endnote, CT_FtnEdn; ECMA-376
+ * Part 1, 17.11.10 and 17.11.2). The reference is numbered automatically (footnoteReference and
+ * endnoteReference, CT_FtnEdnRef; 17.11.14 and 17.11.7) in the format, from the start value,
+ * and with the restarts of the note properties (numFmt, CT_NumFmt, 17.11.18 and 17.11.17;
+ * numStart, 17.11.20; numRestart, 17.11.19). A restart on each page makes the mark depend on
+ * pagination, so the read uses the layout, never the id. Null when the note has a custom mark
+ * (`w:customMarkFollows`) or no page holds its first occurrence yet.
+ */
+export function noteDisplayMarkOf(layout: SemanticLayout, scopeId: string): string | null {
+  let marks = displayMarksByLayout.get(layout);
+  if (!marks) {
+    const found = new Map<string, string | null>();
+    for (const page of layout.pages) {
+      for (const area of [page.footnotes, page.endnotes]) {
+        for (const note of area?.notes ?? []) {
+          if (!note.continuation && !found.has(note.scopeId)) found.set(note.scopeId, note.mark);
+        }
+      }
+    }
+    marks = found;
+    displayMarksByLayout.set(layout, marks);
+  }
+  return marks.get(scopeId) ?? null;
+}
+
+/** The surface's note reads over its session and its current layout. */
+export function surfaceNoteReads(
+  session: TreeDocxSessionView,
+  layout: () => SemanticLayout
+): {
+  readonly notePreviewText: (scopeId: string) => string | null;
+  readonly noteDisplayMark: (scopeId: string) => string | null;
+} {
+  return {
+    notePreviewText: (scopeId) => notePreviewTextOf(session, scopeId),
+    noteDisplayMark: (scopeId) => noteDisplayMarkOf(layout(), scopeId),
+  };
 }
 
 /** Plain text preview for a note scope id — safe for tooltip display. */

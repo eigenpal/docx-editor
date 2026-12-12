@@ -20,10 +20,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * pairs a user cannot compare.
  *
  * Part 3 is optional. It reads recorded review results (`<dir>/<group>/<case>/decide.json`:
- * the revisions a reference editor lists when it compares the accepted and rejected states of
- * a redline with the two inputs) for our redlines and for the reference editor's own
- * redlines. A case is clean when ours lists no difference, noise when every difference of ours
- * also occurs in the reference's own redline, and excess otherwise.
+ * the revisions listed when the accepted and rejected states of a redline are compared with
+ * the two inputs) for our redlines and for the control redlines (--decide-control).
+ * A case is clean when ours lists no difference, noise when every difference of ours
+ * also occurs in the control redline, and excess otherwise.
  *
  * With --baseline, the run fails when a measure gets worse than the saved one.
  */
@@ -64,15 +64,15 @@ interface DecideScore {
   excess: number;
   /**
    * Excess cases with an extra difference other than a table or section property record. The
-   * reference editor rewrites the properties of a table in a document with no default table
-   * style and reports its own rewrite as a difference, so property records alone are not
+   * review step rewrites the properties of a table in a document with no default table
+   * style and reports that rewrite as a difference, so property records alone are not
    * evidence of a wrong change.
    */
   excessBeyondProperties: number;
   unbased: number;
 }
 
-/** Revision types that the reference editor reports for its own property rewrites. */
+/** Revision types that the review step reports for its own property rewrites. */
 const PROPERTY_REWRITES = new Set(['revision table property', 'revision section property']);
 
 interface PairScore {

@@ -1,0 +1,274 @@
+// A table of contents names `TOC1` to `TOC9` on its rows (`w:pStyle`, ECMA-376 Part 1
+// §17.3.1.27). Inserting or rebuilding one defines each level the rows use and the document
+// lacks (`w:style`, §17.7.4.17), and keeps a definition the document already has (#2353).
+// The rows themselves carry no direct indent (`w:ind`, §17.3.1.12): direct formatting is
+// applied after the style (§17.7.2), so it would override the level indent of the style.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { describe, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createDocxEditor } from '../docx-editor.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+
+function docx(
+  body: string,
+  extraStyles = '',
+  normal = '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>'
+): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${STYLE_REL}" Target="styles.xml"/></Relationships>`
+    ),
+    'word/styles.xml': strToU8(
+      `<w:styles xmlns:w="${W}">` +
+        normal +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
+        extraStyles +
+        '</w:styles>'
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`
+    ),
+  });
+}
+
+const heading = (level: number, text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading${level}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const HEADINGS = heading(1, 'Introduction') + heading(2, 'Details');
+
+async function documentXml(editor: ReturnType<typeof createDocxEditor>): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
+
+/** The `w:pPr` of each paragraph styled `TOC1`…`TOC9`. */
+function tocRowProperties(xml: string): string[] {
+  return [...xml.matchAll(/<w:pPr><w:pStyle w:val="TOC\d"\/>.*?<\/w:pPr>/g)].map(
+    (match) => match[0]
+  );
+}
+
+async function stylesXml(editor: ReturnType<typeof createDocxEditor>): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
+}
+
+function tocStyles(xml: string): Record<string, string> {
+  const styles: Record<string, string> = {};
+  for (const match of xml.matchAll(/<w:style [^>]*w:styleId="(TOC\d)"[^>]*>.*?<\/w:style>/g)) {
+    styles[match[1]!] = match[0];
+  }
+  return styles;
+}
+
+function mount(bytes: Uint8Array) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({ container });
+  editor.load(bytes);
+  return { editor, container };
+}
+
+const DEFAULTS_12PT =
+  '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+  '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>';
+
+function insertToc(bytes: Uint8Array) {
+  const mounted = mount(bytes);
+  const first =
+    mounted.container.querySelector<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
+  mounted.editor.surface!.setSelection({
+    anchor: { paragraphId: first, offset: 0 },
+    head: { paragraphId: first, offset: 0 },
+  });
+  expect(mounted.editor.exec({ type: 'insertToc' })).toEqual({ ok: true, changed: true });
+  return mounted;
+}
+
+describe('TOC row styles', () => {
+  test('inserting a TOC defines the levels its rows use', async () => {
+    const { editor, container } = mount(docx('<w:p/>' + HEADINGS, '', DEFAULTS_12PT));
+    const first = container.querySelector<HTMLElement>('[data-paragraph-id]')!.dataset.paragraphId!;
+    editor.surface!.setSelection({
+      anchor: { paragraphId: first, offset: 0 },
+      head: { paragraphId: first, offset: 0 },
+    });
+    expect(editor.exec({ type: 'insertToc' })).toEqual({ ok: true, changed: true });
+    const styles = tocStyles(await stylesXml(editor));
+    expect(Object.keys(styles).sort()).toEqual(['TOC1', 'TOC2']);
+    expect(styles.TOC1).toContain('<w:name w:val="toc 1"/>');
+    expect(styles.TOC1).toContain('<w:basedOn w:val="Normal"/>');
+    expect(styles.TOC1).toContain('<w:next w:val="Normal"/>');
+    expect(styles.TOC1).toContain('<w:autoRedefine/>');
+    expect(styles.TOC1).toContain('<w:uiPriority w:val="39"/>');
+    expect(styles.TOC1).toContain('<w:semiHidden/>');
+    expect(styles.TOC1).toContain('<w:unhideWhenUsed/>');
+    expect(styles.TOC1).toContain('<w:spacing w:after="100"/>');
+    expect(styles.TOC1).not.toContain('w:ind');
+    expect(styles.TOC2).toContain('<w:ind w:left="240"/>');
+
+    // One undo takes back the TOC and its styles together.
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(Object.keys(tocStyles(await stylesXml(editor)))).toEqual([]);
+    editor.destroy();
+    container.remove();
+  });
+
+  test('rebuilding a TOC keeps a level the document defines and adds the missing one', async () => {
+    const own =
+      '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>' +
+      '<w:pPr><w:spacing w:after="240"/></w:pPr></w:style>';
+    const { editor, container } = mount(
+      docx(
+        '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
+          '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-2" \\h </w:instrText><w:fldChar w:fldCharType="separate"/></w:r></w:p>' +
+          '<w:p><w:r><w:t>Old cached entry</w:t></w:r></w:p>' +
+          '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+          '</w:sdtContent></w:sdt>' +
+          HEADINGS,
+        own
+      )
+    );
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    const styles = tocStyles(await stylesXml(editor));
+    expect(styles.TOC1).toContain('<w:spacing w:after="240"/>');
+    expect(styles.TOC1).not.toContain('w:uiPriority');
+    expect(styles.TOC2).toContain('<w:name w:val="toc 2"/>');
+    // No style and no document default sets a size: one level indents 10 points.
+    expect(styles.TOC2).toContain('<w:ind w:left="200"/>');
+    // A second rebuild adds nothing more.
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    const again = await stylesXml(editor);
+    expect(again.match(/w:styleId="TOC2"/g)).toHaveLength(1);
+    editor.destroy();
+    container.remove();
+  });
+
+  test('the level indent is the default paragraph font size, read up its basedOn chain', async () => {
+    const normal =
+      '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/>' +
+      '<w:rPr><w:sz w:val="22"/></w:rPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/>' +
+      '<w:basedOn w:val="Base"/></w:style>';
+    const { editor, container } = insertToc(docx('<w:p/>' + HEADINGS, '', normal));
+    expect(tocStyles(await stylesXml(editor)).TOC2).toContain('<w:ind w:left="220"/>');
+    editor.destroy();
+    container.remove();
+  });
+
+  test('inserted rows take their indent from the level style, not a direct indent', async () => {
+    const { editor, container } = insertToc(docx('<w:p/>' + HEADINGS, '', DEFAULTS_12PT));
+    const rows = tocRowProperties(await documentXml(editor));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).not.toContain('<w:ind');
+    expect(tocStyles(await stylesXml(editor)).TOC2).toContain('<w:ind w:left="240"/>');
+    editor.destroy();
+    container.remove();
+  });
+
+  test('a rebuild writes rows with only their level style', async () => {
+    const own =
+      '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
+      '<w:pPr><w:ind w:left="480"/></w:pPr></w:style>';
+    const BEGIN =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-2" \\h </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    const cachedRow = (style: string, direct: string, text: string, opening = '') =>
+      `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
+      `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    // The first cached row holds the field opening, as in a saved table of contents.
+    const body =
+      '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
+      cachedRow(
+        'TOC1',
+        '<w:keepNext/><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:spacing w:before="77"/>' +
+          '<w:jc w:val="center"/><w:rPr><w:b/></w:rPr>',
+        'Old one',
+        BEGIN
+      ) +
+      cachedRow('TOC2', '<w:spacing w:before="77"/><w:ind w:left="240"/>', 'Old two') +
+      '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+      '</w:sdtContent></w:sdt>' +
+      HEADINGS;
+    const { editor, container } = mount(docx(body, own, DEFAULTS_12PT));
+    // A loaded document keeps its cached rows unchanged until the TOC is rebuilt.
+    expect(await documentXml(editor)).toContain('<w:ind w:left="240"/>');
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    const xml = await documentXml(editor);
+    // Direct formatting applies after the level style (§17.7.2), so a rebuild carries none
+    // of the cached rows' direct properties over.
+    expect(tocRowProperties(xml)).toEqual([
+      '<w:pPr><w:pStyle w:val="TOC1"/></w:pPr>',
+      '<w:pPr><w:pStyle w:val="TOC2"/></w:pPr>',
+    ]);
+    for (const dropped of [
+      '<w:keepNext',
+      'w:pos="2000"',
+      '<w:spacing',
+      '<w:jc',
+      '<w:ind',
+      '<w:b/>',
+    ]) {
+      expect(xml).not.toContain(dropped);
+    }
+    // The document's own TOC2 indent governs the rebuilt row.
+    expect(tocStyles(await stylesXml(editor)).TOC2).toContain('<w:ind w:left="480"/>');
+    editor.destroy();
+    container.remove();
+  });
+
+  test('a page number refresh keeps the direct properties of the cached rows', async () => {
+    const own =
+      '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
+      '<w:pPr><w:ind w:left="480"/></w:pPr></w:style>';
+    const BEGIN =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-2" \\h </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    const cachedRow = (style: string, direct: string, text: string, opening = '') =>
+      `<w:p><w:pPr><w:pStyle w:val="${style}"/>${direct}</w:pPr>${opening}` +
+      `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    // The first cached row holds the field opening, as in a saved table of contents.
+    const body =
+      '<w:sdt><w:sdtPr><w:alias w:val="Contents"/></w:sdtPr><w:sdtContent>' +
+      cachedRow(
+        'TOC1',
+        '<w:keepNext/><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:spacing w:before="77"/>' +
+          '<w:jc w:val="center"/><w:rPr><w:b/></w:rPr>',
+        'Old one',
+        BEGIN
+      ) +
+      cachedRow('TOC2', '<w:spacing w:before="77"/><w:ind w:left="240"/>', 'Old two') +
+      '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+      '</w:sdtContent></w:sdt>' +
+      HEADINGS;
+    const { editor, container } = mount(docx(body, own, DEFAULTS_12PT));
+    // Only the page numbers change: the rows themselves, and their direct properties, stay.
+    expect(editor.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
+    const xml = await documentXml(editor);
+    expect(xml).toContain('<w:jc w:val="center"/>');
+    expect(xml).toContain('<w:ind w:left="240"/>');
+    expect(xml).toContain('Old two');
+    editor.destroy();
+    container.remove();
+  });
+});

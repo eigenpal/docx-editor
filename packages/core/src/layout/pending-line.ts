@@ -5,6 +5,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
 import { baselineShiftPtOf, type ResolvedRunStyle } from './run-style.ts';
+import { lineEffectRoom, textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { LineRecord, StyleSpanRecord } from './semantic-records.ts';
@@ -12,9 +13,11 @@ import { clipInlineDrawingRecordVertically, type InlineDrawingRecord } from './d
 import { inlineDrawingBottom } from './inline-drawing-baseline.ts';
 import { topAndBottomSkipBeforeLine, type ExclusionZone } from './drawing-exclusion.ts';
 import type { ModelRange } from './field-pieces.ts';
+import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WrapSegment } from './line-wrap-passages.ts';
 import type { SpaceShrinkFloor } from './space-shrink-rule.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
+import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
 export interface PendingLine {
   readonly spans: StyleSpanRecord[];
@@ -34,11 +37,15 @@ export interface PendingLine {
   /**
    * Auto/atLeast line-spacing depth below the painted glyph band.
    *
-   * Word lets this external depth cross the bottom text margin when the glyphs themselves
+   * Layout lets this external depth cross the bottom text margin when the glyphs themselves
    * still fit. Pagination therefore budgets {@link height} minus this amount at a page
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
+  /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
+  effectDepth?: number;
+  /** The part of {@link leading} that is room of text effects (`LineEffectRoom`). */
+  effectRise?: number;
   /** The compressed trailing blank of the line's hanging final mark (`LineRecord`). */
   hangingMarkBlank?: number;
   /** Character highlight and shading band shared by the line's runs (`setCharacterFillBand`). */
@@ -47,8 +54,23 @@ export interface PendingLine {
   pageBreakAfter?: boolean;
   /** When true, layout must advance to the next authored section column. */
   columnBreakAfter?: boolean;
+  /**
+   * An ADVANCE field moved the pen on this line (`advance-field-flow.ts`). The line then holds
+   * content: a word that does not fit after the move wraps whole to the next line.
+   */
+  penMoved?: true;
   /** An authored line break (`w:br` textWrapping or `w:cr`), never an automatic wrap. */
   manualBreakAfter?: true;
+  /**
+   * The paragraph breaks at the character level (`breaksAtCharacters`), so the spaces that end
+   * the line are content: right and centered alignment counts them instead of hanging them.
+   */
+  readonly spacesAreContent?: true;
+  /**
+   * A justified line that ends in spaces spreads every character gap (`spreadsCharacterGaps`).
+   * Without it, such a line hangs its end spaces as under word wrapping.
+   */
+  readonly spreadsCharacterGaps?: true;
   /**
    * The flow kept the paragraph's last word on this line by borrowing inter-word space.
    * Alignment compresses a paragraph's last line only when this is set, never for another
@@ -93,7 +115,7 @@ export interface PendingLine {
    *
    * `start` is where the line's content begins (after any first-line indent) and `end` is the
    * passage's right edge, both in paragraph-local coordinates. Centring, right alignment and
-   * justification align INSIDE this passage: Word centres a heading between the two pictures
+   * justification align INSIDE this passage: layout centres a heading between the two pictures
    * beside it, not between the page margins, and stretches a justified line to the float's
    * near edge rather than through it. Absent when no float shortens the line, when the line
    * steps over a float into a later passage, or when the passage is the whole measure.
@@ -154,7 +176,7 @@ const ZERO_WIDTH_OPENER = /^[\u200b-\u200f\u2060\ufeff]$/u;
  * in, so a segment too wide for that passage is broken there by character rather than moved
  * below the floats.
  *
- * Two cases, both observed in reference renders: the line opens with a zero-width character,
+ * Two cases: the line opens with a zero-width character,
  * which fits any passage and so admits it; or the line continues a segment that the line
  * before cut by character because it did not fit. The line breaker reports that cut as
  * `continuesCutSegment`; the text alone cannot tell it, since a line also ends legally after
@@ -203,14 +225,38 @@ export function onlyPageBreaksBefore(
 }
 
 /**
+ * An empty line that opens at model offset `start`, with the character-break flags of its
+ * paragraph's `typography` ({@link PendingLine.spacesAreContent}).
+ */
+export function emptyPendingLine(
+  start: number,
+  typography: Parameters<typeof spreadsCharacterGaps>[0]
+): PendingLine {
+  return {
+    spans: [],
+    drawings: [],
+    start,
+    end: start,
+    width: 0,
+    height: 0,
+    baseline: 0,
+    leading: 0,
+    trailingSpacing: 0,
+    ...(breaksAtCharacters(typography) ? { spacesAreContent: true as const } : {}),
+    ...(spreadsCharacterGaps(typography) ? { spreadsCharacterGaps: true as const } : {}),
+  };
+}
+
+/**
  * Whether a line holds anything that the next word must follow. A page break that a table
  * cell ignores has no extent, so a line that holds only such breaks is still at its start.
  */
 export function lineHoldsContent(
-  line: Pick<PendingLine, 'spans' | 'drawings'>,
+  line: Pick<PendingLine, 'spans' | 'drawings' | 'penMoved'>,
   pageBreaksIgnored: boolean
 ): boolean {
-  if (line.drawings.length > 0 || (line.spans.length > 0 && !pageBreaksIgnored)) return true;
+  if (line.penMoved || line.drawings.length > 0) return true;
+  if (line.spans.length > 0 && !pageBreaksIgnored) return true;
   return line.spans.some((span) => span.text !== PAGE_BREAK_CHAR);
 }
 
@@ -252,7 +298,8 @@ export function holdsOnlyPageBreak(line: PendingLine): boolean {
 }
 
 /**
- * Spaces (U+0020), ideographic spaces (U+3000) and tabs take no line height, whatever their
+ * Spaces (U+0020), ideographic spaces (U+3000), the fixed-width spaces of
+ * `fixed-width-spaces.ts` (U+2002, U+2003, U+2005) and tabs take no line height, whatever their
  * face, size, underline or tab leader. A line that holds only them measures as an empty line:
  * the paragraph mark sets its height. A no-break space still counts, and so does a line break.
  */
@@ -260,7 +307,18 @@ export function isHeightlessWhitespace(text: string): boolean {
   // Spaces, tabs, soft hyphens and zero-width characters draw no ink: a line of only these
   // takes the paragraph mark's height. An ideographic space draws in the East Asian face, so
   // counting it would give a Latin line the taller line of that face.
-  return text.length > 0 && /^[ \t\u00AD\u200B\u200C\u200D\u2060\uFEFF\u3000]+$/.test(text);
+  return (
+    text.length > 0 &&
+    /^[ \t\u00AD\u200B\u200C\u200D\u2002\u2003\u2005\u2060\uFEFF\u3000]+$/.test(text)
+  );
+}
+
+/**
+ * {@link isHeightlessWhitespace} for a placed span. The placeholder of an empty text form field
+ * is not white space: it sets the height of its line.
+ */
+export function isHeightlessSpan(span: Pick<StyleSpanRecord, 'text'>): boolean {
+  return isHeightlessWhitespace(whiteSpaceTextOf(span, span.text));
 }
 
 /** Face extents translated by an authored baseline position, without rescaling glyphs. */
@@ -270,6 +328,17 @@ export function positionedRunMetrics(
 ): { readonly height: number; readonly baseline: number } {
   const shift = style?.baselineShiftPt ? baselineShiftPtOf(style) : 0;
   return shift ? { height: metrics.height, baseline: metrics.baseline + shift } : metrics;
+}
+
+/**
+ * The line box of a run's text: its face extents at the authored baseline position
+ * ({@link positionedRunMetrics}), plus the room its text effects take (`textEffectLineBox`).
+ */
+export function runLineBox(
+  metrics: { readonly height: number; readonly baseline: number },
+  style?: ResolvedRunStyle
+): { readonly height: number; readonly baseline: number } {
+  return textEffectLineBox(positionedRunMetrics(metrics, style), style);
 }
 
 /** {@link growLineMetrics} for a placed span; {@link isHeightlessWhitespace} text leaves the box. */
@@ -282,7 +351,7 @@ export function growLineMetricsForText(
   if (isHeightlessWhitespace(text)) return;
   // Face metrics already include script scaling. Only translate their baseline;
   // paint keeps the original face box and applies the same glyph displacement.
-  growLineMetrics(line, positionedRunMetrics(metrics, style));
+  growLineMetrics(line, runLineBox(metrics, style));
 }
 
 /**
@@ -312,6 +381,7 @@ const SPAN_DECORATIONS: Record<Exclude<keyof StyleSpanRecord, 'range' | 'text' |
   syntheticBold: true,
   glyphOffsetPt: true,
   borderBaselinePt: true,
+  lineEndBlankPt: true,
   caretEdges: true,
   tabLeader: true,
   tabLeaderAdvancePt: true,
@@ -496,11 +566,14 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
+      ...lineEffectRoom(line),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),
       ...(line.characterFillBand ? { characterFillBand: line.characterFillBand } : {}),
       ...(line.pageBreakAfter ? { pageBreakAfter: true } : {}),
       ...(line.columnBreakAfter ? { columnBreakAfter: true } : {}),
       ...(line.manualBreakAfter ? { manualBreakAfter: true } : {}),
+      ...(line.spacesAreContent ? { spacesAreContent: true } : {}),
+      ...(line.spreadsCharacterGaps ? { spreadsCharacterGaps: true } : {}),
       ...(line.spaceShrink ? { spaceShrink: true } : {}),
       ...(line.compressesSpaces ? { compressesSpaces: line.compressesSpaces } : {}),
       ...(line.deletedRanges ? { deletedRanges: Object.freeze(line.deletedRanges) } : {}),

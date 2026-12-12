@@ -123,7 +123,7 @@ Total stored blob bytes SHALL stay at or below 64 MiB.
 
 Every collaborative node SHALL use a replica-scoped logical id from
 `LogicalIdAllocator`.
-The identity SHALL remain independent from Yjs item identity and Word-facing
+The identity SHALL remain independent from Yjs item identity and DOCX-facing
 identifiers.
 The session SHALL NOT key shared node records on a locally minted canonical node id
 of the shape `<partName>#new:<counter>`.

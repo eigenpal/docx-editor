@@ -1,7 +1,7 @@
 // A suggested REPLACEMENT: typing over a selection, or `Range.insertText(…, 'Replace')` in
 // suggesting mode. The deletion lands first and the insertion joins it in the SAME
-// transaction, and what the file says about the pair is what every other reader — Word
-// first — goes by: struck words first, then what takes their place, each half under its own
+// transaction, and what the file says about the pair is what every other reader
+// goes by: struck words first, then what takes their place, each half under its own
 // revision id (#691).
 //
 // Applied through `TreeDocumentStore.transact`, not `applyTreeOp` alone: the store lends its
@@ -58,15 +58,15 @@ const revisionIds = (out: string): string[] =>
   [...out.matchAll(/<w:(?:ins|del)[^>]*w:id="(\d+)"/g)].map((match) => match[1]!);
 
 describe('a replacement', () => {
-  test('the halves carry distinct ids, one date, and read in Word order', () => {
+  test('the halves carry distinct ids, one date, and read in standard order', () => {
     const before = part('<w:p><w:r><w:t>alpha beta</w:t></w:r></w:p>');
     const out = xml(replaced(before, 0, 5, 0, 'omega'));
-    // Struck text first, then what takes its place — Word's arrangement, and the order that
+    // Struck text first, then what takes its place — the standard arrangement, and the order that
     // reads as a sentence. Before it, the replacement would read "omega alpha".
     expect(out).toMatch(
       /<w:del[^>]*><w:r><w:delText>alpha<\/w:delText><\/w:r><\/w:del><w:ins[^>]*><w:r><w:t>omega<\/w:t><\/w:r><\/w:ins>/
     );
-    // TWO ids, as Word writes them: it numbers every revision element uniquely, and a reader
+    // TWO ids, as files carry them: every revision element has a unique number, and a reader
     // keyed on the id saw one collided revision when the halves shared one. The pair is
     // still one moment — the insert adopts the deletion's date — and the review lane pairs
     // it on adjacency, so accept and reject resolve both halves together (#691).
@@ -99,7 +99,7 @@ describe('a replacement', () => {
 
   test('a mid-paragraph replacement aimed at the front of the strike lands after it', () => {
     // The range starts where a run ENDS. That run used to take the words at its end
-    // boundary, so `w:ins` came out in front of `w:del` — the reverse of Word's order, and
+    // boundary, so `w:ins` came out in front of `w:del` — the reverse of the standard order, and
     // read back as an Inserted card and a Deleted card instead of one Replaced.
     const before = part(
       '<w:p><w:r><w:t xml:space="preserve">The Receiving Party shall</w:t></w:r></w:p>'
@@ -122,7 +122,7 @@ describe('a replacement', () => {
 
   test('typing after Backspace keeps the typed text in FRONT of the struck character', () => {
     // Two transactions, not one: the strike a keystroke ago is adjacent too, but it is not
-    // this edit's replacement. Word keeps the caret before the struck character there, and
+    // this edit's replacement. The editor keeps the caret before the struck character there, and
     // the typed text goes where the caret is.
     const before = part('<w:p><w:r><w:t>abc</w:t></w:r></w:p>');
     const id = paragraphId(before);
@@ -239,7 +239,7 @@ describe('a replacement', () => {
     );
   });
 
-  test('driven straight through the appliers, a replacement still reads in Word order', () => {
+  test('driven straight through the appliers, a replacement still reads in standard order', () => {
     // No transaction, so no bookkeeping to consult: an adjacent strike by this author IS the
     // one being replaced, which is what a caller pairing `deleteText` with `insertText` at one
     // offset means. `applyTreeOp` is public API, and it must not write the reversed order.
@@ -269,7 +269,7 @@ describe('a replacement', () => {
   });
 
   test('a far piece under the same id, with live words between, is a different decision', () => {
-    // A Word redline reuses one `@w:id` across an editing burst, so two `w:del` under one
+    // A redline can reuse one `@w:id` across an editing burst, so two `w:del` under one
     // identity can have untouched words standing between them. Reading the strike's end as
     // the paragraph-wide maximum carried the replacement past those words: the accepted text
     // came out "AAFFXEE" instead of "AAXFFEE".

@@ -199,6 +199,17 @@ Format-version checks and the checks that preserve published compatibility recor
 
 A maintainer reviews the decision and its evidence before merging. Passing continuous integration (CI) checks alone is not release approval.
 
+### Test automatic room upgrades
+
+The pull request and release workflows run the same package matrix. The shard for the latest published release also starts Hocuspocus servers and clients with SQLite storage. Run `bun run collaboration:test --release VERSION` with the latest catalog version to reproduce this check.
+
+- With the same format, the test changes the server version and rolls it back while two participants edit.
+- If any format field changes, the test checks both deployment orders, overlapping servers, inactive rooms, missing participants, and crash recovery.
+- If the published SDK cannot drain rooms, publish a bridge with the same format first. Capture it in the catalog.
+- If any required scenario fails or returns no result, the matrix fails. Inspect `live-room-upgrade` in `.cache/collaboration/failure.json`.
+
+The shard report records both formats and each scenario result under `liveRooms`. These checks cover the example storage implementation. Test your storage implementation with the same failure cases. The release interval and compatibility decision still apply.
+
 ### Read a decision record
 
 The following example describes the compatible split fix. Use evidence for your own change rather than copying its compatibility claim:

@@ -1,5 +1,27 @@
 # @docx-editor.dev/fonts
 
+## 2.44.0
+
+### Minor Changes
+
+- 2edc500: `googleFonts({ source })` loads the pinned Google Fonts catalog from your own server instead of the public CDN, and checks the SHA-256 digest of each file. The `docx-editor-fonts mirror` command, `mirrorFonts()`, and `createFontHandler()` from `@docx-editor.dev/fonts/server` download, verify, and serve the catalog. Fixes #2592
+
+### Patch Changes
+
+- e55fe43: Text set in Cambria now wraps and paginates with Cambria's advance widths and line height. The package ships Caladea 1.002 under the Apache License 2.0, and `googleFonts()` serves Cambria from it instead of the Google Fonts Caladea. Fixes #2741
+
+## 2.43.0
+
+No changes in this release.
+
+## 2.42.1
+
+No changes in this release.
+
+## 2.42.0
+
+No changes in this release.
+
 ## 2.41.1
 
 No changes in this release.

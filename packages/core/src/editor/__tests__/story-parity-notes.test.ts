@@ -7,7 +7,7 @@
 // a demoted note is not a note: it leaves `notesOf`, its paragraphs leave `paragraphIdsIn`, and
 // `enterNote` refuses with no reason, because nothing believes a note is there to enter.
 //
-// All of those are ordinary Word markup inside a footnote, so this was a note that could not be
+// All of those are ordinary WordprocessingML markup inside a footnote, so this was a note that could not be
 // read or edited at all. Each is pinned below, because the rule they share is one predicate and
 // a future edit to it would take them all together.
 

@@ -435,3 +435,70 @@ test('locked chart edits stay refused across peers, history, and reconnect', asy
     b.destroy();
   }
 });
+
+test('a type change keeps per-series data labels and trendlines in both editors', async () => {
+  // Series data labels (`c:ser/c:dLbls`, ECMA-376 Part 1, §21.2.2.49) and trendlines
+  // (§21.2.2.211) survive `setChartType`, its undo and redo, and a concurrent data edit.
+  const seed = await peer('Seed');
+  caretAt(seed, 0, 5);
+  expect(seed.editor.exec({ type: 'insertChart', chartType: 'columnClustered' }).ok).toBe(true);
+  const entries = unzipSync(new Uint8Array(await seed.editor.save()));
+  seed.destroy();
+  const chartName = Object.keys(entries).find((n) => /^word\/charts\/chart\d+\.xml$/.test(n))!;
+  entries[chartName] = strToU8(
+    strFromU8(entries[chartName]!).replaceAll(
+      /<c:invertIfNegative val="0"\/>/g,
+      '<c:invertIfNegative val="0"/><c:dLbls><c:dLblPos val="inEnd"/><c:showLegendKey val="0"/>' +
+        '<c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/>' +
+        '<c:showBubbleSize val="0"/></c:dLbls><c:trendline><c:trendlineType val="linear"/></c:trendline>'
+    )
+  );
+  const a = await peer('Alice', undefined, zipSync(entries));
+  const b = await peer('Bob', a);
+  const chartXml = async (client: Peer): Promise<string> =>
+    strFromU8(unzipSync(new Uint8Array(await client.editor.save()))[chartName]!);
+  try {
+    expect(format(a).dataLabels).toBe(true);
+    // Bob changes the type while Alice changes a value of the first series.
+    expect(
+      b.editor.exec({ type: 'setChartType', drawingNodeId: chartId(b), chartType: 'line' }).ok
+    ).toBe(true);
+    const before = data(a);
+    expect(
+      a.editor.exec({
+        type: 'setChartData',
+        drawingNodeId: chartId(a),
+        data: {
+          kind: before.kind,
+          categories: before.categories,
+          series: before.series.map((s, i) => (i === 0 ? { ...s, values: [5, 6, 7, 8] } : s)),
+        },
+      }).ok
+    ).toBe(true);
+    sync(a, b);
+    await converged(a, b);
+    for (const client of [a, b]) {
+      expect(format(client).type).toBe('line');
+      expect(format(client).dataLabels).toBe(true);
+      const xml = await chartXml(client);
+      expect(xml.match(/<c:dLbls>/g)?.length).toBe(3);
+      expect(xml.match(/<c:trendline>/g)?.length).toBe(3);
+      // `inEnd` is a bar position: a line label takes its default position.
+      expect(xml).not.toContain('c:dLblPos');
+    }
+
+    expect(b.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await converged(a, b);
+    expect(format(a).type).toBe('columnClustered');
+    expect(await chartXml(a)).toContain('<c:dLblPos val="inEnd"/>');
+    expect(b.editor.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await converged(a, b);
+    expect(format(a).type).toBe('line');
+    expect(format(a).dataLabels).toBe(true);
+  } finally {
+    a.destroy();
+    b.destroy();
+  }
+});

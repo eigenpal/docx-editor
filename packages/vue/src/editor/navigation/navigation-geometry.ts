@@ -43,7 +43,7 @@ export interface NavigationShiftInput {
   /** Padding already reserved at the inline start besides this shift. */
   readonly inlineStartReservation?: number;
   /**
-   * Whether the page's WIDTH follows the padding right now.
+   * Whether the pane docks: the shift is the full reservation whenever the gutter is short.
    *
    * This turns the answer binary, and it has to. The proportional branch below assumes a page
    * of fixed width sitting in a shrinking box, so padding P moves it by P/2. Where the page is
@@ -52,11 +52,12 @@ export interface NavigationShiftInput {
    * document chase each other every frame and never settle. Docked or not is a fixed point;
    * anything in between is not.
    *
-   * NOT "a fit mode is selected". The default fit is capped at 100%, and on any container with
-   * room for the sheet it sits AT that cap with the page a fixed width — exactly the case the
-   * proportional branch was written for. Reading the mode alone docked those containers too
-   * and pushed the page up to 128px further right than the pane needed. The question is
-   * whether the fit is BINDING, which is `zoom < maxZoom`.
+   * The rule is "a fit below its cap", the floor included. At the cap the page has a fixed
+   * width on any container with room for it, and the proportional shift moves it only as far
+   * as the pane needs. At the floor the page also has a fixed width, but undocking there is
+   * NOT safe: the smaller proportional shift can leave room for a fit above the floor, which
+   * docks again, and the zoom alternates on every frame. Docked at the floor, the page lands
+   * at most `FIT_GUTTER_PX` past the reservation.
    */
   readonly docked?: boolean;
 }
@@ -106,13 +107,24 @@ export function navigationShift({
 export const NAVIGATION_PANE_MIN_PAGE_ROOM = 320;
 
 /**
- * Whether an open pane overlays the page rather than moving it: true when the viewport
- * leaves less than {@link NAVIGATION_PANE_MIN_PAGE_ROOM} beside the reservation. Uses the
- * viewport's client width only, never a padding the pane itself causes, so the answer cannot
- * feed back into its own input. `false` for a viewport that has not been measured.
+ * Whether an open pane overlays the page rather than moving it.
+ *
+ * True when the room beside the reservation is narrower than
+ * {@link NAVIGATION_PANE_MIN_PAGE_ROOM}, or narrower than `pageWidthAtFloor`: the widest page
+ * at the smallest scale a fitted zoom can take. A fit at its floor that still does not fit beside the pane
+ * would leave a small page and a horizontal scroll bar. Covering the page reads better.
+ *
+ * Uses the viewport's client width and the page's unscaled width only, never a padding the
+ * pane causes or the live zoom, so the answer cannot feed back into its own input. `false`
+ * for a viewport that has not been measured.
  */
-export function navigationPaneOverlays(viewportWidth: number, reservation: number): boolean {
+export function navigationPaneOverlays(
+  viewportWidth: number,
+  reservation: number,
+  pageWidthAtFloor = 0
+): boolean {
   if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return false;
   if (!Number.isFinite(reservation) || reservation <= 0) return false;
-  return viewportWidth - reservation < NAVIGATION_PANE_MIN_PAGE_ROOM;
+  const page = Number.isFinite(pageWidthAtFloor) && pageWidthAtFloor > 0 ? pageWidthAtFloor : 0;
+  return viewportWidth - reservation < Math.max(NAVIGATION_PANE_MIN_PAGE_ROOM, page);
 }

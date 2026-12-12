@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A comment write that created comments.xml, or a resolve that created commentsExtended.xml, put the new part in the same shared undo step as its records. An undo of that step deleted the whole part with the records that other participants added since, and left their markers without a comment.",
+  "after": "In a session, the missing comment part, its relationship, and its content type commit first as their own journal outside shared undo. The comment or resolve then adds only records, so an undo removes only those records. Without a session, the part and the comment stay one local undo step.",
+  "reason": "The fix uses the existing outside-undo journal flag that setup styles already use. The shared schema, operation kinds, and serialization stay unchanged. A replica on an older release receives two ordinary journals in place of one, and applies them in order.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/comment-part-undo-editors.test.ts",
+    "packages/core/src/store/__tests__/comment-package-write.test.ts"
+  ],
+  "changeset": "comment-part-shared-undo",
+  "migration": null
+}

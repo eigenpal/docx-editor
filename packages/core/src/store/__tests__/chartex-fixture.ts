@@ -1,5 +1,5 @@
 // Synthetic chartex packages: one inline chartex drawing, optionally wrapped in the
-// `mc:AlternateContent` Office writes around it, whose chartex part the test supplies.
+// `mc:AlternateContent` that files usually carry around it, whose chartex part the test supplies.
 
 import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
@@ -151,7 +151,7 @@ export function classicBarChartSpace(title = 'Quarterly totals'): string {
   );
 }
 
-/** A one-pixel PNG: the picture fallback Office saves beside a chartex drawing. */
+/** A one-pixel PNG: the picture fallback saved beside a chartex drawing. */
 const FALLBACK_PNG = Uint8Array.from(
   atob(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4ceIEAAS0AlkWLoFAAAAAAElFTkSuQmCC'
@@ -160,7 +160,7 @@ const FALLBACK_PNG = Uint8Array.from(
 );
 
 export interface ChartexDocxOptions {
-  /** Wrap the drawing in `mc:AlternateContent` with a picture fallback, as Office writes it. */
+  /** Wrap the drawing in `mc:AlternateContent` with a picture fallback. */
   readonly alternateContent?: boolean;
   /** With `alternateContent`, leave the `mc:Fallback` empty: nothing that paints. */
   readonly emptyFallback?: boolean;

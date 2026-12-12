@@ -1,6 +1,6 @@
 // A rich paste in suggesting mode: the whole fragment becomes ONE proposed insertion.
 //
-// What a desktop word processor writes when it pastes with tracking on, and what this does to
+// The markup of a paste with tracking on, and what this does to
 // the fragment before the merge lands it:
 //  - every run sits inside a `w:ins` by the pasting author (inside a hyperlink, not around it,
 //    because `CT_RunTrackChange` cannot hold one);

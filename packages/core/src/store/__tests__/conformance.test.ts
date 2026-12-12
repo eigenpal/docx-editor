@@ -15,7 +15,6 @@ import {
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
 
 // Authored-state snapshots for the spike flow (create -> insert -> format).
-const S0 = { story: 'body', blocks: [{ id: 'p1', text: 'Hello' }] };
 const S1 = { story: 'body', blocks: [{ id: 'p1', text: 'Hello world' }] };
 const S2 = { story: 'body', blocks: [{ id: 'p1', text: 'Hello world', marks: ['bold'] }] };
 

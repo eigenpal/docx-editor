@@ -1,5 +1,6 @@
 import { renderPopup } from './popup-renderer';
 import {
+  isComposingKeyEvent,
   hostWindowOf,
   isHTMLElementNode,
   listenForMenuDismiss,
@@ -27,6 +28,14 @@ import { useDocxEditor } from './context';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
 import { useNotePropertiesState, useNoteScopeState } from './useNoteScopeState';
 import { useScopedChromeAnchor } from './useScopedChromeAnchor';
+
+/**
+ * The number format the dialog writes. It cannot choose `custom`, whose `w:format` it does not
+ * show, so an unchanged custom format is left out of the command. Each section keeps its own.
+ */
+function keptNumFmt(numFmt: string): { readonly numFmt?: string } {
+  return numFmt === 'custom' ? {} : { numFmt };
+}
 
 const NOTE_SCOPE_RE = /^(footnote|endnote):(-?\d{1,10})$/;
 
@@ -193,7 +202,7 @@ export const DocxEditorNotePropertiesDialog = defineComponent({
           style={{ zIndex: Z_INDEX.modal }}
           onClick={props.onClose}
           onKeydown={(event) => {
-            if (event.key === 'Escape') props.onClose();
+            if (event.key === 'Escape' && !isComposingKeyEvent(event)) props.onClose();
           }}
         >
           <div
@@ -369,12 +378,12 @@ export const DocxEditorNotePropertiesDialog = defineComponent({
                     scope: scope.value,
                     sectionIndex: scope.value === 'section' ? state?.sectionIndex : undefined,
                     footnote: {
-                      numFmt: footnoteFmt.value,
+                      ...keptNumFmt(footnoteFmt.value),
                       numRestart: footnoteRestart.value,
                       position: footnotePosition.value,
                     },
                     endnote: {
-                      numFmt: endnoteFmt.value,
+                      ...keptNumFmt(endnoteFmt.value),
                       numRestart: endnoteRestart.value,
                       position: endnotePosition.value,
                     },
@@ -462,26 +471,6 @@ export const DocxEditorNotesChrome = defineComponent({
         const root = eventRootForEditor();
         if (!root) return;
 
-        const onClick = (event: Event) => {
-          const target = event.target as HTMLElement | null;
-          if (!target) return;
-          const refEl = target.closest<HTMLElement>('[data-docx-note-ref]');
-          if (refEl?.dataset.docxNoteScope) {
-            event.preventDefault();
-            clearPreview();
-            menu.value = null;
-            editor.setActiveScope({ kind: 'note', id: refEl.dataset.docxNoteScope });
-            return;
-          }
-          const mark = target.closest<HTMLElement>('[data-docx-note-mark-back]');
-          if (mark) {
-            event.preventDefault();
-            clearPreview();
-            menu.value = null;
-            editor.setActiveScope({ kind: 'body' });
-          }
-        };
-
         // Capture, so the claim lands before the document menu's own listener on the scroller.
         // A press in the note being edited is left to the document menu: one press, one menu.
         const onContextMenu = (event: Event) => {
@@ -497,6 +486,11 @@ export const DocxEditorNotesChrome = defineComponent({
         const onPointerOver = (event: Event) => {
           const target = event.target as HTMLElement | null;
           if (!target || isTouchPrimary(target)) return;
+          // A tap opens the note at once, so touch shows no preview and no double-click hint.
+          if ((event as PointerEvent).pointerType === 'touch') {
+            clearPreview();
+            return;
+          }
           const refEl = target?.closest<HTMLElement>('[data-docx-note-ref]');
           if (!refEl?.dataset.docxNoteScope) {
             clearPreview();
@@ -517,12 +511,10 @@ export const DocxEditorNotesChrome = defineComponent({
           };
         };
 
-        root.addEventListener('click', onClick);
         root.addEventListener('contextmenu', onContextMenu, true);
         root.addEventListener('pointerover', onPointerOver);
         root.addEventListener('scroll', clearPreview, true);
         onCleanup(() => {
-          root.removeEventListener('click', onClick);
           root.removeEventListener('contextmenu', onContextMenu, true);
           root.removeEventListener('pointerover', onPointerOver);
           root.removeEventListener('scroll', clearPreview, true);
@@ -530,6 +522,17 @@ export const DocxEditorNotesChrome = defineComponent({
         });
       },
       { flush: 'post' }
+    );
+
+    // A note opened or closed, from any path: the preview of the reference and an open note menu
+    // are stale. The engine surface opens a note from its reference: a double click, a tap, or a
+    // click from assistive technology, which can arrive with the menu still open.
+    watch(
+      () => noteScope.value?.id ?? null,
+      () => {
+        clearPreview();
+        menu.value = null;
+      }
     );
 
     // Close the menu when the user moves on: a press outside, Escape, Tab, a scroll, or the
@@ -598,15 +601,21 @@ export const DocxEditorNotesChrome = defineComponent({
       if (!editorRef.value) return null;
 
       const parsedActive = noteScope.value ? parseNoteScopeId(noteScope.value.id) : null;
-      const regionLabel = parsedActive
-        ? t('notes.editingRegion', {
-            kind:
-              parsedActive.noteKind === 'footnote'
-                ? t('notes.footnoteKind')
-                : t('notes.endnoteKind'),
-            number: parsedActive.noteId,
-          })
+      const activeKind = parsedActive
+        ? parsedActive.noteKind === 'footnote'
+          ? t('notes.footnoteKind')
+          : t('notes.endnoteKind')
         : null;
+      // The label names the note by the mark the pages show, never by its id: `w:id` only pairs
+      // the note with its reference (ECMA-376 Part 1, 17.11.10) and is random in a shared room.
+      // A note with a custom mark, or one not laid out yet, is named by its kind alone.
+      const activeMark = noteScope.value?.displayMark ?? null;
+      const regionLabel =
+        activeKind === null
+          ? null
+          : activeMark === null
+            ? activeKind
+            : t('notes.editingRegion', { kind: activeKind, number: activeMark });
 
       const propertiesProps: DocxEditorNotePropertiesDialogProps = {
         onClose: () => {

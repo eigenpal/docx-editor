@@ -39,6 +39,8 @@ Pass `zoomMode`, or pass `zoom` for a fixed scale.
 
 Passing `zoom` without `zoomMode` selects fixed mode. Fit modes update when the container, comments pane, or navigation pane changes size.
 
+Under a fit mode, the navigation pane moves the page aside. If the widest page does not fit beside the pane at the mode's `minZoom`, the pane covers the page instead.
+
 ## Build a zoom control
 
 Call `useZoom` inside `DocxEditor.Root`.

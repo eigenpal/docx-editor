@@ -13,10 +13,10 @@ immediately and swaps via one tree-preserving remount when shaping lands. A cros
 admission cache (hash → validated face) would shave the ~42 ms repeat cost; not needed
 at current sizes.
 
-In-browser verification (vite demo, comprehensive-word-element-test.docx): fonts HUD row
+In-browser verification (vite demo, comprehensive-element-test.docx): fonts HUD row
 reports `shaped`, full-document layout 105 ms placed 258/258, incremental keystroke
 layout 0.1 ms placed 37/258, zero console errors. All 20 substitute faces registered
-via `installDefaultFontFaces` under the Word family names and marked `loaded`.
+via `installDefaultFontFaces` under the original family names and marked `loaded`.
 
 ## Post-implementation review round (2026-07-31)
 

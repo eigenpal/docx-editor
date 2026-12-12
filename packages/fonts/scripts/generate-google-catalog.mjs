@@ -31,14 +31,39 @@ const REVISION = 'ea14f3c4c462af1d847b1abe96fcb3c3a8a66f97';
 
 /**
  * Montserrat v7.2 was the final google/fonts revision with static instances. The current
- * family is variable-only, which the shaper must reject until it can select variation axes.
- * Keep these explicit aliases closed and immutable instead of admitting variable defaults.
+ * family is variable-only, and the catalog lists static faces only (one file per weight).
+ * Keep these explicit aliases closed and immutable instead of admitting variable files.
  */
 const STATIC_MONTSERRAT_REVISION = '160c7fe82ecb74b108d886ed8d27762f6e346163';
 /** Roboto and Open Sans are variable-only upstream too; these revisions still ship static faces. */
 const STATIC_ROBOTO_REVISION = 'ff11ed915971ee26c88f442f37308142d4217979';
 const STATIC_OPEN_SANS_REVISION = 'beaec0837bd21524b57ecb435158f9011fc03999';
+/**
+ * Arimo 1.23, hinted, Apache-2.0: the last static build before google/fonts moved Arimo to a
+ * variable font. Its advance widths equal Arial's in all four styles; the substitution table
+ * in core names it for Arial and Helvetica.
+ */
+const STATIC_ARIMO_REVISION = '5e49edbd1875f214e0decae1e24b200066780fa8';
+/**
+ * Gelasio 1.007, OFL: the last static build before Gelasio 1.008 became a variable font. Its
+ * advance widths equal Georgia's in all four styles.
+ */
+const STATIC_GELASIO_REVISION = '2d8576e38a5b75cd626f89be7a06a03702e94eed';
 const PINNED_STATIC_FAMILIES = [
+  {
+    name: 'Arimo',
+    revision: STATIC_ARIMO_REVISION,
+    directory: 'apache/arimo',
+    stem: 'Arimo',
+    files: ['Regular', 'Bold', 'Italic', 'BoldItalic'],
+  },
+  {
+    name: 'Gelasio',
+    revision: STATIC_GELASIO_REVISION,
+    directory: 'ofl/gelasio',
+    stem: 'Gelasio',
+    files: ['Regular', 'Bold', 'Italic', 'BoldItalic'],
+  },
   {
     name: 'Montserrat',
     revision: STATIC_MONTSERRAT_REVISION,

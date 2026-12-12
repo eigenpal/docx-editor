@@ -1,4 +1,4 @@
-// A text box with "Resize shape to fit text" (`a:spAutoFit`), as Word often writes one, takes the
+// A text box with "Resize shape to fit text" (`a:spAutoFit`), as files often carry one, takes the
 // height of its text. A resize that changes its height turns the fit off (`a:noAutofit`), so the
 // box keeps the height it was given instead of snapping back. A width-only resize keeps the fit.
 
@@ -39,8 +39,8 @@ const FITTED = anchor({
   uri: SHAPE_URI,
 });
 
-/** The same box as Word writes it: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
-const WORD_FITTED = FITTED.replace(
+/** The same box as files carry it: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
+const FALLBACK_FITTED = FITTED.replace(
   '<w:r><w:drawing>',
   `<w:r><mc:AlternateContent xmlns:mc="${MC}"><mc:Choice Requires="wps"><w:drawing>`
 ).replace(
@@ -66,7 +66,7 @@ function select(editor: DocxEditorInstance): void {
 
 for (const [label, drawing] of [
   ['a DrawingML text box', FITTED],
-  ['a text box with a VML fallback', WORD_FITTED],
+  ['a text box with a VML fallback', FALLBACK_FITTED],
 ] as const) {
   test(`${label} that fits its text keeps a new height and drops the fit`, async () => {
     const { editor, container } = await mount(p(drawing + text('Anchor')) + FILLERS);

@@ -1,7 +1,7 @@
 // The borders of a table with `w:tblCellSpacing` (17.4.45): a frame around the whole table
 // and a box around every cell, apart from each other.
 //
-// Measured on reference renderings, for spacing `s`, outer border widths `bw` and inside
+// For spacing `s`, outer border widths `bw` and inside
 // border widths `cb`:
 // - The table's outer borders (`w:top`, `w:left`, `w:bottom`, `w:right`) draw one frame
 //   around the table, gaps included. The left rule runs inward from the table's left edge
@@ -20,8 +20,8 @@
 // - A row's `w:tblPrEx` side borders draw beside that row only, centred on the table's
 //   edges, from `s` above its cells to `s` below; its outer cells move in by their width.
 //
-// The insets use the table-level inside borders. A cell whose own `w:tcBorders` differ from
-// them takes its own box at the same place.
+// The insets use the table-level inside borders. When the first cell of a row states its own
+// borders (`w:tcBorders`), those place the row instead (`ownBorderInsets`).
 
 import {
   cssStyleForEdge,
@@ -72,20 +72,61 @@ export function withSpacingFrame(
   const end = rows.length - 1;
   return rows.map((row, index) => {
     const exception = rowException(row, borders);
-    const key = `${index === 0 ? 'f' : ''}${index === end ? 'l' : ''}`;
+    const own = ownBorderInsets(row, borders, inset);
+    const key = `${index === 0 ? 'f' : ''}${index === end ? 'l' : ''}${own ? JSON.stringify(own) : ''}`;
     let spacingFrame = exception ? undefined : shared.get(key);
     if (!spacingFrame) {
+      const rowBase = own ? { ...base, ...own } : base;
       spacingFrame = {
-        ...base,
+        ...rowBase,
         ...(index === 0 ? { first: true as const } : {}),
         ...(index === end ? { last: true as const } : {}),
-        ...(exception ? withRowBorders(base, exception) : {}),
+        ...(exception ? withRowBorders(rowBase, exception) : {}),
       };
       if (!exception) shared.set(key, spacingFrame);
     }
     // The copy keeps the row's memoized facts: none of them reads the frame.
     return shareRowFacts(row, { ...row, spacingFrame });
   });
+}
+
+/** Frame insets from a cell's own borders; `cellSideBandPt` feeds `spacingFrameParts`. */
+type OwnBorderInsets = Partial<
+  Pick<TableSpacingFrame, 'leftPt' | 'rightPt' | 'topPt' | 'bottomPt'>
+> & {
+  readonly cellSideBandPt?: number;
+};
+
+/**
+ * The frame insets a row takes from the borders of its first cell's own `w:tcBorders`
+ * (CT_TcBorders, ECMA-376 Part 1 §17.4.66) in a table with cell spacing (`w:tblCellSpacing`,
+ * CT_TblWidth, §17.4.45), or undefined when that cell states none of them. Measured rules,
+ * with spacing `s`, the table's outer rules `T` and `B`, and the cell's own left rule `c`:
+ * - An own left rule moves the outer cells by it instead of by the table's rules: the first
+ *   cell sits `2s + c / 2` in from the table's left edge, and the last cell `2s - c / 2` in
+ *   from its right edge. An own right rule alone moves nothing.
+ * - An own top rule puts the first row `2s + T` below the table's top; an own bottom rule
+ *   puts the last row `2s + B` above its bottom.
+ */
+function ownBorderInsets(
+  row: SemanticTableRow,
+  table: TableBorderBox,
+  inset: (extra: number) => number
+): OwnBorderInsets | undefined {
+  const own = row.cells[0]?.borders;
+  if (!own) return undefined;
+  const result: {
+    -readonly [K in 'leftPt' | 'rightPt' | 'topPt' | 'bottomPt' | 'cellSideBandPt']?: number;
+  } = {};
+  if (own.left.state === 'edge') {
+    const band = outerBandPt(own.left);
+    result.leftPt = inset(band / 2);
+    result.rightPt = inset(-band / 2);
+    result.cellSideBandPt = band;
+  }
+  if (own.top.state === 'edge') result.topPt = inset(outerBandPt(table.top));
+  if (own.bottom.state === 'edge') result.bottomPt = inset(outerBandPt(table.bottom));
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 /**
@@ -143,6 +184,48 @@ export function separatedCellBorders(
   height: number
 ): ResolvedCellBorders {
   return publishSeparatedBox(sides, width, height, true);
+}
+
+/**
+ * The borders of a vertically merged cell in a spaced table. A merge (`w:vMerge`, ECMA-376
+ * Part 1 §17.4.84) keeps each member's own `w:tcBorders` (§17.4.66) with cell spacing
+ * (`w:tblCellSpacing`, §17.4.43 in a row, §17.4.45 in a table) as without it: the first
+ * member gives the top edge, each row's member the side edges beside that row, and the last
+ * member the bottom edge.
+ * `memberTops` are the members' offsets from the cell's top, in order, starting at 0.
+ * @internal
+ */
+export function separatedMergedCellBorders(
+  members: readonly Pick<CellBorderBox, 'top' | 'left' | 'bottom' | 'right'>[],
+  memberTops: readonly number[],
+  width: number,
+  height: number
+): ResolvedCellBorders {
+  const first = members[0];
+  const last = members[members.length - 1];
+  if (!first || !last || members.length !== memberTops.length) {
+    return first ? separatedCellBorders(first, width, height) : {};
+  }
+  const offsets = [...memberTops.map((top) => Math.min(height, Math.max(0, top))), height];
+  for (let index = 1; index < offsets.length; index += 1) {
+    offsets[index] = Math.max(offsets[index]!, offsets[index - 1]!);
+  }
+  const perRow = (side: 'left' | 'right'): RawInterval[] =>
+    members.flatMap((member, index) =>
+      member[side].state === 'edge'
+        ? [{ gridStart: index, gridEnd: index + 1, edge: member[side] }]
+        : []
+    );
+  return publishSeparatedIntervals(
+    whole(first.top),
+    perRow('left'),
+    whole(last.bottom),
+    perRow('right'),
+    width,
+    height,
+    offsets,
+    true
+  );
 }
 
 /**
@@ -205,18 +288,47 @@ function publishSeparatedBox(
   height: number,
   rightInside = false
 ): ResolvedCellBorders {
-  const whole = (side: TableBorderSide): RawInterval[] =>
-    side.state === 'edge' ? [{ gridStart: 0, gridEnd: 1, edge: side }] : [];
-  const box = publishFromIntervals(
+  return publishSeparatedIntervals(
     whole(sides.top),
     whole(sides.left),
     whole(sides.bottom),
     whole(sides.right),
     width,
     height,
+    [0, height],
+    rightInside
+  );
+}
+
+/** A whole side as one interval, or none when it draws nothing. */
+function whole(side: TableBorderSide): RawInterval[] {
+  return side.state === 'edge' ? [{ gridStart: 0, gridEnd: 1, edge: side }] : [];
+}
+
+/**
+ * The separated box of `publishSeparatedBox`, with side rules given per row: `left` and
+ * `right` intervals index `rowOffsets`, which run from 0 to `height`.
+ */
+function publishSeparatedIntervals(
+  top: RawInterval[],
+  left: RawInterval[],
+  bottom: RawInterval[],
+  right: RawInterval[],
+  width: number,
+  height: number,
+  rowOffsets: readonly number[],
+  rightInside: boolean
+): ResolvedCellBorders {
+  const box = publishFromIntervals(
+    top,
+    left,
+    bottom,
+    right,
+    width,
+    height,
     [width],
     0,
-    [0, height],
+    rowOffsets,
     0,
     false,
     false,
@@ -224,8 +336,8 @@ function publishSeparatedBox(
     true
   );
   if (!box.strokes) return box;
-  // The collapsed geometry centres compound rules on the grid line; a separated box holds
-  // each side's band against its own edge.
+  // The collapsed geometry can centre a rule on its grid line; a separated box holds each
+  // side's band against its own edge.
   const shift = { top: 0, left: 0, bottom: 0, right: 0 };
   for (const name of ['top', 'left', 'bottom', 'right'] as const) {
     const horizontal = name === 'top' || name === 'bottom';
@@ -257,12 +369,36 @@ function publishSeparatedBox(
           y: stroke.y + shift[stroke.side],
           width: stroke.width + shift.right - shift.left,
         }
-      : {
-          ...stroke,
-          x: stroke.x + shift[stroke.side],
-          y: stroke.y + shift.top,
-          height: stroke.height + shift.bottom - shift.top,
-        }
+      : verticalStroke(stroke, shift, rowOffsets)
   );
   return { ...box, strokes };
+}
+
+/**
+ * A side rule moved against its edge. A rule in the first row starts at the top band, and a
+ * rule in the last row ends at the bottom band; a rule between two rows keeps its span.
+ */
+function verticalStroke<T extends { x: number; y: number; height: number; side: string }>(
+  stroke: T,
+  shift: {
+    readonly top: number;
+    readonly left: number;
+    readonly bottom: number;
+    readonly right: number;
+  },
+  rowOffsets: readonly number[]
+): T {
+  const epsilon = 0.001;
+  const firstRowEnd = rowOffsets[1] ?? Infinity;
+  const lastRowStart = rowOffsets[rowOffsets.length - 2] ?? -Infinity;
+  const atTop = stroke.y < firstRowEnd - epsilon;
+  const atBottom = stroke.y + stroke.height > lastRowStart + epsilon;
+  const top = atTop ? shift.top : 0;
+  const bottom = atBottom ? shift.bottom : 0;
+  return {
+    ...stroke,
+    x: stroke.x + shift[stroke.side as 'left' | 'right'],
+    y: stroke.y + top,
+    height: stroke.height + bottom - top,
+  };
 }

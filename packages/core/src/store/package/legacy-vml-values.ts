@@ -2,9 +2,9 @@ import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
 /** The VML namespace. @internal */
 export const VML = 'urn:schemas-microsoft-com:vml';
-/** The Office VML extensions namespace (`o:`). @internal */
+/** The VML `o:` extensions namespace. @internal */
 export const OFFICE = 'urn:schemas-microsoft-com:office:office';
-/** The Word VML extensions namespace (`w10:`). @internal */
+/** The WordprocessingML VML extensions namespace (`w10:`). @internal */
 export const WORD_VML = 'urn:schemas-microsoft-com:office:word';
 export const element = (node: OoxmlNode): node is OoxmlElement => node.kind !== 'textValue';
 /** Whether `node` is the element `ns`:`name`. @internal */
@@ -31,10 +31,10 @@ export const VML_SHAPE_ELEMENTS: ReadonlySet<string> = new Set([
   'image',
   'group',
 ]);
-/** Word's VML shape id: `_x0000_` and a letter, then the shape number (`xsd:unsignedInt`). */
+/** The VML shape id: `_x0000_` and a letter, then the shape number (`xsd:unsignedInt`). */
 const SHAPE_ID = /^_x0000_[a-z](\d{1,10})$/i;
 /**
- * The number Word names a VML shape by: the one in `o:spid`, or in `id` when the file writes no
+ * The number that names a VML shape: the one in `o:spid`, or in `id` when the file writes no
  * `o:spid`, spelled `_x0000_s1025` floating and `_x0000_i1025` on the line. Null when the id
  * has no number, or for an element that draws no shape. @internal
  */

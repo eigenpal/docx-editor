@@ -1,6 +1,6 @@
 // A `w:suff="space"` suffix is 569/2048 em of the marker's size, scaled and spaced as the
 // marker is. The marker face's own space never sets it, so a monospaced or symbol bullet gets
-// the same gap as any other. Measured on reference renderings: 3.33pt after a 12pt marker in
+// the same gap as any other. Expected gaps: 3.33pt after a 12pt marker in
 // Times New Roman, Courier New, Arial, or Wingdings, 6.67pt after a 24pt marker,
 // 6.67pt + 2pt for a 12pt marker scaled to 200% with 2pt character spacing, and the full
 // 3.33pt (3.37pt within rendering tolerance) after a 12pt superscript marker.

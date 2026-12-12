@@ -1,12 +1,14 @@
+import { documentRefusal, writeRefusal } from './exec-document-refusal.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
+import { execSetAutoHyphenation } from './docx-editor-hyphenation.ts';
+import { execSetPageNumbering } from './page-numbering-command.ts';
 import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
-import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
-import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
+import { execInsertText } from './insert-text-command.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
@@ -21,7 +23,11 @@ import { execSelectionEdit, runFormatRefusal } from './docx-editor-selection-edi
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { writeClipboardRich } from './clipboard-write.ts';
+import { writeClipboardFlavours } from './clipboard-write.ts';
+import {
+  cancelDeferredClipboardWrite,
+  copyFlavoursForClipboard,
+} from './clipboard-deferred-write.ts';
 import { hostElementOfEditor, hostWindowOf } from './host-realm.ts';
 import { MARKS, resolveMarkAttr, textSelectionOf } from './docx-editor-support.ts';
 import { NOTHING_TO_COPY_FORMATTING, NOTHING_TO_PAINT } from './surface-format-painter-contract.ts';
@@ -52,11 +58,15 @@ import { isTableEditorCommand, planTableCommand } from './table-command-plan.ts'
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import {
   execImageCommand,
+  isAsyncImageCommand,
   isImageCommand,
   resolveSelectedDrawingRecord,
 } from './docx-editor-images.ts';
 import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format-write.ts';
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
+import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
+import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkSurfaceCut } from './clipboard-cut-link.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -68,15 +78,47 @@ import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-com
 export function execEditorCommand(
   mounted: PaginatedSurface,
   command: EditorCommand,
-  options?: {
-    readonly admittedTablePlan?: import('./table-command-plan.ts').TableCommandPlan;
-    readonly translate?: (key: string, params?: Record<string, string | number>) => string;
-    readonly editor?: Pick<
-      import('./docx-editor-types.ts').DocxEditorInstance,
-      'surface' | 'mountGeneration' | 'getParagraphText'
-    >;
-  }
+  options?: ExecOptions
 ): ExecResult | null {
+  const refusals = mounted.refusalCount();
+  const revision = mounted.session.packageRevision();
+  const result = dispatchCommand(mounted, command, options);
+  // A text edit that reports nothing and left the document as it was met a refusal: the store
+  // refused its transaction, or its lane refused the position. That refusal is the result,
+  // with the document's reason. Only these verbs: a paragraph format over Select All skips the
+  // generated table of contents and publishes that skip, which does not refuse the command.
+  if (result !== null || !TEXT_EDITS.has(command.type)) return result;
+  if (mounted.session.packageRevision() !== revision) return null;
+  const refused = mounted.refusalSince(refusals);
+  return refused === null
+    ? null
+    : documentRefusal(refused, 'unsupported', command.type === 'insertText');
+}
+
+/** The text edits whose lane reports a refusal only on the surface. */
+const TEXT_EDITS: ReadonlySet<EditorCommand['type']> = new Set([
+  'insertText',
+  'deleteText',
+  'cut',
+  'paste',
+  'pasteWithoutFormatting',
+]);
+
+type ExecOptions = {
+  readonly admittedTablePlan?: import('./table-command-plan.ts').TableCommandPlan;
+  readonly translate?: (key: string, params?: Record<string, string | number>) => string;
+  readonly editor?: Pick<
+    import('./docx-editor-types.ts').DocxEditorInstance,
+    'surface' | 'mountGeneration' | 'getParagraphText' | 'can'
+  >;
+};
+
+function dispatchCommand(
+  mounted: PaginatedSurface,
+  command: EditorCommand,
+  options?: ExecOptions
+): ExecResult | null {
+  const refusals = mounted.refusalCount();
   switch (command.type) {
     case 'toggleMark': {
       const mark = MARKS.get(command.mark)!;
@@ -109,7 +151,15 @@ export function execEditorCommand(
       // Reports for itself: nothing about the DOCUMENT moved, so the revision comparison the
       // caller falls back to would answer `changed: false` for a capture that succeeded and
       // for one that found no span alike.
-      return mounted.formatPainter.capture()
+      //
+      // `arm` also arms the painter for one application, but only where a paint could land:
+      // the toolbar press asks the same `can` first, so a menu row never leaves the paint
+      // cursor on a document that refuses every release.
+      return (
+        command.arm === true && options?.editor?.can({ type: 'clearFormatting' }).ok === true
+          ? mounted.formatPainter.armOnce()
+          : mounted.formatPainter.capture()
+      )
         ? { ok: true, changed: false }
         : { ok: false, code: 'notFound', reason: NOTHING_TO_COPY_FORMATTING };
     case 'pasteFormatting': {
@@ -148,14 +198,14 @@ export function execEditorCommand(
         'spacing',
         {
           // `null` REMOVES the attribute, which is not the same as writing a zero: a removed
-          // value inherits from the style again, while a zero blocks the cascade. Word's
+          // value inherits from the style again, while a zero blocks the cascade.
           // "Remove space before paragraph" is the ZERO — the toolbar sends 0, not null.
           //
           // The autospacing flag on the same side goes with the measurement, because it
           // REPLACES it: `w:beforeAutospacing="1"` is worth 14pt whatever `w:before` says, so
-          // a paragraph inheriting the flag — which is what Word writes for HTML-shaped
+          // a paragraph inheriting the flag — which is common in files with HTML-shaped
           // content, as `w:before="100" w:beforeAutospacing="1"` — swallowed this write
-          // whole and the page did not move. Word clears the flag the same way when a value
+          // whole and the page did not move. The flag clears the same way when a value
           // is typed. An explicit `0` is written rather than the attribute dropped: dropping
           // it would let the inherited flag come back and win again.
           ...spacingSideAttributes('before', command.beforePt),
@@ -271,7 +321,7 @@ export function execEditorCommand(
         anchor = target.kind === 'anchor' ? target.paragraphId : undefined;
       }
       // When orientation arrives WITH explicit dimensions, the dimensions are
-      // oriented here — Word stores landscape as swapped dimensions plus the
+      // oriented here — saved files store landscape as swapped dimensions plus the
       // attribute. Orientation ALONE stays alone: the op swaps each written
       // section's own dimensions, so distinct paper sizes survive the flip.
       let width = command.pageWidth;
@@ -301,57 +351,65 @@ export function execEditorCommand(
       // together swallow a page. A refusal must surface as one, not close a dialog
       // claiming success.
       if (!committed) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the page setup change was refused',
-        };
+        return writeRefusal(mounted, refusals, 'the page setup change was refused', 'invalidArgs');
       }
       break;
     }
     case 'toggleList':
       if (!mounted.toggleList(command.kind)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the list change was refused',
-        };
+        return writeRefusal(mounted, refusals, 'the list change was refused', 'invalidArgs');
+      }
+      break;
+    case 'restartListNumbering':
+      if (!mounted.restartListNumbering(command.startAt)) {
+        return writeRefusal(mounted, refusals, 'the list restart was refused', 'invalidArgs');
+      }
+      break;
+    case 'continueListNumbering':
+      if (!mounted.continueListNumbering(command.startAt)) {
+        return writeRefusal(
+          mounted,
+          refusals,
+          'no earlier numbered list to continue',
+          'invalidArgs'
+        );
       }
       break;
     case 'adjustIndent':
       if (!mounted.adjustIndent(command.direction)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the selection is already at that indent level',
-        };
+        return writeRefusal(
+          mounted,
+          refusals,
+          'the selection is already at that indent level',
+          'invalidArgs'
+        );
       }
       break;
     case 'insertBreak':
       if (command.kind === 'section' || command.kind === 'sectionContinuous') {
         const breakType = command.kind === 'section' ? 'nextPage' : 'continuous';
         if (!mounted.insertSectionBreak(breakType)) {
-          // The lane's OWN reason first. `lastRejection` here is the store's rejection enum
-          // (`invalid-property-value` for a mark in a table cell), which is a diagnostic, not
-          // chrome: it names no cause a reader can act on and no locale can translate it.
-          return {
-            ok: false,
-            code: 'invalidArgs',
-            reason:
-              mounted.sectionBreakRefusal(breakType) ??
-              mounted.state().lastRejection ??
-              'the section break was refused',
-          };
+          // The lane's OWN reason first. The store's rejection enum (`invalid-property-value`
+          // for a mark in a table cell) is a diagnostic, not chrome: it names no cause a reader
+          // can act on and no locale can translate it. The code tells a refusal from a wrong
+          // call, so the refusal notice says why the toolbar press did nothing.
+          const reason = mounted.sectionBreakRefusal(breakType);
+          return reason !== null
+            ? documentRefusal(reason)
+            : writeRefusal(mounted, refusals, 'the section break was refused');
         }
         break;
       }
       // `page` has its own tree op and its own `w:br w:type="page"`. Falling through
       // to a line break here made Ctrl+Enter silently insert the wrong element.
-      if (command.kind === 'page') {
-        mounted.insertPageBreak();
-        break;
+      {
+        // A break the surface refuses (locked content, a refused split) publishes its reason.
+        // Read the refusal this call made, so `exec` does not report a write that never landed.
+        if (command.kind === 'page') mounted.insertPageBreak();
+        else mounted.insertLineBreak();
+        const refused = mounted.refusalSince(refusals);
+        if (refused !== null) return documentRefusal(refused);
       }
-      mounted.insertLineBreak();
       break;
     case 'insertHyperlink': {
       // `#name` is a bookmark in this document; anything else is an external target and
@@ -363,13 +421,12 @@ export function execEditorCommand(
         ...(command.text !== undefined ? { text: command.text } : {}),
       });
       if (!applied) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason:
-            mounted.state().lastRejection ??
-            'the link was refused: the target is not an allowed scheme, or there is no text to link',
-        };
+        return writeRefusal(
+          mounted,
+          refusals,
+          'the link was refused: the target is not an allowed scheme, or there is no text to link',
+          'invalidArgs'
+        );
       }
       break;
     }
@@ -395,16 +452,11 @@ export function execEditorCommand(
     case 'splitParagraph':
     case 'mergeParagraphs':
     case 'removeTabMark':
-      return execSelectionEdit(mounted, command);
+      return execSelectionEdit(mounted, command, (since, fallback, otherwise) =>
+        writeRefusal(mounted, since, fallback, otherwise)
+      );
     case 'insertText':
-      mounted.type(command.text);
-      if (
-        mounted.state().lastRejection === TOC_READ_ONLY_REFUSAL ||
-        mounted.state().lastRejection === FIELD_CODE_INPUT_REFUSAL
-      ) {
-        return { ok: false, code: 'invalidArgs', reason: mounted.state().lastRejection! };
-      }
-      break;
+      return execInsertText(mounted, command.text);
     case 'deleteText':
       if (resolveSelectedDrawingRecord(mounted)) {
         return execImageCommand(mounted, { type: 'deleteImage' }, options?.editor);
@@ -434,11 +486,7 @@ export function execEditorCommand(
             ? command.replaceWith
             : '';
       if (!mounted.proposeTextChange(kind, text, command.author)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? `${command.type} was refused`,
-        };
+        return writeRefusal(mounted, refusals, `${command.type} was refused`, 'invalidArgs');
       }
       break;
     }
@@ -489,6 +537,20 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'updateFields': {
+      const scope = command.scope ?? 'selection';
+      if (!mounted.updateFields(scope)) {
+        // A failed update changed nothing (an update that wrote a part succeeds and keeps the
+        // reason of the refused part in `lastRejection`), so the gate gives the same code again.
+        const refusal = mounted.fieldUpdateRefusal(scope);
+        return {
+          ok: false,
+          code: refusal?.code ?? 'unsupported',
+          reason: refusal?.reason ?? mounted.state().lastRejection ?? 'the fields were not updated',
+        };
+      }
+      break;
+    }
     case 'removeToc':
       if (!mounted.removeToc(command.tocId)) {
         return {
@@ -498,6 +560,26 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'removeSectionBreak':
+    case 'setSectionBreakType': {
+      const remove = command.type === 'removeSectionBreak';
+      const refused = remove
+        ? mounted.sectionBreakRemovalRefusal()
+        : mounted.sectionBreakTypeRefusal(command.breakType);
+      const before = mounted.state().lastRejection;
+      const committed =
+        refused === null &&
+        (remove ? mounted.removeSectionBreak() : mounted.setSectionBreakType(command.breakType));
+      if (!committed) {
+        // A refusal the write itself recorded, never one left over from an earlier command.
+        const after = mounted.state().lastRejection;
+        const reason =
+          refused ?? (after !== before ? after : null) ?? 'the section break could not change';
+        const code = reason === NO_SECTION_BREAK_REFUSAL ? 'notFound' : 'unsupported';
+        return { ok: false, code, reason };
+      }
+      break;
+    }
     case 'editHeaderFooter':
       return execEditHeaderFooter(mounted, command);
     case 'exitHeaderFooter': {
@@ -514,6 +596,10 @@ export function execEditorCommand(
       return execSetHeaderFooterOptions(mounted, command);
     case 'setWatermark':
       return execSetWatermark(mounted, command.watermark);
+    case 'setAutoHyphenation':
+      return execSetAutoHyphenation(mounted, command.enabled);
+    case 'setPageNumbering':
+      return execSetPageNumbering(mounted, command);
     case 'insertBookmark':
     case 'deleteBookmark':
     case 'keepFirstBookmark':
@@ -535,7 +621,10 @@ export function execEditorCommand(
     case 'deleteRow':
     case 'insertColumn':
     case 'deleteColumn':
+    case 'moveRow':
+    case 'moveColumn':
     case 'deleteTable':
+    case 'deleteCells':
     case 'setCellFill':
     case 'setTableCellVerticalAlignment':
     case 'setTableBorders':
@@ -572,31 +661,50 @@ export function execEditorCommand(
     case 'copy': {
       // The gate already refused a collapsed selection that holds no drawing.
       const before = mounted.refusalCount();
-      const flavours = mounted.copyFlavours();
+      const flavours = copyFlavoursForClipboard(mounted, clipboardWindow(options?.editor));
       if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
-      writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+      writeClipboardFlavours(flavours, clipboardWindow(options?.editor));
       return { ok: true, changed: false };
     }
     case 'cut': {
       // Read BEFORE the delete: `copyFlavours` answers from the selection, and the delete
       // is what removes it.
       const before = mounted.refusalCount();
-      const flavours = mounted.copyFlavours();
+      const view = clipboardWindow(options?.editor);
+      const flavours = copyFlavoursForClipboard(mounted, view);
       if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
       // One selected drawing: the cut deletes that drawing, as Delete does. The clipboard is
       // written only when the delete lands, so a refused cut is not a copy.
       if (flavours.drawingNodeId) {
         const removed = mounted.deleteImage(flavours.drawingNodeId);
-        if (!removed.ok)
+        if (!removed.ok) {
+          cancelDeferredClipboardWrite(view);
           return {
             ok: false,
             code: 'unsupported',
             reason: removed.detail ?? removed.reason ?? 'the drawing was not deleted',
           };
-        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+        }
+        writeClipboardFlavours(flavours, view);
+      } else if (selectionCutsRows(mounted)) {
+        // Whole rows go as Delete row removes them; a refused cut is not a copy.
+        const cut = linkSurfaceCut(mounted, flavours);
+        if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
+          cancelDeferredClipboardWrite(view);
+          return writeRefusal(
+            mounted,
+            refusals,
+            'the rows were not cut',
+            'unsupported',
+            'unsupported'
+          );
+        }
+        writeClipboardFlavours(cut.flavours, view);
       } else {
-        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
-        mounted.deleteSelection();
+        // The fragment names the cut, so a paste of it moves the cut content.
+        const cut = linkSurfaceCut(mounted, flavours);
+        writeClipboardFlavours(cut.flavours, view);
+        cut.remove(() => mounted.deleteSelection({ cut: true }));
       }
       break;
     }
@@ -609,23 +717,22 @@ export function execEditorCommand(
         return clipboardRefusal(refusal === 'chart' ? 'chart-content' : 'unsupported-content');
       }
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       const result = mounted.pasteRich(command.text, command.html ?? null);
-      if (!result) {
-        // A copied drawing refuses where it cannot land, and a paste into a text box that the
-        // store refuses lands nothing: this paste published that refusal.
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-        return { ok: true, changed: false };
-      }
+      // A copied drawing refuses where it cannot land, and a lane can route the payload and
+      // then have the store refuse its write: this paste published that refusal.
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
+      if (!result) return { ok: true, changed: false };
       break;
     }
     case 'pasteWithoutFormatting': {
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       // The paste lane with no HTML, so a selected drawing places or refuses the text.
-      if (!mounted.pasteRich(command.text, null)) {
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-      }
+      mounted.pasteRich(command.text, null);
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
       break;
     }
     case 'setSelection': {
@@ -684,7 +791,7 @@ export function execEditorCommand(
       return { ok: true, changed: false };
     }
     default:
-      if (isImageCommand(command)) {
+      if (isImageCommand(command) || isAsyncImageCommand(command)) {
         return execImageCommand(mounted, command, options?.editor);
       }
       if (isShapeFormatCommand(command)) return execShapeFormatCommand(mounted, command);
@@ -714,11 +821,18 @@ function clipboardRefusal(
 }
 
 /**
- * Why a paste that landed nothing refused: the drawing clipboard's reason, or the store's
- * refusal of the write it tried. Counted, not read from the state: a paste can move the
- * selection without a refusal, and an earlier paste's rejection is still in the state then.
+ * Why a paste that left the document as it was refused: the drawing clipboard's reason, or the
+ * store's refusal of the write it tried. Counted, not read from the state: a paste can move the
+ * selection without a refusal, and an earlier paste's rejection is still in the state then. A
+ * paste that wrote something is not refused, even when one lane refused it before another took
+ * it.
  */
-function pasteRefusalSince(mounted: PaginatedSurface, before: number): string | null {
+function pasteRefusalUnlessChanged(
+  mounted: PaginatedSurface,
+  before: number,
+  revision: number
+): string | null {
+  if (mounted.session.packageRevision() !== revision) return null;
   return mounted.refusalSince(before);
 }
 

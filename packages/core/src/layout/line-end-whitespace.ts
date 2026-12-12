@@ -1,23 +1,41 @@
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import type { StyleSpanRecord } from './semantic-records.ts';
+import {
+  isFixedWidthSpaceRun,
+  isFormFieldPlaceholder,
+  whiteSpaceTextOf,
+} from './fixed-width-spaces.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import { measuredWidth } from './optional-hyphen-joining.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { FontSlot } from './script-itemization.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
+import { breaksAtCharacters } from './cjk-typography.ts';
+import { OVERFLOW_TOLERANCE_PT } from './paragraph-alignment-tolerance.ts';
 
 /**
- * Spaces that may hang/clip at a line end instead of wrapping onto a new line. Zero-width
- * spaces among them hang too, but zero-width spaces alone are not spaces.
+ * Spaces that may hang/clip at a line end instead of wrapping onto a new line: U+0020, U+3000,
+ * and the fixed-width spaces of `fixed-width-spaces.ts`. Zero-width spaces among them hang too,
+ * but zero-width spaces alone are not spaces. The placeholder of an empty text form field is
+ * not white space: ask {@link isLineEndSpaceSpan} for a span, and check
+ * `isFormFieldPlaceholder` for a piece.
  */
 export function isCollapsibleLineEndWhitespace(text: string): boolean {
   let space = false;
   for (const char of text) {
-    if (char === ' ' || char === '\u3000') space = true;
+    if (char === ' ' || char === '\u3000' || isFixedWidthSpaceRun(char)) space = true;
     else if (char !== '\u200b') return false;
   }
   return space;
+}
+
+/**
+ * {@link isCollapsibleLineEndWhitespace} for a placed span. The placeholder of an empty text
+ * form field is not white space.
+ */
+export function isLineEndSpaceSpan(span: Pick<StyleSpanRecord, 'text'>): boolean {
+  return isCollapsibleLineEndWhitespace(whiteSpaceTextOf(span, span.text));
 }
 
 /**
@@ -42,6 +60,27 @@ interface ClippedWordEnd {
   readonly length: number;
   readonly visibleWidth: number;
   readonly width: number;
+}
+
+/**
+ * The room a line-end space is fitted against. Line-end spaces hang where they cannot fit,
+ * also at the end of a passage beside a wrapping object (`wp:wrapSquare`, ECMA-376 Part 1,
+ * 20.4.2.17), where the line has no room left (`available` is 0). There they still stay on
+ * the line that they end and never move to a line of their own. A line with room keeps it:
+ * punctuation that hangs past the margin does not widen the room for the space after it.
+ */
+export function hangingRoom(hangs: boolean, available: number, lineWidth: number): number {
+  return hangs && available <= 0 ? Math.max(0, lineWidth) : available;
+}
+
+/** Whether a piece `fitWidth` wide crosses the line end, fitted against {@link hangingRoom}. */
+export function crosses(
+  hangs: boolean,
+  line: { readonly width: number },
+  fitWidth: number,
+  available: number
+): boolean {
+  return line.width + fitWidth > hangingRoom(hangs, available, line.width) + OVERFLOW_TOLERANCE_PT;
 }
 
 /** The advance of a word without its trailing spaces; undefined when it has none, or no ink. */
@@ -115,7 +154,8 @@ function endSpacesTakeRoom(style: StyleSpanRecord['style'], paragraphRtl: boolea
  * `takesRoom`: only spaces follow, and the candidate's own run keeps them on the line, so they
  * neither hang nor clip. `room`: the advance of the following spaces that take room, which the
  * last word must fit together with, or the line keeps a word that wraps. Both are off when
- * anything else follows the candidate.
+ * anything else follows the candidate. Where spaces take room as characters
+ * (`breaksAtCharacters`), they are placed on their own, so the last word needs no room for them.
  */
 export function paragraphEndSpacesOf<
   P extends {
@@ -126,8 +166,10 @@ export function paragraphEndSpacesOf<
 >(
   pieces: readonly P[],
   paragraphRtl: boolean,
-  measurer: TextMeasurer
+  measurer: TextMeasurer,
+  typography: Parameters<typeof breaksAtCharacters>[0]
 ): (index: number, offset: number, candidate: string, lineWidth: number) => EndSpaces {
+  const placedAsCharacters = breaksAtCharacters(typography);
   // The paragraph's last visible character, found once: only spaces follow a position at or
   // past it, so each candidate's test is a comparison and a long space run stays linear.
   let lastIndex = -1;
@@ -136,7 +178,10 @@ export function paragraphEndSpacesOf<
     const text = pieces[at]!.text;
     for (let i = text.length - 1; i >= 0; i--) {
       const char = text[i];
-      if (char !== ' ' && char !== '\u3000' && char !== '\u200b') {
+      if (
+        isFormFieldPlaceholder(pieces[at]!) ||
+        (char !== ' ' && char !== '\u3000' && char !== '\u200b' && !isFixedWidthSpaceRun(char!))
+      ) {
         lastIndex = at;
         lastOffset = i;
         break;
@@ -148,6 +193,7 @@ export function paragraphEndSpacesOf<
     const takesRoom = endSpacesTakeRoom(pieces[index]!.style, paragraphRtl);
     // Only the last word needs the room; a space candidate is itself one of the spaces.
     if (isCollapsibleLineEndWhitespace(candidate)) return takesRoom ? TAKES_ROOM : NO_END_SPACES;
+    if (placedAsCharacters) return NO_END_SPACES;
     let room = 0;
     for (let at = index; at < pieces.length; at++) {
       const text = at === index ? pieces[at]!.text.slice(offset) : pieces[at]!.text;
@@ -170,8 +216,8 @@ const NO_END_SPACES = { takesRoom: false, room: 0 } as const;
 /**
  * The kerning pair between a word's trailing space and the first letter of the next word of
  * the same run, in points (negative tightens). Words are measured one at a time, so a pair
- * whose first glyph is a space never reaches the shaper. Measured in the reference with a
- * `w:kern` run at 48pt bold: the space before an "A" advanced by the font's space-A pair.
+ * whose first glyph is a space never reaches the shaper. In a
+ * `w:kern` run at 48pt bold, the space before an "A" advances by the font's space-A pair.
  * Zero when the run does not kern.
  */
 export function spaceKern(

@@ -155,7 +155,7 @@ describe('browser/server semantic layout parity', () => {
     ],
     [
       'shared comprehensive fixture',
-      new URL('../../../e2e/fixtures/comprehensive-word-element-test.docx', import.meta.url),
+      new URL('../../../e2e/fixtures/comprehensive-element-test.docx', import.meta.url),
     ],
   ])(
     '%s',

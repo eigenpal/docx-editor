@@ -28,6 +28,11 @@ export interface DocumentCollaborationSession extends EditorCollaborationSession
    * a socket that will retry itself and `'authentication-failed'` for a credential the server
    * rejected, because those need opposite responses. The provider's own phrasing goes in
    * `detail`.
+   *
+   * A provider can clear this replica's presence when it disconnects. When the local
+   * awareness state is null, `'ready'` publishes the session's presence again, so call it
+   * after each reconnect. Other awareness fields that the host owns are not restored: the
+   * host publishes them again.
    */
   setTransportStatus(
     status: 'ready' | 'disconnected' | 'error',

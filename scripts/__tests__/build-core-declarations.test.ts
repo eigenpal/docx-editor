@@ -67,10 +67,11 @@ test('declaration builds drop sibling source paths and keep local aliases', () =
     new URL('../../packages/pro/tsup.config.ts', import.meta.url),
     { jsx: 'preserve' }
   );
-  // Pro keeps its test-only editor-api paths; it reads core, react, and vue from dist.
+  // Pro keeps its test-only editor-api and pattern paths; it reads core, react, and vue from dist.
   expect(pro).toEqual({
     jsx: 'preserve',
     paths: {
+      '@docx-editor.dev/hyphenation-patterns/*': ['../hyphenation-patterns/src/*.json'],
       '@docx-editor.dev/editor-api': ['../editor-api/src/index.ts'],
       '@docx-editor.dev/editor-api/agent': ['../editor-api/src/agent.ts'],
       '@docx-editor.dev/editor-api/browser': ['../editor-api/src/browser.ts'],

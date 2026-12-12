@@ -61,10 +61,22 @@ function extractVueDocxEditorForms(source) {
   const end = source.indexOf('/** @public */\nexport const DocxEditor', start);
   if (start === -1 || end === -1) return null;
   const block = source.slice(start, end);
-  const emitsBlock = /emits:\s*\[([\s\S]*?)\]\s*as const/.exec(block)?.[1] ?? '';
-  const emits = new Set([...emitsBlock.matchAll(/['"](\w+)['"]/g)].map((match) => match[1]));
+  // `emits: ['a', 'b'] as const`, or `emits: name` for an object `const name = { a: ..., };`.
+  let emits = new Set();
+  const listed = /emits:\s*\[([\s\S]*?)\]\s*as const/.exec(block)?.[1];
+  const named = /emits:\s*(\w+)\s*,/.exec(block)?.[1];
+  if (listed !== undefined) {
+    emits = new Set([...listed.matchAll(/['"](\w+)['"]/g)].map((match) => match[1]));
+  } else if (named) {
+    const object = new RegExp(`const ${named} = \\{([\\s\\S]*?)\\n\\};`).exec(source)?.[1] ?? '';
+    emits = new Set([...object.matchAll(/^\s*(\w+):/gm)].map((match) => match[1]));
+  }
   const slots = new Set([...block.matchAll(/\bslots\.(\w+)/g)].map((match) => match[1]));
-  return { emits, slots };
+  // The `emit` overloads in the public `DocxEditorNamespace` call signature type template
+  // handlers. Each runtime emit needs one, or its handler payload is untyped.
+  const namespace = /export interface DocxEditorNamespace \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+  const typedEmits = new Set([...namespace.matchAll(/\(event: '(\w+)'/g)].map((match) => match[1]));
+  return { emits, slots, typedEmits };
 }
 
 /**
@@ -888,6 +900,14 @@ function main() {
     for (const emitName of vueForms.emits) {
       if (!declaredEmits.has(emitName)) {
         issues.push(`Vue emit '${emitName}' is not declared in reactCallbacksAsVueEmits`);
+      }
+      if (!vueForms.typedEmits.has(emitName)) {
+        issues.push(`Vue emit '${emitName}' has no \`emit\` overload in DocxEditorNamespace`);
+      }
+    }
+    for (const emitName of vueForms.typedEmits) {
+      if (!vueForms.emits.has(emitName)) {
+        issues.push(`DocxEditorNamespace types emit '${emitName}', which DocxEditor does not emit`);
       }
     }
   }

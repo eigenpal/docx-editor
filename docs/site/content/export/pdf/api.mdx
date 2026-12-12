@@ -20,7 +20,7 @@ import {
 } from '@docx-editor.dev/docx-to-pdf';
 
 try {
-  const result = await exportPdf(docxBytes, { maxPages: 100 });
+  const result = await exportPdf(docxBytes, { maxPages: 100, fidelityPolicy: 'strict' });
   await savePdf(result.bytes);
 } catch (error) {
   if (error instanceof PdfFidelityError) {
@@ -44,7 +44,7 @@ try {
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate content. `'best-effort'` returns output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Returns output with diagnostics. `'strict'` rejects unsupported or approximate content. |
 | `displayMode` | `'all-markup'` | `'proposed'`, `'original'`, `'all-markup'`, or `'simple-markup'`. |
 | `comments` | `true` | Native annotations. In `'all-markup'`, pages also shrink beside a balloon pane. |
 | `revisionMarkup` | Omitted | Viewer markup preferences. Set at session creation. |
@@ -66,6 +66,8 @@ try {
 | `maxOutputBytes` | `67108864` | An integer from `1` to `67108864`. Checked after encoding. |
 | `imageDecodePort` | Bounded built-in decoder | Supplies image metadata through the Core decoder interface. |
 | `convertPreservedImage` | Built-in TIFF conversion | Converts a preserved image format, replacing the TIFF conversion. |
+
+Before version 2.45, `fidelityPolicy` defaulted to `'strict'`. To keep refusing unsupported or approximate content, pass `fidelityPolicy: 'strict'`.
 
 - `fontResolutionTimeoutMs` and `resourceTimeoutMs` must be positive finite numbers up to `2147483647`. Other values throw `RangeError`. `timeoutMs` also applies during resource phases.
 - `measurer`, `producer`, and `reuseAcrossRevisions` are unsupported and throw `TypeError`.
@@ -102,7 +104,7 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | --- | --- | --- |
 | `font-origin-failed` | `information` | One font source failed: `originIndex`, optional `originName`, guarded cause. Reported even when another source recovers. |
 | `incomplete-font` | `information` | Incomplete coverage or substituted variants in a family. `fontPolicy: 'strict'` rejects incomplete coverage and required source failures. Substituted variants with complete coverage pass. |
-| `font-substitution` | `unsupported` | A generic substitute that can change pagination. |
+| `font-substitution` | `unsupported`, or `information` for the CJK, mathematics, symbol, Arabic, and emoji fallback faces | A face of other widths draws a family: a fallback face, or a substitute marked `similar` or `coverage`. |
 | `missing-glyph` | `unsupported` | No source covers a character. |
 | `drawing` | `unsupported` | A drawing cannot render and is left out, for example `Unsupported drawing: chart`. A shape group that renders without some members reports `Shape group paints without N of its members`. A group picture left out because its format cannot embed reports `information`. |
 | `metafile-limit`, `metafile-record` | `unsupported` | An EMF or WMF picture stopped early at a resource bound or a malformed record. |
@@ -123,12 +125,15 @@ Handle unknown codes by severity, because the set can grow. A chart with a saved
 | `PdfFidelityError` | `fidelityUnsupported` | `diagnostics` |
 | `PdfPageLimitError` | `pageLimitExceeded` | `limit`, `actual`. Extends `RangeError`. |
 | `PdfOutputLimitError` | `outputTooLarge` | `limit`, `actual`. Extends `PdfEncodingError`. |
-| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. |
+| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. `limitKind` and `limit` name the budget. |
 | `PdfEncodingError` | `encodingFailed` | Optional `cause` |
+| `PdfPoolQueueFullError` | `poolQueueFull` | `limit`, the pool's `maxQueue`. Only a worker pool throws it. |
 | `ExportResourceError` | `aborted`, `timedOut`, `nonConvergent`, `disposed`, `layoutInvariant`, `layoutFailed` | Optional `cause` |
 | `TypeError`, `RangeError` | None | Invalid arguments or internal size limits. |
 
-A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to keep its evidence. Failure codes use camelCase; diagnostic codes use kebab-case.
+Each message states the cause in plain words and names the limit that the input exceeds. A compound file (CFB) is refused with `reason: 'password-protected'` for an encrypted document, and with `reason: 'legacy-binary-format'` for any other, such as a legacy `.doc`. Use codes for program control and messages for logs.
+
+A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to keep its evidence. A worker pool also uses `layoutFailed` when a worker runs out of memory, stops, or does not start. Then `error.cause` is a `PdfPoolError` whose `reason` is `workerOutOfMemory`, `workerStopped`, or `workerStartFailed`. See [Handle pool errors](/docs/2.x/export/pdf/scaling#handle-pool-errors). Failure codes use camelCase; diagnostic codes use kebab-case.
 
 ## Reuse a session
 
@@ -145,6 +150,44 @@ A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. 
 
 For a complete example, see [Export both formats from one session](/docs/2.x/export/pdf/markdown-contract#export-both-formats-from-one-session).
 
+## Run a worker pool
+
+| Export | Purpose |
+| --- | --- |
+| `createPdfExportPool(options?)` | Start a pool of worker threads that convert documents in parallel. Takes `PdfExportPoolOptions` and returns a `PdfExportPool`. |
+| `exportPdfBatch(sources, options?)` | Convert a batch with a temporary pool, then close the pool. Takes `PdfExportBatchOptions`: the pool options and `ordered`. Yields `PdfBatchItem` values. |
+| `warmUpPdfExport(options?)` | Do the one-time work of the first conversion in the calling thread. Never rejects. Later calls return the first call's promise, so the options of the first call apply. |
+| `PdfPoolQueueFullError` | The pool refused a document because its queue is full. Its `code` is `poolQueueFull`, and `limit` is the pool's `maxQueue`. |
+| `PdfPoolError` | The `cause` of each `ExportResourceError` that the pool makes itself. Its `reason`, of the type `PdfPoolErrorReason`, is `workerOutOfMemory`, `workerStopped`, `workerStartFailed`, `queueWaitTimeout`, `conversionTimeout`, `poolClosed`, or `batchStopped`. |
+
+`PdfExportPoolOptions` has `workers`, `maxQueue`, `maxQueueWaitMs`, `warmUp`, `defaults`, `optionsModule`, `maxJobsPerWorker`, `maxWorkerHeapBytes`, and `resourceLimits`. An unknown name throws a `TypeError` when you create the pool. For their defaults and ranges, see [Pool options](/docs/2.x/export/pdf/scaling#pool-options).
+
+| Member | Behavior |
+| --- | --- |
+| `pool.exportPdf(source, options?)` | Converts one document in the next free worker. Takes `PdfPoolExportOptions`: the plain-data export options and `signal`. Gives the same result and errors as `exportPdf`. The pool copies `source` when you call it. |
+| `pool.exportMany(sources, options?)` | Converts an iterable or async iterable of documents. Takes `PdfPoolBatchOptions`: the export options of each document and `ordered`. Yields `{ index, ok: true, result }` or `{ index, ok: false, error }`. Reads sources only when the pool can accept them, so it never yields `PdfPoolQueueFullError`. Stops reading and throws after `close()`, after a pool failure, or when the batch `signal` aborts. |
+| `pool.ready()` | Resolves when every started worker is ready, and keeps the process alive while it waits. Rejects with the options module's error or a `workerStartFailed` error when the pool failed, and with a `disposed` `ExportResourceError` after `close()`. With `warmUp: false`, it resolves at once, unless the pool waits to start a worker again after a failure. |
+| `pool.stats()` | Returns `PdfExportPoolStats`: `state`, `workers`, `active`, `queued`, `completed`, `failed`, `rejected`, `timedOut`, and `replacedWorkers`. |
+| `pool.close(options?)` | Refuses the documents that wait and waits for the documents in conversion. With `{ force: true }`, it stops the workers at once. Later calls to `exportPdf` reject with a `disposed` `ExportResourceError`. An unknown option name, or a `force` that is not boolean, rejects with a `TypeError`. |
+
+Options that hold functions or font sources go in the pool's `optionsModule`. The pool refuses them with a `TypeError`: in `defaults`, it throws when you create the pool, and in the options of one document, the returned promise rejects. `optionsModule` takes a file URL or an absolute path; a relative path throws a `TypeError`.
+
+```ts
+import { createPdfExportPool } from '@docx-editor.dev/docx-to-pdf';
+
+const pool = createPdfExportPool({
+  maxQueueWaitMs: 10_000,
+  defaults: { useSystemFonts: false, timeoutMs: 30_000 },
+});
+await pool.ready();
+
+const result = await pool.exportPdf(docxBytes);
+console.log(result.pageCount, pool.stats());
+await pool.close();
+```
+
+Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, and batches, see [PDF export speed and scaling](/docs/2.x/export/pdf/scaling).
+
 ## Limits
 
 | Internal budget      | Bound                                                               |
@@ -156,11 +199,12 @@ For a complete example, see [Export both formats from one session](/docs/2.x/exp
 
 - Deadlines and output limits are in [Set options](#set-options). `maxPages` and `maxOutputBytes` do not limit process memory.
 - Synchronous parsing, font work, and image work cannot stop mid-call.
-- For a hard deadline or memory isolation, convert in a worker with `resourceLimits.maxOldGenerationSizeMb` and terminate it on timeout.
+- For a hard deadline and a heap limit for each document, convert with a pool from `createPdfExportPool`. See [Set deadlines](/docs/2.x/export/pdf/scaling#set-deadlines).
 - Core also bounds DOCX parsing, fonts, images, and layout.
 
 ## Next steps
 
 - [Integrate PDF conversion](/docs/2.x/export/pdf/integrations)
+- [PDF export speed and scaling](/docs/2.x/export/pdf/scaling)
 - [Configure PDF fonts](/docs/2.x/export/pdf/fonts#read-font-evidence)
 - [Compare PDF and Markdown conversion](/docs/2.x/export/pdf/markdown-contract)

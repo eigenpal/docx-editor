@@ -494,3 +494,68 @@ test('failed tooling commands retain stdout and stderr diagnostics', () => {
     ])
   ).toThrow(/plan failed[\s\S]*details/);
 });
+
+test('a format batch carries a retired test only from verified integration history', () => {
+  const repo = repository();
+  repo.addDecision();
+  const original = '.collaboration/changes/test-change.json';
+  const decision = JSON.parse(readFileSync(join(repo.dir, original), 'utf8'));
+  const retired = 'scripts/collaboration/retired.test.ts';
+  repo.data(original, { ...decision, tests: [retired] });
+  repo.write(retired, '// regression');
+  repo.commit();
+  rmSync(join(repo.dir, retired));
+  repo.data('.collaboration/changes/combined.json', {
+    ...decision,
+    supersedesTests: [
+      {
+        path: retired,
+        by: decision.tests[0],
+        reason: 'The combined format replaces the intermediate test.',
+      },
+    ],
+  });
+  const integrated = repo.commit();
+  expect(repo.check('--base', repo.base).stderr).toMatch(/missing test|no merged record lists/);
+  repo.git('update-ref', 'refs/remotes/origin/collaboration-format-next', integrated);
+  const batch = repo.check('--base', repo.base);
+  expect(batch.stderr).toBe('');
+  expect(batch.status).toBe(0);
+  repo.data(original, {
+    ...decision,
+    tests: [retired],
+    reason: 'An unreviewed change to the original decision.',
+  });
+  expect(repo.check('--base', repo.base).stderr).toMatch(/missing test|no merged record lists/);
+});
+
+test('the format branch accepts only unchanged decisions with a published, consumed Changeset', () => {
+  const repo = repository();
+  repo.addDecision();
+  rmSync(join(repo.dir, '.changeset/test-change.md'));
+  const published = repo.commit();
+  const catalog = JSON.parse(readFileSync(join(repo.dir, '.collaboration/releases.json'), 'utf8'));
+  catalog.releases.push({
+    ...catalog.releases[0],
+    version: '2.18.1',
+    commit: published,
+    directory: '.collaboration/releases/2.18.1',
+  });
+  repo.data('.collaboration/releases.json', catalog);
+  execFileSync(
+    process.execPath,
+    [join(repo.dir, 'scripts/collaboration/cli.mjs'), 'catalog', '--table'],
+    { cwd: repo.dir }
+  );
+  repo.commit();
+  const check = () => repo.check('--base', repo.base, '--target', 'collaboration-format-next');
+  expect(check().stderr).toContain('Missing Changeset');
+  repo.git('update-ref', 'refs/remotes/origin/main', published);
+  expect(check().status).toBe(0);
+  const file = '.collaboration/changes/test-change.json';
+  repo.data(file, {
+    ...JSON.parse(readFileSync(join(repo.dir, file), 'utf8')),
+    reason: 'The decision was altered after publication.',
+  });
+  expect(check().stderr).toContain('Missing Changeset');
+});

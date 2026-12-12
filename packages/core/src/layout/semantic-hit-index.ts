@@ -105,6 +105,29 @@ export function hitIndex(layout: SemanticLayout): LayoutHitIndex {
     pageTops.push(page.box.y);
     visitBlocks(page.fragments, false);
   }
+  // Header, footer, and note tables (`w:tbl`, ECMA-376 Part 1, 17.4.37) number their rows too:
+  // a hit in such a table names its row, and without an ordinal every row of it read as the
+  // first, so a drag across rows selected the top row. Only the ordinals: these stories are
+  // drawn again on each page with the same ids, so their lines and merges stay out of the index.
+  const numberRows = (blocks: readonly BlockFragmentRecord[]): void => {
+    for (const block of blocks) {
+      if (block.kind === 'paragraph') continue;
+      for (const row of block.rows) {
+        if (!row.isHeaderRepeat && !rowIndexById.has(row.id)) {
+          const next = rowsSeenPerTable.get(block.tableId) ?? 0;
+          rowIndexById.set(row.id, next);
+          rowsSeenPerTable.set(block.tableId, next + 1);
+        }
+        for (const cell of row.cells) numberRows(cell.blocks);
+      }
+    }
+  };
+  for (const page of layout.pages) {
+    for (const story of [page.header, page.footer]) if (story) numberRows(story.fragments);
+    for (const area of [page.footnotes, page.endnotes]) {
+      for (const note of area?.notes ?? []) numberRows(note.fragments);
+    }
+  }
   // An occurrence that paints none of its own cell's text, because that text was placed in a
   // later fragment, resolves to that text rather than to whatever the column held above it.
   for (const cell of emptyOwn) {

@@ -4,7 +4,7 @@
 // the other half: after a body edit, `editor.save()` exports the live value inside
 // `word/footnotes.xml` / `word/endnotes.xml` (instruction untouched, run properties kept);
 // a document whose note results are already fresh saves byte-identically with no revision
-// bump and no undo entry; a note field that failed calibration keeps its cache; a
+// bump; a stale refresh adds no undo entry; a note field that failed calibration keeps its cache; a
 // revision-marked note result is skipped; and refresh+save+reopen digests identically
 // across a second save. Fixtures mount FRESH — the calibration gate requires a field's
 // computed value to reproduce its cache once before it goes live.
@@ -201,13 +201,16 @@ describe('save() refreshes stale REF results inside note parts', () => {
     editor.destroy();
   });
 
-  test('a stale note refresh is an ordinary transaction: revision bumps and it is undoable', async () => {
+  test('a stale note refresh bumps the revision but adds no undo entry', async () => {
     const editor = mount(docx(bodyWithReferences(['footnote']), { footnote: freshNoteContent() }));
     editTarget(editor);
+    const session = editor.surface!.session;
     const revisionAfterEdit = editor.getDocumentHandle().revision;
     await editor.save();
     expect(editor.getDocumentHandle().revision).toBeGreaterThan(revisionAfterEdit);
-    expect(editor.surface!.session.canUndo()).toBe(true);
+    // The edit is the only undo entry: one undo empties the stack.
+    session.undo();
+    expect(session.canUndo()).toBe(false);
     editor.destroy();
   });
 
@@ -285,51 +288,81 @@ describe('save() refreshes stale REF results inside note parts', () => {
     editor.destroy();
   });
 
-  test('one undo after save restores the pre-save document across body and note parts', async () => {
+  test('one undo after save reverses the last edit, not the refresh, across body and note parts', async () => {
     const body =
       `<w:p>${bookmarked('term', 'Closing Date')}</w:p>` +
       `<w:p>${refField(' REF term \\h ', '<w:r><w:t>Closing Date</w:t></w:r>')}</w:p>` +
       `<w:p><w:r><w:t>cites</w:t><w:footnoteReference w:id="1"/></w:r></w:p>`;
     const editor = mount(docx(body, { footnote: freshNoteContent() }));
-    editTarget(editor);
     const session = editor.surface!.session;
-    const beforeSave = new Uint8Array(session.save());
+    const beforeEdit = new Uint8Array(session.save());
+    editTarget(editor);
     const saved = new Uint8Array(await editor.save());
+    // The save's commit is an outside change, so its layout pass runs in the scheduler's own
+    // task. A browser runs that task before the next keystroke; run it here too, so the
+    // refreshed note field calibrates against its new cache before the undo.
+    editor.surface!.layout();
     // Both parts refreshed in the save...
     expect(strFromU8(unzipSync(saved)['word/document.xml']!)).toContain('The Closing Date</w:t>');
     expect(strFromU8(unzipSync(saved)['word/footnotes.xml']!)).toContain('The Closing Date');
-    // ...as ONE undo unit: a single undo restores the exact pre-save document. (`undo()`
-    // returns the restored SELECTION, which a field rewrite legitimately lacks — the byte
-    // comparison below is the oracle, `canUndo` only proves an entry existed.)
-    expect(session.canUndo()).toBe(true);
+    // ...with no undo step of its own: one undo reverses the edit, and nothing remains.
     session.undo();
-    expect(new Uint8Array(session.save())).toEqual(beforeSave);
+    expect(session.canUndo()).toBe(false);
+    // Undo restores the body part. A refreshed note result is a cache, so the next save
+    // brings it back in line, and the export is again the document as loaded.
+    expect(new Uint8Array(await editor.save())).toEqual(beforeEdit);
+    // One redo restores the edit, and its save exports the edited value again.
+    session.redo();
+    const resaved = new Uint8Array(await editor.save());
+    expect(strFromU8(unzipSync(resaved)['word/document.xml']!)).toContain('The Closing Date</w:t>');
+    expect(strFromU8(unzipSync(resaved)['word/footnotes.xml']!)).toContain('The Closing Date');
     editor.destroy();
   });
 
-  test('a collaborative session skips the refresh instead of claiming freshness', () => {
-    // The collaboration gate admits only body insert/delete text ops, so the rewrite cannot
-    // journal to peers. The refresh must skip CLEANLY — no transaction, no revision bump —
-    // and return false so the caller knows the save exports cached results.
+  function mountInSession(gate: () => string | null) {
     const body =
-      `<w:p>${bookmarked('term', 'Closing Date')}</w:p>` +
+      bodyWithReferences(['footnote']) +
       `<w:p>${refField(' REF term \\h ', '<w:r><w:t>Closing Date</w:t></w:r>')}</w:p>`;
+    const notes = { footnote: freshNoteContent() };
     const container = document.createElement('div');
-    const mounted = mountPaginatedSurface(container, docx(body, {}), {
+    const mounted = mountPaginatedSurface(container, docx(body, notes), {
       scale: 1,
-      collaborationModel: { session: stubCollaborationSession() },
+      collaborationModel: {
+        session: stubCollaborationSession({ gateOperations: gate as never }),
+      },
     });
     if (!mounted.ok) throw new Error(mounted.reason);
     const surface = mounted.surface;
+    surface.layout(); // Calibrate the fresh caches before the edit makes them stale.
     const edited = surface.session.applyTreeOps([
       {
         op: 'insertText',
         paragraphId: surface.session.part().root.id.replace(/#.*$/, '#0.0.0'),
-        offset: 'Closing Date'.length,
-        text: 's',
+        // At the bookmark's start, so the typed text joins the bookmark.
+        offset: 0,
+        text: 'The ',
       },
     ]);
     expect(edited.committed).toBe(true);
+    return { surface, container };
+  }
+
+  test('a collaborative session refreshes body and note results in one commit', () => {
+    // The rewrite is an ordinary commit in a session, so it replicates: ECMA-376 Part 1,
+    // §17.16.5.51 REF. Body and note results move together.
+    const { surface, container } = mountInSession(() => null);
+    const revisionAfterEdit = surface.session.packageRevision();
+    expect(surface.refreshRefFieldResults()).toBe(true);
+    expect(surface.session.packageRevision()).toBe(revisionAfterEdit + 1);
+    const saved = surface.session.save();
+    expect(strFromU8(unzipSync(saved)['word/document.xml']!)).toContain('The Closing Date');
+    expect(strFromU8(unzipSync(saved)['word/footnotes.xml']!)).toContain('The Closing Date');
+    surface.destroy();
+    container.remove();
+  });
+
+  test('a refused collaboration gate keeps the cached results and says so', () => {
+    const { surface, container } = mountInSession(() => 'collaboration-session-not-ready');
     const revisionAfterEdit = surface.session.packageRevision();
     expect(surface.refreshRefFieldResults()).toBe(false);
     expect(surface.session.packageRevision()).toBe(revisionAfterEdit);

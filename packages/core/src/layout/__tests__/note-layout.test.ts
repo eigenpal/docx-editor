@@ -27,7 +27,7 @@ import { buildStyleCascadeTable } from '../style-cascade.ts';
 import type { OoxmlPart } from '../../store/package/ooxml-tree.ts';
 
 const FIXTURES = resolve(import.meta.dir, '../../../../../e2e/fixtures');
-const COMPREHENSIVE = resolve(FIXTURES, 'comprehensive-word-element-test.docx');
+const COMPREHENSIVE = resolve(FIXTURES, 'comprehensive-element-test.docx');
 const OVERFLOW = resolve(FIXTURES, 'footnote-bottom-overflow.docx');
 const OVERLAP = resolve(FIXTURES, 'footnote-overlap-regression.docx');
 

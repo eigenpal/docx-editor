@@ -4,7 +4,9 @@
 // An insertion in front of either can change the page number that picks its variant.
 
 import { overflowPageShellAt, type OverflowPageShell } from './page-furniture-insets.ts';
-import { layoutUsesEvenAndOddHeaders } from './page-parity-sheet.ts';
+import { layoutHasPageSides, layoutUsesEvenAndOddHeaders } from './page-parity-sheet.ts';
+import { pageEdgeTableIds, pageOnShellSide } from './page-side-resettle.ts';
+import { mapNoteAreaBoxes } from './note-area-boxes.ts';
 import type { LayoutBox, NoteAreaRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 
 /**
@@ -13,7 +15,7 @@ import type { LayoutBox, NoteAreaRecord, PageRecord, SemanticLayout } from './se
  * A sheet resolves its shell when it is minted, from where it lands at that moment. That is
  * final for a sheet inserted inside its own section, but not for the footnote drain: the drain
  * appends at the document's end BEFORE the section loop runs, because that is the document
- * order Word uses, and an earlier section's `sectEnd` insertion then moves every drain sheet
+ * order the notes take, and an earlier section's `sectEnd` insertion then moves every drain sheet
  * one position along for each sheet it adds. Under `w:evenAndOddHeaders` an odd number of them
  * leaves each drain sheet showing the other variant's header over the other variant's box.
  *
@@ -38,14 +40,17 @@ export function resettleMintedSheets(
 ): PageRecord[] {
   let sectionAnchorIndex: number | null = null;
   let changed = false;
-  const next = pages.map((page, position) => {
-    if (page.noteStream === undefined) {
-      sectionAnchorIndex = page.index;
-      return page;
+  const next = pages.map((minted, position) => {
+    if (minted.noteStream === undefined) {
+      sectionAnchorIndex = minted.index;
+      return minted;
     }
-    if (sectionAnchorIndex === null) return page;
-    const shell = overflowPageShellAt(layout, sectionAnchorIndex, position, page.box);
-    if (!shell) return page;
+    if (sectionAnchorIndex === null) return minted;
+    const shell = overflowPageShellAt(layout, sectionAnchorIndex, position, minted.box);
+    if (!shell) return minted;
+    // The side depends only on the number, so it moves even where the box below cannot.
+    const page = pageOnShellSide(minted, shell);
+    if (page !== minted) changed = true;
     const top = page.box.y + shell.insets.top;
     const settled =
       top === page.contentBox.y &&
@@ -86,22 +91,7 @@ function withShellFurniture(page: PageRecord, shell: OverflowPageShell): PageRec
 function shiftNoteArea(area: NoteAreaRecord, dy: number): NoteAreaRecord {
   if (dy === 0) return area;
   const shiftBox = (box: LayoutBox): LayoutBox => ({ ...box, y: box.y + dy });
-  return {
-    ...area,
-    box: shiftBox(area.box),
-    ...(area.separator
-      ? { separator: { ...area.separator, box: shiftBox(area.separator.box) } }
-      : {}),
-    ...(area.continuationNotice
-      ? {
-          continuationNotice: {
-            ...area.continuationNotice,
-            box: shiftBox(area.continuationNotice.box),
-          },
-        }
-      : {}),
-    notes: area.notes.map((note) => ({ ...note, box: shiftBox(note.box) })),
-  };
+  return mapNoteAreaBoxes(area, shiftBox);
 }
 
 /**
@@ -179,22 +169,29 @@ export function resettleBodyFurniture(
   numbersBefore: ReadonlyMap<number, number>,
   layout: SemanticLayout
 ): PageRecord[] {
-  // Without alternating variants no page number picks a variant.
-  if (!layoutUsesEvenAndOddHeaders(layout)) return [...pages];
+  // Without alternating variants or sides no page number picks a variant or a side.
+  const sides = layoutHasPageSides(layout);
+  if (!layoutUsesEvenAndOddHeaders(layout) && !sides) return [...pages];
   let changed = false;
-  const next = pages.map((page) => {
-    if (page.noteStream !== undefined || page.parityBlank) return page;
-    const before = numbersBefore.get(page.index);
-    const after = page.pageFieldSource?.pageNumber;
-    if (before === undefined || after === undefined) return page;
+  let pageEdgeTables: ReadonlySet<string> | undefined;
+  const next = pages.map((numbered) => {
+    if (numbered.noteStream !== undefined || numbered.parityBlank) return numbered;
+    const before = numbersBefore.get(numbered.index);
+    const after = numbered.pageFieldSource?.pageNumber;
+    if (before === undefined || after === undefined) return numbered;
     const shift = after - before;
-    // An even move keeps every page on its parity, so no variant changes.
-    if (shift % 2 === 0) return page;
+    // An even move keeps every page on its parity, so no variant and no side changes.
+    if (shift % 2 === 0) return numbered;
     // Anchored furniture drawings can sit in the body's way; such a page keeps its shell.
     // Checked before the resolver, which lays the new variant out.
-    if (hasAnchoredDrawings(page.header) || hasAnchoredDrawings(page.footer)) return page;
-    const shell = overflowPageShellAt(layout, page.index, page.index, page.box, shift);
-    if (!shell) return page;
+    const anchored = hasAnchoredDrawings(numbered.header) || hasAnchoredDrawings(numbered.footer);
+    if (anchored && !sides) return numbered;
+    const shell = overflowPageShellAt(layout, numbered.index, numbered.index, numbered.box, shift);
+    if (!shell) return numbered;
+    // The side moves the whole page sideways, so it holds whatever the furniture does.
+    const page = pageOnShellSide(numbered, shell, (pageEdgeTables ??= pageEdgeTableIds(pages)));
+    if (page !== numbered) changed = true;
+    if (anchored) return page;
     if (
       shell.header?.variant === page.header?.variant &&
       shell.footer?.variant === page.footer?.variant

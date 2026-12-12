@@ -9,9 +9,13 @@ import {
   type ComputedRef,
   type InjectionKey,
 } from 'vue';
-import { hostDocumentOf, writeTextToClipboard } from '@docx-editor.dev/core/editor';
+import {
+  hostDocumentOf,
+  hyperlinkTargetProblem,
+  writeTextToClipboard,
+} from '@docx-editor.dev/core/editor';
 import { scopeDispose } from './scope-dispose';
-import type { SurfaceHyperlink } from '@docx-editor.dev/core/editor';
+import type { HyperlinkTargetProblem, SurfaceHyperlink } from '@docx-editor.dev/core/editor';
 import type { Editor, EditorSnapshot, SelectionPin } from '@docx-editor.dev/core/contracts/editor';
 import { useDocxEditor, useEditorContentElement } from './context';
 import { useEditorState } from './useEditorState';
@@ -34,6 +38,8 @@ export interface HyperlinkPopupState {
   readonly url: string;
   readonly copied: boolean;
   readonly error: boolean;
+  /** Why the last Apply was refused, when the target itself is the cause; null or absent otherwise. */
+  readonly errorReason?: HyperlinkTargetProblem | null;
   readonly canEdit: boolean;
 }
 
@@ -72,6 +78,7 @@ const CLOSED: HyperlinkPopupState = Object.freeze({
   url: '',
   copied: false,
   error: false,
+  errorReason: null,
   canEdit: true,
 });
 
@@ -203,6 +210,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
       url: link ? (link.kind === 'internal' ? `#${link.anchor ?? ''}` : link.authored) : '',
       copied: false,
       error: false,
+      errorReason: null,
       canEdit: editor ? editorRef.value!.can({ type: 'insertText', text: '' }).ok : false,
     };
   };
@@ -233,6 +241,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
         url: link.kind === 'internal' ? `#${link.anchor ?? ''}` : link.authored,
         copied: false,
         error: false,
+        errorReason: null,
         canEdit: editor ? editorRef.value!.can({ type: 'insertText', text: '' }).ok : false,
       };
       return;
@@ -253,6 +262,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
       url: '',
       copied: false,
       error: false,
+      errorReason: null,
       canEdit: editor ? editorRef.value!.can({ type: 'insertText', text: '' }).ok : false,
     };
   };
@@ -305,13 +315,19 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
   };
 
   const beginEdit = () => {
-    state.value = { ...state.value, mode: 'editing', copied: false, error: false };
+    state.value = {
+      ...state.value,
+      mode: 'editing',
+      copied: false,
+      error: false,
+      errorReason: null,
+    };
   };
   const setText = (text: string) => {
-    state.value = { ...state.value, text, copied: false, error: false };
+    state.value = { ...state.value, text, copied: false, error: false, errorReason: null };
   };
   const setUrl = (url: string) => {
-    state.value = { ...state.value, url, copied: false, error: false };
+    state.value = { ...state.value, url, copied: false, error: false, errorReason: null };
   };
 
   const commitEdit = (): boolean => {
@@ -325,7 +341,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
     }
     const url = current.url.trim();
     if (url.length === 0) {
-      state.value = { ...current, error: true };
+      state.value = { ...current, error: true, errorReason: 'missing' };
       return false;
     }
     const internal = url.startsWith('#');
@@ -334,7 +350,7 @@ function hyperlinkPopupInstance(active: () => boolean): UseHyperlinkPopupResult 
       ...(current.text.trim().length > 0 ? { text: current.text } : {}),
     });
     if (!applied) {
-      state.value = { ...current, error: true };
+      state.value = { ...current, error: true, errorReason: hyperlinkTargetProblem(url) };
       return false;
     }
     close();

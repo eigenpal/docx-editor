@@ -2,9 +2,9 @@
 //
 // The fixture's section sets `w:titlePg`, references a DEFAULT header and a FIRST-page footer,
 // and declares neither of the opposite pair. So the two pages disagree: page 1 has a footer and
-// no header, page 2 has a header and no footer. Word derives each page's content box from the
+// no header, page 2 has a header and no footer. Layout derives each page's content box from the
 // variant THAT page shows; a worst case over the variants starts page 1's body a whole header
-// below where Word puts it and pushes content onto a sheet Word does not have.
+// below where it belongs and pushes content onto an extra sheet.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';

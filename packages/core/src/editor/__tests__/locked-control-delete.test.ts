@@ -309,7 +309,8 @@ describe('ranges and joins across paragraphs', () => {
     select(m, 1, 2);
     m.surface.deleteBackward();
     expect(rejection(m)).toBeNull();
-    expect(bodyText(m)).toBe('axt');
+    // A range from inside a paragraph keeps the edge paragraphs apart (#2400).
+    expect(bodyText(m)).toBe('a\nxt');
     expect(controls(m)).toBe(0);
   });
 

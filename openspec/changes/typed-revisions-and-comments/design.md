@@ -6,7 +6,7 @@
 
 The current failure is not "the feature is missing". `piecesOf` in `packages/core/src/layout/paragraph-flow.ts` walks only direct children of kind `run` and `continue`s on everything else. `w:ins` and `w:del` are `generic`, so their nested runs are never reached and **tracked content is dropped from layout entirely** — the insertion does not appear, and neither does the deletion.
 
-A reviewer therefore sees a third text: not the original, not the proposal, and not a merge. The markup survives the save, so nothing signals the loss until the file is compared in Word.
+A reviewer therefore sees a third text: not the original, not the proposal, and not a merge. The markup survives the save, so nothing signals the loss until the file is compared in another DOCX application.
 
 The distinction matters for what gets built: the requirement is not only "`w:delText` is never laid out as ordinary text" but "tracked content reaches layout at all, under a presentation the display mode selects". An implementation that merely styles what already flows would fix nothing, because nothing flows.
 
@@ -46,7 +46,7 @@ Specifying the modes as equal to accept-all and reject-all *output* gives a stro
 
 `w:moveFrom` and `w:moveTo` are two halves of one intent. Accepting the `moveTo` without the `moveFrom` duplicates the content; rejecting the `moveFrom` without the `moveTo` does the same. Making the pair the unit removes an entire class of corruption, and the surface must not offer the half.
 
-An orphaned half is a real file condition — Word produces one when the other half is deleted — so it degrades to insertion or deletion semantics with a diagnostic, rather than refusing the document.
+An orphaned half is a real file condition — producers write one when the other half is deleted — so it degrades to insertion or deletion semantics with a diagnostic, rather than refusing the document.
 
 ### R6: Nested revisions resolve by containment, not by traversal order
 
@@ -105,7 +105,7 @@ One latent bug fell out: the session kept its own package variable that numberin
 
 `w:ins` and `w:del` carry `(@w:id, @w:author, @w:date)` and no body. There is no reply, no thread, and no text on a revision anywhere in the schema.
 
-A reply offered against a revision is therefore an `addComment` whose anchor is that revision's resolved range, and the surface threads the comment under the change because their ranges overlap. This is the only faithful reading. Storing reply text on the revision itself would require inventing markup, which would either be dropped by Word or make the file invalid.
+A reply offered against a revision is therefore an `addComment` whose anchor is that revision's resolved range, and the surface threads the comment under the change because their ranges overlap. This is the only faithful reading. Storing reply text on the revision itself would require inventing markup, which would either be dropped by consumers or make the file invalid.
 
 It follows that reply is a comment write, with comment id allocation, `w14:paraId` on the comment paragraph, and `commentsExtended.xml`. A build that ships revision rendering without comment writes cannot offer reply at all, and should not render the affordance.
 
@@ -127,7 +127,7 @@ Allocating on the first thread write is the smallest change that keeps both prop
 
 The two are reconciled by scope, not by reverting either:
 
-- **Main part**: normalized at load, as shipped. Its byte-stability early return returns the input part unchanged when every paragraph already has a valid unique id, so any document Word saved round-trips identically. Documents that lack ids gain them, and that is the accepted cost of addressability.
+- **Main part**: normalized at load, as shipped. Its byte-stability early return returns the input part unchanged when every paragraph already has a valid unique id, so any document that carries valid ids round-trips identically. Documents that lack ids gain them, and that is the accepted cost of addressability.
 - **`comments.xml`**: never normalized at load. Comment paraIds are minted only when a comment or reply is written, so a document that is opened and saved without a comment write gains none.
 
 The requirement in `comment-thread-model` is therefore about comment paragraphs specifically, and the "no allocation without a write" scenario is asserted against the comment part.
@@ -142,13 +142,13 @@ Author names, initials, and body text come from a file. `.docx` is a zip of XML 
 
 ## Open questions
 
-1. **What happens to replies when their parent is deleted?** Word promotes them in some versions and deletes them in others. The requirement demands one declared policy; which one needs a Word comparison. Task 6.5.
+1. **What happens to replies when their parent is deleted?** Implementations promote them in some versions and delete them in others. The requirement demands one declared policy; which one needs a verified comparison. Task 6.5.
 
-2. **Orphaned-comment policy: retain or delete?** `citations-and-annotations` in the previous engine's spec set required "collapse, detach, tombstone, or delete according to that rule" without choosing. Retaining an orphan is friendlier to a reviewer; deleting matches Word. Task 5.6 requires the choice be made and written down, not left to the implementation.
+2. **Orphaned-comment policy: retain or delete?** `citations-and-annotations` in the previous engine's spec set required "collapse, detach, tombstone, or delete according to that rule" without choosing. Retaining an orphan is friendlier to a reviewer; deleting is the expected behavior. Task 5.6 requires the choice be made and written down, not left to the implementation.
 
 3. **Interaction with the other four changes.** Tracked insertion of a footnote reference, tracked value change in a content control, tracked deletion of a floating image, and comments anchored in a header all cross change boundaries. Each of the other proposals defers to this one; this one must not invent a second revision model when it gets there. Whichever pair lands second reconciles, and task 6.6 requires an explicit check rather than an assumption.
 
-4. **`w:rsid` values.** Preserved and not interpreted. They are session-tracking noise that Word writes and that no reader needs, and generating them would add churn to every save.
+4. **`w:rsid` values.** Preserved and not interpreted. They are session-tracking noise that producers write and that no reader needs, and generating them would add churn to every save.
 
 5. **Collaboration stays deferred.** `deferred-features.md` keeps replication in its own lane. Durable anchors are a prerequisite for it, so this change moves toward it; it must not start it.
 

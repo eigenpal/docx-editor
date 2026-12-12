@@ -18,8 +18,10 @@ import { reviewDiagnosticCode, storeEditDiagnosticCode } from '@docx-editor.dev/
 import { BINDING_CAUSES } from '../automation/diagnostic-context.ts';
 import {
   FORMS_WRITE_REASON,
+  STORE_REJECTION_REASONS,
   TRACKED_CHANGES_AUTHOR_REASON,
   TRACKED_CHANGES_DECISION_REASON,
+  TRACKED_CONTROL_OPEN_RANGE_REASON,
 } from './command-protection.ts';
 import {
   COMMENTS_PROTECTION_REASON,
@@ -30,11 +32,29 @@ import {
   READ_ONLY_REVISION_REASON,
   SUGGESTING_AUTHOR_REASON,
   SUGGESTING_IMAGE_REPLACE_REASON,
+  TRACKED_PICTURE_REPLACE_REASON,
   TRACKED_ONLY_EDITING_REASON,
 } from './opening-editing-mode.ts';
 import { COLLABORATION_FIELD_RESULTS_REFUSAL } from './field-results-scope.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
 import { PICTURE_SELECTED_INSERT_REASON } from './docx-editor-images.ts';
+import {
+  MOVE_DESTINATION_REASON,
+  PICTURE_CONTROL_REASON,
+  TRACKED_FORM_REASON,
+  UNRESOLVED_COPY_REASON,
+} from './embedded-objects.ts';
+import {
+  FIELD_RESULT_REASON,
+  INSERT_FIELD_RESULT_REASON,
+  INSERT_TABLE_REASON,
+  INSERT_PROMPT_REASON,
+  INSERT_FOREIGN_REASON,
+  INSERT_POSITION_REASON,
+  INSERT_REFUSED_REASON,
+  CROWDED_PARAGRAPH_REASON,
+  REPLACE_POSITION_REASON,
+} from './image-byte-command-gates.ts';
 import {
   GROUP_MEMBER_PASTE_REASON,
   LINKED_TEXT_BOX_PASTE_REASON,
@@ -51,11 +71,14 @@ import {
   SUGGESTED_BREAK_REFUSAL,
   TABLE_CELL_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
+import { TABLE_JOIN_SUGGESTING_REFUSAL } from './section-break-edits.ts';
 import {
   SUGGESTING_TABLE_DELETE_REFUSAL,
   SUGGESTING_FORM_FIELD_VALUE_REFUSAL,
   SUGGESTING_TABLE_MOVE_REFUSAL,
+  SUGGESTING_HEADER_ROW_REFUSAL,
 } from './surface-suggesting-structure.ts';
+import { SUGGESTING_COLUMN_MOVE_REFUSAL, SUGGESTING_ROW_MOVE_REFUSAL } from './table-move-plan.ts';
 
 export {
   openDiagnosticCode,
@@ -92,6 +115,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [LOCKED_PARAGRAPH_FORMAT_REASON, 'edit.protected-content'],
   [READ_ONLY_PROTECTION_REASON, 'edit.read-only'],
   [COMMENTS_PROTECTION_REASON, 'edit.protected-content'],
+  [TRACKED_CONTROL_OPEN_RANGE_REASON, 'edit.unsupported-content'],
   [FORMS_WRITE_REASON, 'edit.protected-content'],
   [FORMS_PROTECTION_SUGGESTING_REASON, 'edit.protected-content'],
   [SUGGESTING_AUTHOR_REASON, 'edit.suggesting-needs-author'],
@@ -104,7 +128,11 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [SUGGESTED_BREAK_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_DELETE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_TABLE_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_HEADER_ROW_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_COLUMN_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [SUGGESTING_ROW_MOVE_REFUSAL, 'edit.tracked-structure-unsupported'],
   [SUGGESTING_FORM_FIELD_VALUE_REFUSAL, 'edit.tracked-structure-unsupported'],
+  [TABLE_JOIN_SUGGESTING_REFUSAL, 'edit.tracked-structure-unsupported'],
   [TABLE_CELL_BREAK_REFUSAL, 'edit.section-mark'],
   [LOCKED_SECTION_BREAK_REFUSAL, 'edit.protected-content'],
   [LOCKED_CONTENT_BREAK_REFUSAL, 'edit.protected-content'],
@@ -113,6 +141,20 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   ['invalid note scope id', 'edit.stale-target'],
   [TRACKED_ONLY_EDITING_REASON, 'edit.tracking-required'],
   [SUGGESTING_IMAGE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],
+  [TRACKED_PICTURE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],
+  [REPLACE_POSITION_REASON, 'edit.tracked-image-replace-unsupported'],
+  [FIELD_RESULT_REASON, 'edit.tracked-image-replace-unsupported'],
+  [TRACKED_FORM_REASON, 'edit.tracked-image-replace-unsupported'],
+  [PICTURE_CONTROL_REASON, 'edit.tracked-image-replace-unsupported'],
+  [UNRESOLVED_COPY_REASON, 'edit.tracked-image-replace-unsupported'],
+  [CROWDED_PARAGRAPH_REASON, 'edit.tracked-image-replace-unsupported'],
+  [MOVE_DESTINATION_REASON, 'edit.tracked-image-replace-unsupported'],
+  [INSERT_POSITION_REASON, 'edit.indivisible-content'],
+  [INSERT_REFUSED_REASON, 'edit.indivisible-content'],
+  [INSERT_FOREIGN_REASON, 'edit.tracked-foreign-revision-unsupported'],
+  [INSERT_FIELD_RESULT_REASON, 'edit.indivisible-content'],
+  [INSERT_TABLE_REASON, 'edit.table-structure-unsupported'],
+  [INSERT_PROMPT_REASON, 'edit.indivisible-content'],
   [PICTURE_SELECTED_INSERT_REASON, 'edit.picture-selected'],
   // A paste while a drawing is selected that has no place in that drawing.
   [SHAPE_PASTE_TEXT_REASON, 'edit.unsupported-content'],
@@ -130,8 +172,13 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
  */
 export function publicRefusal(reason: unknown): string {
   const text = String(reason ?? 'refused');
-  return EDIT_SENTENCES.get(text) ?? text;
+  return EDIT_SENTENCES.get(text) ?? STORE_TOKEN_OF_SENTENCE.get(text) ?? text;
 }
+
+/** The store token behind each sentence `writeRejectionReason` writes for one. */
+const STORE_TOKEN_OF_SENTENCE: ReadonlyMap<string, string> = new Map(
+  Object.entries(STORE_REJECTION_REASONS).map(([token, sentence]) => [sentence, token])
+);
 
 /**
  * The public code for a refused edit. A raw reason the tables do not know, such as a sentence
@@ -155,7 +202,7 @@ export function diagnosticCodeOfRefusal(
     : undefined;
   return (
     binding ??
-    storeEditDiagnosticCode(reason) ??
+    storeEditDiagnosticCode(STORE_TOKEN_OF_SENTENCE.get(reason) ?? reason) ??
     EDIT_SENTENCES.get(reason) ??
     (execCode !== undefined && Object.hasOwn(EXEC_CODES, execCode)
       ? EXEC_CODES[execCode]
@@ -196,7 +243,8 @@ const EXEC_CODES: Readonly<Record<ExecErrorCode, EditDiagnosticCode>> = {
   invalidArgs: 'edit.invalid-argument',
 };
 
-const FONT_CODES: Readonly<Record<EditorFontErrorCode, FontDiagnosticCode>> = {
+// `installedFont` is internal: only the font setup check reports it (`font-setup-warning.ts`).
+const FONT_CODES: Readonly<Record<EditorFontErrorCode | 'installedFont', FontDiagnosticCode>> = {
   wasmUnavailable: 'font.shaper-unavailable',
   initializationFailed: 'font.shaper-unavailable',
   missing: 'font.missing',
@@ -212,11 +260,13 @@ const FONT_CODES: Readonly<Record<EditorFontErrorCode, FontDiagnosticCode>> = {
   fontMismatch: 'font.integrity-mismatch',
   unsupportedFaceIndex: 'font.unsupported-face',
   unsupportedFace: 'font.unsupported-face',
+  browserMeasuredFace: 'font.browser-measured',
+  installedFont: 'font.installed',
 };
 
 /** The public code for a font failure. Unknown codes count as a failed load. */
 export function fontDiagnosticCode(code: string | undefined): FontDiagnosticCode {
   return code !== undefined && Object.hasOwn(FONT_CODES, code)
-    ? FONT_CODES[code as EditorFontErrorCode]
+    ? FONT_CODES[code as keyof typeof FONT_CODES]
     : 'font.load-failed';
 }

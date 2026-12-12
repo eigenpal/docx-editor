@@ -201,4 +201,68 @@ describe('insertTable', () => {
     expect(collectByKind(reread.part.root, 'tableCell')).toHaveLength(6);
     expect(collectByKind(reread.part.root, 'tableGrid')[0]!.children).toHaveLength(3);
   });
+
+  describe('splitAt', () => {
+    const shape = (part: OoxmlPart) =>
+      (part.root.children[0] as OoxmlElement).children.map((child) =>
+        child.kind === 'textValue'
+          ? '#'
+          : child.kind === 'paragraph'
+            ? `p:${[...serializeOoxmlPart({ ...part, root: child as never }).matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1]).join('')}`
+            : child.localName
+      );
+
+    test('splits the anchor inside its text and puts the table between the halves', () => {
+      const part = load('<w:p><w:r><w:t>abcdef</w:t></w:r></w:p>');
+      const result = applyTreeOp(part, insertOp(part, { rows: 1, cols: 1, splitAt: 3 }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(shape(result.part)).toEqual(['p:abc', 'tbl', 'p:def']);
+      // The effect reports the split, so selections and peers map the moved text.
+      expect(result.effect.split?.from).toBe(firstParagraphId(part));
+      const cell = collectByKind(result.part.root, 'tableCell')[0]!;
+      expect(result.effect.caret?.paragraphId).toBe(
+        cell.children.find((child) => child.kind === 'paragraph')!.id
+      );
+    });
+
+    test('at the end, an empty paragraph follows the table and keeps the section mark', () => {
+      const part = load(
+        '<w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:pPr>' +
+          '<w:r><w:t>abc</w:t></w:r></w:p><w:p><w:r><w:t>next</w:t></w:r></w:p>'
+      );
+      const next = applied(part, insertOp(part, { rows: 1, cols: 1, splitAt: 3 }));
+      expect(shape(next)).toEqual(['p:abc', 'tbl', 'p:', 'p:next']);
+      const paragraphs = (next.root.children[0] as OoxmlElement).children.filter(
+        (child) => child.kind === 'paragraph'
+      );
+      // The section break stays after the table, so the table stays in the section.
+      expect(serializeOoxmlPart({ ...next, root: paragraphs[0] as never })).not.toContain('sectPr');
+      expect(serializeOoxmlPart({ ...next, root: paragraphs[1] as never })).toContain('sectPr');
+    });
+
+    test('a tracked insert marks the new paragraph mark inserted', () => {
+      const part = load('<w:p><w:r><w:t>abcdef</w:t></w:r></w:p>');
+      const next = applied(
+        part,
+        insertOp(part, {
+          rows: 1,
+          cols: 1,
+          splitAt: 3,
+          revision: { author: 'Ann', date: '2026-01-01T00:00:00Z' },
+        })
+      );
+      const head = (next.root.children[0] as OoxmlElement).children[0]!;
+      expect(serializeOoxmlPart({ ...next, root: head as never })).toMatch(
+        /<w:pPr><w:rPr><w:ins [^>]*w:author="Ann"/
+      );
+      expect(serializeOoxmlPart(next)).toContain('<w:trPr><w:ins');
+    });
+
+    test('refuses an offset the split refuses, before anything changes', () => {
+      const part = load('<w:p><w:r><w:t>abc</w:t></w:r></w:p>');
+      expect(validateTreeOp(part, insertOp(part, { splitAt: 4 }))).toBe('offset-out-of-range');
+      expect(applyTreeOp(part, insertOp(part, { splitAt: -1 })).ok).toBe(false);
+    });
+  });
 });

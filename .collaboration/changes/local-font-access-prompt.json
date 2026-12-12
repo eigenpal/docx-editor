@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "localFonts 'read' read installed font files only when the origin already had the local-fonts permission, and the editor never asked for it.",
+  "after": "In localFonts 'read' mode, the font notice offers an Allow font access button, requestLocalFontAccess() asks the browser from a click, and snapshot().localFontAccess reports the permission state.",
+  "reason": "The permission state, the installed font list, and the font files read from the computer stay on each participant's computer, outside the store and outside awareness. No operation, shared state, presence state, or saved package changes, and released replicas synchronize as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/local-fonts-peers.test.ts",
+    "packages/core/src/editor/__tests__/local-font-files.test.ts",
+    "packages/core/src/editor/__tests__/local-fonts-mode.test.ts"
+  ],
+  "changeset": "local-font-access-button",
+  "migration": null
+}

@@ -6,7 +6,7 @@
 // scan — no DOM, no regex over attacker-sized input — and the decoded bytes then face
 // `readOoxmlPackage`'s own zip/XML caps.
 
-import { WORD_HTML_MATH_NAMESPACE, hasEquationHtml } from './clipboard-html-write-equations.ts';
+import { DESKTOP_HTML_MATH_NAMESPACE, hasEquationHtml } from './clipboard-html-write-equations.ts';
 import { clipboardBase64Of, clipboardDecodeBase64 } from './clipboard-html-base64.ts';
 
 /** Decoded fragment payloads above this cap never reach the package reader. */
@@ -16,6 +16,34 @@ const MAX_ATTRIBUTE_SCAN_CHARS = 64 * 1024 * 1024;
 
 const FRAGMENT_ATTRIBUTE = 'data-docx-fragment';
 const END_ATTRIBUTE = 'data-docx-fragment-end';
+/** The id of the cut that wrote the copy (`clipboard-cut-link.ts`). */
+const CUT_ATTRIBUTE = 'data-docx-cut';
+/** A cut id: hexadecimal, as `clipboard-cut-link.ts` mints it. Other values are ignored. */
+const CUT_ID = /^[0-9a-f]{32}$/;
+/**
+ * Marks a fragment copied from a cell selection, with one of the {@link FragmentRows} values.
+ * `rows` is written as `whole`, the value that earlier versions write.
+ */
+const ROWS_ATTRIBUTE = 'data-docx-fragment-rows';
+const ROWS_VALUES: Readonly<Record<FragmentRows, string>> = {
+  rows: 'whole',
+  'row-cells': 'row-cells',
+  cells: 'cells',
+};
+
+/**
+ * What a copy from a cell selection holds (`tr`, `CT_Row`, ECMA-376 Part 1, 17.4.78; `tc`,
+ * `CT_Tc`, 17.4.65):
+ *
+ * - `rows`: whole rows with their row ends, from a row selection (`CellSelection.selectedAsRows`).
+ *   A paste at a caret in a table cell, or over rows selected as rows, inserts the rows above.
+ * - `row-cells`: every cell of whole rows, from a drag across them, without the row ends. A paste
+ *   at a caret in a table cell inserts the rows above. A paste over selected cells replaces
+ *   their contents.
+ * - `cells`: cells that are not whole rows. A paste over selected cells replaces their contents,
+ *   and a paste at a caret adds no rows.
+ */
+export type FragmentRows = 'rows' | 'row-cells' | 'cells';
 
 // One encoder for the whole clipboard lane — the chunked implementation in
 // clipboard-html-base64.ts.
@@ -24,22 +52,30 @@ const encodeBase64 = clipboardBase64Of;
 /** The clipboard-facing wrapper: interop HTML plus the embedded fragment. */
 export function wrapInteropHtml(
   innerHtml: string,
-  fragment: { readonly bytes: Uint8Array; readonly lastMarkCovered: boolean } | null
+  fragment: {
+    readonly bytes: Uint8Array;
+    readonly lastMarkCovered: boolean;
+    readonly rows?: FragmentRows;
+  } | null
 ): string {
   const end = fragment?.lastMarkCovered ? 'covered' : 'open';
+  const rows =
+    fragment?.rows === undefined ? '' : ` ${ROWS_ATTRIBUTE}="${ROWS_VALUES[fragment.rows]}"`;
   const div = fragment
     ? `<div ${FRAGMENT_ATTRIBUTE}="${encodeBase64(fragment.bytes)}" ` +
-      `${END_ATTRIBUTE}="${end}">${innerHtml}</div>`
+      `${END_ATTRIBUTE}="${end}"${rows}>${innerHtml}</div>`
     : `<div>${innerHtml}</div>`;
-  // Word reads equation OMML only when the document root declares the `m` prefix.
+  // Receivers read equation OMML only when the document root declares the `m` prefix.
   return hasEquationHtml(innerHtml)
-    ? `<html xmlns:m="${WORD_HTML_MATH_NAMESPACE}"><body>${div}</body></html>`
+    ? `<html xmlns:m="${DESKTOP_HTML_MATH_NAMESPACE}"><body>${div}</body></html>`
     : div;
 }
 
 export interface DecodedFragmentPayload {
   readonly bytes: Uint8Array;
   readonly lastMarkCovered: boolean;
+  /** What a copy from a cell selection holds; null for any other copy. */
+  readonly rows: FragmentRows | null;
 }
 
 /** One attribute's value from raw HTML, found by bounded string scan. */
@@ -67,5 +103,39 @@ export function fragmentFromHtml(
   const bytes = clipboardDecodeBase64(encoded, maxDecodedBytes);
   if (bytes === null || bytes.byteLength === 0) return null;
   const end = attributeValueIn(html, END_ATTRIBUTE);
-  return { bytes, lastMarkCovered: end === 'covered' };
+  const rowsValue = attributeValueIn(html, ROWS_ATTRIBUTE);
+  const rows =
+    (Object.keys(ROWS_VALUES) as FragmentRows[]).find((kind) => ROWS_VALUES[kind] === rowsValue) ??
+    null;
+  return { bytes, lastMarkCovered: end === 'covered', rows };
+}
+
+/**
+ * The same payload, with the last paragraph mark left out of the embedded fragment. A paste of
+ * it lands the last paragraph's content in the paragraph at the caret and adds no paragraph.
+ * HTML without an embedded fragment returns unchanged.
+ */
+export function withOpenFragmentEnd(html: string): string {
+  if (html.length > MAX_ATTRIBUTE_SCAN_CHARS) return html;
+  const covered = `${END_ATTRIBUTE}="covered"`;
+  const at = html.indexOf(covered);
+  if (at === -1 || attributeValueIn(html, FRAGMENT_ATTRIBUTE) === null) return html;
+  return `${html.slice(0, at)}${END_ATTRIBUTE}="open"${html.slice(at + covered.length)}`;
+}
+
+/** The HTML with the cut id on its fragment wrapper. HTML without a fragment is unchanged. */
+export function withCutId(html: string, cutId: string): string {
+  if (!CUT_ID.test(cutId) || html.length > MAX_ATTRIBUTE_SCAN_CHARS) return html;
+  const wrapper = `<div ${FRAGMENT_ATTRIBUTE}="`;
+  const at = html.indexOf(wrapper);
+  if (at === -1) return html;
+  return `${html.slice(0, at)}<div ${CUT_ATTRIBUTE}="${cutId}" ${html.slice(at + 5)}`;
+}
+
+/** The cut id that pasted HTML carries beside an embedded fragment, or null. */
+export function cutIdFromHtml(html: string): string | null {
+  if (html.length > MAX_ATTRIBUTE_SCAN_CHARS) return null;
+  if (attributeValueIn(html, FRAGMENT_ATTRIBUTE) === null) return null;
+  const value = attributeValueIn(html, CUT_ATTRIBUTE);
+  return value !== null && CUT_ID.test(value) ? value : null;
 }

@@ -1,32 +1,36 @@
 // Text frames share bounded scanline reflow with drawings and floating tables.
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ExclusionColumnLayout, ExclusionZone } from './drawing-exclusion.ts';
-import type { PageRecord } from './semantic-records.ts';
+import type { ParagraphFrameWrap } from './paragraph-frame.ts';
+import type { LayoutBox, PageRecord } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 
 const styleFrames = new WeakMap<StyleCascadeTable, boolean>();
+
+/** Whether the document defaults or any style give a paragraph `w:framePr`, cached per table. */
+export function hasStyleFrames(styles: StyleCascadeTable): boolean {
+  let hasStyleFrame = styleFrames.get(styles);
+  if (hasStyleFrame === undefined) {
+    hasStyleFrame = styles.docDefaultsParagraph.some(
+      (property) => property.localName === 'framePr'
+    );
+    for (const style of styles.styles.values()) {
+      if (style.paragraphProperties.some((property) => property.localName === 'framePr')) {
+        hasStyleFrame = true;
+        break;
+      }
+    }
+    styleFrames.set(styles, hasStyleFrame);
+  }
+  return hasStyleFrame;
+}
 
 /** Cheap admission check; unsupported frames produce no zones during collection. */
 export function hasParagraphFrames(
   blocks: readonly OoxmlElement[],
   styles: StyleCascadeTable | undefined
 ): boolean {
-  if (styles) {
-    let hasStyleFrame = styleFrames.get(styles);
-    if (hasStyleFrame === undefined) {
-      hasStyleFrame = styles.docDefaultsParagraph.some(
-        (property) => property.localName === 'framePr'
-      );
-      for (const style of styles.styles.values()) {
-        if (style.paragraphProperties.some((property) => property.localName === 'framePr')) {
-          hasStyleFrame = true;
-          break;
-        }
-      }
-      styleFrames.set(styles, hasStyleFrame);
-    }
-    if (hasStyleFrame) return true;
-  }
+  if (styles && hasStyleFrames(styles)) return true;
   let framed = framedBlockLists.get(blocks);
   if (framed === undefined) {
     framed = blocks.some(
@@ -65,66 +69,19 @@ export function addParagraphFrameExclusions(
       const column = frame.columnIndex;
       const left = columns.columnLefts?.[column] ?? 0;
       const width = columns.columnWidths?.[column] ?? columns.contentWidth;
-      const distances = {
-        left: frame.hSpace,
-        right: frame.hSpace,
-        top: frame.vSpace,
-        bottom: frame.vSpace,
-      };
-      const fullWidth =
-        box.x - frame.hSpace <= left && box.x + box.width + frame.hSpace >= left + width;
-      const beside =
-        frame.wrap === 'auto' ||
-        frame.wrap === 'around' ||
-        frame.wrap === 'tight' ||
-        frame.wrap === 'through';
-      const polygon =
-        frame.wrap === 'tight' || frame.wrap === 'through'
-          ? [
-              { x: box.x, y: box.y },
-              { x: box.x + box.width, y: box.y },
-              { x: box.x + box.width, y: box.y + box.height },
-              { x: box.x, y: box.y + box.height },
-            ]
-          : null;
-      const zone: ExclusionZone = {
-        sourceKind: 'frame',
+      const zone = paragraphFrameZone({
+        box,
+        wrap: frame.wrap,
+        hSpace: frame.hSpace,
+        vSpace: frame.vSpace,
+        groupId: frame.groupId,
+        anchorId: frame.anchorId,
         sourceOrder: frame.sourceOrder,
-        drawingNodeId: `frame:${frame.groupId}`,
-        anchorParagraphId: frame.anchorId,
-        anchorModelStart: 0,
-        // A page- or margin-positioned frame keeps its band when earlier text reflows.
-        ...(frame.pageFramed ? { pageFramedBand: true } : {}),
-        paintLayer: 'inFront',
-        relativeHeight: 0,
-        allowOverlap: true,
+        pageFramed: frame.pageFramed === true,
         columnIndex: column,
-        y: box.y,
-        verticalBand: {
-          x: box.x - frame.hSpace,
-          y: box.y - frame.vSpace,
-          width: box.width + 2 * frame.hSpace,
-          height: box.height + 2 * frame.vSpace,
-        },
-        input: {
-          mode:
-            !beside || fullWidth
-              ? 'topAndBottom'
-              : frame.wrap === 'tight'
-                ? 'tight'
-                : frame.wrap === 'through'
-                  ? 'through'
-                  : 'square',
-          contentBounds: box,
-          polygon,
-          clipPolygon: null,
-          wrapDistances: distances,
-          effectInsets: { left: 0, right: 0, top: 0, bottom: 0 },
-          textSide: 'bothSides',
-          contentLeft: left,
-          contentRight: left + width,
-        },
-      };
+        left,
+        width,
+      });
       zones ??= [...(existing.get(pageIndex) ?? [])];
       zones.push(zone);
     }
@@ -134,6 +91,83 @@ export function addParagraphFrameExclusions(
     }
   }
   return result ?? existing;
+}
+
+/** The exclusion one text frame keeps from text, in the coordinates of its column's band. */
+export function paragraphFrameZone(frame: {
+  readonly box: LayoutBox;
+  readonly wrap: ParagraphFrameWrap;
+  readonly hSpace: number;
+  readonly vSpace: number;
+  readonly groupId: string;
+  readonly anchorId: string;
+  readonly sourceOrder: number;
+  /** Positioned from the page or the margin: the band holds when earlier text reflows. */
+  readonly pageFramed: boolean;
+  readonly columnIndex: number;
+  readonly left: number;
+  readonly width: number;
+}): ExclusionZone {
+  const { box, left, width } = frame;
+  const distances = {
+    left: frame.hSpace,
+    right: frame.hSpace,
+    top: frame.vSpace,
+    bottom: frame.vSpace,
+  };
+  const fullWidth =
+    box.x - frame.hSpace <= left && box.x + box.width + frame.hSpace >= left + width;
+  const beside =
+    frame.wrap === 'auto' ||
+    frame.wrap === 'around' ||
+    frame.wrap === 'tight' ||
+    frame.wrap === 'through';
+  const polygon =
+    frame.wrap === 'tight' || frame.wrap === 'through'
+      ? [
+          { x: box.x, y: box.y },
+          { x: box.x + box.width, y: box.y },
+          { x: box.x + box.width, y: box.y + box.height },
+          { x: box.x, y: box.y + box.height },
+        ]
+      : null;
+  return {
+    sourceKind: 'frame',
+    sourceOrder: frame.sourceOrder,
+    drawingNodeId: `frame:${frame.groupId}`,
+    anchorParagraphId: frame.anchorId,
+    anchorModelStart: 0,
+    ...(frame.pageFramed ? { pageFramedBand: true } : {}),
+    paintLayer: 'inFront',
+    relativeHeight: 0,
+    allowOverlap: true,
+    columnIndex: frame.columnIndex,
+    y: box.y,
+    verticalBand: {
+      x: box.x - frame.hSpace,
+      y: box.y - frame.vSpace,
+      width: box.width + 2 * frame.hSpace,
+      height: box.height + 2 * frame.vSpace,
+    },
+    input: {
+      mode:
+        !beside || fullWidth
+          ? 'topAndBottom'
+          : frame.wrap === 'tight'
+            ? 'tight'
+            : frame.wrap === 'through'
+              ? 'through'
+              : 'square',
+      contentBounds: box,
+      polygon,
+      clipPolygon: null,
+      wrapDistances: distances,
+      effectInsets: { left: 0, right: 0, top: 0, bottom: 0 },
+      textSide: 'bothSides',
+      contentLeft: left,
+      contentRight: left + width,
+    },
+  };
 }
 
 /** A full-width exclusion must leave some vertical room for its anchor on a fresh page. */

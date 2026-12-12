@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { projectedTextTarget } from './projected-text-target.ts';
+import { forgetRelationshipsOfRemovedPart } from './removed-part-relationships.ts';
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
 import { recordRelocatedMarkers } from './relocated-markers.ts';
 import { textOfRemovedContainers } from './removed-container-text.ts';
@@ -23,6 +24,15 @@ import {
   splitProductsOf,
 } from './split-text-recording.ts';
 import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
+import {
+  type SharedClipboardMove,
+  cutRecordKeys,
+  readCutSource,
+  cutStructureText,
+  releasePastedCut,
+  rememberCut,
+} from './paragraph-text-cut-moves.ts';
+import type { SplitCut } from './paragraph-text-split-diff.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import {
@@ -45,6 +55,7 @@ import { INLINE_FIELD } from './paragraph-text.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
 import { tokensOfParagraph, type Token } from './paragraph-text-diff.ts';
 import { JournalProjection, projectEffect } from './journal-projection.ts';
+import { JournalPackageCaps } from './journal-package-caps.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { itemsWrittenSince } from './yjs-items.ts';
 import {
@@ -213,11 +224,8 @@ export function validateEffect(
       const partError = rejectPartName(effect.name);
       if (partError) return { ok: false, code: partError, detail: effect.name };
       const missing = requireKnown(projection, effect.rootLogicalId);
-      if (missing) return missing;
-      if (registry.partCount() >= registry.limits.maxParts) {
-        return { ok: false, code: 'too-many-parts' };
-      }
-      return null;
+      // The part cap holds for the state the whole journal leaves (`JournalPackageCaps`).
+      return missing;
     }
     case 'deleteXmlPart': {
       const partError = rejectPartName(effect.name);
@@ -228,11 +236,8 @@ export function validateEffect(
         const ownerError = rejectPartName(effect.owner);
         if (ownerError) return { ok: false, code: ownerError };
       }
-      if (rejectDangerousKey(effect.record.id)) return { ok: false, code: 'prototype-key' };
-      if (registry.relationshipCount() >= registry.limits.maxRelationships) {
-        return { ok: false, code: 'too-many-relationships' };
-      }
-      return null;
+      // The relationship cap holds for the state the whole journal leaves (`JournalPackageCaps`).
+      return rejectDangerousKey(effect.record.id) ? { ok: false, code: 'prototype-key' } : null;
     }
     case 'deleteRelationship':
       if (rejectDangerousKey(effect.relationshipId)) return { ok: false, code: 'prototype-key' };
@@ -399,6 +404,7 @@ function applyEffect(
       );
       return;
     case 'putXmlPart':
+      forgetRelationshipsOfRemovedPart(registry, effect.name);
       registry.putXmlPart({
         name: effect.name,
         id: effect.name,
@@ -515,9 +521,11 @@ function planJournal(
   const mintedText = new Set<string>();
   const mintedNodes = new Set<string>();
   const replacementsByEffect = new Map<SharedEffect, LogicalId[]>();
+  const caps = new JournalPackageCaps(registry);
   for (const effect of effects) {
     const refusal = validateEffect(registry, effect, projection);
     if (refusal) return refusal;
+    caps.count(effect);
     if (effect.kind === 'spliceChildren') {
       const parent = effect.deleteCount > 0 ? projection.node(effect.parentLogicalId) : null;
       if (parent && !parent.isText) {
@@ -548,6 +556,8 @@ function planJournal(
     }
     projectEffect(projection, effect);
   }
+  const overCap = caps.refusal();
+  if (overCap) return overCap;
   return { removed, reinserted, unlistedAtEnd, mintedText, mintedNodes, replacementsByEffect };
 }
 
@@ -570,7 +580,11 @@ export function applyPrimitiveJournal(
   given: CanonicalPrimitiveJournal,
   routed?: InlinePlan | null,
   /** Typing the projection found it can write straight to its paragraph's text. */
-  typed?: TypedInsert
+  typed?: TypedInsert,
+  /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
+  cuts: readonly SplitCut[] = [],
+  /** The cut, or the paste of it, the edit is (`clipboardMoveOfJournal`). */
+  move?: SharedClipboardMove
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -638,7 +652,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move);
   } finally {
     endSplitPointEdit();
   }
@@ -650,8 +664,17 @@ function applyPlannedJournal(
   effects: ReturnType<typeof sharedEffect>[],
   planned: Exclude<ReturnType<typeof planJournal>, { ok: unknown }>,
   plan: InlinePlan | null | undefined,
-  tokens: ReadonlyMap<LogicalId, Token[]>
+  tokens: ReadonlyMap<LogicalId, Token[]>,
+  cuts: readonly SplitCut[],
+  move: SharedClipboardMove | undefined
 ): void {
+  // A cut is read before it writes: the paste of it pairs with what it removed.
+  const cutSource =
+    move?.kind === 'cut'
+      ? readCutSource(registry, planned.removed, plan?.paragraphs.map(({ id }) => id) ?? [])
+      : null;
+  const pasted = move?.kind === 'paste' ? move.id : undefined;
+  const pastedKeys = pasted === undefined ? [] : cutRecordKeys(registry, pasted);
   registry.doc.transact(() => {
     // Inside the transaction, so the flag is set before Yjs can deliver the events that clear
     // it. A flush that runs while a remote update is still being processed opens a DEFERRED
@@ -703,7 +726,14 @@ function applyPlannedJournal(
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
-      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed))
+      ? applyInlinePlan(
+          registry,
+          plan,
+          tokens,
+          new Set(planned.removed),
+          cuts,
+          move?.kind === 'paste' ? move : undefined
+        )
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
     recordRelocatedMarkers(
       registry,
@@ -713,7 +743,24 @@ function applyPlannedJournal(
       plan?.paragraphs.map(({ after }) => after) ?? []
     );
     deleteHeldOriginals(registry, removed.held, written.copied);
-    recordDeletions(registry, written, new Map([...removed.shown, ...nested]));
+    const removedShown = new Map([...removed.shown, ...nested]);
+    const keys = recordDeletions(registry, written, removedShown);
+    if (move?.kind === 'cut') {
+      const gone = new Set(written.deleted);
+      for (const identities of removedShown.values()) for (const id of identities) gone.add(id);
+      // Rows and cells keep their text out of the deletion records; the cut still took it.
+      for (const id of cutStructureText(registry, cutSource, planned.reinserted)) gone.add(id);
+      rememberCut(
+        registry,
+        move.id,
+        cutSource,
+        gone,
+        keys,
+        move.drag === true,
+        move.sourceParagraphs
+      );
+    }
+    if (written.pastedCut) releasePastedCut(registry, pastedKeys, written.pastedCut);
     deleteEmbedsOfRemoved(registry, removed.embeds, planned.removed, written);
   }, JOURNAL_ORIGIN);
 }

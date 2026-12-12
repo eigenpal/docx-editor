@@ -46,7 +46,7 @@ const FRAME_MEMBER =
   '<a:off x="0" y="0"/><a:ext cx="100" cy="100"/></wpg:xfrm></wpg:graphicFrame>';
 
 interface GroupOptions {
-  /** Wrap the drawing in `mc:AlternateContent`, as Word does. Defaults to true. */
+  /** Wrap the drawing in `mc:AlternateContent`, as saved files do. Defaults to true. */
   readonly alternateContent?: boolean;
   readonly members?: string;
   readonly wrap?: string;

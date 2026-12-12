@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimer les commentaires",
     "printCommentsNote": "Hors du mode {mode}, les commentaires s’impriment comme notes sur le texte commenté.",
-    "printMarkup": "Marques de révision"
+    "printMarkup": "Marques de révision",
+    "writeLock": {
+      "contentLocked": "Contenu verrouillé",
+      "dataBound": "Contenu lié aux données",
+      "preview": "Aperçu ouvert",
+      "protected": "Protégé",
+      "readOnly": "Lecture seule",
+      "refresh": "Mise à jour",
+      "tableOfContents": "Curseur dans la table des matières",
+      "viewing": "Aucune modification en lecture"
+    },
+    "refreshToc": "Mettre à jour la table des matières",
+    "insertFooter": "Pied de page",
+    "insertHeader": "En-tête",
+    "pageNumbers": "Numéros de page…"
   },
   "formattingBar": {
     "groups": {
@@ -80,7 +94,8 @@
       "format": "Format",
       "direction": "Orientation du texte",
       "chart": "Graphique",
-      "shape": "Forme"
+      "shape": "Forme",
+      "layout": "Mise en page"
     },
     "undo": "Annuler",
     "undoShortcut": "Annuler (Ctrl+Z)",
@@ -279,6 +294,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,4 × 26,7 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Lettre US",
+        "a4": "A4",
+        "legal": "Standard juridique US",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Appliquer à",
       "applyToDocument": "À tout le document",
       "applyToSection": "À cette section"
@@ -388,14 +413,17 @@
       "tabRemove": "Effacer",
       "tabStops": "Taquets de tabulation",
       "tabPositionLabel": "{position} po",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Effacer le taquet de tabulation à {position} pouces",
+      "tabRemoveAtCm": "Effacer le taquet de tabulation à {position} centimètres",
       "refused": "Ces valeurs ne peuvent pas être appliquées ici.",
       "tabMixed": "Les paragraphes sélectionnés ont des taquets de tabulation différents.",
       "mixed": "Mixte",
       "notShown": "Non affiché ici",
       "direction": "Orientation",
       "directionLtr": "De gauche à droite",
-      "directionRtl": "De droite à gauche"
+      "directionRtl": "De droite à gauche",
+      "menuRow": "Paragraphe…"
     },
     "bookmark": {
       "title": "Signet",
@@ -424,7 +452,47 @@
       "range": "Saisissez un nombre entier de 1 à {max}",
       "oneCell": "Fractionnez en au moins deux cellules",
       "submit": "Fractionner"
+    },
+    "deleteCells": {
+      "shiftLeft": "Décaler les cellules vers la gauche",
+      "shiftUp": "Décaler les cellules vers le haut",
+      "deleteColumns": "Supprimer toute la colonne",
+      "deleteRows": "Supprimer toute la ligne",
+      "ok": "OK",
+      "title": "Supprimer les cellules"
+    },
+    "pageNumbers": {
+      "continue": "Continuer à partir de la section précédente",
+      "format": "Format des numéros",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numérotation des pages",
+      "range": "Saisissez un nombre entier de 0 à {max}",
+      "scope": "Appliquer à",
+      "scopeDocument": "À tout le document",
+      "scopeSection": "À cette section",
+      "startAt": "Commencer à",
+      "title": "Numéros de page",
+      "formatOther": "Autre (conserver le format actuel)"
+    },
+    "numberingValue": {
+      "title": "Définir la valeur de numérotation",
+      "startNewList": "Commencer une nouvelle liste",
+      "continueList": "Continuer la liste précédente",
+      "value": "Définir la valeur sur",
+      "preview": "Aperçu : {value}",
+      "range": "Saisissez un nombre entier de {min} à {max}",
+      "failed": "Impossible de définir le numéro",
+      "submit": "OK",
+      "mode": "Numérotation de l'élément"
     }
+  },
+  "units": {
+    "inch": "po",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Inconnu",
@@ -464,9 +532,19 @@
     "pasteWithoutFormatting": "Coller sans mise en forme",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Copier la mise en forme",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Coller la mise en forme",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "Insérer un saut de page",
+    "insertPageBreakShortcut": "Ctrl+Entrée",
+    "removeSectionBreak": "Supprimer le saut de section",
+    "sectionBreakToContinuous": "Changer en saut de section continu",
+    "sectionBreakToNextPage": "Changer en saut de section page suivante",
+    "updateAllFields": "Mettre à jour tous les champs",
+    "updateField": "Mettre à jour le champ",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Continuer la numérotation",
+    "restartNumbering": "Recommencer à 1",
+    "setNumberingValue": "Définir la valeur de numérotation…"
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -500,6 +578,18 @@
     "insertColumnRight": "Insérer une colonne à droite",
     "deleteRow": "Supprimer la ligne",
     "deleteColumn": "Supprimer la colonne",
+    "moveRowUp": "Déplacer la ligne vers le haut",
+    "moveRowDown": "Déplacer la ligne vers le bas",
+    "moveColumnLeft": "Déplacer la colonne vers la gauche",
+    "moveColumnRight": "Déplacer la colonne vers la droite",
+    "dragRow": "Faites glisser pour déplacer la ligne",
+    "dragColumn": "Faites glisser pour déplacer la colonne",
+    "dragTable": "Faites glisser pour déplacer le tableau",
+    "rowOptions": "Options de ligne",
+    "columnOptions": "Options de colonne",
+    "rowGrip": "Faites glisser pour déplacer la ligne. Cliquez pour les options de ligne.",
+    "columnGrip": "Faites glisser pour déplacer la colonne. Cliquez pour les options de colonne.",
+    "tableOptions": "Options du tableau",
     "deleteTable": "Supprimer le tableau",
     "mergeCells": "Fusionner les cellules",
     "splitCell": "Fractionner la cellule",
@@ -522,6 +612,13 @@
     },
     "moreOptions": "Plus d'options de tableau",
     "selectTable": "Sélectionner le tableau entier",
+    "select": "Sélectionner",
+    "rows": "Lignes",
+    "columns": "Colonnes",
+    "cells": "Cellules",
+    "selectCell": "Sélectionner la cellule",
+    "selectColumn": "Sélectionner la colonne",
+    "selectRow": "Sélectionner la ligne",
     "borderStyles": {
       "dashed": "Tirets",
       "dotted": "Pointillé",
@@ -537,7 +634,10 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Effacer le remplissage de la cellule"
+    "clearCellFill": "Effacer le remplissage de la cellule",
+    "deleteColumns": "Supprimer les colonnes",
+    "deleteRows": "Supprimer les lignes",
+    "repeatHeaderRow": "Répéter comme ligne d'en-tête"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alignement vertical",
@@ -598,7 +698,9 @@
     "previewContent": "Aperçu des modifications proposées",
     "documentViewport": "Pages du document",
     "grammarIssueCount": "{count, plural, =0 {Aucune faute de grammaire.} one {# faute de grammaire.} other {# fautes de grammaire.}}",
-    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}"
+    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}",
+    "fontAccessAllow": "Autoriser l’accès aux polices",
+    "fontAccessNotice": "Autorisez l’accès aux polices de cet appareil pour conserver les sauts de ligne et de page de ce document."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texte à afficher",
@@ -614,7 +716,10 @@
     "insertTitle": "Insérer un lien",
     "openLink": "Ouvrir le lien",
     "refused": "Ce lien n'a pas pu être appliqué. Vérifiez l'adresse et réessayez.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Cette adresse ne peut pas être utilisée. Utilisez une adresse web, e-mail, de téléphone ou FTP.",
+    "refusedBookmarkName": "Ce nom de signet ne peut pas être utilisé. Saisissez un nom de signet après le signe #.",
+    "refusedMissing": "Saisissez une adresse ou un nom de signet."
   },
   "headerFooter": {
     "header": "En-tête",
@@ -638,6 +743,10 @@
     "differentOddEvenHint": "S'applique à l'ensemble du document.",
     "linkToPrevious": "Lier au précédent",
     "unlinkFromPrevious": "Dissocier du précédent",
+    "linkConfirmHeader": "Supprimer cet en-tête et utiliser l’en-tête de la section précédente ?",
+    "linkConfirmFooter": "Supprimer ce pied de page et utiliser le pied de page de la section précédente ?",
+    "linkConfirmYes": "Oui",
+    "linkConfirmNo": "Non",
     "headerDistance": "Distance de l'en-tête par rapport au bord",
     "footerDistance": "Distance du pied de page par rapport au bord",
     "removeHeader": "Supprimer l'en-tête",
@@ -688,7 +797,8 @@
     "rightIndent": "Retrait à droite",
     "topMargin": "Marge supérieure",
     "bottomMargin": "Marge inférieure",
-    "hangingIndent": "Retrait négatif"
+    "hangingIndent": "Retrait négatif",
+    "tabStop": "Taquet de tabulation : {alignment}, {position}"
   },
   "loading": {
     "label": "Chargement"
@@ -700,7 +810,9 @@
       "notDocx": "Ce fichier n’est pas un document .docx. Choisissez un fichier .docx, ou enregistrez ce fichier au format .docx dans un traitement de texte de bureau, puis réessayez.",
       "tooLarge": "Ce fichier est trop volumineux ou trop complexe pour être ouvert ici. Essayez une copie plus légère, par exemple avec moins de pages ou d’images.",
       "blocked": "Ce fichier contient du contenu que l’éditeur n’ouvre pas, pour des raisons de sécurité. Enregistrez-le de nouveau au format .docx dans un traitement de texte de bureau, puis réessayez.",
-      "unknown": "Une erreur s’est produite à l’ouverture de ce fichier. Réessayez. Si le problème persiste, essayez une autre copie du fichier."
+      "unknown": "Une erreur s’est produite à l’ouverture de ce fichier. Réessayez. Si le problème persiste, essayez une autre copie du fichier.",
+      "legacyFormat": "Ce fichier utilise l’ancien format .doc, que l’éditeur ne prend pas en charge. Convertissez le fichier en .docx avant de l’ouvrir.",
+      "passwordProtected": "Ce document est protégé par un mot de passe. Supprimez le mot de passe et enregistrez-le de nouveau avant de l’ouvrir."
     },
     "code": "Code d’erreur : {code}"
   },
@@ -761,7 +873,10 @@
   "toc": {
     "refresh": "Mettre à jour toute la table",
     "refreshPageNumbers": "Mettre à jour uniquement les numéros de page",
-    "remove": "Supprimer la table des matières"
+    "remove": "Supprimer la table des matières",
+    "tabLabel": "Table des matières",
+    "tabRefresh": "Mettre à jour",
+    "emptyHint": "La table des matières est vide."
   },
   "reviewers": {
     "label": "Réviseurs",
@@ -796,7 +911,19 @@
       "searching": "Recherche…",
       "wholeWord": "Mots entiers uniquement",
       "total": "{total, plural, one {# résultat} other {# résultats}}",
-      "totalTruncated": "{total, plural, other {#+ résultats}}"
+      "totalTruncated": "{total, plural, other {#+ résultats}}",
+      "replace": {
+        "inputAriaLabel": "Remplacer par",
+        "placeholder": "Remplacer par",
+        "refused": "Cette occurrence ne peut pas être remplacée.",
+        "refusedAll": "Les occurrences ne peuvent pas être remplacées.",
+        "replace": "Remplacer",
+        "replaceAll": "Tout remplacer",
+        "replaced": "{count, plural, =0 {Aucune occurrence remplacée.} one {# occurrence remplacée.} other {# occurrences remplacées.}}",
+        "skipped": "{count, plural, one {# occurrence ne peut pas être modifiée.} other {# occurrences ne peuvent pas être modifiées.}}",
+        "toggle": "Remplacer",
+        "toggleTitle": "Remplacer ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Aucun titre trouvé. Ajoutez des titres à votre document pour les voir ici."
@@ -896,6 +1023,7 @@
     "scopeDocument": "Document entier",
     "scopeSection": "Cette section",
     "previewFallback": "Note de bas de page",
+    "openHint": "Double-cliquez pour ouvrir",
     "chromeAriaLabel": "Édition de note",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Note de bas de page",
@@ -951,7 +1079,8 @@
     "trackedChange": "Modification suivie",
     "changeAnnouncement": "{change} par {author} : {text}",
     "replyTargetResolved": "La modification a été résolue, la réponse n'a donc pas été publiée.",
-    "compareDocuments": "Comparer des documents"
+    "compareDocuments": "Comparer des documents",
+    "emptyInBalloons": "Aucun élément ne s’affiche dans ce volet. Les modifications suivies visibles s’ouvrent dans des bulles."
   },
   "imageAltText": {
     "description": "Description",
@@ -962,15 +1091,18 @@
     "errors": {
       "readOnly": "Ce document est en lecture seule.",
       "noTarget": "Déposez l’élément sur du texte modifiable.",
-      "unsupported": "Déposez une image PNG, JPEG, GIF ou du texte."
+      "unsupported": "Déposez une image PNG, JPEG, GIF, TIFF ou du texte.",
+      "locked": "Impossible de déposer du texte dans un contenu verrouillé.",
+      "otherStory": "Déposez le texte dans le texte principal du document."
     }
   },
   "imageInsert": {
     "errors": {
       "title": "Impossible d'insérer l'image",
       "emptyFile": "Le fichier sélectionné est vide.",
-      "invalidSignature": "Le fichier n'est pas une image PNG, JPEG ou GIF prise en charge.",
+      "invalidSignature": "Le fichier n'est pas une image PNG, JPEG, GIF ou TIFF prise en charge.",
       "oversize": "L'image dépasse la taille maximale autorisée.",
+      "busy": "Une autre image est encore en cours d’insertion. Réessayez lorsqu’elle apparaît.",
       "refused": "L'image n'a pas pu être insérée.",
       "unsupportedFormat": "Ce format d'image n'est pas pris en charge pour l'insertion.",
       "staleTarget": "Le document a changé avant l’insertion de l’image. Insérez à nouveau l’image."
@@ -1032,6 +1164,17 @@
     "cellStructureSuggesting": "Désactivez le mode suggestion pour fusionner ou fractionner des cellules. Ces modifications ne peuvent pas être suggérées.",
     "tableDeleteSuggesting": "Désactivez le mode suggestion pour supprimer tout le tableau, ou supprimez ses lignes une par une. La suppression d'un tableau entier ne peut pas être suggérée.",
     "tableMoveSuggesting": "Désactivez le mode suggestion pour déplacer le tableau. Le déplacement d'un tableau ne peut pas être suggéré.",
+    "rowsAtTop": "Rien au-dessus du tableau ne permet aux lignes de passer",
+    "rowsAtBottom": "Rien au-dessous du tableau ne permet aux lignes de passer",
+    "columnsAtLeft": "Les colonnes sont déjà au bord gauche du tableau",
+    "columnsAtRight": "Les colonnes sont déjà au bord droit du tableau",
+    "rowsWrapped": "Ce tableau contient des lignes dans un contrôle de contenu, ses lignes ne peuvent donc pas être déplacées",
+    "columnsIrregular": "Ce tableau contient des lignes qui ne remplissent pas sa grille de colonnes, ses colonnes ne peuvent donc pas être déplacées",
+    "columnMoveSuggesting": "Désactivez le mode suggestion pour déplacer une colonne. Le déplacement d’une colonne ne peut pas être suggéré.",
+    "rowMoveSuggesting": "Désactivez le mode suggestion pour déplacer ces lignes. Les lignes contenant des signets, des commentaires, des notes, des champs, des images, des contrôles de contenu, des tableaux imbriqués ou des modifications suivies ne peuvent pas être déplacées en tant que suggestion.",
+    "rowDropInMerge": "Une ligne ne peut pas être déposée à l’intérieur de cellules fusionnées",
+    "columnDropInMerge": "Une colonne ne peut pas être déposée à l’intérieur de cellules fusionnées",
+    "rowsSplitMerge": "Ces lignes partagent des cellules fusionnées avec des lignes hors de la sélection. Sélectionnez toutes les lignes fusionnées pour les déplacer",
     "selectTableRowUnsupported": "La sélection d'une ligne entière du tableau est indisponible",
     "selectTableColumnUnsupported": "La sélection d'une colonne entière du tableau est indisponible",
     "legacyMerge": "Ce tableau utilise un ancien type de cellule fusionnée qui ne peut pas être modifié ici",
@@ -1055,6 +1198,7 @@
     "unavailable": "Cette commande est indisponible",
     "viewing": "Ce document est ouvert en mode affichage",
     "compareCollaboration": "La comparaison de documents n’est pas disponible dans une session de modification partagée.",
+    "collaborationWaiting": "En attente des dernières modifications des collaborateurs. Réessayez dans un instant.",
     "bodyOnlyNote": "Les notes de bas de page et de fin s’ajoutent depuis le corps du document.",
     "bodyOnlySectionBreak": "Les sauts de section s’insèrent dans le corps du document.",
     "bodyOnlyToc": "Une table des matières s’insère dans le corps du document.",
@@ -1081,6 +1225,9 @@
     "cannotIndentFurther": "Impossible d’augmenter davantage le retrait de la sélection",
     "noGoToView": "Atteindre n’est pas disponible ici",
     "noBookmarkDialog": "Impossible d’ajouter des signets ici",
+    "cellsCannotShift": "Ces cellules ne peuvent pas être décalées, car une cellule fusionnée ou une ligne inégale les en empêche.",
+    "suggestingCellShift": "Le mode suggestion ne peut pas décaler des cellules. Quittez-le pour les décaler, ou supprimez des lignes ou des colonnes entières.",
+    "sharedUndoRefused": "Un autre participant a modifié ce contenu, il ne peut donc pas être annulé.",
     "groupMemberMove": "Une forme dans un groupe ne se déplace pas, ne se redimensionne pas et ne se supprime pas seule. Appuyez sur Échap pour sélectionner le groupe.",
     "groupMemberProperties": "Une forme dans un groupe prend l'habillage, le texte de remplacement et les propriétés du groupe. Appuyez sur Échap pour sélectionner le groupe.",
     "drawingClipboardParts": "Ce dessin est lié à des données qui ne peuvent pas être copiées, comme un diagramme ou un objet incorporé.",
@@ -1093,13 +1240,110 @@
     "linkedTextBoxPaste": "Impossible de coller du texte dans une zone de texte liée. Placez le curseur dans le texte pour coller.",
     "textBoxPicturePaste": "Une zone de texte n’accepte que du texte. Collez sans mise en forme pour coller le texte seul.",
     "shapePasteText": "Cette forme ne contient pas de texte où coller. Placez le curseur dans le texte pour coller.",
-    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller."
+    "textBoxPaste": "Le texte de cette zone de texte ne peut pas être modifié. Placez le curseur dans le texte pour coller.",
+    "equationMatrix": "Impossible de modifier cette matrice en mode linéaire, car ses paramètres d'alignement, d'espacement ou d'espace réservé n'ont pas de forme linéaire.",
+    "equationMatrixCell": "Impossible de modifier cette matrice en mode linéaire, car une cellule contient du texte comme & ou @, ou une parenthèse sans correspondance.",
+    "equationMatrixDelimiter": "En mode linéaire, un délimiteur ne peut être modifié que sous la forme d'une paire de séparateurs autour d'une matrice, sans autre paramètre de délimiteur.",
+    "equationMatrixFence": "Impossible de modifier ces caractères de délimitation en mode linéaire. Autour d'une matrice, utilisez (), [], || ou ‖‖.",
+    "equationMatrixNotationText": "Impossible de modifier cette équation en mode linéaire, car son texte contient ■( ou \\matrix(, qui commence une matrice.",
+    "equationMatrixRagged": "Donnez le même nombre de cellules à chaque ligne de la matrice.",
+    "equationTooLarge": "Cette équation est trop grande. Utilisez moins de parties imbriquées ou répétées.",
+    "equationTextTooLong": "Cette équation est trop longue. Utilisez au plus 512 caractères.",
+    "equationMatrixTooLarge": "Une matrice peut avoir au plus 64 lignes et 64 colonnes.",
+    "equationTooLargeToEdit": "Cette équation est trop grande pour être modifiée en mode linéaire.",
+    "imageTrackedReplace": "Impossible de remplacer cette image sous forme de suggestion",
+    "pictureInsertFieldResult": "Impossible d’insérer une image dans le résultat d’un champ. Placez le curseur hors du champ.",
+    "pictureInsertForeign": "Une image ne peut pas aller dans la suggestion d’un autre auteur ici. Placez le curseur hors du lien ou du contrôle de contenu.",
+    "pictureInsertRefused": "Impossible d’insérer une image ici. Déplacez le curseur.",
+    "pictureInvalid": "L’image n’est pas une image PNG, JPEG, GIF, BMP ou WebP valide.",
+    "previewInvalid": "L’aperçu n’est pas une image PNG, JPEG, GIF, BMP ou WebP valide.",
+    "trackedAuthor": "Le mode suggestion nécessite un nom d’auteur. Définissez un auteur pour suggérer des modifications.",
+    "tocReadOnly": "La table des matières est générée et ne peut pas être modifiée.",
+    "tocBlock": "Cela irait dans la table des matières. Ajoutez d’abord un paragraphe après cette ligne.",
+    "pictureInsertPosition": "Une image ne peut pas aller ici. Éloignez le curseur du champ ou de l’appel de note.",
+    "pictureInsertTableCell": "Impossible d’insérer une image au milieu du texte d’une cellule de tableau. Placez le curseur au début ou à la fin du texte de la cellule.",
+    "editingModeChanged": "Le mode d’édition a changé. Exécutez de nouveau la commande.",
+    "replaceFieldResult": "Le mode suggestion ne peut pas proposer de remplacement dans le résultat d’un champ.",
+    "replacePosition": "Le mode suggestion ne peut pas proposer le remplacement à cette position.",
+    "replaceCrowded": "Le mode suggestion ne peut pas proposer de remplacement dans un paragraphe aussi grand, avec plus de 128 images et objets ou trop de contenu. Remplacez-le en mode édition.",
+    "replaceNoPosition": "Cet objet n'a pas de position propre dans le texte, donc le mode suggestion ne peut pas proposer son remplacement.",
+    "replacePictureControl": "Un contrôle de contenu d'image contient une image, donc le mode suggestion ne peut pas proposer de remplacement.",
+    "objectOwner": "Un objet dans cette partie ne peut pas recevoir une nouvelle partie de données.",
+    "objectTooLarge": "Le balisage de cet objet est trop volumineux ou trop imbriqué pour être réécrit.",
+    "replaceUnresolved": "Cet objet fait référence à une partie externe ou manquante, donc le mode suggestion ne peut pas en proposer une copie.",
+    "objectNoPartName": "Le package n'a pas de nom libre pour une nouvelle partie de données.",
+    "objectRelationships": "Les relations de la partie qui contient cet objet ne peuvent pas être écrites.",
+    "objectNoParts": "Cet objet n'a pas d'aperçu ni de données à remplacer.",
+    "objectTrackedDeletion": "Cet objet est une suppression suivie et ne peut pas être remplacé.",
+    "textComposing": "Du texte est en cours de composition. Réessayez quand elle est terminée.",
+    "objectMoveSource": "Cet objet est la source d'un déplacement suivi et ne peut pas être remplacé.",
+    "replaceMoveDestination": "Le mode suggestion ne peut pas proposer de remplacement dans un déplacement suivi. Remplacez-le en mode édition.",
+    "objectLinked": "Un objet lié conserve sa cible externe et ne peut pas être remplacé.",
+    "turnedShapeResize": "Impossible de redimensionner une forme pivotée",
+    "dataBound": "Ce contenu est lié à des données.",
+    "bodyOnlySectionBreakEdit": "Les sauts de section ne peuvent être modifiés que dans le corps du document",
+    "lockedSectionBreakDelete": "Ce saut de section se trouve dans un contenu verrouillé ou lié, il ne peut donc pas être supprimé",
+    "noSectionBreak": "La sélection n'est pas sur un saut de section",
+    "sectionBreakBeforeTable": "Aucun paragraphe ne suit ce saut de section, il ne peut donc pas être supprimé",
+    "suggestingSectionBreakType": "Désactivez le mode suggestion pour modifier ce saut de section. Son type ne peut pas être suggéré.",
+    "tableAtBottom": "Le tableau est déjà tout en bas. Un paragraphe doit rester après lui.",
+    "tableAtTop": "Le tableau est déjà tout en haut",
+    "bodyOnlyPageBreak": "Les sauts de page se placent dans le corps du document.",
+    "suggestingTablePageBreak": "Désactivez le mode suggestion pour insérer ce saut de page. Il divise le tableau, ce qui ne peut pas être suggéré.",
+    "tableLockedControl": "Un contrôle de contenu verrouillé se trouve dans cette partie du tableau, elle ne peut donc pas être modifiée ici.",
+    "suggestingTableJoin": "Désactivez le mode suggestion pour joindre ce paragraphe au tableau. La jonction ne peut pas être suggérée.",
+    "staleCaret": "Le curseur n’est plus dans le document. Cliquez à l’endroit où vous voulez écrire.",
+    "selectedCellsChanged": "Un collaborateur a modifié les cellules sélectionnées. Sélectionnez-les à nouveau.",
+    "columnsMergedToEdge": "Une cellule fusionnée couvre ces colonnes et leurs voisines jusqu’au bord du tableau, elles ne peuvent donc pas être déplacées dans ce sens",
+    "fieldLocked": "Le champ est verrouillé contre les mises à jour.",
+    "fieldNotComputable": "L’éditeur ne peut pas calculer le résultat de ce champ.",
+    "fieldProtected": "Le champ se trouve dans un contenu protégé.",
+    "fieldUpdateSuggesting": "Impossible de mettre à jour les champs en mode suggestion. Désactivez le mode suggestion pour les mettre à jour.",
+    "noFieldAtSelection": "Aucun champ à mettre à jour dans la sélection.",
+    "noFieldInDocument": "Le document ne contient aucun champ à mettre à jour.",
+    "noRefreshableToc": "Placez le curseur dans la table des matières à mettre à jour.",
+    "tocExists": "Ce document contient déjà une table des matières. Mettez-la plutôt à jour.",
+    "noTocInDocument": "Ce document ne contient pas de table des matières.",
+    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières.",
+    "pageNumberFormat": "Ce format de numéro de page n'est pas pris en charge",
+    "pageNumberStart": "Le premier numéro de page doit être un nombre entier de 0 à 9999",
+    "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier",
+    "headerRowSuggesting": "Les lignes d'en-tête ne peuvent pas changer pendant les suggestions. Arrêtez de suggérer pour les modifier.",
+    "headerRowsAtTop": "Les lignes d'en-tête commencent à la première ligne. Marquez d'abord les lignes au-dessus comme lignes d'en-tête.",
+    "headerRowsMerged": "Une cellule fusionnée d'une ligne d'en-tête garde ces lignes dans les lignes d'en-tête",
+    "listContinueFirstItem": "Seul le premier élément d'une liste peut continuer une liste précédente",
+    "listContinueNone": "Il n'y a aucune liste numérotée précédente à continuer",
+    "listNotNumbered": "Le curseur n'est pas dans un élément de liste numérotée",
+    "listRestartHeading": "La numérotation des titres ne peut pas recommencer à un seul titre",
+    "listRestartNoOp": "La liste commence déjà à ce numéro ici",
+    "listRestartValue": "La valeur de départ doit être un nombre entier compris entre 0 et 9999",
+    "listOneItem": "Sélectionnez un élément de liste pour modifier sa numérotation",
+    "listItemLocked": "Un élément suivant de la liste est verrouillé",
+    "listContinueValue": "Le numéro ne peut pas être inférieur au numéro suivant de la liste précédente",
+    "listContinueUnknown": "Le numéro suivant de la liste précédente n'est pas connu ici",
+    "listContinueNextOnly": "Au-delà de 9999, la liste continue uniquement au numéro suivant de la liste précédente",
+    "textDragOtherStory": "Déposez le texte dans la partie du document d'où il provient.",
+    "textDragStale": "Le texte glissé a changé avant le dépôt. Faites-le glisser à nouveau.",
+    "textDragBodyOnly": "Vous ne pouvez faire glisser du texte que dans le texte principal du document.",
+    "textDragTooLarge": "La sélection est trop grande pour être glissée. Coupez-la et collez-la.",
+    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la.",
+    "bodyRowsAboveHeader": "Les lignes du corps ne peuvent pas passer au-dessus des lignes d'en-tête",
+    "headerRowsStayOnTop": "Les lignes d'en-tête restent en haut du tableau. Désactivez Répéter comme ligne d'en-tête pour les déplacer",
+    "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
+    "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
+    "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte.",
+    "noHyphenationProvider": "La coupure des mots n’est pas disponible dans cet éditeur",
+    "trackedControlOpenRange": "Une suppression suggérée ne peut pas retirer ce contrôle de contenu, car il contient une extrémité d’un signet ou d’une autre plage. Laissez le contrôle en dehors de la sélection.",
+    "indivisibleContent": "Cette action est impossible dans un contrôle de contenu, un lien ou un champ. Placez le curseur en dehors.",
+    "editLimit": "Cette modification est trop grande ou trop profondément imbriquée. Faites une modification plus petite, ou modifiez du texte en dehors des liens et contrôles de contenu imbriqués.",
+    "revisionUnsupported": "Cette modification touche une modification suivie qui ne peut pas être changée ici. Modifiez plutôt le texte en dehors de cette modification.",
+    "deletedContentControl": "Ce contrôle de contenu est supprimé en tant que modification suggérée. Saisissez plutôt le texte à côté du contrôle."
   },
   "equationPopup": {
     "apply": "Appliquer",
     "delete": "Supprimer",
     "inputLabel": "Équation linéaire",
-    "placeholder": "Saisissez une équation",
+    "placeholder": "Saisissez une équation, par exemple \\matrix(a&b@c&d)",
     "refused": "Cette équation n’a pas pu être appliquée. Vérifiez la syntaxe et réessayez.",
     "title": "Modifier l’équation"
   },
@@ -1117,7 +1361,9 @@
       "stalled": "Les dernières modifications ne sont pas arrivées. Rejoignez de nouveau pour charger le document partagé.",
       "offlinePaused": "Hors ligne. La modification reprendra au retour de la connexion.",
       "upgradeRequired": "Cette application et le document partagé utilisent des versions de collaboration différentes. Enregistrez une copie et contactez votre administrateur.",
-      "newRoomRequired": "Ce document partagé ne peut pas continuer. Enregistrez une copie et partagez-la de nouveau."
+      "newRoomRequired": "Ce document partagé ne peut pas continuer. Enregistrez une copie et partagez-la de nouveau.",
+      "upgrading": "Modification en pause pendant la mise à jour. Gardez cet onglet ouvert pour vous reconnecter automatiquement.",
+      "reloadRequired": "Enregistrez une copie des modifications non envoyées, puis actualisez cet onglet pour continuer."
     }
   },
   "textFormField": {
@@ -1231,7 +1477,10 @@
     "sectionBreakEvenPage": "Saut de section (page paire)",
     "sectionBreakNextColumn": "Saut de section (nouvelle colonne)",
     "sectionBreakNextPage": "Saut de section (page suivante)",
-    "sectionBreakOddPage": "Saut de section (page impaire)"
+    "sectionBreakOddPage": "Saut de section (page impaire)",
+    "keepLinesTogether": "Lignes solidaires",
+    "keepWithNext": "Paragraphes solidaires",
+    "pageBreakBefore": "Saut de page avant"
   },
   "compareDocuments": {
     "author": "Auteur des modifications",
@@ -1457,5 +1706,28 @@
         "sysDot": "Point rond"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Ce contenu est verrouillé.",
+    "dataBound": "Ce contenu est lié à des données et ne peut pas être modifié ici.",
+    "preview": "La modification est suspendue pendant qu’un aperçu est ouvert. Acceptez ou ignorez l’aperçu pour continuer.",
+    "protected": "Ce document est protégé. Seules certaines modifications sont autorisées.",
+    "readOnly": "Ce document est en lecture seule.",
+    "refresh": "La modification est suspendue pendant l’actualisation du document.",
+    "tableOfContents": "La table des matières est générée automatiquement. Actualisez-la ou placez le curseur en dehors de celle-ci pour modifier le texte.",
+    "viewing": "Vous consultez ce document. Passez en mode Édition ou Suggestion pour apporter des modifications."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Avis de mise à jour des champs",
+    "dismiss": "Ignorer",
+    "message": "Ce document demande la mise à jour de ses champs. Les résultats enregistrés peuvent être obsolètes.",
+    "update": "Mettre à jour les champs"
+  },
+  "language": {
+    "hyphenates": "Coupure des mots",
+    "label": "Langue"
+  },
+  "layout": {
+    "hyphenation": "Coupure automatique des mots"
   }
 }

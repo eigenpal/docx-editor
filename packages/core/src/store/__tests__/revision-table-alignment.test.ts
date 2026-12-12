@@ -8,8 +8,8 @@ import {
   revisionItemsOf,
   serializeOoxmlPart,
 } from '../index.ts';
-import { wordCreatedTableAlignment } from './fixtures/word-created-table-alignment.ts';
-const load = (body = wordCreatedTableAlignment) => {
+import { trackedTableAlignment } from './fixtures/tracked-table-alignment.ts';
+const load = (body = trackedTableAlignment) => {
   const read = readOoxmlPart(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'application/xml' }
@@ -45,8 +45,8 @@ for (const [name, alter] of [
   ],
 ] as const) {
   test(`reject does not infer old row alignment with ${name}`, () => {
-    const body = alter(wordCreatedTableAlignment);
-    expect(body).not.toBe(wordCreatedTableAlignment);
+    const body = alter(trackedTableAlignment);
+    expect(body).not.toBe(trackedTableAlignment);
     let part = load(body);
     for (const op of planRevisionBatch(part, 'reject').ops) {
       const result = applyTreeOp(part, op);
@@ -57,7 +57,7 @@ for (const [name, alter] of [
   });
 }
 test('rejecting implicit alignment checks locked cell descendants', () => {
-  const body = wordCreatedTableAlignment
+  const body = trackedTableAlignment
     .replace(
       '<w:p>',
       '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent><w:p>'

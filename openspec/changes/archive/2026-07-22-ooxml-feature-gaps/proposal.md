@@ -10,7 +10,7 @@ Several OOXML features are either not implemented or have edge cases that cause 
 
 3. **SVG image rendering** — SVG images embedded in DOCX media may not render.
 
-4. **Font size decimal input** — typing "10.5" in the font size toolbar input becomes "105". The decimal point is stripped, making half-point sizes (common in Word: 10.5, 12.5) impossible to enter.
+4. **Font size decimal input** — typing "10.5" in the font size toolbar input becomes "105". The decimal point is stripped, making half-point sizes (common in DOCX files: 10.5, 12.5) impossible to enter.
 
 5. **Null `lvlText` crash in list numbering** — documents with incomplete numbering definitions where `lvlText` is null cause a crash when `.replace()` is called on null. Need null guard.
 

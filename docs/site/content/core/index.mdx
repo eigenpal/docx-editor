@@ -11,18 +11,25 @@ Core is the DOCX engine: OOXML read and write, layout, and paint. It has no fram
 
 ## Create an editor
 
-Install Core. The React and Vue adapters require it as a peer dependency.
+Install Core and the font package. The React and Vue adapters require Core as a peer dependency.
 
 ```bash
-npm install @docx-editor.dev/core
+npm install @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
-The following example creates an editor, mounts it, runs a command, and cleans up:
+The following example creates an editor, mounts it, runs a command, and cleans up. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 ```ts
-import { createDocxEditor } from '@docx-editor.dev/core';
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
-const editor = createDocxEditor({ document: bytes, author: 'Reviewer' });
+const sources = [packagedFonts(), googleFonts()];
+const editor = createDocxEditor({
+  document: bytes,
+  author: 'Reviewer',
+  fonts: (request) => composeFontOrigins(sources, request),
+});
 editor.attach(element);
 
 const bold = { type: 'toggleMark', mark: 'bold' } as const;
@@ -87,6 +94,28 @@ function pageLabel(editor: Editor): string {
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
+### Read a refused command
+
+`can()` checks a command before it runs. The document can still refuse the write, for example when the selection removes a locked content control. Then `exec()` returns `ok: false`, changes nothing, and gives the document's reason. The `code` tells a refused write from a wrong call:
+
+| Code | Meaning | Refusal notice |
+| --- | --- | --- |
+| `locked` | Protected content refuses the write: a content control lock, a data binding, or document protection. | Yes |
+| `unsupported` | The document cannot take this write at the selection, or a collaboration session is not ready. A cut, paste, or delete in field-code view, or with the caret in a removed paragraph, returns this code. | Yes |
+| `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. Typing into the generated table of contents, or into a form value while field codes show, also returns this code. | No |
+| `notFound` | The target or the caret is no longer in the document. A cut, paste, or delete returns `unsupported` instead. | No |
+
+The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`, except while a write lock is set. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).
+
+```ts
+const result = editor.exec({ type: 'insertBreak', kind: 'section' });
+if (!result.ok && (result.code === 'invalidArgs' || result.code === 'notFound')) {
+  console.warn(result.code, result.reason); // Fix the call; the reader is not told.
+}
+```
+
+A change from outside the editor, such as a refresh update, an undo on a shared store, or a collaborator's edit, lays out its pages in a later task. Until that layout finishes, `snapshot()`, `can()`, `isActive()`, and `getSelectedTable()` answer from the last finished layout, so the page stays responsive. When the layout finishes, `selectionChange` fires and the snapshot shows the new pages. `exec()`, `getCurrentPage()`, and `getPageGeometry()` finish the pending layout first, so code that acts on their answers reads the current document.
+
 | Event | Fires when |
 | --- | --- |
 | `change` | A mutation commits. Carries the revision and block ids, not bytes. |
@@ -106,11 +135,16 @@ For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the 
 
 ## Edit the selection
 
+When you cut whole words from body or table text, the cut removes one adjoining space when needed. Paste at a caret in the same editor to restore spacing around the words. A plain-text paste uses the exact clipboard text.
+
+In editing mode, press Shift+End, or Command+Shift+Right on macOS, to select to the visual line end. The selection includes the paragraph mark when another sibling paragraph follows. At the end of a cell, the shortcut selects that cell. In suggesting and viewing modes, the selection stops before the mark.
+
 These commands act on the selection, as the matching gesture does. Each is one undo step and is tracked in suggesting mode:
 
 | Command | What it does |
 | --- | --- |
-| `replaceText` | Replaces the selection with `text`. Newlines start paragraphs. Empty `text` deletes the selection. |
+| `insertText` | Types `text` at the selection, as the keyboard does. `\n`, `\r`, `\r\n`, and a form feed start paragraphs, as in `replaceText`. `\v` inserts a line break, and U+001E and U+001F insert hyphens, up to 4096 in one call. Text with one of them and a paragraph break returns `invalidArgs`, as does text with another control character or a lone surrogate. At the end of an inline content control, text with a paragraph break lands after the control. A caret in a removed paragraph returns `notFound`. |
+| `replaceText` | Replaces the selection with `text`. Newlines start paragraphs. Empty `text` deletes the selection, as **Delete** does. |
 | `applyFormatting` | Sets run formatting from `marks`: bold, italic, underline, strike, superscript, subscript, a hex color, highlight, font family, and size in points. `false` turns a switch off. Every mark applies, or none does. |
 | `splitParagraph` | Splits the paragraph at the selection, as **Enter** does. A split that adds a paragraph mark inside a field instruction is refused with a reason that starts with `field-code-mark`. |
 | `mergeParagraphs` | Joins the paragraphs the selection spans, or the selection's paragraph and the next one. A join across table cells is refused. A join that removes a paragraph mark inside a field instruction is refused with the `unsupported` code. |
@@ -127,7 +161,18 @@ These commands refuse a `target`. `setVariable` and `applyVariables` are refused
 
 - A pause of 1 second, or 2 seconds of continuous typing, starts a new step.
 - A caret move, another edit, undo, redo, or a remote edit to the same paragraph also starts a step.
-- Each Backspace, Delete, and Enter is one step.
+- Consecutive character deletions in the same direction use the same timing limits as typing. Changing direction starts another step. Each Enter starts its own step.
+
+## Delete across paragraphs
+
+**Backspace**, **Delete**, **Cut**, and the `deleteText` command remove a paragraph mark only together with its whole paragraph:
+
+- A selection that starts inside a paragraph keeps the first and last paragraphs, each with its own formatting. The paragraphs between them go.
+- A selection that starts at the start of a paragraph removes the paragraphs before the last one. The last paragraph keeps its own formatting, so deleting a heading line does not turn the next text into a heading.
+- A selection that starts at the end of a paragraph and ends in the next paragraph joins the two paragraphs.
+
+Typing or pasting over a selection joins its first and last paragraphs. In suggesting mode, a deletion proposes to join them.
+
 - Caret formatting, such as **Bold** with no selection, is a local step. It changes nothing until you type.
 - Typing over a note reference or a whole comment removes it and inserts your text in one undo step.
 - Undo restores the original selection. Redo restores the final selection.
@@ -199,12 +244,40 @@ try {
 | Family | Commands that accept `historyGroup` |
 | --- | --- |
 | Formatting | `toggleMark`, `setMarkAttr`, `increaseFontSize`, `decreaseFontSize`, `applyFormatting`, `setAlignment`, `setParagraphDirection`, `clearFormatting`, `setLineSpacing`, `setParagraphSpacing`, `setParagraphStyle`, `setParagraphFormat`, `removeTabMark` |
-| Text at the selection | `replaceText`, `splitParagraph`, `mergeParagraphs`, `replaceMatch`, `replaceAllMatches` |
+| Text at the selection | `replaceText`, `replaceAcceptedText`, `splitParagraph`, `mergeParagraphs`, `replaceMatch`, `replaceAllMatches` |
+| Insertion at the selection | `paste`, `pasteWithoutFormatting`, `insertTable` |
 | Tracked proposals | `proposeInsertion`, `proposeDeletion`, `proposeReplacement` |
 | Review commands | `resolveAllReviewChanges`, `acceptAllRevisions`, `rejectAllRevisions`, `setReviewChangesAuthor` |
 | Review methods (last `options` argument) | `addComment`, `replyToReviewItem`, `setCommentResolved`, `setCommentText`, `deleteReviewItem`, `acceptReviewItem`, `rejectReviewItem` |
+| Embedded objects (`executeImageCommand` and `canExecuteImageCommand` options) | `replaceEmbeddedObject` |
 
-Other families reject `historyGroup` before they change the document: typing, structural edits, images, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
+Other families reject `historyGroup` before they change the document: typing, other structural edits such as row and column commands, picture inserts and replacements, hyperlinks, notes, header and footer lifecycle, protection, form fields, and content controls.
+
+To insert content in the middle of a paragraph as one undo step, split the paragraph and paste or insert a table with the same handle:
+
+```ts
+const group = editor.beginHistoryGroup();
+try {
+  for (const command of [
+    { type: 'splitParagraph' },
+    { type: 'paste', text: 'Clause 4', html: '<p>Clause 4</p>' },
+    { type: 'insertTable', rows: 2, cols: 3 },
+  ] as const) {
+    const result = editor.exec(command, { historyGroup: group });
+    if (!result.ok) throw new Error(result.reason);
+  }
+} finally {
+  group.end();
+}
+```
+
+If a later command fails, the commands before it stay applied as one undo step. Call `exec({ type: 'undo' })` after `end()` to take them back.
+
+A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
+
+When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
+
+Rows copied from a whole-row selection also paste at a caret in a table cell: they go above the caret's row, keep their own row and cell properties, and the caret stays in place. A table from another application pastes into the cell. A cut of whole rows removes them, the same as `deleteRow`. In a header, footer, or note, a cut clears the cells and keeps the rows.
 
 Read `result.history?.kind`:
 
@@ -254,15 +327,16 @@ if (decision.lastOutcome?.kind === 'split') console.warn(decision.lastOutcome.re
 - Grouping affects undo only for the session that makes the edits. Each collaborator keeps its own history.
 - Undoing a grouped decision reverts only the deciding session's writes.
 - A later local entry, undo, redo, or rejected journal resets shared capture. The next frame reports `split`.
-- Grouped writes can extend one entry beyond the capture timeout. Ungrouped writes can share an entry within that timeout.
-- Each ungrouped review or comment write is its own undo entry. It never joins earlier typing.
+- Grouped writes can extend one entry beyond the capture timeout. Ungrouped `runtime.run` batches can share an entry within that timeout.
+- Each ungrouped `exec` write, such as a paste, a review decision, or a comment, is its own undo entry. It never joins earlier typing.
 - Commands that publish separate relationship journals, such as external hyperlink insertion, reject `historyGroup`.
-- Custom collaboration ports must preserve journal identity and synchronous local capture. `historyGroupOfJournal(journal)` reads local metadata that spreading, `structuredClone`, serialization, and `postMessage` lose.
+- Custom collaboration ports must preserve journal identity and synchronous local capture. `historyGroupOfJournal(journal)` reads local metadata that spreading, `structuredClone`, serialization, and `postMessage` lose. A transport that copies journals falls back to per-paragraph diffs for splits, so a paste of several paragraphs can put shared characters in the wrong paragraph on other replicas.
 
 ## Limits
 
 - Keep one resolved Core copy across adapters and extensions. Two copies break shared caches without an error.
 - Document values you render, such as font names or link targets, are untrusted. Render them as text, never as markup or URLs.
+- Each document opens with finite package budgets. To change them, pass `limits` to `createDocxEditor`. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits).
 - For the pipeline and preservation model, see [Architecture](/docs/2.x/core/architecture).
 
 ## See also

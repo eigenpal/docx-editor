@@ -10,7 +10,7 @@ const FALLBACK_THICKNESS_PT = 0.5;
 /**
  * Story-relative rule box for a measured separator span.
  *
- * Word paints `w:separator` as a strikeout stroke, so `stroke` carries the face's `OS/2`
+ * Layout paints `w:separator` as a strikeout stroke, so `stroke` carries the face's `OS/2`
  * `yStrikeoutPosition` and `yStrikeoutSize` at the run's size. Without a resolved face the
  * box keeps the legacy quarter-em offset and hairline thickness.
  * @public

@@ -8,6 +8,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { moveByTabInTable } from '../surface-table-tab.ts';
+import { boxStory } from './textbox-table-fixture.ts';
 import { selectedDrawingOverlayTargetOf } from '../drawing-overlay-target.ts';
 import { findDrawingOverlayFrameInLayout } from '../../layout/semantic-hit-test.ts';
 
@@ -662,8 +664,9 @@ test('Escape leaves a header box with the box selected; Enter goes back into its
     expect(selected?.canMove).toBe(true);
     key(container, 'Enter');
     expect(surface.activeScope().kind).toBe('frame');
-    expect(editor.exec({ type: 'insertText', text: 'again ' }).ok).toBe(true);
-    expect(await partText(editor, 'word/header1.xml')).toContain('again header box');
+    // The caret goes after the box's text.
+    expect(editor.exec({ type: 'insertText', text: ' again' }).ok).toBe(true);
+    expect(await partText(editor, 'word/header1.xml')).toContain('header box again');
     key(container, 'Escape');
     key(container, 'Delete');
     expect(await partText(editor, 'word/header1.xml')).not.toContain('header box');
@@ -674,6 +677,32 @@ test('Escape leaves a header box with the box selected; Enter goes back into its
     expect(surface.activeScope().kind).toBe('headerFooter');
     key(container, 'Escape');
     expect(surface.activeScope().kind).toBe('body');
+  } finally {
+    destroy();
+  }
+});
+
+test('Escape during a composition in a box cancels only the composition', () => {
+  const { editor, container, destroy } = open(
+    docx({ header: drawingBox('header box', 7, 457200) })
+  );
+  const escape = (fields: { keyCode: number; isComposing: boolean }): void => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    for (const [name, value] of Object.entries(fields))
+      Object.defineProperty(event, name, { value, configurable: true });
+    container.querySelector('.docx-page')!.dispatchEvent(event);
+  };
+  try {
+    const surface = editor.surface!;
+    expect(surface.setActiveScope(frameMatch(editor, 'header box').scope!)).toBe(true);
+    escape({ keyCode: 229, isComposing: true });
+    expect(surface.activeScope().kind).toBe('frame');
+    // Safari sends the Escape that cancels a composition after `compositionend`.
+    document.body.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    escape({ keyCode: 229, isComposing: false });
+    expect(surface.activeScope().kind).toBe('frame');
+    escape({ keyCode: 27, isComposing: false });
+    expect(surface.activeScope().kind).toBe('headerFooter');
   } finally {
     destroy();
   }
@@ -772,3 +801,38 @@ test('a header box follows its header when body deletion removes its page', () =
     destroy();
   }
 });
+
+for (const [name, box] of [
+  ['DrawingML', drawingBox('XStory', 7, 457200).replace('cy="457200"', 'cy="1828800"')],
+  ['VML', vmlBox('XStory').replace('height:40pt', 'height:160pt')],
+] as const) {
+  test(`a table in a ${name} header box takes typing, Tab, and Up and Down in its header`, async () => {
+    const withTable = box.replace('<w:p><w:r><w:t>XStory</w:t></w:r></w:p>', boxStory());
+    const { editor, destroy } = open(docx({ header: withTable }));
+    try {
+      const surface = editor.surface!;
+      const id = (text: string) => editor.findMatches(text)[0]!.blockId;
+      const match = frameMatch(editor, 'XA1');
+      expect(match.scope?.kind === 'frame' && match.scope.owner?.kind).toBe('headerFooter');
+      expect(surface.setActiveScope(match.scope!)).toBe(true);
+      const at = (text: string, offset: number) =>
+        surface.setSelection({
+          anchor: { paragraphId: id(text), offset },
+          head: { paragraphId: id(text), offset },
+        });
+      at('XA1', 1);
+      surface.navigate('down');
+      expect(surface.state().selection.head.paragraphId).toBe(id('XA2'));
+      at('XA1', 3);
+      expect(moveByTabInTable(surface, 'next')).toBe(true);
+      expect(surface.selectedText()).toBe('XB1');
+      expect(editor.exec({ type: 'insertText', text: 'typed' }).ok).toBe(true);
+      expect(surface.activeScope().kind).toBe('frame');
+      const header = await partText(editor, 'word/header1.xml');
+      expect(header).toMatch(/<w:txbxContent>.*<w:tbl>.*XA1.*typed.*<\/w:tbl>.*<\/w:txbxContent>/s);
+      expect(await partText(editor, 'word/document.xml')).not.toContain('typed');
+    } finally {
+      destroy();
+    }
+  });
+}

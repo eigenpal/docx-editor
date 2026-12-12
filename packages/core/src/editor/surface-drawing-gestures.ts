@@ -11,8 +11,18 @@ import { textboxPaintsPastFrame, textboxPressReaches } from '../layout/vector-sh
 const THIN_LINE_PT = 1;
 import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './host-realm.ts';
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
+import {
+  leaveSelectedDrawing,
+  selectDrawingForTyping,
+  selectedDrawingKeepsText,
+} from './surface-drawing-leave.ts';
+import { caretKeyCommand } from './caret-key-command.ts';
+import { drawingTypingKey } from './drawing-typing-key.ts';
+import { selectTextBoxForPaste } from './drawing-paste-target.ts';
+import type { NavigationCommand } from '@docx-editor.dev/core/layout';
 
 /**
  * The clipboard chords: Ctrl or Command with C, X or V, the plain-text paste chords (see
@@ -37,6 +47,20 @@ const PASTE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'insertFromPaste',
   'insertFromPasteAsQuotation',
 ]);
+
+/** The input types of a composition in progress. */
+const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'insertCompositionText',
+  'deleteCompositionText',
+  'insertFromComposition',
+  'deleteByComposition',
+]);
+
+/** The input types that break a line or a paragraph, as Enter does. */
+const BREAK_INPUT_TYPES: ReadonlySet<string> = new Set(['insertParagraph', 'insertLineBreak']);
+
+/** The input types that type text without a key the keydown lane saw first. */
+const TYPING_INPUT_TYPES: ReadonlySet<string> = new Set(['insertText', 'insertReplacementText']);
 
 const NON_DESELECTING_KEYS = new Set([
   'Shift',
@@ -64,6 +88,8 @@ export function pressTakenByTextbox(event: Event): boolean {
 export function createDrawingGestures(deps: {
   surface: PaginatedSurface;
   textbox(): ReturnType<typeof createTextboxEditing> | null;
+  /** Whether an input method composes in the pages (the surface's own state). */
+  composing(): boolean;
   intent(): DrawingSelectionIntent;
   setIntent(intent: DrawingSelectionIntent): void;
   /**
@@ -102,6 +128,10 @@ export function createDrawingGestures(deps: {
     lastPress = double ? null : { time, x, y };
     return { clientX: x, clientY: y, double };
   };
+  const leaveDrawing = (command: NavigationCommand, extend?: boolean): boolean =>
+    leaveSelectedDrawing(deps.surface, deps.setIntent, command, extend);
+  const drawingForTyping = (): boolean =>
+    selectDrawingForTyping(deps.surface, deps.textbox(), deps.setIntent);
   /** Select a drawing as an object, as a press on its border does. */
   const selectObject = (drawingNodeId: string, paragraphId: string): boolean => {
     if (!deps.surface.selectDrawing(drawingNodeId, paragraphId)) return false;
@@ -240,6 +270,10 @@ export function createDrawingGestures(deps: {
     },
     onDrawingKeyGesture(event: Event): void {
       if (isKeyboardEvent(event) && NON_DESELECTING_KEYS.has(event.key)) return;
+      // A key the input method owns is not an object gesture. Escape during a composition in a
+      // text box (`w:txbxContent`, CT_TxbxContent, ECMA-376 Part 1 §20.4.2.38) cancels the
+      // composition and keeps the box open for editing; Backspace edits the composed text.
+      if (isKeyboardEvent(event) && (deps.composing() || isComposingKeyEvent(event))) return;
       // Copy and cut act on the selected object, and a paste goes where the selected object
       // sends it (`drawingPasteTarget`): the clipboard event that follows the chord or the
       // paste input needs the object still selected.
@@ -290,7 +324,8 @@ export function createDrawingGestures(deps: {
         plainEnter &&
         !editing &&
         selected.kind === 'pointer' &&
-        textbox?.enterDrawing(selected.drawingNodeId)
+        // The caret goes after the box's text, as text typed on the box goes.
+        selectTextBoxForPaste(deps.surface, textbox, selected.drawingNodeId, 'end')
       ) {
         deps.setIntent({ kind: 'none' });
         event.preventDefault();
@@ -322,8 +357,79 @@ export function createDrawingGestures(deps: {
           return;
         }
       }
+      // A caret key on a selected inline drawing leaves it for the caret beside it.
+      const caretKey = isKeyboardEvent(event) ? caretKeyCommand(event) : null;
+      if (
+        caretKey &&
+        isKeyboardEvent(event) &&
+        deps.intent().kind === 'pointer' &&
+        leaveDrawing(caretKey, event.shiftKey)
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      // The input events of a composition on a selected drawing: it stays selected.
+      if (isInputEvent(event) && COMPOSITION_INPUT_TYPES.has(event.inputType)) {
+        if (deps.intent().kind === 'pointer' && selectedDrawingKeepsText(deps.surface)) return;
+      }
+      // Shift+Tab on a selected drawing moves the keyboard back, as the browser does; the text
+      // keymap does not outdent the paragraph the drawing is in.
+      if (
+        isKeyboardEvent(event) &&
+        event.key === 'Tab' &&
+        deps.intent().kind === 'pointer' &&
+        selectedDrawingKeepsText(deps.surface)
+      ) {
+        event.stopImmediatePropagation();
+        return;
+      }
+      // Text typed on a selected shape that holds text goes after that text; the keymap or
+      // the input method types it there. On any other selected drawing, such as a picture, a
+      // typed character and Enter, with any modifier, do nothing, and the drawing stays
+      // selected. A composition cannot be cancelled at its key, so the pages drop its text
+      // when it ends (`selectedDrawingKeepsText`). A document open for viewing keeps its keys,
+      // such as Space, which scrolls.
+      const enterKey =
+        (isKeyboardEvent(event) && event.key === 'Enter') ||
+        (isInputEvent(event) && BREAK_INPUT_TYPES.has(event.inputType));
+      const typing = enterKey
+        ? 'character'
+        : isKeyboardEvent(event)
+          ? drawingTypingKey(event)
+          : isInputEvent(event) && TYPING_INPUT_TYPES.has(event.inputType)
+            ? 'character'
+            : null;
+      if (typing && !editing && deps.intent().kind === 'pointer') {
+        if (!enterKey && drawingForTyping()) return;
+        if (deps.surface.editingMode() !== 'view' && resolveSelectedDrawingRecord(deps.surface)) {
+          if (typing === 'character') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+          return;
+        }
+      }
       deps.setIntent({ kind: 'none' });
     },
+    leaveSelectedDrawing: leaveDrawing,
+    selectDrawingForTyping: drawingForTyping,
+    /** Whether a composition that starts now leaves the document as it is. */
+    selectedDrawingKeepsText: (): boolean => selectedDrawingKeepsText(deps.surface),
+  };
+}
+
+/** The surface methods that give a selected drawing to the keys. */
+export type DrawingKeyMethods = Pick<
+  PaginatedSurface,
+  'leaveSelectedDrawing' | 'selectDrawingForTyping'
+>;
+
+/** The drawing key methods of a surface, read from gestures made after the surface object. */
+export function drawingKeyMethods(gestures: () => DrawingKeyMethods): DrawingKeyMethods {
+  return {
+    leaveSelectedDrawing: (command, extend) => gestures().leaveSelectedDrawing(command, extend),
+    selectDrawingForTyping: () => gestures().selectDrawingForTyping(),
   };
 }
 

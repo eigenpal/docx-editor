@@ -1,6 +1,6 @@
 // Hidden text (`w:vanish`, ECMA-376 §17.3.2.45).
 //
-// Word neither draws hidden text nor gives it space, so the fidelity bar is stronger than
+// Hidden text neither draws nor takes space, so the fidelity bar is stronger than
 // "invisible": a hidden run must not reach the measurer, must not widen a line, and must not
 // push a page break. What it must NOT do is move the model offsets around it, or delete the
 // paragraph that holds it.
@@ -131,7 +131,7 @@ describe('hidden text does not paginate', () => {
 
   test('hidden runs do not push following text onto a later page', () => {
     // Each paragraph carries a long hidden comment. Laid out, those would wrap to several
-    // lines each and spill the document over more pages than Word produces.
+    // lines each and spill the document over more pages than it should take.
     const body = (hidden: boolean) =>
       Array.from(
         { length: 5 },

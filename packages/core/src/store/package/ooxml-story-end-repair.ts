@@ -79,6 +79,10 @@ function holdsBlock(node: OoxmlNode, depth: number, removed: Removed): boolean {
 /** Whether `node` is or holds a story block, so it can end a story. */
 export const holdsStoryBlock = (node: OoxmlNode): boolean => holdsBlock(node, 0, NONE);
 
+/** Whether `node` still holds a story block once the nodes with the ids `removed` are gone. */
+export const holdsStoryBlockWithout = (node: OoxmlNode, removed: Removed): boolean =>
+  holdsBlock(node, 0, removed);
+
 /** The index of the last block of `children` that is not removed, or -1. */
 function lastBlockIndex(children: readonly OoxmlNode[], depth: number, removed: Removed): number {
   for (let index = children.length - 1; index >= 0; index -= 1) {
@@ -105,6 +109,19 @@ export function storyEndsWithTable(
   removed: Removed = NONE
 ): boolean {
   return blockEndsWithTable(children[lastBlockIndex(children, 0, removed)], 0, removed);
+}
+
+/**
+ * What the story blocks `children` end with once the nodes `removed` are gone, through block
+ * wrappers: no block at all, a table, or a paragraph (or another block that is not a table).
+ */
+export function storyBlocksEnd(
+  children: readonly OoxmlNode[],
+  removed: Removed
+): 'none' | 'table' | 'paragraph' {
+  const index = lastBlockIndex(children, 0, removed);
+  if (index < 0) return 'none';
+  return blockEndsWithTable(children[index], 0, removed) ? 'table' : 'paragraph';
 }
 
 /** Whether the element `name` is a story that must end with a paragraph. */

@@ -12,11 +12,11 @@ import { cascadeCompatibility } from './compatibility/cascade-compatibility.ts';
 // Layout-side paragraph style cascade (styles.xml → semantic layout).
 //
 // The canonical tree keeps `w:pStyle` / `w:rStyle` and direct `rPr`/`pPr` as authored. Layout
-// is the place that expands a style id into measurable run and paragraph properties: Word
+// is the place that expands a style id into measurable run and paragraph properties: layout
 // paints headings from the styles part when runs carry no direct formatting.
 //
 // Bounds everywhere: style ids are length/control validated, `basedOn` walks are depth- and
-// cycle-capped, duplicate style ids keep the LAST definition (Word), and property values are
+// cycle-capped, duplicate style ids keep the LAST definition, and property values are
 // still sanitised by `resolveRunStyle` / `paragraphSpacing` / `paragraphBorders` /
 // `paragraphShading`. This module never invents theme colours or fetches remote resources.
 //
@@ -34,6 +34,7 @@ import {
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { defaultParagraphStyleIdOf } from '../store/package/default-paragraph-style.ts';
 import { stableHash } from '../store/comparators/canonical.ts';
+import { rowEndMarkToken } from './row-end-mark-style.ts';
 import {
   cjkTypographyFromSettings,
   defaultsTypography,
@@ -74,7 +75,7 @@ import {
   legacyTableDefaultProperties,
   tableStyleStatesTypography,
 } from './table-style-compatibility.ts';
-import { autoHyphenationFromSettings } from './auto-hyphenation.ts';
+import { autoHyphenationFromSettings, type AutoHyphenationSettings } from './auto-hyphenation.ts';
 import {
   findParagraphProperties,
   findRunProperties,
@@ -99,9 +100,10 @@ export const MAX_STYLE_DEFINITIONS = 4096;
  * The whole styles part, indexed and ready to resolve against.
  *
  * `cacheToken` is load-bearing: it folds into layout cache producers so breaks measured under one
- * styles part are never reused under another.
+ * styles part are never reused under another. The table also holds the document hyphenation
+ * settings (`autoHyphenationFromSettings`).
  */
-export interface StyleCascadeTable {
+export interface StyleCascadeTable extends AutoHyphenationSettings {
   /** Fill section columns without balancing: `w:noColumnBalance` is on in a legacy mode. */
   readonly noColumnBalance?: true;
   /** Keep floating tables that fit a full page together under the compatibility flag. */
@@ -137,14 +139,11 @@ export interface StyleCascadeTable {
    * unless it is the last line of its paragraph.
    */
   readonly pageBreakLinesStretch?: true;
+  /** Legacy: a justified line stretches a span-final U+00A0. */ readonly noBreakSpacesStretch?: true;
   /** `w:splitPgBreakAndParaMark` in a legacy mode: the mark after a page break takes a line. @internal */
   readonly pageBreakMarkOnNextPage?: true;
   /** Explicit compatibility opt-in to the unmodified ISO table style hierarchy. */
   readonly strictTableStyleHierarchy?: boolean;
-  /** `w:autoHyphenation`: mode 15 autofit minimums let words break between letters. @internal */
-  readonly autoHyphenation?: true;
-  /** `w:doNotHyphenateCaps`: words in capitals keep whole under `autoHyphenation`. @internal */
-  readonly doNotHyphenateCaps?: true;
   readonly typography?: CjkTypographySettings;
   /**
    * Bounded fingerprint folded into layout cache producers so a different styles part cannot
@@ -161,7 +160,7 @@ export interface StyleCascadeTable {
   /**
    * `w:style[@w:default='1'][@w:type='table']` — last wins among defaults of that type.
    *
-   * A `w:tbl` with no `w:tblStyle` still resolves against this one. Word's own
+   * A `w:tbl` with no `w:tblStyle` still resolves against this one. The standard
    * `TableNormal` is where the 0/108/0/108 twip cell margins live, so skipping it gives
    * every unstyled table padding the document says it does not have.
    */
@@ -269,7 +268,7 @@ export const EMPTY_TABLE_FORMATTING: CascadedTableFormatting = Object.freeze({
  * Resolve a `w:tblStyle` id against the cascade, base-first.
  *
  * An absent or unusable id falls to the document's default table style, the same way an
- * absent `w:pStyle` falls to the default paragraph style. Word's `TableNormal` is what
+ * absent `w:pStyle` falls to the default paragraph style. The standard `TableNormal` is what
  * states the 0/108/0/108 twip cell margins, and a table that names no style still gets
  * them.
  */
@@ -396,7 +395,7 @@ function readonlyMapView<K, V>(source: Map<K, V>): ReadonlyMap<K, V> {
  * Does this style contribute anything a CELL's paragraphs read?
  *
  * `tableCellStyleFormatting` reads only the paragraph, run and conditional material — never
- * `tablePropertyNodes` — so a style that carries `w:tblPr` alone (Word's `TableNormal` is
+ * `tablePropertyNodes` — so a style that carries `w:tblPr` alone (the standard `TableNormal` is
  * exactly that) can answer for every condition set without being asked. Callers use this to
  * keep the `EMPTY_TABLE_CELL_STYLE_FORMATTING` short circuit they used to get from an
  * identity check against {@link EMPTY_TABLE_FORMATTING}.
@@ -415,7 +414,7 @@ export function tableStyleAffectsCells(formatting: CascadedTableFormatting): boo
  * `w:pPr`/`w:rPr` followed by every `w:tblStylePr` the cell is under (17.7.6.6), weakest
  * first in the caller's condition order (banding, column, row, corner).
  *
- * This is how Word makes a header row bold and centred while the document states nothing
+ * This is how a style makes a header row bold and centred while the document states nothing
  * but `<w:tblStyle w:val="…"/>` on the table and plain runs in the cells.
  */
 export interface TableCellStyleFormatting {
@@ -472,14 +471,16 @@ export function tableCellStyleFormatting(
  * Build a cascade table from a styles part root.
  *
  * Only direct `w:style` children of the root participate (bounded count). Duplicate
- * `styleId` values keep the last definition, matching Word's reader for this fixture class.
+ * `styleId` values keep the last definition, as readers resolve this fixture class.
  * Default character and table style ids track `w:default="1"` with the same last-wins rule.
- * The default paragraph style follows `defaultParagraphStyleIdOf`.
+ * The default paragraph style follows `defaultParagraphStyleIdOf`. `defaultLanguage` is the
+ * language that hyphenation uses for text whose `w:lang` names none.
  */
 export function buildStyleCascadeTable(
   stylesRoot: OoxmlElement | null,
   themeFonts: ThemeFonts = NO_THEME_FONTS,
-  settingsRoot: OoxmlElement | null = null
+  settingsRoot: OoxmlElement | null = null,
+  defaultLanguage: string | null = null
 ): StyleCascadeTable {
   // One read of the compatibility profile; the cache token folds every rule it turns on.
   const compatibility = compatibilityProfileFromSettings(settingsRoot);
@@ -488,13 +489,15 @@ export function buildStyleCascadeTable(
     typography = Object.freeze({ ...typography, legacyLineEndPunctuation: true as const });
   if (compatibility.has('alternateLineEndFit'))
     typography = Object.freeze({ ...typography, alternateLineEndFit: true as const });
+  if (compatibility.has('noBreakSpaceJoinsSpaces'))
+    typography = Object.freeze({ ...typography, noBreakSpaceJoinsSpaces: true as const });
   if (typography.balancedWidths && compatibility.has('balancedSpaceShrink'))
     typography = Object.freeze({ ...typography, balancedSpaceShrink: true as const });
   const ligaturesEnabled = compatibility.has('optionalLigatures');
   const ligatureCompatibility = ligaturesEnabled ? {} : { disableOptionalLigatures: true as const };
   const strictTableHierarchy = compatibility.has('strictTableStyleHierarchy');
   const settingsCompatibility = cascadeCompatibility(compatibility);
-  const hyphenation = autoHyphenationFromSettings(settingsRoot);
+  const hyphenation = autoHyphenationFromSettings(settingsRoot, compatibility, defaultLanguage);
   const spacing = readDistributedSpacing(stylesRoot, compatibility);
   const distribution = spacing ? { distributedSpacing: spacing } : {};
   const styles = new Map<string, StyleDefinition>();
@@ -581,6 +584,7 @@ export function buildStyleCascadeTable(
     defP: defaultParagraphStyleId,
     defC: defaultCharacterStyleId,
     defT: defaultTableStyleId,
+    ...rowEndMarkToken(styles.values(), defaultParagraphStyleId),
     // Retheming changes the face every theme-fonted run measures in while no style
     // material moves, so a break cached under the old theme must not be reused.
     theme,
@@ -862,7 +866,7 @@ export interface ParagraphLayoutInputs {
  * style table is present, otherwise direct formatting only.
  *
  * When `listItem` is provided, its merged level indent becomes the paragraph indent (list
- * hanging / left from `numbering.xml`), which is what Word uses for fixture list paragraphs
+ * hanging / left from `numbering.xml`), which is what layout uses for fixture list paragraphs
  * that author no direct `w:ind`.
  *
  * `tableCellStyle` carries what the enclosing table's style says about this cell's
@@ -923,10 +927,10 @@ export function resolveParagraphLayoutInputs(
       ) {
         // `w:hanging` is `ST_TwipsMeasure`, unsigned: a negative one is not a measurement.
         hanging = h !== null ? Math.max(0, twipsToPoints(h)) : 0;
-        // `w:firstLine` is DECLARED unsigned, but Word's model keeps one SIGNED first-line
+        // `w:firstLine` is DECLARED unsigned, but the layout model keeps one SIGNED first-line
         // indent and the numbering reader already reads it that way (`numbering-index.ts`).
-        // Flattening a negative to zero here rendered a body paragraph flush where Word
-        // renders a hanging, and made the two readers disagree about the same attribute.
+        // Flattening a negative to zero here rendered a body paragraph flush where it should
+        // render a hanging, and made the two readers disagree about the same attribute.
         firstLine = f !== null ? twipsToPoints(f) : 0;
       }
     }

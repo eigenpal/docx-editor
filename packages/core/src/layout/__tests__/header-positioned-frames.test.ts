@@ -148,7 +148,6 @@ describe('page-anchored header frame groups', () => {
     ['negative coordinate', frame().replace('x="6400"', 'x="-1"')],
     ['oversized coordinate', frame().replace('x="6400"', 'x="999999999999"')],
     ['off-page frame', frame().replace('x="6400"', 'x="11900"')],
-    ['exact height', frame('w:hRule="exact"')],
     ['unknown attribute', frame('w:xAlign="right"')],
   ])
     test(`${name} retains complete ordinary flow`, () => {
@@ -322,6 +321,15 @@ test('unsupported nested, styled, revised, or excessive frame groups keep ordina
   expect(paragraphs(story).some((paragraph) => paragraph.outOfFlow)).toBe(false);
 });
 
+test('an exact-height page frame keeps its box on the sheet and clips to it', () => {
+  const result = paragraphs(lay(framed('FRAME', frame('w:hRule="exact"')) + ordinary));
+  const placed = result.find((paragraph) => paragraph.outOfFlow)!;
+  expect(placed.clipToBox).toBe(true);
+  expect(placed.box.height).toBe(50);
+  // Page x 320 sits 250 right of the 70 pt margin.
+  expect(placed.box.x).toBe(250);
+});
+
 test('minimum frame height extends final spacing inside the border without changing text width', () => {
   const content = text('FRAME', frame() + borders + '<w:spacing w:after="200"/>') + ordinary;
   const first = paragraphs(lay(content))[0]!;
@@ -365,7 +373,10 @@ test('live ordinary fields cannot change group admission after body reservation'
     storyTop: 30,
   });
   expect(larger.flowHeight).toBe(story.flowHeight);
-  expect(paragraphs(story).some((paragraph) => paragraph.outOfFlow)).toBe(false);
+  // This lane refuses the story; the general story frame lane places the frame, decided once,
+  // so a longer page number on a later page keeps the same admission.
+  expect(paragraphs(story)[0]!.outOfFlow).toBe(true);
+  expect(paragraphs(larger)[0]!.outOfFlow).toBe(true);
   const body = part(
     '<w:body>' +
       text('BODY') +

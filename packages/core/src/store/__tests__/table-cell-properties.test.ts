@@ -12,7 +12,7 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
-import { applyTreeOp, validateTreeOp } from '../store/tree-ops.ts';
+import { applyTreeOp } from '../store/tree-ops.ts';
 import { validateTableCellPropertyOp } from '../store/tree-op-tables.ts';
 import { withRepeated } from './repeated-node-support.ts';
 import {
@@ -37,7 +37,6 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semant
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 
 const W = WML_NAMESPACE_URI;
-const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const FOREIGN = 'http://example.com/foreign';
 
 function load(body: string): OoxmlPart {
@@ -91,19 +90,6 @@ function borderSideVal(
   const tcBorders = tcPr && wmlChildNamed(tcPr, 'tcBorders');
   const sideEl = tcBorders && wmlChildNamed(tcBorders, side);
   return sideEl?.attributes.find((a) => a.localName === 'val')?.value;
-}
-
-function borderSideSz(
-  part: OoxmlPart,
-  cellId: string,
-  side: 'top' | 'left' | 'bottom' | 'right'
-): string | undefined {
-  const cell = collectByKind(part.root, 'tableCell').find((c) => c.id === cellId);
-  if (!cell) return undefined;
-  const tcPr = wmlChildNamed(cell, 'tcPr');
-  const tcBorders = tcPr && wmlChildNamed(tcPr, 'tcBorders');
-  const sideEl = tcBorders && wmlChildNamed(tcBorders, side);
-  return sideEl?.attributes.find((a) => a.localName === 'sz')?.value;
 }
 
 function borderSideColor(
@@ -842,7 +828,8 @@ describe('table cell property ownership and lossless patching', () => {
     const bottom = structure!.rows[0]!.cells[0]!.borders.bottom;
     expect(bottom.state).toBe('edge');
     if (bottom.state === 'edge') {
-      expect(bottom.style).toBe('double');
+      // Layout reads a `double` side as a rule as wide as its band that names its line.
+      expect(bottom.line).toBe('double');
       expect(bottom.color).toBe('AABBCC');
     }
   });
@@ -1043,7 +1030,6 @@ describe('table cell property resource limits default cap', () => {
   test('rejects selection at default 65536 cap without large allocation', () => {
     const part = load(TABLE(ROW(CELL('a1'), CELL('a2'))));
     const table = collectByKind(part.root, 'table')[0]!;
-    const id = cellAt(part, 0, 0).id;
     const hostile = Array.from(
       { length: MAX_TABLE_CELL_SELECTION_COUNT + 1 },
       (_, index) => `ghost-${index}`

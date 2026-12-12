@@ -19,7 +19,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 const SETTINGS =
   '<w:footnotePr><w:pos w:val="beneathText"/><w:numFmt w:val="lowerRoman"/>' +
-  '<w:numStart w:val="5"/><w:numRestart w:val="eachSect"/></w:footnotePr>' +
+  '<w:numStart w:val="5"/><w:numRestart w:val="eachSect"/><w:footnote w:id="-1"/></w:footnotePr>' +
   '<w:endnotePr><w:pos w:val="sectEnd"/><w:numFmt w:val="upperLetter"/>' +
   '<w:numStart w:val="4"/></w:endnotePr>';
 
@@ -86,6 +86,8 @@ describe('note numbering ignores settings.xml', () => {
     });
     if (!input) throw new Error('no notes input');
     expect(input.footnotePropsBySection).toEqual(FOOTNOTES);
+    // The special footnote list is read from settings.xml (ECMA-376 Part 1, 17.11.9).
+    expect(input.listedSpecialFootnoteIds).toEqual([-1]);
     expect(input.endnotePropsBySection).toEqual([ENDNOTE, ENDNOTE, ENDNOTE]);
     // A section with none of its own resolves like the document fallback.
     expect(input.documentFootnoteProps).toEqual(FOOTNOTES[0]!);

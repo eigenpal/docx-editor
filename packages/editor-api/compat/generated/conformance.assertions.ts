@@ -680,1133 +680,1233 @@ type Auth_CritiquePopupOptions_titleResourceId_readonly_132 = { value: string };
 type _check_CritiquePopupOptions_titleResourceId_readonly_132 = IsExact<Ref_CritiquePopupOptions_titleResourceId_readonly_132, Auth_CritiquePopupOptions_titleResourceId_readonly_132>;
 type _assert_CritiquePopupOptions_titleResourceId_readonly_132 = Expect<_check_CritiquePopupOptions_titleResourceId_readonly_132>;
 
-type Ref_Document_body_133 = () => DocxEditor.Body;
-type Auth_Document_body_133 = () => DocxEditor.Body;
-type _check_Document_body_133 = IsExact<Ref_Document_body_133, Auth_Document_body_133>;
-type _assert_Document_body_133 = Expect<_check_Document_body_133>;
-
-type Ref_Document_body_readonly_134 = { readonly value: DocxEditor.Body };
-type Auth_Document_body_readonly_134 = { readonly value: DocxEditor.Body };
-type _check_Document_body_readonly_134 = IsExact<Ref_Document_body_readonly_134, Auth_Document_body_readonly_134>;
-type _assert_Document_body_readonly_134 = Expect<_check_Document_body_readonly_134>;
-
-type Ref_Document_changeTrackingMode_135 = () => "Off" | "TrackAll" | "TrackMineOnly";
-type Auth_Document_changeTrackingMode_135 = () => "Off" | "TrackAll" | "TrackMineOnly";
-type _check_Document_changeTrackingMode_135 = IsExact<Ref_Document_changeTrackingMode_135, Auth_Document_changeTrackingMode_135>;
-type _assert_Document_changeTrackingMode_135 = Expect<_check_Document_changeTrackingMode_135>;
-
-type Ref_Document_changeTrackingMode_readonly_136 = { value: "Off" | "TrackAll" | "TrackMineOnly" };
-type Auth_Document_changeTrackingMode_readonly_136 = { value: "Off" | "TrackAll" | "TrackMineOnly" };
-type _check_Document_changeTrackingMode_readonly_136 = IsExact<Ref_Document_changeTrackingMode_readonly_136, Auth_Document_changeTrackingMode_readonly_136>;
-type _assert_Document_changeTrackingMode_readonly_136 = Expect<_check_Document_changeTrackingMode_readonly_136>;
-
-type Ref_Document_comments_137 = () => DocxEditor.CommentCollection;
-type Auth_Document_comments_137 = () => DocxEditor.CommentCollection;
-type _check_Document_comments_137 = IsExact<Ref_Document_comments_137, Auth_Document_comments_137>;
-type _assert_Document_comments_137 = Expect<_check_Document_comments_137>;
-
-type Ref_Document_comments_readonly_138 = { readonly value: DocxEditor.CommentCollection };
-type Auth_Document_comments_readonly_138 = { readonly value: DocxEditor.CommentCollection };
-type _check_Document_comments_readonly_138 = IsExact<Ref_Document_comments_readonly_138, Auth_Document_comments_readonly_138>;
-type _assert_Document_comments_readonly_138 = Expect<_check_Document_comments_readonly_138>;
-
-type Ref_Document_compare_139 = (filePath: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
-type Auth_Document_compare_139 = (filePath: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
-type _check_Document_compare_139 = IsExact<Ref_Document_compare_139, Auth_Document_compare_139>;
-type _assert_Document_compare_139 = Expect<_check_Document_compare_139>;
-
-type Ref_Document_compareFromBase64_140 = (base64File: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
-type Auth_Document_compareFromBase64_140 = (base64File: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
-type _check_Document_compareFromBase64_140 = IsExact<Ref_Document_compareFromBase64_140, Auth_Document_compareFromBase64_140>;
-type _assert_Document_compareFromBase64_140 = Expect<_check_Document_compareFromBase64_140>;
-
-type Ref_Document_contentControls_141 = () => DocxEditor.ContentControlCollection;
-type Auth_Document_contentControls_141 = () => DocxEditor.ContentControlCollection;
-type _check_Document_contentControls_141 = IsExact<Ref_Document_contentControls_141, Auth_Document_contentControls_141>;
-type _assert_Document_contentControls_141 = Expect<_check_Document_contentControls_141>;
-
-type Ref_Document_contentControls_readonly_142 = { readonly value: DocxEditor.ContentControlCollection };
-type Auth_Document_contentControls_readonly_142 = { readonly value: DocxEditor.ContentControlCollection };
-type _check_Document_contentControls_readonly_142 = IsExact<Ref_Document_contentControls_readonly_142, Auth_Document_contentControls_readonly_142>;
-type _assert_Document_contentControls_readonly_142 = Expect<_check_Document_contentControls_readonly_142>;
-
-type Ref_Document_deleteBookmark_143 = (name: string) => void;
-type Auth_Document_deleteBookmark_143 = (name: string) => void;
-type _check_Document_deleteBookmark_143 = IsExact<Ref_Document_deleteBookmark_143, Auth_Document_deleteBookmark_143>;
-type _assert_Document_deleteBookmark_143 = Expect<_check_Document_deleteBookmark_143>;
-
-type Ref_Document_getAnnotationById_144 = (id: string) => DocxEditor.Annotation;
-type Auth_Document_getAnnotationById_144 = (id: string) => DocxEditor.Annotation;
-type _check_Document_getAnnotationById_144 = IsExact<Ref_Document_getAnnotationById_144, Auth_Document_getAnnotationById_144>;
-type _assert_Document_getAnnotationById_144 = Expect<_check_Document_getAnnotationById_144>;
-
-type Ref_Document_getBookmarkRange_145 = (name: string) => DocxEditor.Range;
-type Auth_Document_getBookmarkRange_145 = (name: string) => DocxEditor.Range;
-type _check_Document_getBookmarkRange_145 = IsExact<Ref_Document_getBookmarkRange_145, Auth_Document_getBookmarkRange_145>;
-type _assert_Document_getBookmarkRange_145 = Expect<_check_Document_getBookmarkRange_145>;
-
-type Ref_Document_getBookmarkRangeOrNullObject_146 = (name: string) => DocxEditor.Range;
-type Auth_Document_getBookmarkRangeOrNullObject_146 = (name: string) => DocxEditor.Range;
-type _check_Document_getBookmarkRangeOrNullObject_146 = IsExact<Ref_Document_getBookmarkRangeOrNullObject_146, Auth_Document_getBookmarkRangeOrNullObject_146>;
-type _assert_Document_getBookmarkRangeOrNullObject_146 = Expect<_check_Document_getBookmarkRangeOrNullObject_146>;
-
-type Ref_Document_getStyles_147 = () => DocxEditor.StyleCollection;
-type Auth_Document_getStyles_147 = () => DocxEditor.StyleCollection;
-type _check_Document_getStyles_147 = IsExact<Ref_Document_getStyles_147, Auth_Document_getStyles_147>;
-type _assert_Document_getStyles_147 = Expect<_check_Document_getStyles_147>;
-
-type Ref_Document_paragraphs_148 = () => DocxEditor.ParagraphCollection;
-type Auth_Document_paragraphs_148 = () => DocxEditor.ParagraphCollection;
-type _check_Document_paragraphs_148 = IsExact<Ref_Document_paragraphs_148, Auth_Document_paragraphs_148>;
-type _assert_Document_paragraphs_148 = Expect<_check_Document_paragraphs_148>;
-
-type Ref_Document_paragraphs_readonly_149 = { readonly value: DocxEditor.ParagraphCollection };
-type Auth_Document_paragraphs_readonly_149 = { readonly value: DocxEditor.ParagraphCollection };
-type _check_Document_paragraphs_readonly_149 = IsExact<Ref_Document_paragraphs_readonly_149, Auth_Document_paragraphs_readonly_149>;
-type _assert_Document_paragraphs_readonly_149 = Expect<_check_Document_paragraphs_readonly_149>;
-
-type Ref_Document_properties_150 = () => DocxEditor.DocumentProperties;
-type Auth_Document_properties_150 = () => DocxEditor.DocumentProperties;
-type _check_Document_properties_150 = IsExact<Ref_Document_properties_150, Auth_Document_properties_150>;
-type _assert_Document_properties_150 = Expect<_check_Document_properties_150>;
-
-type Ref_Document_properties_readonly_151 = { readonly value: DocxEditor.DocumentProperties };
-type Auth_Document_properties_readonly_151 = { readonly value: DocxEditor.DocumentProperties };
-type _check_Document_properties_readonly_151 = IsExact<Ref_Document_properties_readonly_151, Auth_Document_properties_readonly_151>;
-type _assert_Document_properties_readonly_151 = Expect<_check_Document_properties_readonly_151>;
-
-type Ref_Document_removeDocumentInformation_152 = (removeDocInfoType: DocxEditor.RemoveDocInfoType) => void;
-type Auth_Document_removeDocumentInformation_152 = (removeDocInfoType: DocxEditor.RemoveDocInfoType) => void;
-type _check_Document_removeDocumentInformation_152 = IsExact<Ref_Document_removeDocumentInformation_152, Auth_Document_removeDocumentInformation_152>;
-type _assert_Document_removeDocumentInformation_152 = Expect<_check_Document_removeDocumentInformation_152>;
-
-type Ref_Document_removeDocumentInformation_153 = (removeDocInfoType: "Comments" | "Revisions" | "Versions" | "RemovePersonalInformation" | "EmailHeader" | "RoutingSlip" | "SendForReview" | "DocumentProperties" | "Template" | "DocumentWorkspace" | "InkAnnotations" | "DocumentServerProperties" | "DocumentManagementPolicy" | "ContentType" | "TaskpaneWebExtensions" | "AtMentions" | "DocumentTasks" | "DocumentIntelligence" | "CommentReactions" | "All") => void;
-type Auth_Document_removeDocumentInformation_153 = (removeDocInfoType: "Comments" | "Revisions" | "Versions" | "RemovePersonalInformation" | "EmailHeader" | "RoutingSlip" | "SendForReview" | "DocumentProperties" | "Template" | "DocumentWorkspace" | "InkAnnotations" | "DocumentServerProperties" | "DocumentManagementPolicy" | "ContentType" | "TaskpaneWebExtensions" | "AtMentions" | "DocumentTasks" | "DocumentIntelligence" | "CommentReactions" | "All") => void;
-type _check_Document_removeDocumentInformation_153 = IsExact<Ref_Document_removeDocumentInformation_153, Auth_Document_removeDocumentInformation_153>;
-type _assert_Document_removeDocumentInformation_153 = Expect<_check_Document_removeDocumentInformation_153>;
-
-type Ref_Document_revisions_154 = () => DocxEditor.RevisionCollection;
-type Auth_Document_revisions_154 = () => DocxEditor.RevisionCollection;
-type _check_Document_revisions_154 = IsExact<Ref_Document_revisions_154, Auth_Document_revisions_154>;
-type _assert_Document_revisions_154 = Expect<_check_Document_revisions_154>;
-
-type Ref_Document_revisions_readonly_155 = { readonly value: DocxEditor.RevisionCollection };
-type Auth_Document_revisions_readonly_155 = { readonly value: DocxEditor.RevisionCollection };
-type _check_Document_revisions_readonly_155 = IsExact<Ref_Document_revisions_readonly_155, Auth_Document_revisions_readonly_155>;
-type _assert_Document_revisions_readonly_155 = Expect<_check_Document_revisions_readonly_155>;
-
-type Ref_Document_sections_156 = () => DocxEditor.SectionCollection;
-type Auth_Document_sections_156 = () => DocxEditor.SectionCollection;
-type _check_Document_sections_156 = IsExact<Ref_Document_sections_156, Auth_Document_sections_156>;
-type _assert_Document_sections_156 = Expect<_check_Document_sections_156>;
-
-type Ref_Document_sections_readonly_157 = { readonly value: DocxEditor.SectionCollection };
-type Auth_Document_sections_readonly_157 = { readonly value: DocxEditor.SectionCollection };
-type _check_Document_sections_readonly_157 = IsExact<Ref_Document_sections_readonly_157, Auth_Document_sections_readonly_157>;
-type _assert_Document_sections_readonly_157 = Expect<_check_Document_sections_readonly_157>;
-
-type Ref_DocumentProperties_author_158 = () => string;
-type Auth_DocumentProperties_author_158 = () => string;
-type _check_DocumentProperties_author_158 = IsExact<Ref_DocumentProperties_author_158, Auth_DocumentProperties_author_158>;
-type _assert_DocumentProperties_author_158 = Expect<_check_DocumentProperties_author_158>;
-
-type Ref_DocumentProperties_author_readonly_159 = { value: string };
-type Auth_DocumentProperties_author_readonly_159 = { value: string };
-type _check_DocumentProperties_author_readonly_159 = IsExact<Ref_DocumentProperties_author_readonly_159, Auth_DocumentProperties_author_readonly_159>;
-type _assert_DocumentProperties_author_readonly_159 = Expect<_check_DocumentProperties_author_readonly_159>;
-
-type Ref_DocumentProperties_category_160 = () => string;
-type Auth_DocumentProperties_category_160 = () => string;
-type _check_DocumentProperties_category_160 = IsExact<Ref_DocumentProperties_category_160, Auth_DocumentProperties_category_160>;
-type _assert_DocumentProperties_category_160 = Expect<_check_DocumentProperties_category_160>;
-
-type Ref_DocumentProperties_category_readonly_161 = { value: string };
-type Auth_DocumentProperties_category_readonly_161 = { value: string };
-type _check_DocumentProperties_category_readonly_161 = IsExact<Ref_DocumentProperties_category_readonly_161, Auth_DocumentProperties_category_readonly_161>;
-type _assert_DocumentProperties_category_readonly_161 = Expect<_check_DocumentProperties_category_readonly_161>;
-
-type Ref_DocumentProperties_comments_162 = () => string;
-type Auth_DocumentProperties_comments_162 = () => string;
-type _check_DocumentProperties_comments_162 = IsExact<Ref_DocumentProperties_comments_162, Auth_DocumentProperties_comments_162>;
-type _assert_DocumentProperties_comments_162 = Expect<_check_DocumentProperties_comments_162>;
-
-type Ref_DocumentProperties_comments_readonly_163 = { value: string };
-type Auth_DocumentProperties_comments_readonly_163 = { value: string };
-type _check_DocumentProperties_comments_readonly_163 = IsExact<Ref_DocumentProperties_comments_readonly_163, Auth_DocumentProperties_comments_readonly_163>;
-type _assert_DocumentProperties_comments_readonly_163 = Expect<_check_DocumentProperties_comments_readonly_163>;
-
-type Ref_DocumentProperties_keywords_164 = () => string;
-type Auth_DocumentProperties_keywords_164 = () => string;
-type _check_DocumentProperties_keywords_164 = IsExact<Ref_DocumentProperties_keywords_164, Auth_DocumentProperties_keywords_164>;
-type _assert_DocumentProperties_keywords_164 = Expect<_check_DocumentProperties_keywords_164>;
-
-type Ref_DocumentProperties_keywords_readonly_165 = { value: string };
-type Auth_DocumentProperties_keywords_readonly_165 = { value: string };
-type _check_DocumentProperties_keywords_readonly_165 = IsExact<Ref_DocumentProperties_keywords_readonly_165, Auth_DocumentProperties_keywords_readonly_165>;
-type _assert_DocumentProperties_keywords_readonly_165 = Expect<_check_DocumentProperties_keywords_readonly_165>;
-
-type Ref_DocumentProperties_lastAuthor_166 = () => string;
-type Auth_DocumentProperties_lastAuthor_166 = () => string;
-type _check_DocumentProperties_lastAuthor_166 = IsExact<Ref_DocumentProperties_lastAuthor_166, Auth_DocumentProperties_lastAuthor_166>;
-type _assert_DocumentProperties_lastAuthor_166 = Expect<_check_DocumentProperties_lastAuthor_166>;
-
-type Ref_DocumentProperties_lastAuthor_readonly_167 = { readonly value: string };
-type Auth_DocumentProperties_lastAuthor_readonly_167 = { readonly value: string };
-type _check_DocumentProperties_lastAuthor_readonly_167 = IsExact<Ref_DocumentProperties_lastAuthor_readonly_167, Auth_DocumentProperties_lastAuthor_readonly_167>;
-type _assert_DocumentProperties_lastAuthor_readonly_167 = Expect<_check_DocumentProperties_lastAuthor_readonly_167>;
-
-type Ref_DocumentProperties_subject_168 = () => string;
-type Auth_DocumentProperties_subject_168 = () => string;
-type _check_DocumentProperties_subject_168 = IsExact<Ref_DocumentProperties_subject_168, Auth_DocumentProperties_subject_168>;
-type _assert_DocumentProperties_subject_168 = Expect<_check_DocumentProperties_subject_168>;
-
-type Ref_DocumentProperties_subject_readonly_169 = { value: string };
-type Auth_DocumentProperties_subject_readonly_169 = { value: string };
-type _check_DocumentProperties_subject_readonly_169 = IsExact<Ref_DocumentProperties_subject_readonly_169, Auth_DocumentProperties_subject_readonly_169>;
-type _assert_DocumentProperties_subject_readonly_169 = Expect<_check_DocumentProperties_subject_readonly_169>;
-
-type Ref_DocumentProperties_title_170 = () => string;
-type Auth_DocumentProperties_title_170 = () => string;
-type _check_DocumentProperties_title_170 = IsExact<Ref_DocumentProperties_title_170, Auth_DocumentProperties_title_170>;
-type _assert_DocumentProperties_title_170 = Expect<_check_DocumentProperties_title_170>;
-
-type Ref_DocumentProperties_title_readonly_171 = { value: string };
-type Auth_DocumentProperties_title_readonly_171 = { value: string };
-type _check_DocumentProperties_title_readonly_171 = IsExact<Ref_DocumentProperties_title_readonly_171, Auth_DocumentProperties_title_readonly_171>;
-type _assert_DocumentProperties_title_readonly_171 = Expect<_check_DocumentProperties_title_readonly_171>;
-
-type Ref_Font_bold_172 = () => boolean;
-type Auth_Font_bold_172 = () => boolean;
-type _check_Font_bold_172 = IsExact<Ref_Font_bold_172, Auth_Font_bold_172>;
-type _assert_Font_bold_172 = Expect<_check_Font_bold_172>;
-
-type Ref_Font_bold_readonly_173 = { value: boolean };
-type Auth_Font_bold_readonly_173 = { value: boolean };
-type _check_Font_bold_readonly_173 = IsExact<Ref_Font_bold_readonly_173, Auth_Font_bold_readonly_173>;
-type _assert_Font_bold_readonly_173 = Expect<_check_Font_bold_readonly_173>;
-
-type Ref_Font_color_174 = () => string;
-type Auth_Font_color_174 = () => string;
-type _check_Font_color_174 = IsExact<Ref_Font_color_174, Auth_Font_color_174>;
-type _assert_Font_color_174 = Expect<_check_Font_color_174>;
-
-type Ref_Font_color_readonly_175 = { value: string };
-type Auth_Font_color_readonly_175 = { value: string };
-type _check_Font_color_readonly_175 = IsExact<Ref_Font_color_readonly_175, Auth_Font_color_readonly_175>;
-type _assert_Font_color_readonly_175 = Expect<_check_Font_color_readonly_175>;
-
-type Ref_Font_italic_176 = () => boolean;
-type Auth_Font_italic_176 = () => boolean;
-type _check_Font_italic_176 = IsExact<Ref_Font_italic_176, Auth_Font_italic_176>;
-type _assert_Font_italic_176 = Expect<_check_Font_italic_176>;
-
-type Ref_Font_italic_readonly_177 = { value: boolean };
-type Auth_Font_italic_readonly_177 = { value: boolean };
-type _check_Font_italic_readonly_177 = IsExact<Ref_Font_italic_readonly_177, Auth_Font_italic_readonly_177>;
-type _assert_Font_italic_readonly_177 = Expect<_check_Font_italic_readonly_177>;
-
-type Ref_Font_name_178 = () => string;
-type Auth_Font_name_178 = () => string;
-type _check_Font_name_178 = IsExact<Ref_Font_name_178, Auth_Font_name_178>;
-type _assert_Font_name_178 = Expect<_check_Font_name_178>;
-
-type Ref_Font_name_readonly_179 = { value: string };
-type Auth_Font_name_readonly_179 = { value: string };
-type _check_Font_name_readonly_179 = IsExact<Ref_Font_name_readonly_179, Auth_Font_name_readonly_179>;
-type _assert_Font_name_readonly_179 = Expect<_check_Font_name_readonly_179>;
-
-type Ref_Font_size_180 = () => number;
-type Auth_Font_size_180 = () => number;
-type _check_Font_size_180 = IsExact<Ref_Font_size_180, Auth_Font_size_180>;
-type _assert_Font_size_180 = Expect<_check_Font_size_180>;
-
-type Ref_Font_size_readonly_181 = { value: number };
-type Auth_Font_size_readonly_181 = { value: number };
-type _check_Font_size_readonly_181 = IsExact<Ref_Font_size_readonly_181, Auth_Font_size_readonly_181>;
-type _assert_Font_size_readonly_181 = Expect<_check_Font_size_readonly_181>;
-
-type Ref_List_getLevelParagraphs_182 = (level: number) => DocxEditor.ParagraphCollection;
-type Auth_List_getLevelParagraphs_182 = (level: number) => DocxEditor.ParagraphCollection;
-type _check_List_getLevelParagraphs_182 = IsExact<Ref_List_getLevelParagraphs_182, Auth_List_getLevelParagraphs_182>;
-type _assert_List_getLevelParagraphs_182 = Expect<_check_List_getLevelParagraphs_182>;
-
-type Ref_List_id_183 = () => number;
-type Auth_List_id_183 = () => number;
-type _check_List_id_183 = IsExact<Ref_List_id_183, Auth_List_id_183>;
-type _assert_List_id_183 = Expect<_check_List_id_183>;
-
-type Ref_List_id_readonly_184 = { readonly value: number };
-type Auth_List_id_readonly_184 = { readonly value: number };
-type _check_List_id_readonly_184 = IsExact<Ref_List_id_readonly_184, Auth_List_id_readonly_184>;
-type _assert_List_id_readonly_184 = Expect<_check_List_id_readonly_184>;
-
-type Ref_List_insertParagraph_185 = (paragraphText: string, insertLocation: "Start" | "End" | "Before" | "After") => DocxEditor.Paragraph;
-type Auth_List_insertParagraph_185 = (paragraphText: string, insertLocation: "Start" | "End" | "Before" | "After") => DocxEditor.Paragraph;
-type _check_List_insertParagraph_185 = IsExact<Ref_List_insertParagraph_185, Auth_List_insertParagraph_185>;
-type _assert_List_insertParagraph_185 = Expect<_check_List_insertParagraph_185>;
-
-type Ref_List_paragraphs_186 = () => DocxEditor.ParagraphCollection;
-type Auth_List_paragraphs_186 = () => DocxEditor.ParagraphCollection;
-type _check_List_paragraphs_186 = IsExact<Ref_List_paragraphs_186, Auth_List_paragraphs_186>;
-type _assert_List_paragraphs_186 = Expect<_check_List_paragraphs_186>;
-
-type Ref_List_paragraphs_readonly_187 = { readonly value: DocxEditor.ParagraphCollection };
-type Auth_List_paragraphs_readonly_187 = { readonly value: DocxEditor.ParagraphCollection };
-type _check_List_paragraphs_readonly_187 = IsExact<Ref_List_paragraphs_readonly_187, Auth_List_paragraphs_readonly_187>;
-type _assert_List_paragraphs_readonly_187 = Expect<_check_List_paragraphs_readonly_187>;
-
-type Ref_ListCollection_getById_188 = (id: number) => DocxEditor.List;
-type Auth_ListCollection_getById_188 = (id: number) => DocxEditor.List;
-type _check_ListCollection_getById_188 = IsExact<Ref_ListCollection_getById_188, Auth_ListCollection_getById_188>;
-type _assert_ListCollection_getById_188 = Expect<_check_ListCollection_getById_188>;
-
-type Ref_ListCollection_getFirst_189 = () => DocxEditor.List;
-type Auth_ListCollection_getFirst_189 = () => DocxEditor.List;
-type _check_ListCollection_getFirst_189 = IsExact<Ref_ListCollection_getFirst_189, Auth_ListCollection_getFirst_189>;
-type _assert_ListCollection_getFirst_189 = Expect<_check_ListCollection_getFirst_189>;
-
-type Ref_ListCollection_items_190 = () => DocxEditor.List[];
-type Auth_ListCollection_items_190 = () => DocxEditor.List[];
-type _check_ListCollection_items_190 = IsExact<Ref_ListCollection_items_190, Auth_ListCollection_items_190>;
-type _assert_ListCollection_items_190 = Expect<_check_ListCollection_items_190>;
-
-type Ref_ListCollection_items_readonly_191 = { readonly value: DocxEditor.List[] };
-type Auth_ListCollection_items_readonly_191 = { readonly value: DocxEditor.List[] };
-type _check_ListCollection_items_readonly_191 = IsExact<Ref_ListCollection_items_readonly_191, Auth_ListCollection_items_readonly_191>;
-type _assert_ListCollection_items_readonly_191 = Expect<_check_ListCollection_items_readonly_191>;
-
-type Ref_ListItem_level_192 = () => number;
-type Auth_ListItem_level_192 = () => number;
-type _check_ListItem_level_192 = IsExact<Ref_ListItem_level_192, Auth_ListItem_level_192>;
-type _assert_ListItem_level_192 = Expect<_check_ListItem_level_192>;
-
-type Ref_ListItem_level_readonly_193 = { value: number };
-type Auth_ListItem_level_readonly_193 = { value: number };
-type _check_ListItem_level_readonly_193 = IsExact<Ref_ListItem_level_readonly_193, Auth_ListItem_level_readonly_193>;
-type _assert_ListItem_level_readonly_193 = Expect<_check_ListItem_level_readonly_193>;
-
-type Ref_NoteItem_body_194 = () => DocxEditor.Body;
-type Auth_NoteItem_body_194 = () => DocxEditor.Body;
-type _check_NoteItem_body_194 = IsExact<Ref_NoteItem_body_194, Auth_NoteItem_body_194>;
-type _assert_NoteItem_body_194 = Expect<_check_NoteItem_body_194>;
-
-type Ref_NoteItem_body_readonly_195 = { readonly value: DocxEditor.Body };
-type Auth_NoteItem_body_readonly_195 = { readonly value: DocxEditor.Body };
-type _check_NoteItem_body_readonly_195 = IsExact<Ref_NoteItem_body_readonly_195, Auth_NoteItem_body_readonly_195>;
-type _assert_NoteItem_body_readonly_195 = Expect<_check_NoteItem_body_readonly_195>;
-
-type Ref_NoteItem_delete_196 = () => void;
-type Auth_NoteItem_delete_196 = () => void;
-type _check_NoteItem_delete_196 = IsExact<Ref_NoteItem_delete_196, Auth_NoteItem_delete_196>;
-type _assert_NoteItem_delete_196 = Expect<_check_NoteItem_delete_196>;
-
-type Ref_NoteItem_getNext_197 = () => DocxEditor.NoteItem;
-type Auth_NoteItem_getNext_197 = () => DocxEditor.NoteItem;
-type _check_NoteItem_getNext_197 = IsExact<Ref_NoteItem_getNext_197, Auth_NoteItem_getNext_197>;
-type _assert_NoteItem_getNext_197 = Expect<_check_NoteItem_getNext_197>;
-
-type Ref_NoteItem_type_198 = () => "Footnote" | "Endnote";
-type Auth_NoteItem_type_198 = () => "Footnote" | "Endnote";
-type _check_NoteItem_type_198 = IsExact<Ref_NoteItem_type_198, Auth_NoteItem_type_198>;
-type _assert_NoteItem_type_198 = Expect<_check_NoteItem_type_198>;
-
-type Ref_NoteItem_type_readonly_199 = { readonly value: "Footnote" | "Endnote" };
-type Auth_NoteItem_type_readonly_199 = { readonly value: "Footnote" | "Endnote" };
-type _check_NoteItem_type_readonly_199 = IsExact<Ref_NoteItem_type_readonly_199, Auth_NoteItem_type_readonly_199>;
-type _assert_NoteItem_type_readonly_199 = Expect<_check_NoteItem_type_readonly_199>;
-
-type Ref_NoteItemCollection_getFirst_200 = () => DocxEditor.NoteItem;
-type Auth_NoteItemCollection_getFirst_200 = () => DocxEditor.NoteItem;
-type _check_NoteItemCollection_getFirst_200 = IsExact<Ref_NoteItemCollection_getFirst_200, Auth_NoteItemCollection_getFirst_200>;
-type _assert_NoteItemCollection_getFirst_200 = Expect<_check_NoteItemCollection_getFirst_200>;
-
-type Ref_NoteItemCollection_items_201 = () => DocxEditor.NoteItem[];
-type Auth_NoteItemCollection_items_201 = () => DocxEditor.NoteItem[];
-type _check_NoteItemCollection_items_201 = IsExact<Ref_NoteItemCollection_items_201, Auth_NoteItemCollection_items_201>;
-type _assert_NoteItemCollection_items_201 = Expect<_check_NoteItemCollection_items_201>;
-
-type Ref_NoteItemCollection_items_readonly_202 = { readonly value: DocxEditor.NoteItem[] };
-type Auth_NoteItemCollection_items_readonly_202 = { readonly value: DocxEditor.NoteItem[] };
-type _check_NoteItemCollection_items_readonly_202 = IsExact<Ref_NoteItemCollection_items_readonly_202, Auth_NoteItemCollection_items_readonly_202>;
-type _assert_NoteItemCollection_items_readonly_202 = Expect<_check_NoteItemCollection_items_readonly_202>;
-
-type Ref_PageSetup_bottomMargin_203 = () => number;
-type Auth_PageSetup_bottomMargin_203 = () => number;
-type _check_PageSetup_bottomMargin_203 = IsExact<Ref_PageSetup_bottomMargin_203, Auth_PageSetup_bottomMargin_203>;
-type _assert_PageSetup_bottomMargin_203 = Expect<_check_PageSetup_bottomMargin_203>;
-
-type Ref_PageSetup_bottomMargin_readonly_204 = { value: number };
-type Auth_PageSetup_bottomMargin_readonly_204 = { value: number };
-type _check_PageSetup_bottomMargin_readonly_204 = IsExact<Ref_PageSetup_bottomMargin_readonly_204, Auth_PageSetup_bottomMargin_readonly_204>;
-type _assert_PageSetup_bottomMargin_readonly_204 = Expect<_check_PageSetup_bottomMargin_readonly_204>;
-
-type Ref_PageSetup_leftMargin_205 = () => number;
-type Auth_PageSetup_leftMargin_205 = () => number;
-type _check_PageSetup_leftMargin_205 = IsExact<Ref_PageSetup_leftMargin_205, Auth_PageSetup_leftMargin_205>;
-type _assert_PageSetup_leftMargin_205 = Expect<_check_PageSetup_leftMargin_205>;
-
-type Ref_PageSetup_leftMargin_readonly_206 = { value: number };
-type Auth_PageSetup_leftMargin_readonly_206 = { value: number };
-type _check_PageSetup_leftMargin_readonly_206 = IsExact<Ref_PageSetup_leftMargin_readonly_206, Auth_PageSetup_leftMargin_readonly_206>;
-type _assert_PageSetup_leftMargin_readonly_206 = Expect<_check_PageSetup_leftMargin_readonly_206>;
-
-type Ref_PageSetup_orientation_207 = () => "Portrait" | "Landscape";
-type Auth_PageSetup_orientation_207 = () => "Portrait" | "Landscape";
-type _check_PageSetup_orientation_207 = IsExact<Ref_PageSetup_orientation_207, Auth_PageSetup_orientation_207>;
-type _assert_PageSetup_orientation_207 = Expect<_check_PageSetup_orientation_207>;
-
-type Ref_PageSetup_orientation_readonly_208 = { value: "Portrait" | "Landscape" };
-type Auth_PageSetup_orientation_readonly_208 = { value: "Portrait" | "Landscape" };
-type _check_PageSetup_orientation_readonly_208 = IsExact<Ref_PageSetup_orientation_readonly_208, Auth_PageSetup_orientation_readonly_208>;
-type _assert_PageSetup_orientation_readonly_208 = Expect<_check_PageSetup_orientation_readonly_208>;
-
-type Ref_PageSetup_pageHeight_209 = () => number;
-type Auth_PageSetup_pageHeight_209 = () => number;
-type _check_PageSetup_pageHeight_209 = IsExact<Ref_PageSetup_pageHeight_209, Auth_PageSetup_pageHeight_209>;
-type _assert_PageSetup_pageHeight_209 = Expect<_check_PageSetup_pageHeight_209>;
-
-type Ref_PageSetup_pageHeight_readonly_210 = { value: number };
-type Auth_PageSetup_pageHeight_readonly_210 = { value: number };
-type _check_PageSetup_pageHeight_readonly_210 = IsExact<Ref_PageSetup_pageHeight_readonly_210, Auth_PageSetup_pageHeight_readonly_210>;
-type _assert_PageSetup_pageHeight_readonly_210 = Expect<_check_PageSetup_pageHeight_readonly_210>;
-
-type Ref_PageSetup_pageWidth_211 = () => number;
-type Auth_PageSetup_pageWidth_211 = () => number;
-type _check_PageSetup_pageWidth_211 = IsExact<Ref_PageSetup_pageWidth_211, Auth_PageSetup_pageWidth_211>;
-type _assert_PageSetup_pageWidth_211 = Expect<_check_PageSetup_pageWidth_211>;
-
-type Ref_PageSetup_pageWidth_readonly_212 = { value: number };
-type Auth_PageSetup_pageWidth_readonly_212 = { value: number };
-type _check_PageSetup_pageWidth_readonly_212 = IsExact<Ref_PageSetup_pageWidth_readonly_212, Auth_PageSetup_pageWidth_readonly_212>;
-type _assert_PageSetup_pageWidth_readonly_212 = Expect<_check_PageSetup_pageWidth_readonly_212>;
-
-type Ref_PageSetup_rightMargin_213 = () => number;
-type Auth_PageSetup_rightMargin_213 = () => number;
-type _check_PageSetup_rightMargin_213 = IsExact<Ref_PageSetup_rightMargin_213, Auth_PageSetup_rightMargin_213>;
-type _assert_PageSetup_rightMargin_213 = Expect<_check_PageSetup_rightMargin_213>;
-
-type Ref_PageSetup_rightMargin_readonly_214 = { value: number };
-type Auth_PageSetup_rightMargin_readonly_214 = { value: number };
-type _check_PageSetup_rightMargin_readonly_214 = IsExact<Ref_PageSetup_rightMargin_readonly_214, Auth_PageSetup_rightMargin_readonly_214>;
-type _assert_PageSetup_rightMargin_readonly_214 = Expect<_check_PageSetup_rightMargin_readonly_214>;
-
-type Ref_PageSetup_topMargin_215 = () => number;
-type Auth_PageSetup_topMargin_215 = () => number;
-type _check_PageSetup_topMargin_215 = IsExact<Ref_PageSetup_topMargin_215, Auth_PageSetup_topMargin_215>;
-type _assert_PageSetup_topMargin_215 = Expect<_check_PageSetup_topMargin_215>;
-
-type Ref_PageSetup_topMargin_readonly_216 = { value: number };
-type Auth_PageSetup_topMargin_readonly_216 = { value: number };
-type _check_PageSetup_topMargin_readonly_216 = IsExact<Ref_PageSetup_topMargin_readonly_216, Auth_PageSetup_topMargin_readonly_216>;
-type _assert_PageSetup_topMargin_readonly_216 = Expect<_check_PageSetup_topMargin_readonly_216>;
-
-type Ref_Paragraph_alignment_217 = () => "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified";
-type Auth_Paragraph_alignment_217 = () => "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified";
-type _check_Paragraph_alignment_217 = IsExact<Ref_Paragraph_alignment_217, Auth_Paragraph_alignment_217>;
-type _assert_Paragraph_alignment_217 = Expect<_check_Paragraph_alignment_217>;
-
-type Ref_Paragraph_alignment_readonly_218 = { value: "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified" };
-type Auth_Paragraph_alignment_readonly_218 = { value: "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified" };
-type _check_Paragraph_alignment_readonly_218 = IsExact<Ref_Paragraph_alignment_readonly_218, Auth_Paragraph_alignment_readonly_218>;
-type _assert_Paragraph_alignment_readonly_218 = Expect<_check_Paragraph_alignment_readonly_218>;
-
-type Ref_Paragraph_borders_219 = () => DocxEditor.BorderUniversalCollection;
-type Auth_Paragraph_borders_219 = () => DocxEditor.BorderUniversalCollection;
-type _check_Paragraph_borders_219 = IsExact<Ref_Paragraph_borders_219, Auth_Paragraph_borders_219>;
-type _assert_Paragraph_borders_219 = Expect<_check_Paragraph_borders_219>;
-
-type Ref_Paragraph_borders_readonly_220 = { readonly value: DocxEditor.BorderUniversalCollection };
-type Auth_Paragraph_borders_readonly_220 = { readonly value: DocxEditor.BorderUniversalCollection };
-type _check_Paragraph_borders_readonly_220 = IsExact<Ref_Paragraph_borders_readonly_220, Auth_Paragraph_borders_readonly_220>;
-type _assert_Paragraph_borders_readonly_220 = Expect<_check_Paragraph_borders_readonly_220>;
-
-type Ref_Paragraph_clear_221 = () => void;
-type Auth_Paragraph_clear_221 = () => void;
-type _check_Paragraph_clear_221 = IsExact<Ref_Paragraph_clear_221, Auth_Paragraph_clear_221>;
-type _assert_Paragraph_clear_221 = Expect<_check_Paragraph_clear_221>;
-
-type Ref_Paragraph_contentControls_222 = () => DocxEditor.ContentControlCollection;
-type Auth_Paragraph_contentControls_222 = () => DocxEditor.ContentControlCollection;
-type _check_Paragraph_contentControls_222 = IsExact<Ref_Paragraph_contentControls_222, Auth_Paragraph_contentControls_222>;
-type _assert_Paragraph_contentControls_222 = Expect<_check_Paragraph_contentControls_222>;
-
-type Ref_Paragraph_contentControls_readonly_223 = { readonly value: DocxEditor.ContentControlCollection };
-type Auth_Paragraph_contentControls_readonly_223 = { readonly value: DocxEditor.ContentControlCollection };
-type _check_Paragraph_contentControls_readonly_223 = IsExact<Ref_Paragraph_contentControls_readonly_223, Auth_Paragraph_contentControls_readonly_223>;
-type _assert_Paragraph_contentControls_readonly_223 = Expect<_check_Paragraph_contentControls_readonly_223>;
-
-type Ref_Paragraph_delete_224 = () => void;
-type Auth_Paragraph_delete_224 = () => void;
-type _check_Paragraph_delete_224 = IsExact<Ref_Paragraph_delete_224, Auth_Paragraph_delete_224>;
-type _assert_Paragraph_delete_224 = Expect<_check_Paragraph_delete_224>;
-
-type Ref_Paragraph_firstLineIndent_225 = () => number;
-type Auth_Paragraph_firstLineIndent_225 = () => number;
-type _check_Paragraph_firstLineIndent_225 = IsExact<Ref_Paragraph_firstLineIndent_225, Auth_Paragraph_firstLineIndent_225>;
-type _assert_Paragraph_firstLineIndent_225 = Expect<_check_Paragraph_firstLineIndent_225>;
-
-type Ref_Paragraph_firstLineIndent_readonly_226 = { value: number };
-type Auth_Paragraph_firstLineIndent_readonly_226 = { value: number };
-type _check_Paragraph_firstLineIndent_readonly_226 = IsExact<Ref_Paragraph_firstLineIndent_readonly_226, Auth_Paragraph_firstLineIndent_readonly_226>;
-type _assert_Paragraph_firstLineIndent_readonly_226 = Expect<_check_Paragraph_firstLineIndent_readonly_226>;
-
-type Ref_Paragraph_font_227 = () => DocxEditor.Font;
-type Auth_Paragraph_font_227 = () => DocxEditor.Font;
-type _check_Paragraph_font_227 = IsExact<Ref_Paragraph_font_227, Auth_Paragraph_font_227>;
-type _assert_Paragraph_font_227 = Expect<_check_Paragraph_font_227>;
-
-type Ref_Paragraph_font_readonly_228 = { readonly value: DocxEditor.Font };
-type Auth_Paragraph_font_readonly_228 = { readonly value: DocxEditor.Font };
-type _check_Paragraph_font_readonly_228 = IsExact<Ref_Paragraph_font_readonly_228, Auth_Paragraph_font_readonly_228>;
-type _assert_Paragraph_font_readonly_228 = Expect<_check_Paragraph_font_readonly_228>;
-
-type Ref_Paragraph_getAnnotations_229 = () => DocxEditor.AnnotationCollection;
-type Auth_Paragraph_getAnnotations_229 = () => DocxEditor.AnnotationCollection;
-type _check_Paragraph_getAnnotations_229 = IsExact<Ref_Paragraph_getAnnotations_229, Auth_Paragraph_getAnnotations_229>;
-type _assert_Paragraph_getAnnotations_229 = Expect<_check_Paragraph_getAnnotations_229>;
-
-type Ref_Paragraph_getReviewedText_230 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
-type Auth_Paragraph_getReviewedText_230 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
-type _check_Paragraph_getReviewedText_230 = IsExact<Ref_Paragraph_getReviewedText_230, Auth_Paragraph_getReviewedText_230>;
-type _assert_Paragraph_getReviewedText_230 = Expect<_check_Paragraph_getReviewedText_230>;
-
-type Ref_Paragraph_getReviewedText_231 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
-type Auth_Paragraph_getReviewedText_231 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
-type _check_Paragraph_getReviewedText_231 = IsExact<Ref_Paragraph_getReviewedText_231, Auth_Paragraph_getReviewedText_231>;
-type _assert_Paragraph_getReviewedText_231 = Expect<_check_Paragraph_getReviewedText_231>;
-
-type Ref_Paragraph_getTextRanges_232 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type Auth_Paragraph_getTextRanges_232 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type _check_Paragraph_getTextRanges_232 = IsExact<Ref_Paragraph_getTextRanges_232, Auth_Paragraph_getTextRanges_232>;
-type _assert_Paragraph_getTextRanges_232 = Expect<_check_Paragraph_getTextRanges_232>;
-
-type Ref_Paragraph_insertAnnotations_233 = (annotations: DocxEditor.AnnotationSet) => DocxEditor.ClientResult<string[]>;
-type Auth_Paragraph_insertAnnotations_233 = (annotations: DocxEditor.AnnotationSet) => DocxEditor.ClientResult<string[]>;
-type _check_Paragraph_insertAnnotations_233 = IsExact<Ref_Paragraph_insertAnnotations_233, Auth_Paragraph_insertAnnotations_233>;
-type _assert_Paragraph_insertAnnotations_233 = Expect<_check_Paragraph_insertAnnotations_233>;
-
-type Ref_Paragraph_insertParagraph_234 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
-type Auth_Paragraph_insertParagraph_234 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
-type _check_Paragraph_insertParagraph_234 = IsExact<Ref_Paragraph_insertParagraph_234, Auth_Paragraph_insertParagraph_234>;
-type _assert_Paragraph_insertParagraph_234 = Expect<_check_Paragraph_insertParagraph_234>;
-
-type Ref_Paragraph_insertText_235 = (text: string, insertLocation: "Replace" | "Start" | "End") => DocxEditor.Range;
-type Auth_Paragraph_insertText_235 = (text: string, insertLocation: "Replace" | "Start" | "End") => DocxEditor.Range;
-type _check_Paragraph_insertText_235 = IsExact<Ref_Paragraph_insertText_235, Auth_Paragraph_insertText_235>;
-type _assert_Paragraph_insertText_235 = Expect<_check_Paragraph_insertText_235>;
-
-type Ref_Paragraph_leftIndent_236 = () => number;
-type Auth_Paragraph_leftIndent_236 = () => number;
-type _check_Paragraph_leftIndent_236 = IsExact<Ref_Paragraph_leftIndent_236, Auth_Paragraph_leftIndent_236>;
-type _assert_Paragraph_leftIndent_236 = Expect<_check_Paragraph_leftIndent_236>;
-
-type Ref_Paragraph_leftIndent_readonly_237 = { value: number };
-type Auth_Paragraph_leftIndent_readonly_237 = { value: number };
-type _check_Paragraph_leftIndent_readonly_237 = IsExact<Ref_Paragraph_leftIndent_readonly_237, Auth_Paragraph_leftIndent_readonly_237>;
-type _assert_Paragraph_leftIndent_readonly_237 = Expect<_check_Paragraph_leftIndent_readonly_237>;
-
-type Ref_Paragraph_lineSpacing_238 = () => number;
-type Auth_Paragraph_lineSpacing_238 = () => number;
-type _check_Paragraph_lineSpacing_238 = IsExact<Ref_Paragraph_lineSpacing_238, Auth_Paragraph_lineSpacing_238>;
-type _assert_Paragraph_lineSpacing_238 = Expect<_check_Paragraph_lineSpacing_238>;
-
-type Ref_Paragraph_lineSpacing_readonly_239 = { value: number };
-type Auth_Paragraph_lineSpacing_readonly_239 = { value: number };
-type _check_Paragraph_lineSpacing_readonly_239 = IsExact<Ref_Paragraph_lineSpacing_readonly_239, Auth_Paragraph_lineSpacing_readonly_239>;
-type _assert_Paragraph_lineSpacing_readonly_239 = Expect<_check_Paragraph_lineSpacing_readonly_239>;
-
-type Ref_Paragraph_list_240 = () => DocxEditor.List;
-type Auth_Paragraph_list_240 = () => DocxEditor.List;
-type _check_Paragraph_list_240 = IsExact<Ref_Paragraph_list_240, Auth_Paragraph_list_240>;
-type _assert_Paragraph_list_240 = Expect<_check_Paragraph_list_240>;
-
-type Ref_Paragraph_list_readonly_241 = { readonly value: DocxEditor.List };
-type Auth_Paragraph_list_readonly_241 = { readonly value: DocxEditor.List };
-type _check_Paragraph_list_readonly_241 = IsExact<Ref_Paragraph_list_readonly_241, Auth_Paragraph_list_readonly_241>;
-type _assert_Paragraph_list_readonly_241 = Expect<_check_Paragraph_list_readonly_241>;
-
-type Ref_Paragraph_listItem_242 = () => DocxEditor.ListItem;
-type Auth_Paragraph_listItem_242 = () => DocxEditor.ListItem;
-type _check_Paragraph_listItem_242 = IsExact<Ref_Paragraph_listItem_242, Auth_Paragraph_listItem_242>;
-type _assert_Paragraph_listItem_242 = Expect<_check_Paragraph_listItem_242>;
-
-type Ref_Paragraph_listItem_readonly_243 = { readonly value: DocxEditor.ListItem };
-type Auth_Paragraph_listItem_readonly_243 = { readonly value: DocxEditor.ListItem };
-type _check_Paragraph_listItem_readonly_243 = IsExact<Ref_Paragraph_listItem_readonly_243, Auth_Paragraph_listItem_readonly_243>;
-type _assert_Paragraph_listItem_readonly_243 = Expect<_check_Paragraph_listItem_readonly_243>;
-
-type Ref_Paragraph_rightIndent_244 = () => number;
-type Auth_Paragraph_rightIndent_244 = () => number;
-type _check_Paragraph_rightIndent_244 = IsExact<Ref_Paragraph_rightIndent_244, Auth_Paragraph_rightIndent_244>;
-type _assert_Paragraph_rightIndent_244 = Expect<_check_Paragraph_rightIndent_244>;
-
-type Ref_Paragraph_rightIndent_readonly_245 = { value: number };
-type Auth_Paragraph_rightIndent_readonly_245 = { value: number };
-type _check_Paragraph_rightIndent_readonly_245 = IsExact<Ref_Paragraph_rightIndent_readonly_245, Auth_Paragraph_rightIndent_readonly_245>;
-type _assert_Paragraph_rightIndent_readonly_245 = Expect<_check_Paragraph_rightIndent_readonly_245>;
-
-type Ref_Paragraph_search_246 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
-type Auth_Paragraph_search_246 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
-type _check_Paragraph_search_246 = IsExact<Ref_Paragraph_search_246, Auth_Paragraph_search_246>;
-type _assert_Paragraph_search_246 = Expect<_check_Paragraph_search_246>;
-
-type Ref_Paragraph_spaceAfter_247 = () => number;
-type Auth_Paragraph_spaceAfter_247 = () => number;
-type _check_Paragraph_spaceAfter_247 = IsExact<Ref_Paragraph_spaceAfter_247, Auth_Paragraph_spaceAfter_247>;
-type _assert_Paragraph_spaceAfter_247 = Expect<_check_Paragraph_spaceAfter_247>;
-
-type Ref_Paragraph_spaceAfter_readonly_248 = { value: number };
-type Auth_Paragraph_spaceAfter_readonly_248 = { value: number };
-type _check_Paragraph_spaceAfter_readonly_248 = IsExact<Ref_Paragraph_spaceAfter_readonly_248, Auth_Paragraph_spaceAfter_readonly_248>;
-type _assert_Paragraph_spaceAfter_readonly_248 = Expect<_check_Paragraph_spaceAfter_readonly_248>;
-
-type Ref_Paragraph_spaceBefore_249 = () => number;
-type Auth_Paragraph_spaceBefore_249 = () => number;
-type _check_Paragraph_spaceBefore_249 = IsExact<Ref_Paragraph_spaceBefore_249, Auth_Paragraph_spaceBefore_249>;
-type _assert_Paragraph_spaceBefore_249 = Expect<_check_Paragraph_spaceBefore_249>;
-
-type Ref_Paragraph_spaceBefore_readonly_250 = { value: number };
-type Auth_Paragraph_spaceBefore_readonly_250 = { value: number };
-type _check_Paragraph_spaceBefore_readonly_250 = IsExact<Ref_Paragraph_spaceBefore_readonly_250, Auth_Paragraph_spaceBefore_readonly_250>;
-type _assert_Paragraph_spaceBefore_readonly_250 = Expect<_check_Paragraph_spaceBefore_readonly_250>;
-
-type Ref_Paragraph_split_251 = (delimiters: string[], trimDelimiters?: boolean, trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type Auth_Paragraph_split_251 = (delimiters: string[], trimDelimiters?: boolean, trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type _check_Paragraph_split_251 = IsExact<Ref_Paragraph_split_251, Auth_Paragraph_split_251>;
-type _assert_Paragraph_split_251 = Expect<_check_Paragraph_split_251>;
-
-type Ref_Paragraph_style_252 = () => string;
-type Auth_Paragraph_style_252 = () => string;
-type _check_Paragraph_style_252 = IsExact<Ref_Paragraph_style_252, Auth_Paragraph_style_252>;
-type _assert_Paragraph_style_252 = Expect<_check_Paragraph_style_252>;
-
-type Ref_Paragraph_style_readonly_253 = { value: string };
-type Auth_Paragraph_style_readonly_253 = { value: string };
-type _check_Paragraph_style_readonly_253 = IsExact<Ref_Paragraph_style_readonly_253, Auth_Paragraph_style_readonly_253>;
-type _assert_Paragraph_style_readonly_253 = Expect<_check_Paragraph_style_readonly_253>;
-
-type Ref_Paragraph_text_254 = () => string;
-type Auth_Paragraph_text_254 = () => string;
-type _check_Paragraph_text_254 = IsExact<Ref_Paragraph_text_254, Auth_Paragraph_text_254>;
-type _assert_Paragraph_text_254 = Expect<_check_Paragraph_text_254>;
-
-type Ref_Paragraph_text_readonly_255 = { readonly value: string };
-type Auth_Paragraph_text_readonly_255 = { readonly value: string };
-type _check_Paragraph_text_readonly_255 = IsExact<Ref_Paragraph_text_readonly_255, Auth_Paragraph_text_readonly_255>;
-type _assert_Paragraph_text_readonly_255 = Expect<_check_Paragraph_text_readonly_255>;
-
-type Ref_ParagraphCollection_getFirst_256 = () => DocxEditor.Paragraph;
-type Auth_ParagraphCollection_getFirst_256 = () => DocxEditor.Paragraph;
-type _check_ParagraphCollection_getFirst_256 = IsExact<Ref_ParagraphCollection_getFirst_256, Auth_ParagraphCollection_getFirst_256>;
-type _assert_ParagraphCollection_getFirst_256 = Expect<_check_ParagraphCollection_getFirst_256>;
-
-type Ref_ParagraphCollection_getLast_257 = () => DocxEditor.Paragraph;
-type Auth_ParagraphCollection_getLast_257 = () => DocxEditor.Paragraph;
-type _check_ParagraphCollection_getLast_257 = IsExact<Ref_ParagraphCollection_getLast_257, Auth_ParagraphCollection_getLast_257>;
-type _assert_ParagraphCollection_getLast_257 = Expect<_check_ParagraphCollection_getLast_257>;
-
-type Ref_ParagraphCollection_items_258 = () => DocxEditor.Paragraph[];
-type Auth_ParagraphCollection_items_258 = () => DocxEditor.Paragraph[];
-type _check_ParagraphCollection_items_258 = IsExact<Ref_ParagraphCollection_items_258, Auth_ParagraphCollection_items_258>;
-type _assert_ParagraphCollection_items_258 = Expect<_check_ParagraphCollection_items_258>;
-
-type Ref_ParagraphCollection_items_readonly_259 = { readonly value: DocxEditor.Paragraph[] };
-type Auth_ParagraphCollection_items_readonly_259 = { readonly value: DocxEditor.Paragraph[] };
-type _check_ParagraphCollection_items_readonly_259 = IsExact<Ref_ParagraphCollection_items_readonly_259, Auth_ParagraphCollection_items_readonly_259>;
-type _assert_ParagraphCollection_items_readonly_259 = Expect<_check_ParagraphCollection_items_readonly_259>;
-
-type Ref_Range_bookmarks_260 = () => DocxEditor.BookmarkCollection;
-type Auth_Range_bookmarks_260 = () => DocxEditor.BookmarkCollection;
-type _check_Range_bookmarks_260 = IsExact<Ref_Range_bookmarks_260, Auth_Range_bookmarks_260>;
-type _assert_Range_bookmarks_260 = Expect<_check_Range_bookmarks_260>;
-
-type Ref_Range_bookmarks_readonly_261 = { readonly value: DocxEditor.BookmarkCollection };
-type Auth_Range_bookmarks_readonly_261 = { readonly value: DocxEditor.BookmarkCollection };
-type _check_Range_bookmarks_readonly_261 = IsExact<Ref_Range_bookmarks_readonly_261, Auth_Range_bookmarks_readonly_261>;
-type _assert_Range_bookmarks_readonly_261 = Expect<_check_Range_bookmarks_readonly_261>;
-
-type Ref_Range_clear_262 = () => void;
-type Auth_Range_clear_262 = () => void;
-type _check_Range_clear_262 = IsExact<Ref_Range_clear_262, Auth_Range_clear_262>;
-type _assert_Range_clear_262 = Expect<_check_Range_clear_262>;
-
-type Ref_Range_contentControls_263 = () => DocxEditor.ContentControlCollection;
-type Auth_Range_contentControls_263 = () => DocxEditor.ContentControlCollection;
-type _check_Range_contentControls_263 = IsExact<Ref_Range_contentControls_263, Auth_Range_contentControls_263>;
-type _assert_Range_contentControls_263 = Expect<_check_Range_contentControls_263>;
-
-type Ref_Range_contentControls_readonly_264 = { readonly value: DocxEditor.ContentControlCollection };
-type Auth_Range_contentControls_readonly_264 = { readonly value: DocxEditor.ContentControlCollection };
-type _check_Range_contentControls_readonly_264 = IsExact<Ref_Range_contentControls_readonly_264, Auth_Range_contentControls_readonly_264>;
-type _assert_Range_contentControls_readonly_264 = Expect<_check_Range_contentControls_readonly_264>;
-
-type Ref_Range_delete_265 = () => void;
-type Auth_Range_delete_265 = () => void;
-type _check_Range_delete_265 = IsExact<Ref_Range_delete_265, Auth_Range_delete_265>;
-type _assert_Range_delete_265 = Expect<_check_Range_delete_265>;
-
-type Ref_Range_expandTo_266 = (range: DocxEditor.Range) => DocxEditor.Range;
-type Auth_Range_expandTo_266 = (range: DocxEditor.Range) => DocxEditor.Range;
-type _check_Range_expandTo_266 = IsExact<Ref_Range_expandTo_266, Auth_Range_expandTo_266>;
-type _assert_Range_expandTo_266 = Expect<_check_Range_expandTo_266>;
-
-type Ref_Range_font_267 = () => DocxEditor.Font;
-type Auth_Range_font_267 = () => DocxEditor.Font;
-type _check_Range_font_267 = IsExact<Ref_Range_font_267, Auth_Range_font_267>;
-type _assert_Range_font_267 = Expect<_check_Range_font_267>;
-
-type Ref_Range_font_readonly_268 = { readonly value: DocxEditor.Font };
-type Auth_Range_font_readonly_268 = { readonly value: DocxEditor.Font };
-type _check_Range_font_readonly_268 = IsExact<Ref_Range_font_readonly_268, Auth_Range_font_readonly_268>;
-type _assert_Range_font_readonly_268 = Expect<_check_Range_font_readonly_268>;
-
-type Ref_Range_getBookmarks_269 = (includeHidden?: boolean, includeAdjacent?: boolean) => DocxEditor.ClientResult<string[]>;
-type Auth_Range_getBookmarks_269 = (includeHidden?: boolean, includeAdjacent?: boolean) => DocxEditor.ClientResult<string[]>;
-type _check_Range_getBookmarks_269 = IsExact<Ref_Range_getBookmarks_269, Auth_Range_getBookmarks_269>;
-type _assert_Range_getBookmarks_269 = Expect<_check_Range_getBookmarks_269>;
-
-type Ref_Range_getRange_270 = (rangeLocation?: "Whole" | "Start" | "End" | "After" | "Content") => DocxEditor.Range;
-type Auth_Range_getRange_270 = (rangeLocation?: "Whole" | "Start" | "End" | "After" | "Content") => DocxEditor.Range;
-type _check_Range_getRange_270 = IsExact<Ref_Range_getRange_270, Auth_Range_getRange_270>;
-type _assert_Range_getRange_270 = Expect<_check_Range_getRange_270>;
-
-type Ref_Range_getReviewedText_271 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
-type Auth_Range_getReviewedText_271 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
-type _check_Range_getReviewedText_271 = IsExact<Ref_Range_getReviewedText_271, Auth_Range_getReviewedText_271>;
-type _assert_Range_getReviewedText_271 = Expect<_check_Range_getReviewedText_271>;
-
-type Ref_Range_getReviewedText_272 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
-type Auth_Range_getReviewedText_272 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
-type _check_Range_getReviewedText_272 = IsExact<Ref_Range_getReviewedText_272, Auth_Range_getReviewedText_272>;
-type _assert_Range_getReviewedText_272 = Expect<_check_Range_getReviewedText_272>;
-
-type Ref_Range_getTextRanges_273 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type Auth_Range_getTextRanges_273 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
-type _check_Range_getTextRanges_273 = IsExact<Ref_Range_getTextRanges_273, Auth_Range_getTextRanges_273>;
-type _assert_Range_getTextRanges_273 = Expect<_check_Range_getTextRanges_273>;
-
-type Ref_Range_hyperlink_274 = () => string;
-type Auth_Range_hyperlink_274 = () => string;
-type _check_Range_hyperlink_274 = IsExact<Ref_Range_hyperlink_274, Auth_Range_hyperlink_274>;
-type _assert_Range_hyperlink_274 = Expect<_check_Range_hyperlink_274>;
-
-type Ref_Range_hyperlink_readonly_275 = { value: string };
-type Auth_Range_hyperlink_readonly_275 = { value: string };
-type _check_Range_hyperlink_readonly_275 = IsExact<Ref_Range_hyperlink_readonly_275, Auth_Range_hyperlink_readonly_275>;
-type _assert_Range_hyperlink_readonly_275 = Expect<_check_Range_hyperlink_readonly_275>;
-
-type Ref_Range_insertBookmark_276 = (name: string) => void;
-type Auth_Range_insertBookmark_276 = (name: string) => void;
-type _check_Range_insertBookmark_276 = IsExact<Ref_Range_insertBookmark_276, Auth_Range_insertBookmark_276>;
-type _assert_Range_insertBookmark_276 = Expect<_check_Range_insertBookmark_276>;
-
-type Ref_Range_insertComment_277 = (commentText: string) => DocxEditor.Comment;
-type Auth_Range_insertComment_277 = (commentText: string) => DocxEditor.Comment;
-type _check_Range_insertComment_277 = IsExact<Ref_Range_insertComment_277, Auth_Range_insertComment_277>;
-type _assert_Range_insertComment_277 = Expect<_check_Range_insertComment_277>;
-
-type Ref_Range_insertParagraph_278 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
-type Auth_Range_insertParagraph_278 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
-type _check_Range_insertParagraph_278 = IsExact<Ref_Range_insertParagraph_278, Auth_Range_insertParagraph_278>;
-type _assert_Range_insertParagraph_278 = Expect<_check_Range_insertParagraph_278>;
-
-type Ref_Range_insertText_279 = (text: string, insertLocation: "Replace" | "Start" | "End" | "Before" | "After") => DocxEditor.Range;
-type Auth_Range_insertText_279 = (text: string, insertLocation: "Replace" | "Start" | "End" | "Before" | "After") => DocxEditor.Range;
-type _check_Range_insertText_279 = IsExact<Ref_Range_insertText_279, Auth_Range_insertText_279>;
-type _assert_Range_insertText_279 = Expect<_check_Range_insertText_279>;
-
-type Ref_Range_paragraphs_280 = () => DocxEditor.ParagraphCollection;
-type Auth_Range_paragraphs_280 = () => DocxEditor.ParagraphCollection;
-type _check_Range_paragraphs_280 = IsExact<Ref_Range_paragraphs_280, Auth_Range_paragraphs_280>;
-type _assert_Range_paragraphs_280 = Expect<_check_Range_paragraphs_280>;
-
-type Ref_Range_paragraphs_readonly_281 = { readonly value: DocxEditor.ParagraphCollection };
-type Auth_Range_paragraphs_readonly_281 = { readonly value: DocxEditor.ParagraphCollection };
-type _check_Range_paragraphs_readonly_281 = IsExact<Ref_Range_paragraphs_readonly_281, Auth_Range_paragraphs_readonly_281>;
-type _assert_Range_paragraphs_readonly_281 = Expect<_check_Range_paragraphs_readonly_281>;
-
-type Ref_Range_revisions_282 = () => DocxEditor.RevisionCollection;
-type Auth_Range_revisions_282 = () => DocxEditor.RevisionCollection;
-type _check_Range_revisions_282 = IsExact<Ref_Range_revisions_282, Auth_Range_revisions_282>;
-type _assert_Range_revisions_282 = Expect<_check_Range_revisions_282>;
-
-type Ref_Range_revisions_readonly_283 = { readonly value: DocxEditor.RevisionCollection };
-type Auth_Range_revisions_readonly_283 = { readonly value: DocxEditor.RevisionCollection };
-type _check_Range_revisions_readonly_283 = IsExact<Ref_Range_revisions_readonly_283, Auth_Range_revisions_readonly_283>;
-type _assert_Range_revisions_readonly_283 = Expect<_check_Range_revisions_readonly_283>;
-
-type Ref_Range_search_284 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
-type Auth_Range_search_284 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
-type _check_Range_search_284 = IsExact<Ref_Range_search_284, Auth_Range_search_284>;
-type _assert_Range_search_284 = Expect<_check_Range_search_284>;
-
-type Ref_Range_select_285 = (selectionMode?: DocxEditor.SelectionMode) => void;
-type Auth_Range_select_285 = (selectionMode?: DocxEditor.SelectionMode) => void;
-type _check_Range_select_285 = IsExact<Ref_Range_select_285, Auth_Range_select_285>;
-type _assert_Range_select_285 = Expect<_check_Range_select_285>;
-
-type Ref_Range_select_286 = (selectionMode?: "Select" | "Start" | "End") => void;
-type Auth_Range_select_286 = (selectionMode?: "Select" | "Start" | "End") => void;
-type _check_Range_select_286 = IsExact<Ref_Range_select_286, Auth_Range_select_286>;
-type _assert_Range_select_286 = Expect<_check_Range_select_286>;
-
-type Ref_Range_style_287 = () => string;
-type Auth_Range_style_287 = () => string;
-type _check_Range_style_287 = IsExact<Ref_Range_style_287, Auth_Range_style_287>;
-type _assert_Range_style_287 = Expect<_check_Range_style_287>;
-
-type Ref_Range_style_readonly_288 = { value: string };
-type Auth_Range_style_readonly_288 = { value: string };
-type _check_Range_style_readonly_288 = IsExact<Ref_Range_style_readonly_288, Auth_Range_style_readonly_288>;
-type _assert_Range_style_readonly_288 = Expect<_check_Range_style_readonly_288>;
-
-type Ref_Range_text_289 = () => string;
-type Auth_Range_text_289 = () => string;
-type _check_Range_text_289 = IsExact<Ref_Range_text_289, Auth_Range_text_289>;
-type _assert_Range_text_289 = Expect<_check_Range_text_289>;
-
-type Ref_Range_text_readonly_290 = { readonly value: string };
-type Auth_Range_text_readonly_290 = { readonly value: string };
-type _check_Range_text_readonly_290 = IsExact<Ref_Range_text_readonly_290, Auth_Range_text_readonly_290>;
-type _assert_Range_text_readonly_290 = Expect<_check_Range_text_readonly_290>;
-
-type Ref_RangeCollection_getFirst_291 = () => DocxEditor.Range;
-type Auth_RangeCollection_getFirst_291 = () => DocxEditor.Range;
-type _check_RangeCollection_getFirst_291 = IsExact<Ref_RangeCollection_getFirst_291, Auth_RangeCollection_getFirst_291>;
-type _assert_RangeCollection_getFirst_291 = Expect<_check_RangeCollection_getFirst_291>;
-
-type Ref_RangeCollection_items_292 = () => DocxEditor.Range[];
-type Auth_RangeCollection_items_292 = () => DocxEditor.Range[];
-type _check_RangeCollection_items_292 = IsExact<Ref_RangeCollection_items_292, Auth_RangeCollection_items_292>;
-type _assert_RangeCollection_items_292 = Expect<_check_RangeCollection_items_292>;
-
-type Ref_RangeCollection_items_readonly_293 = { readonly value: DocxEditor.Range[] };
-type Auth_RangeCollection_items_readonly_293 = { readonly value: DocxEditor.Range[] };
-type _check_RangeCollection_items_readonly_293 = IsExact<Ref_RangeCollection_items_readonly_293, Auth_RangeCollection_items_readonly_293>;
-type _assert_RangeCollection_items_readonly_293 = Expect<_check_RangeCollection_items_readonly_293>;
-
-type Ref_RequestContext_document_294 = () => DocxEditor.Document;
-type Auth_RequestContext_document_294 = () => DocxEditor.Document;
-type _check_RequestContext_document_294 = IsExact<Ref_RequestContext_document_294, Auth_RequestContext_document_294>;
-type _assert_RequestContext_document_294 = Expect<_check_RequestContext_document_294>;
-
-type Ref_RequestContext_document_readonly_295 = { readonly value: DocxEditor.Document };
-type Auth_RequestContext_document_readonly_295 = { readonly value: DocxEditor.Document };
-type _check_RequestContext_document_readonly_295 = IsExact<Ref_RequestContext_document_readonly_295, Auth_RequestContext_document_readonly_295>;
-type _assert_RequestContext_document_readonly_295 = Expect<_check_RequestContext_document_readonly_295>;
-
-type Ref_Revision_accept_296 = () => void;
-type Auth_Revision_accept_296 = () => void;
-type _check_Revision_accept_296 = IsExact<Ref_Revision_accept_296, Auth_Revision_accept_296>;
-type _assert_Revision_accept_296 = Expect<_check_Revision_accept_296>;
-
-type Ref_Revision_author_297 = () => string;
-type Auth_Revision_author_297 = () => string;
-type _check_Revision_author_297 = IsExact<Ref_Revision_author_297, Auth_Revision_author_297>;
-type _assert_Revision_author_297 = Expect<_check_Revision_author_297>;
-
-type Ref_Revision_author_readonly_298 = { readonly value: string };
-type Auth_Revision_author_readonly_298 = { readonly value: string };
-type _check_Revision_author_readonly_298 = IsExact<Ref_Revision_author_readonly_298, Auth_Revision_author_readonly_298>;
-type _assert_Revision_author_readonly_298 = Expect<_check_Revision_author_readonly_298>;
-
-type Ref_Revision_date_299 = () => Date;
-type Auth_Revision_date_299 = () => Date;
-type _check_Revision_date_299 = IsExact<Ref_Revision_date_299, Auth_Revision_date_299>;
-type _assert_Revision_date_299 = Expect<_check_Revision_date_299>;
-
-type Ref_Revision_date_readonly_300 = { readonly value: Date };
-type Auth_Revision_date_readonly_300 = { readonly value: Date };
-type _check_Revision_date_readonly_300 = IsExact<Ref_Revision_date_readonly_300, Auth_Revision_date_readonly_300>;
-type _assert_Revision_date_readonly_300 = Expect<_check_Revision_date_readonly_300>;
-
-type Ref_Revision_range_301 = () => DocxEditor.Range;
-type Auth_Revision_range_301 = () => DocxEditor.Range;
-type _check_Revision_range_301 = IsExact<Ref_Revision_range_301, Auth_Revision_range_301>;
-type _assert_Revision_range_301 = Expect<_check_Revision_range_301>;
-
-type Ref_Revision_range_readonly_302 = { readonly value: DocxEditor.Range };
-type Auth_Revision_range_readonly_302 = { readonly value: DocxEditor.Range };
-type _check_Revision_range_readonly_302 = IsExact<Ref_Revision_range_readonly_302, Auth_Revision_range_readonly_302>;
-type _assert_Revision_range_readonly_302 = Expect<_check_Revision_range_readonly_302>;
-
-type Ref_Revision_reject_303 = () => void;
-type Auth_Revision_reject_303 = () => void;
-type _check_Revision_reject_303 = IsExact<Ref_Revision_reject_303, Auth_Revision_reject_303>;
-type _assert_Revision_reject_303 = Expect<_check_Revision_reject_303>;
-
-type Ref_Revision_type_304 = () => "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete";
-type Auth_Revision_type_304 = () => "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete";
-type _check_Revision_type_304 = IsExact<Ref_Revision_type_304, Auth_Revision_type_304>;
-type _assert_Revision_type_304 = Expect<_check_Revision_type_304>;
-
-type Ref_Revision_type_readonly_305 = { readonly value: "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete" };
-type Auth_Revision_type_readonly_305 = { readonly value: "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete" };
-type _check_Revision_type_readonly_305 = IsExact<Ref_Revision_type_readonly_305, Auth_Revision_type_readonly_305>;
-type _assert_Revision_type_readonly_305 = Expect<_check_Revision_type_readonly_305>;
-
-type Ref_RevisionCollection_acceptAll_306 = () => void;
-type Auth_RevisionCollection_acceptAll_306 = () => void;
-type _check_RevisionCollection_acceptAll_306 = IsExact<Ref_RevisionCollection_acceptAll_306, Auth_RevisionCollection_acceptAll_306>;
-type _assert_RevisionCollection_acceptAll_306 = Expect<_check_RevisionCollection_acceptAll_306>;
-
-type Ref_RevisionCollection_items_307 = () => DocxEditor.Revision[];
-type Auth_RevisionCollection_items_307 = () => DocxEditor.Revision[];
-type _check_RevisionCollection_items_307 = IsExact<Ref_RevisionCollection_items_307, Auth_RevisionCollection_items_307>;
-type _assert_RevisionCollection_items_307 = Expect<_check_RevisionCollection_items_307>;
-
-type Ref_RevisionCollection_items_readonly_308 = { readonly value: DocxEditor.Revision[] };
-type Auth_RevisionCollection_items_readonly_308 = { readonly value: DocxEditor.Revision[] };
-type _check_RevisionCollection_items_readonly_308 = IsExact<Ref_RevisionCollection_items_readonly_308, Auth_RevisionCollection_items_readonly_308>;
-type _assert_RevisionCollection_items_readonly_308 = Expect<_check_RevisionCollection_items_readonly_308>;
-
-type Ref_RevisionCollection_rejectAll_309 = () => void;
-type Auth_RevisionCollection_rejectAll_309 = () => void;
-type _check_RevisionCollection_rejectAll_309 = IsExact<Ref_RevisionCollection_rejectAll_309, Auth_RevisionCollection_rejectAll_309>;
-type _assert_RevisionCollection_rejectAll_309 = Expect<_check_RevisionCollection_rejectAll_309>;
-
-type Ref_SearchOptions_ignorePunct_310 = () => boolean;
-type Auth_SearchOptions_ignorePunct_310 = () => boolean;
-type _check_SearchOptions_ignorePunct_310 = IsExact<Ref_SearchOptions_ignorePunct_310, Auth_SearchOptions_ignorePunct_310>;
-type _assert_SearchOptions_ignorePunct_310 = Expect<_check_SearchOptions_ignorePunct_310>;
-
-type Ref_SearchOptions_ignorePunct_readonly_311 = { value: boolean };
-type Auth_SearchOptions_ignorePunct_readonly_311 = { value: boolean };
-type _check_SearchOptions_ignorePunct_readonly_311 = IsExact<Ref_SearchOptions_ignorePunct_readonly_311, Auth_SearchOptions_ignorePunct_readonly_311>;
-type _assert_SearchOptions_ignorePunct_readonly_311 = Expect<_check_SearchOptions_ignorePunct_readonly_311>;
-
-type Ref_SearchOptions_ignoreSpace_312 = () => boolean;
-type Auth_SearchOptions_ignoreSpace_312 = () => boolean;
-type _check_SearchOptions_ignoreSpace_312 = IsExact<Ref_SearchOptions_ignoreSpace_312, Auth_SearchOptions_ignoreSpace_312>;
-type _assert_SearchOptions_ignoreSpace_312 = Expect<_check_SearchOptions_ignoreSpace_312>;
-
-type Ref_SearchOptions_ignoreSpace_readonly_313 = { value: boolean };
-type Auth_SearchOptions_ignoreSpace_readonly_313 = { value: boolean };
-type _check_SearchOptions_ignoreSpace_readonly_313 = IsExact<Ref_SearchOptions_ignoreSpace_readonly_313, Auth_SearchOptions_ignoreSpace_readonly_313>;
-type _assert_SearchOptions_ignoreSpace_readonly_313 = Expect<_check_SearchOptions_ignoreSpace_readonly_313>;
-
-type Ref_SearchOptions_matchCase_314 = () => boolean;
-type Auth_SearchOptions_matchCase_314 = () => boolean;
-type _check_SearchOptions_matchCase_314 = IsExact<Ref_SearchOptions_matchCase_314, Auth_SearchOptions_matchCase_314>;
-type _assert_SearchOptions_matchCase_314 = Expect<_check_SearchOptions_matchCase_314>;
-
-type Ref_SearchOptions_matchCase_readonly_315 = { value: boolean };
-type Auth_SearchOptions_matchCase_readonly_315 = { value: boolean };
-type _check_SearchOptions_matchCase_readonly_315 = IsExact<Ref_SearchOptions_matchCase_readonly_315, Auth_SearchOptions_matchCase_readonly_315>;
-type _assert_SearchOptions_matchCase_readonly_315 = Expect<_check_SearchOptions_matchCase_readonly_315>;
-
-type Ref_SearchOptions_matchWholeWord_316 = () => boolean;
-type Auth_SearchOptions_matchWholeWord_316 = () => boolean;
-type _check_SearchOptions_matchWholeWord_316 = IsExact<Ref_SearchOptions_matchWholeWord_316, Auth_SearchOptions_matchWholeWord_316>;
-type _assert_SearchOptions_matchWholeWord_316 = Expect<_check_SearchOptions_matchWholeWord_316>;
-
-type Ref_SearchOptions_matchWholeWord_readonly_317 = { value: boolean };
-type Auth_SearchOptions_matchWholeWord_readonly_317 = { value: boolean };
-type _check_SearchOptions_matchWholeWord_readonly_317 = IsExact<Ref_SearchOptions_matchWholeWord_readonly_317, Auth_SearchOptions_matchWholeWord_readonly_317>;
-type _assert_SearchOptions_matchWholeWord_readonly_317 = Expect<_check_SearchOptions_matchWholeWord_readonly_317>;
-
-type Ref_SearchOptions_matchWildcards_318 = () => boolean;
-type Auth_SearchOptions_matchWildcards_318 = () => boolean;
-type _check_SearchOptions_matchWildcards_318 = IsExact<Ref_SearchOptions_matchWildcards_318, Auth_SearchOptions_matchWildcards_318>;
-type _assert_SearchOptions_matchWildcards_318 = Expect<_check_SearchOptions_matchWildcards_318>;
-
-type Ref_SearchOptions_matchWildcards_readonly_319 = { value: boolean };
-type Auth_SearchOptions_matchWildcards_readonly_319 = { value: boolean };
-type _check_SearchOptions_matchWildcards_readonly_319 = IsExact<Ref_SearchOptions_matchWildcards_readonly_319, Auth_SearchOptions_matchWildcards_readonly_319>;
-type _assert_SearchOptions_matchWildcards_readonly_319 = Expect<_check_SearchOptions_matchWildcards_readonly_319>;
-
-type Ref_Section_body_320 = () => DocxEditor.Body;
-type Auth_Section_body_320 = () => DocxEditor.Body;
-type _check_Section_body_320 = IsExact<Ref_Section_body_320, Auth_Section_body_320>;
-type _assert_Section_body_320 = Expect<_check_Section_body_320>;
-
-type Ref_Section_body_readonly_321 = { readonly value: DocxEditor.Body };
-type Auth_Section_body_readonly_321 = { readonly value: DocxEditor.Body };
-type _check_Section_body_readonly_321 = IsExact<Ref_Section_body_readonly_321, Auth_Section_body_readonly_321>;
-type _assert_Section_body_readonly_321 = Expect<_check_Section_body_readonly_321>;
-
-type Ref_Section_getFooter_322 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
-type Auth_Section_getFooter_322 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
-type _check_Section_getFooter_322 = IsExact<Ref_Section_getFooter_322, Auth_Section_getFooter_322>;
-type _assert_Section_getFooter_322 = Expect<_check_Section_getFooter_322>;
-
-type Ref_Section_getFooter_323 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
-type Auth_Section_getFooter_323 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
-type _check_Section_getFooter_323 = IsExact<Ref_Section_getFooter_323, Auth_Section_getFooter_323>;
-type _assert_Section_getFooter_323 = Expect<_check_Section_getFooter_323>;
-
-type Ref_Section_getHeader_324 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
-type Auth_Section_getHeader_324 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
-type _check_Section_getHeader_324 = IsExact<Ref_Section_getHeader_324, Auth_Section_getHeader_324>;
-type _assert_Section_getHeader_324 = Expect<_check_Section_getHeader_324>;
-
-type Ref_Section_getHeader_325 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
-type Auth_Section_getHeader_325 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
-type _check_Section_getHeader_325 = IsExact<Ref_Section_getHeader_325, Auth_Section_getHeader_325>;
-type _assert_Section_getHeader_325 = Expect<_check_Section_getHeader_325>;
-
-type Ref_Section_getNext_326 = () => DocxEditor.Section;
-type Auth_Section_getNext_326 = () => DocxEditor.Section;
-type _check_Section_getNext_326 = IsExact<Ref_Section_getNext_326, Auth_Section_getNext_326>;
-type _assert_Section_getNext_326 = Expect<_check_Section_getNext_326>;
-
-type Ref_Section_pageSetup_327 = () => DocxEditor.PageSetup;
-type Auth_Section_pageSetup_327 = () => DocxEditor.PageSetup;
-type _check_Section_pageSetup_327 = IsExact<Ref_Section_pageSetup_327, Auth_Section_pageSetup_327>;
-type _assert_Section_pageSetup_327 = Expect<_check_Section_pageSetup_327>;
-
-type Ref_Section_pageSetup_readonly_328 = { readonly value: DocxEditor.PageSetup };
-type Auth_Section_pageSetup_readonly_328 = { readonly value: DocxEditor.PageSetup };
-type _check_Section_pageSetup_readonly_328 = IsExact<Ref_Section_pageSetup_readonly_328, Auth_Section_pageSetup_readonly_328>;
-type _assert_Section_pageSetup_readonly_328 = Expect<_check_Section_pageSetup_readonly_328>;
-
-type Ref_SectionCollection_getFirst_329 = () => DocxEditor.Section;
-type Auth_SectionCollection_getFirst_329 = () => DocxEditor.Section;
-type _check_SectionCollection_getFirst_329 = IsExact<Ref_SectionCollection_getFirst_329, Auth_SectionCollection_getFirst_329>;
-type _assert_SectionCollection_getFirst_329 = Expect<_check_SectionCollection_getFirst_329>;
-
-type Ref_SectionCollection_items_330 = () => DocxEditor.Section[];
-type Auth_SectionCollection_items_330 = () => DocxEditor.Section[];
-type _check_SectionCollection_items_330 = IsExact<Ref_SectionCollection_items_330, Auth_SectionCollection_items_330>;
-type _assert_SectionCollection_items_330 = Expect<_check_SectionCollection_items_330>;
-
-type Ref_SectionCollection_items_readonly_331 = { readonly value: DocxEditor.Section[] };
-type Auth_SectionCollection_items_readonly_331 = { readonly value: DocxEditor.Section[] };
-type _check_SectionCollection_items_readonly_331 = IsExact<Ref_SectionCollection_items_readonly_331, Auth_SectionCollection_items_readonly_331>;
-type _assert_SectionCollection_items_readonly_331 = Expect<_check_SectionCollection_items_readonly_331>;
-
-type Ref_Style_baseStyle_332 = () => string;
-type Auth_Style_baseStyle_332 = () => string;
-type _check_Style_baseStyle_332 = IsExact<Ref_Style_baseStyle_332, Auth_Style_baseStyle_332>;
-type _assert_Style_baseStyle_332 = Expect<_check_Style_baseStyle_332>;
-
-type Ref_Style_baseStyle_readonly_333 = { value: string };
-type Auth_Style_baseStyle_readonly_333 = { value: string };
-type _check_Style_baseStyle_readonly_333 = IsExact<Ref_Style_baseStyle_readonly_333, Auth_Style_baseStyle_readonly_333>;
-type _assert_Style_baseStyle_readonly_333 = Expect<_check_Style_baseStyle_readonly_333>;
-
-type Ref_Style_builtIn_334 = () => boolean;
-type Auth_Style_builtIn_334 = () => boolean;
-type _check_Style_builtIn_334 = IsExact<Ref_Style_builtIn_334, Auth_Style_builtIn_334>;
-type _assert_Style_builtIn_334 = Expect<_check_Style_builtIn_334>;
-
-type Ref_Style_builtIn_readonly_335 = { readonly value: boolean };
-type Auth_Style_builtIn_readonly_335 = { readonly value: boolean };
-type _check_Style_builtIn_readonly_335 = IsExact<Ref_Style_builtIn_readonly_335, Auth_Style_builtIn_readonly_335>;
-type _assert_Style_builtIn_readonly_335 = Expect<_check_Style_builtIn_readonly_335>;
-
-type Ref_Style_linked_336 = () => boolean;
-type Auth_Style_linked_336 = () => boolean;
-type _check_Style_linked_336 = IsExact<Ref_Style_linked_336, Auth_Style_linked_336>;
-type _assert_Style_linked_336 = Expect<_check_Style_linked_336>;
-
-type Ref_Style_linked_readonly_337 = { readonly value: boolean };
-type Auth_Style_linked_readonly_337 = { readonly value: boolean };
-type _check_Style_linked_readonly_337 = IsExact<Ref_Style_linked_readonly_337, Auth_Style_linked_readonly_337>;
-type _assert_Style_linked_readonly_337 = Expect<_check_Style_linked_readonly_337>;
-
-type Ref_Style_nameLocal_338 = () => string;
-type Auth_Style_nameLocal_338 = () => string;
-type _check_Style_nameLocal_338 = IsExact<Ref_Style_nameLocal_338, Auth_Style_nameLocal_338>;
-type _assert_Style_nameLocal_338 = Expect<_check_Style_nameLocal_338>;
-
-type Ref_Style_nameLocal_readonly_339 = { readonly value: string };
-type Auth_Style_nameLocal_readonly_339 = { readonly value: string };
-type _check_Style_nameLocal_readonly_339 = IsExact<Ref_Style_nameLocal_readonly_339, Auth_Style_nameLocal_readonly_339>;
-type _assert_Style_nameLocal_readonly_339 = Expect<_check_Style_nameLocal_readonly_339>;
-
-type Ref_Style_nextParagraphStyle_340 = () => string;
-type Auth_Style_nextParagraphStyle_340 = () => string;
-type _check_Style_nextParagraphStyle_340 = IsExact<Ref_Style_nextParagraphStyle_340, Auth_Style_nextParagraphStyle_340>;
-type _assert_Style_nextParagraphStyle_340 = Expect<_check_Style_nextParagraphStyle_340>;
-
-type Ref_Style_nextParagraphStyle_readonly_341 = { value: string };
-type Auth_Style_nextParagraphStyle_readonly_341 = { value: string };
-type _check_Style_nextParagraphStyle_readonly_341 = IsExact<Ref_Style_nextParagraphStyle_readonly_341, Auth_Style_nextParagraphStyle_readonly_341>;
-type _assert_Style_nextParagraphStyle_readonly_341 = Expect<_check_Style_nextParagraphStyle_readonly_341>;
-
-type Ref_Style_priority_342 = () => number;
-type Auth_Style_priority_342 = () => number;
-type _check_Style_priority_342 = IsExact<Ref_Style_priority_342, Auth_Style_priority_342>;
-type _assert_Style_priority_342 = Expect<_check_Style_priority_342>;
-
-type Ref_Style_priority_readonly_343 = { value: number };
-type Auth_Style_priority_readonly_343 = { value: number };
-type _check_Style_priority_readonly_343 = IsExact<Ref_Style_priority_readonly_343, Auth_Style_priority_readonly_343>;
-type _assert_Style_priority_readonly_343 = Expect<_check_Style_priority_readonly_343>;
-
-type Ref_Style_quickStyle_344 = () => boolean;
-type Auth_Style_quickStyle_344 = () => boolean;
-type _check_Style_quickStyle_344 = IsExact<Ref_Style_quickStyle_344, Auth_Style_quickStyle_344>;
-type _assert_Style_quickStyle_344 = Expect<_check_Style_quickStyle_344>;
-
-type Ref_Style_quickStyle_readonly_345 = { value: boolean };
-type Auth_Style_quickStyle_readonly_345 = { value: boolean };
-type _check_Style_quickStyle_readonly_345 = IsExact<Ref_Style_quickStyle_readonly_345, Auth_Style_quickStyle_readonly_345>;
-type _assert_Style_quickStyle_readonly_345 = Expect<_check_Style_quickStyle_readonly_345>;
-
-type Ref_Style_type_346 = () => "Character" | "List" | "Paragraph" | "Table";
-type Auth_Style_type_346 = () => "Character" | "List" | "Paragraph" | "Table";
-type _check_Style_type_346 = IsExact<Ref_Style_type_346, Auth_Style_type_346>;
-type _assert_Style_type_346 = Expect<_check_Style_type_346>;
-
-type Ref_Style_type_readonly_347 = { readonly value: "Character" | "List" | "Paragraph" | "Table" };
-type Auth_Style_type_readonly_347 = { readonly value: "Character" | "List" | "Paragraph" | "Table" };
-type _check_Style_type_readonly_347 = IsExact<Ref_Style_type_readonly_347, Auth_Style_type_readonly_347>;
-type _assert_Style_type_readonly_347 = Expect<_check_Style_type_readonly_347>;
-
-type Ref_Style_unhideWhenUsed_348 = () => boolean;
-type Auth_Style_unhideWhenUsed_348 = () => boolean;
-type _check_Style_unhideWhenUsed_348 = IsExact<Ref_Style_unhideWhenUsed_348, Auth_Style_unhideWhenUsed_348>;
-type _assert_Style_unhideWhenUsed_348 = Expect<_check_Style_unhideWhenUsed_348>;
-
-type Ref_Style_unhideWhenUsed_readonly_349 = { value: boolean };
-type Auth_Style_unhideWhenUsed_readonly_349 = { value: boolean };
-type _check_Style_unhideWhenUsed_readonly_349 = IsExact<Ref_Style_unhideWhenUsed_readonly_349, Auth_Style_unhideWhenUsed_readonly_349>;
-type _assert_Style_unhideWhenUsed_readonly_349 = Expect<_check_Style_unhideWhenUsed_readonly_349>;
-
-type Ref_Style_visibility_350 = () => boolean;
-type Auth_Style_visibility_350 = () => boolean;
-type _check_Style_visibility_350 = IsExact<Ref_Style_visibility_350, Auth_Style_visibility_350>;
-type _assert_Style_visibility_350 = Expect<_check_Style_visibility_350>;
-
-type Ref_Style_visibility_readonly_351 = { value: boolean };
-type Auth_Style_visibility_readonly_351 = { value: boolean };
-type _check_Style_visibility_readonly_351 = IsExact<Ref_Style_visibility_readonly_351, Auth_Style_visibility_readonly_351>;
-type _assert_Style_visibility_readonly_351 = Expect<_check_Style_visibility_readonly_351>;
-
-type Ref_StyleCollection_getByNameOrNullObject_352 = (name: string) => DocxEditor.Style;
-type Auth_StyleCollection_getByNameOrNullObject_352 = (name: string) => DocxEditor.Style;
-type _check_StyleCollection_getByNameOrNullObject_352 = IsExact<Ref_StyleCollection_getByNameOrNullObject_352, Auth_StyleCollection_getByNameOrNullObject_352>;
-type _assert_StyleCollection_getByNameOrNullObject_352 = Expect<_check_StyleCollection_getByNameOrNullObject_352>;
-
-type Ref_StyleCollection_getCount_353 = () => DocxEditor.ClientResult<number>;
-type Auth_StyleCollection_getCount_353 = () => DocxEditor.ClientResult<number>;
-type _check_StyleCollection_getCount_353 = IsExact<Ref_StyleCollection_getCount_353, Auth_StyleCollection_getCount_353>;
-type _assert_StyleCollection_getCount_353 = Expect<_check_StyleCollection_getCount_353>;
-
-type Ref_StyleCollection_items_354 = () => DocxEditor.Style[];
-type Auth_StyleCollection_items_354 = () => DocxEditor.Style[];
-type _check_StyleCollection_items_354 = IsExact<Ref_StyleCollection_items_354, Auth_StyleCollection_items_354>;
-type _assert_StyleCollection_items_354 = Expect<_check_StyleCollection_items_354>;
-
-type Ref_StyleCollection_items_readonly_355 = { readonly value: DocxEditor.Style[] };
-type Auth_StyleCollection_items_readonly_355 = { readonly value: DocxEditor.Style[] };
-type _check_StyleCollection_items_readonly_355 = IsExact<Ref_StyleCollection_items_readonly_355, Auth_StyleCollection_items_readonly_355>;
-type _assert_StyleCollection_items_readonly_355 = Expect<_check_StyleCollection_items_readonly_355>;
-
-type Ref_run_356 = (objects: DocxEditor.ClientObject[], batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type Auth_run_356 = (objects: DocxEditor.ClientObject[], batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type _check_run_356 = IsExact<Ref_run_356, Auth_run_356>;
-type _assert_run_356 = Expect<_check_run_356>;
-
-type Ref_run_357 = (object: DocxEditor.ClientObject, batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type Auth_run_357 = (object: DocxEditor.ClientObject, batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type _check_run_357 = IsExact<Ref_run_357, Auth_run_357>;
-type _assert_run_357 = Expect<_check_run_357>;
-
-type Ref_run_358 = (batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type Auth_run_358 = (batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
-type _check_run_358 = IsExact<Ref_run_358, Auth_run_358>;
-type _assert_run_358 = Expect<_check_run_358>;
+type Ref_Document_autoHyphenation_133 = () => boolean;
+type Auth_Document_autoHyphenation_133 = () => boolean;
+type _check_Document_autoHyphenation_133 = IsExact<Ref_Document_autoHyphenation_133, Auth_Document_autoHyphenation_133>;
+type _assert_Document_autoHyphenation_133 = Expect<_check_Document_autoHyphenation_133>;
+
+type Ref_Document_autoHyphenation_readonly_134 = { value: boolean };
+type Auth_Document_autoHyphenation_readonly_134 = { value: boolean };
+type _check_Document_autoHyphenation_readonly_134 = IsExact<Ref_Document_autoHyphenation_readonly_134, Auth_Document_autoHyphenation_readonly_134>;
+type _assert_Document_autoHyphenation_readonly_134 = Expect<_check_Document_autoHyphenation_readonly_134>;
+
+type Ref_Document_body_135 = () => DocxEditor.Body;
+type Auth_Document_body_135 = () => DocxEditor.Body;
+type _check_Document_body_135 = IsExact<Ref_Document_body_135, Auth_Document_body_135>;
+type _assert_Document_body_135 = Expect<_check_Document_body_135>;
+
+type Ref_Document_body_readonly_136 = { readonly value: DocxEditor.Body };
+type Auth_Document_body_readonly_136 = { readonly value: DocxEditor.Body };
+type _check_Document_body_readonly_136 = IsExact<Ref_Document_body_readonly_136, Auth_Document_body_readonly_136>;
+type _assert_Document_body_readonly_136 = Expect<_check_Document_body_readonly_136>;
+
+type Ref_Document_changeTrackingMode_137 = () => "Off" | "TrackAll" | "TrackMineOnly";
+type Auth_Document_changeTrackingMode_137 = () => "Off" | "TrackAll" | "TrackMineOnly";
+type _check_Document_changeTrackingMode_137 = IsExact<Ref_Document_changeTrackingMode_137, Auth_Document_changeTrackingMode_137>;
+type _assert_Document_changeTrackingMode_137 = Expect<_check_Document_changeTrackingMode_137>;
+
+type Ref_Document_changeTrackingMode_readonly_138 = { value: "Off" | "TrackAll" | "TrackMineOnly" };
+type Auth_Document_changeTrackingMode_readonly_138 = { value: "Off" | "TrackAll" | "TrackMineOnly" };
+type _check_Document_changeTrackingMode_readonly_138 = IsExact<Ref_Document_changeTrackingMode_readonly_138, Auth_Document_changeTrackingMode_readonly_138>;
+type _assert_Document_changeTrackingMode_readonly_138 = Expect<_check_Document_changeTrackingMode_readonly_138>;
+
+type Ref_Document_comments_139 = () => DocxEditor.CommentCollection;
+type Auth_Document_comments_139 = () => DocxEditor.CommentCollection;
+type _check_Document_comments_139 = IsExact<Ref_Document_comments_139, Auth_Document_comments_139>;
+type _assert_Document_comments_139 = Expect<_check_Document_comments_139>;
+
+type Ref_Document_comments_readonly_140 = { readonly value: DocxEditor.CommentCollection };
+type Auth_Document_comments_readonly_140 = { readonly value: DocxEditor.CommentCollection };
+type _check_Document_comments_readonly_140 = IsExact<Ref_Document_comments_readonly_140, Auth_Document_comments_readonly_140>;
+type _assert_Document_comments_readonly_140 = Expect<_check_Document_comments_readonly_140>;
+
+type Ref_Document_compare_141 = (filePath: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
+type Auth_Document_compare_141 = (filePath: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
+type _check_Document_compare_141 = IsExact<Ref_Document_compare_141, Auth_Document_compare_141>;
+type _assert_Document_compare_141 = Expect<_check_Document_compare_141>;
+
+type Ref_Document_compareFromBase64_142 = (base64File: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
+type Auth_Document_compareFromBase64_142 = (base64File: string, documentCompareOptions?: DocxEditor.DocumentCompareOptions) => void;
+type _check_Document_compareFromBase64_142 = IsExact<Ref_Document_compareFromBase64_142, Auth_Document_compareFromBase64_142>;
+type _assert_Document_compareFromBase64_142 = Expect<_check_Document_compareFromBase64_142>;
+
+type Ref_Document_consecutiveHyphensLimit_143 = () => number;
+type Auth_Document_consecutiveHyphensLimit_143 = () => number;
+type _check_Document_consecutiveHyphensLimit_143 = IsExact<Ref_Document_consecutiveHyphensLimit_143, Auth_Document_consecutiveHyphensLimit_143>;
+type _assert_Document_consecutiveHyphensLimit_143 = Expect<_check_Document_consecutiveHyphensLimit_143>;
+
+type Ref_Document_consecutiveHyphensLimit_readonly_144 = { value: number };
+type Auth_Document_consecutiveHyphensLimit_readonly_144 = { value: number };
+type _check_Document_consecutiveHyphensLimit_readonly_144 = IsExact<Ref_Document_consecutiveHyphensLimit_readonly_144, Auth_Document_consecutiveHyphensLimit_readonly_144>;
+type _assert_Document_consecutiveHyphensLimit_readonly_144 = Expect<_check_Document_consecutiveHyphensLimit_readonly_144>;
+
+type Ref_Document_contentControls_145 = () => DocxEditor.ContentControlCollection;
+type Auth_Document_contentControls_145 = () => DocxEditor.ContentControlCollection;
+type _check_Document_contentControls_145 = IsExact<Ref_Document_contentControls_145, Auth_Document_contentControls_145>;
+type _assert_Document_contentControls_145 = Expect<_check_Document_contentControls_145>;
+
+type Ref_Document_contentControls_readonly_146 = { readonly value: DocxEditor.ContentControlCollection };
+type Auth_Document_contentControls_readonly_146 = { readonly value: DocxEditor.ContentControlCollection };
+type _check_Document_contentControls_readonly_146 = IsExact<Ref_Document_contentControls_readonly_146, Auth_Document_contentControls_readonly_146>;
+type _assert_Document_contentControls_readonly_146 = Expect<_check_Document_contentControls_readonly_146>;
+
+type Ref_Document_deleteBookmark_147 = (name: string) => void;
+type Auth_Document_deleteBookmark_147 = (name: string) => void;
+type _check_Document_deleteBookmark_147 = IsExact<Ref_Document_deleteBookmark_147, Auth_Document_deleteBookmark_147>;
+type _assert_Document_deleteBookmark_147 = Expect<_check_Document_deleteBookmark_147>;
+
+type Ref_Document_getAnnotationById_148 = (id: string) => DocxEditor.Annotation;
+type Auth_Document_getAnnotationById_148 = (id: string) => DocxEditor.Annotation;
+type _check_Document_getAnnotationById_148 = IsExact<Ref_Document_getAnnotationById_148, Auth_Document_getAnnotationById_148>;
+type _assert_Document_getAnnotationById_148 = Expect<_check_Document_getAnnotationById_148>;
+
+type Ref_Document_getBookmarkRange_149 = (name: string) => DocxEditor.Range;
+type Auth_Document_getBookmarkRange_149 = (name: string) => DocxEditor.Range;
+type _check_Document_getBookmarkRange_149 = IsExact<Ref_Document_getBookmarkRange_149, Auth_Document_getBookmarkRange_149>;
+type _assert_Document_getBookmarkRange_149 = Expect<_check_Document_getBookmarkRange_149>;
+
+type Ref_Document_getBookmarkRangeOrNullObject_150 = (name: string) => DocxEditor.Range;
+type Auth_Document_getBookmarkRangeOrNullObject_150 = (name: string) => DocxEditor.Range;
+type _check_Document_getBookmarkRangeOrNullObject_150 = IsExact<Ref_Document_getBookmarkRangeOrNullObject_150, Auth_Document_getBookmarkRangeOrNullObject_150>;
+type _assert_Document_getBookmarkRangeOrNullObject_150 = Expect<_check_Document_getBookmarkRangeOrNullObject_150>;
+
+type Ref_Document_getStyles_151 = () => DocxEditor.StyleCollection;
+type Auth_Document_getStyles_151 = () => DocxEditor.StyleCollection;
+type _check_Document_getStyles_151 = IsExact<Ref_Document_getStyles_151, Auth_Document_getStyles_151>;
+type _assert_Document_getStyles_151 = Expect<_check_Document_getStyles_151>;
+
+type Ref_Document_hyphenateCaps_152 = () => boolean;
+type Auth_Document_hyphenateCaps_152 = () => boolean;
+type _check_Document_hyphenateCaps_152 = IsExact<Ref_Document_hyphenateCaps_152, Auth_Document_hyphenateCaps_152>;
+type _assert_Document_hyphenateCaps_152 = Expect<_check_Document_hyphenateCaps_152>;
+
+type Ref_Document_hyphenateCaps_readonly_153 = { value: boolean };
+type Auth_Document_hyphenateCaps_readonly_153 = { value: boolean };
+type _check_Document_hyphenateCaps_readonly_153 = IsExact<Ref_Document_hyphenateCaps_readonly_153, Auth_Document_hyphenateCaps_readonly_153>;
+type _assert_Document_hyphenateCaps_readonly_153 = Expect<_check_Document_hyphenateCaps_readonly_153>;
+
+type Ref_Document_hyphenationZone_154 = () => number;
+type Auth_Document_hyphenationZone_154 = () => number;
+type _check_Document_hyphenationZone_154 = IsExact<Ref_Document_hyphenationZone_154, Auth_Document_hyphenationZone_154>;
+type _assert_Document_hyphenationZone_154 = Expect<_check_Document_hyphenationZone_154>;
+
+type Ref_Document_hyphenationZone_readonly_155 = { value: number };
+type Auth_Document_hyphenationZone_readonly_155 = { value: number };
+type _check_Document_hyphenationZone_readonly_155 = IsExact<Ref_Document_hyphenationZone_readonly_155, Auth_Document_hyphenationZone_readonly_155>;
+type _assert_Document_hyphenationZone_readonly_155 = Expect<_check_Document_hyphenationZone_readonly_155>;
+
+type Ref_Document_paragraphs_156 = () => DocxEditor.ParagraphCollection;
+type Auth_Document_paragraphs_156 = () => DocxEditor.ParagraphCollection;
+type _check_Document_paragraphs_156 = IsExact<Ref_Document_paragraphs_156, Auth_Document_paragraphs_156>;
+type _assert_Document_paragraphs_156 = Expect<_check_Document_paragraphs_156>;
+
+type Ref_Document_paragraphs_readonly_157 = { readonly value: DocxEditor.ParagraphCollection };
+type Auth_Document_paragraphs_readonly_157 = { readonly value: DocxEditor.ParagraphCollection };
+type _check_Document_paragraphs_readonly_157 = IsExact<Ref_Document_paragraphs_readonly_157, Auth_Document_paragraphs_readonly_157>;
+type _assert_Document_paragraphs_readonly_157 = Expect<_check_Document_paragraphs_readonly_157>;
+
+type Ref_Document_properties_158 = () => DocxEditor.DocumentProperties;
+type Auth_Document_properties_158 = () => DocxEditor.DocumentProperties;
+type _check_Document_properties_158 = IsExact<Ref_Document_properties_158, Auth_Document_properties_158>;
+type _assert_Document_properties_158 = Expect<_check_Document_properties_158>;
+
+type Ref_Document_properties_readonly_159 = { readonly value: DocxEditor.DocumentProperties };
+type Auth_Document_properties_readonly_159 = { readonly value: DocxEditor.DocumentProperties };
+type _check_Document_properties_readonly_159 = IsExact<Ref_Document_properties_readonly_159, Auth_Document_properties_readonly_159>;
+type _assert_Document_properties_readonly_159 = Expect<_check_Document_properties_readonly_159>;
+
+type Ref_Document_removeDocumentInformation_160 = (removeDocInfoType: DocxEditor.RemoveDocInfoType) => void;
+type Auth_Document_removeDocumentInformation_160 = (removeDocInfoType: DocxEditor.RemoveDocInfoType) => void;
+type _check_Document_removeDocumentInformation_160 = IsExact<Ref_Document_removeDocumentInformation_160, Auth_Document_removeDocumentInformation_160>;
+type _assert_Document_removeDocumentInformation_160 = Expect<_check_Document_removeDocumentInformation_160>;
+
+type Ref_Document_removeDocumentInformation_161 = (removeDocInfoType: "Comments" | "Revisions" | "Versions" | "RemovePersonalInformation" | "EmailHeader" | "RoutingSlip" | "SendForReview" | "DocumentProperties" | "Template" | "DocumentWorkspace" | "InkAnnotations" | "DocumentServerProperties" | "DocumentManagementPolicy" | "ContentType" | "TaskpaneWebExtensions" | "AtMentions" | "DocumentTasks" | "DocumentIntelligence" | "CommentReactions" | "All") => void;
+type Auth_Document_removeDocumentInformation_161 = (removeDocInfoType: "Comments" | "Revisions" | "Versions" | "RemovePersonalInformation" | "EmailHeader" | "RoutingSlip" | "SendForReview" | "DocumentProperties" | "Template" | "DocumentWorkspace" | "InkAnnotations" | "DocumentServerProperties" | "DocumentManagementPolicy" | "ContentType" | "TaskpaneWebExtensions" | "AtMentions" | "DocumentTasks" | "DocumentIntelligence" | "CommentReactions" | "All") => void;
+type _check_Document_removeDocumentInformation_161 = IsExact<Ref_Document_removeDocumentInformation_161, Auth_Document_removeDocumentInformation_161>;
+type _assert_Document_removeDocumentInformation_161 = Expect<_check_Document_removeDocumentInformation_161>;
+
+type Ref_Document_revisions_162 = () => DocxEditor.RevisionCollection;
+type Auth_Document_revisions_162 = () => DocxEditor.RevisionCollection;
+type _check_Document_revisions_162 = IsExact<Ref_Document_revisions_162, Auth_Document_revisions_162>;
+type _assert_Document_revisions_162 = Expect<_check_Document_revisions_162>;
+
+type Ref_Document_revisions_readonly_163 = { readonly value: DocxEditor.RevisionCollection };
+type Auth_Document_revisions_readonly_163 = { readonly value: DocxEditor.RevisionCollection };
+type _check_Document_revisions_readonly_163 = IsExact<Ref_Document_revisions_readonly_163, Auth_Document_revisions_readonly_163>;
+type _assert_Document_revisions_readonly_163 = Expect<_check_Document_revisions_readonly_163>;
+
+type Ref_Document_sections_164 = () => DocxEditor.SectionCollection;
+type Auth_Document_sections_164 = () => DocxEditor.SectionCollection;
+type _check_Document_sections_164 = IsExact<Ref_Document_sections_164, Auth_Document_sections_164>;
+type _assert_Document_sections_164 = Expect<_check_Document_sections_164>;
+
+type Ref_Document_sections_readonly_165 = { readonly value: DocxEditor.SectionCollection };
+type Auth_Document_sections_readonly_165 = { readonly value: DocxEditor.SectionCollection };
+type _check_Document_sections_readonly_165 = IsExact<Ref_Document_sections_readonly_165, Auth_Document_sections_readonly_165>;
+type _assert_Document_sections_readonly_165 = Expect<_check_Document_sections_readonly_165>;
+
+type Ref_Document_tablesOfContents_166 = () => DocxEditor.TableOfContentsCollection;
+type Auth_Document_tablesOfContents_166 = () => DocxEditor.TableOfContentsCollection;
+type _check_Document_tablesOfContents_166 = IsExact<Ref_Document_tablesOfContents_166, Auth_Document_tablesOfContents_166>;
+type _assert_Document_tablesOfContents_166 = Expect<_check_Document_tablesOfContents_166>;
+
+type Ref_Document_tablesOfContents_readonly_167 = { readonly value: DocxEditor.TableOfContentsCollection };
+type Auth_Document_tablesOfContents_readonly_167 = { readonly value: DocxEditor.TableOfContentsCollection };
+type _check_Document_tablesOfContents_readonly_167 = IsExact<Ref_Document_tablesOfContents_readonly_167, Auth_Document_tablesOfContents_readonly_167>;
+type _assert_Document_tablesOfContents_readonly_167 = Expect<_check_Document_tablesOfContents_readonly_167>;
+
+type Ref_DocumentProperties_author_168 = () => string;
+type Auth_DocumentProperties_author_168 = () => string;
+type _check_DocumentProperties_author_168 = IsExact<Ref_DocumentProperties_author_168, Auth_DocumentProperties_author_168>;
+type _assert_DocumentProperties_author_168 = Expect<_check_DocumentProperties_author_168>;
+
+type Ref_DocumentProperties_author_readonly_169 = { value: string };
+type Auth_DocumentProperties_author_readonly_169 = { value: string };
+type _check_DocumentProperties_author_readonly_169 = IsExact<Ref_DocumentProperties_author_readonly_169, Auth_DocumentProperties_author_readonly_169>;
+type _assert_DocumentProperties_author_readonly_169 = Expect<_check_DocumentProperties_author_readonly_169>;
+
+type Ref_DocumentProperties_category_170 = () => string;
+type Auth_DocumentProperties_category_170 = () => string;
+type _check_DocumentProperties_category_170 = IsExact<Ref_DocumentProperties_category_170, Auth_DocumentProperties_category_170>;
+type _assert_DocumentProperties_category_170 = Expect<_check_DocumentProperties_category_170>;
+
+type Ref_DocumentProperties_category_readonly_171 = { value: string };
+type Auth_DocumentProperties_category_readonly_171 = { value: string };
+type _check_DocumentProperties_category_readonly_171 = IsExact<Ref_DocumentProperties_category_readonly_171, Auth_DocumentProperties_category_readonly_171>;
+type _assert_DocumentProperties_category_readonly_171 = Expect<_check_DocumentProperties_category_readonly_171>;
+
+type Ref_DocumentProperties_comments_172 = () => string;
+type Auth_DocumentProperties_comments_172 = () => string;
+type _check_DocumentProperties_comments_172 = IsExact<Ref_DocumentProperties_comments_172, Auth_DocumentProperties_comments_172>;
+type _assert_DocumentProperties_comments_172 = Expect<_check_DocumentProperties_comments_172>;
+
+type Ref_DocumentProperties_comments_readonly_173 = { value: string };
+type Auth_DocumentProperties_comments_readonly_173 = { value: string };
+type _check_DocumentProperties_comments_readonly_173 = IsExact<Ref_DocumentProperties_comments_readonly_173, Auth_DocumentProperties_comments_readonly_173>;
+type _assert_DocumentProperties_comments_readonly_173 = Expect<_check_DocumentProperties_comments_readonly_173>;
+
+type Ref_DocumentProperties_keywords_174 = () => string;
+type Auth_DocumentProperties_keywords_174 = () => string;
+type _check_DocumentProperties_keywords_174 = IsExact<Ref_DocumentProperties_keywords_174, Auth_DocumentProperties_keywords_174>;
+type _assert_DocumentProperties_keywords_174 = Expect<_check_DocumentProperties_keywords_174>;
+
+type Ref_DocumentProperties_keywords_readonly_175 = { value: string };
+type Auth_DocumentProperties_keywords_readonly_175 = { value: string };
+type _check_DocumentProperties_keywords_readonly_175 = IsExact<Ref_DocumentProperties_keywords_readonly_175, Auth_DocumentProperties_keywords_readonly_175>;
+type _assert_DocumentProperties_keywords_readonly_175 = Expect<_check_DocumentProperties_keywords_readonly_175>;
+
+type Ref_DocumentProperties_lastAuthor_176 = () => string;
+type Auth_DocumentProperties_lastAuthor_176 = () => string;
+type _check_DocumentProperties_lastAuthor_176 = IsExact<Ref_DocumentProperties_lastAuthor_176, Auth_DocumentProperties_lastAuthor_176>;
+type _assert_DocumentProperties_lastAuthor_176 = Expect<_check_DocumentProperties_lastAuthor_176>;
+
+type Ref_DocumentProperties_lastAuthor_readonly_177 = { readonly value: string };
+type Auth_DocumentProperties_lastAuthor_readonly_177 = { readonly value: string };
+type _check_DocumentProperties_lastAuthor_readonly_177 = IsExact<Ref_DocumentProperties_lastAuthor_readonly_177, Auth_DocumentProperties_lastAuthor_readonly_177>;
+type _assert_DocumentProperties_lastAuthor_readonly_177 = Expect<_check_DocumentProperties_lastAuthor_readonly_177>;
+
+type Ref_DocumentProperties_subject_178 = () => string;
+type Auth_DocumentProperties_subject_178 = () => string;
+type _check_DocumentProperties_subject_178 = IsExact<Ref_DocumentProperties_subject_178, Auth_DocumentProperties_subject_178>;
+type _assert_DocumentProperties_subject_178 = Expect<_check_DocumentProperties_subject_178>;
+
+type Ref_DocumentProperties_subject_readonly_179 = { value: string };
+type Auth_DocumentProperties_subject_readonly_179 = { value: string };
+type _check_DocumentProperties_subject_readonly_179 = IsExact<Ref_DocumentProperties_subject_readonly_179, Auth_DocumentProperties_subject_readonly_179>;
+type _assert_DocumentProperties_subject_readonly_179 = Expect<_check_DocumentProperties_subject_readonly_179>;
+
+type Ref_DocumentProperties_title_180 = () => string;
+type Auth_DocumentProperties_title_180 = () => string;
+type _check_DocumentProperties_title_180 = IsExact<Ref_DocumentProperties_title_180, Auth_DocumentProperties_title_180>;
+type _assert_DocumentProperties_title_180 = Expect<_check_DocumentProperties_title_180>;
+
+type Ref_DocumentProperties_title_readonly_181 = { value: string };
+type Auth_DocumentProperties_title_readonly_181 = { value: string };
+type _check_DocumentProperties_title_readonly_181 = IsExact<Ref_DocumentProperties_title_readonly_181, Auth_DocumentProperties_title_readonly_181>;
+type _assert_DocumentProperties_title_readonly_181 = Expect<_check_DocumentProperties_title_readonly_181>;
+
+type Ref_Font_bold_182 = () => boolean;
+type Auth_Font_bold_182 = () => boolean;
+type _check_Font_bold_182 = IsExact<Ref_Font_bold_182, Auth_Font_bold_182>;
+type _assert_Font_bold_182 = Expect<_check_Font_bold_182>;
+
+type Ref_Font_bold_readonly_183 = { value: boolean };
+type Auth_Font_bold_readonly_183 = { value: boolean };
+type _check_Font_bold_readonly_183 = IsExact<Ref_Font_bold_readonly_183, Auth_Font_bold_readonly_183>;
+type _assert_Font_bold_readonly_183 = Expect<_check_Font_bold_readonly_183>;
+
+type Ref_Font_color_184 = () => string;
+type Auth_Font_color_184 = () => string;
+type _check_Font_color_184 = IsExact<Ref_Font_color_184, Auth_Font_color_184>;
+type _assert_Font_color_184 = Expect<_check_Font_color_184>;
+
+type Ref_Font_color_readonly_185 = { value: string };
+type Auth_Font_color_readonly_185 = { value: string };
+type _check_Font_color_readonly_185 = IsExact<Ref_Font_color_readonly_185, Auth_Font_color_readonly_185>;
+type _assert_Font_color_readonly_185 = Expect<_check_Font_color_readonly_185>;
+
+type Ref_Font_italic_186 = () => boolean;
+type Auth_Font_italic_186 = () => boolean;
+type _check_Font_italic_186 = IsExact<Ref_Font_italic_186, Auth_Font_italic_186>;
+type _assert_Font_italic_186 = Expect<_check_Font_italic_186>;
+
+type Ref_Font_italic_readonly_187 = { value: boolean };
+type Auth_Font_italic_readonly_187 = { value: boolean };
+type _check_Font_italic_readonly_187 = IsExact<Ref_Font_italic_readonly_187, Auth_Font_italic_readonly_187>;
+type _assert_Font_italic_readonly_187 = Expect<_check_Font_italic_readonly_187>;
+
+type Ref_Font_name_188 = () => string;
+type Auth_Font_name_188 = () => string;
+type _check_Font_name_188 = IsExact<Ref_Font_name_188, Auth_Font_name_188>;
+type _assert_Font_name_188 = Expect<_check_Font_name_188>;
+
+type Ref_Font_name_readonly_189 = { value: string };
+type Auth_Font_name_readonly_189 = { value: string };
+type _check_Font_name_readonly_189 = IsExact<Ref_Font_name_readonly_189, Auth_Font_name_readonly_189>;
+type _assert_Font_name_readonly_189 = Expect<_check_Font_name_readonly_189>;
+
+type Ref_Font_size_190 = () => number;
+type Auth_Font_size_190 = () => number;
+type _check_Font_size_190 = IsExact<Ref_Font_size_190, Auth_Font_size_190>;
+type _assert_Font_size_190 = Expect<_check_Font_size_190>;
+
+type Ref_Font_size_readonly_191 = { value: number };
+type Auth_Font_size_readonly_191 = { value: number };
+type _check_Font_size_readonly_191 = IsExact<Ref_Font_size_readonly_191, Auth_Font_size_readonly_191>;
+type _assert_Font_size_readonly_191 = Expect<_check_Font_size_readonly_191>;
+
+type Ref_List_getLevelParagraphs_192 = (level: number) => DocxEditor.ParagraphCollection;
+type Auth_List_getLevelParagraphs_192 = (level: number) => DocxEditor.ParagraphCollection;
+type _check_List_getLevelParagraphs_192 = IsExact<Ref_List_getLevelParagraphs_192, Auth_List_getLevelParagraphs_192>;
+type _assert_List_getLevelParagraphs_192 = Expect<_check_List_getLevelParagraphs_192>;
+
+type Ref_List_id_193 = () => number;
+type Auth_List_id_193 = () => number;
+type _check_List_id_193 = IsExact<Ref_List_id_193, Auth_List_id_193>;
+type _assert_List_id_193 = Expect<_check_List_id_193>;
+
+type Ref_List_id_readonly_194 = { readonly value: number };
+type Auth_List_id_readonly_194 = { readonly value: number };
+type _check_List_id_readonly_194 = IsExact<Ref_List_id_readonly_194, Auth_List_id_readonly_194>;
+type _assert_List_id_readonly_194 = Expect<_check_List_id_readonly_194>;
+
+type Ref_List_insertParagraph_195 = (paragraphText: string, insertLocation: "Start" | "End" | "Before" | "After") => DocxEditor.Paragraph;
+type Auth_List_insertParagraph_195 = (paragraphText: string, insertLocation: "Start" | "End" | "Before" | "After") => DocxEditor.Paragraph;
+type _check_List_insertParagraph_195 = IsExact<Ref_List_insertParagraph_195, Auth_List_insertParagraph_195>;
+type _assert_List_insertParagraph_195 = Expect<_check_List_insertParagraph_195>;
+
+type Ref_List_paragraphs_196 = () => DocxEditor.ParagraphCollection;
+type Auth_List_paragraphs_196 = () => DocxEditor.ParagraphCollection;
+type _check_List_paragraphs_196 = IsExact<Ref_List_paragraphs_196, Auth_List_paragraphs_196>;
+type _assert_List_paragraphs_196 = Expect<_check_List_paragraphs_196>;
+
+type Ref_List_paragraphs_readonly_197 = { readonly value: DocxEditor.ParagraphCollection };
+type Auth_List_paragraphs_readonly_197 = { readonly value: DocxEditor.ParagraphCollection };
+type _check_List_paragraphs_readonly_197 = IsExact<Ref_List_paragraphs_readonly_197, Auth_List_paragraphs_readonly_197>;
+type _assert_List_paragraphs_readonly_197 = Expect<_check_List_paragraphs_readonly_197>;
+
+type Ref_ListCollection_getById_198 = (id: number) => DocxEditor.List;
+type Auth_ListCollection_getById_198 = (id: number) => DocxEditor.List;
+type _check_ListCollection_getById_198 = IsExact<Ref_ListCollection_getById_198, Auth_ListCollection_getById_198>;
+type _assert_ListCollection_getById_198 = Expect<_check_ListCollection_getById_198>;
+
+type Ref_ListCollection_getFirst_199 = () => DocxEditor.List;
+type Auth_ListCollection_getFirst_199 = () => DocxEditor.List;
+type _check_ListCollection_getFirst_199 = IsExact<Ref_ListCollection_getFirst_199, Auth_ListCollection_getFirst_199>;
+type _assert_ListCollection_getFirst_199 = Expect<_check_ListCollection_getFirst_199>;
+
+type Ref_ListCollection_items_200 = () => DocxEditor.List[];
+type Auth_ListCollection_items_200 = () => DocxEditor.List[];
+type _check_ListCollection_items_200 = IsExact<Ref_ListCollection_items_200, Auth_ListCollection_items_200>;
+type _assert_ListCollection_items_200 = Expect<_check_ListCollection_items_200>;
+
+type Ref_ListCollection_items_readonly_201 = { readonly value: DocxEditor.List[] };
+type Auth_ListCollection_items_readonly_201 = { readonly value: DocxEditor.List[] };
+type _check_ListCollection_items_readonly_201 = IsExact<Ref_ListCollection_items_readonly_201, Auth_ListCollection_items_readonly_201>;
+type _assert_ListCollection_items_readonly_201 = Expect<_check_ListCollection_items_readonly_201>;
+
+type Ref_ListItem_level_202 = () => number;
+type Auth_ListItem_level_202 = () => number;
+type _check_ListItem_level_202 = IsExact<Ref_ListItem_level_202, Auth_ListItem_level_202>;
+type _assert_ListItem_level_202 = Expect<_check_ListItem_level_202>;
+
+type Ref_ListItem_level_readonly_203 = { value: number };
+type Auth_ListItem_level_readonly_203 = { value: number };
+type _check_ListItem_level_readonly_203 = IsExact<Ref_ListItem_level_readonly_203, Auth_ListItem_level_readonly_203>;
+type _assert_ListItem_level_readonly_203 = Expect<_check_ListItem_level_readonly_203>;
+
+type Ref_NoteItem_body_204 = () => DocxEditor.Body;
+type Auth_NoteItem_body_204 = () => DocxEditor.Body;
+type _check_NoteItem_body_204 = IsExact<Ref_NoteItem_body_204, Auth_NoteItem_body_204>;
+type _assert_NoteItem_body_204 = Expect<_check_NoteItem_body_204>;
+
+type Ref_NoteItem_body_readonly_205 = { readonly value: DocxEditor.Body };
+type Auth_NoteItem_body_readonly_205 = { readonly value: DocxEditor.Body };
+type _check_NoteItem_body_readonly_205 = IsExact<Ref_NoteItem_body_readonly_205, Auth_NoteItem_body_readonly_205>;
+type _assert_NoteItem_body_readonly_205 = Expect<_check_NoteItem_body_readonly_205>;
+
+type Ref_NoteItem_delete_206 = () => void;
+type Auth_NoteItem_delete_206 = () => void;
+type _check_NoteItem_delete_206 = IsExact<Ref_NoteItem_delete_206, Auth_NoteItem_delete_206>;
+type _assert_NoteItem_delete_206 = Expect<_check_NoteItem_delete_206>;
+
+type Ref_NoteItem_getNext_207 = () => DocxEditor.NoteItem;
+type Auth_NoteItem_getNext_207 = () => DocxEditor.NoteItem;
+type _check_NoteItem_getNext_207 = IsExact<Ref_NoteItem_getNext_207, Auth_NoteItem_getNext_207>;
+type _assert_NoteItem_getNext_207 = Expect<_check_NoteItem_getNext_207>;
+
+type Ref_NoteItem_type_208 = () => "Footnote" | "Endnote";
+type Auth_NoteItem_type_208 = () => "Footnote" | "Endnote";
+type _check_NoteItem_type_208 = IsExact<Ref_NoteItem_type_208, Auth_NoteItem_type_208>;
+type _assert_NoteItem_type_208 = Expect<_check_NoteItem_type_208>;
+
+type Ref_NoteItem_type_readonly_209 = { readonly value: "Footnote" | "Endnote" };
+type Auth_NoteItem_type_readonly_209 = { readonly value: "Footnote" | "Endnote" };
+type _check_NoteItem_type_readonly_209 = IsExact<Ref_NoteItem_type_readonly_209, Auth_NoteItem_type_readonly_209>;
+type _assert_NoteItem_type_readonly_209 = Expect<_check_NoteItem_type_readonly_209>;
+
+type Ref_NoteItemCollection_getFirst_210 = () => DocxEditor.NoteItem;
+type Auth_NoteItemCollection_getFirst_210 = () => DocxEditor.NoteItem;
+type _check_NoteItemCollection_getFirst_210 = IsExact<Ref_NoteItemCollection_getFirst_210, Auth_NoteItemCollection_getFirst_210>;
+type _assert_NoteItemCollection_getFirst_210 = Expect<_check_NoteItemCollection_getFirst_210>;
+
+type Ref_NoteItemCollection_items_211 = () => DocxEditor.NoteItem[];
+type Auth_NoteItemCollection_items_211 = () => DocxEditor.NoteItem[];
+type _check_NoteItemCollection_items_211 = IsExact<Ref_NoteItemCollection_items_211, Auth_NoteItemCollection_items_211>;
+type _assert_NoteItemCollection_items_211 = Expect<_check_NoteItemCollection_items_211>;
+
+type Ref_NoteItemCollection_items_readonly_212 = { readonly value: DocxEditor.NoteItem[] };
+type Auth_NoteItemCollection_items_readonly_212 = { readonly value: DocxEditor.NoteItem[] };
+type _check_NoteItemCollection_items_readonly_212 = IsExact<Ref_NoteItemCollection_items_readonly_212, Auth_NoteItemCollection_items_readonly_212>;
+type _assert_NoteItemCollection_items_readonly_212 = Expect<_check_NoteItemCollection_items_readonly_212>;
+
+type Ref_PageSetup_bottomMargin_213 = () => number;
+type Auth_PageSetup_bottomMargin_213 = () => number;
+type _check_PageSetup_bottomMargin_213 = IsExact<Ref_PageSetup_bottomMargin_213, Auth_PageSetup_bottomMargin_213>;
+type _assert_PageSetup_bottomMargin_213 = Expect<_check_PageSetup_bottomMargin_213>;
+
+type Ref_PageSetup_bottomMargin_readonly_214 = { value: number };
+type Auth_PageSetup_bottomMargin_readonly_214 = { value: number };
+type _check_PageSetup_bottomMargin_readonly_214 = IsExact<Ref_PageSetup_bottomMargin_readonly_214, Auth_PageSetup_bottomMargin_readonly_214>;
+type _assert_PageSetup_bottomMargin_readonly_214 = Expect<_check_PageSetup_bottomMargin_readonly_214>;
+
+type Ref_PageSetup_leftMargin_215 = () => number;
+type Auth_PageSetup_leftMargin_215 = () => number;
+type _check_PageSetup_leftMargin_215 = IsExact<Ref_PageSetup_leftMargin_215, Auth_PageSetup_leftMargin_215>;
+type _assert_PageSetup_leftMargin_215 = Expect<_check_PageSetup_leftMargin_215>;
+
+type Ref_PageSetup_leftMargin_readonly_216 = { value: number };
+type Auth_PageSetup_leftMargin_readonly_216 = { value: number };
+type _check_PageSetup_leftMargin_readonly_216 = IsExact<Ref_PageSetup_leftMargin_readonly_216, Auth_PageSetup_leftMargin_readonly_216>;
+type _assert_PageSetup_leftMargin_readonly_216 = Expect<_check_PageSetup_leftMargin_readonly_216>;
+
+type Ref_PageSetup_orientation_217 = () => "Portrait" | "Landscape";
+type Auth_PageSetup_orientation_217 = () => "Portrait" | "Landscape";
+type _check_PageSetup_orientation_217 = IsExact<Ref_PageSetup_orientation_217, Auth_PageSetup_orientation_217>;
+type _assert_PageSetup_orientation_217 = Expect<_check_PageSetup_orientation_217>;
+
+type Ref_PageSetup_orientation_readonly_218 = { value: "Portrait" | "Landscape" };
+type Auth_PageSetup_orientation_readonly_218 = { value: "Portrait" | "Landscape" };
+type _check_PageSetup_orientation_readonly_218 = IsExact<Ref_PageSetup_orientation_readonly_218, Auth_PageSetup_orientation_readonly_218>;
+type _assert_PageSetup_orientation_readonly_218 = Expect<_check_PageSetup_orientation_readonly_218>;
+
+type Ref_PageSetup_pageHeight_219 = () => number;
+type Auth_PageSetup_pageHeight_219 = () => number;
+type _check_PageSetup_pageHeight_219 = IsExact<Ref_PageSetup_pageHeight_219, Auth_PageSetup_pageHeight_219>;
+type _assert_PageSetup_pageHeight_219 = Expect<_check_PageSetup_pageHeight_219>;
+
+type Ref_PageSetup_pageHeight_readonly_220 = { value: number };
+type Auth_PageSetup_pageHeight_readonly_220 = { value: number };
+type _check_PageSetup_pageHeight_readonly_220 = IsExact<Ref_PageSetup_pageHeight_readonly_220, Auth_PageSetup_pageHeight_readonly_220>;
+type _assert_PageSetup_pageHeight_readonly_220 = Expect<_check_PageSetup_pageHeight_readonly_220>;
+
+type Ref_PageSetup_pageWidth_221 = () => number;
+type Auth_PageSetup_pageWidth_221 = () => number;
+type _check_PageSetup_pageWidth_221 = IsExact<Ref_PageSetup_pageWidth_221, Auth_PageSetup_pageWidth_221>;
+type _assert_PageSetup_pageWidth_221 = Expect<_check_PageSetup_pageWidth_221>;
+
+type Ref_PageSetup_pageWidth_readonly_222 = { value: number };
+type Auth_PageSetup_pageWidth_readonly_222 = { value: number };
+type _check_PageSetup_pageWidth_readonly_222 = IsExact<Ref_PageSetup_pageWidth_readonly_222, Auth_PageSetup_pageWidth_readonly_222>;
+type _assert_PageSetup_pageWidth_readonly_222 = Expect<_check_PageSetup_pageWidth_readonly_222>;
+
+type Ref_PageSetup_rightMargin_223 = () => number;
+type Auth_PageSetup_rightMargin_223 = () => number;
+type _check_PageSetup_rightMargin_223 = IsExact<Ref_PageSetup_rightMargin_223, Auth_PageSetup_rightMargin_223>;
+type _assert_PageSetup_rightMargin_223 = Expect<_check_PageSetup_rightMargin_223>;
+
+type Ref_PageSetup_rightMargin_readonly_224 = { value: number };
+type Auth_PageSetup_rightMargin_readonly_224 = { value: number };
+type _check_PageSetup_rightMargin_readonly_224 = IsExact<Ref_PageSetup_rightMargin_readonly_224, Auth_PageSetup_rightMargin_readonly_224>;
+type _assert_PageSetup_rightMargin_readonly_224 = Expect<_check_PageSetup_rightMargin_readonly_224>;
+
+type Ref_PageSetup_sectionStart_225 = () => "Continuous" | "NewColumn" | "NewPage" | "EvenPage" | "OddPage";
+type Auth_PageSetup_sectionStart_225 = () => "Continuous" | "NewColumn" | "NewPage" | "EvenPage" | "OddPage";
+type _check_PageSetup_sectionStart_225 = IsExact<Ref_PageSetup_sectionStart_225, Auth_PageSetup_sectionStart_225>;
+type _assert_PageSetup_sectionStart_225 = Expect<_check_PageSetup_sectionStart_225>;
+
+type Ref_PageSetup_sectionStart_readonly_226 = { value: "Continuous" | "NewColumn" | "NewPage" | "EvenPage" | "OddPage" };
+type Auth_PageSetup_sectionStart_readonly_226 = { value: "Continuous" | "NewColumn" | "NewPage" | "EvenPage" | "OddPage" };
+type _check_PageSetup_sectionStart_readonly_226 = IsExact<Ref_PageSetup_sectionStart_readonly_226, Auth_PageSetup_sectionStart_readonly_226>;
+type _assert_PageSetup_sectionStart_readonly_226 = Expect<_check_PageSetup_sectionStart_readonly_226>;
+
+type Ref_PageSetup_topMargin_227 = () => number;
+type Auth_PageSetup_topMargin_227 = () => number;
+type _check_PageSetup_topMargin_227 = IsExact<Ref_PageSetup_topMargin_227, Auth_PageSetup_topMargin_227>;
+type _assert_PageSetup_topMargin_227 = Expect<_check_PageSetup_topMargin_227>;
+
+type Ref_PageSetup_topMargin_readonly_228 = { value: number };
+type Auth_PageSetup_topMargin_readonly_228 = { value: number };
+type _check_PageSetup_topMargin_readonly_228 = IsExact<Ref_PageSetup_topMargin_readonly_228, Auth_PageSetup_topMargin_readonly_228>;
+type _assert_PageSetup_topMargin_readonly_228 = Expect<_check_PageSetup_topMargin_readonly_228>;
+
+type Ref_Paragraph_alignment_229 = () => "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified";
+type Auth_Paragraph_alignment_229 = () => "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified";
+type _check_Paragraph_alignment_229 = IsExact<Ref_Paragraph_alignment_229, Auth_Paragraph_alignment_229>;
+type _assert_Paragraph_alignment_229 = Expect<_check_Paragraph_alignment_229>;
+
+type Ref_Paragraph_alignment_readonly_230 = { value: "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified" };
+type Auth_Paragraph_alignment_readonly_230 = { value: "Mixed" | "Unknown" | "Left" | "Centered" | "Right" | "Justified" };
+type _check_Paragraph_alignment_readonly_230 = IsExact<Ref_Paragraph_alignment_readonly_230, Auth_Paragraph_alignment_readonly_230>;
+type _assert_Paragraph_alignment_readonly_230 = Expect<_check_Paragraph_alignment_readonly_230>;
+
+type Ref_Paragraph_borders_231 = () => DocxEditor.BorderUniversalCollection;
+type Auth_Paragraph_borders_231 = () => DocxEditor.BorderUniversalCollection;
+type _check_Paragraph_borders_231 = IsExact<Ref_Paragraph_borders_231, Auth_Paragraph_borders_231>;
+type _assert_Paragraph_borders_231 = Expect<_check_Paragraph_borders_231>;
+
+type Ref_Paragraph_borders_readonly_232 = { readonly value: DocxEditor.BorderUniversalCollection };
+type Auth_Paragraph_borders_readonly_232 = { readonly value: DocxEditor.BorderUniversalCollection };
+type _check_Paragraph_borders_readonly_232 = IsExact<Ref_Paragraph_borders_readonly_232, Auth_Paragraph_borders_readonly_232>;
+type _assert_Paragraph_borders_readonly_232 = Expect<_check_Paragraph_borders_readonly_232>;
+
+type Ref_Paragraph_clear_233 = () => void;
+type Auth_Paragraph_clear_233 = () => void;
+type _check_Paragraph_clear_233 = IsExact<Ref_Paragraph_clear_233, Auth_Paragraph_clear_233>;
+type _assert_Paragraph_clear_233 = Expect<_check_Paragraph_clear_233>;
+
+type Ref_Paragraph_contentControls_234 = () => DocxEditor.ContentControlCollection;
+type Auth_Paragraph_contentControls_234 = () => DocxEditor.ContentControlCollection;
+type _check_Paragraph_contentControls_234 = IsExact<Ref_Paragraph_contentControls_234, Auth_Paragraph_contentControls_234>;
+type _assert_Paragraph_contentControls_234 = Expect<_check_Paragraph_contentControls_234>;
+
+type Ref_Paragraph_contentControls_readonly_235 = { readonly value: DocxEditor.ContentControlCollection };
+type Auth_Paragraph_contentControls_readonly_235 = { readonly value: DocxEditor.ContentControlCollection };
+type _check_Paragraph_contentControls_readonly_235 = IsExact<Ref_Paragraph_contentControls_readonly_235, Auth_Paragraph_contentControls_readonly_235>;
+type _assert_Paragraph_contentControls_readonly_235 = Expect<_check_Paragraph_contentControls_readonly_235>;
+
+type Ref_Paragraph_delete_236 = () => void;
+type Auth_Paragraph_delete_236 = () => void;
+type _check_Paragraph_delete_236 = IsExact<Ref_Paragraph_delete_236, Auth_Paragraph_delete_236>;
+type _assert_Paragraph_delete_236 = Expect<_check_Paragraph_delete_236>;
+
+type Ref_Paragraph_firstLineIndent_237 = () => number;
+type Auth_Paragraph_firstLineIndent_237 = () => number;
+type _check_Paragraph_firstLineIndent_237 = IsExact<Ref_Paragraph_firstLineIndent_237, Auth_Paragraph_firstLineIndent_237>;
+type _assert_Paragraph_firstLineIndent_237 = Expect<_check_Paragraph_firstLineIndent_237>;
+
+type Ref_Paragraph_firstLineIndent_readonly_238 = { value: number };
+type Auth_Paragraph_firstLineIndent_readonly_238 = { value: number };
+type _check_Paragraph_firstLineIndent_readonly_238 = IsExact<Ref_Paragraph_firstLineIndent_readonly_238, Auth_Paragraph_firstLineIndent_readonly_238>;
+type _assert_Paragraph_firstLineIndent_readonly_238 = Expect<_check_Paragraph_firstLineIndent_readonly_238>;
+
+type Ref_Paragraph_font_239 = () => DocxEditor.Font;
+type Auth_Paragraph_font_239 = () => DocxEditor.Font;
+type _check_Paragraph_font_239 = IsExact<Ref_Paragraph_font_239, Auth_Paragraph_font_239>;
+type _assert_Paragraph_font_239 = Expect<_check_Paragraph_font_239>;
+
+type Ref_Paragraph_font_readonly_240 = { readonly value: DocxEditor.Font };
+type Auth_Paragraph_font_readonly_240 = { readonly value: DocxEditor.Font };
+type _check_Paragraph_font_readonly_240 = IsExact<Ref_Paragraph_font_readonly_240, Auth_Paragraph_font_readonly_240>;
+type _assert_Paragraph_font_readonly_240 = Expect<_check_Paragraph_font_readonly_240>;
+
+type Ref_Paragraph_getAnnotations_241 = () => DocxEditor.AnnotationCollection;
+type Auth_Paragraph_getAnnotations_241 = () => DocxEditor.AnnotationCollection;
+type _check_Paragraph_getAnnotations_241 = IsExact<Ref_Paragraph_getAnnotations_241, Auth_Paragraph_getAnnotations_241>;
+type _assert_Paragraph_getAnnotations_241 = Expect<_check_Paragraph_getAnnotations_241>;
+
+type Ref_Paragraph_getReviewedText_242 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
+type Auth_Paragraph_getReviewedText_242 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
+type _check_Paragraph_getReviewedText_242 = IsExact<Ref_Paragraph_getReviewedText_242, Auth_Paragraph_getReviewedText_242>;
+type _assert_Paragraph_getReviewedText_242 = Expect<_check_Paragraph_getReviewedText_242>;
+
+type Ref_Paragraph_getReviewedText_243 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
+type Auth_Paragraph_getReviewedText_243 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
+type _check_Paragraph_getReviewedText_243 = IsExact<Ref_Paragraph_getReviewedText_243, Auth_Paragraph_getReviewedText_243>;
+type _assert_Paragraph_getReviewedText_243 = Expect<_check_Paragraph_getReviewedText_243>;
+
+type Ref_Paragraph_getTextRanges_244 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type Auth_Paragraph_getTextRanges_244 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type _check_Paragraph_getTextRanges_244 = IsExact<Ref_Paragraph_getTextRanges_244, Auth_Paragraph_getTextRanges_244>;
+type _assert_Paragraph_getTextRanges_244 = Expect<_check_Paragraph_getTextRanges_244>;
+
+type Ref_Paragraph_insertAnnotations_245 = (annotations: DocxEditor.AnnotationSet) => DocxEditor.ClientResult<string[]>;
+type Auth_Paragraph_insertAnnotations_245 = (annotations: DocxEditor.AnnotationSet) => DocxEditor.ClientResult<string[]>;
+type _check_Paragraph_insertAnnotations_245 = IsExact<Ref_Paragraph_insertAnnotations_245, Auth_Paragraph_insertAnnotations_245>;
+type _assert_Paragraph_insertAnnotations_245 = Expect<_check_Paragraph_insertAnnotations_245>;
+
+type Ref_Paragraph_insertParagraph_246 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
+type Auth_Paragraph_insertParagraph_246 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
+type _check_Paragraph_insertParagraph_246 = IsExact<Ref_Paragraph_insertParagraph_246, Auth_Paragraph_insertParagraph_246>;
+type _assert_Paragraph_insertParagraph_246 = Expect<_check_Paragraph_insertParagraph_246>;
+
+type Ref_Paragraph_insertText_247 = (text: string, insertLocation: "Replace" | "Start" | "End") => DocxEditor.Range;
+type Auth_Paragraph_insertText_247 = (text: string, insertLocation: "Replace" | "Start" | "End") => DocxEditor.Range;
+type _check_Paragraph_insertText_247 = IsExact<Ref_Paragraph_insertText_247, Auth_Paragraph_insertText_247>;
+type _assert_Paragraph_insertText_247 = Expect<_check_Paragraph_insertText_247>;
+
+type Ref_Paragraph_leftIndent_248 = () => number;
+type Auth_Paragraph_leftIndent_248 = () => number;
+type _check_Paragraph_leftIndent_248 = IsExact<Ref_Paragraph_leftIndent_248, Auth_Paragraph_leftIndent_248>;
+type _assert_Paragraph_leftIndent_248 = Expect<_check_Paragraph_leftIndent_248>;
+
+type Ref_Paragraph_leftIndent_readonly_249 = { value: number };
+type Auth_Paragraph_leftIndent_readonly_249 = { value: number };
+type _check_Paragraph_leftIndent_readonly_249 = IsExact<Ref_Paragraph_leftIndent_readonly_249, Auth_Paragraph_leftIndent_readonly_249>;
+type _assert_Paragraph_leftIndent_readonly_249 = Expect<_check_Paragraph_leftIndent_readonly_249>;
+
+type Ref_Paragraph_lineSpacing_250 = () => number;
+type Auth_Paragraph_lineSpacing_250 = () => number;
+type _check_Paragraph_lineSpacing_250 = IsExact<Ref_Paragraph_lineSpacing_250, Auth_Paragraph_lineSpacing_250>;
+type _assert_Paragraph_lineSpacing_250 = Expect<_check_Paragraph_lineSpacing_250>;
+
+type Ref_Paragraph_lineSpacing_readonly_251 = { value: number };
+type Auth_Paragraph_lineSpacing_readonly_251 = { value: number };
+type _check_Paragraph_lineSpacing_readonly_251 = IsExact<Ref_Paragraph_lineSpacing_readonly_251, Auth_Paragraph_lineSpacing_readonly_251>;
+type _assert_Paragraph_lineSpacing_readonly_251 = Expect<_check_Paragraph_lineSpacing_readonly_251>;
+
+type Ref_Paragraph_list_252 = () => DocxEditor.List;
+type Auth_Paragraph_list_252 = () => DocxEditor.List;
+type _check_Paragraph_list_252 = IsExact<Ref_Paragraph_list_252, Auth_Paragraph_list_252>;
+type _assert_Paragraph_list_252 = Expect<_check_Paragraph_list_252>;
+
+type Ref_Paragraph_list_readonly_253 = { readonly value: DocxEditor.List };
+type Auth_Paragraph_list_readonly_253 = { readonly value: DocxEditor.List };
+type _check_Paragraph_list_readonly_253 = IsExact<Ref_Paragraph_list_readonly_253, Auth_Paragraph_list_readonly_253>;
+type _assert_Paragraph_list_readonly_253 = Expect<_check_Paragraph_list_readonly_253>;
+
+type Ref_Paragraph_listItem_254 = () => DocxEditor.ListItem;
+type Auth_Paragraph_listItem_254 = () => DocxEditor.ListItem;
+type _check_Paragraph_listItem_254 = IsExact<Ref_Paragraph_listItem_254, Auth_Paragraph_listItem_254>;
+type _assert_Paragraph_listItem_254 = Expect<_check_Paragraph_listItem_254>;
+
+type Ref_Paragraph_listItem_readonly_255 = { readonly value: DocxEditor.ListItem };
+type Auth_Paragraph_listItem_readonly_255 = { readonly value: DocxEditor.ListItem };
+type _check_Paragraph_listItem_readonly_255 = IsExact<Ref_Paragraph_listItem_readonly_255, Auth_Paragraph_listItem_readonly_255>;
+type _assert_Paragraph_listItem_readonly_255 = Expect<_check_Paragraph_listItem_readonly_255>;
+
+type Ref_Paragraph_rightIndent_256 = () => number;
+type Auth_Paragraph_rightIndent_256 = () => number;
+type _check_Paragraph_rightIndent_256 = IsExact<Ref_Paragraph_rightIndent_256, Auth_Paragraph_rightIndent_256>;
+type _assert_Paragraph_rightIndent_256 = Expect<_check_Paragraph_rightIndent_256>;
+
+type Ref_Paragraph_rightIndent_readonly_257 = { value: number };
+type Auth_Paragraph_rightIndent_readonly_257 = { value: number };
+type _check_Paragraph_rightIndent_readonly_257 = IsExact<Ref_Paragraph_rightIndent_readonly_257, Auth_Paragraph_rightIndent_readonly_257>;
+type _assert_Paragraph_rightIndent_readonly_257 = Expect<_check_Paragraph_rightIndent_readonly_257>;
+
+type Ref_Paragraph_search_258 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
+type Auth_Paragraph_search_258 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
+type _check_Paragraph_search_258 = IsExact<Ref_Paragraph_search_258, Auth_Paragraph_search_258>;
+type _assert_Paragraph_search_258 = Expect<_check_Paragraph_search_258>;
+
+type Ref_Paragraph_spaceAfter_259 = () => number;
+type Auth_Paragraph_spaceAfter_259 = () => number;
+type _check_Paragraph_spaceAfter_259 = IsExact<Ref_Paragraph_spaceAfter_259, Auth_Paragraph_spaceAfter_259>;
+type _assert_Paragraph_spaceAfter_259 = Expect<_check_Paragraph_spaceAfter_259>;
+
+type Ref_Paragraph_spaceAfter_readonly_260 = { value: number };
+type Auth_Paragraph_spaceAfter_readonly_260 = { value: number };
+type _check_Paragraph_spaceAfter_readonly_260 = IsExact<Ref_Paragraph_spaceAfter_readonly_260, Auth_Paragraph_spaceAfter_readonly_260>;
+type _assert_Paragraph_spaceAfter_readonly_260 = Expect<_check_Paragraph_spaceAfter_readonly_260>;
+
+type Ref_Paragraph_spaceBefore_261 = () => number;
+type Auth_Paragraph_spaceBefore_261 = () => number;
+type _check_Paragraph_spaceBefore_261 = IsExact<Ref_Paragraph_spaceBefore_261, Auth_Paragraph_spaceBefore_261>;
+type _assert_Paragraph_spaceBefore_261 = Expect<_check_Paragraph_spaceBefore_261>;
+
+type Ref_Paragraph_spaceBefore_readonly_262 = { value: number };
+type Auth_Paragraph_spaceBefore_readonly_262 = { value: number };
+type _check_Paragraph_spaceBefore_readonly_262 = IsExact<Ref_Paragraph_spaceBefore_readonly_262, Auth_Paragraph_spaceBefore_readonly_262>;
+type _assert_Paragraph_spaceBefore_readonly_262 = Expect<_check_Paragraph_spaceBefore_readonly_262>;
+
+type Ref_Paragraph_split_263 = (delimiters: string[], trimDelimiters?: boolean, trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type Auth_Paragraph_split_263 = (delimiters: string[], trimDelimiters?: boolean, trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type _check_Paragraph_split_263 = IsExact<Ref_Paragraph_split_263, Auth_Paragraph_split_263>;
+type _assert_Paragraph_split_263 = Expect<_check_Paragraph_split_263>;
+
+type Ref_Paragraph_style_264 = () => string;
+type Auth_Paragraph_style_264 = () => string;
+type _check_Paragraph_style_264 = IsExact<Ref_Paragraph_style_264, Auth_Paragraph_style_264>;
+type _assert_Paragraph_style_264 = Expect<_check_Paragraph_style_264>;
+
+type Ref_Paragraph_style_readonly_265 = { value: string };
+type Auth_Paragraph_style_readonly_265 = { value: string };
+type _check_Paragraph_style_readonly_265 = IsExact<Ref_Paragraph_style_readonly_265, Auth_Paragraph_style_readonly_265>;
+type _assert_Paragraph_style_readonly_265 = Expect<_check_Paragraph_style_readonly_265>;
+
+type Ref_Paragraph_text_266 = () => string;
+type Auth_Paragraph_text_266 = () => string;
+type _check_Paragraph_text_266 = IsExact<Ref_Paragraph_text_266, Auth_Paragraph_text_266>;
+type _assert_Paragraph_text_266 = Expect<_check_Paragraph_text_266>;
+
+type Ref_Paragraph_text_readonly_267 = { readonly value: string };
+type Auth_Paragraph_text_readonly_267 = { readonly value: string };
+type _check_Paragraph_text_readonly_267 = IsExact<Ref_Paragraph_text_readonly_267, Auth_Paragraph_text_readonly_267>;
+type _assert_Paragraph_text_readonly_267 = Expect<_check_Paragraph_text_readonly_267>;
+
+type Ref_ParagraphCollection_getFirst_268 = () => DocxEditor.Paragraph;
+type Auth_ParagraphCollection_getFirst_268 = () => DocxEditor.Paragraph;
+type _check_ParagraphCollection_getFirst_268 = IsExact<Ref_ParagraphCollection_getFirst_268, Auth_ParagraphCollection_getFirst_268>;
+type _assert_ParagraphCollection_getFirst_268 = Expect<_check_ParagraphCollection_getFirst_268>;
+
+type Ref_ParagraphCollection_getLast_269 = () => DocxEditor.Paragraph;
+type Auth_ParagraphCollection_getLast_269 = () => DocxEditor.Paragraph;
+type _check_ParagraphCollection_getLast_269 = IsExact<Ref_ParagraphCollection_getLast_269, Auth_ParagraphCollection_getLast_269>;
+type _assert_ParagraphCollection_getLast_269 = Expect<_check_ParagraphCollection_getLast_269>;
+
+type Ref_ParagraphCollection_items_270 = () => DocxEditor.Paragraph[];
+type Auth_ParagraphCollection_items_270 = () => DocxEditor.Paragraph[];
+type _check_ParagraphCollection_items_270 = IsExact<Ref_ParagraphCollection_items_270, Auth_ParagraphCollection_items_270>;
+type _assert_ParagraphCollection_items_270 = Expect<_check_ParagraphCollection_items_270>;
+
+type Ref_ParagraphCollection_items_readonly_271 = { readonly value: DocxEditor.Paragraph[] };
+type Auth_ParagraphCollection_items_readonly_271 = { readonly value: DocxEditor.Paragraph[] };
+type _check_ParagraphCollection_items_readonly_271 = IsExact<Ref_ParagraphCollection_items_readonly_271, Auth_ParagraphCollection_items_readonly_271>;
+type _assert_ParagraphCollection_items_readonly_271 = Expect<_check_ParagraphCollection_items_readonly_271>;
+
+type Ref_Range_bookmarks_272 = () => DocxEditor.BookmarkCollection;
+type Auth_Range_bookmarks_272 = () => DocxEditor.BookmarkCollection;
+type _check_Range_bookmarks_272 = IsExact<Ref_Range_bookmarks_272, Auth_Range_bookmarks_272>;
+type _assert_Range_bookmarks_272 = Expect<_check_Range_bookmarks_272>;
+
+type Ref_Range_bookmarks_readonly_273 = { readonly value: DocxEditor.BookmarkCollection };
+type Auth_Range_bookmarks_readonly_273 = { readonly value: DocxEditor.BookmarkCollection };
+type _check_Range_bookmarks_readonly_273 = IsExact<Ref_Range_bookmarks_readonly_273, Auth_Range_bookmarks_readonly_273>;
+type _assert_Range_bookmarks_readonly_273 = Expect<_check_Range_bookmarks_readonly_273>;
+
+type Ref_Range_clear_274 = () => void;
+type Auth_Range_clear_274 = () => void;
+type _check_Range_clear_274 = IsExact<Ref_Range_clear_274, Auth_Range_clear_274>;
+type _assert_Range_clear_274 = Expect<_check_Range_clear_274>;
+
+type Ref_Range_contentControls_275 = () => DocxEditor.ContentControlCollection;
+type Auth_Range_contentControls_275 = () => DocxEditor.ContentControlCollection;
+type _check_Range_contentControls_275 = IsExact<Ref_Range_contentControls_275, Auth_Range_contentControls_275>;
+type _assert_Range_contentControls_275 = Expect<_check_Range_contentControls_275>;
+
+type Ref_Range_contentControls_readonly_276 = { readonly value: DocxEditor.ContentControlCollection };
+type Auth_Range_contentControls_readonly_276 = { readonly value: DocxEditor.ContentControlCollection };
+type _check_Range_contentControls_readonly_276 = IsExact<Ref_Range_contentControls_readonly_276, Auth_Range_contentControls_readonly_276>;
+type _assert_Range_contentControls_readonly_276 = Expect<_check_Range_contentControls_readonly_276>;
+
+type Ref_Range_delete_277 = () => void;
+type Auth_Range_delete_277 = () => void;
+type _check_Range_delete_277 = IsExact<Ref_Range_delete_277, Auth_Range_delete_277>;
+type _assert_Range_delete_277 = Expect<_check_Range_delete_277>;
+
+type Ref_Range_expandTo_278 = (range: DocxEditor.Range) => DocxEditor.Range;
+type Auth_Range_expandTo_278 = (range: DocxEditor.Range) => DocxEditor.Range;
+type _check_Range_expandTo_278 = IsExact<Ref_Range_expandTo_278, Auth_Range_expandTo_278>;
+type _assert_Range_expandTo_278 = Expect<_check_Range_expandTo_278>;
+
+type Ref_Range_font_279 = () => DocxEditor.Font;
+type Auth_Range_font_279 = () => DocxEditor.Font;
+type _check_Range_font_279 = IsExact<Ref_Range_font_279, Auth_Range_font_279>;
+type _assert_Range_font_279 = Expect<_check_Range_font_279>;
+
+type Ref_Range_font_readonly_280 = { readonly value: DocxEditor.Font };
+type Auth_Range_font_readonly_280 = { readonly value: DocxEditor.Font };
+type _check_Range_font_readonly_280 = IsExact<Ref_Range_font_readonly_280, Auth_Range_font_readonly_280>;
+type _assert_Range_font_readonly_280 = Expect<_check_Range_font_readonly_280>;
+
+type Ref_Range_getBookmarks_281 = (includeHidden?: boolean, includeAdjacent?: boolean) => DocxEditor.ClientResult<string[]>;
+type Auth_Range_getBookmarks_281 = (includeHidden?: boolean, includeAdjacent?: boolean) => DocxEditor.ClientResult<string[]>;
+type _check_Range_getBookmarks_281 = IsExact<Ref_Range_getBookmarks_281, Auth_Range_getBookmarks_281>;
+type _assert_Range_getBookmarks_281 = Expect<_check_Range_getBookmarks_281>;
+
+type Ref_Range_getRange_282 = (rangeLocation?: "Whole" | "Start" | "End" | "After" | "Content") => DocxEditor.Range;
+type Auth_Range_getRange_282 = (rangeLocation?: "Whole" | "Start" | "End" | "After" | "Content") => DocxEditor.Range;
+type _check_Range_getRange_282 = IsExact<Ref_Range_getRange_282, Auth_Range_getRange_282>;
+type _assert_Range_getRange_282 = Expect<_check_Range_getRange_282>;
+
+type Ref_Range_getReviewedText_283 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
+type Auth_Range_getReviewedText_283 = (changeTrackingVersion?: DocxEditor.ChangeTrackingVersion) => DocxEditor.ClientResult<string>;
+type _check_Range_getReviewedText_283 = IsExact<Ref_Range_getReviewedText_283, Auth_Range_getReviewedText_283>;
+type _assert_Range_getReviewedText_283 = Expect<_check_Range_getReviewedText_283>;
+
+type Ref_Range_getReviewedText_284 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
+type Auth_Range_getReviewedText_284 = (changeTrackingVersion?: "Original" | "Current") => DocxEditor.ClientResult<string>;
+type _check_Range_getReviewedText_284 = IsExact<Ref_Range_getReviewedText_284, Auth_Range_getReviewedText_284>;
+type _assert_Range_getReviewedText_284 = Expect<_check_Range_getReviewedText_284>;
+
+type Ref_Range_getTextRanges_285 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type Auth_Range_getTextRanges_285 = (endingMarks: string[], trimSpacing?: boolean) => DocxEditor.RangeCollection;
+type _check_Range_getTextRanges_285 = IsExact<Ref_Range_getTextRanges_285, Auth_Range_getTextRanges_285>;
+type _assert_Range_getTextRanges_285 = Expect<_check_Range_getTextRanges_285>;
+
+type Ref_Range_hyperlink_286 = () => string;
+type Auth_Range_hyperlink_286 = () => string;
+type _check_Range_hyperlink_286 = IsExact<Ref_Range_hyperlink_286, Auth_Range_hyperlink_286>;
+type _assert_Range_hyperlink_286 = Expect<_check_Range_hyperlink_286>;
+
+type Ref_Range_hyperlink_readonly_287 = { value: string };
+type Auth_Range_hyperlink_readonly_287 = { value: string };
+type _check_Range_hyperlink_readonly_287 = IsExact<Ref_Range_hyperlink_readonly_287, Auth_Range_hyperlink_readonly_287>;
+type _assert_Range_hyperlink_readonly_287 = Expect<_check_Range_hyperlink_readonly_287>;
+
+type Ref_Range_insertBookmark_288 = (name: string) => void;
+type Auth_Range_insertBookmark_288 = (name: string) => void;
+type _check_Range_insertBookmark_288 = IsExact<Ref_Range_insertBookmark_288, Auth_Range_insertBookmark_288>;
+type _assert_Range_insertBookmark_288 = Expect<_check_Range_insertBookmark_288>;
+
+type Ref_Range_insertComment_289 = (commentText: string) => DocxEditor.Comment;
+type Auth_Range_insertComment_289 = (commentText: string) => DocxEditor.Comment;
+type _check_Range_insertComment_289 = IsExact<Ref_Range_insertComment_289, Auth_Range_insertComment_289>;
+type _assert_Range_insertComment_289 = Expect<_check_Range_insertComment_289>;
+
+type Ref_Range_insertParagraph_290 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
+type Auth_Range_insertParagraph_290 = (paragraphText: string, insertLocation: "Before" | "After") => DocxEditor.Paragraph;
+type _check_Range_insertParagraph_290 = IsExact<Ref_Range_insertParagraph_290, Auth_Range_insertParagraph_290>;
+type _assert_Range_insertParagraph_290 = Expect<_check_Range_insertParagraph_290>;
+
+type Ref_Range_insertText_291 = (text: string, insertLocation: "Replace" | "Start" | "End" | "Before" | "After") => DocxEditor.Range;
+type Auth_Range_insertText_291 = (text: string, insertLocation: "Replace" | "Start" | "End" | "Before" | "After") => DocxEditor.Range;
+type _check_Range_insertText_291 = IsExact<Ref_Range_insertText_291, Auth_Range_insertText_291>;
+type _assert_Range_insertText_291 = Expect<_check_Range_insertText_291>;
+
+type Ref_Range_languageId_292 = () => "Afrikaans" | "Albanian" | "Amharic" | "Arabic" | "ArabicAlgeria" | "ArabicBahrain" | "ArabicEgypt" | "ArabicIraq" | "ArabicJordan" | "ArabicKuwait" | "ArabicLebanon" | "ArabicLibya" | "ArabicMorocco" | "ArabicOman" | "ArabicQatar" | "ArabicSyria" | "ArabicTunisia" | "ArabicUAE" | "ArabicYemen" | "Armenian" | "Assamese" | "AzeriCyrillic" | "AzeriLatin" | "Basque" | "BelgianDutch" | "BelgianFrench" | "Bengali" | "Bulgarian" | "Burmese" | "Belarusian" | "Catalan" | "Cherokee" | "ChineseHongKongSAR" | "ChineseMacaoSAR" | "ChineseSingapore" | "Croatian" | "Czech" | "Danish" | "Divehi" | "Dutch" | "Edo" | "EnglishAUS" | "EnglishBelize" | "EnglishCanadian" | "EnglishCaribbean" | "EnglishIndonesia" | "EnglishIreland" | "EnglishJamaica" | "EnglishNewZealand" | "EnglishPhilippines" | "EnglishSouthAfrica" | "EnglishTrinidadTobago" | "EnglishUK" | "EnglishUS" | "EnglishZimbabwe" | "Estonian" | "Faeroese" | "Filipino" | "Finnish" | "French" | "FrenchCameroon" | "FrenchCanadian" | "FrenchCongoDRC" | "FrenchCotedIvoire" | "FrenchHaiti" | "FrenchLuxembourg" | "FrenchMali" | "FrenchMonaco" | "FrenchMorocco" | "FrenchReunion" | "FrenchSenegal" | "FrenchWestIndies" | "FrisianNetherlands" | "Fulfulde" | "GaelicIreland" | "GaelicScotland" | "Galician" | "Georgian" | "German" | "GermanAustria" | "GermanLiechtenstein" | "GermanLuxembourg" | "Greek" | "Guarani" | "Gujarati" | "Hausa" | "Hawaiian" | "Hebrew" | "Hindi" | "Hungarian" | "Ibibio" | "Icelandic" | "Igbo" | "Indonesian" | "Inuktitut" | "Italian" | "Japanese" | "Kannada" | "Kanuri" | "Kashmiri" | "Kazakh" | "Khmer" | "Kirghiz" | "Konkani" | "Korean" | "Kyrgyz" | "LanguageNone" | "Lao" | "Latin" | "Latvian" | "Lithuanian" | "MacedonianFYROM" | "Malayalam" | "MalayBruneiDarussalam" | "Malaysian" | "Maltese" | "Manipuri" | "Marathi" | "MexicanSpanish" | "Mongolian" | "Nepali" | "NoProofing" | "NorwegianBokmol" | "NorwegianNynorsk" | "Oriya" | "Oromo" | "Pashto" | "Persian" | "Polish" | "Portuguese" | "PortugueseBrazil" | "Punjabi" | "RhaetoRomanic" | "Romanian" | "RomanianMoldova" | "Russian" | "RussianMoldova" | "SamiLappish" | "Sanskrit" | "SerbianCyrillic" | "SerbianLatin" | "Sesotho" | "SimplifiedChinese" | "Sindhi" | "SindhiPakistan" | "Sinhalese" | "Slovak" | "Slovenian" | "Somali" | "Sorbian" | "Spanish" | "SpanishArgentina" | "SpanishBolivia" | "SpanishChile" | "SpanishColombia" | "SpanishCostaRica" | "SpanishDominicanRepublic" | "SpanishEcuador" | "SpanishElSalvador" | "SpanishGuatemala" | "SpanishHonduras" | "SpanishModernSort" | "SpanishNicaragua" | "SpanishPanama" | "SpanishParaguay" | "SpanishPeru" | "SpanishPuertoRico" | "SpanishUruguay" | "SpanishVenezuela" | "Sutu" | "Swahili" | "Swedish" | "SwedishFinland" | "SwissFrench" | "SwissGerman" | "SwissItalian" | "Syriac" | "Tajik" | "Tamazight" | "TamazightLatin" | "Tamil" | "Tatar" | "Telugu" | "Thai" | "Tibetan" | "TigrignaEritrea" | "TigrignaEthiopic" | "TraditionalChinese" | "Tsonga" | "Tswana" | "Turkish" | "Turkmen" | "Ukrainian" | "Urdu" | "UzbekCyrillic" | "UzbekLatin" | "Venda" | "Vietnamese" | "Welsh" | "Xhosa" | "Yi" | "Yiddish" | "Yoruba" | "Zulu";
+type Auth_Range_languageId_292 = () => "Afrikaans" | "Albanian" | "Amharic" | "Arabic" | "ArabicAlgeria" | "ArabicBahrain" | "ArabicEgypt" | "ArabicIraq" | "ArabicJordan" | "ArabicKuwait" | "ArabicLebanon" | "ArabicLibya" | "ArabicMorocco" | "ArabicOman" | "ArabicQatar" | "ArabicSyria" | "ArabicTunisia" | "ArabicUAE" | "ArabicYemen" | "Armenian" | "Assamese" | "AzeriCyrillic" | "AzeriLatin" | "Basque" | "BelgianDutch" | "BelgianFrench" | "Bengali" | "Bulgarian" | "Burmese" | "Belarusian" | "Catalan" | "Cherokee" | "ChineseHongKongSAR" | "ChineseMacaoSAR" | "ChineseSingapore" | "Croatian" | "Czech" | "Danish" | "Divehi" | "Dutch" | "Edo" | "EnglishAUS" | "EnglishBelize" | "EnglishCanadian" | "EnglishCaribbean" | "EnglishIndonesia" | "EnglishIreland" | "EnglishJamaica" | "EnglishNewZealand" | "EnglishPhilippines" | "EnglishSouthAfrica" | "EnglishTrinidadTobago" | "EnglishUK" | "EnglishUS" | "EnglishZimbabwe" | "Estonian" | "Faeroese" | "Filipino" | "Finnish" | "French" | "FrenchCameroon" | "FrenchCanadian" | "FrenchCongoDRC" | "FrenchCotedIvoire" | "FrenchHaiti" | "FrenchLuxembourg" | "FrenchMali" | "FrenchMonaco" | "FrenchMorocco" | "FrenchReunion" | "FrenchSenegal" | "FrenchWestIndies" | "FrisianNetherlands" | "Fulfulde" | "GaelicIreland" | "GaelicScotland" | "Galician" | "Georgian" | "German" | "GermanAustria" | "GermanLiechtenstein" | "GermanLuxembourg" | "Greek" | "Guarani" | "Gujarati" | "Hausa" | "Hawaiian" | "Hebrew" | "Hindi" | "Hungarian" | "Ibibio" | "Icelandic" | "Igbo" | "Indonesian" | "Inuktitut" | "Italian" | "Japanese" | "Kannada" | "Kanuri" | "Kashmiri" | "Kazakh" | "Khmer" | "Kirghiz" | "Konkani" | "Korean" | "Kyrgyz" | "LanguageNone" | "Lao" | "Latin" | "Latvian" | "Lithuanian" | "MacedonianFYROM" | "Malayalam" | "MalayBruneiDarussalam" | "Malaysian" | "Maltese" | "Manipuri" | "Marathi" | "MexicanSpanish" | "Mongolian" | "Nepali" | "NoProofing" | "NorwegianBokmol" | "NorwegianNynorsk" | "Oriya" | "Oromo" | "Pashto" | "Persian" | "Polish" | "Portuguese" | "PortugueseBrazil" | "Punjabi" | "RhaetoRomanic" | "Romanian" | "RomanianMoldova" | "Russian" | "RussianMoldova" | "SamiLappish" | "Sanskrit" | "SerbianCyrillic" | "SerbianLatin" | "Sesotho" | "SimplifiedChinese" | "Sindhi" | "SindhiPakistan" | "Sinhalese" | "Slovak" | "Slovenian" | "Somali" | "Sorbian" | "Spanish" | "SpanishArgentina" | "SpanishBolivia" | "SpanishChile" | "SpanishColombia" | "SpanishCostaRica" | "SpanishDominicanRepublic" | "SpanishEcuador" | "SpanishElSalvador" | "SpanishGuatemala" | "SpanishHonduras" | "SpanishModernSort" | "SpanishNicaragua" | "SpanishPanama" | "SpanishParaguay" | "SpanishPeru" | "SpanishPuertoRico" | "SpanishUruguay" | "SpanishVenezuela" | "Sutu" | "Swahili" | "Swedish" | "SwedishFinland" | "SwissFrench" | "SwissGerman" | "SwissItalian" | "Syriac" | "Tajik" | "Tamazight" | "TamazightLatin" | "Tamil" | "Tatar" | "Telugu" | "Thai" | "Tibetan" | "TigrignaEritrea" | "TigrignaEthiopic" | "TraditionalChinese" | "Tsonga" | "Tswana" | "Turkish" | "Turkmen" | "Ukrainian" | "Urdu" | "UzbekCyrillic" | "UzbekLatin" | "Venda" | "Vietnamese" | "Welsh" | "Xhosa" | "Yi" | "Yiddish" | "Yoruba" | "Zulu";
+type _check_Range_languageId_292 = IsExact<Ref_Range_languageId_292, Auth_Range_languageId_292>;
+type _assert_Range_languageId_292 = Expect<_check_Range_languageId_292>;
+
+type Ref_Range_languageId_readonly_293 = { value: "Afrikaans" | "Albanian" | "Amharic" | "Arabic" | "ArabicAlgeria" | "ArabicBahrain" | "ArabicEgypt" | "ArabicIraq" | "ArabicJordan" | "ArabicKuwait" | "ArabicLebanon" | "ArabicLibya" | "ArabicMorocco" | "ArabicOman" | "ArabicQatar" | "ArabicSyria" | "ArabicTunisia" | "ArabicUAE" | "ArabicYemen" | "Armenian" | "Assamese" | "AzeriCyrillic" | "AzeriLatin" | "Basque" | "BelgianDutch" | "BelgianFrench" | "Bengali" | "Bulgarian" | "Burmese" | "Belarusian" | "Catalan" | "Cherokee" | "ChineseHongKongSAR" | "ChineseMacaoSAR" | "ChineseSingapore" | "Croatian" | "Czech" | "Danish" | "Divehi" | "Dutch" | "Edo" | "EnglishAUS" | "EnglishBelize" | "EnglishCanadian" | "EnglishCaribbean" | "EnglishIndonesia" | "EnglishIreland" | "EnglishJamaica" | "EnglishNewZealand" | "EnglishPhilippines" | "EnglishSouthAfrica" | "EnglishTrinidadTobago" | "EnglishUK" | "EnglishUS" | "EnglishZimbabwe" | "Estonian" | "Faeroese" | "Filipino" | "Finnish" | "French" | "FrenchCameroon" | "FrenchCanadian" | "FrenchCongoDRC" | "FrenchCotedIvoire" | "FrenchHaiti" | "FrenchLuxembourg" | "FrenchMali" | "FrenchMonaco" | "FrenchMorocco" | "FrenchReunion" | "FrenchSenegal" | "FrenchWestIndies" | "FrisianNetherlands" | "Fulfulde" | "GaelicIreland" | "GaelicScotland" | "Galician" | "Georgian" | "German" | "GermanAustria" | "GermanLiechtenstein" | "GermanLuxembourg" | "Greek" | "Guarani" | "Gujarati" | "Hausa" | "Hawaiian" | "Hebrew" | "Hindi" | "Hungarian" | "Ibibio" | "Icelandic" | "Igbo" | "Indonesian" | "Inuktitut" | "Italian" | "Japanese" | "Kannada" | "Kanuri" | "Kashmiri" | "Kazakh" | "Khmer" | "Kirghiz" | "Konkani" | "Korean" | "Kyrgyz" | "LanguageNone" | "Lao" | "Latin" | "Latvian" | "Lithuanian" | "MacedonianFYROM" | "Malayalam" | "MalayBruneiDarussalam" | "Malaysian" | "Maltese" | "Manipuri" | "Marathi" | "MexicanSpanish" | "Mongolian" | "Nepali" | "NoProofing" | "NorwegianBokmol" | "NorwegianNynorsk" | "Oriya" | "Oromo" | "Pashto" | "Persian" | "Polish" | "Portuguese" | "PortugueseBrazil" | "Punjabi" | "RhaetoRomanic" | "Romanian" | "RomanianMoldova" | "Russian" | "RussianMoldova" | "SamiLappish" | "Sanskrit" | "SerbianCyrillic" | "SerbianLatin" | "Sesotho" | "SimplifiedChinese" | "Sindhi" | "SindhiPakistan" | "Sinhalese" | "Slovak" | "Slovenian" | "Somali" | "Sorbian" | "Spanish" | "SpanishArgentina" | "SpanishBolivia" | "SpanishChile" | "SpanishColombia" | "SpanishCostaRica" | "SpanishDominicanRepublic" | "SpanishEcuador" | "SpanishElSalvador" | "SpanishGuatemala" | "SpanishHonduras" | "SpanishModernSort" | "SpanishNicaragua" | "SpanishPanama" | "SpanishParaguay" | "SpanishPeru" | "SpanishPuertoRico" | "SpanishUruguay" | "SpanishVenezuela" | "Sutu" | "Swahili" | "Swedish" | "SwedishFinland" | "SwissFrench" | "SwissGerman" | "SwissItalian" | "Syriac" | "Tajik" | "Tamazight" | "TamazightLatin" | "Tamil" | "Tatar" | "Telugu" | "Thai" | "Tibetan" | "TigrignaEritrea" | "TigrignaEthiopic" | "TraditionalChinese" | "Tsonga" | "Tswana" | "Turkish" | "Turkmen" | "Ukrainian" | "Urdu" | "UzbekCyrillic" | "UzbekLatin" | "Venda" | "Vietnamese" | "Welsh" | "Xhosa" | "Yi" | "Yiddish" | "Yoruba" | "Zulu" };
+type Auth_Range_languageId_readonly_293 = { value: "Afrikaans" | "Albanian" | "Amharic" | "Arabic" | "ArabicAlgeria" | "ArabicBahrain" | "ArabicEgypt" | "ArabicIraq" | "ArabicJordan" | "ArabicKuwait" | "ArabicLebanon" | "ArabicLibya" | "ArabicMorocco" | "ArabicOman" | "ArabicQatar" | "ArabicSyria" | "ArabicTunisia" | "ArabicUAE" | "ArabicYemen" | "Armenian" | "Assamese" | "AzeriCyrillic" | "AzeriLatin" | "Basque" | "BelgianDutch" | "BelgianFrench" | "Bengali" | "Bulgarian" | "Burmese" | "Belarusian" | "Catalan" | "Cherokee" | "ChineseHongKongSAR" | "ChineseMacaoSAR" | "ChineseSingapore" | "Croatian" | "Czech" | "Danish" | "Divehi" | "Dutch" | "Edo" | "EnglishAUS" | "EnglishBelize" | "EnglishCanadian" | "EnglishCaribbean" | "EnglishIndonesia" | "EnglishIreland" | "EnglishJamaica" | "EnglishNewZealand" | "EnglishPhilippines" | "EnglishSouthAfrica" | "EnglishTrinidadTobago" | "EnglishUK" | "EnglishUS" | "EnglishZimbabwe" | "Estonian" | "Faeroese" | "Filipino" | "Finnish" | "French" | "FrenchCameroon" | "FrenchCanadian" | "FrenchCongoDRC" | "FrenchCotedIvoire" | "FrenchHaiti" | "FrenchLuxembourg" | "FrenchMali" | "FrenchMonaco" | "FrenchMorocco" | "FrenchReunion" | "FrenchSenegal" | "FrenchWestIndies" | "FrisianNetherlands" | "Fulfulde" | "GaelicIreland" | "GaelicScotland" | "Galician" | "Georgian" | "German" | "GermanAustria" | "GermanLiechtenstein" | "GermanLuxembourg" | "Greek" | "Guarani" | "Gujarati" | "Hausa" | "Hawaiian" | "Hebrew" | "Hindi" | "Hungarian" | "Ibibio" | "Icelandic" | "Igbo" | "Indonesian" | "Inuktitut" | "Italian" | "Japanese" | "Kannada" | "Kanuri" | "Kashmiri" | "Kazakh" | "Khmer" | "Kirghiz" | "Konkani" | "Korean" | "Kyrgyz" | "LanguageNone" | "Lao" | "Latin" | "Latvian" | "Lithuanian" | "MacedonianFYROM" | "Malayalam" | "MalayBruneiDarussalam" | "Malaysian" | "Maltese" | "Manipuri" | "Marathi" | "MexicanSpanish" | "Mongolian" | "Nepali" | "NoProofing" | "NorwegianBokmol" | "NorwegianNynorsk" | "Oriya" | "Oromo" | "Pashto" | "Persian" | "Polish" | "Portuguese" | "PortugueseBrazil" | "Punjabi" | "RhaetoRomanic" | "Romanian" | "RomanianMoldova" | "Russian" | "RussianMoldova" | "SamiLappish" | "Sanskrit" | "SerbianCyrillic" | "SerbianLatin" | "Sesotho" | "SimplifiedChinese" | "Sindhi" | "SindhiPakistan" | "Sinhalese" | "Slovak" | "Slovenian" | "Somali" | "Sorbian" | "Spanish" | "SpanishArgentina" | "SpanishBolivia" | "SpanishChile" | "SpanishColombia" | "SpanishCostaRica" | "SpanishDominicanRepublic" | "SpanishEcuador" | "SpanishElSalvador" | "SpanishGuatemala" | "SpanishHonduras" | "SpanishModernSort" | "SpanishNicaragua" | "SpanishPanama" | "SpanishParaguay" | "SpanishPeru" | "SpanishPuertoRico" | "SpanishUruguay" | "SpanishVenezuela" | "Sutu" | "Swahili" | "Swedish" | "SwedishFinland" | "SwissFrench" | "SwissGerman" | "SwissItalian" | "Syriac" | "Tajik" | "Tamazight" | "TamazightLatin" | "Tamil" | "Tatar" | "Telugu" | "Thai" | "Tibetan" | "TigrignaEritrea" | "TigrignaEthiopic" | "TraditionalChinese" | "Tsonga" | "Tswana" | "Turkish" | "Turkmen" | "Ukrainian" | "Urdu" | "UzbekCyrillic" | "UzbekLatin" | "Venda" | "Vietnamese" | "Welsh" | "Xhosa" | "Yi" | "Yiddish" | "Yoruba" | "Zulu" };
+type _check_Range_languageId_readonly_293 = IsExact<Ref_Range_languageId_readonly_293, Auth_Range_languageId_readonly_293>;
+type _assert_Range_languageId_readonly_293 = Expect<_check_Range_languageId_readonly_293>;
+
+type Ref_Range_paragraphs_294 = () => DocxEditor.ParagraphCollection;
+type Auth_Range_paragraphs_294 = () => DocxEditor.ParagraphCollection;
+type _check_Range_paragraphs_294 = IsExact<Ref_Range_paragraphs_294, Auth_Range_paragraphs_294>;
+type _assert_Range_paragraphs_294 = Expect<_check_Range_paragraphs_294>;
+
+type Ref_Range_paragraphs_readonly_295 = { readonly value: DocxEditor.ParagraphCollection };
+type Auth_Range_paragraphs_readonly_295 = { readonly value: DocxEditor.ParagraphCollection };
+type _check_Range_paragraphs_readonly_295 = IsExact<Ref_Range_paragraphs_readonly_295, Auth_Range_paragraphs_readonly_295>;
+type _assert_Range_paragraphs_readonly_295 = Expect<_check_Range_paragraphs_readonly_295>;
+
+type Ref_Range_revisions_296 = () => DocxEditor.RevisionCollection;
+type Auth_Range_revisions_296 = () => DocxEditor.RevisionCollection;
+type _check_Range_revisions_296 = IsExact<Ref_Range_revisions_296, Auth_Range_revisions_296>;
+type _assert_Range_revisions_296 = Expect<_check_Range_revisions_296>;
+
+type Ref_Range_revisions_readonly_297 = { readonly value: DocxEditor.RevisionCollection };
+type Auth_Range_revisions_readonly_297 = { readonly value: DocxEditor.RevisionCollection };
+type _check_Range_revisions_readonly_297 = IsExact<Ref_Range_revisions_readonly_297, Auth_Range_revisions_readonly_297>;
+type _assert_Range_revisions_readonly_297 = Expect<_check_Range_revisions_readonly_297>;
+
+type Ref_Range_search_298 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
+type Auth_Range_search_298 = (searchText: string, searchOptions?: DocxEditor.SearchOptions) => DocxEditor.RangeCollection;
+type _check_Range_search_298 = IsExact<Ref_Range_search_298, Auth_Range_search_298>;
+type _assert_Range_search_298 = Expect<_check_Range_search_298>;
+
+type Ref_Range_select_299 = (selectionMode?: DocxEditor.SelectionMode) => void;
+type Auth_Range_select_299 = (selectionMode?: DocxEditor.SelectionMode) => void;
+type _check_Range_select_299 = IsExact<Ref_Range_select_299, Auth_Range_select_299>;
+type _assert_Range_select_299 = Expect<_check_Range_select_299>;
+
+type Ref_Range_select_300 = (selectionMode?: "Select" | "Start" | "End") => void;
+type Auth_Range_select_300 = (selectionMode?: "Select" | "Start" | "End") => void;
+type _check_Range_select_300 = IsExact<Ref_Range_select_300, Auth_Range_select_300>;
+type _assert_Range_select_300 = Expect<_check_Range_select_300>;
+
+type Ref_Range_style_301 = () => string;
+type Auth_Range_style_301 = () => string;
+type _check_Range_style_301 = IsExact<Ref_Range_style_301, Auth_Range_style_301>;
+type _assert_Range_style_301 = Expect<_check_Range_style_301>;
+
+type Ref_Range_style_readonly_302 = { value: string };
+type Auth_Range_style_readonly_302 = { value: string };
+type _check_Range_style_readonly_302 = IsExact<Ref_Range_style_readonly_302, Auth_Range_style_readonly_302>;
+type _assert_Range_style_readonly_302 = Expect<_check_Range_style_readonly_302>;
+
+type Ref_Range_text_303 = () => string;
+type Auth_Range_text_303 = () => string;
+type _check_Range_text_303 = IsExact<Ref_Range_text_303, Auth_Range_text_303>;
+type _assert_Range_text_303 = Expect<_check_Range_text_303>;
+
+type Ref_Range_text_readonly_304 = { readonly value: string };
+type Auth_Range_text_readonly_304 = { readonly value: string };
+type _check_Range_text_readonly_304 = IsExact<Ref_Range_text_readonly_304, Auth_Range_text_readonly_304>;
+type _assert_Range_text_readonly_304 = Expect<_check_Range_text_readonly_304>;
+
+type Ref_RangeCollection_getFirst_305 = () => DocxEditor.Range;
+type Auth_RangeCollection_getFirst_305 = () => DocxEditor.Range;
+type _check_RangeCollection_getFirst_305 = IsExact<Ref_RangeCollection_getFirst_305, Auth_RangeCollection_getFirst_305>;
+type _assert_RangeCollection_getFirst_305 = Expect<_check_RangeCollection_getFirst_305>;
+
+type Ref_RangeCollection_items_306 = () => DocxEditor.Range[];
+type Auth_RangeCollection_items_306 = () => DocxEditor.Range[];
+type _check_RangeCollection_items_306 = IsExact<Ref_RangeCollection_items_306, Auth_RangeCollection_items_306>;
+type _assert_RangeCollection_items_306 = Expect<_check_RangeCollection_items_306>;
+
+type Ref_RangeCollection_items_readonly_307 = { readonly value: DocxEditor.Range[] };
+type Auth_RangeCollection_items_readonly_307 = { readonly value: DocxEditor.Range[] };
+type _check_RangeCollection_items_readonly_307 = IsExact<Ref_RangeCollection_items_readonly_307, Auth_RangeCollection_items_readonly_307>;
+type _assert_RangeCollection_items_readonly_307 = Expect<_check_RangeCollection_items_readonly_307>;
+
+type Ref_RequestContext_document_308 = () => DocxEditor.Document;
+type Auth_RequestContext_document_308 = () => DocxEditor.Document;
+type _check_RequestContext_document_308 = IsExact<Ref_RequestContext_document_308, Auth_RequestContext_document_308>;
+type _assert_RequestContext_document_308 = Expect<_check_RequestContext_document_308>;
+
+type Ref_RequestContext_document_readonly_309 = { readonly value: DocxEditor.Document };
+type Auth_RequestContext_document_readonly_309 = { readonly value: DocxEditor.Document };
+type _check_RequestContext_document_readonly_309 = IsExact<Ref_RequestContext_document_readonly_309, Auth_RequestContext_document_readonly_309>;
+type _assert_RequestContext_document_readonly_309 = Expect<_check_RequestContext_document_readonly_309>;
+
+type Ref_Revision_accept_310 = () => void;
+type Auth_Revision_accept_310 = () => void;
+type _check_Revision_accept_310 = IsExact<Ref_Revision_accept_310, Auth_Revision_accept_310>;
+type _assert_Revision_accept_310 = Expect<_check_Revision_accept_310>;
+
+type Ref_Revision_author_311 = () => string;
+type Auth_Revision_author_311 = () => string;
+type _check_Revision_author_311 = IsExact<Ref_Revision_author_311, Auth_Revision_author_311>;
+type _assert_Revision_author_311 = Expect<_check_Revision_author_311>;
+
+type Ref_Revision_author_readonly_312 = { readonly value: string };
+type Auth_Revision_author_readonly_312 = { readonly value: string };
+type _check_Revision_author_readonly_312 = IsExact<Ref_Revision_author_readonly_312, Auth_Revision_author_readonly_312>;
+type _assert_Revision_author_readonly_312 = Expect<_check_Revision_author_readonly_312>;
+
+type Ref_Revision_date_313 = () => Date;
+type Auth_Revision_date_313 = () => Date;
+type _check_Revision_date_313 = IsExact<Ref_Revision_date_313, Auth_Revision_date_313>;
+type _assert_Revision_date_313 = Expect<_check_Revision_date_313>;
+
+type Ref_Revision_date_readonly_314 = { readonly value: Date };
+type Auth_Revision_date_readonly_314 = { readonly value: Date };
+type _check_Revision_date_readonly_314 = IsExact<Ref_Revision_date_readonly_314, Auth_Revision_date_readonly_314>;
+type _assert_Revision_date_readonly_314 = Expect<_check_Revision_date_readonly_314>;
+
+type Ref_Revision_range_315 = () => DocxEditor.Range;
+type Auth_Revision_range_315 = () => DocxEditor.Range;
+type _check_Revision_range_315 = IsExact<Ref_Revision_range_315, Auth_Revision_range_315>;
+type _assert_Revision_range_315 = Expect<_check_Revision_range_315>;
+
+type Ref_Revision_range_readonly_316 = { readonly value: DocxEditor.Range };
+type Auth_Revision_range_readonly_316 = { readonly value: DocxEditor.Range };
+type _check_Revision_range_readonly_316 = IsExact<Ref_Revision_range_readonly_316, Auth_Revision_range_readonly_316>;
+type _assert_Revision_range_readonly_316 = Expect<_check_Revision_range_readonly_316>;
+
+type Ref_Revision_reject_317 = () => void;
+type Auth_Revision_reject_317 = () => void;
+type _check_Revision_reject_317 = IsExact<Ref_Revision_reject_317, Auth_Revision_reject_317>;
+type _assert_Revision_reject_317 = Expect<_check_Revision_reject_317>;
+
+type Ref_Revision_type_318 = () => "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete";
+type Auth_Revision_type_318 = () => "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete";
+type _check_Revision_type_318 = IsExact<Ref_Revision_type_318, Auth_Revision_type_318>;
+type _assert_Revision_type_318 = Expect<_check_Revision_type_318>;
+
+type Ref_Revision_type_readonly_319 = { readonly value: "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete" };
+type Auth_Revision_type_readonly_319 = { readonly value: "None" | "Insert" | "Delete" | "Property" | "ParagraphNumber" | "DisplayField" | "Reconcile" | "Conflict" | "Style" | "Replace" | "ParagraphProperty" | "TableProperty" | "SectionProperty" | "StyleDefinition" | "MovedFrom" | "MovedTo" | "CellInsertion" | "CellDeletion" | "CellMerge" | "CellSplit" | "ConflictInsert" | "ConflictDelete" };
+type _check_Revision_type_readonly_319 = IsExact<Ref_Revision_type_readonly_319, Auth_Revision_type_readonly_319>;
+type _assert_Revision_type_readonly_319 = Expect<_check_Revision_type_readonly_319>;
+
+type Ref_RevisionCollection_acceptAll_320 = () => void;
+type Auth_RevisionCollection_acceptAll_320 = () => void;
+type _check_RevisionCollection_acceptAll_320 = IsExact<Ref_RevisionCollection_acceptAll_320, Auth_RevisionCollection_acceptAll_320>;
+type _assert_RevisionCollection_acceptAll_320 = Expect<_check_RevisionCollection_acceptAll_320>;
+
+type Ref_RevisionCollection_items_321 = () => DocxEditor.Revision[];
+type Auth_RevisionCollection_items_321 = () => DocxEditor.Revision[];
+type _check_RevisionCollection_items_321 = IsExact<Ref_RevisionCollection_items_321, Auth_RevisionCollection_items_321>;
+type _assert_RevisionCollection_items_321 = Expect<_check_RevisionCollection_items_321>;
+
+type Ref_RevisionCollection_items_readonly_322 = { readonly value: DocxEditor.Revision[] };
+type Auth_RevisionCollection_items_readonly_322 = { readonly value: DocxEditor.Revision[] };
+type _check_RevisionCollection_items_readonly_322 = IsExact<Ref_RevisionCollection_items_readonly_322, Auth_RevisionCollection_items_readonly_322>;
+type _assert_RevisionCollection_items_readonly_322 = Expect<_check_RevisionCollection_items_readonly_322>;
+
+type Ref_RevisionCollection_rejectAll_323 = () => void;
+type Auth_RevisionCollection_rejectAll_323 = () => void;
+type _check_RevisionCollection_rejectAll_323 = IsExact<Ref_RevisionCollection_rejectAll_323, Auth_RevisionCollection_rejectAll_323>;
+type _assert_RevisionCollection_rejectAll_323 = Expect<_check_RevisionCollection_rejectAll_323>;
+
+type Ref_SearchOptions_ignorePunct_324 = () => boolean;
+type Auth_SearchOptions_ignorePunct_324 = () => boolean;
+type _check_SearchOptions_ignorePunct_324 = IsExact<Ref_SearchOptions_ignorePunct_324, Auth_SearchOptions_ignorePunct_324>;
+type _assert_SearchOptions_ignorePunct_324 = Expect<_check_SearchOptions_ignorePunct_324>;
+
+type Ref_SearchOptions_ignorePunct_readonly_325 = { value: boolean };
+type Auth_SearchOptions_ignorePunct_readonly_325 = { value: boolean };
+type _check_SearchOptions_ignorePunct_readonly_325 = IsExact<Ref_SearchOptions_ignorePunct_readonly_325, Auth_SearchOptions_ignorePunct_readonly_325>;
+type _assert_SearchOptions_ignorePunct_readonly_325 = Expect<_check_SearchOptions_ignorePunct_readonly_325>;
+
+type Ref_SearchOptions_ignoreSpace_326 = () => boolean;
+type Auth_SearchOptions_ignoreSpace_326 = () => boolean;
+type _check_SearchOptions_ignoreSpace_326 = IsExact<Ref_SearchOptions_ignoreSpace_326, Auth_SearchOptions_ignoreSpace_326>;
+type _assert_SearchOptions_ignoreSpace_326 = Expect<_check_SearchOptions_ignoreSpace_326>;
+
+type Ref_SearchOptions_ignoreSpace_readonly_327 = { value: boolean };
+type Auth_SearchOptions_ignoreSpace_readonly_327 = { value: boolean };
+type _check_SearchOptions_ignoreSpace_readonly_327 = IsExact<Ref_SearchOptions_ignoreSpace_readonly_327, Auth_SearchOptions_ignoreSpace_readonly_327>;
+type _assert_SearchOptions_ignoreSpace_readonly_327 = Expect<_check_SearchOptions_ignoreSpace_readonly_327>;
+
+type Ref_SearchOptions_matchCase_328 = () => boolean;
+type Auth_SearchOptions_matchCase_328 = () => boolean;
+type _check_SearchOptions_matchCase_328 = IsExact<Ref_SearchOptions_matchCase_328, Auth_SearchOptions_matchCase_328>;
+type _assert_SearchOptions_matchCase_328 = Expect<_check_SearchOptions_matchCase_328>;
+
+type Ref_SearchOptions_matchCase_readonly_329 = { value: boolean };
+type Auth_SearchOptions_matchCase_readonly_329 = { value: boolean };
+type _check_SearchOptions_matchCase_readonly_329 = IsExact<Ref_SearchOptions_matchCase_readonly_329, Auth_SearchOptions_matchCase_readonly_329>;
+type _assert_SearchOptions_matchCase_readonly_329 = Expect<_check_SearchOptions_matchCase_readonly_329>;
+
+type Ref_SearchOptions_matchWholeWord_330 = () => boolean;
+type Auth_SearchOptions_matchWholeWord_330 = () => boolean;
+type _check_SearchOptions_matchWholeWord_330 = IsExact<Ref_SearchOptions_matchWholeWord_330, Auth_SearchOptions_matchWholeWord_330>;
+type _assert_SearchOptions_matchWholeWord_330 = Expect<_check_SearchOptions_matchWholeWord_330>;
+
+type Ref_SearchOptions_matchWholeWord_readonly_331 = { value: boolean };
+type Auth_SearchOptions_matchWholeWord_readonly_331 = { value: boolean };
+type _check_SearchOptions_matchWholeWord_readonly_331 = IsExact<Ref_SearchOptions_matchWholeWord_readonly_331, Auth_SearchOptions_matchWholeWord_readonly_331>;
+type _assert_SearchOptions_matchWholeWord_readonly_331 = Expect<_check_SearchOptions_matchWholeWord_readonly_331>;
+
+type Ref_SearchOptions_matchWildcards_332 = () => boolean;
+type Auth_SearchOptions_matchWildcards_332 = () => boolean;
+type _check_SearchOptions_matchWildcards_332 = IsExact<Ref_SearchOptions_matchWildcards_332, Auth_SearchOptions_matchWildcards_332>;
+type _assert_SearchOptions_matchWildcards_332 = Expect<_check_SearchOptions_matchWildcards_332>;
+
+type Ref_SearchOptions_matchWildcards_readonly_333 = { value: boolean };
+type Auth_SearchOptions_matchWildcards_readonly_333 = { value: boolean };
+type _check_SearchOptions_matchWildcards_readonly_333 = IsExact<Ref_SearchOptions_matchWildcards_readonly_333, Auth_SearchOptions_matchWildcards_readonly_333>;
+type _assert_SearchOptions_matchWildcards_readonly_333 = Expect<_check_SearchOptions_matchWildcards_readonly_333>;
+
+type Ref_Section_body_334 = () => DocxEditor.Body;
+type Auth_Section_body_334 = () => DocxEditor.Body;
+type _check_Section_body_334 = IsExact<Ref_Section_body_334, Auth_Section_body_334>;
+type _assert_Section_body_334 = Expect<_check_Section_body_334>;
+
+type Ref_Section_body_readonly_335 = { readonly value: DocxEditor.Body };
+type Auth_Section_body_readonly_335 = { readonly value: DocxEditor.Body };
+type _check_Section_body_readonly_335 = IsExact<Ref_Section_body_readonly_335, Auth_Section_body_readonly_335>;
+type _assert_Section_body_readonly_335 = Expect<_check_Section_body_readonly_335>;
+
+type Ref_Section_getFooter_336 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
+type Auth_Section_getFooter_336 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
+type _check_Section_getFooter_336 = IsExact<Ref_Section_getFooter_336, Auth_Section_getFooter_336>;
+type _assert_Section_getFooter_336 = Expect<_check_Section_getFooter_336>;
+
+type Ref_Section_getFooter_337 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
+type Auth_Section_getFooter_337 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
+type _check_Section_getFooter_337 = IsExact<Ref_Section_getFooter_337, Auth_Section_getFooter_337>;
+type _assert_Section_getFooter_337 = Expect<_check_Section_getFooter_337>;
+
+type Ref_Section_getHeader_338 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
+type Auth_Section_getHeader_338 = (type: DocxEditor.HeaderFooterType) => DocxEditor.Body;
+type _check_Section_getHeader_338 = IsExact<Ref_Section_getHeader_338, Auth_Section_getHeader_338>;
+type _assert_Section_getHeader_338 = Expect<_check_Section_getHeader_338>;
+
+type Ref_Section_getHeader_339 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
+type Auth_Section_getHeader_339 = (type: "Primary" | "FirstPage" | "EvenPages") => DocxEditor.Body;
+type _check_Section_getHeader_339 = IsExact<Ref_Section_getHeader_339, Auth_Section_getHeader_339>;
+type _assert_Section_getHeader_339 = Expect<_check_Section_getHeader_339>;
+
+type Ref_Section_getNext_340 = () => DocxEditor.Section;
+type Auth_Section_getNext_340 = () => DocxEditor.Section;
+type _check_Section_getNext_340 = IsExact<Ref_Section_getNext_340, Auth_Section_getNext_340>;
+type _assert_Section_getNext_340 = Expect<_check_Section_getNext_340>;
+
+type Ref_Section_pageSetup_341 = () => DocxEditor.PageSetup;
+type Auth_Section_pageSetup_341 = () => DocxEditor.PageSetup;
+type _check_Section_pageSetup_341 = IsExact<Ref_Section_pageSetup_341, Auth_Section_pageSetup_341>;
+type _assert_Section_pageSetup_341 = Expect<_check_Section_pageSetup_341>;
+
+type Ref_Section_pageSetup_readonly_342 = { readonly value: DocxEditor.PageSetup };
+type Auth_Section_pageSetup_readonly_342 = { readonly value: DocxEditor.PageSetup };
+type _check_Section_pageSetup_readonly_342 = IsExact<Ref_Section_pageSetup_readonly_342, Auth_Section_pageSetup_readonly_342>;
+type _assert_Section_pageSetup_readonly_342 = Expect<_check_Section_pageSetup_readonly_342>;
+
+type Ref_SectionCollection_getFirst_343 = () => DocxEditor.Section;
+type Auth_SectionCollection_getFirst_343 = () => DocxEditor.Section;
+type _check_SectionCollection_getFirst_343 = IsExact<Ref_SectionCollection_getFirst_343, Auth_SectionCollection_getFirst_343>;
+type _assert_SectionCollection_getFirst_343 = Expect<_check_SectionCollection_getFirst_343>;
+
+type Ref_SectionCollection_items_344 = () => DocxEditor.Section[];
+type Auth_SectionCollection_items_344 = () => DocxEditor.Section[];
+type _check_SectionCollection_items_344 = IsExact<Ref_SectionCollection_items_344, Auth_SectionCollection_items_344>;
+type _assert_SectionCollection_items_344 = Expect<_check_SectionCollection_items_344>;
+
+type Ref_SectionCollection_items_readonly_345 = { readonly value: DocxEditor.Section[] };
+type Auth_SectionCollection_items_readonly_345 = { readonly value: DocxEditor.Section[] };
+type _check_SectionCollection_items_readonly_345 = IsExact<Ref_SectionCollection_items_readonly_345, Auth_SectionCollection_items_readonly_345>;
+type _assert_SectionCollection_items_readonly_345 = Expect<_check_SectionCollection_items_readonly_345>;
+
+type Ref_Style_baseStyle_346 = () => string;
+type Auth_Style_baseStyle_346 = () => string;
+type _check_Style_baseStyle_346 = IsExact<Ref_Style_baseStyle_346, Auth_Style_baseStyle_346>;
+type _assert_Style_baseStyle_346 = Expect<_check_Style_baseStyle_346>;
+
+type Ref_Style_baseStyle_readonly_347 = { value: string };
+type Auth_Style_baseStyle_readonly_347 = { value: string };
+type _check_Style_baseStyle_readonly_347 = IsExact<Ref_Style_baseStyle_readonly_347, Auth_Style_baseStyle_readonly_347>;
+type _assert_Style_baseStyle_readonly_347 = Expect<_check_Style_baseStyle_readonly_347>;
+
+type Ref_Style_builtIn_348 = () => boolean;
+type Auth_Style_builtIn_348 = () => boolean;
+type _check_Style_builtIn_348 = IsExact<Ref_Style_builtIn_348, Auth_Style_builtIn_348>;
+type _assert_Style_builtIn_348 = Expect<_check_Style_builtIn_348>;
+
+type Ref_Style_builtIn_readonly_349 = { readonly value: boolean };
+type Auth_Style_builtIn_readonly_349 = { readonly value: boolean };
+type _check_Style_builtIn_readonly_349 = IsExact<Ref_Style_builtIn_readonly_349, Auth_Style_builtIn_readonly_349>;
+type _assert_Style_builtIn_readonly_349 = Expect<_check_Style_builtIn_readonly_349>;
+
+type Ref_Style_linked_350 = () => boolean;
+type Auth_Style_linked_350 = () => boolean;
+type _check_Style_linked_350 = IsExact<Ref_Style_linked_350, Auth_Style_linked_350>;
+type _assert_Style_linked_350 = Expect<_check_Style_linked_350>;
+
+type Ref_Style_linked_readonly_351 = { readonly value: boolean };
+type Auth_Style_linked_readonly_351 = { readonly value: boolean };
+type _check_Style_linked_readonly_351 = IsExact<Ref_Style_linked_readonly_351, Auth_Style_linked_readonly_351>;
+type _assert_Style_linked_readonly_351 = Expect<_check_Style_linked_readonly_351>;
+
+type Ref_Style_nameLocal_352 = () => string;
+type Auth_Style_nameLocal_352 = () => string;
+type _check_Style_nameLocal_352 = IsExact<Ref_Style_nameLocal_352, Auth_Style_nameLocal_352>;
+type _assert_Style_nameLocal_352 = Expect<_check_Style_nameLocal_352>;
+
+type Ref_Style_nameLocal_readonly_353 = { readonly value: string };
+type Auth_Style_nameLocal_readonly_353 = { readonly value: string };
+type _check_Style_nameLocal_readonly_353 = IsExact<Ref_Style_nameLocal_readonly_353, Auth_Style_nameLocal_readonly_353>;
+type _assert_Style_nameLocal_readonly_353 = Expect<_check_Style_nameLocal_readonly_353>;
+
+type Ref_Style_nextParagraphStyle_354 = () => string;
+type Auth_Style_nextParagraphStyle_354 = () => string;
+type _check_Style_nextParagraphStyle_354 = IsExact<Ref_Style_nextParagraphStyle_354, Auth_Style_nextParagraphStyle_354>;
+type _assert_Style_nextParagraphStyle_354 = Expect<_check_Style_nextParagraphStyle_354>;
+
+type Ref_Style_nextParagraphStyle_readonly_355 = { value: string };
+type Auth_Style_nextParagraphStyle_readonly_355 = { value: string };
+type _check_Style_nextParagraphStyle_readonly_355 = IsExact<Ref_Style_nextParagraphStyle_readonly_355, Auth_Style_nextParagraphStyle_readonly_355>;
+type _assert_Style_nextParagraphStyle_readonly_355 = Expect<_check_Style_nextParagraphStyle_readonly_355>;
+
+type Ref_Style_priority_356 = () => number;
+type Auth_Style_priority_356 = () => number;
+type _check_Style_priority_356 = IsExact<Ref_Style_priority_356, Auth_Style_priority_356>;
+type _assert_Style_priority_356 = Expect<_check_Style_priority_356>;
+
+type Ref_Style_priority_readonly_357 = { value: number };
+type Auth_Style_priority_readonly_357 = { value: number };
+type _check_Style_priority_readonly_357 = IsExact<Ref_Style_priority_readonly_357, Auth_Style_priority_readonly_357>;
+type _assert_Style_priority_readonly_357 = Expect<_check_Style_priority_readonly_357>;
+
+type Ref_Style_quickStyle_358 = () => boolean;
+type Auth_Style_quickStyle_358 = () => boolean;
+type _check_Style_quickStyle_358 = IsExact<Ref_Style_quickStyle_358, Auth_Style_quickStyle_358>;
+type _assert_Style_quickStyle_358 = Expect<_check_Style_quickStyle_358>;
+
+type Ref_Style_quickStyle_readonly_359 = { value: boolean };
+type Auth_Style_quickStyle_readonly_359 = { value: boolean };
+type _check_Style_quickStyle_readonly_359 = IsExact<Ref_Style_quickStyle_readonly_359, Auth_Style_quickStyle_readonly_359>;
+type _assert_Style_quickStyle_readonly_359 = Expect<_check_Style_quickStyle_readonly_359>;
+
+type Ref_Style_type_360 = () => "Character" | "List" | "Paragraph" | "Table";
+type Auth_Style_type_360 = () => "Character" | "List" | "Paragraph" | "Table";
+type _check_Style_type_360 = IsExact<Ref_Style_type_360, Auth_Style_type_360>;
+type _assert_Style_type_360 = Expect<_check_Style_type_360>;
+
+type Ref_Style_type_readonly_361 = { readonly value: "Character" | "List" | "Paragraph" | "Table" };
+type Auth_Style_type_readonly_361 = { readonly value: "Character" | "List" | "Paragraph" | "Table" };
+type _check_Style_type_readonly_361 = IsExact<Ref_Style_type_readonly_361, Auth_Style_type_readonly_361>;
+type _assert_Style_type_readonly_361 = Expect<_check_Style_type_readonly_361>;
+
+type Ref_Style_unhideWhenUsed_362 = () => boolean;
+type Auth_Style_unhideWhenUsed_362 = () => boolean;
+type _check_Style_unhideWhenUsed_362 = IsExact<Ref_Style_unhideWhenUsed_362, Auth_Style_unhideWhenUsed_362>;
+type _assert_Style_unhideWhenUsed_362 = Expect<_check_Style_unhideWhenUsed_362>;
+
+type Ref_Style_unhideWhenUsed_readonly_363 = { value: boolean };
+type Auth_Style_unhideWhenUsed_readonly_363 = { value: boolean };
+type _check_Style_unhideWhenUsed_readonly_363 = IsExact<Ref_Style_unhideWhenUsed_readonly_363, Auth_Style_unhideWhenUsed_readonly_363>;
+type _assert_Style_unhideWhenUsed_readonly_363 = Expect<_check_Style_unhideWhenUsed_readonly_363>;
+
+type Ref_Style_visibility_364 = () => boolean;
+type Auth_Style_visibility_364 = () => boolean;
+type _check_Style_visibility_364 = IsExact<Ref_Style_visibility_364, Auth_Style_visibility_364>;
+type _assert_Style_visibility_364 = Expect<_check_Style_visibility_364>;
+
+type Ref_Style_visibility_readonly_365 = { value: boolean };
+type Auth_Style_visibility_readonly_365 = { value: boolean };
+type _check_Style_visibility_readonly_365 = IsExact<Ref_Style_visibility_readonly_365, Auth_Style_visibility_readonly_365>;
+type _assert_Style_visibility_readonly_365 = Expect<_check_Style_visibility_readonly_365>;
+
+type Ref_StyleCollection_getByNameOrNullObject_366 = (name: string) => DocxEditor.Style;
+type Auth_StyleCollection_getByNameOrNullObject_366 = (name: string) => DocxEditor.Style;
+type _check_StyleCollection_getByNameOrNullObject_366 = IsExact<Ref_StyleCollection_getByNameOrNullObject_366, Auth_StyleCollection_getByNameOrNullObject_366>;
+type _assert_StyleCollection_getByNameOrNullObject_366 = Expect<_check_StyleCollection_getByNameOrNullObject_366>;
+
+type Ref_StyleCollection_getCount_367 = () => DocxEditor.ClientResult<number>;
+type Auth_StyleCollection_getCount_367 = () => DocxEditor.ClientResult<number>;
+type _check_StyleCollection_getCount_367 = IsExact<Ref_StyleCollection_getCount_367, Auth_StyleCollection_getCount_367>;
+type _assert_StyleCollection_getCount_367 = Expect<_check_StyleCollection_getCount_367>;
+
+type Ref_StyleCollection_items_368 = () => DocxEditor.Style[];
+type Auth_StyleCollection_items_368 = () => DocxEditor.Style[];
+type _check_StyleCollection_items_368 = IsExact<Ref_StyleCollection_items_368, Auth_StyleCollection_items_368>;
+type _assert_StyleCollection_items_368 = Expect<_check_StyleCollection_items_368>;
+
+type Ref_StyleCollection_items_readonly_369 = { readonly value: DocxEditor.Style[] };
+type Auth_StyleCollection_items_readonly_369 = { readonly value: DocxEditor.Style[] };
+type _check_StyleCollection_items_readonly_369 = IsExact<Ref_StyleCollection_items_readonly_369, Auth_StyleCollection_items_readonly_369>;
+type _assert_StyleCollection_items_readonly_369 = Expect<_check_StyleCollection_items_readonly_369>;
+
+type Ref_TableOfContents_delete_370 = () => void;
+type Auth_TableOfContents_delete_370 = () => void;
+type _check_TableOfContents_delete_370 = IsExact<Ref_TableOfContents_delete_370, Auth_TableOfContents_delete_370>;
+type _assert_TableOfContents_delete_370 = Expect<_check_TableOfContents_delete_370>;
+
+type Ref_TableOfContents_range_371 = () => DocxEditor.Range;
+type Auth_TableOfContents_range_371 = () => DocxEditor.Range;
+type _check_TableOfContents_range_371 = IsExact<Ref_TableOfContents_range_371, Auth_TableOfContents_range_371>;
+type _assert_TableOfContents_range_371 = Expect<_check_TableOfContents_range_371>;
+
+type Ref_TableOfContents_range_readonly_372 = { readonly value: DocxEditor.Range };
+type Auth_TableOfContents_range_readonly_372 = { readonly value: DocxEditor.Range };
+type _check_TableOfContents_range_readonly_372 = IsExact<Ref_TableOfContents_range_readonly_372, Auth_TableOfContents_range_readonly_372>;
+type _assert_TableOfContents_range_readonly_372 = Expect<_check_TableOfContents_range_readonly_372>;
+
+type Ref_TableOfContents_updatePageNumbers_373 = () => void;
+type Auth_TableOfContents_updatePageNumbers_373 = () => void;
+type _check_TableOfContents_updatePageNumbers_373 = IsExact<Ref_TableOfContents_updatePageNumbers_373, Auth_TableOfContents_updatePageNumbers_373>;
+type _assert_TableOfContents_updatePageNumbers_373 = Expect<_check_TableOfContents_updatePageNumbers_373>;
+
+type Ref_TableOfContentsCollection_items_374 = () => DocxEditor.TableOfContents[];
+type Auth_TableOfContentsCollection_items_374 = () => DocxEditor.TableOfContents[];
+type _check_TableOfContentsCollection_items_374 = IsExact<Ref_TableOfContentsCollection_items_374, Auth_TableOfContentsCollection_items_374>;
+type _assert_TableOfContentsCollection_items_374 = Expect<_check_TableOfContentsCollection_items_374>;
+
+type Ref_TableOfContentsCollection_items_readonly_375 = { readonly value: DocxEditor.TableOfContents[] };
+type Auth_TableOfContentsCollection_items_readonly_375 = { readonly value: DocxEditor.TableOfContents[] };
+type _check_TableOfContentsCollection_items_readonly_375 = IsExact<Ref_TableOfContentsCollection_items_readonly_375, Auth_TableOfContentsCollection_items_readonly_375>;
+type _assert_TableOfContentsCollection_items_readonly_375 = Expect<_check_TableOfContentsCollection_items_readonly_375>;
+
+type Ref_run_376 = (objects: DocxEditor.ClientObject[], batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type Auth_run_376 = (objects: DocxEditor.ClientObject[], batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type _check_run_376 = IsExact<Ref_run_376, Auth_run_376>;
+type _assert_run_376 = Expect<_check_run_376>;
+
+type Ref_run_377 = (object: DocxEditor.ClientObject, batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type Auth_run_377 = (object: DocxEditor.ClientObject, batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type _check_run_377 = IsExact<Ref_run_377, Auth_run_377>;
+type _assert_run_377 = Expect<_check_run_377>;
+
+type Ref_run_378 = (batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type Auth_run_378 = (batch: (context: DocxEditor.RequestContext) => Promise<unknown>) => Promise<unknown>;
+type _check_run_378 = IsExact<Ref_run_378, Auth_run_378>;
+type _assert_run_378 = Expect<_check_run_378>;
 

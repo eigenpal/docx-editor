@@ -65,7 +65,7 @@ const CONTEXT_RADIUS = 48;
 /** Control characters are flattened to spaces in every string that leaves this module. */
 const CONTROL_CHARS_ALL = /[\u0000-\u001F\u007F-\u009F]/g;
 
-/** How a search is narrowed. Both flags default to off, matching Word's initial state. */
+/** How a search is narrowed. Both flags default to off, the standard initial state. */
 export interface DocumentSearchOptions {
   readonly matchCase?: boolean;
   readonly wholeWord?: boolean;

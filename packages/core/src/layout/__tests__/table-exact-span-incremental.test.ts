@@ -114,7 +114,10 @@ test('incremental relayout of a clipped exact span in repeated header rows match
   const check = (label: string) => {
     const inc = lay(part, 15, { session, cache });
     const fresh = lay(part);
-    expect(JSON.stringify(inc.pages)).toBe(JSON.stringify(fresh.pages));
+    expect({ label, pages: JSON.stringify(inc.pages) }).toEqual({
+      label,
+      pages: JSON.stringify(fresh.pages),
+    });
   };
   const firstHeadPara = () => {
     const walk = (n: any): any => {

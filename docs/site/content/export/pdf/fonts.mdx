@@ -6,6 +6,29 @@ category: Export formats
 
 Fonts set line breaks, page counts, and the glyphs embedded in the PDF. By default, the converter uses installed fonts and packaged substitutes.
 
+## Set up fonts
+
+PDF export searches the Node.js host for installed fonts by default. It then checks substitutes from `@docx-editor.dev/fonts`. A server cannot read fonts on a visitor's computer. Set `useSystemFonts: false` for consistent font selection across hosts.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
+
+If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+Install `@docx-editor.dev/fonts` as a direct dependency to import the resolver.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+const result = await exportPdf(await readFile('document.docx'), {
+  fallbackFonts: googleFonts(),
+});
+console.log(result.fontResolution);
+```
+
 ## Supply font files
 
 The following example validates a licensed font with `createFontSource` and converts with system fonts off:
@@ -46,9 +69,21 @@ Earlier sources win. Each option takes one source or an ordered array.
 | 5 | Supplemental packaged faces | Includes `@docx-editor.dev/fonts-cjk` when installed. |
 | 6 | Document-embedded fonts | Faces stored in the DOCX. |
 | 7 | `lastResortFonts` | Final caller fallback, after embedded fonts. |
-| 8 | Generic substitutes | Unresolved families. Reports `font-substitution`. |
+| 8 | Generic substitutes | Unresolved families, and faces that a source declared but failed to load. Reports `font-substitution` when the face has other widths. |
 
 Default sources need no network access. A resolver that you supply can make network requests.
+
+## Match the browser editor
+
+`useSystemFonts` defaults to `true`. The converter then searches the server's font folders for each family that `fonts` does not supply. An installed font can answer before packaged substitutes, `fallbackFonts`, and embedded fonts. The PDF then depends on the fonts of the server.
+
+To get the same pages as the browser editor, set `useSystemFonts: false` and pass the browser's font sources through `fonts`. Use absolute URLs, because a relative URL has no page to resolve against. See [Use the same fonts in the browser and on the server](/docs/2.x/guides/fonts#use-the-same-fonts-in-the-browser-and-on-the-server).
+
+A family with no source and no packaged substitute, such as a brand font, renders in a generic substitute. The export renders it and reports a `font-substitution` diagnostic. Set `fidelityPolicy: 'strict'` to refuse the document instead. The `font-substitution` diagnostics in `diagnostics` name the substituted families.
+
+PDF export reports the same families as the editor's font notice. A family drawn in a face of other widths gets a `font-substitution` diagnostic, and its family has incomplete coverage. This includes the fallback faces for families without a metric substitute, such as Liberation Serif for Georgia, Noto Sans Math for Cambria Math, and Noto Sans CJK JP for Chinese, Japanese, and Korean families. Strict export refuses such a family; supply the original font, or a substitute with the same widths. The Chinese, Japanese, and Korean, mathematics, symbol, Arabic, and emoji fallback faces are reported as information, and strict export accepts them.
+
+A substitute from a font source follows the same rule. A substitution with `match: 'similar'` or `match: 'coverage'` is reported. A substitution with no `match` keeps the widths, so strict export accepts it. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
 
 ## Add Chinese, Japanese, and Korean text
 
@@ -73,6 +108,12 @@ The package runs on Node.js `^20.16.0 || >=22.3.0`, reads its font from disk, an
 
 For browser loading, see [Packaged browser fallback](/docs/2.x/guides/cjk#packaged-browser-fallback).
 
+## Check text extraction
+
+If a font lacks a glyph, best-effort export keeps the surrounding text at its original positions. It omits the affected group of characters that share glyphs and reports `missing-glyph`. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+Some readers sort text by page position. For a line written entirely in Arabic or Hebrew, use `page.extract_text(char_dir_render="rtl")` in pdfplumber. Apply this setting only to right-to-left regions. Mixed-direction text can follow a different reading order in each reader.
+
 ## Choose a font policy
 
 Font policy and PDF fidelity policy are separate checks:
@@ -81,8 +122,8 @@ Font policy and PDF fidelity policy are separate checks:
 | --- | --- | --- |
 | `fontPolicy: 'best-effort'` (default) | Nothing for fonts | Recovered source failures and incomplete coverage |
 | `fontPolicy: 'strict'` | Required source failures and incomplete family coverage, even when a later source supplies the font | Substitutes that complete coverage; a shaping-limit rejection of an optional glyph fallback alone |
-| `fidelityPolicy: 'strict'` (default) | Generic substitutions, missing glyphs, and unsupported or approximate output | Packaged metric substitutes |
-| `fidelityPolicy: 'best-effort'` | Nothing; reports diagnostics | All available output |
+| `fidelityPolicy: 'strict'` | Fallback faces of other widths, substitutes marked `similar` or `coverage`, missing glyphs, and unsupported or approximate output | Packaged metric substitutes and substitutes with the same widths |
+| `fidelityPolicy: 'best-effort'` (default) | Nothing; reports diagnostics | All available output |
 
 An optional glyph fallback is a `glyphFallbacks` family that the document does not request and that is not the default family. `fidelityPolicy: 'strict'` does not turn on strict font policy. The following example sets both:
 
@@ -122,7 +163,7 @@ The callback runs before a strict font refusal. Conversion does not await return
 
 ## Limits
 
-- Check your font license before embedding. The writer rejects prohibited embedding, prohibited subsetting, variable fonts, and unsupported containers.
+- Check your font license before embedding. The writer rejects prohibited embedding, prohibited subsetting, and unsupported containers. It embeds a variable font as a static instance at the weight that layout used, with other axes at their default values. This step reads `harfbuzzjs/dist/harfbuzz-subset.wasm` at run time, so keep `harfbuzzjs` external to the server bundle and deploy that file. Without the file, the writer refuses the face with a `font-embedding` diagnostic.
 - Faces over the shaping byte limit are rejected; later sources can supply the face. The report records the rejection.
 - Installed fonts resolve by their internal family name. Machines with different fonts can produce different PDFs.
 - The converter builds its installed-font index once per process. It caches up to 128 MiB of font files per process and reloads a file that changes.

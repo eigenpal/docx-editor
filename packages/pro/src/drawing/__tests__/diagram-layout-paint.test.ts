@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Formatting a data point carries itself (`dgm:spPr` on a content point) in a SmartArt
+// Formatting a data point carries itself (`dgm:spPr` on a content point) in a DrawingML
 // diagram laid out without its saved drawing: it paints the shapes that show the point.
 
 import { describe, expect, test } from 'bun:test';
@@ -11,10 +11,10 @@ import { isElement } from '../../../../core/src/store/package/drawing-projection
 import { readOoxmlPart, type OoxmlElement } from '../../../../core/src/store/package/ooxml-tree.ts';
 import { readDiagramModel } from '../diagram-layout-model.ts';
 import { synthesizeDiagramDrawing } from '../diagram-layout-synthesis.ts';
-import { loadLayoutFixtures } from './smartart-layout-harness.ts';
+import { loadLayoutFixtures } from './diagram-layout-harness.ts';
 
 const fixtures = loadLayoutFixtures(
-  new URL('./fixtures/smartart-layout-cases.json.gz', import.meta.url).pathname
+  new URL('./fixtures/diagram-layout-cases.json.gz', import.meta.url).pathname
 );
 
 function parse(xml: string): OoxmlElement {
@@ -90,7 +90,7 @@ function paint(shape: OoxmlElement | undefined) {
 
 const solid = (rgb: string) => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
 
-describe('SmartArt data point formatting', () => {
+describe('diagram data point formatting', () => {
   test('child text in a box of its own takes its child point’s fill, not its parent’s', () => {
     const id = 'mixed-short-3-vList5';
     const item = fixtures.cases.find((entry) => entry.id === id)!;

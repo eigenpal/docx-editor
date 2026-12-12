@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 export { Body } from './body.ts';
 export { Bookmark, BookmarkCollection } from './bookmarks.ts';
+export { TableOfContents, TableOfContentsCollection } from './tables-of-contents.ts';
 export { ParagraphCollection, RangeCollection } from './collections.ts';
 export {
   ContentControl,
@@ -23,6 +24,7 @@ export {
 export { Document } from './document.ts';
 export { DocumentProperties } from './document-properties.ts';
 export { Font, UnderlineType } from './font.ts';
+export { LanguageId, type LanguageIdLiteral } from './language-id.ts';
 export {
   BorderUniversal,
   BorderUniversalCollection,
@@ -105,6 +107,7 @@ export {
   InsertLocation,
   Alignment,
   PageOrientation,
+  SectionStart,
   ChangeTrackingMode,
   ChangeTrackingVersion,
   RangeLocation,

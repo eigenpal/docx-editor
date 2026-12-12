@@ -4,6 +4,7 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { MAX_TABLE_NESTING, readTableStructure, tableOriginX } from './semantic-table.ts';
 import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
+import { tableTerminalDeps } from './table-exact-terminal-border.ts';
 import {
   layoutOnePassRow,
   layoutRowFragmentBounded,
@@ -22,9 +23,29 @@ import {
 import { finalizeTableRows, splitHead } from './table-fragment-finalize.ts';
 import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
 import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
-import type { SemanticTableRow } from './semantic-table.ts';
+import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import { initialCellCursors, type NestedTableCursor } from './table-cell-cursor.ts';
 import { fragmentClosingGapPt } from './table-cell-spacing.ts';
+
+/** The structure of a table `depth` levels inside a cell flow `containerWidth` wide. */
+export function nestedTableStructure(
+  table: OoxmlElement,
+  containerWidth: number,
+  depth: number,
+  deps: TableFlowDeps
+): SemanticTableStructure | null {
+  return readTableStructure(
+    table,
+    containerWidth,
+    depth - (deps.tableNestingOffset ?? 0),
+    deps.styleCascade,
+    deps.displayMode,
+    deps.revisionAuthorFilter,
+    deps.compatibilityMode,
+    autofitContextOf(deps),
+    deps.textBoxStory === true && depth === (deps.tableNestingOffset ?? 0)
+  );
+}
 
 /**
  * A nested table inside a cell. Ordinary rows continue at row boundaries, and a row that does
@@ -56,17 +77,7 @@ export function emitNestedTable(
 } | null {
   if (depth >= MAX_TABLE_NESTING) return null;
   const containerWidth = Math.max(1, right - left);
-  const structure = readTableStructure(
-    table,
-    containerWidth,
-    depth - (deps.tableNestingOffset ?? 0),
-    deps.styleCascade,
-    deps.displayMode,
-    deps.revisionAuthorFilter,
-    deps.compatibilityMode,
-    autofitContextOf(deps),
-    deps.textBoxStory === true && depth === (deps.tableNestingOffset ?? 0)
-  );
+  const structure = nestedTableStructure(table, containerWidth, depth, deps);
   if (!structure || structure.rows.length === 0) return null;
   const startRowIndex = continuation?.nextRowIndex ?? 0;
   const fragmentIndex = continuation?.fragmentIndex ?? 0;
@@ -74,8 +85,14 @@ export function emitNestedTable(
   // A continuation exists only because the table already split, so it is never atomic.
   const keepsWhole = !continuation && structure.rows.some((row) => row.isHeader);
   let probeLineId = 0;
+  // A header or footer table closes an exact last row with its bottom rule below the authored
+  // height, as a body table does (`tableTerminalDeps`). Its story flows without a page bound,
+  // so the rule always has room. A table in a cell keeps the rule inside its row.
+  const storyTable =
+    deps.tableNestingOffset === 1 && depth === 1 && !Number.isFinite(maxBottom) && !continuation;
+  const tableDeps = storyTable ? tableTerminalDeps(structure, deps) : deps;
   const probeDeps: TableFlowDeps = {
-    ...stripAnchorSinksForProbe(deps),
+    ...stripAnchorSinksForProbe(tableDeps),
     cache: undefined,
     borderOwnershipBudget: undefined,
     vMergeResolveBudget: undefined,
@@ -84,7 +101,7 @@ export function emitNestedTable(
   };
   const nestedDeferred: DeferredRowAnchor[] = [];
   const nestedFlowDeps: TableFlowDeps = {
-    ...deps,
+    ...tableDeps,
     parentTableFixed: structure.layoutFixed ? true : undefined,
     publishAnchoredDrawings: undefined,
     collectAnchoredDrawings: undefined,
@@ -253,7 +270,9 @@ export function emitNestedTable(
     undefined,
     undefined,
     undefined,
-    occurrenceInsets
+    occurrenceInsets,
+    undefined,
+    tableDeps
   );
   for (const pending of nestedDeferred) {
     for (const row of rows) {

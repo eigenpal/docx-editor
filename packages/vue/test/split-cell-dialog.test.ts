@@ -5,14 +5,14 @@
 import './dom-setup.ts';
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createApp, h } from 'vue';
+import { createApp, h, type VNode } from 'vue';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
-import { DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
+import { ContextMenuSelectTable, DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
 import { docx, flush } from './helpers/fixtures.ts';
 import { en } from '@docx-editor.dev/i18n';
 import { reviewModule } from '../../pro/src/index';
@@ -32,7 +32,7 @@ const THREE_ROW_MERGE = docx(
     `<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc><w:tc>${p('B3')}</w:tc></w:tr></w:tbl><w:p/>`
 );
 
-function mount(source: Uint8Array, review = false) {
+function mount(source: Uint8Array, review = false, menuChildren?: () => VNode[]) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const ready: DocxEditorInstance[] = [];
@@ -52,7 +52,11 @@ function mount(source: Uint8Array, review = false) {
             h(DocxEditorViewport, null, {
               default: () => [
                 h(DocxEditorContent),
-                h(DocxEditorContextMenu, { t: (key: string) => key }),
+                h(
+                  DocxEditorContextMenu,
+                  { t: (key: string) => key },
+                  menuChildren ? { default: menuChildren } : undefined
+                ),
               ],
             }),
         }
@@ -103,8 +107,29 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
   await flush();
 }
 
+/** Open every closed submenu of the context menu, so the rows inside them are in the DOM. */
+async function openSubmenus(container: HTMLElement): Promise<void> {
+  for (const parent of container.querySelectorAll<HTMLElement>(
+    '.docx-contextmenu [aria-haspopup="menu"][aria-expanded="false"]'
+  )) {
+    parent.click();
+    await flush();
+  }
+}
+
+/** The submenu whose parent row reads `labelKey` (the test translator returns keys), opened. */
+async function openSubmenu(container: HTMLElement, labelKey: string): Promise<HTMLElement> {
+  const parent = [
+    ...container.querySelectorAll<HTMLElement>('.docx-contextmenu [aria-haspopup="menu"]'),
+  ].find((row) => row.textContent?.includes(labelKey))!;
+  parent.click();
+  await flush();
+  return document.getElementById(parent.getAttribute('aria-controls')!)!;
+}
+
 async function openDialog(container: HTMLElement): Promise<void> {
   await openMenu(container);
+  await openSubmenus(container);
   const row = container.querySelector<HTMLElement>(
     '.docx-contextmenu [data-slot="table.splitCell"]'
   );
@@ -136,22 +161,40 @@ afterEach(() => {
 });
 
 describe('table cell structure (Vue)', () => {
-  test('the table context rows carry Merge cells and Split cells after the column inserts', async () => {
+  test('the table context rows carry Merge cells and Split cells after the column inserts and moves', async () => {
     const mounted = mount(TABLE);
     try {
       await flush();
       await caretInFirstCell(mounted.editor());
       await openMenu(mounted.container);
-      const slots = [
-        ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
-      ].map((row) => row.dataset.slot);
-      const at = slots.indexOf('table.insertColumnRight');
-      expect(slots.slice(at, at + 4)).toEqual([
-        'table.insertColumnRight',
-        'table.mergeCells',
-        'table.splitCell',
+      // The table rows stand one step from the top level, in four submenus.
+      const parents = [
+        ...mounted.container.querySelectorAll<HTMLElement>(
+          '.docx-contextmenu [aria-haspopup="menu"]'
+        ),
+      ].map((row) => row.querySelector('.docx-menubar__item-label')?.textContent);
+      expect(parents).toEqual(['table.select', 'table.rows', 'table.columns', 'table.cells']);
+      const slotsOf = (panel: HTMLElement) =>
+        [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+          (row) => row.dataset.slot
+        );
+      expect(slotsOf(await openSubmenu(mounted.container, 'table.rows'))).toEqual([
+        'table.insertRowAbove',
+        'table.insertRowBelow',
+        'table.moveRowUp',
+        'table.moveRowDown',
         'table.deleteRow',
       ]);
+      expect(slotsOf(await openSubmenu(mounted.container, 'table.columns'))).toEqual([
+        'table.insertColumnLeft',
+        'table.insertColumnRight',
+        'table.moveColumnLeft',
+        'table.moveColumnRight',
+        'table.deleteColumn',
+      ]);
+      const cells = await openSubmenu(mounted.container, 'table.cells');
+      expect(slotsOf(cells)).toEqual(['table.mergeCells', 'table.splitCell']);
+      expect(cells.querySelectorAll('.docx-contextmenu__table-align-button')).toHaveLength(3);
       // A caret is not a cell selection, so Merge cells says what it needs.
       const merge = mounted.container.querySelector<HTMLElement>('[data-slot="table.mergeCells"]')!;
       expect(merge.getAttribute('aria-disabled')).toBe('true');
@@ -161,20 +204,69 @@ describe('table cell structure (Vue)', () => {
     }
   });
 
-  test('Select table leads the table rows and selects every cell', async () => {
+  test('the Select submenu leads the table rows; Select table selects every cell', async () => {
     const mounted = mount(TABLE);
     try {
       await flush();
       await caretInFirstCell(mounted.editor());
       await openMenu(mounted.container);
-      const slots = [
-        ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
-      ].map((row) => row.dataset.slot);
-      expect(slots[slots.indexOf('table.insertRowAbove') - 1]).toBe('table.selectTable');
+      const panel = await openSubmenu(mounted.container, 'table.select');
+      const items = [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+        (row) => row.dataset.slot
+      );
+      expect(items).toEqual([
+        'table.selectCell',
+        'table.selectColumn',
+        'table.selectRow',
+        'table.selectTable',
+      ]);
       mounted.container.querySelector<HTMLElement>('[data-slot="table.selectTable"]')!.click();
       await flush();
       const cells = mounted.editor().getTableCellSelection();
       expect(cells?.columns).toEqual({ from: 0, to: 1 });
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('the focus moving to the next submenu closes the one it leaves', async () => {
+    const mounted = mount(TABLE);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      await openMenu(mounted.container);
+      const parent = (key: string) =>
+        [
+          ...mounted.container.querySelectorAll<HTMLElement>(
+            '.docx-contextmenu [aria-haspopup="menu"]'
+          ),
+        ].find((row) => row.textContent?.includes(key))!;
+      parent('table.rows').focus();
+      await flush();
+      expect(parent('table.rows').getAttribute('aria-expanded')).toBe('true');
+      parent('table.columns').focus();
+      await flush();
+      expect(parent('table.rows').getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelectorAll('.docx-menubar__submenu-panel')).toHaveLength(1);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('a hidden Select table override hides that row inside the submenu', async () => {
+    const mounted = mount(TABLE, false, () => [h(ContextMenuSelectTable, { hidden: true })]);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      await openMenu(mounted.container);
+      const rows = [
+        ...mounted.container.querySelectorAll<HTMLElement>('.docx-contextmenu [role="menuitem"]'),
+      ];
+      expect(rows.filter((row) => row.dataset.slot === 'table.selectTable')).toHaveLength(0);
+      const panel = await openSubmenu(mounted.container, 'table.select');
+      expect(
+        [...panel.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) => row.dataset.slot)
+      ).toEqual(['table.selectCell', 'table.selectColumn', 'table.selectRow']);
     } finally {
       mounted.unmount();
     }
@@ -249,6 +341,58 @@ describe('table cell structure (Vue)', () => {
       await flush();
       expect(dialog()).toBeNull();
       expect(firstRowCells(mounted.editor())).toBe(2);
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
+describe('table delete labels (Vue)', () => {
+  const GRID_2X2 = docx(
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+      `<w:tr><w:tc>${p('A1')}</w:tc><w:tc>${p('B1')}</w:tc></w:tr>` +
+      `<w:tr><w:tc>${p('A2')}</w:tc><w:tc>${p('B2')}</w:tc></w:tr></w:tbl><w:p/>`
+  );
+
+  async function labels(container: HTMLElement): Promise<{ row: string; column: string }> {
+    await openMenu(container);
+    await openSubmenus(container);
+    const text = (slot: string) =>
+      container.querySelector<HTMLElement>(`.docx-contextmenu [data-slot="${slot}"]`)!.textContent!;
+    return { row: text('table.deleteRow'), column: text('table.deleteColumn') };
+  }
+
+  test('a caret reads singular, and a selection of several rows and columns reads plural', async () => {
+    const mounted = mount(GRID_2X2);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRow',
+        column: 'table.deleteColumn',
+      });
+      mounted.editor().exec({ type: 'selectTableRegion', region: 'table' });
+      await flush();
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRows',
+        column: 'table.deleteColumns',
+      });
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('each label counts its own axis', async () => {
+    const mounted = mount(TABLE);
+    try {
+      await flush();
+      await caretInFirstCell(mounted.editor());
+      mounted.editor().exec({ type: 'selectTableRegion', region: 'table' });
+      await flush();
+      expect(await labels(mounted.container)).toEqual({
+        row: 'table.deleteRow',
+        column: 'table.deleteColumns',
+      });
     } finally {
       mounted.unmount();
     }

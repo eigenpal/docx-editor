@@ -158,6 +158,17 @@ test('compatibility-only changes invalidate the note geometry fingerprint', () =
   expect(fingerprintNotesInput({ ...notes, compatibilityMode: 14 })).toBe(legacy);
 });
 
+test('a change of only the custom note format invalidates the note geometry fingerprint', () => {
+  const { notes } = fixture();
+  const custom = (format: string) =>
+    fingerprintNotesInput({
+      ...notes,
+      footnotePropsBySection: [resolveFootnoteProperties({ numFmt: 'custom', format })],
+    });
+  expect(custom('001, 002, 003, ...')).not.toBe(custom('0001, 0002, 0003, ...'));
+  expect(custom('001, 002, 003, ...')).toBe(custom('001, 002, 003, ...'));
+});
+
 test('repeated attachment to the same body page retains the note page', () => {
   const { part, notes } = fixture();
   const session = createLayoutSession();

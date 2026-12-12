@@ -10,8 +10,8 @@ import { glyphPositions } from './glyph-positions.ts';
 import { paragraphGridOffsetX } from '../src/paragraph-grid-origin.ts';
 
 const GRID = 0.24;
-// 1276 twips is 63.8pt, which is not a whole device unit. The reference rounds the
-// paragraph's left edge to the grid before it advances any glyph.
+// 1276 twips is 63.8pt, which is not a whole device unit. The paragraph's left edge
+// rounds to the grid before any glyph advances.
 const SECTION =
   '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
   '<w:pgMar w:top="1440" w:right="1276" w:bottom="1440" w:left="1276" w:header="720" w:footer="720" w:gutter="0"/>' +

@@ -11,6 +11,7 @@ import type {
   FormatPainterMode,
   FormatPainterSurfaceState,
 } from '../contracts/editor-format-painter.ts';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 
 // Declared in the CONTRACTS lane, because `EditorSnapshot` names them and that lane may not
 // reach into this one. Re-exported here so the surface contract stays one import path.
@@ -64,7 +65,7 @@ export const FORMAT_PAINTER_OFF: FormatPainterSurfaceState = Object.freeze({
  */
 export type FormatPainterPaintResult = 'painted' | 'armed' | 'nothingToPaint' | 'refused';
 
-/** Word's Format Painter over the surface. */
+/** Format Painter over the surface. */
 export interface FormatPainterOps {
   state(): FormatPainterSurfaceState;
   /**
@@ -75,7 +76,12 @@ export interface FormatPainterOps {
   /** Paint the captured formatting over the current selection. */
   apply(): FormatPainterPaintResult;
   /**
-   * One press of the painter control, with Word's meaning.
+   * The text {@link apply} would paint now: the selection, or the word under a collapsed
+   * caret. Null for a cell selection, which paints whole cells. Reads only; writes nothing.
+   */
+  targetRange(): { readonly from: SemanticPosition; readonly to: SemanticPosition } | null;
+  /**
+   * One press of the painter control, with its standard meaning.
    *
    * A press while the painter is off captures and arms it for a single application. A press
    * that lands within the double-press window locks it on. A press while it is armed and
@@ -89,6 +95,14 @@ export interface FormatPainterOps {
    * refusal rather than looking as though it armed.
    */
   press(): boolean;
+  /**
+   * Capture the formatting at the selection and arm the painter for ONE application, the
+   * state a single press leaves. Unlike `press`, it never locks or stands the painter down:
+   * a menu row has no double-press, so its meaning cannot depend on the time since the last
+   * press. A LOCKED painter stays locked and holds the new capture. False, with the mode
+   * unchanged, when there is nothing at the selection to capture.
+   */
+  armOnce(): boolean;
   /** Turn the painter off, keeping the capture. `Esc` and a finished single application. */
   disarm(): void;
 }

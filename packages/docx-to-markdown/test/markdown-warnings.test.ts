@@ -38,7 +38,7 @@ test('reports legacy text boxes even when layout omits their records', async () 
   ]);
 });
 
-test('reports failed origins and incomplete fonts in best-effort output', async () => {
+test('reports failed origins and the substitute of a missing font in best-effort output', async () => {
   const result = await exportMarkdown(
     docx(
       '<w:p><w:r><w:rPr><w:rFonts w:ascii="MissingTestFont"/></w:rPr><w:t>Text</w:t></w:r></w:p>'
@@ -56,9 +56,13 @@ test('reports failed origins and incomplete fonts in best-effort output', async 
   });
   expect(
     result.warnings.some(
-      (warning) => warning.code === 'incomplete-font' && warning.message.includes('MissingTestFont')
+      (warning) =>
+        warning.code === 'font-substitution' &&
+        warning.message.startsWith('MissingTestFont is drawn in ')
     )
   ).toBe(true);
+  // The substitute explains the missing coverage, so no `incomplete-font` repeats it.
+  expect(result.warnings.some((warning) => warning.code === 'incomplete-font')).toBe(false);
 });
 
 test('reports unsupported legacy shapes that never produce drawing records', async () => {

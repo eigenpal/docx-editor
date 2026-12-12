@@ -73,7 +73,7 @@ function fixture(shaper: TextShaper, extraRequest?: FontRequest) {
   const fallback = resolveDefaultSurfaceMeasurer(1, { context: null });
   const style = { ...DEFAULT_RUN_STYLE, fontFamily: request.family, fontSizePt: 11 };
   const measure = (onError?: (error: EditorFontError) => void) =>
-    resolvedFontMeasurement(shaping, configuration, fallback, 1, 1, onError);
+    resolvedFontMeasurement(shaping, configuration, fallback, 1, onError);
   return { shaping, fonts, resolved, fallback, style, measure };
 }
 

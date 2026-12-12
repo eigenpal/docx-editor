@@ -161,7 +161,7 @@ describe('a control answers what the document says about it', () => {
 
   // `whole` and `content` are the same stretch here and `before`/`after` collapse onto the
   // content's own edges, because a control's boundary marks occupy no offset in this model — there
-  // is no position between the mark and the first character for a caret to be at. Word draws the
+  // is no position between the mark and the first character for a caret to be at. A view draws the
   // distinction; a snapshot of the text cannot, and answering an invented offset would be worse
   // than answering the edge.
   test.each([
@@ -350,7 +350,7 @@ describe('a script writes through the same refusals the keyboard meets', () => {
       docx(
         `<w:sdt><w:sdtPr><w:tag w:val="bound"/>` +
           `<w:dataBinding w:xpath="/root[1]/a[1]" w:storeItemID="{GUID}"/>` +
-          `<w:text/></w:sdtPr><w:sdtContent>` +
+          `<w:richText/></w:sdtPr><w:sdtContent>` +
           `<w:p><w:r><w:t>from xml</w:t></w:r></w:p></w:sdtContent></w:sdt>`
       )
     );
@@ -448,6 +448,30 @@ describe('a script writes through the same refusals the keyboard meets', () => {
     expect(savedMainXml(host)).toContain('Acme');
   });
 
+  // A `w:del` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14) marks the content inside it as
+  // deleted. When the control was all of that content, the emptied `w:del` marks nothing and goes
+  // with the control. Otherwise it stays in the file as a deletion with no text.
+  test('deleting a struck control with its content takes the emptied deletion with it', () => {
+    const host = open(
+      docx(
+        `<w:p><w:r><w:t xml:space="preserve">Cooling range</w:t></w:r>` +
+          `<w:del w:id="6" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+          `<w:sdt><w:sdtPr><w:tag w:val="cite"/><w:lock w:val="contentLocked"/></w:sdtPr>` +
+          `<w:sdtContent><w:r><w:delText>[4]</w:delText></w:r></w:sdtContent></w:sdt></w:del>` +
+          `<w:r><w:t>.</w:t></w:r></w:p>`
+      )
+    );
+    const control = controlsOf(host, roots(host).body)[0]!;
+    const response = host.execute({
+      operations: [{ op: 'deleteContentControl', contentControl: control, keepContent: false }],
+    });
+    expect(response.results.every((result) => result.status === 'ok')).toBe(true);
+    const saved = savedMainXml(host);
+    expect(saved).not.toContain('<w:del');
+    expect(saved).not.toContain('[4]');
+    expect(saved).toContain('Cooling range');
+  });
+
   test('a handle to a deleted control refuses rather than naming its neighbour', () => {
     const host = withControls();
     const { body } = roots(host);
@@ -530,7 +554,7 @@ describe('a script writes through the same refusals the keyboard meets', () => {
       const host = open(
         docx(
           `<w:p><w:r><w:t>abc</w:t></w:r>` +
-            `<w:sdt><w:sdtPr><w:tag w:val="f"/><w:text/>` +
+            `<w:sdt><w:sdtPr><w:tag w:val="f"/><w:richText/>` +
             `<w:dataBinding w:xpath="/a/b" w:storeItemID="{2C0E8B1A-1111-2222-3333-444455556666}"/>` +
             `</w:sdtPr><w:sdtContent><w:r><w:t>MID</w:t></w:r></w:sdtContent></w:sdt>` +
             `<w:r><w:t>xyz</w:t></w:r></w:p>`

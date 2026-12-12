@@ -6,11 +6,13 @@
     "dev": "vite --port 5174",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck:vue": "node ../../scripts/typecheck-vue.mjs --all --project vue",
     "test": "bun test ./src/composed-demo.test.ts"
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",
     "@docx-editor.dev/fonts": "workspace:*",
+    "@docx-editor.dev/hyphenation-patterns": "workspace:*",
     "@docx-editor.dev/i18n": "workspace:*",
     "@docx-editor.dev/pro": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",
@@ -24,6 +26,7 @@
     "autoprefixer": "^10.4.21",
     "tailwindcss": "^3.4.17",
     "typescript": "^6.0.3",
-    "vite": "^8.0.10"
+    "vite": "^8.0.10",
+    "vue-tsc": "^3.3.14"
   }
 }

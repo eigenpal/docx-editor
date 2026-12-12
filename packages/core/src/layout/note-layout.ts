@@ -36,6 +36,7 @@ import { withResolvedListItems } from './list-resolve.ts';
 import { noteSeparatorRuleBox } from './note-separator-rule.ts';
 import type { BlockFragmentRecord, LayoutBox, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { withoutTrailingHiddenMarkParagraphs } from './hidden-paragraph-mark.ts';
 import { noteStoryBlocks } from './story-roots.ts';
 import {
   DEFAULT_REVISION_DISPLAY_MODE,
@@ -93,14 +94,14 @@ export interface NoteStoryLayout {
   readonly fallbackReason?: NoteLayoutFallbackReason;
 }
 
-/** Paint style for Word-default / marker-only separator rules (not CSS inventing content). */
+/** Paint style for default / marker-only separator rules (not CSS inventing content). */
 export type NoteSeparatorRuleStyle = 'single' | 'double';
 
 /**
  * The rule between body text and the note area.
  *
- * Synthesized when the document declares none, because Word draws one regardless — a document
- * without an authored separator still shows the line a reader expects.
+ * Synthesized when the document declares none: a document without an authored separator still
+ * shows the line a reader expects.
  */
 export interface NoteSeparatorLayout {
   readonly kind: 'separator' | 'continuationSeparator';
@@ -291,7 +292,11 @@ export function layoutNoteStory(
 
   const scopeId = formatNoteScopeId(noteKind, noteId);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
-  const blocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const storyBlocks = noteStoryBlocks(note, displayMode, options.revisionAuthorFilter);
+  const blocks =
+    noteTypeOf(note) === 'continuationNotice'
+      ? withoutTrailingHiddenMarkParagraphs(storyBlocks, displayMode, options.revisionAuthorFilter)
+      : storyBlocks;
   const prefix = noteLineIdPrefix(noteKind, noteId);
   let lineCounter = 0;
   const width = Math.max(1, contentWidth);
@@ -374,6 +379,7 @@ export function layoutNoteStory(
       ? { paragraphLineUnitPt: options.lineGridPitchPt, snapsStoryLines: true as const }
       : {}),
     tableNestingOffset: 1,
+    noteStory: true,
     ...(options.defaultTabStopPt !== undefined
       ? { defaultTabStopPt: options.defaultTabStopPt }
       : {}),
@@ -466,7 +472,7 @@ export function layoutNoteCached(
 }
 
 /**
- * Word-default paint style for a separator marker.
+ * Default paint style for a separator marker.
  *
  * Footnote and endnote separators both use a short single rule. A full-width double
  * border on a body heading (e.g. the comprehensive fixture’s end banner) is ordinary
@@ -483,7 +489,7 @@ export function defaultNoteSeparatorRuleStyle(
 
 /**
  * True when a separator note contains only OOXML separator markers (and empty noteRef
- * atoms Word often authors beside them) — no measurable text or paragraph borders.
+ * atoms files often contain beside them) — no measurable text or paragraph borders.
  */
 export function isMarkerOnlySeparatorNote(
   note: OoxmlNode,
@@ -657,7 +663,7 @@ export function noteSeparatorAreaBox(
     const relative =
       separator.ruleBox ??
       syntheticSeparatorBox(contentWidth, separator.flowHeight, separator.kind);
-    // A measured face stroke IS the thickness Word paints, so only a synthetic rule takes the
+    // A measured face stroke IS the thickness that paints, so only a synthetic rule takes the
     // visibility floor. A `double` rule keeps its two-stroke minimum either way.
     const floor = separator.ruleStyle === 'double' ? 2.25 : separator.ruleBox ? 0 : 0.5;
     return {

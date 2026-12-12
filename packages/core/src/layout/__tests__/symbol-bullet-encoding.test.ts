@@ -1,4 +1,4 @@
-// Word writes Symbol/Wingdings bullets as font-byte + 0xF000 (U+F0B7, U+F0A7). Those are
+// Files store Symbol/Wingdings bullets as font-byte + 0xF000 (U+F0B7, U+F0A7). Those are
 // private-use codepoints: any font that is not the symbol-encoded original draws a tofu box.
 
 import { describe, expect, test } from 'bun:test';
@@ -17,7 +17,7 @@ import { paragraphFragmentsOf } from '../semantic-records.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
 
-/** What Word actually writes for its default level 0 / level 2 bullets. */
+/** What files actually contain for the default level 0 / level 2 bullets. */
 const SYMBOL_BULLET = '';
 const WINGDINGS_SQUARE = '';
 
@@ -79,13 +79,24 @@ describe('symbol-font private-use mapping', () => {
     expect(isSymbolEncodedFamily(null)).toBe(false);
   });
 
-  test('maps the bullets Word writes', () => {
+  test('maps the bullets producers write', () => {
     expect(hasSymbolPua(SYMBOL_BULLET)).toBe(true);
     expect(mapSymbolPuaText(SYMBOL_BULLET, 'Symbol')).toBe('•');
     expect(mapSymbolPuaText(WINGDINGS_SQUARE, 'Wingdings')).toBe('▪');
     expect(mapSymbolPuaText('', 'Wingdings')).toBe('■');
-    expect(mapSymbolPuaText('', 'Wingdings')).toBe('✔');
+    expect(mapSymbolPuaText('', 'Wingdings')).toBe('✓');
     expect(mapSymbolPuaText('', 'Symbol')).toBe('→');
+  });
+
+  test('maps a symbol face space to a space of its own advance, and the boxed X to its box', () => {
+    // The empty state of a form check box: the face's space, which must keep its width and
+    // take a strikethrough: it is a glyph of the face, not white space.
+    for (const family of ['Wingdings', 'Wingdings 2', 'Wingdings 3'])
+      expect(mapSymbolPuaText('\uF020', family)).toBe('\u2001');
+    expect(mapSymbolPuaText('\uF020', 'Webdings')).toBe('\u2000');
+    // The Symbol face is left as it was.
+    expect(mapSymbolPuaText('\uF020', 'Symbol')).toBe('\uF020');
+    expect(mapSymbolPuaText('\uF0FD', 'Wingdings')).toBe('\u2612');
   });
 
   test('maps the Symbol minus that dash bullets use', () => {

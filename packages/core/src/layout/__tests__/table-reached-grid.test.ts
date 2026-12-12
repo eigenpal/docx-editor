@@ -37,7 +37,7 @@ function rows(
   );
 }
 
-// The text column is 432pt wide. Measured in a mode-15 reference render of the same tables.
+// The text column is 432pt wide. The expected widths are for mode 15.
 test('grid columns no cell reaches take no width', () => {
   // A cell wider than the text column fills it.
   expect(rows(`<w:tr>${cell(dxa(10080))}</w:tr>`)).toEqual([[[0, 432]]]);

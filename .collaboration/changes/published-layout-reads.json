@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Snapshot, can, isActive, and getSelectedTable reads ran a pending layout pass in the task of an outside change (refresh update, shared-store undo, collaborator edit).",
+  "after": "Those reads answer from the last finished layout while the pass is pending; the pass runs in the scheduler task and its publish notifies hosts again. Commands still run the pass first.",
+  "reason": "Only the local timing of layout and of host reads changes. Shared state, operations, and their order do not change; a command after a remote edit still runs the pass first and edits at the carried caret.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-published-reads-peers.test.ts",
+    "packages/core/src/editor/__tests__/published-reads.test.ts"
+  ],
+  "changeset": "outside-change-layout-task",
+  "migration": null
+}

@@ -137,3 +137,16 @@ for (const [label, paragraph] of [
     expect(caretLine()).toBe(1);
   });
 }
+
+test('selecting to the last line end includes the following paragraph mark', () => {
+  const { surface, at } = mount(
+    '<w:p><w:r><w:t>red green</w:t></w:r></w:p><w:p><w:r><w:t>blue</w:t></w:r></w:p>'
+  );
+  at(4);
+  surface.navigate('lineEnd', true);
+  expect(surface.selectedText()).toBe('green\n');
+  surface.type('X');
+  expect(surface.session.bodyText()).toBe('red Xblue');
+  surface.undo();
+  expect(surface.selectedText()).toBe('green\n');
+});

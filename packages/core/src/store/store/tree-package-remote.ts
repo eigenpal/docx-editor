@@ -13,8 +13,10 @@
 // here and leave the two replicas permanently different.
 
 import { runObservedStoreTransaction } from '../package/canonical-primitive-capture.ts';
+import { duplicateIdAgainstPrevious } from '../package/delta-id-uniqueness.ts';
 import { validatePackageInvariants } from '../package/package-edit.ts';
 import type { OoxmlExternalTarget, OoxmlPackage } from '../package/ooxml-package.ts';
+import { withRemoteUnreadParts } from '../package/unread-parts-remote.ts';
 import { canonicalTreeDifference } from '../package/ooxml-serialize.ts';
 import {
   ooxmlTreesEqual,
@@ -266,9 +268,9 @@ function reject(detail: string): RemotePublishResult {
  * The saving comes from not re-proving unchanged nodes, never from proving less about
  * changed ones: `validateOoxmlPartDelta` runs the identical rules on every node it visits.
  * Its one narrowing is that an id duplicated ACROSS a pruned and a rebuilt subtree is not
- * observed. That case cannot be constructed by a peer here, hostile or not: the ids of a
- * remotely materialized part are the keys of one shared map, and the materializer refuses
- * to place a key twice in one pass.
+ * observed, so `duplicateIdAgainstPrevious` checks that case over the changed nodes only. A
+ * package reaches this seam from any replication provider (`applyRemotePackage`), and an
+ * incremental view can keep a subtree that still holds an id a rebuilt subtree now uses.
  */
 export function validateRemoteCanonicalPackage(
   pkg: OoxmlPackage,
@@ -283,6 +285,9 @@ export function validateRemoteCanonicalPackage(
     const result = previous ? validateOoxmlPartDelta(previous, part) : validateOoxmlPart(part);
     if (!result.ok) {
       return reject(`invalid-part:${name}:${result.issues[0]?.code ?? 'invalid'}`);
+    }
+    if (previous && duplicateIdAgainstPrevious(previous, part) !== null) {
+      return reject(`invalid-part:${name}:duplicate-id`);
     }
   }
   const invariants = validatePackageInvariants(pkg);
@@ -321,6 +326,8 @@ export function publishRemoteCanonicalPackage(
   }
   const rejection = validateRemoteCanonicalPackage(pkg, current);
   if (rejection) return rejection;
+  // Shared state holds an unread part as bytes and not the reader's list of such parts.
+  const installable = withRemoteUnreadParts(pkg, current);
   const bodyPartName = store.bodyStore().part.name;
   // The narrowed dirty set names paragraphs of the main document part. A body store that is
   // not that part means the ids would address the wrong story.
@@ -329,7 +336,7 @@ export function publishRemoteCanonicalPackage(
     store,
     () => {
       const fromRevision = store.packageRevision;
-      store.installAuthoritativePackageSnapshot(pkg);
+      store.installAuthoritativePackageSnapshot(installable);
       const change = store.publishStoryWrite({
         change: 'model-change',
         fromRevision,

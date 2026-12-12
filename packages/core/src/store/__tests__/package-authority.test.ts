@@ -7,11 +7,8 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { existingLanePath, PACKAGES_ROOT } from './lane-paths.ts';
-
-const PACKAGES_DIR = PACKAGES_ROOT;
+import { join } from 'node:path';
+import { existingLanePath } from './lane-paths.ts';
 
 // Public source surfaces to police: the declaration contract, the adapters, and
 // every production engine package.

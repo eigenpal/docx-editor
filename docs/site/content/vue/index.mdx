@@ -10,23 +10,27 @@ seoTitle: 'DOCX editor for Vue 3'
 
 ## Install and mount
 
-Install the adapter, its engine peer, and Vue 3:
+Install the adapter, its engine peer, the font package, and Vue 3:
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core vue
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts vue
 ```
 
-Import the stylesheet once and render `<DocxEditor>` in a container with a height:
+Import the stylesheet once and render `<DocxEditor>` in a container with a height. The `fonts` option supplies font files for accurate line and page breaks:
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
@@ -45,13 +49,15 @@ import '@docx-editor.dev/vue/styles.css';
 | Automate the open document | `@docx-editor.dev/editor-api/browser` | [Vue examples](/docs/2.x/vue/examples) |
 | Export Markdown or PDF, and print | `menu.exporters` | [Export](/docs/2.x/guides/export), [Print](/docs/2.x/guides/print) |
 | Show tracked changes and comments | `@docx-editor.dev/pro/vue` | [Pro package](/docs/2.x/pro) |
+| Check spelling | `browserSpellcheckModule` from `@docx-editor.dev/pro` | [Browser spellcheck](/docs/2.x/pro/spellcheck) |
 
 ## Limits
 
 - The adapter requires Vue 3 and one shared copy of `@docx-editor.dev/core`.
 - Load the stylesheet before you mount an editor, and give the editor's parent a measured height.
+- Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - On Nuxt, place the editor import and markup in a `.client.vue` component. See [Nuxt](/docs/2.x/frameworks/nuxt).
-- Import components, composables, and engine helpers from the package root. The package has no `/ui`, `/composables`, or `/dialogs` subpaths. The stylesheet is the only separate export.
+- Import components, composables, and engine helpers from the package root. Engine-only helpers, such as `opensBrowserContextMenu`, come from `@docx-editor.dev/core/editor`. The package has no `/ui`, `/composables`, or `/dialogs` subpaths. The stylesheet is the only separate export.
 - Review comes from `@docx-editor.dev/pro/vue` under the EigenPal Pro License. PDF conversion runs on your Node.js server and also requires the EigenPal Pro License.
 
 ## Next steps

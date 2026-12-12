@@ -211,7 +211,7 @@ function restoreUnrecordedCells(
   );
 }
 
-/** Word gives deleted cell space to the preceding survivor (or the first following cell). */
+/** Deleted cell space goes to the preceding survivor (or the first following cell). */
 export function rebuildRevisionTable(
   original: OoxmlElement,
   rebuilt: OoxmlElement,
@@ -386,7 +386,7 @@ export function rebuildRevisionTable(
         }
         return patch(cell, { vMerge: null }, mint);
       }
-      // Word keeps nonempty legacy continuation content visible after its head is removed.
+      // Nonempty legacy continuation content stays visible after its head is removed.
       if (continuation && promotedAbove.has(key) && !mergedCells.has(cell.id) && hasText(cell))
         return patch(cell, { vMerge: null }, mint);
       active.add(key);

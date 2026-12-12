@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Up and Down in header, footer, and note tables followed the story's stop order, so they moved to the next cell in the row.",
+  "after": "Up and Down in those stories pick the cell above or below and the cell under the caret when entering a table.",
+  "reason": "Caret navigation is local: it reads the layout and changes no shared state, operations, or document format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/story-table-vertical-navigation.test.ts"
+  ],
+  "changeset": "story-table-vertical-navigation",
+  "migration": null
+}

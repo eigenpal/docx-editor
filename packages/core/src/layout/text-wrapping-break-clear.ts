@@ -30,6 +30,10 @@ import {
 } from './drawing-layout.ts';
 import { drawingGeometryFromProjection } from './drawing-geometry.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
+import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
+import { textSizedProjection } from './textbox-placement.ts';
+import { breakTimeCellPlacement, type CellAnchorScope } from './cell-anchor-layout.ts';
+import type { LayoutBox } from './semantic-records.ts';
 import {
   revisionsVisible,
   type RevisionAuthorFilter,
@@ -221,19 +225,23 @@ export function ownParagraphFramedClearZones(options: {
   readonly paragraphTop: number;
   readonly displayMode: RevisionDisplayMode;
   readonly revisionAuthorFilter?: RevisionAuthorFilter;
+  /** Lays out text box stories, so a box or group that fits its text clears at that size. */
+  readonly layoutTextboxStory?: TextboxStoryLayouter;
+  /** Set in a cell flow: the cell box and scope placement reads (`breakTimeCellPlacement`). */
+  readonly anchorCellBox?: LayoutBox | null;
+  readonly cellAnchorScope?: CellAnchorScope;
 }): readonly ExclusionZone[] {
   const atoms = anchoredDrawingAtomsInParagraph(options.paragraph, options.drawingLayout);
   if (atoms.length === 0) return [];
   const offsets = drawingModelOffsetsInParagraph(options.paragraph);
   const zones: ExclusionZone[] = [];
   for (const atom of atoms) {
-    const { projection } = atom;
-    const vertical = projection.position?.vertical;
+    const vertical = atom.projection.position?.vertical;
     if (
       !vertical ||
       vertical.relativeFrom !== 'paragraph' ||
       vertical.align !== null ||
-      projection.anchor?.simplePos ||
+      atom.projection.anchor?.simplePos ||
       !revisionsVisible(atom.revisions, options.displayMode, options.revisionAuthorFilter) ||
       revisionMarkupHidesDrawing(atom.revisions, options.displayMode, options.revisionAuthorFilter)
     )
@@ -242,6 +250,9 @@ export function ownParagraphFramedClearZones(options: {
     const offset = emuToPointsSafe(vertical.offsetEmu ?? 0);
     if (modelStart === undefined || offset === null) continue;
     const anchorY = options.paragraphTop + offset;
+    // A text box or group that fits its text (`a:spAutoFit`, CT_TextShapeAutofit, ECMA-376
+    // Part 1, 21.1.2.1.4) clears at its fitted size, as its page zone does.
+    const projection = textSizedProjection(atom.projection, options.layoutTextboxStory);
     // The X the page zone for this float gets, so the band clears what that zone would.
     const anchorX = options.frameBase
       ? resolveParagraphAnchorPosition(projection, {
@@ -250,6 +261,7 @@ export function ownParagraphFramedClearZones(options: {
           contentRight: options.contentRight,
           lineY: options.paragraphTop,
           ownerPartName: options.drawingLayout.ownerPartName,
+          ...breakTimeCellPlacement(projection, options),
         }).x
       : options.contentLeft;
     const measure = measureInlineDrawing(projection);

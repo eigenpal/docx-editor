@@ -594,7 +594,7 @@ body,
 }
 
 /* Filled with the collaborator's colour rather than the page's white: the pill sits
-   on Word-white paper, so it has to carry its own contrast, and being the same hue
+   on white document paper, so it has to carry its own contrast, and being the same hue
    as the caret below it is what ties the two into one object. The squared bottom-left
    corner points at the caret — the same instinct as the engine's default chip. */
 .collab-caret {

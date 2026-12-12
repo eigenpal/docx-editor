@@ -71,6 +71,8 @@ export function describeEvent(event: TelemetryEvent): string {
       return `undo history: ${event.code}${repeated}`;
     case 'custom-node':
       return `custom node payload unreadable: ${event.code}${repeated}`;
+    case 'hyphenation':
+      return `hyphenation unavailable: ${event.code}${repeated}`;
     case 'collab.participants':
       return `collaboration: ${event.count} ${event.count === 1 ? 'person' : 'people'} in the room`;
     case 'collab.status': {
@@ -163,6 +165,7 @@ function isFailureKind(event: TelemetryEvent): boolean {
       return event.outcome === 'rejected';
     case 'collab.participants':
     case 'history':
+    case 'hyphenation':
     case 'performance':
     case 'session':
       return false;
@@ -176,8 +179,13 @@ function isFailureKind(event: TelemetryEvent): boolean {
     case 'edit.rejected':
       return !EXPECTED_REFUSALS.has(event.code);
     case 'font.failed':
-      // A font the app does not ship is substituted; the document still renders.
-      return event.code !== 'font.missing';
+      // A font the app does not ship is substituted. An installed font, or a face the browser
+      // measures, paints with its own glyphs. The document renders in each case.
+      return (
+        event.code !== 'font.missing' &&
+        event.code !== 'font.browser-measured' &&
+        event.code !== 'font.installed'
+      );
     case 'review.skipped':
       // A tracked change another person already accepted or rejected.
       return event.code !== 'review.stale-revision';

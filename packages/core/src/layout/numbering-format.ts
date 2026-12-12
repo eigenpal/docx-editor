@@ -61,6 +61,38 @@ export function formatDecimal(value: number): string {
   return String(clampListValue(value));
 }
 
+/** The zero-padded decimal samples a `custom` format can name, and the digit count of each. */
+const ZERO_PADDED_SAMPLES: ReadonlyMap<string, number> = new Map([
+  ['01, 02, 03, ...', 2],
+  ['001, 002, 003, ...', 3],
+  ['0001, 0002, 0003, ...', 4],
+  ['00001, 00002, 00003, ...', 5],
+]);
+
+/**
+ * `custom` (§17.18.59): the number format that the `w:format` attribute names (§17.9.17).
+ *
+ * The standard names the XSLT `format` attribute syntax, and leaves the result
+ * implementation-defined when a `custom` format cannot be resolved. DOCX files hold a sample of
+ * the sequence instead, such as `0001, 0002, 0003, ...` for decimal zero-padded to four digits.
+ * The engine resolves these zero-padded decimal samples, spelled exactly:
+ *
+ * - `01, 02, 03, ...` to `00001, 00002, 00003, ...` pad the number to two to five digits. A
+ *   number with more digits shows all of them: `0001, ...` shows 10000 as `10000`.
+ * - An empty format shows no number.
+ * - A missing format, or any other format, shows the decimal number.
+ *
+ * The format is file text. It is only an exact-match key: no regex reads it, and no width,
+ * loop bound, or allocation comes from it.
+ */
+export function formatCustomNumFmt(format: string | undefined, value: number): string {
+  if (format === undefined) return formatDecimal(value);
+  if (format.length === 0) return '';
+  const digits = formatDecimal(value);
+  const width = ZERO_PADDED_SAMPLES.get(format);
+  return width === undefined ? digits : digits.padStart(width, '0');
+}
+
 /** `decimalZero` (§17.18.59): single digits zero-padded to two. */
 export function formatDecimalZero(value: number): string {
   const n = clampListValue(value);
@@ -124,7 +156,7 @@ export function formatOrdinal(value: number): string {
   return `${n}${suffix}`;
 }
 
-/** `hex` (§17.18.59): uppercase hexadecimal, the spelling Word writes. */
+/** `hex` (§17.18.59): uppercase hexadecimal, the usual spelling in files. */
 export function formatHex(value: number): string {
   return clampListValue(value).toString(16).toUpperCase();
 }
@@ -242,18 +274,23 @@ export function formatOrdinalText(value: number): string {
 /**
  * Format one counter for a `w:numFmt` value (ST_NumberFormat, §17.18.59).
  *
- * `none` prints NOTHING — it is the format Word uses for a level that contributes only
+ * `none` prints NOTHING — it is the format used for a level that contributes only
  * literal text, and formatting it as decimal invents a number the document never had.
  * `bullet` is not formatted here — callers use the literal `lvlText`.
  *
  * Chinese, Japanese, Korean, and enclosed-digit formats come from
  * `numbering-format-east-asian.ts`; Thai, Devanagari, Cyrillic, and Vietnamese formats come
  * from `numbering-format-alphabets.ts`. `bahtText` and `dollarText` list text is the decimal
- * number, so they use decimal, as do `custom` (its `w:format` pattern is not read) and unknown
- * values.
+ * number, so they use decimal, as do unknown values. `custom` reads `format`, the element's
+ * `w:format` attribute (see {@link formatCustomNumFmt}).
+ *
+ * @param format - The `w:format` attribute of the same `w:numFmt` (CT_NumFmt, §17.9.17). Only
+ *   `custom` reads it.
  */
-export function formatNumFmt(numFmt: string, value: number): string {
+export function formatNumFmt(numFmt: string, value: number, format?: string): string {
   switch (numFmt) {
+    case 'custom':
+      return formatCustomNumFmt(format, value);
     case 'decimal':
       return formatDecimal(value);
     case 'decimalZero':
@@ -302,15 +339,27 @@ export function formatNumFmt(numFmt: string, value: number): string {
 }
 
 /**
+ * One level's number format: the `w:numFmt` value and, for `custom`, its `w:format` attribute
+ * (CT_NumFmt, §17.9.17). A list level (`NumberingLevel`) has both members.
+ */
+export interface LevelNumberFormat {
+  /** The `w:numFmt/@w:val` value (ST_NumberFormat, §17.18.59). */
+  readonly numFmt: string;
+  /** The `w:numFmt/@w:format` attribute. Only `custom` reads it. */
+  readonly format?: string;
+}
+
+/**
  * Expand `w:lvlText` placeholders `%1`…`%9` using per-level counters and formats.
  *
- * `formats[i]` / `counters[i]` correspond to ilvl `i`. Missing slots use decimal / 1.
+ * `formats[i]` / `counters[i]` correspond to ilvl `i`. A format is a `w:numFmt` value, or a
+ * {@link LevelNumberFormat} when the level can be `custom`. Missing slots use decimal / 1.
  * Literal percent signs that are not `%1`…`%9` are kept. Output is hard-capped.
  */
 export function expandLvlText(
   lvlText: string,
   counters: readonly number[],
-  formats: readonly string[]
+  formats: readonly (string | LevelNumberFormat)[]
 ): string {
   const source =
     lvlText.length > MAX_LVL_TEXT_LENGTH ? lvlText.slice(0, MAX_LVL_TEXT_LENGTH) : lvlText;
@@ -322,9 +371,13 @@ export function expandLvlText(
       const digit = source[index + 1]!;
       if (digit >= '1' && digit <= '9') {
         const level = Number(digit) - 1;
-        const fmt = formats[level] ?? 'decimal';
+        const entry = formats[level] ?? 'decimal';
+        const fmt = typeof entry === 'string' ? entry : entry.numFmt;
         const value = counters[level] ?? 1;
-        const piece = fmt === 'bullet' ? '' : formatNumFmt(fmt, value);
+        const piece =
+          fmt === 'bullet'
+            ? ''
+            : formatNumFmt(fmt, value, typeof entry === 'string' ? undefined : entry.format);
         for (const glyph of piece) {
           if (out.length >= MAX_MARKER_TEXT_LENGTH) break;
           out += glyph;

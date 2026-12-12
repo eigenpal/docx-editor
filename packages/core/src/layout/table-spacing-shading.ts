@@ -3,7 +3,7 @@
 // The table's fill is the background behind its cells, and it shows only where no cell
 // covers it: in the `w:tblCellSpacing` gaps between cells and between the cells and the table
 // edge. A cell without a fill of its own does not take it, so with no cell spacing the table
-// fill shows nowhere. Reference renderings agree on each of these in compatibility modes 14
+// fill shows nowhere. Each of these holds in compatibility modes 14
 // and 15, and in a file that states no compatibility mode: an unshaded cell of a shaded table
 // shows what lies behind the table (the page, or an outer cell's fill), with or without
 // spacing; the gaps of a spaced table take the fill, the gap below the last row included, in

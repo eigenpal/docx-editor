@@ -95,9 +95,11 @@ async function download() {
 
 | `document` value | Result |
 | --- | --- |
-| `Uint8Array` | Opens the DOCX bytes. |
-| `undefined` | Shows the loading screen and disables every control. Use it while you fetch bytes. |
+| `Uint8Array` or `ArrayBuffer` | Opens the DOCX bytes. A zero-byte buffer opens a blank document. |
+| `undefined` | Shows the loading screen while you fetch bytes. Editing requires an open document. |
 | `'blank'` | Opens an editable empty page in Calibri 11 pt with the standard built-in styles. |
+
+A `DocumentHandle` identifies an open document and its revision. To open the same content in another editor, save the bytes and pass them to that editor.
 
 `useDocxSource()` accepts a URL string, `URL`, `Uint8Array`, or `ArrayBuffer`. For a file input, read the file into bytes first:
 
@@ -143,9 +145,10 @@ const expected = editor.getDocumentHandle();
 const docx = await renderTemplate(await editor.save());
 
 const result = editor.exec({ type: 'replaceDocument', docx, expected });
-if (!result.ok) {
+const outcome = result.replaceDocument;
+if (outcome && !outcome.ok) {
   // The document and its undo history are unchanged.
-  console.warn(result.replaceDocument?.code, result.reason);
+  console.warn(outcome.code, outcome.reason, outcome.message);
 }
 ```
 
@@ -165,7 +168,7 @@ The replacement behaves as follows:
 | --- | --- | --- |
 | `staleDocument` | `reason` is `edited` or `otherDocument`: the open document is not the one `expected` describes. | Read the document again and redo your work. |
 | `invalidRequest` | The arguments are wrong, or the command was given a history group. | Fix the call. A replacement is always its own undo step. |
-| `invalidDocument` | The bytes are not a valid DOCX file. | Report the failure. |
+| `invalidDocument` | The bytes are not a valid DOCX file, or the file crosses a package limit. `openFailure` has the code that a load reports, such as `open.part-limit`. | Report the failure. For a package limit, see [Set package limits](/docs/2.x/guides/open-failures#set-package-limits). |
 | `unavailable` | No document is mounted, the editor was destroyed, or `reason: 'collaborationUnavailable'`. | Retry when a document is mounted and the session is connected. |
 | `busy` | A document refresh or a preview blocks edits. | Wait for it to finish. |
 | `editNotPermitted` | `reason` is `viewing`, `suggesting`, or `protected`. A retry does not help. | Change the editing mode, or call `load()` outside a collaboration session. |
@@ -173,19 +176,146 @@ The replacement behaves as follows:
 
 Use `replaceDocument` when your code owns the timing. Use the [Document refresh API](/docs/2.x/guides/document-refresh) for server jobs that return results while the user keeps editing. Refresh adds capture, sequencing, change highlights, and recovery, and its `mode: 'edit'` runs this command. In the editing API, `Body.insertFileFromBase64` with `Replace` does the same replacement, on a server too. For more information, see [Replace the whole document](/docs/2.x/editor-api/text-and-ranges#replace-the-whole-document).
 
+## Connect host undo and redo
+
+<a id="host-undo" />
+
+The editor keeps its own undo history, with one step for each edit. Connect your undo and redo controls to that history, not to a saved server version. A version restore can revert several unrelated edits at once, and a reload after each undo resets the view.
+
+- When the editor has focus, it handles Ctrl+Z (Command+Z on macOS) for undo, and Ctrl+Y or Ctrl+Shift+Z (Command+Shift+Z) for redo. Do not intercept these keys before the editor receives them.
+- Run `exec({ type: 'undo' })` and `exec({ type: 'redo' })` from your undo and redo buttons.
+- Read `canUndo` and `canRedo` from the snapshot to enable or disable the buttons.
+
+Render the buttons inside `DocxEditor.Root`, so they read the editor's state:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useDocxEditor, useEditorState } from '@docx-editor.dev/react';
+
+export function HistoryButtons() {
+  const editor = useDocxEditor();
+  const canUndo = useEditorState((s) => s.canUndo ?? false);
+  const canRedo = useEditorState((s) => s.canRedo ?? false);
+  return (
+    <>
+      <button
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={!canUndo}
+        onClick={() => editor?.exec({ type: 'undo' })}
+      >
+        Undo
+      </button>
+      <button
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={!canRedo}
+        onClick={() => editor?.exec({ type: 'redo' })}
+      >
+        Redo
+      </button>
+    </>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { useDocxEditor, useEditorState } from '@docx-editor.dev/vue';
+
+const editor = useDocxEditor();
+const canUndo = useEditorState((s) => s.canUndo ?? false);
+const canRedo = useEditorState((s) => s.canRedo ?? false);
+</script>
+
+<template>
+  <button
+    type="button"
+    @mousedown.prevent
+    :disabled="!canUndo"
+    @click="editor?.exec({ type: 'undo' })"
+  >
+    Undo
+  </button>
+  <button
+    type="button"
+    @mousedown.prevent
+    :disabled="!canRedo"
+    @click="editor?.exec({ type: 'redo' })"
+  >
+    Redo
+  </button>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+- The `mousedown` handler keeps the caret in the document.
+- `useEditorCommand('history.undo')` and `useEditorCommand('history.redo')` run the same commands, and also return `disabledReason`.
+- Outside the root, the ref has the same `exec()` and `snapshot()` methods.
+- `canUndo` reports undo availability, not unsaved changes.
+
+If your application has its own keyboard shortcut handler, listen in the bubble phase. The editor calls `preventDefault()` on the shortcuts that it handles:
+
+```ts
+import { historyShortcutOf } from '@docx-editor.dev/core/editor';
+
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented) return; // The editor handled it.
+  const step = historyShortcutOf(event); // 'undo', 'redo', or null
+  if (!step || isTextField(event.target)) return; // isTextField is your own check.
+  ref.current?.exec({ type: step });
+  event.preventDefault();
+});
+```
+
+Skip text fields, so that the fields in your application keep their own undo.
+
+### Keep version restore separate
+
+Offer version history as its own **Restore version** action, never as undo. Run the restore with the `replaceDocument` command, so the restore itself is one undo step:
+
+```ts
+async function restoreVersion(versionId: string) {
+  const expected = editor.getDocumentHandle();
+  const docx = await fetchVersion(versionId); // Your version storage.
+  const outcome = editor.exec({ type: 'replaceDocument', docx, expected }).replaceDocument;
+  if (outcome && !outcome.ok) showRestoreError(outcome.code);
+}
+```
+
+- Undo after a restore returns to the document from before the restore. Earlier undo steps stay available.
+- With `expected`, an edit made while the version downloads refuses the restore with `staleDocument`, so the restore never overwrites that edit.
+- Suggesting mode and viewing mode refuse the restore with `editNotPermitted`. For the other codes, see [Replace the document as one undoable edit](#replace-the-document-as-one-undoable-edit).
+
+### Undo server results
+
+Each result that you apply with [document refresh](/docs/2.x/guides/document-refresh#undoable-update) and `mode: 'edit'` adds one undo step:
+
+- One undo returns to the document that `capture()` took. One redo applies the result again.
+- Each accepted cumulative result adds its own step, so undo after the second result returns to the first.
+- An undo while a job runs counts as an edit, so the job's next result refuses with `local-edits`.
+- A reload, `load()`, or a remount resets undo history. Apply server results with `mode: 'edit'` to keep it.
+
 ## Save a document
 
 <a id="what-a-save-includes" />
 
 A save captures the document when you call `save()`, then writes the file in short steps while the page stays responsive. Edits made during a save belong to the next save. Later saves reuse unchanged paragraphs and table rows, so they cost less than the first save.
 
-Save also validates and updates fields:
+If your workflow requires the Strict conformance class, keep the original file. The editor saves Strict documents as Transitional DOCX.
+
+During a save, the editor also checks field values.
 
 - Pending protected form input is validated and formatted. Invalid input rejects the save with `invalidArgs`.
 - Collaborative sessions reject saves that require form-field formatting.
-- Stale `REF` and `NOTEREF` results refresh as one undo step, so a save can change undo history.
+- The editor saves supported live `REF` and `NOTEREF` results in the body and notes. It also saves live `PAGEREF` results in the body. The refresh adds no undo step.
 
-For field rules, see [Fields and cross-references](/docs/2.x/guides/fields).
+See [Refresh results on save](/docs/2.x/guides/fields#refresh-results-on-save) for restrictions and collaboration behavior.
 
 ## Autosave safely
 
@@ -226,6 +356,8 @@ async function persist() {
 - Use server-side revision checks to reject stale writes.
 - Show save failures so users can retry.
 - Upload the `ArrayBuffer` as is; it is already compressed.
+- Keep the open document after a save. The saved bytes match what the user sees, so loading them back only resets selection and undo history.
+- Save after a [document refresh](/docs/2.x/guides/document-refresh) too. Its `change` event has `source: 'refresh'`. Start server jobs only from events without a `source`, so an update does not start the next job.
 
 ## Limits
 

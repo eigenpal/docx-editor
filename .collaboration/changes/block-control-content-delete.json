@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A range deletion or replacement that started and ended inside a block content control and held all its content emitted removeContentControl for that control, then joined its paragraphs. Backspace, Delete, and Cut from the start of the control's first paragraph joined it with the rest of the range.",
+  "after": "The plan emits no removeContentControl for a block control that holds both ends of the range. Backspace, Delete, and Cut from the start of the control's first paragraph emit deleteText for it and no joinParagraphs into it; the later paragraphs join among themselves as before.",
+  "reason": "The plan uses existing operations with their released fields and meaning, and only emits fewer of them, so released peers apply the same changes. The control stays a live node, so a peer's concurrent typing or new paragraph inside it stays visible on every replica.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-block-control-content-delete.test.ts",
+    "packages/core/src/editor/__tests__/block-control-content-delete.test.ts",
+    "packages/core/src/editor/__tests__/content-control-range-deletion.test.ts"
+  ],
+  "changeset": "block-control-content-delete",
+  "migration": null
+}

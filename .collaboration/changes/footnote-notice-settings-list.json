@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Layout used the continuation notice footnote whether or not the special footnote list in settings.xml named it.",
+  "after": "A read-only helper returns the ids that the special footnote list in settings.xml names. Layout uses the notice only when the list names it, and keeps its room in compatibility modes below 15.",
+  "reason": "The helper only reads settings.xml. It writes no part, adds no operation, and changes no shared state, so documents, operations, and synchronization are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/note-notice-room.test.ts",
+    "packages/core/src/layout/__tests__/note-properties-settings-layout.test.ts"
+  ],
+  "changeset": "footnote-continuation-notice-room",
+  "migration": null
+}

@@ -1,5 +1,5 @@
 /**
- * Generates a DOCX with inline Word checkbox content controls (`w14:checkbox`).
+ * Generates a DOCX with inline checkbox content controls (`w14:checkbox`).
  *
  *   bun scripts/create-inline-checkbox-controls-fixture.mjs e2e/fixtures/inline-checkbox-controls.docx
  */
@@ -65,7 +65,7 @@ const checkbox = ({
 
 const body =
   title('Inline checkbox content controls') +
-  paragraph(run('A synthetic fixture for Word-style inline checkboxes.')) +
+  paragraph(run('A synthetic fixture for inline checkboxes.')) +
   heading('Checklist options') +
   paragraph(
     checkbox({ tag: 'option-alpha', alias: 'Option alpha', id: 301, checked: false }),

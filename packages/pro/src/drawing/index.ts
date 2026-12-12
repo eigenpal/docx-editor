@@ -7,15 +7,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * `@docx-editor.dev/pro/drawing` — advanced drawing rendering.
  *
  * The free engine paints pictures, shapes with fills, gradients, patterns, lines and outer
- * shadows, text boxes, groups, canvases, text watermarks, and every SmartArt diagram saved
+ * shadows, text boxes, groups, canvases, text watermarks, and every DrawingML diagram saved
  * with its drawing. This module adds:
  *
  * - charts, drawn from the values cached in their chart parts. Treemap, sunburst and map
  *   charts, and charts that mix a pie or radar plot with other plot types, do not render;
- * - the layout of a SmartArt diagram saved without its drawing;
+ * - the layout of a DrawingML diagram (`dgm:` parts) saved without its drawing;
  * - shape and picture effects: glow, inner shadow, reflection, soft edge, and the rim of a
  *   dark-edged bevel;
- * - WordArt: VML text paths outside a watermark, fitted to the shape, between two guides, or
+ * - VML text paths (`v:textpath`) outside a watermark, fitted to the shape, between two guides, or
  *   along an arch, with gradient fills, shadows and 3-D extrusion;
  * - EMF and WMF pictures: a vector replay for PDF export, and a browser raster that honors a
  *   metafile's own drawing origin.
@@ -26,9 +26,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * of the whole chart when change tracking is on. Copy and cut of a selection that includes a
  * chart are refused. The editor shows a labeled placeholder for other visible charts with
  * usable bounds, including a skipped `mc:Choice` with an empty `mc:Fallback`, and a diagram
- * saved without its drawing, and inline WordArt; floating WordArt does not show. The editor still rasterizes
- * EMF and WMF pictures, and a shape paints without those effects. PDF export always includes
- * this module.
+ * saved without its drawing, and an inline VML text path; a floating one does not show. The editor
+ * still rasterizes EMF and WMF pictures, and a shape paints without those effects. PDF export
+ * always includes this module.
  *
  * The renderers serve every editor and export in the process. Install them before any
  * document opens; a later install logs a console warning once. `reviewModule()` installs them
@@ -60,8 +60,8 @@ import { textArtLayout } from './text-art-layout.ts';
 import { legacyTextArtRenderer } from './text-art-projection.ts';
 
 /**
- * Install the drawing renderers (charts, SmartArt layout, effects, WordArt, and metafiles) for
- * every editor and export in this process, without an editor module: for headless
+ * Install the drawing renderers (charts, DrawingML diagram layout, effects, VML text paths, and
+ * metafiles) for every editor and export in this process, without an editor module: for headless
  * conversion. Installing again is harmless. A host without the EigenPal Pro License leaves
  * this call out; its charts then show their fallback pictures or drawings, or placeholders.
  *

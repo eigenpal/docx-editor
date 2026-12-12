@@ -19,10 +19,17 @@ const begin =
 const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 // 0 Before, 1-2 cached rows, 3 closing line (only the end mark), 4 After.
 const BODY = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p>${run('Entry 2')}</w:p><w:p>${end}</w:p><w:p>${run('After')}</w:p>`;
+// BODY with a section break in the second row: removing the TOC would keep that row's text.
+const SECTIONED = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p><w:pPr><w:sectPr/></w:pPr>${run('Entry 2')}</w:p><w:p>${end}</w:p><w:p>${run('After')}</w:p>`;
 // 0 "Before" + begin + row, 1 "Pg" + end mark + "Heading", 2 After.
 const INLINE = `<w:p>${run('Before')}${begin}${run('Entry 1')}</w:p><w:p>${run('Pg')}${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
 // 0 Before, 1 cached row, 2 end mark + "Heading" (a closing line the next paragraph joined), 3 After.
 const JOINED = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p>${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
+// A list of figures (`TOC \\c`) in place of the heading TOC. Insert › Table of contents refuses
+// beside a heading TOC, so these bodies test where a new one goes beside a list of figures.
+const figures = (body: string) => body.replace('TOC \\o "1-1" \\h', 'TOC \\c "Figure"');
+const FIGURES = figures(BODY);
+const FIGURES_JOINED = figures(JOINED);
 
 const editors: DocxEditorInstance[] = [];
 afterEach(() => {
@@ -49,6 +56,11 @@ function mountAt(body: string, [a, ao, h, ho]: Place) {
 const BOLD: EditorCommand = { type: 'toggleMark', mark: 'bold' };
 const CENTER: EditorCommand = { type: 'setAlignment', align: 'center' };
 const TYPE: EditorCommand = { type: 'insertText', text: 'X' };
+const DELETE: EditorCommand = { type: 'deleteText' };
+const CUT: EditorCommand = { type: 'cut' };
+const SPLIT: EditorCommand = { type: 'splitParagraph' };
+const LINE_BREAK = { type: 'insertBreak', kind: 'line' } as EditorCommand;
+const PAGE_BREAK = { type: 'insertBreak', kind: 'page' } as EditorCommand;
 const BULLETS: EditorCommand = { type: 'toggleList', kind: 'bullet' };
 const CLEAR: EditorCommand = { type: 'clearFormatting' };
 const FORMAT = { type: 'applyFormatting', marks: { bold: true } } as EditorCommand;
@@ -85,8 +97,16 @@ const CASES: readonly (readonly [string, string, Place, EditorCommand, boolean])
   ['after the TOC: Bold', BODY, [4, 1, 4, 1], BOLD, false],
   ['range across the TOC: Bold formats the other text', BODY, [0, 1, 4, 2], BOLD, false],
   ['range across the TOC: alignment', BODY, [0, 1, 4, 2], CENTER, false],
-  ['range across the TOC: typing would remove it', BODY, [0, 1, 4, 2], TYPE, true],
+  ['range across the TOC: typing replaces it', BODY, [0, 1, 4, 2], TYPE, false],
   ['range across the TOC: bullets', BODY, [0, 1, 4, 2], BULLETS, true],
+  ['range across the TOC: delete removes it', BODY, [0, 1, 4, 2], DELETE, false],
+  ['range across the TOC: Enter replaces it', BODY, [0, 1, 4, 2], SPLIT, false],
+  ['range across the TOC: line break replaces it', BODY, [0, 1, 4, 2], LINE_BREAK, false],
+  ['range across the TOC: page break replaces it', BODY, [0, 1, 4, 2], PAGE_BREAK, false],
+  ['rows without the closing line: typing', BODY, [1, 0, 2, 7], TYPE, true],
+  ['rows without the closing line: delete', BODY, [1, 0, 2, 7], DELETE, true],
+  ['rows without the closing line: cut', BODY, [0, 0, 2, 7], CUT, true],
+  ['section break in a row: delete across the TOC', SECTIONED, [0, 1, 4, 2], DELETE, true],
   ['closing line and the next paragraph: alignment', BODY, [3, 0, 4, 2], CENTER, false],
   ['closing line and the next paragraph: typing', BODY, [3, 0, 4, 2], TYPE, false],
   ['text before the field: Bold', INLINE, [0, 1, 0, 4], BOLD, false],
@@ -157,10 +177,16 @@ const CASES: readonly (readonly [string, string, Place, EditorCommand, boolean])
   ['text before a TOC: footnote', INLINE, [0, 3, 0, 3], NOTE, false],
   ['caret in a row: chart', BODY, [1, 2, 1, 2], CHART, true],
   ['range across the TOC: chart would remove it', BODY, [0, 1, 4, 2], CHART, true],
-  ['closing line: a new TOC goes after it', BODY, [3, 0, 3, 0], TOC, false],
+  ['closing line: a new TOC goes after it', FIGURES, [3, 0, 3, 0], TOC, false],
   ['caret in a row: TOC', BODY, [1, 2, 1, 2], TOC, true],
-  ['joined heading: a new TOC goes after the closing line', JOINED, [2, 3, 2, 3], TOC, false],
-  ['after the TOC: TOC', BODY, [4, 1, 4, 1], TOC, false],
+  [
+    'joined heading: a new TOC goes after the closing line',
+    FIGURES_JOINED,
+    [2, 3, 2, 3],
+    TOC,
+    false,
+  ],
+  ['after the TOC: TOC', FIGURES, [4, 1, 4, 1], TOC, false],
   [
     'range across the TOC: indent writes the selection as one unit',
     BODY,

@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Strg+Alt+G",
     "printComments": "Kommentare drucken",
     "printCommentsNote": "Außerhalb von {mode} werden Kommentare als Notizen am kommentierten Text gedruckt.",
-    "printMarkup": "Markup"
+    "printMarkup": "Markup",
+    "writeLock": {
+      "contentLocked": "Gesperrter Inhalt",
+      "dataBound": "An Daten gebundener Inhalt",
+      "preview": "Vorschau geöffnet",
+      "protected": "Geschützt",
+      "readOnly": "Schreibgeschützt",
+      "refresh": "Wird aktualisiert",
+      "tableOfContents": "Cursor im Inhaltsverzeichnis",
+      "viewing": "Keine Bearbeitung beim Anzeigen"
+    },
+    "refreshToc": "Inhaltsverzeichnis aktualisieren",
+    "insertFooter": "Fußzeile",
+    "insertHeader": "Kopfzeile",
+    "pageNumbers": "Seitenzahlen…"
   },
   "formattingBar": {
     "groups": {
@@ -80,7 +94,8 @@
       "format": "Format",
       "direction": "Textrichtung",
       "chart": "Diagramm",
-      "shape": "Form"
+      "shape": "Form",
+      "layout": "Layout"
     },
     "undo": "Rückgängig",
     "undoShortcut": "Rückgängig (Strg+Z)",
@@ -279,6 +294,16 @@
         "b5": "B5 (6,93\" × 9,84\")",
         "executive": "Executive (7,25\" × 10,5\")"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Übernehmen für",
       "applyToDocument": "Gesamtes Dokument",
       "applyToSection": "Aktuellen Abschnitt"
@@ -388,14 +413,17 @@
       "tabRemove": "Löschen",
       "tabStops": "Tabstopps",
       "tabPositionLabel": "{position} Zoll",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Tabstopp bei {position} Zoll löschen",
+      "tabRemoveAtCm": "Tabstopp bei {position} cm löschen",
       "refused": "Diese Werte können hier nicht angewendet werden.",
       "tabMixed": "Die ausgewählten Absätze haben unterschiedliche Tabstopps.",
       "mixed": "Gemischt",
       "notShown": "Hier nicht angezeigt",
       "direction": "Richtung",
       "directionLtr": "Von links nach rechts",
-      "directionRtl": "Von rechts nach links"
+      "directionRtl": "Von rechts nach links",
+      "menuRow": "Absatz…"
     },
     "bookmark": {
       "title": "Textmarke",
@@ -424,7 +452,47 @@
       "range": "Geben Sie eine ganze Zahl von 1 bis {max} ein",
       "oneCell": "Teilen Sie in mindestens zwei Zellen",
       "submit": "Teilen"
+    },
+    "deleteCells": {
+      "shiftLeft": "Zellen nach links verschieben",
+      "shiftUp": "Zellen nach oben verschieben",
+      "deleteColumns": "Ganze Spalte löschen",
+      "deleteRows": "Ganze Zeile löschen",
+      "ok": "OK",
+      "title": "Zellen löschen"
+    },
+    "pageNumbers": {
+      "continue": "Fortsetzen vom vorherigen Abschnitt",
+      "format": "Zahlenformat",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Seitennummerierung",
+      "range": "Geben Sie eine ganze Zahl von 0 bis {max} ein",
+      "scope": "Übernehmen für",
+      "scopeDocument": "Gesamtes Dokument",
+      "scopeSection": "Aktuellen Abschnitt",
+      "startAt": "Beginnen bei",
+      "title": "Seitenzahlen",
+      "formatOther": "Andere (aktuelles Format beibehalten)"
+    },
+    "numberingValue": {
+      "title": "Nummerierungswert festlegen",
+      "startNewList": "Neue Liste beginnen",
+      "continueList": "Vorherige Liste fortsetzen",
+      "value": "Wert festlegen auf",
+      "preview": "Vorschau: {value}",
+      "range": "Geben Sie eine ganze Zahl von {min} bis {max} ein",
+      "failed": "Die Nummer konnte nicht festgelegt werden",
+      "submit": "OK",
+      "mode": "Nummerierung des Elements"
     }
+  },
+  "units": {
+    "inch": "Zoll",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Unbekannt",
@@ -464,9 +532,19 @@
     "pasteWithoutFormatting": "Ohne Formatierung einfügen",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Formatierung kopieren",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Formatierung einfügen",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "Seitenumbruch einfügen",
+    "insertPageBreakShortcut": "Strg+Eingabe",
+    "removeSectionBreak": "Abschnittsumbruch löschen",
+    "sectionBreakToContinuous": "In fortlaufenden Abschnittsumbruch ändern",
+    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern",
+    "updateAllFields": "Alle Felder aktualisieren",
+    "updateField": "Feld aktualisieren",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Nummerierung fortsetzen",
+    "restartNumbering": "Neu beginnen bei 1",
+    "setNumberingValue": "Nummerierungswert festlegen…"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -497,6 +575,18 @@
     "insertColumnRight": "Spalte rechts einfügen",
     "deleteRow": "Zeile löschen",
     "deleteColumn": "Spalte löschen",
+    "moveRowUp": "Zeile nach oben verschieben",
+    "moveRowDown": "Zeile nach unten verschieben",
+    "moveColumnLeft": "Spalte nach links verschieben",
+    "moveColumnRight": "Spalte nach rechts verschieben",
+    "dragRow": "Ziehen, um die Zeile zu verschieben",
+    "dragColumn": "Ziehen, um die Spalte zu verschieben",
+    "dragTable": "Ziehen, um die Tabelle zu verschieben",
+    "rowOptions": "Zeilenoptionen",
+    "columnOptions": "Spaltenoptionen",
+    "rowGrip": "Ziehen, um die Zeile zu verschieben. Klicken für Zeilenoptionen.",
+    "columnGrip": "Ziehen, um die Spalte zu verschieben. Klicken für Spaltenoptionen.",
+    "tableOptions": "Tabellenoptionen",
     "deleteTable": "Tabelle löschen",
     "mergeCells": "Zellen verbinden",
     "splitCell": "Zelle teilen",
@@ -519,6 +609,13 @@
     },
     "moreOptions": "Weitere Tabellenoptionen",
     "selectTable": "Gesamte Tabelle auswählen",
+    "select": "Auswählen",
+    "rows": "Zeilen",
+    "columns": "Spalten",
+    "cells": "Zellen",
+    "selectCell": "Zelle auswählen",
+    "selectColumn": "Spalte auswählen",
+    "selectRow": "Zeile auswählen",
     "borderStyles": {
       "dashed": "Gestrichelt",
       "dotted": "Gepunktet",
@@ -534,7 +631,10 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Zellenfüllung entfernen"
+    "clearCellFill": "Zellenfüllung entfernen",
+    "deleteColumns": "Spalten löschen",
+    "deleteRows": "Zeilen löschen",
+    "repeatHeaderRow": "Als Überschriftenzeile wiederholen"
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",
@@ -595,7 +695,9 @@
     "previewContent": "Vorschau der vorgeschlagenen Änderungen",
     "documentViewport": "Dokumentseiten",
     "grammarIssueCount": "{count, plural, =0 {Keine Grammatikfehler.} one {# Grammatikfehler.} other {# Grammatikfehler.}}",
-    "spellingIssueCount": "{count, plural, =0 {Keine Rechtschreibfehler.} one {# Rechtschreibfehler.} other {# Rechtschreibfehler.}}"
+    "spellingIssueCount": "{count, plural, =0 {Keine Rechtschreibfehler.} one {# Rechtschreibfehler.} other {# Rechtschreibfehler.}}",
+    "fontAccessAllow": "Zugriff auf Schriftarten erlauben",
+    "fontAccessNotice": "Erlauben Sie den Zugriff auf die Schriftarten auf diesem Gerät, damit die Zeilen- und Seitenumbrüche dieses Dokuments erhalten bleiben."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Anzuzeigender Text",
@@ -611,7 +713,10 @@
     "insertTitle": "Link einfügen",
     "openLink": "Link öffnen",
     "refused": "Der Link konnte nicht übernommen werden. Überprüfen Sie die Adresse, und versuchen Sie es erneut.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Diese Adresse kann nicht verwendet werden. Verwenden Sie eine Web-, E-Mail-, Telefon- oder FTP-Adresse.",
+    "refusedBookmarkName": "Dieser Textmarkenname kann nicht verwendet werden. Geben Sie nach dem Zeichen # einen Textmarkennamen ein.",
+    "refusedMissing": "Geben Sie eine Adresse oder einen Textmarkennamen ein."
   },
   "headerFooter": {
     "header": "Kopfzeile",
@@ -635,6 +740,10 @@
     "differentOddEvenHint": "Gilt für das gesamte Dokument.",
     "linkToPrevious": "Mit vorherigem verknüpfen",
     "unlinkFromPrevious": "Verknüpfung mit vorherigem aufheben",
+    "linkConfirmHeader": "Diese Kopfzeile löschen und die Kopfzeile des vorherigen Abschnitts verwenden?",
+    "linkConfirmFooter": "Diese Fußzeile löschen und die Fußzeile des vorherigen Abschnitts verwenden?",
+    "linkConfirmYes": "Ja",
+    "linkConfirmNo": "Nein",
     "headerDistance": "Kopfzeilenabstand vom Rand",
     "footerDistance": "Fußzeilenabstand vom Rand",
     "removeHeader": "Kopfzeile entfernen",
@@ -669,7 +778,8 @@
     "rightIndent": "Rechter Einzug",
     "topMargin": "Oberer Seitenrand",
     "bottomMargin": "Unterer Seitenrand",
-    "hangingIndent": "Hängender Einzug"
+    "hangingIndent": "Hängender Einzug",
+    "tabStop": "Tabstopp: {alignment}, {position}"
   },
   "loading": {
     "label": "Wird geladen"
@@ -681,7 +791,9 @@
       "notDocx": "Diese Datei ist kein .docx-Dokument. Wählen Sie eine .docx-Datei aus, oder speichern Sie diese Datei in einer Desktop-Textverarbeitung als .docx und versuchen Sie es dann erneut.",
       "tooLarge": "Diese Datei ist zu groß oder zu komplex, um sie hier zu öffnen. Versuchen Sie es mit einer kleineren Kopie, zum Beispiel mit weniger Seiten oder Bildern.",
       "blocked": "Diese Datei enthält Inhalte, die der Editor aus Sicherheitsgründen nicht öffnet. Speichern Sie sie in einer Desktop-Textverarbeitung erneut als .docx und versuchen Sie es dann erneut.",
-      "unknown": "Beim Öffnen dieser Datei ist ein Fehler aufgetreten. Versuchen Sie es erneut. Wenn das Problem weiterhin besteht, versuchen Sie es mit einer anderen Kopie der Datei."
+      "unknown": "Beim Öffnen dieser Datei ist ein Fehler aufgetreten. Versuchen Sie es erneut. Wenn das Problem weiterhin besteht, versuchen Sie es mit einer anderen Kopie der Datei.",
+      "legacyFormat": "Diese Datei verwendet das alte .doc-Format, das der Editor nicht unterstützt. Konvertieren Sie die Datei in .docx, bevor Sie sie öffnen.",
+      "passwordProtected": "Dieses Dokument ist kennwortgeschützt. Entfernen Sie das Kennwort, und speichern Sie das Dokument erneut, bevor Sie es öffnen."
     },
     "code": "Fehlercode: {code}"
   },
@@ -761,7 +873,10 @@
   "toc": {
     "refresh": "Gesamtes Verzeichnis aktualisieren",
     "refreshPageNumbers": "Nur Seitenzahlen aktualisieren",
-    "remove": "Inhaltsverzeichnis entfernen"
+    "remove": "Inhaltsverzeichnis entfernen",
+    "tabLabel": "Inhaltsverzeichnis",
+    "tabRefresh": "Aktualisieren",
+    "emptyHint": "Das Inhaltsverzeichnis ist leer."
   },
   "reviewers": {
     "label": "Prüfer",
@@ -796,7 +911,19 @@
       "searching": "Suche läuft…",
       "wholeWord": "Nur ganze Wörter",
       "total": "{total, plural, one {# Ergebnis} other {# Ergebnisse}}",
-      "totalTruncated": "{total, plural, other {#+ Ergebnisse}}"
+      "totalTruncated": "{total, plural, other {#+ Ergebnisse}}",
+      "replace": {
+        "inputAriaLabel": "Ersetzen durch",
+        "placeholder": "Ersetzen durch",
+        "refused": "Dieser Treffer kann nicht ersetzt werden.",
+        "refusedAll": "Die Treffer können nicht ersetzt werden.",
+        "replace": "Ersetzen",
+        "replaceAll": "Alle ersetzen",
+        "replaced": "{count, plural, =0 {Keine Treffer ersetzt.} one {# Treffer ersetzt.} other {# Treffer ersetzt.}}",
+        "skipped": "{count, plural, one {# Treffer kann nicht geändert werden.} other {# Treffer können nicht geändert werden.}}",
+        "toggle": "Ersetzen",
+        "toggleTitle": "Ersetzen ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Keine Überschriften gefunden. Fügen Sie dem Dokument Überschriften hinzu, um sie hier zu sehen."
@@ -896,6 +1023,7 @@
     "scopeDocument": "Ganzes Dokument",
     "scopeSection": "Dieser Abschnitt",
     "previewFallback": "Fußnote",
+    "openHint": "Zum Öffnen doppelklicken",
     "chromeAriaLabel": "Fußnotenbearbeitung",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Fußnote",
@@ -951,7 +1079,8 @@
     "trackedChange": "Nachverfolgte Änderung",
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
-    "compareDocuments": "Dokumente vergleichen"
+    "compareDocuments": "Dokumente vergleichen",
+    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen."
   },
   "imageAltText": {
     "description": "Beschreibung",
@@ -962,15 +1091,18 @@
     "errors": {
       "readOnly": "Dieses Dokument ist schreibgeschützt.",
       "noTarget": "Ziehen Sie das Element auf bearbeitbaren Text.",
-      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher."
+      "unsupported": "Ziehen Sie ein PNG-, JPEG-, GIF- oder TIFF-Bild oder Text hierher.",
+      "locked": "Text kann nicht in gesperrten Inhalt gezogen werden.",
+      "otherStory": "Ziehen Sie den Text in den Haupttext des Dokuments."
     }
   },
   "imageInsert": {
     "errors": {
       "title": "Das Bild kann nicht eingefügt werden",
       "emptyFile": "Die ausgewählte Datei ist leer.",
-      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG- oder GIF-Bild.",
+      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG-, GIF- oder TIFF-Bild.",
       "oversize": "Das Bild überschreitet die maximal zulässige Größe.",
+      "busy": "Ein anderes Bild wird noch eingefügt. Versuchen Sie es erneut, sobald es erscheint.",
       "refused": "Das Bild konnte nicht eingefügt werden.",
       "unsupportedFormat": "Dieses Bildformat wird beim Einfügen nicht unterstützt.",
       "staleTarget": "Das Dokument hat sich geändert, bevor das Bild eingefügt wurde. Fügen Sie das Bild erneut ein."
@@ -1032,6 +1164,17 @@
     "cellStructureSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um Zellen zu verbinden oder zu teilen. Diese Änderungen lassen sich nicht vorschlagen.",
     "tableDeleteSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um die ganze Tabelle zu löschen, oder löschen Sie ihre Zeilen einzeln. Das Löschen einer ganzen Tabelle lässt sich nicht vorschlagen.",
     "tableMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um die Tabelle zu verschieben. Das Verschieben einer Tabelle lässt sich nicht vorschlagen.",
+    "rowsAtTop": "Über der Tabelle steht nichts, an dem die Zeilen vorbei können",
+    "rowsAtBottom": "Unter der Tabelle steht nichts, an dem die Zeilen vorbei können",
+    "columnsAtLeft": "Die Spalten sind bereits am linken Rand der Tabelle",
+    "columnsAtRight": "Die Spalten sind bereits am rechten Rand der Tabelle",
+    "rowsWrapped": "Diese Tabelle hat Zeilen in einem Inhaltssteuerelement, daher lassen sich ihre Zeilen nicht verschieben",
+    "columnsIrregular": "Diese Tabelle hat Zeilen, die ihr Spaltenraster nicht füllen, daher lassen sich ihre Spalten nicht verschieben",
+    "columnMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte zu verschieben. Das Verschieben einer Spalte lässt sich nicht vorschlagen.",
+    "rowMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um diese Zeilen zu verschieben. Zeilen mit Textmarken, Kommentaren, Fußnoten, Feldern, Bildern, Inhaltssteuerelementen, verschachtelten Tabellen oder nachverfolgten Änderungen lassen sich nicht als Vorschlag verschieben.",
+    "rowDropInMerge": "Eine Zeile kann nicht innerhalb verbundener Zellen abgelegt werden",
+    "columnDropInMerge": "Eine Spalte kann nicht innerhalb verbundener Zellen abgelegt werden",
+    "rowsSplitMerge": "Diese Zeilen teilen verbundene Zellen mit Zeilen außerhalb der Auswahl. Wählen Sie alle verbundenen Zeilen aus, um sie zu verschieben",
     "selectTableRowUnsupported": "Das Auswählen einer ganzen Tabellenzeile ist nicht verfügbar",
     "selectTableColumnUnsupported": "Das Auswählen einer ganzen Tabellenspalte ist nicht verfügbar",
     "legacyMerge": "Diese Tabelle verwendet eine ältere Art verbundener Zellen, die hier nicht geändert werden kann",
@@ -1055,6 +1198,7 @@
     "unavailable": "Dieser Befehl ist nicht verfügbar",
     "viewing": "Dieses Dokument ist zur Ansicht geöffnet",
     "compareCollaboration": "Dokumente vergleichen ist in einer gemeinsamen Bearbeitungssitzung nicht verfügbar.",
+    "collaborationWaiting": "Es wird auf die neuesten Änderungen der Mitbearbeitenden gewartet. Versuchen Sie es gleich noch einmal.",
     "bodyOnlyNote": "Fußnoten und Endnoten werden im Haupttext des Dokuments hinzugefügt.",
     "bodyOnlySectionBreak": "Abschnittsumbrüche werden im Haupttext des Dokuments eingefügt.",
     "bodyOnlyToc": "Ein Inhaltsverzeichnis wird im Haupttext des Dokuments eingefügt.",
@@ -1081,6 +1225,9 @@
     "cannotIndentFurther": "Der Einzug der Auswahl kann nicht weiter vergrößert werden",
     "noGoToView": "Gehe zu ist hier nicht verfügbar",
     "noBookmarkDialog": "Textmarken können hier nicht hinzugefügt werden",
+    "cellsCannotShift": "Diese Zellen können nicht verschoben werden, weil eine verbundene Zelle oder eine ungleiche Zeile im Weg ist.",
+    "suggestingCellShift": "Im Vorschlagsmodus können Zellen nicht verschoben werden. Beenden Sie den Vorschlagsmodus, oder löschen Sie ganze Zeilen oder Spalten.",
+    "sharedUndoRefused": "Ein anderer Teilnehmer hat diesen Inhalt bearbeitet, daher kann er nicht rückgängig gemacht werden.",
     "groupMemberMove": "Eine Form in einer Gruppe lässt sich nicht einzeln verschieben, skalieren oder löschen. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "groupMemberProperties": "Eine Form in einer Gruppe übernimmt Umbruch, Alternativtext und Eigenschaften von der Gruppe. Drücken Sie Esc, um die Gruppe auszuwählen.",
     "drawingClipboardParts": "Diese Zeichnung ist mit Daten verknüpft, die nicht kopiert werden können, etwa einem Diagramm oder einem eingebetteten Objekt.",
@@ -1093,13 +1240,110 @@
     "linkedTextBoxPaste": "Text kann nicht in ein verknüpftes Textfeld eingefügt werden. Setzen Sie den Cursor in den Text, um einzufügen.",
     "textBoxPicturePaste": "Ein Textfeld nimmt nur Text auf. Fügen Sie ohne Formatierung ein, um nur den Text einzufügen.",
     "shapePasteText": "Diese Form enthält keinen Text zum Einfügen. Setzen Sie den Cursor in den Text, um einzufügen.",
-    "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen."
+    "textBoxPaste": "Der Text in diesem Textfeld kann nicht bearbeitet werden. Setzen Sie den Cursor in den Text, um einzufügen.",
+    "equationMatrix": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da ihre Ausrichtungs-, Abstands- oder Platzhaltereinstellungen keine lineare Form haben.",
+    "equationMatrixCell": "Diese Matrix kann nicht in linearer Form bearbeitet werden, da eine Zelle Text wie & oder @ oder eine Klammer ohne Gegenstück enthält.",
+    "equationMatrixDelimiter": "Ein Begrenzungszeichen kann in linearer Form nur als ein Klammerpaar um eine Matrix ohne weitere Begrenzungseinstellungen bearbeitet werden.",
+    "equationMatrixFence": "Diese Begrenzungszeichen können in linearer Form nicht bearbeitet werden. Verwenden Sie um eine Matrix (), [], || oder ‖‖.",
+    "equationMatrixNotationText": "Diese Gleichung kann nicht in linearer Form bearbeitet werden, da ihr Text ■( oder \\matrix( enthält, womit eine Matrix beginnt.",
+    "equationMatrixRagged": "Geben Sie jeder Zeile der Matrix dieselbe Anzahl von Zellen.",
+    "equationTooLarge": "Diese Gleichung ist zu groß. Verwenden Sie weniger verschachtelte oder wiederholte Teile.",
+    "equationTextTooLong": "Diese Gleichung ist zu lang. Verwenden Sie höchstens 512 Zeichen.",
+    "equationMatrixTooLarge": "Eine Matrix kann höchstens 64 Zeilen und 64 Spalten haben.",
+    "equationTooLargeToEdit": "Diese Gleichung ist zu groß, um sie in linearer Form zu bearbeiten.",
+    "imageTrackedReplace": "Dieses Bild kann nicht als Vorschlag ersetzt werden",
+    "pictureInsertFieldResult": "In einem Feldergebnis kann kein Bild eingefügt werden. Setzen Sie den Cursor außerhalb des Felds.",
+    "pictureInsertForeign": "Hier kann kein Bild in den Vorschlag eines anderen Autors eingefügt werden. Setzen Sie den Cursor außerhalb des Links oder Inhaltssteuerelements.",
+    "pictureInsertRefused": "Hier kann kein Bild eingefügt werden. Setzen Sie den Cursor an eine andere Stelle.",
+    "pictureInvalid": "Das Bild ist kein gültiges PNG-, JPEG-, GIF-, BMP- oder WebP-Bild.",
+    "previewInvalid": "Die Vorschau ist kein gültiges PNG-, JPEG-, GIF-, BMP- oder WebP-Bild.",
+    "trackedAuthor": "Der Vorschlagsmodus benötigt einen Autorennamen. Legen Sie einen Autor fest, um Änderungen vorzuschlagen.",
+    "tocReadOnly": "Das Inhaltsverzeichnis wird generiert und kann nicht bearbeitet werden.",
+    "tocBlock": "Dies würde im Inhaltsverzeichnis landen. Fügen Sie zuerst nach dieser Zeile einen Absatz ein.",
+    "pictureInsertPosition": "Hier kann kein Bild stehen. Setzen Sie den Cursor weg vom Feld oder Fußnotenzeichen.",
+    "pictureInsertTableCell": "Innerhalb von Text in einer Tabellenzelle kann kein Bild eingefügt werden. Setzen Sie den Cursor an den Anfang oder das Ende des Zelltexts.",
+    "editingModeChanged": "Der Bearbeitungsmodus hat sich geändert. Führen Sie den Befehl erneut aus.",
+    "replaceFieldResult": "Im Vorschlagsmodus kann kein Ersatz innerhalb eines Feldergebnisses vorgeschlagen werden.",
+    "replacePosition": "Im Vorschlagsmodus kann der Ersatz an dieser Stelle nicht vorgeschlagen werden.",
+    "replaceCrowded": "Der Vorschlagsmodus kann in einem so großen Absatz, mit mehr als 128 Bildern und Objekten oder zu viel Inhalt, keinen Ersatz vorschlagen. Ersetzen Sie es im Bearbeitungsmodus.",
+    "replaceNoPosition": "Dieses Objekt hat keine eigene Position im Text, daher kann der Vorschlagsmodus keinen Ersatz vorschlagen.",
+    "replacePictureControl": "Ein Bildinhaltssteuerelement enthält ein Bild, daher kann der Vorschlagsmodus keinen Ersatz vorschlagen.",
+    "objectOwner": "Ein Objekt in diesem Teil kann keinen neuen Datenteil aufnehmen.",
+    "objectTooLarge": "Das Markup dieses Objekts ist zu groß oder zu tief verschachtelt, um es neu zu schreiben.",
+    "replaceUnresolved": "Dieses Objekt verweist auf einen externen oder fehlenden Teil, daher kann der Vorschlagsmodus keine Kopie davon vorschlagen.",
+    "objectNoPartName": "Das Paket hat keinen freien Namen für einen neuen Datenteil.",
+    "objectRelationships": "Die Beziehungen des Teils, der dieses Objekt enthält, können nicht geschrieben werden.",
+    "objectNoParts": "Dieses Objekt hat keine Vorschau und keine Daten zum Ersetzen.",
+    "objectTrackedDeletion": "Dieses Objekt ist eine nachverfolgte Löschung und kann nicht ersetzt werden.",
+    "textComposing": "Text wird gerade zusammengesetzt. Versuchen Sie es danach erneut.",
+    "objectMoveSource": "Dieses Objekt ist die Quelle einer nachverfolgten Verschiebung und kann nicht ersetzt werden.",
+    "replaceMoveDestination": "Der Vorschlagsmodus kann keinen Ersatz innerhalb einer nachverfolgten Verschiebung vorschlagen. Ersetzen Sie es im Bearbeitungsmodus.",
+    "objectLinked": "Ein verknüpftes Objekt behält sein externes Ziel und kann nicht ersetzt werden.",
+    "turnedShapeResize": "Eine gedrehte Form kann nicht in der Größe geändert werden",
+    "dataBound": "Dieser Inhalt ist an Daten gebunden.",
+    "bodyOnlySectionBreakEdit": "Abschnittsumbrüche können nur im Dokumenttext geändert werden",
+    "lockedSectionBreakDelete": "Dieser Abschnittsumbruch steht in gesperrtem oder verknüpftem Inhalt und kann nicht entfernt werden",
+    "noSectionBreak": "Die Auswahl befindet sich nicht an einem Abschnittsumbruch",
+    "sectionBreakBeforeTable": "Auf diesen Abschnittsumbruch folgt kein Absatz, daher kann er nicht entfernt werden",
+    "suggestingSectionBreakType": "Deaktivieren Sie den Vorschlagsmodus, um diesen Abschnittsumbruch zu ändern. Sein Typ kann nicht vorgeschlagen werden.",
+    "tableAtBottom": "Die Tabelle ist bereits ganz unten. Nach ihr muss ein Absatz bleiben.",
+    "tableAtTop": "Die Tabelle ist bereits ganz oben",
+    "bodyOnlyPageBreak": "Seitenumbrüche gehören in den Dokumenttext.",
+    "suggestingTablePageBreak": "Deaktivieren Sie den Vorschlagsmodus, um diesen Seitenumbruch einzufügen. Er teilt die Tabelle, und das kann nicht vorgeschlagen werden.",
+    "tableLockedControl": "In diesem Teil der Tabelle befindet sich ein gesperrtes Inhaltssteuerelement, daher kann er hier nicht geändert werden.",
+    "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden.",
+    "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten.",
+    "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus.",
+    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden",
+    "fieldLocked": "Das Feld ist gegen Aktualisierungen gesperrt.",
+    "fieldNotComputable": "Der Editor kann das Ergebnis dieses Felds nicht berechnen.",
+    "fieldProtected": "Das Feld befindet sich in geschütztem Inhalt.",
+    "fieldUpdateSuggesting": "Felder können im Vorschlagsmodus nicht aktualisiert werden. Schalten Sie den Vorschlagsmodus aus, um sie zu aktualisieren.",
+    "noFieldAtSelection": "An der Auswahl gibt es kein Feld zum Aktualisieren.",
+    "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren.",
+    "noRefreshableToc": "Setzen Sie den Cursor in das Inhaltsverzeichnis, das Sie aktualisieren möchten.",
+    "tocExists": "Dieses Dokument hat bereits ein Inhaltsverzeichnis. Aktualisieren Sie es stattdessen.",
+    "noTocInDocument": "Dieses Dokument hat kein Inhaltsverzeichnis.",
+    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
+    "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
+    "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
+    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann",
+    "headerRowSuggesting": "Überschriftenzeilen können sich beim Vorschlagen nicht ändern. Beenden Sie das Vorschlagen, um sie zu ändern.",
+    "headerRowsAtTop": "Überschriftenzeilen beginnen in der ersten Zeile. Markieren Sie zuerst die Zeilen darüber als Überschriftenzeilen.",
+    "headerRowsMerged": "Eine verbundene Zelle aus einer Überschriftenzeile hält diese Zeilen in den Überschriftenzeilen",
+    "listContinueFirstItem": "Nur das erste Element einer Liste kann eine vorherige Liste fortsetzen",
+    "listContinueNone": "Es gibt keine vorherige nummerierte Liste zum Fortsetzen",
+    "listNotNumbered": "Der Cursor befindet sich nicht in einem nummerierten Listenelement",
+    "listRestartHeading": "Die Überschriftennummerierung kann nicht bei einer einzelnen Überschrift neu beginnen",
+    "listRestartNoOp": "Die Liste beginnt hier bereits mit dieser Nummer",
+    "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
+    "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
+    "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
+    "listContinueValue": "Die Nummer darf nicht kleiner als die nächste Nummer der vorherigen Liste sein",
+    "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt",
+    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt",
+    "textDragOtherStory": "Legen Sie den Text im selben Teil des Dokuments ab, aus dem er stammt.",
+    "textDragStale": "Der gezogene Text hat sich vor dem Ablegen geändert. Ziehen Sie ihn erneut.",
+    "textDragBodyOnly": "Sie können Text nur im Haupttext des Dokuments ziehen.",
+    "textDragTooLarge": "Die Auswahl ist zu groß zum Ziehen. Schneiden Sie sie aus und fügen Sie sie ein.",
+    "textDragUnsupported": "Diese Auswahl kann nicht gezogen werden. Schneiden Sie sie aus und fügen Sie sie ein.",
+    "bodyRowsAboveHeader": "Textzeilen können nicht über die Überschriftenzeilen verschoben werden",
+    "headerRowsStayOnTop": "Überschriftenzeilen bleiben oben in der Tabelle. Deaktivieren Sie „Als Überschriftenzeile wiederholen“, um sie zu verschieben",
+    "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
+    "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
+    "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein.",
+    "noHyphenationProvider": "Die Silbentrennung ist in diesem Editor nicht verfügbar",
+    "trackedControlOpenRange": "Eine vorgeschlagene Löschung kann dieses Inhaltssteuerelement nicht entfernen, da es ein Ende einer Textmarke oder eines anderen Bereichs enthält. Nehmen Sie das Steuerelement aus der Markierung heraus.",
+    "indivisibleContent": "Das ist in einem Inhaltssteuerelement, einem Link oder einem Feld nicht möglich. Setzen Sie die Einfügemarke außerhalb davon.",
+    "editLimit": "Diese Bearbeitung ist zu groß oder zu tief verschachtelt. Nehmen Sie eine kleinere Bearbeitung vor, oder bearbeiten Sie Text außerhalb der verschachtelten Links und Inhaltssteuerelemente.",
+    "revisionUnsupported": "Diese Bearbeitung betrifft eine nachverfolgte Änderung, die hier nicht geändert werden kann. Bearbeiten Sie stattdessen Text außerhalb dieser Änderung.",
+    "deletedContentControl": "Dieses Inhaltssteuerelement ist als vorgeschlagene Änderung gelöscht. Geben Sie den Text stattdessen neben dem Steuerelement ein."
   },
   "equationPopup": {
     "apply": "Übernehmen",
     "delete": "Löschen",
     "inputLabel": "Lineare Formel",
-    "placeholder": "Formel eingeben",
+    "placeholder": "Formel eingeben, zum Beispiel \\matrix(a&b@c&d)",
     "refused": "Diese Formel konnte nicht angewendet werden. Prüfen Sie die Syntax und versuchen Sie es erneut.",
     "title": "Formel bearbeiten"
   },
@@ -1117,7 +1361,9 @@
       "stalled": "Die neuesten Änderungen sind nicht angekommen. Treten Sie erneut bei, um das gemeinsame Dokument zu laden.",
       "offlinePaused": "Offline. Die Bearbeitung ist wieder möglich, sobald die Verbindung besteht.",
       "upgradeRequired": "Diese App und das gemeinsame Dokument verwenden unterschiedliche Versionen der Zusammenarbeit. Speichern Sie eine Kopie und wenden Sie sich an Ihre Administration.",
-      "newRoomRequired": "Dieses gemeinsame Dokument kann nicht fortgesetzt werden. Speichern Sie eine Kopie und teilen Sie sie erneut."
+      "newRoomRequired": "Dieses gemeinsame Dokument kann nicht fortgesetzt werden. Speichern Sie eine Kopie und teilen Sie sie erneut.",
+      "upgrading": "Bearbeitung während der Aktualisierung pausiert. Lassen Sie diesen Tab für die automatische Verbindung geöffnet.",
+      "reloadRequired": "Speichern Sie eine Kopie mit nicht gesendeten Änderungen. Laden Sie dann diesen Tab neu."
     }
   },
   "textFormField": {
@@ -1231,7 +1477,10 @@
     "sectionBreakEvenPage": "Abschnittswechsel (Gerade Seite)",
     "sectionBreakNextColumn": "Abschnittswechsel (Neue Spalte)",
     "sectionBreakNextPage": "Abschnittswechsel (Nächste Seite)",
-    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)"
+    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)",
+    "keepLinesTogether": "Diesen Absatz zusammenhalten",
+    "keepWithNext": "Nicht vom nächsten Absatz trennen",
+    "pageBreakBefore": "Seitenumbruch oberhalb"
   },
   "compareDocuments": {
     "author": "Autor der Änderungen",
@@ -1457,5 +1706,28 @@
         "sysDot": "Runder Punkt"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Dieser Inhalt ist gesperrt.",
+    "dataBound": "Dieser Inhalt ist an Daten gebunden und kann hier nicht bearbeitet werden.",
+    "preview": "Die Bearbeitung ist angehalten, während eine Vorschau geöffnet ist. Übernehmen oder verwerfen Sie die Vorschau, um fortzufahren.",
+    "protected": "Dieses Dokument ist geschützt. Nur bestimmte Änderungen sind erlaubt.",
+    "readOnly": "Dieses Dokument ist schreibgeschützt.",
+    "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
+    "tableOfContents": "Das Inhaltsverzeichnis wird automatisch erstellt. Aktualisieren Sie es, oder setzen Sie den Cursor zum Bearbeiten außerhalb des Verzeichnisses.",
+    "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Hinweis zur Feldaktualisierung",
+    "dismiss": "Schließen",
+    "message": "Dieses Dokument fordert eine Aktualisierung seiner Felder an. Die gespeicherten Ergebnisse können veraltet sein.",
+    "update": "Felder aktualisieren"
+  },
+  "language": {
+    "hyphenates": "Silbentrennung",
+    "label": "Sprache"
+  },
+  "layout": {
+    "hyphenation": "Automatische Silbentrennung"
   }
 }

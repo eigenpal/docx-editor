@@ -98,7 +98,8 @@ describe('TOC tree operations', () => {
     if (!result.ok) return;
     const xml = serializeOoxmlPart(result.part);
     expect(xml).toContain('w:pStyle w:val="TOC2"');
-    expect(xml).toContain('w:left="240"');
+    // The TOC2 style supplies the level indent; the row carries no direct one.
+    expect(xml).not.toContain('<w:ind');
     expect(xml).not.toContain('<w:tabs');
   });
 
@@ -127,10 +128,14 @@ describe('TOC tree operations', () => {
     expect(serializeOoxmlPart(result.part)).not.toContain('Old entry');
   });
 
-  test('preserves authored TOC paragraph geometry for the matching level', () => {
+  test('rebuilds rows from the level style and drops the direct properties of cached rows', () => {
+    const cachedProperties =
+      '<w:pStyle w:val="TOC2"/><w:keepNext/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+      '<w:tabs><w:tab w:val="right" w:pos="7777" w:leader="dot"/></w:tabs><w:bidi/>' +
+      '<w:spacing w:before="77"/><w:ind w:left="420"/><w:jc w:val="center"/><w:rPr><w:b/></w:rPr>';
     const styled = TOC.replace(
       '<w:p><w:r><w:t>Old entry</w:t></w:r></w:p>',
-      '<w:p><w:pPr><w:pStyle w:val="TOC2"/><w:tabs><w:tab w:val="right" w:pos="7777" w:leader="dot"/></w:tabs><w:ind w:left="420"/></w:pPr><w:r><w:t>Old entry</w:t></w:r></w:p>'
+      `<w:p><w:pPr>${cachedProperties}</w:pPr><w:r><w:t>Old entry</w:t></w:r></w:p>`
     );
     const part = load(styled);
     const toc = detectBodyTocs(part)[0]!;
@@ -151,8 +156,20 @@ describe('TOC tree operations', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const xml = serializeOoxmlPart(result.part);
-    expect(xml).toContain('w:pos="7777"');
-    expect(xml).toContain('w:left="420"');
+    // Direct formatting overrides the TOC2 style (§17.7.2), so none of it is carried over.
+    expect(xml).toContain('<w:pPr><w:pStyle w:val="TOC2"/></w:pPr>');
+    for (const dropped of [
+      'w:pos="7777"',
+      '<w:keepNext',
+      '<w:numPr',
+      '<w:bidi',
+      '<w:spacing',
+      '<w:ind',
+      '<w:jc',
+      '<w:b/>',
+    ]) {
+      expect(xml).not.toContain(dropped);
+    }
   });
 
   test('refuses a content-locked TOC before changing the tree', () => {

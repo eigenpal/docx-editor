@@ -3,8 +3,8 @@ import { readOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 
-// Reference renderings of nested tables (0.5 to 3pt rules, 50 to 150%, every alignment and
-// direction, modes 11 to 15) and of tables in text boxes (both directions, every width type).
+// Covers nested tables (0.5 to 3pt rules, 50 to 150%, every alignment and
+// direction, modes 11 to 15) and tables in text boxes (both directions, every width type).
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ROOM = 300;
 interface Shape {

@@ -203,7 +203,7 @@ export function App() {
             </p>
           )}
           <p className="fineprint">
-            Live collaboration · Real Word tracked changes · Yours to accept or reject
+            Live collaboration · Real DOCX tracked changes · Yours to accept or reject
           </p>
         </section>
         <section className="preview-scene" aria-label="Preview of a document suggestion">

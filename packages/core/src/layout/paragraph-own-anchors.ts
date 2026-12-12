@@ -11,6 +11,7 @@
 // DOM-free. The break-time wrap synthesis follows the published records: a drawing the display
 // mode resolves away publishes no record, so it reserves no line top and carves no hole.
 
+import { layoutBoxBottomBelowExtentTop, layoutBoxSize } from './turned-float-layout.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   anchoredDrawingAtomsInParagraph,
@@ -22,7 +23,7 @@ import {
 import { wrapsText } from './anchor-content-top.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BodyAnchorFrameBase } from './body-flow-helpers.ts';
-import { placedTextboxProjection } from './drawing-exclusion.ts';
+import { textSizedProjection } from './textbox-placement.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import {
@@ -142,7 +143,7 @@ function ownPageFitAnchors(paragraph: OoxmlNode, scope: OwnAnchorScope): readonl
       revisionMarkupHidesDrawing(atom.revisions, displayMode, revisionAuthorFilter)
     )
       continue;
-    const projection = placedTextboxProjection(atom.projection, scope.layoutTextboxStory);
+    const projection = textSizedProjection(atom.projection, scope.layoutTextboxStory);
     anchors.push({ start, frame, projection });
   }
   return anchors;
@@ -201,7 +202,9 @@ export function createOwnAnchorPageFit(
           cellBox: null,
           layoutInCell: false,
         });
-        const bottom = resolved.y + measureInlineDrawing(anchor.projection).height;
+        const bottom =
+          resolved.y +
+          layoutBoxBottomBelowExtentTop(anchor.projection, measureInlineDrawing(anchor.projection));
         if (!resolved.layoutFallback && bottom > frameBase.contentHeight + BOTTOM_TOLERANCE)
           return true;
       }
@@ -236,8 +239,18 @@ export function linesWithOwnAnchorNeeds<T extends AnchorLine>(
       const offset = vertical.align === null ? (vertical.offsetEmu ?? 0) / 12_700 : 0;
       // A first-line frame starts at the paragraph top, above the opening space and border.
       const belowLine = anchor.frame === 'line' && index > 0 ? offset : offset - lineTop;
-      const height = measureInlineDrawing(anchor.projection).height;
-      need = Math.max(need, Math.min(line.height + height, belowLine + height));
+      // A float lays out by its box: the turned box for a turned float, about the extent
+      // centre. The offset places the extent top, and the box ends below it by
+      // `layoutBoxBottomBelowExtentTop`, as the page fit above reads it.
+      const extent = measureInlineDrawing(anchor.projection);
+      const boxHeight = layoutBoxSize(anchor.projection, extent).height;
+      // An aligned position aligns the box itself (`layoutBoxEdge`), so it ends one box
+      // height below its top.
+      const bottom =
+        vertical.align === null
+          ? layoutBoxBottomBelowExtentTop(anchor.projection, extent)
+          : boxHeight;
+      need = Math.max(need, Math.min(line.height + boxHeight, belowLine + bottom));
     }
     return need === line.height ? line : { ...line, height: need };
   });

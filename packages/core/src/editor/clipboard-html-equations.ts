@@ -1,7 +1,7 @@
-// Clipboard equations (Word OMML and MathML) projected into canonical OMML.
+// Clipboard equations (OMML and MathML) projected into canonical OMML.
 //
-// Word writes each equation twice: OMML markup and a downlevel fallback picture in an
-// `<![if !msEquation]>` block. Word writes the OMML as live elements or inside an
+// The clipboard carries each equation twice: OMML markup and a downlevel fallback picture in an
+// `<![if !msEquation]>` block. The OMML arrives as live elements or inside an
 // `<!--[if gte msEquation 12]>` comment; some setups write MathML there instead, and
 // browsers paste MathML directly. Run text appears in `m:t`, as bare text, or inside
 // HTML formatting such as `<i>`; that formatting carries color, highlight, size, and
@@ -22,7 +22,7 @@ import {
 } from './clipboard-html-math-xml.ts';
 import { isMathmlDisplay, isMathmlRoot, mathmlToOmml } from './clipboard-html-mathml.ts';
 
-/** Office Math Markup Language namespace (ECMA-376 Part 1, §22.1). */
+/** OMML namespace (ECMA-376 Part 1, §22.1). */
 export const OMML_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
 // Every element in the ECMA-376 `shared-math.xsd` schema.
@@ -69,7 +69,7 @@ const FALLBACK_OPEN = /^\[if\s+!msEquation\s*\]$/i;
 const DOWNLEVEL_OPEN = /^\[if\b[^\]]*\]$/i;
 const DOWNLEVEL_CLOSE = /^\[endif\]$/i;
 
-export interface WordEquations {
+export interface DesktopEquations {
   /** Canonical equation XML (`m:oMath` or `m:oMathPara`) for each recovered element. */
   readonly byElement: ReadonlyMap<Element, readonly string[]>;
   /** Nodes visited, charged by the caller against the projection walk budget. */
@@ -78,14 +78,14 @@ export interface WordEquations {
   readonly truncated: boolean;
 }
 
-const NO_EQUATIONS: WordEquations = Object.freeze({
+const NO_EQUATIONS: DesktopEquations = Object.freeze({
   byElement: new Map<Element, readonly string[]>(),
   visited: 0,
   truncated: false,
 });
 
 /** True when the payload can carry equations, so the parsed document needs a pass. */
-export function hasWordEquationMarkup(html: string): boolean {
+export function hasDesktopEquationMarkup(html: string): boolean {
   return /<m:omath|msEquation|<math[\s>]/i.test(html);
 }
 
@@ -124,7 +124,7 @@ function ommlRunXml(
     if (name === 'rPr') {
       properties += childrenXml(child as Element, 'rPr', state, depth + 1, format);
     } else if (child.nodeType === 1 && tagOf(child as Element) === 'w:rpr') {
-      // Word run properties never appear as markup on the clipboard; HTML wrappers carry them.
+      // Math run properties never appear as markup on the clipboard; HTML wrappers carry them.
       continue;
     } else {
       // Formatting INSIDE the run (`<m:r><b>x</b></m:r>`) applies to the run.
@@ -181,7 +181,7 @@ function mathElementXml(
     if (tagOf(element) === 'o:p') return '';
     return childrenXml(element, container, state, depth, wrapperFormat(element, format));
   }
-  // `m:ctrlPr` holds Word run formatting as HTML on the clipboard; it does not travel.
+  // `m:ctrlPr` holds run formatting as HTML on the clipboard; it does not travel.
   if (name === 'ctrlPr' || name === 'oMathPara' || name === 'oMath') return '';
   if (name === 'r' || name === 't') return ommlRunXml(element, state, depth, format);
   const value = element.getAttribute('m:val');
@@ -280,7 +280,7 @@ function isSignificant(node: Node): boolean {
 }
 
 /**
- * Remove the downlevel `<![if !msEquation]>` picture that Word places after a recovered
+ * Remove the downlevel `<![if !msEquation]>` picture that the clipboard places after a recovered
  * equation. The equation can sit in up to two inline wrappers that end with it.
  */
 function removeFallbackAfter(equation: Element): void {
@@ -342,9 +342,14 @@ function rootXml(root: Element, state: EquationState): string | null {
 /**
  * Recover the equations in a parsed clipboard document. The pass mutates the detached
  * document: it unwraps `msEquation` comments and removes the fallback pictures of
- * recovered equations.
+ * recovered equations. A payload without equation markup skips the pass.
  */
-export function prepareWordEquations(document: Document, budget: number): WordEquations {
+export function prepareDesktopEquations(
+  html: string,
+  document: Document,
+  budget: number
+): DesktopEquations {
+  if (!hasDesktopEquationMarkup(html)) return NO_EQUATIONS;
   if (document.body === null || budget <= 0) return NO_EQUATIONS;
   const state: EquationState = { left: budget, visited: 0, truncated: false };
   unwrapEquationComments(document, state);

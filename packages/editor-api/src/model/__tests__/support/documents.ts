@@ -34,11 +34,11 @@ export function docx(body: string): Uint8Array {
   });
 }
 
-/** A paragraph. An empty one is a bare `<w:p/>`, which is what Word writes for a blank line. */
+/** A paragraph. An empty one is a bare `<w:p/>`, which is how a file stores a blank line. */
 export const p = (text: string): string =>
   text.length === 0 ? '<w:p/>' : `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
-/** A paragraph carrying the identity Word writes, so nothing has to be minted for it. */
+/** A paragraph carrying its own `w14:paraId` identity, so nothing has to be minted for it. */
 export const pWithId = (text: string, paraId: string): string =>
   `<w:p w14:paraId="${paraId}" w14:textId="${paraId}"><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
@@ -49,7 +49,7 @@ export const table = (...rows: string[]): string => `<w:tbl>${rows.join('')}</w:
 /** Two paragraphs: the default for anything that wants a collection with more than one item. */
 export const TWO_PARAGRAPHS = docx(`${p('alpha')}${p('beta')}`);
 
-/** A body whose paragraphs are not all at the top level, which is the ordinary case in Word. */
+/** A body whose paragraphs are not all at the top level, which is the ordinary case in DOCX files. */
 export const TABLE_DOCUMENT = docx(
   `${p('before')}${table(row(cell(p('in cell')), cell(p('other cell'))))}${p('after')}`
 );

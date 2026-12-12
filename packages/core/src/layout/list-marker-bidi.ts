@@ -1,9 +1,8 @@
 // The visual pieces of a list marker in a right-to-left paragraph.
 
-import { bidiAlgorithm } from './bidi.ts';
+import { rtlMarkerRuns } from './list-marker-complex-face.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import { visualOrderOfLevels } from './rtl-paragraph.ts';
-import { itemizeScriptFontSlots } from './script-itemization.ts';
 import type { LayoutBox, ListMarkerRecord, TextMeasurer } from './semantic-records.ts';
 
 type MarkerPiece = NonNullable<ListMarkerRecord['pieces']>[number];
@@ -20,24 +19,21 @@ export function rtlListMarkerPieces(
   text: string,
   style: ResolvedRunStyle,
   box: LayoutBox,
-  measurer: TextMeasurer
+  measurer: TextMeasurer,
+  complex?: ResolvedRunStyle
 ): readonly MarkerPiece[] | undefined {
   if (text.length === 0) return undefined;
-  let items;
-  try {
-    items = itemizeScriptFontSlots(text, 0, bidiAlgorithm.getEmbeddingLevels(text, 'rtl'));
-  } catch {
-    return undefined;
-  }
-  if (items.length === 0 || (items.length === 1 && items[0]!.bidiLevel % 2 === 0)) {
+  // `complex` is the face of the right-to-left characters (`list-marker-complex-face.ts`).
+  const items = rtlMarkerRuns(text, style, complex);
+  if (!items || items.length === 0 || (items.length === 1 && items[0]!.bidiLevel % 2 === 0)) {
     return undefined;
   }
   const pieces: MarkerPiece[] = [];
   for (const index of visualOrderOfLevels(items.map((item) => item.bidiLevel))) {
     const item = items[index]!;
-    const pieceText = text.slice(item.from, item.to);
+    const pieceText = item.text;
     const pieceStyle: ResolvedRunStyle = {
-      ...style,
+      ...item.style,
       shaping: {
         script: item.script,
         direction: item.direction,

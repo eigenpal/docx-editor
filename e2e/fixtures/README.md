@@ -29,6 +29,7 @@ bun scripts/create-table-cell-selection-drag-fixture.mjs
 bun scripts/create-toc-hyperlink-fixture.mjs
 bun scripts/create-inline-checkbox-controls-fixture.mjs e2e/fixtures/inline-checkbox-controls.docx
 bun scripts/create-synthetic-long-edit-fixture.mjs
+bun scripts/create-synthetic-long-proposal-fixture.mjs
 ```
 
 If a fixture does not have a checked-in generator, preserve the document and any adjacent source assets so its OOXML structure remains inspectable.

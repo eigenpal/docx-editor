@@ -10,7 +10,7 @@ Per-marker prior-state elements (`*Change`) carry a **full prior snapshot**, not
 
 ### Schema-mandated child ordering inside `<w:rPr>` and `<w:pPr>`
 
-The serializer MUST honor these orderings or Word and strict readers will reject the output:
+The serializer MUST honor these orderings or strict readers will reject the output:
 
 - Inside a run `<w:rPr>` (per `EG_RPrContent`, `wml.xsd:1784`): regular base properties first, **`<w:rPrChange>` last**.
 - Inside a paragraph-mark `<w:pPr><w:rPr>` (per `EG_ParaRPrTrackChanges`, `wml.xsd:1837`): `<w:ins>` / `<w:del>` / `<w:moveFrom>` / `<w:moveTo>` **first** (in that order), then base properties, then `<w:rPrChange>` last.
@@ -19,7 +19,7 @@ The serializer MUST honor these orderings or Word and strict readers will reject
 
 ### `cellMerge` is vertical-merge tracking, not horizontal
 
-`CT_CellMergeTrackChange` (`wml.xsd:811`) extends `CT_TrackChange` with **`vMerge`** and **`vMergeOrig`** attributes of type `ST_AnnotationVMerge` (values `cont`, `rest`). There is **no `val` attribute** and there is no horizontal-merge dimension in this element. **Horizontal merge** tracking in Word is conveyed by `<w:cellIns>` on the merging cell and `<w:cellDel>` on each absorbed cell (the absorbed cells remain in the row XML until the merge is accepted; on accept they are removed and the surviving cell's `gridSpan` is increased).
+`CT_CellMergeTrackChange` (`wml.xsd:811`) extends `CT_TrackChange` with **`vMerge`** and **`vMergeOrig`** attributes of type `ST_AnnotationVMerge` (values `cont`, `rest`). There is **no `val` attribute** and there is no horizontal-merge dimension in this element. **Horizontal merge** tracking is conveyed by `<w:cellIns>` on the merging cell and `<w:cellDel>` on each absorbed cell (the absorbed cells remain in the row XML until the merge is accepted; on accept they are removed and the surviving cell's `gridSpan` is increased).
 
 ### Distinct paragraph-mark rPr change
 
@@ -62,11 +62,11 @@ The serializer MUST honor these orderings or Word and strict readers will reject
 
 ### Identity and grouping
 
-Sidebar entries and `acceptChangeById` resolution group by the **triple `(w:id, w:author, w:date)`**, not bare `w:id`. The schema does not enforce id uniqueness and Word does not scope ids by author, so id collisions across authors are possible.
+Sidebar entries and `acceptChangeById` resolution group by the **triple `(w:id, w:author, w:date)`**, not bare `w:id`. The schema does not enforce id uniqueness and producers do not scope ids by author, so id collisions across authors are possible.
 
 ### Accept / Reject behavior
 
-Per-marker semantics. Word's behavior is the reference (sources cited in research notes accompanying this proposal).
+Per-marker semantics. Each behavior below is the expected behavior (sources cited in research notes accompanying this proposal).
 
 | Marker                                                                                                           | Accept                                                                                                 | Reject                                                                                                       |
 | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
@@ -91,7 +91,7 @@ Per-marker semantics. Word's behavior is the reference (sources cited in researc
 #### Edge cases
 
 - `pPrIns` reject on the **last paragraph in the document** has no following sibling to join with. Behavior: clear attr without joining, log a diagnostic, return `true`.
-- `pPrDel` accept on the **first paragraph** has no previous sibling. Behavior: clear attr without joining, log a diagnostic, return `true`. (Word emits this rarely; conformance still requires it.)
+- `pPrDel` accept on the **first paragraph** has no previous sibling. Behavior: clear attr without joining, log a diagnostic, return `true`. (Producers emit this rarely; conformance still requires it.)
 - `trDel` accept on the **only row** of a table leaves the table with zero rows, which is invalid per PM schema. Behavior: accept removes the entire table node.
 - `cellIns` / `cellDel` / `cellMerge` on the same cell are mutually exclusive per `EG_CellMarkupElements` (`wml.xsd:977`). Authoring a second on a cell that already carries one collapses both (insert-then-delete in the same session ⇒ no marker; insert-then-merge ⇒ keep only the more recent).
 - Adjacent paragraphs each carrying `pPrIns`: rejecting either is per-id, and "join with following" uses the post-acceptance position, not the original (so rejecting in id-order is well-defined).
@@ -116,7 +116,7 @@ type PropertyChangeInfo<P> = RevisionInfo & {
 
 `date` is normatively ISO 8601 with explicit `Z` (UTC) and no fractional seconds; the parser accepts any valid `xsd:dateTime` and normalizes; missing `w:date` is tolerated as `null`.
 
-`prior` for `pPrChange` is the parsed `ParagraphFormatting` snapshot **without** `_originalFormatting`, `_sectionProperties`, or any nested change. `prior` is **frozen on first edit** within a (id, author, date) revision session and never updated by subsequent edits in the same session. After every edit, the implementation compares the resulting current properties against `prior`; if **all** prior fields equal current, the `*Change` attr is cleared (Word's "no-op net change ⇒ no revision" behavior).
+`prior` for `pPrChange` is the parsed `ParagraphFormatting` snapshot **without** `_originalFormatting`, `_sectionProperties`, or any nested change. `prior` is **frozen on first edit** within a (id, author, date) revision session and never updated by subsequent edits in the same session. After every edit, the implementation compares the resulting current properties against `prior`; if **all** prior fields equal current, the `*Change` attr is cleared (the "no-op net change ⇒ no revision" rule).
 
 ### Relationship to existing `_originalFormatting` attrs
 
@@ -351,7 +351,7 @@ Three landable PRs. Phase 1 lands the snapshot-and-restore infrastructure even t
 
 - **Selection mapping across `pPrDel`** — PM owns selection. The "deferred-join boundary feels joined" UX needs either a NodeView wrapper that hides the boundary from PM's selection traversal, or accepting that arrow keys cross it like a normal boundary. **Recommend the latter for Phase 1**, with a follow-up issue to evaluate NodeView. Find/replace, `Mod-A`, comment anchors all assume real PM positions; trying to virtualize is high-risk.
 - **Collab branch (`feat/controlled-comments-collab`)** — this design is single-user. Structural-attr edits need step-level conflict semantics for two-author overlap. Coordinate with that branch before Phase 1 lands or accept a non-goal of collab support; recommend the latter and a tracking issue.
-- **`w:authorId`** — Word sometimes writes a stable author id alongside the display name. We do not model it; sidebar dedup is by display name only. Two distinct users sharing "Jane" merge in the sidebar. Acceptable trade-off; document as a known limitation.
+- **`w:authorId`** — Producers sometimes write a stable author id alongside the display name. We do not model it; sidebar dedup is by display name only. Two distinct users sharing "Jane" merge in the sidebar. Acceptable trade-off; document as a known limitation.
 - **Move tracking** (Tier 2) — parsed move runs are already preserved at the inline level. Phase 1 must not regress: ensure `EG_ParaRPrTrackChanges` ordering allows `pPrIns` and `pPrMoveFrom`/`pPrMoveTo` to coexist on the same paragraph mark in the serializer (per `wml.xsd:1844`, the schema permits this).
 - **`pPrChange.prior` shape vs `_originalFormatting` shape** — both store `ParagraphFormatting`-like data. Define the canonical shape used by each at implementation time; do not let them silently diverge.
 

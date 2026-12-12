@@ -17,7 +17,7 @@
 // header cannot be planned against the body by accident.
 //
 // PARAGRAPH ORDER IS READING ORDER, descending into tables and block-level content controls.
-// Word's paragraph collection contains cell paragraphs, and an object model that skipped them
+// The Office.js paragraph collection contains cell paragraphs, and an object model that skipped them
 // would report a document shorter than the one on screen — then place an insertion in the wrong
 // paragraph, because the caller counted with a different list than the engine writes with.
 
@@ -61,7 +61,7 @@ import {
 import type { AutomationTextProjection } from './operations.ts';
 import { projectParagraphText, type ProjectedParagraphText } from './text-projection.ts';
 
-/** The separator Word's own text properties put at a paragraph mark. */
+/** The separator Office.js text properties put at a paragraph mark. */
 export const PARAGRAPH_MARK = '\r';
 
 export interface AutomationParagraphRead {
@@ -392,7 +392,7 @@ export function documentReads(pkg: OoxmlPackage): AutomationPackageReads {
         malformed = true;
         continue;
       }
-      // THE SEPARATORS ARE NOT NOTES. Every notes part Word writes begins with a separator and
+      // THE SEPARATORS ARE NOT NOTES. Every saved notes part begins with a separator and
       // a continuation separator (`w:id` -1 and 0); listing them would report a document with two
       // more footnotes than it has, and hand a caller a story that paints no note anywhere.
       if (!isNormalNote(note)) continue;
@@ -447,7 +447,7 @@ export function documentReads(pkg: OoxmlPackage): AutomationPackageReads {
       const notesPart = resolveNotesPart(pkg, story.noteKind);
       if (!notesPart) return null;
       const note = findNoteById(notesPart.root, story.noteId);
-      // Reachable only if it is a note a document HAS: a separator is markup Word needs and a
+      // Reachable only if it is a note a document HAS: a separator is required markup and a
       // caller has no business editing, so it is not addressable as a story either.
       if (!note || !isNormalNote(note)) return null;
       return storyReadsOver(

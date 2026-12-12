@@ -1,7 +1,7 @@
 // A `wp:wrapTopAndBottom` band clears the drawing, so it starts at the drawing's own top.
 // The painted geometry applies a paragraph-framed `wp:positionV` `wp:posOffset`; the band used
 // to ignore it and resume text at the anchor line plus the extent, which is too early by the
-// offset. Word resumes text at the drawing's bottom plus `distB`.
+// offset. Text resumes at the drawing's bottom plus `distB`.
 
 import { describe, expect, test } from 'bun:test';
 import { WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';

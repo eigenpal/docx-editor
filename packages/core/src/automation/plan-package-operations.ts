@@ -7,6 +7,7 @@
 
 import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationOperation } from './operations.ts';
+import { planHyphenationSettings } from './hyphenation-settings.ts';
 import { planDocumentProperties } from './plan-document-properties.ts';
 import { answered, refused } from './plan-results.ts';
 import type { PlannedOperation } from './plan-types.ts';
@@ -21,6 +22,8 @@ export type AutomationPackageOperation = Extract<
       | 'getStyles'
       | 'getDocumentProperty'
       | 'setDocumentProperties'
+      | 'getHyphenationSetting'
+      | 'setHyphenationSettings'
       | 'removeDocumentInformation'
       | 'getSections'
       | 'getPageSetup';
@@ -60,6 +63,9 @@ export function planPackageOperation(
       if (!section) return refused('invalid-handle', 'that section is not in this document');
       return answered({ kind: 'pageSetup', setup: section.pageSetup });
     }
+    case 'getHyphenationSetting':
+    case 'setHyphenationSettings':
+      return planHyphenationSettings(operation, reads, context.pin, context.supportsPartCreation);
     default:
       return planDocumentProperties(operation, reads, context.pin, context.supportsPartCreation);
   }

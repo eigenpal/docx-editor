@@ -39,7 +39,7 @@ export function parseGuide(name: string, formula: string): GeometryGuide | null 
   if (!OPERAND.test(name)) return null;
   const tokens = formula.trim().split(/\s+/);
   // The ECMA annex itself writes `+- xH 0 dxB 0` in its circular arrows: one trailing operand
-  // past the operator's arity is tolerated and ignored, as Office ignores it.
+  // past the operator's arity is tolerated and ignored.
   if (tokens.length > 5) return null;
   const [op, ...operands] = tokens;
   const arity = op === undefined ? undefined : OPERATORS.get(op);

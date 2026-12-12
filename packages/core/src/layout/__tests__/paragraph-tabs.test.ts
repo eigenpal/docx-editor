@@ -22,6 +22,7 @@ import {
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { cascadedTabStops, nextTabDestination, tabAdvanceWidth } from '../paragraph-tabs.ts';
+import { tabContextFor, tabPlacement } from '../paragraph-tab-flow.ts';
 import { cascadeParagraphFormatting } from '../style-cascade.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -51,7 +52,7 @@ const lay = (part: OoxmlPart) =>
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 describe('paragraphTabStops sanitises authored stops', () => {
@@ -267,12 +268,14 @@ describe('shared flow: comprehensive fixture HF right-tab evidence', () => {
     const tab = spans[tabIndex]!;
     expect(tab.box.width).toBeGreaterThan(6);
 
-    // Following spans until end of line (no further tab) should end at the stop (9026/20).
+    // The text after the tab (no further tab) ends at the stop (9026/20). The space that ends
+    // the paragraph follows the aligned text, past the stop.
     let endX = tab.box.x + tab.box.width;
     for (let index = tabIndex + 1; index < spans.length; index += 1) {
       const span = spans[index]!;
       if (span.text === '\t') break;
-      endX = span.box.x + span.box.width;
+      if (span.text.trim() !== '')
+        endX = span.box.x + measurer.measure(span.text.trimEnd(), span.style);
     }
     expect(endX).toBeCloseTo(9026 / 20, 5);
   });
@@ -373,4 +376,44 @@ test('a right-aligned TOC tab reaches past the right indent without wrapping its
   expect(lines).toHaveLength(1);
   const page = lines[0]!.spans.find((span) => span.text === '33')!;
   expect(page.box.x + page.box.width).toBeCloseTo(450, 6);
+});
+
+test('only an aligned stop reads the following segment, even on retry', () => {
+  let reads = 0;
+  const pieces = new Proxy([], {
+    get(target, key) {
+      if (key === 'length') reads++;
+      return Reflect.get(target, key);
+    },
+  });
+  const context = tabContextFor({
+    pieces,
+    pieceIndex: 0,
+    boundary: 0,
+    measurer,
+    breaks: { boundaries: () => [], opensAt: () => false, joinedAt: () => false },
+    flow: undefined,
+    pageBreaksIgnored: false,
+    positionalTab: undefined,
+    tabs: {
+      defaultIntervalPt: 36,
+      stops: [
+        { positionPt: 36, alignment: 'right' },
+        { positionPt: 72, alignment: 'left' },
+      ],
+    },
+    indentLeft: 0,
+    rightEdge: 100,
+    stopRight: 100,
+    zonesActive: false,
+    rtl: false,
+    equationLayoutOf: () => null,
+  });
+  expect(tabPlacement(context, 40, 40, 100).width).toBe(32);
+  expect(reads).toBe(0);
+  expect(tabPlacement(context, 0, 0, 100).width).toBe(36);
+  expect(reads).toBeGreaterThan(0);
+  const afterRetry = reads;
+  tabPlacement(context, 0, 0, 100);
+  expect(reads).toBe(afterRetry);
 });

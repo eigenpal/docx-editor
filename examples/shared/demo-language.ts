@@ -31,6 +31,14 @@ export function demoLanguage(): LocaleCode {
   return Object.hasOwn(locales, code) ? (code as LocaleCode) : 'en';
 }
 
+/**
+ * The regional `locale` for Root: the interface language, or none for English so the
+ * defaults (en-US dates, inch measurements) stay as they are.
+ */
+export function demoLocale(code: LocaleCode = demoLanguage()): string | undefined {
+  return code === 'en' ? undefined : code;
+}
+
 /** The catalog to pass to `LocaleProvider`: none for English, so the defaults stay as they are. */
 export function demoCatalog(code: LocaleCode = demoLanguage()): Translations | undefined {
   return code === 'en' ? undefined : locales[code];

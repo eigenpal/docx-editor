@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test';
-import { readOoxmlPart, serializeOoxmlPart } from '@docx-editor.dev/core/store';
-import { createEquationOps, type EquationOpsDeps } from '../surface-equations.ts';
+import {
+  readOoxmlPart,
+  serializeOoxmlPart,
+  type EquationExpression,
+} from '@docx-editor.dev/core/store';
+import {
+  createEquationOps,
+  equationExpressionRefusal,
+  type EquationOpsDeps,
+} from '../surface-equations.ts';
 
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
@@ -12,6 +20,10 @@ const FULL_RUN =
 const fraction = (properties: string | null) =>
   `<m:f><m:fPr><m:ctrlPr>${properties === null ? '' : `<w:rPr>${properties}</w:rPr>`}` +
   `</m:ctrlPr></m:fPr><m:num>${run()}</m:num><m:den>${run()}</m:den></m:f>`;
+const HINTED = '<w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math" w:hint="eastAsia"/>';
+const sum = (properties: string, lower: string) =>
+  `<m:nary><m:naryPr><m:chr m:val="∑"/>${properties}</m:naryPr><m:sub>${lower}</m:sub>` +
+  `<m:sup>${run()}</m:sup><m:e>${run()}</m:e></m:nary>`;
 const cases = [
   ['plain', run(), false],
   ['font', run('<w:rPr><w:rFonts w:ascii="Public Math" w:hAnsi="Public Math"/></w:rPr>'), true],
@@ -34,6 +46,13 @@ const cases = [
   ['normal', run('<m:rPr><m:nor/></m:rPr>'), true],
   ['bar', `<m:bar><m:e>${run()}</m:e></m:bar>`, true],
   ['delimiter', `<m:d><m:e>${run()}</m:e></m:d>`, true],
+  // A matrix with default properties has compact syntax; row spacing does not.
+  ['matrix', `<m:m><m:mr><m:e>${run()}</m:e></m:mr></m:m>`, false],
+  [
+    'spaced matrix',
+    `<m:m><m:mPr><m:rSpRule m:val="1"/></m:mPr><m:mr><m:e>${run()}</m:e></m:mr></m:m>`,
+    true,
+  ],
   ['bold fraction control properties', fraction('<w:b/>'), true],
   ['default fraction control properties', fraction(DEFAULT), false],
   [
@@ -99,8 +118,40 @@ const cases = [
     run(`<m:rPr><m:sty m:val="p"/></m:rPr><w:rPr>${DEFAULT}</w:rPr>`),
     true,
   ],
+  ['run color', run('<w:rPr><w:color w:val="C00000"/></w:rPr>'), true],
+  ['run highlight', run('<w:rPr><w:highlight w:val="yellow"/></w:rPr>'), true],
+  ['control color', fraction(`${DEFAULT}<w:color w:val="C00000"/>`), true],
+  ['default run properties with a font hint', run(`<w:rPr>${HINTED}<w:i/></w:rPr>`), false],
+  ['a hidden lower limit', sum('<m:subHide/>', ''), true],
+  ['a hidden upper limit', sum('<m:supHide m:val="on"/>', run()), true],
+  ['a growing operator', sum('<m:grow m:val="1"/>', run()), true],
+  ['limits that are not hidden', sum('<m:subHide m:val="off"/><m:grow m:val="0"/>', run()), false],
   ['unknown', '<m:unknown/>', false],
 ] as const;
+
+/**
+ * Cases whose run formats the expression write copies from the runs of the same equation. A
+ * bare run beside default run properties is not one: the default font and italic markup mean
+ * no format of their own, so the runs differ in markup that no format holds, and a copy could
+ * move that markup to another text.
+ */
+const RUN_FORMAT_WRITES = new Set([
+  'font',
+  'font slots that name different faces',
+  'literal',
+  'normal',
+  'italic on only some runs',
+  'run properties with different sizes',
+  'default run properties with a math style',
+  'run color',
+  'run highlight',
+]);
+
+/** Cases whose runs differ in markup that no format holds, such as `w:lang`. */
+const RUN_FORMAT_REFUSALS = new Set([
+  'a bare run beside default run properties',
+  'run properties with different languages',
+]);
 
 for (const [name, body, protectedSource] of cases) {
   test(`compact replacement preserves ${name} source before tree writes`, () => {
@@ -156,15 +207,201 @@ for (const [name, body, protectedSource] of cases) {
           committed: false,
           rejected: true,
           opCount: 0,
-          reason: 'compact linear editing cannot preserve this equation source formatting',
+          reason:
+            name === 'spaced matrix'
+              ? 'compact linear text cannot spell the properties of this matrix'
+              : 'compact linear editing cannot preserve this equation source formatting',
         },
       ]);
     }
     expect(ops.can(equation.id, 'remove').ok).toBe(true);
+    // An expression write covers every structure, so source formatting does not refuse it.
+    // Without an expression, `can` reports whether the current expression writes back: bars,
+    // delimiters, matrices, and run formats that a run of the equation has (the write copies
+    // that run's properties) do; non-default controls, hidden limits, a growing operator, and
+    // unknown content do not.
+    const writesBack =
+      ['bar', 'delimiter', 'spaced matrix'].includes(name) ||
+      RUN_FORMAT_WRITES.has(name) ||
+      (!protectedSource && name !== 'unknown');
+    // Runs that differ in markup outside their format offer no copy (`run-format`).
+    const rejection = RUN_FORMAT_REFUSALS.has(name) ? 'run-format' : 'unwritable';
+    expect(ops.can(equation.id, 'replaceExpression')).toEqual(
+      writesBack
+        ? { ok: true }
+        : {
+            ok: false,
+            code: 'invalid',
+            reason: equationExpressionRefusal(rejection),
+            rejection,
+          }
+    );
     mode = 'suggest';
+    expect(ops.can(equation.id, 'replaceExpression').ok).toBe(false);
     expect(ops.can(equation.id, 'replace').ok).toBe(false);
     // A removal is a tracked deletion of the equation in suggesting mode.
     expect(ops.can(equation.id, 'remove').ok).toBe(true);
     expect(serializeOoxmlPart(parsed.part)).toEqual(before);
   });
 }
+
+test('an expression that cannot be written is refused with its rejection before any write', () => {
+  const parsed = readOoxmlPart(
+    `<w:document xmlns:w="${WORD}" xmlns:m="${MATH}"><w:body><w:p>` +
+      '<m:oMath><m:m><m:mPr><m:baseJc m:val="top"/></m:mPr>' +
+      `<m:mr><m:e>${run()}</m:e><m:e>${run()}</m:e></m:mr></m:m></m:oMath>` +
+      '</w:p></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!parsed.ok) throw new Error('Public canonical fixture did not parse');
+  const paragraph = parsed.part.root.children
+    .find((node) => node.kind === 'body')
+    ?.children.find((node) => node.kind === 'paragraph');
+  if (!paragraph) throw new Error('Missing public paragraph');
+  const position = { paragraphId: paragraph.id, offset: 0 };
+  let writes = 0;
+  const sent: unknown[] = [];
+  const commits: unknown[] = [];
+  const ops = createEquationOps({
+    session: {
+      partFor: () => parsed.part,
+      storyParts: () => [parsed.part],
+      applyTreeOps: (treeOps: readonly unknown[]) => {
+        sent.push(...treeOps);
+        writes++;
+        return { committed: true, rejected: false, opCount: 1 };
+      },
+    } as unknown as EquationOpsDeps['session'],
+    storyScope: () => ({ kind: 'body' }),
+    editingMode: () => 'edit',
+    writeRefusal: () => null,
+    trackedOps: (ops) => [...ops],
+    selection: () => ({ anchor: position, head: position }),
+    selectionMark: () => null,
+    commit: (execute) => {
+      commits.push(execute());
+    },
+  });
+  const equation = ops.equationsInCaretParagraph()[0]!;
+  expect(equation.expression.kind).toBe('matrix');
+  // The popover names the matrix properties, in words that the i18n catalogue translates.
+  expect(ops.can(equation.id, 'replace')).toMatchObject({
+    reason: 'compact linear text cannot spell the properties of this matrix',
+  });
+  const matrix = equation.expression as Extract<EquationExpression, { kind: 'matrix' }>;
+  const ragged = { ...matrix, rows: [...matrix.rows, [matrix.rows[0]![0]!]] };
+  const refusal = {
+    ok: false,
+    code: 'invalid',
+    reason: equationExpressionRefusal('ragged-matrix'),
+    rejection: 'ragged-matrix',
+  };
+  expect(ops.can(equation.id, 'replaceExpression', ragged)).toEqual(refusal);
+  expect(ops.applyEquation(equation.id, ragged)).toBe(false);
+  expect(ops.applyEquation(equation.id, { kind: 'text', value: 'a\u0001' })).toBe(false);
+  expect(writes).toBe(0);
+  expect(commits).toEqual([
+    {
+      committed: false,
+      rejected: true,
+      opCount: 0,
+      reason: refusal.reason,
+      detail: 'ragged-matrix',
+    },
+    {
+      committed: false,
+      rejected: true,
+      opCount: 0,
+      reason: equationExpressionRefusal('invalid-xml-text'),
+      detail: 'invalid-xml-text',
+    },
+  ]);
+  expect(ops.can(equation.id, 'replaceExpression', matrix)).toEqual({ ok: true });
+  // An unchanged expression is a no-op: no write, so no undo step.
+  expect(ops.applyEquation(equation.id, matrix)).toBe(true);
+  expect(writes).toBe(0);
+  const changed = {
+    ...matrix,
+    rows: [[matrix.rows[0]![0]!, { kind: 'text', value: 'R' } as const]],
+  };
+  expect(ops.applyEquation(equation.id, changed)).toBe(true);
+  expect(writes).toBe(1);
+  // The op carries the frozen copy that the check read, not the caller's object.
+  const { expression } = sent[0] as { expression: EquationExpression };
+  expect(expression).toEqual(changed);
+  expect(expression).not.toBe(changed);
+  expect(Object.isFrozen(expression)).toBe(true);
+});
+
+test('each matrix construct that compact text cannot spell has its own reason', () => {
+  const cell = (value: string) => `<m:e><m:r><m:t>${value}</m:t></m:r></m:e>`;
+  const matrix = `<m:m><m:mr>${cell('a')}${cell('b')}</m:mr></m:m>`;
+  const reasonFor = (math: string, input?: string) => {
+    const parsed = readOoxmlPart(
+      `<w:document xmlns:w="${WORD}" xmlns:m="${MATH}"><w:body><w:p>` +
+        `<m:oMath>${math}</m:oMath></w:p></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'application/xml' }
+    );
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const paragraph = parsed.part.root.children
+      .find((node) => node.kind === 'body')
+      ?.children.find((node) => node.kind === 'paragraph');
+    if (!paragraph) throw new Error('Missing public paragraph');
+    const position = { paragraphId: paragraph.id, offset: 0 };
+    const commits: { reason?: string }[] = [];
+    const ops = createEquationOps({
+      session: {
+        partFor: () => parsed.part,
+        storyParts: () => [parsed.part],
+        applyTreeOps: () => ({ committed: true, rejected: false, opCount: 1 }),
+      } as unknown as EquationOpsDeps['session'],
+      storyScope: () => ({ kind: 'body' }),
+      editingMode: () => 'edit',
+      writeRefusal: () => null,
+      trackedOps: (ops) => [...ops],
+      selection: () => ({ anchor: position, head: position }),
+      selectionMark: () => null,
+      commit: (execute) => {
+        commits.push(execute() as { reason?: string });
+      },
+    });
+    const equation = ops.equationsInCaretParagraph()[0]!;
+    if (input === undefined) {
+      const result = ops.can(equation.id, 'replace');
+      return result.ok ? null : result.reason;
+    }
+    expect(ops.applyEquation(equation.id, input)).toBe(false);
+    return commits[0]?.reason ?? null;
+  };
+  expect(reasonFor(`<m:m><m:mPr><m:baseJc m:val="top"/></m:mPr>${matrix.slice(5)}`)).toBe(
+    'compact linear text cannot spell the properties of this matrix'
+  );
+  expect(reasonFor(`<m:d><m:dPr><m:sepChr m:val=","/></m:dPr><m:e>${matrix}</m:e></m:d>`)).toBe(
+    'compact linear text spells a delimiter only as one fence pair around a matrix'
+  );
+  expect(
+    reasonFor(
+      `<m:d><m:dPr><m:begChr m:val="{"/><m:endChr m:val="}"/></m:dPr><m:e>${matrix}</m:e></m:d>`
+    )
+  ).toBe('compact linear text spells only (), [], ||, and ‖‖ around a matrix');
+  expect(reasonFor(`<m:m><m:mr>${cell('a&amp;b')}${cell('c')}</m:mr></m:m>`)).toBe(
+    'compact linear text cannot spell the text of a matrix cell'
+  );
+  // Text that spells the notation is read-only, with its reason, instead of an empty form.
+  expect(reasonFor('<m:r><m:t>a■(b)</m:t></m:r>')).toBe(
+    'compact linear text cannot spell text that starts a matrix'
+  );
+  // An ordinary delimiter and `m:ctrlPr` formatting keep the source formatting reason.
+  const formatting = 'compact linear editing cannot preserve this equation source formatting';
+  expect(reasonFor('<m:d><m:e><m:r><m:t>x+y</m:t></m:r></m:e></m:d>')).toBe(formatting);
+  expect(
+    reasonFor(
+      '<m:m><m:mPr><m:ctrlPr><w:rPr><w:b/></w:rPr></m:ctrlPr></m:mPr>' +
+        `<m:mr>${cell('a')}${cell('b')}</m:mr></m:m>`
+    )
+  ).toBe(formatting);
+  expect(reasonFor(matrix)).toBeNull();
+  expect(reasonFor(matrix, '■(a&b@c)')).toBe(
+    'every row of a matrix needs the same number of cells'
+  );
+});

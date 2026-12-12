@@ -2,7 +2,7 @@ import type { DocxEditorChildren } from '../docx-editor-children';
 import type { ReactNode } from 'react';
 // `DocxEditor.HyperLink` — the link popover, on the toolbar's customization ladder.
 //
-// The arrangement is Google Docs': click a link and a small panel appears under it with the
+// The arrangement: click a link and a small panel appears under it with the
 // target and three actions (copy, edit, unlink); Ctrl/Cmd+K or the toolbar button opens the
 // same panel in edit mode with display-text and URL fields.
 //
@@ -47,7 +47,27 @@ import {
 } from './useHyperlinkPopup';
 import { Slot } from './toolbar/Slot';
 import { useDocxEditor } from './context';
-import { hostDocumentOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  hostDocumentOf,
+  listenForOutsidePress,
+  type HyperlinkTargetProblem,
+} from '@docx-editor.dev/core/editor';
+import type { TranslationKey } from '@docx-editor.dev/i18n';
+
+/** The sentence `HyperLink.Error` shows for each refusal reason. */
+function refusalMessageKey(reason: HyperlinkTargetProblem | null | undefined): TranslationKey {
+  switch (reason) {
+    case 'missing':
+      return 'hyperlinkPopup.refusedMissing';
+    case 'bookmarkName':
+      return 'hyperlinkPopup.refusedBookmarkName';
+    case 'address':
+      return 'hyperlinkPopup.refusedAddress';
+    default:
+      return 'hyperlinkPopup.refused';
+  }
+}
 
 /** Keeps the caret: a mousedown that bubbles to the editor moves it. Inputs are exempt. */
 function guardMousedown(event: React.MouseEvent): void {
@@ -138,7 +158,7 @@ function HyperLinkRoot({ className, asChild, hidden, children, preset = true }: 
   useEffect(() => {
     if (state.mode === 'closed') return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       close();
       returnFocus();
@@ -477,7 +497,7 @@ function HyperLinkFields({ className, hidden }: HyperLinkPartProps) {
   const textId = useId();
   const urlId = useId();
 
-  // Focus the URL field on open: it is the one field that always needs a value, and Word's
+  // Focus the URL field on open: it is the one field that always needs a value, and a standard
   // dialog does the same. Guarded to edit mode so a re-render in reading mode cannot steal
   // focus back from the document.
   useEffect(() => {
@@ -493,6 +513,7 @@ function HyperLinkFields({ className, hidden }: HyperLinkPartProps) {
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
+      if (isComposingKeyEvent(event.nativeEvent)) return;
       if (event.key === 'Enter') {
         event.preventDefault();
         // A refused draft keeps the panel open, and focus with it, so the value can be fixed.
@@ -587,7 +608,7 @@ function HyperLinkError({ className, hidden }: HyperLinkPartProps) {
       data-testid="hyperlink-popup-error"
       role="alert"
     >
-      {t('hyperlinkPopup.refused')}
+      {t(refusalMessageKey(state.errorReason))}
     </div>
   );
 }

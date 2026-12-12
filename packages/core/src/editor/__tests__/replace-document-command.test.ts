@@ -74,6 +74,13 @@ function renamedMainPart(): Uint8Array {
 }
 
 describe('replaceDocument', () => {
+  test("the document's own saved file is not an edit", async () => {
+    const editor = open();
+    const result = editor.exec({ type: 'replaceDocument', docx: await editor.save() });
+    expect(result).toMatchObject({ ok: true, changed: false, replaceDocument: { changed: false } });
+    expect(editor.snapshot().canUndo).toBe(false);
+  });
+
   test('replaces the document as one undo step above earlier history, with no capture', async () => {
     const editor = open();
     const original = await savedXml(editor);

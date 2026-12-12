@@ -883,7 +883,7 @@ def main(arguments: list[str] | None = None) -> int:
         or options.max_bbox_bytes < 1
         or options.max_pdf_bytes < 1
     ):
-        raise ValueError("Word and PDF byte limits must be positive")
+        raise ValueError("Limits on words and PDF bytes must be positive")
     if not 1 <= options.timeout_seconds <= 3_600:
         raise ValueError("--timeout-seconds must be between 1 and 3600")
     if options.fail_above_percent is not None and options.fail_above_percent < 0:

@@ -1,24 +1,38 @@
-// Atomic Office Math reads and writes for the paginated surface.
+// Atomic OMML reads and writes for the paginated surface.
 
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
   OFFICE_MATH_NAMESPACE_URI,
+  equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
+  equationLinearMathLimit,
   equationsOfAtom,
   findNode,
   parentNodeOf as parentOf,
+  linearMathReplacementOmml,
   projectOmmlEquation,
+  sameEquationExpression,
   segmentsOf,
   type OoxmlNode,
   type OoxmlParagraphNode,
   type OoxmlPart,
   type StoryScope,
   type EquationExpression,
+  type EquationExpressionRejection,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
 import { isElementNode } from './host-realm.ts';
+import {
+  COMPACT_FORM_TOO_LARGE_REFUSAL,
+  COMPACT_SIZE_REFUSAL,
+  COMPACT_SYNTAX_REFUSAL,
+  COMPACT_TEXT_REFUSAL,
+  MATRIX_RAGGED_REFUSAL,
+  MATRIX_SIZE_REFUSAL,
+  compactStructureRefusal,
+} from './surface-equation-compact-reasons.ts';
 
 const SUGGESTING_EQUATION_REFUSAL = 'equation replacement is not supported in suggesting mode';
 const SUGGESTING_DISPLAY_REFUSAL =
@@ -31,6 +45,8 @@ const sourcePreservingEquations = new WeakSet<SurfaceEquation>();
  * text applied there would replace it, so replacement is refused with this reason.
  */
 const NO_LINEAR_FORM_EQUATION_REFUSAL = 'compact linear text cannot spell this equation';
+const SOURCE_FORMAT_EQUATION_REFUSAL =
+  'compact linear editing cannot preserve this equation source formatting';
 
 /** One addressable inline equation and its compact editable projection. */
 export interface SurfaceEquation {
@@ -42,6 +58,12 @@ export interface SurfaceEquation {
   readonly fallbackText: string;
   /** True when every source construct belongs to the editable subset. */
   readonly supported: boolean;
+  /**
+   * The projected expression of the equation. Change it and pass it to
+   * `EquationOps.applyEquation` to write structures that compact text cannot spell, such as
+   * a matrix with spacing. It is a `fallback` when the equation is outside the projected subset.
+   */
+  readonly expression: EquationExpression;
 }
 
 /** A user click on one painted equation. */
@@ -74,6 +96,7 @@ function equationsInParagraph(part: OoxmlPart, paragraphId: string): readonly Su
         linear: equationExpressionToLinearMath(projection.expression),
         fallbackText: projection.fallbackText,
         supported: expressionIsSupported(projection.expression),
+        expression: projection.expression,
       });
       if (expressionNeedsSourcePreservation(projection.expression)) {
         sourcePreservingEquations.add(equation);
@@ -111,8 +134,11 @@ function expressionNeedsSourcePreservation(expression: EquationExpression): bool
   switch (expression.kind) {
     case 'bar':
     case 'borderBox':
-    case 'delimiter':
       return true;
+    case 'delimiter':
+    case 'matrix':
+      // A matrix with default properties, alone or in one fence pair, has compact syntax.
+      return equationExpressionToLinearMath(expression) === '';
     case 'text':
       return expression.format !== undefined;
     case 'fallback':
@@ -140,6 +166,9 @@ function expressionNeedsSourcePreservation(expression: EquationExpression): bool
     case 'nary':
       return (
         expression.limitLocation === 'subSup' ||
+        expression.grow === true ||
+        expression.lowerLimitHidden === true ||
+        expression.upperLimitHidden === true ||
         expressionNeedsSourcePreservation(expression.body) ||
         (expression.lowerLimit !== undefined &&
           expressionNeedsSourcePreservation(expression.lowerLimit)) ||
@@ -155,8 +184,10 @@ function expressionIsSupported(expression: EquationExpression): boolean {
     case 'fallback':
     case 'bar':
     case 'borderBox':
-    case 'delimiter':
       return false;
+    case 'delimiter':
+    case 'matrix':
+      return equationExpressionToLinearMath(expression) !== '';
     case 'text':
       return expression.format === undefined;
     case 'row':
@@ -215,16 +246,36 @@ export interface EquationOpsDeps {
   ): void;
 }
 
-export type EquationAction = 'replace' | 'remove';
+/**
+ * `replace` writes compact linear text; `replaceExpression` writes an `EquationExpression`,
+ * which also covers structures that compact text cannot spell; `remove` deletes the equation.
+ */
+export type EquationAction = 'replace' | 'replaceExpression' | 'remove';
 
 /** Engine-owned capability result for equation editing chrome. */
 export type EquationCanResult =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly code: 'locked' | 'notFound' | 'unsupported';
+      /**
+       * `invalid`: the compact text or the expression passed to `can` or `applyEquation`
+       * cannot be written.
+       */
+      readonly code: 'locked' | 'notFound' | 'unsupported' | 'invalid';
+      /** An engine sentence; `localizeDisabledReason` from the i18n package translates it. */
       readonly reason: string;
+      /**
+       * With `invalid`: which check the expression or compact text failed. Compact text sets
+       * it for ragged rows, the size limits, and text that XML cannot carry; its other syntax
+       * errors have no rejection.
+       */
+      readonly rejection?: EquationExpressionRejection;
     };
+
+/** The refusal reason of an expression that cannot be written, with its stable rejection. */
+export function equationExpressionRefusal(rejection: EquationExpressionRejection): string {
+  return `the equation expression cannot be written: ${rejection}`;
+}
 
 type EquationTreeOp = TreeDocOp;
 
@@ -233,9 +284,43 @@ export interface EquationOps {
   equationsInCaretParagraph(): SurfaceEquation[];
   equationAtCaret(): SurfaceEquation | null;
   equationById(equationId: string): SurfaceEquation | null;
-  /** Whether equation chrome can run an action, with the engine-owned refusal reason. */
+  /**
+   * Whether equation chrome can run an action, with the engine-owned refusal reason.
+   *
+   * With `replace` and compact `text`, it also checks without a write that the text parses.
+   * Chrome calls it after a refused `applyEquation` to say why, for example that the rows of a
+   * typed matrix differ in length. With `replaceExpression`, it checks that `expression`
+   * writes back, or the current expression of the equation when `expression` is omitted. A
+   * refusal of the text or the expression has code `invalid`.
+   */
+  can(equationId: string, action: 'replace', text?: string): EquationCanResult;
+  /** Whether `expression`, or the current expression when omitted, can replace the equation. */
+  can(
+    equationId: string,
+    action: 'replaceExpression',
+    expression?: EquationExpression
+  ): EquationCanResult;
+  /** Whether the equation can be removed. */
+  can(equationId: string, action: 'remove'): EquationCanResult;
+  /** Whether equation chrome can run `action`, without a check of new content. */
   can(equationId: string, action: EquationAction): EquationCanResult;
-  applyEquation(equationId: string, linear: string): boolean;
+  /**
+   * Replace the equation as one undo step. A string is compact linear text. An expression,
+   * such as `SurfaceEquation.expression` with one cell changed, writes any structure of the
+   * expression model, a matrix among them. An expression that fails a bound or does not read
+   * back the same after it is written is refused before any write: the result is false, and
+   * the commit listeners receive the reason from {@link equationExpressionRefusal}, which ends
+   * with the `EquationExpressionRejection`. Call `can(id, 'replaceExpression', expression)`
+   * first to get the rejection as a value. Compact text that does not parse is refused the
+   * same way; `can(id, 'replace', text)` gives its reason.
+   *
+   * Concurrent edits: each write keeps the identity of the content that it does not change,
+   * so in collaboration edits of different cells merge, also against a row insert or delete.
+   * Some concurrent edits are lost, for example inside a row that the other participant
+   * moves. The equations guide lists every limit:
+   * https://docx-editor.dev/docs/2.x/guides/equations#concurrent-equation-edits.
+   */
+  applyEquation(equationId: string, equation: string | EquationExpression): boolean;
   removeEquation(equationId: string): boolean;
 }
 
@@ -380,14 +465,39 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     );
     return committed;
   };
-  const capability = (equationId: string, action: EquationAction): EquationCanResult => {
-    const equation = byId(equationId);
-    if (!equation) return { ok: false, code: 'notFound', reason: 'no equation with that id' };
+  type Refusal = Exclude<EquationCanResult, { readonly ok: true }>;
+  /** The source `m:oMath` of `equation` in the story parts, or null. */
+  const sourceNode = (equation: SurfaceEquation): OoxmlNode | null =>
+    deps.session
+      .storyParts()
+      .map((part) => findNode(part, equation.id))
+      .find((found) => found !== null && found !== undefined) ?? null;
+  /** The checked frozen copy of `expression`, which the write then sends, or the refusal. */
+  const checkExpression = (
+    equation: SurfaceEquation,
+    expression: EquationExpression
+  ): { readonly ok: true; readonly expression: EquationExpression } | Refusal => {
+    const node = sourceNode(equation);
+    let next = 0;
+    // A dry run with throwaway ids: the store writes the same input again at apply.
+    const checked = equationExpressionReplacementOmml(expression, () => `check-${++next}`, node);
+    return checked.ok
+      ? { ok: true, expression: checked.expression }
+      : {
+          ok: false,
+          code: 'invalid',
+          reason: equationExpressionRefusal(checked.reason),
+          rejection: checked.reason,
+        };
+  };
+  /** Every check except the write-back of an expression. */
+  const baseCapability = (equation: SurfaceEquation, action: EquationAction): EquationCanResult => {
+    const equationId = equation.id;
     // A tracked deletion strikes an equation whole; a REPLACEMENT has no tracked form yet, so
     // it is refused before `applyTreeOps` rather than made permanent and unreviewable. One
     // display holds every equation in it at ONE offset, so striking one would strike them all.
     if (deps.editingMode() === 'suggest') {
-      if (action === 'replace') {
+      if (action !== 'remove') {
         return { ok: false, code: 'unsupported', reason: SUGGESTING_EQUATION_REFUSAL };
       }
       const shared = equationsIn(equation.paragraphId).filter((e) => e.start === equation.start);
@@ -399,7 +509,7 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
       return {
         ok: false,
         code: 'unsupported',
-        reason: 'compact linear editing cannot preserve this equation source formatting',
+        reason: compactStructureRefusal(equation.expression) ?? SOURCE_FORMAT_EQUATION_REFUSAL,
       };
     }
     if (
@@ -408,14 +518,73 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
       equation.linear === '' &&
       equation.fallbackText !== ''
     ) {
-      return { ok: false, code: 'unsupported', reason: NO_LINEAR_FORM_EQUATION_REFUSAL };
+      // A form that only the size limits stop, such as a 16 by 16 matrix, says so first.
+      const tooLarge = equationLinearMathLimit(equation.expression) !== null;
+      return {
+        ok: false,
+        code: 'unsupported',
+        reason: tooLarge
+          ? COMPACT_FORM_TOO_LARGE_REFUSAL
+          : (compactStructureRefusal(equation.expression) ?? NO_LINEAR_FORM_EQUATION_REFUSAL),
+      };
     }
     const [op] =
       action === 'replace'
         ? [{ op: 'setMathEquation', equationId, linear: equation.linear } as const]
-        : removalOps(equation);
+        : action === 'replaceExpression'
+          ? // The new expression is not known yet, and the current one need not write back
+            // (run `format`, for example), so the probe asks only whether the atom may change.
+            // Outside suggesting mode a removal addresses the same atom under the same locks.
+            [{ op: 'removeMathEquation', equationId } as const]
+          : removalOps(equation);
     const reason = op ? deps.writeRefusal(op) : null;
     return reason === null ? { ok: true } : { ok: false, code: 'locked', reason };
+  };
+  /**
+   * Whether typed compact text parses and its OMML stays within the equation limits; an
+   * unchanged linear form always does. A dry run with throwaway ids: the store writes the same
+   * text again at apply, with the formatting of the replaced equation.
+   */
+  const checkText = (equation: SurfaceEquation, input: string): EquationCanResult => {
+    if (equation.supported && equation.linear === input) return { ok: true };
+    let next = 0;
+    const parsed = linearMathReplacementOmml(input, () => `check-${++next}`, sourceNode(equation));
+    if (parsed.ok) return { ok: true };
+    const rejection = parsed.reason;
+    // Ragged rows and the size limits get their own reasons, which say what to change.
+    switch (rejection) {
+      case 'ragged-matrix':
+        return { ok: false, code: 'invalid', reason: MATRIX_RAGGED_REFUSAL, rejection };
+      case 'matrix-size':
+        return { ok: false, code: 'invalid', reason: MATRIX_SIZE_REFUSAL, rejection };
+      case 'text-limit':
+        return { ok: false, code: 'invalid', reason: COMPACT_TEXT_REFUSAL, rejection };
+      case 'depth-limit':
+      case 'node-limit':
+        return { ok: false, code: 'invalid', reason: COMPACT_SIZE_REFUSAL, rejection };
+      case 'invalid-xml-text':
+        return { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL, rejection };
+      default:
+        return { ok: false, code: 'invalid', reason: COMPACT_SYNTAX_REFUSAL };
+    }
+  };
+  const capability = (
+    equationId: string,
+    action: EquationAction,
+    input?: string | EquationExpression
+  ): EquationCanResult => {
+    const equation = byId(equationId);
+    if (!equation) return { ok: false, code: 'notFound', reason: 'no equation with that id' };
+    const base = baseCapability(equation, action);
+    if (!base.ok) return base;
+    if (action === 'replace') {
+      return typeof input === 'string' ? checkText(equation, input) : base;
+    }
+    if (action !== 'replaceExpression') return base;
+    // Without an expression, the question is whether the current one writes back. A string
+    // is not an expression, and the check refuses it as `invalid-expression`.
+    const checked = checkExpression(equation, (input ?? equation.expression) as EquationExpression);
+    return checked.ok ? { ok: true } : checked;
   };
   const refuse = (result: Exclude<EquationCanResult, { readonly ok: true }>): false => {
     deps.commit(() => ({
@@ -423,6 +592,7 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
       rejected: true,
       opCount: 0,
       reason: result.reason,
+      ...(result.rejection === undefined ? {} : { detail: result.rejection }),
     }));
     return false;
   };
@@ -432,13 +602,24 @@ export function createEquationOps(deps: EquationOpsDeps): EquationOps {
     equationAtCaret: atCaret,
     equationById: byId,
     can: capability,
-    applyEquation(equationId, linear) {
+    applyEquation(equationId, input) {
       const equation = byId(equationId);
       if (!equation) return false;
-      const allowed = capability(equationId, 'replace');
+      if (typeof input !== 'string') {
+        const allowed = baseCapability(equation, 'replaceExpression');
+        if (!allowed.ok) return refuse(allowed);
+        const checked = checkExpression(equation, input);
+        if (!checked.ok) return refuse(checked);
+        // An unchanged expression writes nothing and adds no undo step, as unchanged text does.
+        if (sameEquationExpression(checked.expression, equation.expression)) return true;
+        // The op carries the copy that was checked, so a later change to `input` cannot reach it.
+        const expression = checked.expression;
+        return transact(equation, [{ op: 'setMathEquation', equationId, expression }]);
+      }
+      const allowed = capability(equationId, 'replace', input);
       if (!allowed.ok) return refuse(allowed);
-      if (equation.supported && equation.linear === linear) return true;
-      return transact(equation, [{ op: 'setMathEquation', equationId, linear }]);
+      if (equation.supported && equation.linear === input) return true;
+      return transact(equation, [{ op: 'setMathEquation', equationId, linear: input }]);
     },
     removeEquation(equationId) {
       const equation = byId(equationId);

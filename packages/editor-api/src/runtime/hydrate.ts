@@ -19,6 +19,7 @@ import type {
   AutomationParagraphFormatRead,
   AutomationSpan,
   AutomationStyleRead,
+  AutomationTableOfContentsRead,
   AutomationValue,
 } from '@docx-editor.dev/core/automation';
 import { DocxEditorError } from './errors.ts';
@@ -91,6 +92,12 @@ export function hydratedStyle(value: AutomationValue, target: string): string | 
   return value.name;
 }
 
+/** A BCP 47 language tag, or null where the text has no agreed language. */
+export function hydratedLanguage(value: AutomationValue, target: string): string | null {
+  if (value.kind !== 'language') throw wrongShape(target);
+  return value.tag;
+}
+
 /** The styles a document defines, in the order its styles part writes them. */
 export function hydratedStyles(
   value: AutomationValue,
@@ -116,6 +123,14 @@ export function hydratedFlag(value: AutomationValue, target: string): boolean {
 export function hydratedPageSetup(value: AutomationValue, target: string): AutomationPageSetupRead {
   if (value.kind !== 'pageSetup') throw wrongShape(target);
   return value.setup;
+}
+
+export function hydratedTableOfContents(
+  value: AutomationValue,
+  target: string
+): AutomationTableOfContentsRead {
+  if (value.kind !== 'tableOfContents') throw wrongShape(target);
+  return value.tableOfContents;
 }
 
 /** A command's answer. There is nothing in it: the effect is the batch having committed. */

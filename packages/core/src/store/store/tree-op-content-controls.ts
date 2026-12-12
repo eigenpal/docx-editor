@@ -1,5 +1,11 @@
 import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import {
+  isTableStructureOp,
+  tableStructureBindingRefusal,
+  tableStructureLockRefusal,
+} from './table-structure-locks.ts';
 import { formatContentControlDate, parseIsoDate } from './content-control-dates.ts';
 export { formsProtectionCommandRefusal } from './forms-protection-command.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
@@ -12,10 +18,16 @@ import {
 import {
   checkboxContent,
   checkboxStateHexes,
+  decodeCheckboxGlyph,
   isInlineControl,
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import {
+  childrenAfterControl,
+  emptiedRevisionWrapper,
+  removedControlLeftovers,
+} from './retained-range-markers.ts';
 import { validateCommitTextFormField } from './tree-op-field-results.ts';
 import { enforcesFormsProtection, sectionProtectsForms } from './forms-protection.ts';
 export {
@@ -28,9 +40,10 @@ import { textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
 // Content-control writes enforce locks in the store for UI and script callers alike.
 // Values retain their declared type: list items, ISO dates, or checkbox glyphs.
 // Bound controls are preserved and refused; writing only their content would disagree
-// with the unresolved custom XML binding when Word opens the document.
+// with the unresolved custom XML binding when the document is opened again.
 
 import {
+  bindingLocksContent,
   contentControlContentNodeOf,
   contentControlPropertiesContainerOf,
   contentControlPropertiesOf,
@@ -54,11 +67,16 @@ import {
 import { W14_NAMESPACE_URI, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { isValidXmlText } from '../package/sinks.ts';
 import { holdsStoryBlock, removalEndsStoryWithTable } from '../package/ooxml-story-end-repair.ts';
+import {
+  emptyRequiredParagraph,
+  removalLeavesContainerWithoutParagraph,
+} from './tree-op-required-paragraph.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   TEXT_DEPS,
   contentControlContentOf,
   fromEdit,
+  isBoundContentControl,
   parentOf,
   parseCheckboxValue,
 } from './tree-op-nodes.ts';
@@ -69,6 +87,7 @@ import {
   type ParagraphOffsetIndex,
 } from './tree-op-segments.ts';
 import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
+import { encloses, intersects } from './control-span-overlap.ts';
 import { strikesWholeControl } from './tree-op-control-strike.ts';
 import { holdsRevisionContainer } from './revision-container-presence.ts';
 import {
@@ -81,6 +100,7 @@ import {
 } from './bound-paragraph-properties.ts';
 import { attributionTargets } from './revision-author-change.ts';
 import { revisionStructuralReach, type RevisionOpAction } from './tree-op-revisions.ts';
+import { isStruckControl } from './struck-control-owner.ts';
 import {
   isRevisionNode,
   revisionDecisionKeepsContent,
@@ -125,10 +145,10 @@ export type InsertableContentControlKind = (typeof INSERTABLE_CONTENT_CONTROL_TY
 const MAX_METADATA_LENGTH = 4_096;
 
 /**
- * The prompt Word writes back when a control is emptied and has no glossary entry.
+ * The standard prompt written back when a control is emptied and has no glossary entry.
  *
  * The AUTHORED prompt lives in the glossary document, which this change preserves without
- * reading (`w:placeholder/w:docPart`), so a restored prompt is Word's own default for the type
+ * reading (`w:placeholder/w:docPart`), so a restored prompt is the standard default for the type
  * rather than a value invented here or a prompt recovered from a part nobody loaded.
  */
 const DEFAULT_PROMPTS: Readonly<Record<string, string>> = {
@@ -188,7 +208,7 @@ export function contentControlLockAt(part: OoxmlPart, nodeId: string): ContentCo
 // ---------------------------------------------------------------------------
 
 /** A point at which content is written: the leading edge of a control belongs to the control. */
-const writingAt = (nodeId: string, offset: number, bias?: 'left' | 'right'): TreeOpReach => ({
+const writingAt = (nodeId: string, offset: number, bias?: TextInsertionBias): TreeOpReach => ({
   kind: 'nodes',
   targets: [
     { nodeId, range: { start: offset, end: offset }, writes: true, point: 'run-content', bias },
@@ -275,7 +295,12 @@ const TREE_OP_REACH: {
           targets: [
             {
               nodeId: op.paragraphId,
-              range: { start: op.start, end: op.end },
+              range: {
+                start: op.start,
+                end: op.end,
+                continuesBefore: op.continuesBefore,
+                continuesAfter: op.continuesAfter,
+              },
               strikesCovered: true,
             },
           ],
@@ -320,6 +345,9 @@ const TREE_OP_REACH: {
     kind: 'nodes',
     targets: [{ nodeId: op.firstId }, { nodeId: op.secondId }],
   }),
+  // The cell paragraph it joins into is checked by the op's own validator.
+  joinIntoTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.paragraphId }] }),
+  pasteTableRows: (op) => restructuring(op.tableId),
   setParagraphProperties: (op) => whole(op.paragraphId),
   setParagraphMarkProperties: (op) => whole(op.paragraphId),
   setParagraphMarkRevision: (op) => whole(op.paragraphId),
@@ -405,40 +433,53 @@ const TREE_OP_REACH: {
   // cell after it shifts. The TABLE is therefore the node they rearrange — naming only the row
   // or the grid column would ask permission of one cell while rewriting the rest around it.
   // These write BESIDE their anchor, never into it: the controls enclosing it answer them.
-  insertTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }),
+  // With `splitAt`, the table also splits its anchor there, so it is asked as that split is.
+  insertTable: (op) =>
+    op.splitAt === undefined
+      ? { kind: 'nodes', targets: [{ nodeId: op.beforeParagraphId }] }
+      : beside(op.beforeParagraphId, op.splitAt),
   insertParagraphBesideTable: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
   // A move leaves one place and writes beside the anchor, so it is asked of both.
   moveTable: (op) => ({
     kind: 'nodes',
     targets: [{ nodeId: op.tableId, removes: true }, { nodeId: op.beforeBlockId }],
   }),
-  insertTableRow: (op) => restructuring(op.tableId),
-  deleteTableRow: (op) => ({
+  // A row or column insert or delete changes only the rows and cells it names. An insert adds new
+  // rows or cells and never edits a control inside the table. For a delete, locks INSIDE the table
+  // answer in `table-structure-locks.ts`, which knows which cells go. The reach names the row or
+  // the table, so a control around it is asked as for any edit.
+  insertTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId }] }),
+  // A row move rearranges the table around the moved rows, like an insert. The rows' controls
+  // move whole, with their content as it reads, so their own locks do not refuse: a row that
+  // holds a content-locked control can move. The tracked form also copies
+  // the rows, which takes nothing away from any control.
+  moveTableRows: (op) => ({
     kind: 'nodes',
-    targets: [
-      { nodeId: op.tableId, structural: true },
-      // The row goes and takes its cells' controls with it, so removal locks apply to them.
-      // A tracked deletion retains the row, but the reach is the same question either way.
-      { nodeId: op.rowId, removes: true },
-    ],
+    targets: [{ nodeId: op.tableId, structural: true, relocates: true }],
   }),
-  insertTableColumn: (op) => restructuring(op.tableId),
-  // A column delete removes one cell FROM EVERY ROW, and which cells those are is a topology
-  // question resolved in the applier, not re-derived here. Both targets name the whole table
-  // on purpose: the first says its content is rearranged, which is what a `w:dataBinding`
-  // answers, and the second says content is destroyed, which is what a removal lock answers.
-  // Collapsing them into one target answered whichever question that target's flags reached
-  // and left the other side of the table's protection unasked.
-  deleteTableColumn: (op) => ({
+  moveTableColumns: (op) => restructuring(op.tableId),
+  // Rows that leave the table take content out of it, and land beside it in the same
+  // container, so the controls around the table answer for both places.
+  moveTableRowsOut: (op) => ({
+    kind: 'nodes',
+    targets: [{ nodeId: op.tableId, structural: true, removes: true, relocates: true }],
+  }),
+  // The row goes and takes its cells' controls with it, so removal locks apply to them. A
+  // tracked deletion retains the row, but the reach is the same question either way.
+  deleteTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId, removes: true }] }),
+  insertTableColumn: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
+  deleteTableColumn: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.tableId }] }),
+  // A merge removes cells and moves their content, so it asks both questions a column delete
+  // asks. A split only rearranges.
+  mergeTableCells: (op) => ({
     kind: 'nodes',
     targets: [
       { nodeId: op.tableId, structural: true },
       { nodeId: op.tableId, removes: true },
     ],
   }),
-  // A merge removes cells and moves their content, so it asks both questions a column delete
-  // asks. A split only rearranges.
-  mergeTableCells: (op) => ({
+  // A shift removes cells or their content and moves content, as a merge does.
+  shiftTableCells: (op) => ({
     kind: 'nodes',
     targets: [
       { nodeId: op.tableId, structural: true },
@@ -458,7 +499,11 @@ const TREE_OP_REACH: {
   setTableProperties: (op) => each([op.tableId]),
   setTableCellFill: (op) => each(op.cellIds),
   setTableCellVerticalAlignment: (op) => each(op.cellIds),
-  insertDrawing: (op) => writingAt(op.paragraphId, op.offset, op.bias),
+  // An anchored insert follows the run before it, into that run's container.
+  insertDrawing: (op) =>
+    writingAt(op.paragraphId, op.offset, op.bias ?? (op.afterNodeId ? 'left' : undefined)),
+  insertEmbeddedObject: (op) =>
+    writingAt(op.paragraphId, op.offset, op.afterNodeId ? 'left' : undefined),
   moveInlineDrawing: (op) => ({
     kind: 'nodes',
     targets: [
@@ -486,9 +531,19 @@ const TREE_OP_REACH: {
   setShapeFormat: (op) => whole(op.drawingNodeId),
   // A TOC is inserted BESIDE the named paragraph, in the body: the controls that matter are the
   // ones enclosing that paragraph, plus the headings the op writes bookmarks into.
+  // With `splitAt`, the TOC also splits its anchor there, so it is asked as that split is.
   insertToc: (op) => ({
     kind: 'nodes',
-    targets: [{ nodeId: op.beforeParagraphId }, ...inParagraphs(op.bookmarksToCreate)],
+    targets: [
+      op.splitAt === undefined
+        ? { nodeId: op.beforeParagraphId }
+        : {
+            nodeId: op.beforeParagraphId,
+            range: { start: op.splitAt, end: op.splitAt },
+            point: 'container-marker' as const,
+          },
+      ...inParagraphs(op.bookmarksToCreate),
+    ],
   }),
   // A refresh REBUILDS the cached result and a removal takes it out; both reach all of `tocId`
   // (the control, else the field's begin node). Page numbers reach only the named paragraphs.
@@ -523,6 +578,7 @@ const TREE_OP_REACH: {
   setSectionProperties: () => ({ kind: 'documentProperties' }),
   setSectionFurnitureOptions: () => ({ kind: 'documentProperties' }),
   setDocumentProtection: () => ({ kind: 'documentProperties' }),
+  setAutoHyphenation: () => ({ kind: 'documentProperties' }),
   setWatermark: () => ({ kind: 'documentProperties' }),
   setNoteProperties: () => ({ kind: 'documentProperties' }),
   // A note's own id is not a body address, and removing or converting one rewrites the run that
@@ -595,6 +651,16 @@ const NOTHING: ResolvedReach = { touches: [], unprotected: [] };
 
 function locksOf(chain: readonly OoxmlNode[]): readonly ContentControlLock[] {
   return chain.map((control) => contentControlPropertiesOf(control).lock);
+}
+
+/** Each control of a chain, outermost first, edited and not removed, with its own locks. */
+function editedChain(chain: readonly OoxmlNode[]): ControlTouch[] {
+  return chain.map((control, index) => ({
+    control,
+    locks: locksOf(chain.slice(0, index + 1)),
+    removed: false,
+    discarded: false,
+  }));
 }
 
 /**
@@ -677,14 +743,7 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       target.range !== undefined
     ) {
       const enclosing = enclosingContentControls(part, targetNode.id);
-      for (let index = 0; index < enclosing.length; index += 1) {
-        touches.push({
-          control: enclosing[index]!,
-          locks: locksOf(enclosing.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(enclosing));
       const inherited = locksOf(enclosing);
       const offsets = paragraphOffsetIndex(targetNode);
       for (const entry of contentControlsIn(targetNode)) {
@@ -712,27 +771,13 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
           ? insertionLandingNodeId(targetNode, target.range.start, null, target.bias)
           : targetNode.id;
       const controls = enclosingContentControls(part, landing);
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       if (controls.length === 0) unprotected.push(target.nodeId);
       continue;
     }
     const chain = enclosingContentControls(part, target.nodeId);
     const enclosing = chain.filter((node) => node.id !== target.nodeId);
-    for (let index = 0; index < enclosing.length; index += 1) {
-      touches.push({
-        control: enclosing[index]!,
-        locks: locksOf(enclosing.slice(0, index + 1)),
-        removed: false,
-        discarded: false,
-      });
-    }
+    touches.push(...editedChain(enclosing));
     const node = targetNode;
     if (!node || node.kind === 'textValue') {
       if (enclosing.length === 0) unprotected.push(target.nodeId);
@@ -752,6 +797,9 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       return offsets.spanOf(control);
     };
     let filling = false;
+    // Controls this tracked deletion strikes whole. The walk visits a control before the
+    // controls inside it.
+    const struck = new Set<string>();
     for (const entry of inside) {
       const span = spanOf(entry.node);
       const locks = [...inherited, ...locksOf([...entry.ancestors, entry.node])];
@@ -776,13 +824,22 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
         target.structural === true ||
         (target.range !== undefined && intersects(span, target.range, target.writes === true));
       if (!affected) continue;
-      const removed = target.removes === true || struckWhole;
+      if (struckWhole) struck.add(entry.node.id);
+      // A control inside a control struck whole goes with it on Accept, as it goes with an
+      // untracked deletion of the same range. So the lock check asks it the removal question:
+      // `sdtLocked` and `sdtContentLocked` (`w:lock`, CT_Lock, ECMA-376 Part 1, 17.5.2.23;
+      // ST_Lock, 17.18.49) refuse the strike.
+      const removed =
+        target.removes === true ||
+        struckWhole ||
+        entry.ancestors.some((ancestor) => struck.has(ancestor.id));
       touches.push({
         control: entry.node,
         locks,
         removed,
         discarded: false,
         ...(removed ? { survivingLocks: inherited } : {}),
+        ...(target.relocates === true ? { keepsContent: true } : {}),
       });
     }
     if (enclosing.length === 0 && !filling) unprotected.push(target.nodeId);
@@ -846,34 +903,6 @@ function mergedLine(
   return merged;
 }
 
-/**
- * Whether a control's own characters overlap the offsets an op addresses.
- *
- * THE TWO EDGES ARE DIFFERENT PLACES. The applier gives a boundary offset to the run that starts
- * there, so a point op that writes content at a control's leading edge lands in the control's
- * first run, and the same op at its trailing edge lands in whatever follows. A point that writes
- * nothing — a comment marker, a paragraph split — is beside the control at either edge.
- *
- * A non-empty range that so much as touches the inside is refused WHOLE: a partial edit that
- * clipped itself to the unlocked side would silently do something other than what was asked.
- */
-function intersects(span: OffsetSpan | null, range: OffsetSpan, writes: boolean): boolean {
-  if (span === null) return false;
-  if (range.end <= range.start) {
-    return writes
-      ? range.start >= span.start && range.start < span.end
-      : range.start > span.start && range.start < span.end;
-  }
-  return range.start < span.end && range.end > span.start;
-}
-
-/** Whether an op addresses only characters this control holds — the "filling in a field" case. */
-function encloses(span: OffsetSpan | null, range: OffsetSpan, writes: boolean): boolean {
-  if (span === null) return false;
-  if (range.end <= range.start) return intersects(span, range, writes);
-  return range.start >= span.start && range.end <= span.end;
-}
-
 /** The nodes a revision decision would rewrite, and the controls holding them. */
 function resolveRevisionReach(
   part: OoxmlPart,
@@ -892,10 +921,19 @@ function resolveRevisionReach(
   if (root === null) {
     return { touches, unprotected: [part.root.id] };
   }
+  // Markers can sit outside the cells and controls whose content or geometry they change.
+  const structural = revisionStructuralReach(part, action, revision, {
+    ...(localName === undefined ? {} : { localName }),
+    ...(siteNodeIds === undefined ? {} : { siteNodeIds }),
+    ...(scopeRootId === undefined ? {} : { scopeRootId }),
+  });
   let seen = 0;
   const walk = (node: OoxmlNode, controls: readonly OoxmlNode[]): void => {
     if (node.kind === 'textValue' || seen > MAX_REVISION_NODES) return;
     if (!holdsRevisionContainer(node)) return;
+    // A row or cell the decision removes whole takes its controls along: their removal is asked
+    // below, and the changes inside them edit nothing that survives.
+    if (structural.get(node.id) === true) return;
     if (isRevisionNode(node, revision, localName, siteNodeIdSet)) {
       seen += 1;
       if (controls.length === 0) unprotected.push(node.id);
@@ -942,24 +980,11 @@ function resolveRevisionReach(
     }
   };
   walk(root, []);
-  // Markers can sit outside the cells and controls whose content or geometry they change.
-  const structural = revisionStructuralReach(part, action, revision, {
-    ...(localName === undefined ? {} : { localName }),
-    ...(siteNodeIds === undefined ? {} : { siteNodeIds }),
-    ...(scopeRootId === undefined ? {} : { scopeRootId }),
-  });
   const walkStructural = (node: OoxmlNode, controls: readonly OoxmlNode[]): void => {
     if (node.kind === 'textValue' || structural.size === 0) return;
     const removed = structural.get(node.id);
     if (removed !== undefined) {
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       for (const entry of contentControlsIn(node)) {
         touches.push({
           control: entry.node,
@@ -989,6 +1014,10 @@ const MAX_REVISION_NODES = 50_000;
  * inside it or retarget the link it holds has not been stopped by anything.
  */
 export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeOpRejection | null {
+  if (isTableStructureOp(op)) {
+    const refusal = tableStructureLockRefusal(part, op);
+    if (refusal) return refusal;
+  }
   // Alignment, indents, and spacing place the paragraph around the locked text; binding and
   // forms checks still run.
   if (changesOnlyLockFreeParagraphProperties(part, op)) return null;
@@ -1023,23 +1052,25 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
 }
 
 /**
- * Whether `w:dataBinding` refuses an op.
+ * Whether `w:dataBinding` (ECMA-376 Part 1, §17.5.2.6; `CT_DataBinding`) refuses an op.
  *
- * A bound control's content MIRRORS a node in a custom XML part. This engine preserves the
- * binding without evaluating it, so it cannot keep the two sides in step: the only honest answer
- * to a write is to refuse it and leave both sides as the file wrote them. `setContentControlValue`
- * always answered this way; ordinary typing, formatting and deleting did not, which meant the
- * value could be changed through the path a keystroke takes while the part still held the old one.
+ * A bound plain text (`w:text`, §17.5.2.44), date (§17.5.2.7), combo box (§17.5.2.5),
+ * drop-down list (§17.5.2.15) or check box control is TWO-WAY. Its value is one string, and
+ * the transaction writes that string back to the store node the binding resolves to
+ * (`bound-value-write-back.ts`), so the two sides stay in step and nothing here refuses it.
+ *
+ * Any other bound control, such as rich text, mirrors a node that one edit cannot write back.
+ * Its content stays read-only: a write is refused and both sides stay as the file wrote them.
  *
  * Removing the control the caller NAMED is not refused. The desync this prevents is content
  * changing while something still claims to mirror a part; removing that control removes the claim,
- * and refusing it instead would make a bound control indelible in an editor where Word deletes it.
+ * and refusing it instead would make a bound control impossible to delete.
  *
- * A bound control the caller did NOT name is a different question, and it is refused. Setting an
- * enclosing control's value rebuilds that content from nothing, so the binding, its `w:xpath` and
- * the projection the file wrote all disappear — not as the decision the caller made, but as the
- * collateral of one about something else. A script that means to drop a bound field can still name
- * it and delete it.
+ * A read-only bound control the caller did NOT name is a different question, and it is refused.
+ * Setting an enclosing control's value rebuilds that content from nothing, so the binding, its
+ * `w:xpath` and the projection the file wrote all disappear — not as the decision the caller made,
+ * but as the collateral of one about something else. A script that means to drop a bound field
+ * can still name it and delete it.
  */
 export function contentControlBindingRefusal(
   part: OoxmlPart,
@@ -1056,12 +1087,16 @@ export function contentControlBindingRefusal(
   // cannot desync a custom XML part, and refusing them would make a bound field freeze the
   // document's own layout.
   if (reach.kind === 'part' || reach.kind === 'documentProperties') return null;
+  if (isTableStructureOp(op)) {
+    const refusal = tableStructureBindingRefusal(part, op);
+    if (refusal) return refusal;
+  }
   // The binding mirrors text, so paragraph properties stay free (`bound-paragraph-properties.ts`).
   if (writesOnlyParagraphProperties(op)) return null;
   for (const touch of resolveReach(part, reach).touches) {
     if (namedControlAnswersForItself && !touch.discarded) continue;
     if (touch.removed || touch.paragraphPropertiesOnly) continue;
-    if (contentControlPropertiesOf(touch.control).dataBinding) return 'bound';
+    if (isBoundContentControl(touch.control)) return 'bound';
   }
   return null;
 }
@@ -1319,7 +1354,8 @@ export function planValue(
       const state = value.checked
         ? properties.checkbox.checkedState
         : properties.checkbox.uncheckedState;
-      const glyph = glyphFor(state?.value, value.checked);
+      // The state's glyph, or the default box when the state declares none.
+      const glyph = decodeCheckboxGlyph(state?.value ?? (value.checked ? '2612' : '2610'));
       if (glyph === null) return 'invalidArgs';
       return {
         text: glyph,
@@ -1348,18 +1384,6 @@ export function planValue(
   }
 }
 
-/** The glyph a checkbox state declares, as a character. Word's defaults when it declares none. */
-function glyphFor(hex: string | undefined, checked: boolean): string | null {
-  const raw = hex ?? (checked ? '2612' : '2610');
-  if (!/^[0-9A-Fa-f]{1,6}$/.test(raw)) return null;
-  const code = Number.parseInt(raw, 16);
-  // A file-supplied code point is bounded before it reaches `fromCodePoint`, which throws on
-  // anything past the Unicode range and would turn a malformed control into a crash.
-  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return null;
-  if (code >= 0xd800 && code <= 0xdfff) return null;
-  return String.fromCodePoint(code);
-}
-
 // ---------------------------------------------------------------------------
 // Property writing
 // ---------------------------------------------------------------------------
@@ -1382,7 +1406,7 @@ interface PropertyEdits {
  * Everything not named survives — including the unmodelled children (`w15:repeatingSection`, a
  * vendor extension) this change deliberately does not own — and the order is restored by
  * {@link orderedContentControlProperties} rather than by appending, because `CT_SdtPr` is a
- * sequence and Word rejects one out of order.
+ * sequence and one out of order is invalid.
  */
 export function editedProperties(
   sdtPr: OoxmlElement | undefined,
@@ -1536,7 +1560,7 @@ export function applySetContentControlValue(
   if (typeof resolved === 'string') return { ok: false, reason: resolved };
   const { control, lock } = resolved;
   const properties = contentControlPropertiesOf(control);
-  if (properties.dataBinding) return { ok: false, reason: 'bound' };
+  if (bindingLocksContent(properties)) return { ok: false, reason: 'bound' };
   if (lockForbidsEdit(lock)) return { ok: false, reason: 'locked' };
 
   const offered = valueInputOf(properties, op.value);
@@ -1658,7 +1682,7 @@ export function applyRemoveContentControl(
   if (lockForbidsRemoval(lock)) return { ok: false, reason: 'locked' };
   // An enclosing content lock is refused in `validateRemoveContentControl`, for every form.
   // Deleting the WHOLE control is an existence operation, governed by the wrapper axis
-  // alone — Word deletes a contentLocked control whole (only sdtLocked forbids deletion),
+  // alone — a contentLocked control deletes whole (only sdtLocked forbids deletion),
   // and Backspace over a content-locked chip relies on it. The content lock guards the
   // characters while the control exists, not the control's existence.
   return removeControlNode(part, control, op.keepContent === true, options);
@@ -1678,7 +1702,7 @@ export function removeControlNode(
   const owner = parentOf(part, control.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
   const content = contentControlContentNodeOf(control);
-  const kept = keepContent && content ? [...content.children] : [];
+  const kept = removedControlLeftovers(content, keepContent);
   // A story that ends with a paragraph keeps it: a whole control after a final table goes only
   // with block content kept (`ooxml-story-end-repair.ts`).
   if (
@@ -1687,25 +1711,36 @@ export function removeControlNode(
   ) {
     return { ok: false, reason: 'story-end-paragraph' };
   }
-  const children = owner.children.flatMap((child) => (child.id === control.id ? kept : [child]));
-  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it:
-  // an empty wrapper would stay behind as a review item with nothing to accept or reject.
-  const outer =
-    children.length === 0 && owner.kind === 'revisionInsert' && parentOf(part, owner.id);
-  if (outer) {
+  // A cell, a header, or a note emptied by the removal keeps an empty paragraph in its place
+  // (CT_Tc, §17.4.65), holding the markers kept: every caller gets valid markup.
+  const filler =
+    !kept.some(holdsStoryBlock) &&
+    removalLeavesContainerWithoutParagraph(control.id, (id) => parentNodeOf(part, id))
+      ? emptyRequiredParagraph(part, owner, createNodeIdAllocator(part), `${control.id}:end-p`)
+      : null;
+  const after = childrenAfterControl(part, owner, control.id, kept, keepContent, filler);
+  const { children, touched } = after;
+  // A tracked change (CT_RunTrackChange) that held only this control goes with it, as an empty
+  // one marks nothing (`emptiedRevisionWrapper`). The markers kept take the wrapper's place.
+  const alone = children.every((child) => !keepContent && kept.includes(child));
+  const emptied = emptiedRevisionWrapper(part, owner, alone);
+  if (emptied) {
+    const { wrapper, outer } = emptied;
     return fromEdit(
       replaceChildren(
         part,
         outer.id,
-        outer.children.filter((child) => child.id !== owner.id),
+        outer.children.flatMap((child) => (child.id === wrapper.id ? children : [child])),
         options
       ),
       contentControlEffect(outer.id, 'flow-structural')
     );
   }
+  const base = contentControlEffect(owner.id, 'flow-structural');
+  const effect = { ...base, dirty: [...base.dirty, ...touched] };
   return fromEdit(
     replaceChildren(part, owner.id, children, options),
-    contentControlEffect(owner.id, 'flow-structural')
+    filler ? { ...effect, created: [filler.id] } : effect
   );
 }
 
@@ -1735,6 +1770,8 @@ export function placeholderControlForInsertion(
   const index = paragraphOffsetIndex(paragraph);
   for (const entry of contentControlsIn(paragraph)) {
     if (!contentControlPropertiesOf(entry.node).showingPlaceholder) continue;
+    // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
+    if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
     if (!span) continue;
     if (offset >= span.start && offset <= span.end)

@@ -1,5 +1,5 @@
 import { renderPopup } from '../popup-renderer';
-import { isDomNode, hostDocumentOf } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, isDomNode, hostDocumentOf } from '@docx-editor.dev/core/editor';
 import { refAsRefObject, type RefObject } from '../../docx-editor-ref-object';
 import { usePopupConfig } from '../popup-config';
 import { defineComponent, ref, watch, type VNode, type PropType } from 'vue';
@@ -60,7 +60,7 @@ export const ImageAltText = defineComponent({
         open.value = false;
       };
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
         event.preventDefault();
         open.value = false;
         triggerRef.value?.focus();

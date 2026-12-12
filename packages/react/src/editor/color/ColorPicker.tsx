@@ -27,6 +27,7 @@ import type {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   colorPickFromHexText,
   colorPickHex,
@@ -327,6 +328,9 @@ function ColorPickerHexInput({ className }: ColorPickerHexInputProps): ReactElem
         maxLength={7}
         spellCheck={false}
         placeholder="#RRGGBB"
+        // A hex code is left-to-right text, so `#` stays before the digits in a right-to-left
+        // interface. The locale strings put the code in a left-to-right isolate (U+2066-U+2069).
+        dir="ltr"
         aria-invalid={error}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => {
@@ -334,7 +338,7 @@ function ColorPickerHexInput({ className }: ColorPickerHexInputProps): ReactElem
           setError(false);
         }}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
+          if (event.key !== 'Enter' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           event.stopPropagation();
           commit();
@@ -378,7 +382,8 @@ export interface ColorPickerContentProps extends HTMLAttributes<HTMLDivElement> 
   hexInput?: boolean;
   /**
    * Renders the grid in place, inside a popup the host already owns (a toolbar panel), instead
-   * of as a popover under the trigger.
+   * of as a popover under the trigger. The host popup then closes itself on a pointerdown
+   * outside it; the grid does not.
    */
   inline?: boolean;
   /**
@@ -405,8 +410,11 @@ const ColorPickerContent = forwardRef<HTMLDivElement, ColorPickerContentProps>(
     const dark = useContext(ChromeDarkContext);
     const panel = useRef<HTMLDivElement | null>(null);
     const { open, setOpen, triggerRef } = context;
+    // A popover closes on a pointerdown outside it. An inline grid leaves that to the popup that
+    // holds it: that popup also holds other controls (Clear cell fill) and its own trigger, and
+    // a pointerdown on them must not close it before their click runs.
     useEffect(() => {
-      if (!open) return undefined;
+      if (!open || inline) return undefined;
       const doc = hostDocumentOf(panel.current);
       const away = (event: PointerEvent): void => {
         const target = event.target;
@@ -416,7 +424,7 @@ const ColorPickerContent = forwardRef<HTMLDivElement, ColorPickerContentProps>(
       };
       doc.addEventListener('pointerdown', away, true);
       return () => doc.removeEventListener('pointerdown', away, true);
-    }, [open, setOpen, triggerRef]);
+    }, [open, inline, setOpen, triggerRef]);
     // Only when the grid opens: a later render of the host keeps the focus where the user put it.
     useEffect(() => {
       if (open) focusColorSwatch(panel.current);
@@ -441,7 +449,7 @@ const ColorPickerContent = forwardRef<HTMLDivElement, ColorPickerContentProps>(
             event.preventDefault();
             return;
           }
-          if (event.key !== 'Escape') return;
+          if (event.key !== 'Escape' || isComposingKeyEvent(event.nativeEvent)) return;
           event.preventDefault();
           event.stopPropagation();
           setOpen(false);

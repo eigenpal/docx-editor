@@ -1,4 +1,6 @@
+import { mathFormatTarget } from './math-run-format.ts';
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
+import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
 import {
   fieldEdgeSide,
   isolateFieldEdge,
@@ -8,9 +10,8 @@ import {
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
 import { withInsertionHints } from './tree-op-text-splice-hints.ts';
+import { isStruckControl } from './struck-control-owner.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
-import { applyTableAuthoring } from './tree-op-table-batch.ts';
-import { applyTableProperties } from './tree-op-table-authoring.ts';
 import {
   checkboxContent,
   decodeCheckboxGlyph,
@@ -48,7 +49,11 @@ import {
   MAX_INLINE_CONTAINER_DEPTH,
   W14_NAMESPACE_URI,
 } from '../package/ooxml-shared.ts';
-import { linearMathReplacementOmml } from '../package/omml-equation.ts';
+import {
+  equationExpressionReplacementOmml,
+  linearMathReplacementOmml,
+} from '../package/omml-equation.ts';
+import { alignEquationIds, outerNamespaceScope } from '../package/omml-align-ids.ts';
 import { equationsOfAtom, isOmmlDisplay } from '../package/omml-display.ts';
 import {
   WML_NAMESPACE_URI,
@@ -68,7 +73,6 @@ import {
   replaceNode,
   type EditOptions,
 } from '../package/ooxml-edit.ts';
-import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import {
   carryEmptyContentControlsAcrossRunPropertyEdit,
   contentControlLevelOf,
@@ -77,6 +81,7 @@ import { resolveRevisionOperation } from './tree-op-revisions.ts';
 import { applySetRevisionAttribution } from './revision-author-change.ts';
 import { applyInsertCommentMarker } from './tree-op-comments.ts';
 import { applyDeleteTracked } from './tree-op-tracked-delete.ts';
+import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import {
   applyInsertTracked,
   applyInsertTrackedElement,
@@ -106,6 +111,7 @@ import {
   fnv1a32,
 } from '../package/para-id.ts';
 import { actorScopedSeed } from '../package/actor-scoped-ids.ts';
+import { emptyRequiredParagraph } from './tree-op-required-paragraph.ts';
 import {
   TEXT_DEPS,
   attributeValueOf,
@@ -156,6 +162,11 @@ import {
   applySetSectionMark,
   applySetSectionProperties,
 } from './tree-op-section.ts';
+import { withSectionMarkCarried } from './tree-op-section-mark.ts';
+import {
+  mayRemoveSectionBreak,
+  withRemovedSectionReferences,
+} from './tree-op-section-join-furniture.ts';
 import { applySetParagraphBorders } from './tree-op-paragraph-borders.ts';
 import { pageFieldContentBuilders, pageFieldModelLength } from './tree-op-fields.ts';
 import { applyInsertComplexField } from './tree-op-field-insert.ts';
@@ -174,6 +185,7 @@ import {
   clearPlaceholder,
   placeholderControlForInsertion,
 } from './tree-op-content-controls.ts';
+import { namedPlaceholderControl } from './named-placeholder-control.ts';
 import {
   carrySegmentsAcrossRunPropertyEdit,
   insertionDestination,
@@ -184,6 +196,8 @@ import {
   segmentsOf,
   type Segment,
 } from './tree-op-segments.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { effectiveTextBias } from './tree-op-trailing-edge-site.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import {
   applyInsertToc,
@@ -192,7 +206,8 @@ import {
 } from './tree-op-toc.ts';
 import { applyRemoveToc } from './tree-op-toc-remove.ts';
 import { applyInsertTable } from './tree-op-insert-table.ts';
-import { applyMoveTable } from './tree-op-move-table.ts';
+import { applyBlockAtSplit } from './tree-op-block-split.ts';
+import { applyPageBreakParagraph } from './tree-op-page-break-paragraph.ts';
 import { applyInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { applyReplaceStoryBlocks } from './tree-op-story-replace.ts';
 import {
@@ -207,18 +222,9 @@ import type {
   TreeOpEffect,
   TreeOpResult,
 } from './tree-op-types.ts';
-import {
-  applyTableRowOp,
-  applyTableColumnOp,
-  applyTableResizeOp,
-  applyTableCellPropertyOp,
-} from './tree-op-tables.ts';
-import { applyMergeTableCells } from './tree-op-table-merge.ts';
-import { applySplitTableCell } from './tree-op-table-split.ts';
-import { addressesMergedColumns, applyMergedColumnOp } from './tree-op-table-merged-columns.ts';
 import { contentControlAtCaret, validateTreeOp } from './tree-op-validate.ts';
 import { isDrawingTreeDocOp } from './tree-op-drawings.ts';
-import { applyInsertFragment } from './tree-op-fragment.ts';
+import { applyInsertFragment, withParentBindings } from './tree-op-fragment.ts';
 import { applyDrawingContentEdit } from './drawing-content-edit.ts';
 import { applyInsertBuildingBlock } from './building-block-insert.ts';
 import { applyBookmarkOp, isBookmarkTreeOp, withBookmarkEditRules } from './tree-op-bookmarks.ts';
@@ -226,6 +232,7 @@ import { healedTableProperties, tableIdOf } from './tree-op-table-heal.ts';
 import { closesAnOpenRange, opensARange, zeroLengthGoesToHead } from './tree-op-split-markers.ts';
 import {
   promptInsertionOffset,
+  promptRestoreTarget,
   restoreEmptiedPlaceholder,
 } from './content-control-prompt-restore.ts';
 
@@ -257,9 +264,14 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
     if (healed === null) return { ok: false, reason: 'tree-invariant' };
     part = healed;
   }
+  // Read before the op runs: the op moves the part's lookup index to its result.
+  const mayRemoveBreak = mayRemoveSectionBreak(part, op);
   const run = () =>
     withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
-  return op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  const result =
+    op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
+  return withRemovedSectionReferences(part, mayRemoveBreak, result, options);
 }
 
 function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOptions): TreeOpResult {
@@ -286,7 +298,12 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   // caret: an automation call and a paste insert text too, and a prompt that survived them
   // would leave the typed characters appended to "Click here to enter text.".
   if (op.op === 'insertText' && !op.revision) {
-    const prompt = placeholderControlForInsertion(part, op.paragraphId, op.offset);
+    // A named owner decides the prompt, so the insert below, which names the emptied control,
+    // does not go on to empty the next prompt that now starts at the same offset.
+    const prompt =
+      op.inside === undefined
+        ? placeholderControlForInsertion(part, op.paragraphId, op.offset)
+        : namedPlaceholderControl(part, op.paragraphId, op.inside);
     const paragraph = findNode(part, op.paragraphId);
     const before =
       prompt &&
@@ -315,36 +332,18 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
   }
 
-  if (op.op === 'authorTable') return applyTableAuthoring(part, op);
-  if (op.op === 'setTableProperties') return applyTableProperties(part, op, options);
-  if (op.op === 'insertTableRow' || op.op === 'deleteTableRow')
-    return applyTableRowOp(part, op, options);
-  if (op.op === 'insertTableColumn' || op.op === 'deleteTableColumn') {
-    if (addressesMergedColumns(part, op)) return applyMergedColumnOp(part, op, options);
-    return applyTableColumnOp(part, op, options);
-  }
-  if (op.op === 'mergeTableCells') return applyMergeTableCells(part, op, options);
-  if (op.op === 'splitTableCell') return applySplitTableCell(part, op, options);
-  if (
-    op.op === 'setTableColumnWidths' ||
-    op.op === 'setTableRightEdgeWidth' ||
-    op.op === 'setTableRowHeight'
-  ) {
-    return applyTableResizeOp(part, op, options);
-  }
-  if (
-    op.op === 'setTableCellBorders' ||
-    op.op === 'setTableCellFill' ||
-    op.op === 'setTableCellVerticalAlignment'
-  ) {
-    return applyTableCellPropertyOp(part, op, options);
-  }
+  if (isTableStructureOp(op)) return applyTableStructureOp(part, op, options);
   if (isDrawingTreeDocOp(op)) return applyDrawingContentEdit(part, op, options);
   if (op.op === 'insertFragment') return applyInsertFragment(part, op, options);
   if (op.op === 'insertBuildingBlock') return applyInsertBuildingBlock(part, op, options);
   if (isBookmarkTreeOp(op)) return applyBookmarkOp(part, op, options);
+  if (op.op === 'insertPageBreak' && op.ownParagraph) {
+    return applyPageBreakParagraph(part, op, options, applyTreeOp);
+  }
+  if ((op.op === 'insertTable' || op.op === 'insertToc') && op.splitAt !== undefined) {
+    return applyBlockAtSplit(part, op, options, applyTreeOp);
+  }
   if (op.op === 'insertTable') return applyInsertTable(part, op, options);
-  if (op.op === 'moveTable') return applyMoveTable(part, op, options);
   if (op.op === 'insertParagraphBesideTable')
     return applyInsertParagraphBesideTable(part, op, options, applyTreeOp);
   if (op.op === 'deleteBlock') return applyDeleteBlock(part, op.blockId, options);
@@ -361,7 +360,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     return applyPartialHyperlink(part, op, options);
   }
   if (op.op === 'setHyperlinkTarget') return applySetHyperlinkTarget(part, op, options);
-  if (op.op === 'removeHyperlink') return applyRemoveHyperlink(part, op.linkId, options);
+  if (op.op === 'removeHyperlink')
+    return applyRemoveHyperlink(part, op.linkId, options, op.clearStyleIds);
   if (op.op === 'setMathEquation' || op.op === 'removeMathEquation') {
     const equation = findNode(part, op.equationId);
     if (!equation || equation.kind === 'textValue') {
@@ -395,11 +395,22 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       return fromEdit(removeNode(part, target, options), effect);
     }
     // Default control properties of the replaced equation carry over to each new structure.
-    const generated = linearMathReplacementOmml(op.linear, createNodeIdAllocator(part), equation);
-    if (!generated.ok) return { ok: false, reason: 'invalid-property-value' };
-    // Retain the equation identity. An open popover and an undo record both address the
-    // complete math atom, while every internal OMML node receives a fresh part-scoped id.
-    const replacement = { ...generated.equation, id: equation.id };
+    const nextId = createNodeIdAllocator(part);
+    const generated =
+      op.expression !== undefined
+        ? equationExpressionReplacementOmml(op.expression, nextId, equation)
+        : linearMathReplacementOmml(op.linear, nextId, equation);
+    // A refusal names its `EquationExpressionRejection` or `LinearMathRejection` in `detail`.
+    if (!generated.ok) {
+      return { ok: false, reason: 'invalid-property-value', detail: generated.reason };
+    }
+    // Retain the equation identity: an open popover and an undo record both address the
+    // complete math atom. Inside it, unchanged content keeps its nodes, so a one-cell edit
+    // replaces only that cell's changed text (`omml-align-ids.ts`).
+    const replacement =
+      equation.kind === 'generic'
+        ? alignEquationIds(equation, generated.equation, outerNamespaceScope(part, equation.id))
+        : { ...generated.equation, id: equation.id };
     return fromEdit(replaceNode(part, equation.id, replacement, options), effect);
   }
   if (op.op === 'insertCommentMarker') {
@@ -435,6 +446,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     op.op === 'unlinkFromPrevious' ||
     op.op === 'setSectionFurnitureOptions' ||
     op.op === 'setDocumentProtection' ||
+    op.op === 'setAutoHyphenation' ||
     op.op === 'setWatermark' ||
     op.op === 'insertNote' ||
     op.op === 'deleteNote' ||
@@ -452,9 +464,11 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   const nextId = createNodeIdAllocator(part);
 
   switch (op.op) {
-    case 'insertText':
+    case 'insertText': {
+      // `'preceding'` with no run to join reads as the default rule (tree-op-trailing-edge-site.ts).
+      const bias = effectiveTextBias(paragraph, op.offset, op.bias);
       if (op.revision) {
-        const { offset, text, revision, bias } = op;
+        const { offset, text, revision } = op;
         const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
         return edge || applyInsertTracked(part, paragraph, offset, text, revision, options, bias);
       }
@@ -465,8 +479,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         textWithHyphenBuilders(op.text),
         options,
         op.inside,
-        op.bias
+        bias
       );
+    }
     case 'insertTab':
     case 'insertHardBreak':
     case 'insertPageBreak': {
@@ -542,7 +557,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
     case 'deleteText':
       if (op.revision) {
-        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options);
+        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op);
       }
       return applyDeleteText(part, paragraph, op.start, op.end, options);
     // A field character sharing a run with text moves to a run of its own first.
@@ -624,7 +639,8 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         op.properties,
         options,
         op.targetRunIds,
-        op.revision
+        op.revision,
+        op.withoutDirection
       );
     case 'setParagraphProperties': {
       const existing = paragraphPropertiesNodeOf(paragraph);
@@ -698,7 +714,7 @@ function applyInsertContent(
   options?: EditOptions,
   /** The content control the caller says this content belongs to, if it named one. */
   inside?: string,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): TreeOpResult {
   // A field character in a wrapper with content on its far side moves to a copy of its own.
   const isolated = inside === undefined ? isolateFieldEdge(part, paragraph, offset, options) : null;
@@ -716,8 +732,12 @@ function applyInsertContent(
       ? { ...written, part: rejoinDividedInsertions(written.part, isolated.divided, options) }
       : written;
   }
-  const control = contentControlAtCaret(part, paragraph, offset, offset, bias);
-  if (control && isShowingPlaceholder(control)) {
+  // A control struck whole is deleted content (`isStruckControl`): the lanes below put the text
+  // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
+  const atCaret = contentControlAtCaret(part, paragraph, offset, offset, bias);
+  const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
+  // A named owner keeps the content: a prompt beside it at a shared edge is not replaced.
+  if (control && isShowingPlaceholder(control) && (inside === undefined || inside === control.id)) {
     return applyPlaceholderReplace(part, control, builders, options);
   }
 
@@ -938,7 +958,7 @@ function applyInsertContent(
 
   // AT A BOUNDARY, THE RUN TO THE LEFT WINS.
   //
-  // Word types into the run holding the character BEFORE the caret; `authoredRunPropertiesAt`
+  // Typing goes into the run holding the character BEFORE the caret; `authoredRunPropertiesAt`
   // states the same rule for what the toolbar reports, and the two have to agree or the
   // toolbar describes formatting the next keystroke will not use. Joining the run that
   // STARTS at the offset gave typed text the FOLLOWING run's properties — which on a
@@ -1134,12 +1154,19 @@ function insertBesideDeletion(
 ): TreeOpResult | null {
   let wrapper: OoxmlNode | null = null;
   let deleted = false;
+  // A control struck whole (`isStruckControl`) between the run and the outermost wrapper: its
+  // runs carry the control's own look, such as a prompt's style, which text beside it must not
+  // take.
+  let controlBelow = false;
+  let inControl = false;
   for (
     let ancestor = parentOf(part, run.id);
     ancestor && ancestor.id !== paragraph.id;
     ancestor = parentOf(part, ancestor.id)
   ) {
+    if (ancestor.kind === 'contentControl' && isStruckControl(part, ancestor.id)) inControl = true;
     if (!isContentRevisionKind(ancestor.kind)) continue;
+    controlBelow = inControl;
     wrapper = ancestor;
     if (ancestor.kind === 'revisionDelete' || ancestor.kind === 'revisionMoveFrom') {
       deleted = true;
@@ -1150,7 +1177,7 @@ function insertBesideDeletion(
   if (!holder) return { ok: false, reason: 'tree-invariant' };
   const at = holder.children.findIndex((child) => child.id === wrapper.id);
   if (at < 0) return { ok: false, reason: 'tree-invariant' };
-  const properties = (run.kind === 'textValue' ? [] : run.children)
+  const properties = (run.kind === 'textValue' || controlBelow ? [] : run.children)
     .filter((child) => isRunPropertiesNode(child))
     .map((child) => cloneWithNewIds(child, context.nextId));
   const inserted = fromEdit(
@@ -1185,7 +1212,8 @@ function finishContentEdit(
   options?: EditOptions
 ): TreeOpResult {
   if (!result.ok || !control) return result;
-  if (!isTemporaryControl(control)) return restoreEmptiedPlaceholder(result, control.id, options);
+  if (!isTemporaryControl(control))
+    return restoreEmptiedPlaceholder(result, promptRestoreTarget(result.part, control.id), options);
   // Re-find: the control id is stable across the preceding content edit.
   const stillThere = findContentControl(result.part, control.id);
   if (!stillThere) return result;
@@ -1471,8 +1499,8 @@ const RELATIONSHIP_NAMESPACE_URI =
 /**
  * A `w:hyperlink` element with the attributes an op asked for.
  *
- * `w:history="1"` is written on every link Word creates — it is the "followed links" flag,
- * and a link without it reads as an oddity in Word's own UI. Attribute VALUES are validated
+ * `w:history="1"` is written on every created link — it is the "followed links" flag,
+ * and links in saved documents nearly always carry it. Attribute VALUES are validated
  * by `validateHyperlinkTarget` before this runs, so nothing unescapable reaches the tree; the
  * serializer escapes on the way out regardless.
  */
@@ -1545,7 +1573,7 @@ function hyperlinkElement(
  *
  * `w:rStyle` is the FIRST child of `w:rPr` (CT_RPr, ECMA-376 §17.3.2.27) and there is at
  * most one, so an existing reference is REPLACED in place rather than joined by a second —
- * two `w:rStyle` children make the `w:rPr` schema-invalid, which Word repairs by dropping
+ * two `w:rStyle` children make the `w:rPr` schema-invalid, and a repair of that drops
  * the run's formatting entirely.
  */
 function withCharacterStyle(
@@ -1609,8 +1637,8 @@ function withCharacterStyle(
  * paragraph break would. The three buckets are then reassembled with the middle wrapped, in
  * one `replaceChildren`, so the whole insert is a single tree revision.
  *
- * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how Word
- * makes a new link LOOK like one. It is written here rather than through `setRunProperties`
+ * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how documents
+ * make a new link LOOK like one. It is written here rather than through `setRunProperties`
  * because `w:rStyle` is preserved, not accepted: it is not in the set a property write
  * replaces, so routing it through one would make a later bold toggle delete it. Direct
  * formatting on the runs is untouched — a style reference sits beside it, and the cascade
@@ -1854,16 +1882,16 @@ function inlineContentControlElement(
   // the parser produces, so a document that round-trips through this op is
   // indistinguishable from one that was authored elsewhere.
   const propertiesId = nextId();
-  // Word writes `w:id` on every control it authors — and Word Online DROPS an
-  // id-less control on resave, which silently deleted the chip on a cloud
+  // Controls in saved files carry `w:id` — and an id-less control can be DROPPED
+  // on resave, which silently deleted the chip on a cloud
   // round-trip. Deterministic (FNV-1a over the minted node id + tag): same
   // session state produces the same bytes, so the save/reopen digests stay
   // stable. ST_DecimalNumber, positive, never zero. Emitted in CT_SdtPr's
   // schema sequence (alias, tag, id, lock) — the deep validator enforces it.
   const wordId = String(fnv1a32(`${propertiesId} ${op.tag}`) & 0x7fffffff || 1);
   // `w:dataBinding` sits after `w:lock` and before `w:label` in CT_SdtPr's
-  // sequence (§17.5.2.6). Out of order Word refuses the whole document rather
-  // than ignoring the element, so this is load-bearing rather than tidy —
+  // sequence (§17.5.2.6). Out of order, it makes the whole document invalid rather
+  // than one ignored element, so this is load-bearing rather than tidy —
   // `CONTENT_CONTROL_PROPERTY_ORDER` spells the same sequence and
   // `insert-custom-node-payload.test.ts` asserts what this emits.
   const binding = op.dataBinding;
@@ -1879,7 +1907,7 @@ function inlineContentControlElement(
         wmlAttribute('prefixMappings', binding!.prefixMappings),
         wmlAttribute('xpath', binding!.xpath),
         // `storeItemID`, with that capitalization: it is the attribute name in
-        // the schema, and Word matches it case-sensitively.
+        // the schema, and consumers match it case-sensitively.
         wmlAttribute('storeItemID', binding!.storeItemId),
       ],
       children: [],
@@ -1960,7 +1988,7 @@ function applyPartialHyperlink(
       impact: 'paragraph-local',
     });
   return op.op === 'removeHyperlink'
-    ? applyRemoveHyperlink(split.part, selected.id, options)
+    ? applyRemoveHyperlink(split.part, selected.id, options, op.clearStyleIds)
     : applySetHyperlinkTarget(split.part, { ...op, linkId: selected.id }, options);
 }
 
@@ -2061,17 +2089,19 @@ function applySetHyperlinkTarget(
 function applyRemoveHyperlink(
   part: OoxmlPart,
   linkId: string,
-  options?: EditOptions
+  options?: EditOptions,
+  clearStyleIds: readonly string[] = []
 ): TreeOpResult {
   const link = findNode(part, linkId);
   if (!link || link.kind !== 'hyperlink') return { ok: false, reason: 'tree-invariant' };
   const owner = parentOf(part, link.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
+  const styleIds = new Set(clearStyleIds);
   const children = splicedJoined(
     createNodeIdAllocator(part),
     owner.children,
     link.id,
-    link.children
+    link.children.map((child) => withParentBindings(withoutCharacterStyles(child, styleIds), link))
   );
   const effect: TreeOpEffect = {
     dirty: [owner.id],
@@ -2446,8 +2476,8 @@ export function segmentsForChild(child: OoxmlNode, segments: readonly Segment[])
  * across it is cut in two, with `w:rPr` duplicated onto both halves so formatting survives.
  *
  * A HYPERLINK divides by recursion, and the result is TWO hyperlinks carrying the same
- * authored attributes — the same target, tooltip and history on each half. That is what Word
- * writes when Enter lands inside a link, and the alternative (sending the whole link to one
+ * authored attributes — the same target, tooltip and history on each half. That is the expected
+ * markup when Enter lands inside a link, and the alternative (sending the whole link to one
  * side) either drags text backwards out of the sentence it belongs to or carries it forward
  * into a paragraph the user meant to be empty. Either half may come back empty, in which case
  * only the other is emitted; an empty `w:hyperlink` is markup with nothing to click.
@@ -2632,7 +2662,7 @@ function applySplit(
     if (divided.tail) tailChildren.push(divided.tail);
   }
 
-  // A `w:sectPr` in the split paragraph's mark belongs to the TAIL: Word splits by
+  // A `w:sectPr` in the split paragraph's mark belongs to the TAIL: a split works by
   // inserting a fresh mark before the existing one, so the original mark — and the
   // section boundary it carries — stays after ALL the paragraph's content. Cloning it
   // onto both halves minted a phantom section (and a spurious page break) on every
@@ -2640,8 +2670,8 @@ function applySplit(
   // (`tree-op-split-mark.ts`).
   const headPPr = pPr ? withoutOriginalMark(pPr) : undefined;
   // The HEAD keeps the original paragraph's `w14:paraId` (it is spread below); the tail
-  // is the new paragraph and gets a fresh deterministic mint, exactly as Word assigns a
-  // new id to the paragraph an Enter creates. Seeded by (head id, offset) so one
+  // is the new paragraph and gets a fresh deterministic mint: the paragraph an Enter creates
+  // always gets a new id. Seeded by (head id, offset) so one
   // `splitParagraphMany` and its equivalent sequence of single splits mint identically.
   const identity = splitIdentityOf(part, paragraph);
   const tailParagraph = {
@@ -2927,7 +2957,7 @@ export function distributeInline(
  * resulting paragraph keep their identity, exactly as an untouched run survives a single
  * split; only content straddling a boundary is rebuilt. `w:pPr` and `w:rPr` are duplicated
  * onto every tail with fresh identities, so direct formatting survives the break the way
- * Word carries it across a paragraph mark.
+ * it carries across a paragraph mark.
  */
 function applySplitMany(
   part: OoxmlPart,
@@ -3046,32 +3076,6 @@ function applySplitMany(
  * consumer scoping work by node id has to invalidate the paragraphs, and the block id alone
  * would leave a layout cache holding entries for paragraphs that no longer exist.
  */
-function emptyCellParagraph(
-  part: OoxmlPart,
-  anchorTable: OoxmlElement,
-  nextId: () => string,
-  seed: string
-): OoxmlParagraphNode {
-  const wml = wmlFreshNamespaceContextAt(part, anchorTable);
-  const used = usedParaIds(part.root);
-  const identity: OoxmlAttribute[] = [];
-  const w14Prefix = w14PrefixInScopeAt(part, anchorTable);
-  if (w14Prefix !== null) {
-    const paraIdValue = mintParaId(actorScopedSeed(seed), used);
-    identity.push(...mintedParagraphIdentityAttributes(w14Prefix, paraIdValue));
-  }
-  return {
-    id: nextId(),
-    kind: 'paragraph',
-    namespaceUri: WML_NAMESPACE_URI,
-    localName: 'p',
-    ...(wml.elementPrefix === undefined ? {} : { prefix: wml.elementPrefix }),
-    namespaceBindings: [],
-    attributes: identity,
-    children: [],
-  } as OoxmlParagraphNode;
-}
-
 function applyDeleteBlock(part: OoxmlPart, blockId: string, options?: EditOptions): TreeOpResult {
   const block = findNode(part, blockId);
   if (!block) return { ok: false, reason: 'unknown-block' };
@@ -3106,7 +3110,7 @@ function applyDeleteBlock(part: OoxmlPart, blockId: string, options?: EditOption
   const anchorTable = tableAncestorOf(removed.part, parent.id);
   if (!anchorTable) return fromEdit(removed, effect);
   const nextId = createNodeIdAllocator(removed.part);
-  const paragraph = emptyCellParagraph(removed.part, anchorTable, nextId, `${blockId}:cell-p`);
+  const paragraph = emptyRequiredParagraph(removed.part, anchorTable, nextId, `${blockId}:cell-p`);
   const cell = findNode(removed.part, parent.id);
   if (!cell || cell.kind === 'textValue') return fromEdit(removed, effect);
   const inserted = insertChildren(
@@ -3158,7 +3162,7 @@ function applyJoin(
   };
 
   // The survivor keeps ITS paragraph properties; the removed paragraph's are dropped, which
-  // matches Word: joining into a paragraph adopts that paragraph's formatting.
+  // is the standard rule: joining into a paragraph adopts that paragraph's formatting.
   const moved = second.children.filter((child) => !isParagraphPropertiesNode(child));
 
   // A single edit against the shared parent: the surviving `w:p` receives the second
@@ -3197,7 +3201,7 @@ function applyJoin(
  * a mark that no longer exists.
  *
  * Formatting is the other way round, and stays as it was: the survivor keeps its own
- * properties, which is what Word does when you join into a paragraph.
+ * properties, which is the standard rule when you join into a paragraph.
  */
 function withSectionMarkOf(
   first: OoxmlNode & { readonly children: readonly OoxmlNode[] },
@@ -3214,46 +3218,7 @@ function withSectionMarkOf(
     secondMarkRevisions.length > 0 || survivorHasMarkRevision
       ? withMarkRevisionsOf(first, secondMarkRevisions, nextId)
       : first;
-  const sectPr = namedChild(paragraphPropertiesNodeOf(second), 'sectPr');
-  if (!sectPr) return withMark;
-  // The section properties MOVE, keeping their node ids, like the runs the join moves: a peer
-  // that edits them at the same time (a note properties write, a page setup) then edits the
-  // node the survivor holds, and the edit is not lost to a copy.
-  const carried = sectPr;
-  const pPr = paragraphPropertiesNodeOf(withMark);
-  if (!pPr) {
-    const minted = {
-      id: nextId(),
-      kind: 'paragraphProperties',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'pPr',
-      prefix: 'w',
-      namespaceBindings: [],
-      attributes: [],
-      children: [carried],
-    } as unknown as OoxmlNode;
-    // `w:pPr` must be the paragraph's FIRST child per the schema.
-    return { ...withMark, children: [minted, ...withMark.children] } as OoxmlNode & {
-      readonly children: readonly OoxmlNode[];
-    };
-  }
-  // The survivor's own mark, if it had one, goes with the paragraph mark being deleted.
-  // `w:sectPr` sits near the END of CT_PPr's sequence, before only `w:pPrChange`.
-  const others = pPr.children.filter(
-    (child) => child.kind === 'textValue' || child.localName !== 'sectPr'
-  );
-  const change = others.findIndex(
-    (child) => child.kind !== 'textValue' && child.localName === 'pPrChange'
-  );
-  const at = change === -1 ? others.length : change;
-  const rebuilt = {
-    ...pPr,
-    children: [...others.slice(0, at), carried, ...others.slice(at)],
-  } as OoxmlNode;
-  return {
-    ...withMark,
-    children: withMark.children.map((child) => (child.id === pPr.id ? rebuilt : child)),
-  } as OoxmlNode & { readonly children: readonly OoxmlNode[] };
+  return withSectionMarkCarried(withMark, second, nextId);
 }
 
 /**
@@ -3333,6 +3298,15 @@ function withMarkRevisionsOf(
   } as OoxmlNode & { readonly children: readonly OoxmlNode[] };
 }
 
+/** A direct `w:rtl` or `w:cs`: the run holds right-to-left or complex script text. */
+function isDirectionMark(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (node.localName === 'rtl' || node.localName === 'cs')
+  );
+}
+
 function applySetRunProperties(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
@@ -3341,7 +3315,8 @@ function applySetRunProperties(
   properties: readonly OoxmlProperty[],
   options?: EditOptions,
   targetRunIds?: readonly string[],
-  revision?: RevisionAttributionInput
+  revision?: RevisionAttributionInput,
+  withoutDirection = false
 ): TreeOpResult {
   const effect: TreeOpEffect = {
     dirty: [paragraph.id],
@@ -3388,16 +3363,24 @@ function applySetRunProperties(
     options?.revisionIds?.() ?? (ownId ??= nextRevisionId(current)());
   for (const runId of runIds) {
     const run = findNode(current, runId);
-    if (!run || run.kind !== 'run') continue;
-    const existing = runPropertiesNodeOf(run);
-    const content = run.children.filter((child) => !isRunPropertiesNode(child));
-    const prior = existing?.children ?? [];
+    // A math run or structure is a target only when named, and never for a tracked write.
+    const math =
+      run && run.kind !== 'run' && targetRunIds && !revision ? mathFormatTarget(run, nextId) : null;
+    if (!run || run.kind === 'textValue' || (run.kind !== 'run' && !math)) continue;
+    const existing = math ? math.existing : runPropertiesNodeOf(run);
+    const content = (run.children as readonly OoxmlNode[]).filter(
+      (child) => !isRunPropertiesNode(child)
+    );
+    const prior = existing && existing.kind !== 'textValue' ? existing.children : [];
     let children: readonly OoxmlNode[] = mergedPropertyChildren(
       prior,
       properties,
       RUN_VOCABULARY,
       nextId
     );
+    // Left-to-right letters typed beside right-to-left text leave `w:rtl` (§17.3.2.30) and
+    // `w:cs` (§17.3.2.7) behind; every other property stays (`surface-typed-direction.ts`).
+    if (withoutDirection) children = children.filter((child) => !isDirectionMark(child));
     // A tracked format change keeps the run's NEW properties and records the old ones in a
     // `w:rPrChange`, so Reject restores them. Skipped inside this author's own `w:ins`: the
     // whole run is already their proposal, and rejecting it takes words and formatting
@@ -3414,7 +3397,12 @@ function applySetRunProperties(
     }
     if (children.length === 0) {
       if (!existing) continue;
-      const cleared = replaceChildren(current, run.id, content, options);
+      const cleared = replaceChildren(
+        current,
+        run.id,
+        math ? math.children(null) : content,
+        options
+      );
       if (!cleared.ok) return fromEdit(cleared, effect);
       current = cleared.part;
       continue;
@@ -3434,11 +3422,14 @@ function applySetRunProperties(
           attributes: [],
           children,
         } as unknown as OoxmlNode);
-    // `w:rPr` must lead the run's children.
-    const updated = replaceChildren(current, run.id, [rPr, ...content], options);
+    // `w:rPr` must lead the run's children; a math run keeps its `m:rPr` first.
+    const ordered = math ? math.children(rPr) : [rPr, ...content];
+    const updated = replaceChildren(current, run.id, ordered, options);
     if (!updated.ok) return fromEdit(updated, effect);
     current = updated.part;
   }
+  // Nothing written (a tracked write over math alone): a no-op, so no undo step either.
+  if (current === part) return ok(part, { ...effect, dirty: [] });
   // Every write above replaced a `w:rPr` and kept the rest of each run by identity.
   const rebuilt = findNode(current, paragraph.id);
   if (rebuilt?.kind === 'paragraph' && rebuilt !== target) {

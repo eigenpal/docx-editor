@@ -304,7 +304,7 @@ const LEGAL_NUMBERING = `
 
 describe('number switches compose from the counter path', () => {
   // Counters at the deep targets: 1, 2, 3, 2 — the `(c)` marker alone is not the number a
-  // reader cites; Word's cached result says `1.2(c)`, and the live value must match it.
+  // reader cites; the cached result says `1.2(c)`, and the live value must match it.
   const body =
     numbered(0, bookmarked('art', 'Article one')) +
     numbered(1, '<w:r><w:t>1.1</w:t></w:r>') +
@@ -377,7 +377,7 @@ describe('number switches compose from the counter path', () => {
 
 describe('calibration: the authored cache is the oracle', () => {
   // A mixed roman/letter/decimal chain whose level texts never chain: the composition joins
-  // every ancestor (`II` + `b.3`) while Word's cache reads `2.3`. Such a field must stay on
+  // every ancestor (`II` + `b.3`) while the cache reads `2.3`. Such a field must stay on
   // its cache verbatim, while a field the composition reproduces goes live.
   const MIXED_NUMBERING = `
     <w:abstractNum w:abstractNumId="0">
@@ -398,7 +398,7 @@ describe('calibration: the authored cache is the oracle', () => {
     numbered(2, '<w:r><w:t>one</w:t></w:r>') +
     numbered(2, '<w:r><w:t>two</w:t></w:r>') +
     numbered(2, bookmarked('deep', 'three')) +
-    // Word's cache is `2.3`; the composition joins `IIb.3` — this field must stay cached.
+    // The cache is `2.3`; the composition joins `IIb.3` — this field must stay cached.
     refField(' REF deep \\w ', '2.3') +
     // The own-level `\n` value IS `b.3`; this field calibrates and goes live.
     refField(' REF deep \\n ', 'b.3');

@@ -32,7 +32,7 @@ export const ZOOM_MAX = 5;
  *
  * The page stack hugs its pages (`.docx-editor-one-surface__pages` is `width: max-content`),
  * so a fit computed against the bare available width paints the sheet flush against both
- * edges of the scroller with its drop shadow clipped. This is the breathing room Word leaves.
+ * edges of the scroller with its drop shadow clipped. This is the breathing room around the page.
  */
 export const FIT_GUTTER_PX = 24;
 
@@ -56,7 +56,7 @@ export const AUTO_ZOOM_FLOOR = 0.5;
  *
  * A wide container keeps the 100% it has always had, and only one too narrow to hold the
  * sheet shrinks. Uncapped fitting would render a Letter page at 183% on a 1600px monitor,
- * which is a reader app, not Word; unfloored fitting would render it at 20% beside an open
+ * which is a reader app, not a page editor; unfloored fitting would render it at 20% beside an open
  * comments rail on a phone.
  */
 export const AUTO_ZOOM_MODE: ZoomMode = {
@@ -147,9 +147,7 @@ export function reviewPaneEntitledZoom(
   if (overflow === 'shrinkPage') {
     // The fit's lower bound. `fitZoom` lets that bound win when it exceeds the cap, so the
     // entitlement is the lower bound in every case.
-    return mode.minZoom !== undefined && Number.isFinite(mode.minZoom)
-      ? clampToRange(mode.minZoom)
-      : ZOOM_MIN;
+    return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
   }
   return mode.maxZoom !== undefined && mode.maxZoom < ZOOM_MAX ? mode.maxZoom : null;
 }
@@ -204,19 +202,64 @@ export function fitZoom({
   // first. The floor below then catches whatever is left.
   const usable = Math.max(availableWidthPx - 2 * gutter, availableWidthPx * 0.5);
 
-  // BOTH bounds land inside the contract's range, in both directions. Clamping `minZoom` up
-  // to the floor but not down to the ceiling let `{ minZoom: 10 }` through as a scale of 10 —
-  // a value `setZoom` refuses outright, arriving by the other public path.
-  const lower = Number.isFinite(minZoom) ? clampToRange(minZoom) : ZOOM_MIN;
-  const upper = Number.isFinite(maxZoom) ? clampToRange(maxZoom) : ZOOM_MAX;
+  const { lower, upper } = fitZoomBounds(minZoom, maxZoom);
 
   // QUANTIZE FIRST, clamp second. The other order rounds the bound itself: `x / 100 * 100`
   // floors down for x = 29, 57, 113, 201 and others, so a caller asking for `minZoom: 0.29`
   // was handed 0.28 — a silent one-percent violation of a bound it stated.
   const quantized = Math.floor((usable / pageWidthPx) * 100) / 100;
-  // A caller that passes min > max has contradicted itself; the lower bound wins, because
-  // an unreadably small page is a worse answer than a slightly-too-large one.
-  return Math.min(Math.max(quantized, lower), Math.max(upper, lower));
+  return Math.min(Math.max(quantized, lower), upper);
+}
+
+/**
+ * The scales a fit may take, as {@link fitZoom} applies them.
+ *
+ * BOTH bounds land inside the contract's range, in both directions. Clamping `minZoom` up to
+ * the floor but not down to the ceiling let `{ minZoom: 10 }` through as a scale of 10, a
+ * value `setZoom` refuses outright. A non-finite bound is absent. A caller that passes
+ * min > max has contradicted itself; the lower bound wins, because an unreadably small page
+ * is a worse answer than a slightly-too-large one.
+ */
+function fitZoomBounds(
+  minZoom: number | undefined,
+  maxZoom: number | undefined
+): { lower: number; upper: number } {
+  const lower =
+    minZoom !== undefined && Number.isFinite(minZoom) ? clampToRange(minZoom) : ZOOM_MIN;
+  const upper =
+    maxZoom !== undefined && Number.isFinite(maxZoom) ? clampToRange(maxZoom) : ZOOM_MAX;
+  return { lower, upper: Math.max(upper, lower) };
+}
+
+/**
+ * Whether a fit mode is below the largest scale it may take, so the page width follows the
+ * room it is given. `false` for a fixed mode and for a fit resting at its cap.
+ *
+ * The cap is the one {@link fitZoom} applies: clamped to the contract's range, absent when
+ * not finite, and never below the floor. Comparing against the raw `maxZoom` instead disagreed
+ * with the fit for `maxZoom: NaN` (an uncapped fit that never counted as below its cap) and
+ * for a cap above {@link ZOOM_MAX}.
+ *
+ * Shared adapter glue for the navigation pane, not for hosts.
+ *
+ * @internal
+ */
+export function fitBelowCap(mode: ZoomMode | undefined, zoom: number): boolean {
+  if (mode?.type !== 'fit') return false;
+  return zoom < fitZoomBounds(mode.minZoom, mode.maxZoom).upper;
+}
+
+/**
+ * The smallest scale a fit mode may take, as {@link fitZoom} applies it, or `null` for a
+ * fixed mode. A page narrower than the room at this scale fits; a wider one scrolls sideways.
+ *
+ * Shared adapter glue for the navigation pane, not for hosts.
+ *
+ * @internal
+ */
+export function fitZoomFloor(mode: ZoomMode | undefined): number | null {
+  if (mode?.type !== 'fit') return null;
+  return fitZoomBounds(mode.minZoom, mode.maxZoom).lower;
 }
 
 function clampToRange(zoom: number): number {

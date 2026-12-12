@@ -198,7 +198,9 @@ const HIT_SPECIFICITY: Record<TableInteractionHit['kind'], number> = {
   rowDivider: 4,
   columnDivider: 4,
   rightEdge: 4,
-  insertRow: 3,
+  // The row "+" is in the row controls beside the grip, so near the top-left corner the
+  // column "+" wins.
+  insertRow: 2,
   insertColumn: 3,
   tableBody: 0,
 };

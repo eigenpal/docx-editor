@@ -1,4 +1,4 @@
-// EDITING a link on a real Word document loses nothing else in it.
+// EDITING a link on a real DOCX document loses nothing else in it.
 //
 // `hyperlink-roundtrip.test.ts` proves an UNEDITED load -> save -> reopen is faithful. That is
 // the weaker half. The question a user actually asks is "if I retarget this link, or unlink it,
@@ -29,7 +29,7 @@ import { diffSemanticDigests, semanticDigest } from '../package/ooxml-digest.ts'
 import type { OoxmlNode, OoxmlPackage, OoxmlPart } from '../package/ooxml-tree.ts';
 import type { TreeDocOp } from '../store/tree-op-validate.ts';
 
-const FIXTURE = `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-word-element-test.docx`;
+const FIXTURE = `${import.meta.dir}/../../../../../e2e/fixtures/comprehensive-element-test.docx`;
 const original = readFileSync(FIXTURE);
 
 /** A freshly read package, so each case starts from the same bytes. */
@@ -343,7 +343,7 @@ describe('formatting a link’s text reaches the runs inside it', () => {
   });
 });
 
-describe('editing a hyperlink on a real Word document loses nothing else', () => {
+describe('editing a hyperlink on a real DOCX document loses nothing else', () => {
   test('the premise: the fixture has both kinds of link and bookmarks to aim at', () => {
     expect(externalIndex).toBeGreaterThanOrEqual(0);
     expect(internalIndex).toBeGreaterThanOrEqual(0);
@@ -388,7 +388,7 @@ describe('editing a hyperlink on a real Word document loses nothing else', () =>
 
       test('the external relationship targets survive', () => {
         const { before, after } = roundTrip(edit.plan);
-        // Word keeps a relationship a link stopped using — an unused rel is not corruption,
+        // Files keep a relationship a link stopped using — an unused rel is not corruption,
         // and re-pointing a link must never delete a target another link may share.
         for (const target of hyperlinkTargets(before)) {
           expect(hyperlinkTargets(after)).toContain(target);

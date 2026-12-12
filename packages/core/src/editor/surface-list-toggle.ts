@@ -1,23 +1,25 @@
 // The writes a bullet or numbering toggle makes over the paragraphs it touches.
 //
-// Turning a list off drops each paragraph's numbering. Turning one on picks the list
-// (`switchedListNumIds`), then writes either the List Paragraph style and `w:numPr`, or, for a
-// level linked to a paragraph style, that style alone (`linkedStyleOps`). A paragraph that
-// joins the list above takes the level `joinedLevel` gives it and loses its own indent.
+// Turning a list off drops each paragraph's numbering and its List Paragraph style. Turning
+// one on picks the list (`switchedListNumIds`), then writes either the List Paragraph style and
+// `w:numPr`, or, for a level linked to a paragraph style, that style alone (`linkedStyleOps`).
+// A paragraph that continues a nearby list (`nearbyListMarker`) takes the level `joinedLevel`
+// gives it. A paragraph that goes on a plain list keeps where its first line starts
+// (`leadingIndentOnList`).
 
 import type { ParagraphIndent, StyleCascadeTable } from '@docx-editor.dev/core/layout';
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { styleNumberingOf } from './list-level-geometry.ts';
-import { joinedLevel } from './surface-list-join.ts';
+import { joinedLevel, linksStyles } from './surface-list-join.ts';
 import {
-  adjacentListMarker,
   linkedStyleOps,
   mixedListSelection,
+  nearbyListMarker,
   switchedListNumIds,
   type ListKind,
   type ListSwitchDeps,
 } from './surface-list-switch.ts';
-import type { ListStyleWrites } from './surface-list-style.ts';
+import type { LeadingIndent, ListStyleWrites } from './surface-list-style.ts';
 
 export interface ListToggleDeps {
   readonly listSwitch: ListSwitchDeps;
@@ -30,8 +32,43 @@ export interface ListToggleDeps {
   styleCascade(): StyleCascadeTable | undefined;
   /** The paragraph's effective indent, in points, or null when it is not laid out. */
   indentOf(paragraphId: string): ParagraphIndent | null;
+  /** Whether the paragraph runs right to left (`w:bidi`), so its leading side is the right. */
+  rtlOf(paragraphId: string): boolean;
   /** `w:defaultTabStop` in points. */
   defaultTabStopPt(): number;
+}
+
+/**
+ * Where a paragraph that is no list item puts its own leading indent when it goes on level
+ * `level` of `numId`: {@link LeadingIndent}.
+ *
+ * The paragraph's own `w:ind` (§17.3.1.12) outranks the level's `w:pPr` (§17.9.22), so a
+ * paragraph that kept it would draw its marker and text away from the list's other items.
+ * The marker goes where the paragraph's first line started, and the text one level offset
+ * after it. A first line at the margin, or one already where the level puts its marker,
+ * takes the level indent unchanged. A paragraph that states neither side, or is not laid
+ * out, keeps its indent.
+ */
+function leadingIndentOnList(
+  deps: ListToggleDeps,
+  paragraphId: string,
+  numId: string | undefined,
+  level: number
+): LeadingIndent {
+  const sides = deps.listSwitch.directIndentSides(paragraphId);
+  if (!sides.left && !sides.offset) return undefined;
+  const geometry = numId === undefined ? undefined : deps.listSwitch.listGeometryOf(numId)[level];
+  // Without the paragraph's laid-out indent there is no first line to keep: leave it as it is.
+  const indent = deps.indentOf(paragraphId);
+  if (!indent) return undefined;
+  if (!geometry) return null;
+  // Layout reports physical sides; a right-to-left paragraph leads from the right.
+  const leading = deps.rtlOf(paragraphId) ? indent.right : indent.left;
+  const firstLine = Math.round((leading + indent.firstLine - indent.hanging) * 20);
+  if (firstLine === 0) return null;
+  const offset = geometry.hanging !== undefined ? -geometry.hanging : (geometry.firstLine ?? 0);
+  const left = firstLine - offset;
+  return left === geometry.left ? null : left;
 }
 
 /** The ops that toggle `kind` over `touched`, or null when no list can be found or made. */
@@ -41,13 +78,20 @@ export function listToggleOps(
   kind: ListKind
 ): TreeDocOp[] | null {
   // The toggle turns OFF only when the whole selection is already that list; a mixed
-  // selection becomes one list rather than clearing half of it. Turning a list off leaves
-  // the style alone: an outdented item stays in List Paragraph until the user picks another.
+  // selection becomes one list rather than clearing half of it. Turning a list off removes
+  // `w:numPr` (§17.3.1.19) and takes the paragraph out of List Paragraph (`w:pStyle`,
+  // §17.3.1.27), which the list gesture put it in. That style states the list's `w:ind`
+  // (§17.3.1.12), so keeping it would leave the text indented with no marker. This is the same
+  // exit as Enter on an empty item. The style write goes first: it restates the paragraph's own
+  // properties, `w:numPr` included, so the numbering op must run after it.
   if (touched.every((paragraphId) => deps.kindOf(paragraphId) === kind)) {
-    return touched.map((paragraphId) => deps.leaveOp(paragraphId));
+    return touched.flatMap((paragraphId) => {
+      const cleared = deps.listStyle.clearOp(paragraphId);
+      return cleared ? [cleared, deps.leaveOp(paragraphId)] : [deps.leaveOp(paragraphId)];
+    });
   }
-  // The paragraphs that are no list item yet and go on the list just above the selection.
-  const above = adjacentListMarker(deps.listSwitch, touched, kind);
+  // The list item whose list the paragraphs that are no list item yet continue.
+  const above = nearbyListMarker(deps.listSwitch, touched, kind);
   const reads = { ...deps, listLevelStyleOf: deps.listSwitch.listLevelStyleOf };
   const levels = new Map<string, number>();
   const joinLevel = (paragraphId: string): number => {
@@ -59,7 +103,7 @@ export function listToggleOps(
     return level;
   };
   const mixed = mixedListSelection(deps.listSwitch, touched);
-  const numIds = switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed);
+  const numIds = switchedListNumIds(deps.listSwitch, touched, kind, joinLevel, mixed, above);
   if (numIds === null) return null;
   const joined = new Map<string, number>();
   if (above) {
@@ -101,7 +145,18 @@ export function listToggleOps(
   const ops: TreeDocOp[] = [
     ...deps.listStyle.applyOps(
       touched.filter((paragraphId) => !linked.has(paragraphId)),
-      (paragraphId) => joined.has(paragraphId)
+      // A list whose levels link styles took the level from the indent, so the indent goes.
+      (paragraphId) =>
+        joined.has(paragraphId) && linksStyles(deps.listSwitch, above!.numId)
+          ? null
+          : deps.levelOf(paragraphId) === null
+            ? leadingIndentOnList(
+                deps,
+                paragraphId,
+                numIds.get(paragraphId),
+                levelOf(paragraphId) ?? 0
+              )
+            : undefined
     ),
     ...linked.values(),
   ];

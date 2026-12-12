@@ -3,9 +3,10 @@ import { readOoxmlPart, TreeDocumentStore } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
+import { indexedKeepSource, keepNextChains } from '../pagination-keep-chains.ts';
 import {
-  keepNextChains,
   keepNextGroupNeed,
+  keepNextPlan,
   keepNextTailLines,
   type KeepNextSource,
   type KeepNextBlock,
@@ -138,7 +139,6 @@ const placement = {
   contentHeight: 170,
   lead: 0,
   pricedLead: 0,
-  freshLead: 0,
   topExtent: 0,
 };
 
@@ -188,7 +188,17 @@ describe('range summaries preserve paragraph split and spacing decisions', () =>
         );
         const source: KeepNextSource = { blocks, linesFor: (at) => lines[at]!, sumAdjacentSpacing };
         const chains = keepNextChains(source, 15);
+        // Every block through the last one belongs to one chain.
+        const indexed = indexedKeepSource(
+          source,
+          blocks.map(() => blocks.length - 1)
+        );
         for (let start = 0; start < blocks.length; start++) {
+          // The summaries give the same plan: height, last whole member, and last that may split.
+          for (const room of [40, 135, 400])
+            expect(keepNextPlan({ ...indexed, start, carry: 3 }, room)).toEqual(
+              keepNextPlan({ ...source, start, carry: 3 }, room)
+            );
           expect(chains.need(start, 3, placement)).toEqual(
             keepNextGroupNeed(
               { ...source, start, carry: 3 },

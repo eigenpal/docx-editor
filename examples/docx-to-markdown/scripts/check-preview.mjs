@@ -179,7 +179,7 @@ try {
       await changes.click();
       assert.equal(await changesPanel.isVisible(), false);
     }
-    // Clicking the Markdown paper reveals its corresponding Word page, including
+    // Clicking the Markdown paper reveals its corresponding DOCX page, including
     // switching back to the source pane on a narrow viewport.
     for (const [mode, number] of [
       ['Preview', 10],

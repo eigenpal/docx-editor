@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "No command wrote the page number format or start of a section.",
+  "after": "setPageNumbering writes w:pgNumType on the section of the selection, or on every section.",
+  "reason": "The command emits the existing setSectionProperties operation, which now also merges w:fmt and w:start into w:pgNumType. Released readers already read and keep w:pgNumType. No shared field or operation shape that released participants read changes. Two collaborating editors converge through a concurrent restart and typing, concurrent writes to different sections, concurrent writes to the same section (the later w:pgNumType write wins whole), deletion of the numbered section by the other peer, undo, redo, and save and reopen.",
+  "tests": [
+    "packages/core/src/editor/__tests__/page-numbering-command.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-page-numbering.test.ts"
+  ],
+  "changeset": "page-numbering-per-section",
+  "migration": null
+}

@@ -57,7 +57,7 @@ describe('the four indent handles', () => {
   });
 
   test('are RENDERED but not operable on a read-only document', () => {
-    // Word shows the markers and refuses the drag. Hiding them would remove the only
+    // The markers show and the drag is refused. Hiding them would remove the only
     // place a reader can see the paragraph's indents.
     const { container } = render(
       <HorizontalRuler
@@ -88,8 +88,11 @@ describe('the four indent handles', () => {
     const left = labelled(container, 'Left indent');
     expect(left.getAttribute('role')).toBe('slider');
     expect(left.getAttribute('aria-valuenow')).toBe('720');
-    expect(left.getAttribute('aria-valuetext')).toBe('0.50"');
-    expect(labelled(container, 'First line indent').getAttribute('aria-valuetext')).toBe('-0.25"');
+    // Outside a Root: inches, and the translated unit symbol.
+    expect(left.getAttribute('aria-valuetext')).toBe('0.5 in');
+    expect(labelled(container, 'First line indent').getAttribute('aria-valuetext')).toBe(
+      '-0.25 in'
+    );
   });
 
   test('the container is a GROUP, since it contains sliders', () => {
@@ -101,7 +104,7 @@ describe('the four indent handles', () => {
   });
 
   test('the hanging triangle and the left box sit at the same x', () => {
-    // Coincident by design, as in Word — they differ in what a drag takes with them, and
+    // Coincident by design — they differ in what a drag takes with them, and
     // are separated vertically rather than horizontally so they can both be hit.
     const { container } = render(
       <HorizontalRuler

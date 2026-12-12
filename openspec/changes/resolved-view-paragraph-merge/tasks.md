@@ -61,7 +61,7 @@
 - [x] 6b.3 A merged line's own range stopped at its first span when a member held several runs
 - [x] 6b.4 A TRAILING run of removed marks did not collapse, where accept-all collapses it
 - [x] 6b.5 Layout merged across a block `w:sdt`, where the store cannot. Grouping is per real
-      parent now, so both halves refuse together — a merge Word performs and neither does
+      parent now, so both halves refuse together — a merge that is expected and that neither performs
 - [x] 6b.6 STORE: `followed` scanned every later sibling, so content merged into the paragraph
       AFTER a table and arrived behind it. It looks at the next block
 - [x] 6b.7 `markRemovedInMode` matched on local name alone, so `<x:del/>` in the mark's `w:rPr`
@@ -143,7 +143,7 @@ mounted surface, caret and selection, the review rail, Accept All, and the save 
 - [ ] 7.4 A merge whose members split across a page boundary
 - [ ] 7.5 Note stories never receive a display mode at all (`note-layout.ts`), so the merge
       cannot reach them — a pre-existing gap the merge does not widen but does not close
-- [ ] 7.6 Backspace at a join resolves the tracked mark with no visible change. Word's Final
+- [ ] 7.6 Backspace at a join resolves the tracked mark with no visible change. The expected Final
       view deletes the preceding character instead; the rule wants deciding
 - [ ] 7.7 The join carries two caret stops at one x, so Right-arrow crosses it in two presses
 - [x] 7.8 Header and footer stories now pass the display mode to their BLOCK list, not only to
@@ -163,7 +163,7 @@ mounted surface, caret and selection, the review rail, Accept All, and the save 
 
 Two shapes, each with a witness that fails without its fix.
 
-- [x] 6f.1 A review item's id names its PART. `@w:id` is unique within a part and Word numbers
+- [x] 6f.1 A review item's id names its PART. `@w:id` is unique within a part and producers number
       each part from 1, so a body `w:ins` and a header `w:ins` by one author on one date made
       one id for two decisions: the rail's `byId` map kept the last, so one card was
       unreachable and its replies attached to the other
@@ -198,4 +198,4 @@ Two shapes, each with a witness that fails without its fix.
       `lineAtPosition` was blind to drawing atoms for the same reason, so the caret on that
       picture resolved to no line at all and no image could be selected there
 - [ ] 7.11 Enter inside the FIRST member copies the whole `w:pPr` onto both halves, so both
-      carry the same `w:id`; accepting then collapses three paragraphs where Word gives two
+      carry the same `w:id`; accepting then collapses three paragraphs where two are expected

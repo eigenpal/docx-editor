@@ -1,3 +1,4 @@
+import type { AdvanceFieldSpec } from './advance-field.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
 // The unit layout measures: one run of text with everything paint will need to draw it.
 //
@@ -42,13 +43,13 @@ import {
   resolvedChangeSites,
 } from './revision-projection.ts';
 import type { ResolvedRunStyle, ThemeFonts } from './run-style.ts';
-import type { SpanLinkRecord } from './semantic-records.ts';
+import type { SpanLinkRecord, TextMeasurer } from './semantic-records.ts';
 import type { OmmlEquationProjection } from '@docx-editor.dev/core/store';
 import type { EquationLayoutInput } from './equation-layout.ts';
 import { isFieldResultText } from './field-result-text.ts';
 
 /**
- * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.16), which is what a table of
+ * A `w:ptab` — the ABSOLUTE-position tab (ECMA-376 §17.3.3.23), which is what a table of
  * contents line is actually made of.
  *
  * Not a `w:tab`: it carries its own destination and leader instead of advancing to the next
@@ -63,7 +64,7 @@ export interface PositionalTab {
 }
 
 /**
- * What a piece says about the FIELD result it came from, for Word's shading.
+ * What a piece says about the FIELD result it came from, for field shading.
  *
  * Carried from layout rather than decided at paint time because only the walk knows an atom was
  * a field at all — by paint the result is just text. Whether the shading is actually drawn is a
@@ -79,7 +80,7 @@ export interface FieldAtomMarker {
   /**
    * A legacy form field: `w:fldChar/w:ffData` (FORMTEXT, FORMCHECKBOX, FORMDROPDOWN).
    *
-   * Word shades these on a different rule from ordinary fields — always, unless the document
+   * These shade on a different rule from ordinary fields — always, unless the document
    * turns it off — because they mark the blanks somebody is meant to fill in.
    */
   readonly formField: boolean;
@@ -239,6 +240,11 @@ export interface FieldAwarePiece {
   /** Present when this piece is a field's displayed result; literal or projected. */
   readonly fieldAtom?: FieldAtomMarker;
   /**
+   * This zero-width piece marks an ADVANCE field (ECMA-376 Part 1, 17.16.5.2). Line layout
+   * moves the text after it on its line; see `advance-field-flow.ts`.
+   */
+  readonly advance?: AdvanceFieldSpec;
+  /**
    * The `w:rFonts` slot this piece's text resolves its face through; absent means the base
    * (ascii/hAnsi) slots. Set by {@link applyEastAsiaFontSlots}, and carried through to the
    * style spans, so every consumer that measures or paints the text resolves the face with
@@ -349,6 +355,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
     ...(extras?.fieldAtom ? { fieldAtom: extras.fieldAtom } : {}),
+    ...(extras?.advance ? { advance: extras.advance } : {}),
   };
 }
 
@@ -459,8 +466,10 @@ export interface PieceEmitExtras {
   readonly linkOverride?: SpanLinkRecord;
   /** The `w:dir` and `w:bdo` wrappers captured for an atomic field, used instead of the live stack. */
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
-  /** Marks this piece as a field's displayed result, for the shading Word draws under one. */
+  /** Marks this piece as a field's displayed result, for the shading drawn under one. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
+  readonly advance?: AdvanceFieldSpec;
 }
 
 /**
@@ -476,6 +485,8 @@ export interface PieceEmitExtras {
 export interface PendingFieldProjection {
   /** Set from the instruction: ASK and SET display no result. */
   hidesResult?: boolean;
+  /** Set from the instruction: a modeled ADVANCE field (see `advance-field.ts`). */
+  advanceSpec?: AdvanceFieldSpec | null;
   hasNestedField?: boolean;
   characterStyleSpec?: import('./field-character-style.ts').CharacterStyleField | null;
   /** Allowlisted kind when live-projecting; null paints inert cached text at the atom. */
@@ -495,7 +506,7 @@ export interface PendingFieldProjection {
    * Parsed SYMBOL instruction, or null when the field is not one.
    *
    * Captured while the machine still holds the raw instruction — at `separate`, or at the
-   * outermost `end` for the begin/instr/end shape Word also writes — because `onFldCharEnd`
+   * outermost `end` for the begin/instr/end shape files also contain — because `onFldCharEnd`
    * resets the buffer before the flush reads anything. SYMBOL has no cached result in real
    * files, so the flush renders from this and it wins over any stale cached text.
    */
@@ -505,7 +516,7 @@ export interface PendingFieldProjection {
    *
    * Captured at the same points as {@link symbolSpec} and for the same reason. Only consulted
    * when {@link resultLink} stays empty: an ENCLOSING `w:hyperlink` outranks the field's own
-   * instruction, exactly as Word resolves the nesting.
+   * instruction.
    */
   linkSpec: HyperlinkFieldSpec | null;
   /**
@@ -521,8 +532,8 @@ export interface PendingFieldProjection {
    *
    * Captured at the same points as {@link symbolSpec}. Display text only — the macro / target
    * is discarded at parse and nothing ever executes or navigates. Unlike SYMBOL, a cached
-   * result WINS when present (it is what Word last painted); the flush synthesizes from this
-   * only when the cache is empty.
+   * result WINS when present (it is the last saved display); the flush synthesizes from
+   * this only when the cache is empty.
    */
   buttonSpec: ButtonFieldSpec | null;
   /**
@@ -559,7 +570,7 @@ export interface PendingFieldProjection {
    * Recognized AUTONUM / AUTONUMLGL / AUTONUMOUT instruction, or null when the field is none.
    *
    * Captured at the same points as {@link symbolSpec}. These fields carry NO separator and NO
-   * cached result — Word computes the number at display time and never stores it — so the
+   * cached result — the number is computed at display time and never stored — so the
    * synthesized sequential value is the only display they have; there is no cache to prefer.
    */
   autonumSpec: AutonumFieldSpec | null;
@@ -609,7 +620,7 @@ export interface PendingFieldProjection {
    * FORMDROPDOWN selected entry) fills only the first — painting over a vanished result would
    * resurrect what the document hides. A result the display mode resolves AWAY (a
    * `w:del`-wrapped cache in the proposed view) does not set it: that view has no cached
-   * result left, and Word synthesizes there after the deletion is accepted. FORMCHECKBOX
+   * result left, and the value synthesizes there after the deletion is accepted. FORMCHECKBOX
    * ignores this on purpose: its ffData state is the authority, and a hidden FIELD is
    * already covered by the flush's style guard.
    */
@@ -618,6 +629,13 @@ export interface PendingFieldProjection {
   buffered: FieldAwarePiece[];
   /** Demotion-only running offset mirror while buffering ordinary pieces. */
   bufferOffset: number;
+  /** The instruction is FORMTEXT; see `CapturedInstructionSpecs.formText`. */
+  formText?: boolean;
+  /**
+   * FORMTEXT only: the model offset where the U+2002 run that opens the shown result ends so
+   * far, or -1 after other result content. See `fixed-width-spaces.ts`.
+   */
+  placeholderEnd?: number;
   /**
    * The revision wrappers this field's displayed text sits inside, captured while the walk was
    * still INSIDE them.
@@ -629,7 +647,7 @@ export interface PendingFieldProjection {
    * an insertion with no underline.
    *
    * Both shapes reach here: a `w:del` around only the RESULT run with `begin`/`end` outside it
-   * (how Word records a form field whose value was replaced), and a wrapper around the whole
+   * (how a file records a form field whose value was replaced), and a wrapper around the whole
    * `begin`…`end` sequence. The second used to demote instead — `atomicFieldSpansOf` did not
    * descend into revision wrappers — until that walk was widened so the store and layout would
    * stop disagreeing about what such a field is worth. Anything reasoning about "a wrapped field
@@ -637,7 +655,7 @@ export interface PendingFieldProjection {
    * itself, because it can be reached with a stack that the display mode resolves away.
    *
    * A field whose result runs carry DIFFERENT stacks collapses to the first: the atom is one
-   * model unit and Word treats a field as one decision, so splitting it would invent a boundary
+   * model unit and review treats a field as one decision, so splitting it would invent a boundary
    * the model does not have.
    */
   resultRevisions: readonly RevisionAttribution[];
@@ -645,7 +663,7 @@ export interface PendingFieldProjection {
   resultFormatSite: RevisionAttribution | null;
   /** Whether {@link resultRevisions} has been donated yet — an EMPTY stack is a real answer. */
   capturedResultRevisions: boolean;
-  /** `w:ffData` on the begin marker — a legacy form field, which Word shades on its own rule. */
+  /** `w:ffData` on the begin marker — a legacy form field, which shades on its own rule. */
   formField: boolean;
   /**
    * The link enclosing the displayed result, captured at `begin` for the same reason.
@@ -802,4 +820,18 @@ export function applyEastAsiaFontSlots(
     }
   }
   return out;
+}
+
+/**
+ * The advance of a FORMCHECKBOX box (§17.16.5.20): one line height of the run's face at the
+ * check box size, the `w:size` (§17.16.29) of its `w:checkBox` (CT_FFCheckBox, §17.16.7) or,
+ * with `w:sizeAuto` (§17.16.30), the run size. The advance is wider than the size itself and
+ * than the placeholder glyph. Paint draws a box of the size in the middle of the advance.
+ */
+export function legacyCheckboxAdvancePt(
+  measurer: Pick<TextMeasurer, 'lineMetrics'>,
+  style: ResolvedRunStyle
+): number {
+  const height = measurer.lineMetrics(style).height;
+  return Number.isFinite(height) && height > 0 ? height : style.fontSizePt;
 }

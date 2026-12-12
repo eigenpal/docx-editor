@@ -1,6 +1,6 @@
 // Theme colour derivation: the document's `a:clrScheme`, projected for a colour picker.
 //
-// Reads the CANONICAL theme tree — never the DOM, never the layout. Word's picker shows
+// Reads the CANONICAL theme tree — never the DOM, never the layout. The colour picker shows
 // ten theme columns (Background 1, Text 1, Background 2, Text 2, Accent 1-6); this module
 // answers those ten base colours in that order. Tint/shade variants are presentation and
 // belong to the chrome that draws the matrix.
@@ -14,7 +14,7 @@ import { collectThemeSchemeFaces } from '../store/package/theme-font-scheme.ts';
 import { collectThemeColorScheme } from '../store/package/theme-color-resolution.ts';
 
 /**
- * The scheme slots the picker shows, in Word's column order.
+ * The scheme slots the picker shows, in the standard column order.
  *
  * Assumes the default `w:clrSchemeMapping` (bg1→lt1, t1→dk1, ...); a settings part
  * that remaps them is rare and a follow-up.

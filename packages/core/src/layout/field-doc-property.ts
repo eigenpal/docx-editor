@@ -12,8 +12,8 @@
 // nondeterministic value.
 //
 // DEVIATION: a `\* Upper` / `\* Lower` / `\* FirstCap` / `\* Caps` casing switch is STRIPPED for
-// recognition but its transform is NOT applied — the raw property value paints. Word would
-// re-case it; this renders the stored string verbatim.
+// recognition but its transform is NOT applied — the raw property value paints. A full renderer
+// would re-case it; this renders the stored string verbatim.
 
 import type { DocumentProperties } from '@docx-editor.dev/core/store';
 import { normalizeFieldInstruction } from './field-instruction.ts';

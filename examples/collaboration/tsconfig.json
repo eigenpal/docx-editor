@@ -11,6 +11,8 @@
     // Map the workspace packages to their SOURCES. Resolving them through package exports would
     // need a built `dist`, which CI does not have when it runs typecheck.
     "paths": {
+      "@docx-editor.dev/fonts": ["../../packages/fonts/src/index.ts"],
+      "@docx-editor.dev/fonts/google": ["../../packages/fonts/src/google-fonts.ts"],
       "@docx-editor.dev/core": ["../../packages/core/src/index.ts"],
       "@docx-editor.dev/core/*": ["../../packages/core/src/*"],
       "@docx-editor.dev/editor-api": ["../../packages/editor-api/src/index.ts"],

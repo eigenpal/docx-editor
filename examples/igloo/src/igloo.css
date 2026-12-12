@@ -9,7 +9,7 @@
  * the brand header, and a handful of shapes (frosted glass, the menu's ice panel) that are
  * a look rather than a colour.
  *
- * The DOCUMENT CANVAS is untouched. `--doc-page-bg` and friends stay Word's.
+ * The DOCUMENT CANVAS is untouched. `--doc-page-bg` and friends stay unthemed.
  */
 
 /* In a standalone app this is `@import '@docx-editor.dev/core/styles/editor.css'`. The demo reads
@@ -296,7 +296,7 @@
   background: transparent;
 }
 
-/* The vertical ruler's rail: the editing area's left edge, where Word puts it.
+/* The vertical ruler's rail: the editing area's left edge, where word processors put it.
  *
  * `top` is `--igloo-stage-top` — the ruler measures from the page's top edge, and sharing
  * the stage's own offset is what keeps its zero level with it. Light tokens because it hangs
@@ -344,8 +344,8 @@
 }
 
 /* Tracked changes are the one thing on the canvas this theme touches. Painter output stays
- * Word-faithful everywhere else, but revision marks are the reviewer's chrome drawn over the
- * document, not the document — the same layer Word lets a reader recolour. Restating
+ * faithful to the file everywhere else, but revision marks are the reviewer's chrome drawn over the
+ * document, not the document — the same layer a reader can recolour. Restating
  * `--doc-revision-*` on the page wrapper reaches every mark and nothing else. */
 .igloo-page {
   --doc-revision-insertion: #0f6f95;
@@ -541,8 +541,8 @@
   --doc-surface-hover: rgba(150, 214, 240, 0.4);
   --doc-bg-input: rgba(255, 255, 255, 0.72);
 
-  /* The author ramp in cold hues. Restated rather than dropped: the slot per author is Word's
-   * own rule, kept as a variable so a theme can recolour it without re-deriving who is who. */
+  /* The author ramp in cold hues. Restated rather than dropped: the slot per author is a standard
+   * rule, kept as a variable so a theme can recolour it without re-deriving who is who. */
   --doc-review-author-0: #0f6f95;
   --doc-review-author-1: #3f9fd0;
   --doc-review-author-2: #5b6fb8;

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import {
   DocxEditor,
   DocumentRefreshError,
   createDocumentRefresh,
   useDocxEditor,
+  useEditorState,
+  useFonts,
 } from '@docx-editor.dev/react';
 import { exampleText as t } from '../../shared/example-text';
 import '@docx-editor.dev/core/styles/editor.css';
@@ -28,6 +32,16 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
   const [scrollToChange, setScrollToChange] = useState(false);
   const [undoable, setUndoable] = useState(true);
   const [message, setMessage] = useState(t('documentRefresh.idle'));
+  // Host undo and redo run the editor's history, never a version restore.
+  const canUndo = useEditorState((s) => s.canUndo ?? false);
+  const canRedo = useEditorState((s) => s.canRedo ?? false);
+  const historyStep = useRef(false);
+
+  function runHistory(type: 'undo' | 'redo') {
+    // An undone update returns to earlier sample content, so it does not lock the demo.
+    historyStep.current = true;
+    if (!editor.exec({ type }).ok) historyStep.current = false;
+  }
 
   useEffect(
     () => () => {
@@ -42,6 +56,10 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
     () =>
       editor.on('change', (change) => {
         if (change.source) return;
+        if (historyStep.current) {
+          historyStep.current = false;
+          return;
+        }
         sampleEditedRef.current = true;
         setSampleEdited(true);
         if (!request.current) setMessage(t('documentRefresh.sampleEdited'));
@@ -151,6 +169,20 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
       </button>{' '}
       <button disabled={busy} onClick={() => location.reload()}>
         {t('documentRefresh.reset')}
+      </button>{' '}
+      <button
+        disabled={busy || !canUndo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runHistory('undo')}
+      >
+        {t('documentRefresh.undo')}
+      </button>{' '}
+      <button
+        disabled={busy || !canRedo}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runHistory('redo')}
+      >
+        {t('documentRefresh.redo')}
       </button>
       <p role="status">{message}</p>
       {state.result?.ok && state.result.failures.length > 0 && (
@@ -208,6 +240,8 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
 function App() {
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [error, setError] = useState('');
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -235,7 +269,7 @@ function App() {
         flexDirection: 'column',
       }}
     >
-      <DocxEditor.Root document={bytes} mode="edit">
+      <DocxEditor.Root document={bytes} fonts={fonts} mode="edit">
         <UpdateControls />
         <DocxEditor.Toolbar />
         <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>

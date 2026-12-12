@@ -38,7 +38,9 @@ const PINNED_CALL_SITES: Readonly<Record<string, number>> = {
   // Resolving a review decision reads its exact sites inside the admitted write callback.
   // The following applyTreeOps writes this same story, so it needs the store either way.
   'core/src/editor/docx-editor-review-commands.ts': 1,
-  'core/src/editor/paginated-surface.ts': 6,
+  'core/src/editor/paginated-surface.ts': 5,
+  // Insert › Table opens the caret's story to place the new table; the write follows at once.
+  'core/src/editor/surface-insert-blocks.ts': 1,
   'core/src/editor/surface-range-edit.ts': 3,
   'core/src/editor/surface-review-order.ts': 1,
   'core/src/editor/surface-equations.ts': 1,
@@ -46,7 +48,8 @@ const PINNED_CALL_SITES: Readonly<Record<string, number>> = {
   // Same lane, same story: the painter reads and writes the ACTIVE scope's part, which the
   // formatting lane beside it has already opened for the caret sitting in it.
   'core/src/editor/surface-format-painter.ts': 1,
-  'core/src/editor/surface-hf-editing.ts': 1,
+  // Both open the header or footer that the editor then edits: the slot is spent either way.
+  'core/src/editor/surface-hf-editing.ts': 2,
   'core/src/editor/surface-hyperlinks.ts': 1,
   'core/src/editor/surface-scope.ts': 2, // storyScopeOfNodeId — documented as a known debt in-file
   'core/src/editor/surface-structure.ts': 1,

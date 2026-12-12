@@ -6,7 +6,7 @@
  * palette can be retuned by editing one map and re-running.
  *
  * Inputs:
- *   e2e/fixtures/comprehensive-word-element-test.docx
+ *   e2e/fixtures/comprehensive-element-test.docx
  *       The authored source, reused rather than copied so the demo document and
  *       the torture fixture stay the same document. Its runs inherit fonts and
  *       sizes from the style cascade, which is exactly what makes the result
@@ -80,7 +80,7 @@ const TEXT: Record<string, Array<[string, string]>> = {
     ['Automation Test Suite', 'docx-editor.dev'],
     [
       'Ultimate testing document with every Word element type including content controls, nested tables, comments, and advanced features',
-      'Sample document covering every Word element type: content controls, nested tables, comments, fields, and section layout.',
+      'Sample document covering every DOCX element type: content controls, nested tables, comments, fields, and section layout.',
     ],
   ],
 };
@@ -185,10 +185,10 @@ function applyRunRecolor(xml: string, part: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * The gap between paragraphs, at Word's own blank-template value: 8pt after.
+ * The gap between paragraphs, at the standard blank-template value: 8pt after.
  *
- * Word's template pairs that with `w:line="259" w:lineRule="auto"` (1.08 lines),
- * which `packages/core/src/editor/blank-document.ts` ships for a New document.
+ * The standard template pairs that with `w:line="259" w:lineRule="auto"` (1.08 lines),
+ * which `packages/core/src/store/package/blank-document.ts` ships for a New document.
  * Not here: the defaults are the bottom of the cascade, so a line rule set there
  * reaches every heading, table cell and TOC entry in an already-authored
  * document and restyles text nobody asked to restyle. The gap is the thing this
@@ -210,7 +210,7 @@ const EMPTY_PPR_DEFAULT = '<w:pPrDefault/>';
  * paragraph, correctly in `Normal`, comes out with its lines packed together.
  *
  * `w:pPrDefault` rather than the `Normal` style itself, because that is where
- * Word puts it, and because it is the one tier a table style can override —
+ * producers put it, and because it is the one tier a table style can override —
  * `Normal` outranks a table style, the defaults do not.
  */
 function applyNormalRhythm(xml: string, part: string): string {
@@ -228,7 +228,7 @@ function applyNormalRhythm(xml: string, part: string): string {
  * `CT_PPrBase` children that follow `w:spacing` in the schema's sequence.
  *
  * `w:pPr` is an `xsd:sequence`, so a `w:spacing` dropped in the wrong slot makes
- * the file unreadable in Word even though every value in it is correct. Only the
+ * the file unreadable to consumers even though every value in it is correct. Only the
  * names that actually occur in this document's cell paragraphs need listing; the
  * count assertion below is what catches a source that grows a new one.
  */
@@ -258,10 +258,10 @@ function withZeroAfter(pPrBody: string): string {
  *
  * 319 of this document's cell paragraphs state no `w:spacing` of their own, so
  * `applyNormalRhythm` hands each one 8pt after — and the tables come out about
- * 40% taller. Word keeps cells tight through the table style every table names;
+ * 40% taller. Cells normally stay tight through the table style every table names;
  * this document's 15 tables name none, and the engine applies a table style only
  * where a `w:tblStyle` points at one. Writing the zero on the paragraphs is what
- * Word itself emits when it has no style to hang it on.
+ * producers emit when they have no style to hang it on.
  *
  * Body paragraphs are deliberately untouched: the rhythm reaching them is the
  * point of the change.
@@ -336,7 +336,7 @@ const TOC_ENTRY_SPACING = /<w:spacing w:line="\d+" w:lineRule="auto"\/>/g;
  * An entry states its own line rule and no `w:after`, so what holds the gap
  * between entries closed is whatever the cascade supplies — nothing, until
  * `applyNormalRhythm` gave the defaults a rhythm, and then 8pt on all 67 of
- * them. Word keeps that gap closed with its built-in `TOC1`…`TOC9` styles; this
+ * them. Producers keep that gap closed with their built-in `TOC1`…`TOC9` styles; this
  * document names those styles and defines none of them, which is a gap worth
  * keeping (a `w:pStyle` pointing at nothing is a case the engine must survive).
  * So the zero goes where the rest of the entry's formatting already sits.
@@ -423,7 +423,7 @@ function injectToc(source: string, tocBlock: string): string {
 // Build
 // ---------------------------------------------------------------------------
 
-const SOURCE_DOCX = 'e2e/fixtures/comprehensive-word-element-test.docx';
+const SOURCE_DOCX = 'e2e/fixtures/comprehensive-element-test.docx';
 
 /**
  * Zip entries are stamped with this instead of the wall clock, so rebuilding

@@ -3,7 +3,7 @@
 The clipboard is plain-text only in both directions. Copy and cut write one
 `text/plain` flavour, and paste reduces any `text/html` payload to its visible
 text. Select-all on a document followed by paste into a blank document loses
-every style, list, table, hyperlink, and image. Word and Google Docs preserve
+every style, list, table, hyperlink, and image. Other editors preserve
 formatting across copy/paste, inside the editor and across applications, and
 the editor must match that behavior. The docs feature matrix already claims
 rich clipboard support, so the gap is also a published overclaim.
@@ -24,7 +24,7 @@ rich clipboard support, so the gap is also a published overclaim.
   a single wrapper element, so it survives cross-tab and cross-window paste
   and degrades to plain HTML everywhere else.
 - A new `insertFragment` tree op inserts fragment blocks atomically, with
-  Word's paragraph-mark merge semantics at the paste position, fresh node
+  the paragraph-mark merge semantics at the paste position, fresh node
   ids, and typed refusals; the commit is promoted to a package undo unit so
   undo also reverts imported resources. Resource merge dedupes styles by
   definition fingerprint, remaps numbering, relationship, bookmark, and note

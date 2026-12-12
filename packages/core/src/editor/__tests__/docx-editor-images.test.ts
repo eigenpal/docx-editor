@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   IMAGE_WRAP_TARGETS,
   type ImageWrapTarget,
@@ -78,6 +78,8 @@ function inlinePictureDocument(
     readonly graphicFramePr?: string;
     /** Paragraphs before the one that holds the drawing. */
     readonly before?: string;
+    /** Two copies of the drawing, side by side. */
+    readonly twice?: boolean;
   } = {}
 ): Uint8Array {
   const embed = options.embed ?? 'rIdImage';
@@ -115,7 +117,9 @@ function inlinePictureDocument(
 
   const runs = options.drawingFirst
     ? `<w:r><w:drawing>${drawingInner}</w:drawing></w:r><w:r><w:t>after</w:t></w:r>`
-    : `<w:r><w:t>before</w:t></w:r><w:r><w:drawing>${drawingInner}</w:drawing></w:r><w:r><w:t>after</w:t></w:r>`;
+    : `<w:r><w:t>before</w:t></w:r><w:r><w:drawing>${drawingInner}</w:drawing></w:r>` +
+      (options.twice ? `<w:r><w:drawing>${drawingInner}</w:drawing></w:r>` : '') +
+      '<w:r><w:t>after</w:t></w:r>';
   const body =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
     `<w:body>${options.before ?? ''}<w:p>${options.pPr ?? ''}${runs}</w:p></w:body></w:document>`;
@@ -177,6 +181,14 @@ function selectInlineDrawing(editor: DocxEditorInstance, offset = 6): void {
     anchor: { paragraphId, offset },
     head: { paragraphId, offset },
   });
+}
+
+/** Select the inline drawing as a press does: the reader's own selection, which names it. */
+async function pressInlineDrawing(editor: DocxEditorInstance): Promise<void> {
+  selectInlineDrawing(editor);
+  await settleDrawingResources(editor);
+  const id = editor.snapshot().image!.id;
+  expect(editor.surface!.selectDrawing(id, drawingParagraphId(editor))).toBe(true);
 }
 
 async function settleDrawingResources(editor: DocxEditorInstance): Promise<void> {
@@ -357,7 +369,7 @@ describe('docx-editor selected image context', () => {
     expect(selectedDrawingOverlayTargetOf(editor.surface)).not.toBeNull();
     expect(editor.snapshot().image).not.toBeNull();
 
-    // Typing deselects the object — Word never rings an image from keystrokes.
+    // Typing deselects the object — keystrokes never ring an image.
     editor.exec({ type: 'insertText', text: 'x' });
     expect(editor.surface.drawingSelectionIntent().kind).toBe('none');
     expect(selectedDrawingOverlayTargetOf(editor.surface)).toBeNull();
@@ -553,7 +565,7 @@ describe('docx-editor image commands', () => {
   });
 
   test('insertImage scales a too-wide extent down to the section content box', async () => {
-    // Word's insert behavior: natural size when it fits, page scale when it does not.
+    // The insert behavior: natural size when it fits, page scale when it does not.
     // 468pt content width: Letter minus 1in margins.
     const editor = mountEditor(pictureLessDocument('<w:p><w:r><w:t>hello</w:t></w:r></w:p>'));
     const paragraphId = drawingParagraphId(editor);
@@ -571,7 +583,12 @@ describe('docx-editor image commands', () => {
     expect(result.ok).toBe(true);
     await settleDrawingResources(editor);
     // Offset 6 — the drawing's anchor + 1. The scaled drawing fills its own layout line, so
-    // offset 5 resolves to the end of the text line and would miss it.
+    // offset 5 resolves to the end of the text line and would miss it. The insert left the
+    // caret there as a text caret, and only a write that moves the caret selects a drawing.
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 0 },
+    });
     editor.surface!.setSelection({
       anchor: { paragraphId, offset: 6 },
       head: { paragraphId, offset: 6 },
@@ -611,6 +628,9 @@ describe('docx-editor image commands', () => {
     });
     expect(result.ok).toBe(true);
     await settleDrawingResources(editor);
+    // The insert left a text caret after the picture; a write that moves the caret selects it.
+    const start = { paragraphId: cellParagraphId, offset: 0 };
+    editor.surface!.setSelection({ anchor: start, head: start });
     editor.surface!.setSelection({
       anchor: { paragraphId: cellParagraphId, offset: 5 },
       head: { paragraphId: cellParagraphId, offset: 5 },
@@ -640,7 +660,91 @@ describe('docx-editor image commands', () => {
 });
 
 describe('inserting a picture while one is selected in suggesting mode', () => {
-  for (const wrap of ['inline', 'anchor'] as const)
+  test('replaces an inline picture as a proposed deletion and insertion', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline' }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      await pressInlineDrawing(editor);
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
+      const result = await editor.executeImageCommand({
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      });
+      expect(result).toMatchObject({ ok: true, changed: true });
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('proposes the replacement when another picture follows the selected one', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline', twice: true }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      await pressInlineDrawing(editor);
+      // The proposed picture goes right after the deleted one, before the second picture
+      // (`w:del` and `w:ins`, ECMA-376 Part 1, 17.13.5.14 and 17.13.5.18).
+      expect(toolbarCommandState(editor, 'image.insert')).toMatchObject({ enabled: true });
+      const result = await editor.executeImageCommand({
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      });
+      expect(result).toMatchObject({ ok: true, changed: true });
+      const main = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(main).toMatch(
+        /<w:del [^>]*><w:r><w:drawing[\s\S]*?<\/w:del><w:ins [^>]*><w:r><w:drawing[\s\S]*?<\/w:ins><w:r><w:drawing/
+      );
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('inserts at a host-selected inline drawing as a proposal before it', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: inlinePictureDocument({ wrap: 'inline' }),
+      imageDecodePort: createTestImageDecodePort(),
+      author: 'Reviewer',
+      modules: [stubReviewModule()],
+    });
+    try {
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' } as never).ok).toBe(true);
+      selectInlineDrawing(editor);
+      const command = {
+        type: 'insertImage',
+        data: PNG_1X1,
+        mime: 'image/png',
+        widthPoints: 10,
+        heightPoints: 10,
+      } as const;
+      expect(editor.canExecuteImageCommand(command)).toEqual({ ok: true });
+      expect(await editor.executeImageCommand(command)).toMatchObject({ ok: true, changed: true });
+      const main = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(main.match(/<w:drawing/g)).toHaveLength(2);
+      expect(main).toMatch(/<w:ins [^>]*><w:r><w:drawing/);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  for (const wrap of ['anchor'] as const)
     test(`is refused with a reason, a public code, and a disabled toolbar button (${wrap})`, async () => {
       const events: EditorDiagnostic[] = [];
       const editor = createDocxEditor({

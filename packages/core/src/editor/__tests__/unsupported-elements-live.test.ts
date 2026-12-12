@@ -176,12 +176,12 @@ test('rendered-graphic opt-in keeps unchanged blocks when text elsewhere changes
 });
 
 test('includePartial offers partly rendered drawings only, never fully supported ones', async () => {
-  const { smartArtDocx } = await import('../../store/__tests__/smartart-fixture.ts');
+  const { diagramDocx } = await import('../../store/__tests__/diagram-fixture.ts');
   const { previewDocument, previewShape } =
     await import('../../store/__tests__/drawing-support-fixtures.ts');
   const { observeUnsupportedElements } = await import('../index.ts');
   for (const [bytes, expected] of [
-    [smartArtDocx({ shapes: [{ preset: 'rect', off: [1000, 2000], ext: [3000, 4000] }] }), 0],
+    [diagramDocx({ shapes: [{ preset: 'rect', off: [1000, 2000], ext: [3000, 4000] }] }), 0],
     [previewDocument(previewShape()), 0],
     [
       previewDocument(previewShape('<a:scene3d><a:camera prst="orthographicFront"/></a:scene3d>')),

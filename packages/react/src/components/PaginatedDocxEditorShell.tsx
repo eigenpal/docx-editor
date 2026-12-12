@@ -43,7 +43,7 @@ export interface PaginatedDocxEditorShellProps {
   readonly renderTitleBarRight?: () => DocxEditorChildren;
   /** Commands, forwarded from the editor the shell hosts. */
   readonly ref?: Ref<PaginatedDocxEditorHandle>;
-  /** Applies the editor's own dark palette; the document canvas stays Word-faithful. */
+  /** Applies the editor's own dark palette; the document canvas stays faithful to the file. */
   readonly colorMode?: 'light' | 'dark';
   /** Reported when the zoom control changes, so the host can re-scale the surface. */
   readonly onZoomChange?: (zoom: number) => void;
@@ -178,7 +178,7 @@ export function PaginatedDocxEditorShell({
       case 'textColor': {
         // The picker emits a contract ColorValue OBJECT for text, not a string.
         // Hex and theme values resolve to a concrete hex (theme slots against the
-        // Office defaults — the engine does not expose the document theme yet);
+        // standard theme defaults — the engine does not expose the document theme yet);
         // `auto` has no hex and is refused rather than approximated.
         const value = action.value;
         const hex =
@@ -193,7 +193,7 @@ export function PaginatedDocxEditorShell({
           return editor.setRunProperty('highlight', { val: 'none' });
         const name = HIGHLIGHT_BY_HEX.get(raw.startsWith('#') ? raw : `#${raw}`);
         // `w:highlight` takes a NAME from a fixed list, not a hex. An unmapped colour is
-        // refused rather than written as something Word would drop on open.
+        // refused rather than written as an invalid `w:highlight` value.
         return name ? editor.setRunProperty('highlight', { val: name }) : undefined;
       }
       case 'alignment':

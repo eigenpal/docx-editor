@@ -100,12 +100,6 @@ function drawingOf(part: OoxmlPart): OoxmlDrawingNode {
   throw new Error('missing drawing');
 }
 
-function projectDrawingOf(part: OoxmlPart): ReturnType<typeof projectDrawing> {
-  const projections = projectDrawingsInPart(part);
-  expect(projections.length).toBeGreaterThanOrEqual(1);
-  return projections[0]!;
-}
-
 function inlinePictureDrawing(
   options: {
     readonly extent?: string;

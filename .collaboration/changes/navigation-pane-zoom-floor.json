@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The navigation pane compared the local zoom with the raw maxZoom of a fit and undocked at the fit's floor, so the local zoom could alternate on every frame.",
+  "after": "The pane docks whenever a fit is below the cap that the fit applies, the floor included, and the local zoom settles on one value.",
+  "reason": "View state only. The zoom, the zoom mode, and the pane shift are local to each editor instance. They are never written to the document tree, shared state, operations, awareness, or saved output, so participants with different zooms edit the same document as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/zoom-fit.test.ts",
+    "packages/react/test/navigation-pane-zoom-floor.test.tsx",
+    "packages/vue/test/navigation-pane-zoom-floor.test.ts",
+    "packages/react/test/navigation-pane-zoom-sweep.test.tsx"
+  ],
+  "changeset": "navigation-pane-zoom-floor",
+  "migration": null
+}

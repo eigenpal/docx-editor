@@ -5,6 +5,7 @@
 
 import type {
   ListDefinitionGeometry,
+  ListKind,
   ListLevelGeometry,
   OoxmlElement,
 } from '@docx-editor.dev/core/store';
@@ -14,6 +15,16 @@ import { numberingParagraphProperties } from '../layout/numbering-paragraph-prop
 import { cascadeParagraphFormatting, type StyleCascadeTable } from '../layout/style-cascade.ts';
 import { styleChain } from '../layout/style-chain.ts';
 import { readNumPr } from '../layout/list-paragraph-prelude.ts';
+import { stockListAbstractId } from '../store/package/numbering-part.ts';
+import type { CountedListItem, ListRestartDeps } from './surface-list-restart.ts';
+import { listItemNumberSource, type ResolvedListItem } from '../layout/list-resolve.ts';
+import {
+  createListCounterState,
+  expandCountersOf,
+  lvlRestartTriggerIlvl,
+} from '../layout/list-counters.ts';
+import { expandLvlText, type LevelNumberFormat } from '../layout/numbering-format.ts';
+import type { ListMarkerFormat } from '../contracts/editor-queries.ts';
 
 const LEVEL_COUNT = 9;
 
@@ -73,10 +84,11 @@ export function indentSidesOf(
         property.localName === 'ind' &&
         names.some((name) => property.attributes?.[name] !== undefined)
     );
+  // A character-unit attribute states its side too: it overrides the twips one (§17.3.1.12).
   return {
-    left: states('left', 'start'),
-    right: states('right', 'end'),
-    offset: states('hanging', 'firstLine'),
+    left: states('left', 'start', 'leftChars', 'startChars'),
+    right: states('right', 'end', 'rightChars', 'endChars'),
+    offset: states('hanging', 'firstLine', 'hangingChars', 'firstLineChars'),
   };
 }
 
@@ -133,11 +145,16 @@ export function styleNumberingOf(
 }
 
 /**
- * The surface structure lane's two list reads, over the numbering index layout resolves
- * against. `index` is read per call, so a definition minted since is seen.
+ * The surface structure lane's list reads, over the numbering index layout resolves against
+ * and the numbering part `numberingRoot` gives. Both are read per call, so a definition minted
+ * since is seen.
  */
-export function listDefinitionReads(index: () => NumberingIndex) {
+export function listDefinitionReads(
+  index: () => NumberingIndex,
+  numberingRoot: () => OoxmlElement | null
+) {
   return {
+    stockListAbstractOf: (kind: ListKind) => stockListAbstractId(numberingRoot(), kind),
     listGeometryOf: (numId: string) => listDefinitionGeometry(index(), numId),
     listLevelKindOf: (numId: string, level: number) => listLevelKind(index(), numId, level),
     listLevelStyleOf: (numId: string, level: number) =>
@@ -155,4 +172,113 @@ export function listLevelKind(
   const resolved = resolveNumberingLevel(index, numId, level)?.level;
   if (!resolved) return null;
   return resolved.numFmt === 'bullet' ? 'bullet' : 'ordered';
+}
+
+/** The format of a level that draws nothing, or no number of its own. */
+const NO_NUMBER: ListMarkerFormat = { numFmt: 'none', markerPrefix: '', markerSuffix: '' };
+
+/**
+ * The marker text around the item's own number: `w:lvlText` (§17.9.11) expanded before and
+ * after the item level's placeholder, with `values` for the other levels. A legal level
+ * (`w:isLgl`, §17.9.4) draws every number in decimal, except `bullet` and `none`, which draw
+ * no number. A level whose text has no placeholder for its own number, or more than one,
+ * gives no format to preview.
+ */
+function markerFormatOf(
+  index: NumberingIndex,
+  numId: string,
+  level: number,
+  values: readonly number[]
+): ListMarkerFormat {
+  const own = resolveNumberingLevel(index, numId, level)?.level;
+  const placeholder = `%${level + 1}`;
+  const at = own ? own.lvlText.indexOf(placeholder) : -1;
+  if (!own || own.vanish || at === -1 || own.lvlText.indexOf(placeholder, at + 2) !== -1) {
+    return NO_NUMBER;
+  }
+  const legal = (format: LevelNumberFormat): LevelNumberFormat =>
+    own.isLgl && format.numFmt !== 'bullet' && format.numFmt !== 'none'
+      ? { numFmt: 'decimal' }
+      : format;
+  const formats: LevelNumberFormat[] = [];
+  for (let ilvl = 0; ilvl <= 8; ilvl += 1) {
+    formats.push(legal(resolveNumberingLevel(index, numId, ilvl)?.level ?? { numFmt: 'decimal' }));
+  }
+  return {
+    numFmt: formats[level]!.numFmt,
+    markerPrefix: expandLvlText(own.lvlText.slice(0, at), values, formats),
+    markerSuffix: expandLvlText(own.lvlText.slice(at + 2), values, formats),
+  };
+}
+
+const countedListItemsByMap = new WeakMap<
+  ReadonlyMap<string, ResolvedListItem>,
+  readonly CountedListItem[]
+>();
+
+/**
+ * The list items a body layout counted, in story order, with the counters each one drew with.
+ * Null without a count: the story is not the body, or nothing is numbered.
+ */
+export function countedListItemsOf(
+  items: ReadonlyMap<string, ResolvedListItem> | undefined
+): readonly CountedListItem[] | null {
+  if (!items) return null;
+  // One layout pass keeps one map, so an open dialog reads the list once per pass.
+  const cached = countedListItemsByMap.get(items);
+  if (cached) return cached;
+  const counted: CountedListItem[] = [];
+  for (const [paragraphId, item] of items) {
+    const source = listItemNumberSource(item);
+    counted.push({
+      paragraphId,
+      numId: item.numId,
+      level: item.ilvl,
+      numFmt: item.numFmt,
+      ...(item.ordinal !== undefined ? { ordinal: item.ordinal } : {}),
+      ...(source ? { counters: source.expandCounters } : {}),
+    });
+  }
+  countedListItemsByMap.set(items, counted);
+  return counted;
+}
+
+/**
+ * The list reads that restart and continue take: the definition, start value, and restart
+ * level of a level, how its marker draws the item's number, and whether it numbers headings through
+ * an outline paragraph style.
+ */
+export function listRestartReads(
+  linked: () => NumberingIndex,
+  styles: () => StyleCascadeTable | undefined,
+  numberingRoot: () => OoxmlElement | null
+): Pick<ListRestartDeps, 'levelCount' | 'markerFormat' | 'markerFormatAfter' | 'headingLevel'> {
+  return {
+    levelCount: (numId, level) => {
+      const resolved = resolveNumberingLevel(linked(), numId, level);
+      if (!resolved) return null;
+      // A replacing `w:lvl` states its own start, which wins over the `w:startOverride`.
+      const override = linked().nums.get(numId)?.overrides.get(level);
+      const start = override?.level?.start ?? resolved.startOverride ?? resolved.level.start;
+      return {
+        definition: resolved.abstractNumId,
+        start,
+        // `w:lvlRestart` (CT_DecimalNumber, §17.9.10), read as layout reads it.
+        restartAfter: lvlRestartTriggerIlvl(level, resolved.level.lvlRestart),
+      };
+    },
+    markerFormatAfter: (earlier, numId, level) => {
+      const index = linked();
+      // Count as layout counts: every earlier marker of the story, then the item.
+      const counters = createListCounterState(index);
+      for (const marker of earlier) counters.advance(marker.numId, marker.level);
+      const advance = counters.advance(numId, level);
+      return advance ? markerFormatOf(index, numId, level, expandCountersOf(advance)) : null;
+    },
+    markerFormat: (numId, level, values) => markerFormatOf(linked(), numId, level, values),
+    headingLevel: (numId, level) => {
+      const styleId = listDefinitionReads(linked, numberingRoot).listLevelStyleOf(numId, level);
+      return styleId !== null && isOutlineStyle(styles(), styleId);
+    },
+  };
 }

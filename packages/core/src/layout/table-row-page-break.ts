@@ -7,7 +7,7 @@
 // manual page break inside any cell. Only the body flow asks: a nested table's rows never
 // break the page. Positioned (`w:tblpPr`) tables do not yet support this row-break rule.
 //
-// From Word 2013 layout on, a row whose previous row keeps with the next (`w:keepNext`,
+// From compatibility mode 15 on, a row whose previous row keeps with the next (`w:keepNext`,
 // `table-row-keeps.ts`) does not start a new page: `rowStartsPage` there decides.
 //
 // Limit: a row that continues a vertical merge in ANY column ignores the property. Splitting
