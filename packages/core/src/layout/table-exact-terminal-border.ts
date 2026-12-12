@@ -105,24 +105,17 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
   const row = structure.rows.at(-1);
   if (!row || !exactShape(structure, row)) return null;
 
-  // Merge continuations still have bounded content. Only this eligibility view clears them.
-  // A nested table (`w:tbl` in `w:tc`, 17.4.37) stays inside its cell's clipped box, so it does
-  // not keep the closing rule inside either.
-  const probeRows = structure.rows.map((source) =>
-    source.cells.some(
-      (cell) => cell.vMergeContinue || cell.blocks.some((block) => block.kind === 'table')
+  // An exact w:trHeight (CT_Height, ECMA-376 Part 1 §17.4.80, ST_HeightRule §17.18.37)
+  // fixes the content height. Read the closing w:bottom (CT_Border, §§17.4.3 and 17.4.4)
+  // from the resolved cells. No speculative layout or scan of cell contents is needed.
+  // A row may skip columns (w:gridAfter and w:gridBefore, CT_DecimalNumber, §§17.4.14 and 17.4.15).
+  // Keep the existing limit for vertical cell text (w:textDirection, CT_TextDirection, §17.4.72).
+  if (
+    structure.rows.some((source) =>
+      source.cells.some((cell) => cell.textDirection !== 'horizontal')
     )
-      ? {
-          ...source,
-          cells: source.cells.map((cell) => ({
-            ...cell,
-            vMergeContinue: false,
-            blocks: cell.blocks.filter((block) => block.kind !== 'table'),
-          })),
-        }
-      : source
-  );
-  if (!canProbeBorderRows(probeRows, structure.columnWidthsPt.length)) return null;
+  )
+    return null;
   return closingBudget(structure, row);
 }
 

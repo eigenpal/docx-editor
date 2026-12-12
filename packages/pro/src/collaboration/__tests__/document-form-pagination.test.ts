@@ -42,6 +42,21 @@ test('two editors keep the same page breaks after concurrent edits and reopen', 
   await checkPeers(body, 11, [['Earlier'], ['Anchor'], ['First'], ['Scaled']]);
 });
 
+test('two editors leave room for the last border below a short first row', async () => {
+  // The body holds 145 pt. The 2 pt bottom border moves the last paragraph to page two.
+  const exact = '<w:trHeight w:hRule="exact" w:val="400"/>';
+  const form =
+    p('Lead', 90) +
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:bottom w:val="single" w:sz="16"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    `<w:tr><w:trPr><w:gridAfter w:val="1"/>${exact}</w:trPr><w:tc>${p('Cell')}</w:tc></w:tr>` +
+    `<w:tr><w:trPr>${exact}</w:trPr><w:tc>${p('Last')}</w:tc><w:tc>${p('Value')}</w:tc></w:tr></w:tbl>` +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Cell', 'Last'], ['After']]);
+});
+
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
   const cell = (text: string) =>
