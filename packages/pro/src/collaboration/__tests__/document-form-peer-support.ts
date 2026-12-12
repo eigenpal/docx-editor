@@ -10,14 +10,19 @@ import { expect } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import { caretAt, type TableFragmentRecord, type TextMeasurer } from '@docx-editor.dev/core/layout';
+import {
+  caretAt,
+  type PageRecord,
+  type TableFragmentRecord,
+  type TextMeasurer,
+} from '@docx-editor.dev/core/layout';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 interface FormOptions {
   measurer?: TextMeasurer;
-  checkTable?: (table: TableFragmentRecord) => void;
+  checkTable?: (table: TableFragmentRecord, page: PageRecord) => void;
   centered?: boolean;
   clippedSpaces?: boolean;
   dotted?: boolean;
@@ -122,8 +127,7 @@ export async function checkPeers(
   const sync = () => {
     for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
   };
-  type Page = ReturnType<NonNullable<Editor['surface']>['layout']>['pages'][number];
-  const blocks = (page: Page) =>
+  const blocks = (page: PageRecord) =>
     page.fragments.flatMap((f) =>
       f.kind === 'table'
         ? [f, ...f.rows.flatMap((row) => row.cells.flatMap((cell) => cell.blocks))]
@@ -167,11 +171,10 @@ export async function checkPeers(
       expect(geometry(cold)).toEqual(geometry(alice));
       if (checkTable) {
         for (const editor of [alice, bob, cold]) {
-          const table = editor
-            .surface!.layout()
-            .pages[0]!.fragments.find((f) => f.kind === 'table');
+          const first = editor.surface!.layout().pages[0]!;
+          const table = first.fragments.find((f) => f.kind === 'table');
           if (!table) throw new Error('Missing first-page table');
-          checkTable(table);
+          checkTable(table, first);
         }
       }
     } finally {

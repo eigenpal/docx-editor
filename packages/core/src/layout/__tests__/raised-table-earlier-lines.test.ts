@@ -199,6 +199,43 @@ test('earlier lines wrap beside a narrow page-positioned table', () => {
   expect(lineCount(beside)).toBeGreaterThan(lineCount(lay(words + p('Head'))));
 });
 
+const afterColumnBreak = (offset: number, width: number) => {
+  const float =
+    '<w:tblpPr w:vertAnchor="text" w:tblpY="0" w:horzAnchor="margin" ' + `w:tblpX="${offset}"/>`;
+  return lay(
+    table(float, width) +
+      p('First') +
+      '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' +
+      p('Last') +
+      '<w:sectPr><w:cols w:num="2" w:space="720"/></w:sectPr>'
+  );
+};
+
+test('a table in the first column can block the next column after a break', () => {
+  const at = blocks(afterColumnBreak(5040, 4320));
+  expect(at.First![0]).toBe(0);
+  // The paragraph mark after the column break opens the second column.
+  expect(at['']![0]).toBeCloseTo(at.T![1], 5);
+  expect(at.Last![0]).toBeCloseTo(at['']![1], 5);
+});
+
+test('a table outside the next column leaves it open', () => {
+  const at = blocks(afterColumnBreak(0, 4320));
+  expect(at.Last![0]).toBeLessThan(at.T![1]);
+});
+
+test('text fits beside the part of a table that enters the next column', () => {
+  const layout = afterColumnBreak(5040, 1440);
+  const last = layout.pages[0]!.fragments.find(
+    (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === 'Last'))
+  );
+  if (last?.kind !== 'paragraph') throw new Error('Missing second column');
+  const table = layout.pages[0]!.fragments.find((f) => f.kind === 'table')!;
+  const edge = table.box.x + table.box.width;
+  expect(last.lines[0]!.spans[0]!.box.x).toBeCloseTo(edge, 5);
+  expect(last.lines[0]!.box.y).toBeLessThan(60);
+});
+
 test('in two columns a raised table as wide as its column moves the earlier lines too', () => {
   const columns = '<w:sectPr><w:cols w:num="2" w:space="720"/></w:sectPr>';
   const raised = placed(lay(p('A') + p('B') + p('C') + table(RAISED, 4320) + p('Head') + columns));

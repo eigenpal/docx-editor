@@ -9,6 +9,7 @@ import {
   verticalBandOfExclusion,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
+import { leavesNoPassage } from './table-wrap-zone.ts';
 import type { PendingLine } from './pending-line.ts';
 import type { ParagraphFrame } from './paragraph-frame.ts';
 import type { FollowingAnchorTops } from './following-anchor-tops.ts';
@@ -323,6 +324,28 @@ export function createParagraphDrawingWrap(options: {
           );
         })
         .map((candidate) => {
+          if (
+            candidate.sourceKind === 'table' &&
+            !candidate.earlierSection &&
+            options.columns.count > 1 &&
+            candidate.columnIndex !== columnIndex
+          ) {
+            // Clip the same table to the column where this line will appear.
+            // Its anchor column can have a different width or no room beside it.
+            const left = options.columns.lefts[columnIndex]!;
+            const width = options.columns.widths[columnIndex]!;
+            const band = candidate.verticalBand;
+            const blocked = leavesNoPassage(band.x, band.x + band.width, left, width);
+            return {
+              ...candidate,
+              input: {
+                ...candidate.input,
+                contentLeft: left,
+                contentRight: left + width,
+                mode: blocked ? 'topAndBottom' : 'square',
+              },
+            };
+          }
           if (placement || !followingAnchor(candidate, index)) return candidate;
           const zone = shift === 0 ? candidate : localizeExclusionZones([candidate], 0, -shift)[0]!;
           // Include the trailing gap in the predecessor's wrap probe, without adding
@@ -450,15 +473,18 @@ export interface FollowingBreak {
 }
 
 /**
- * A raised table that moves the earlier lines it covers moves them in every column its band
- * crosses, not only in the column of its anchor.
+ * A floating table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) can cover
+ * another column (w:cols, CT_Columns, §17.6.4). The anchor order check above
+ * decides which lines can wrap. A column break (w:br, CT_Br, §17.3.3.1)
+ * leaves the table on the same page.
  */
 function reachesAcross(
   zone: ExclusionZone,
   left: number | undefined,
   width: number | undefined
 ): boolean {
-  if (zone.reachesEarlierLines !== true || left === undefined || width === undefined) return false;
+  if (left === undefined || width === undefined) return false;
+  if (zone.sourceKind !== 'table' && !zone.reachesEarlierLines) return false;
   const band = zone.verticalBand;
   return band.x < left + width && band.x + band.width > left;
 }

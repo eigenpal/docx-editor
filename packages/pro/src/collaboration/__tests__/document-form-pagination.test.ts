@@ -158,6 +158,26 @@ test('both editors keep the column width beside a blank cell with an end indent'
   });
 });
 
+test('both editors wrap a second column around a table anchored in the first column', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:tblpY="0" w:horzAnchor="margin" w:tblpX="2640"/>' +
+    '<w:tblW w:type="dxa" w:w="2160"/></w:tblPr><w:tblGrid><w:gridCol w:w="2160"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="800" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+    p('First') +
+    '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' +
+    p('Last') +
+    `<w:sectPr>${page}<w:cols w:num="2" w:space="480"/></w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Last']], {
+    checkTable(table, sheet) {
+      const last = sheet.fragments.at(-1)!;
+      expect(last.kind).toBe('paragraph');
+      expect(last.box.x).toBeCloseTo(132, 3);
+      expect(last.box.y).toBeGreaterThanOrEqual(table.box.y + table.box.height);
+    },
+  });
+});
+
 test('both editors keep the fitted percentage columns under a spanning cell', async () => {
   const form =
     '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
