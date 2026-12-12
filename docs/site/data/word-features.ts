@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set and clear custom or inherited tab stops, alignment, and leaders in the Paragraph dialog. Tabs wrap after full-width pictures, and the last two tabs can keep text at the right edge. Bar tabs remain saved but do not display and cannot be edited.',
+      'Set and clear custom or inherited tab stops, alignment, and leaders in the Paragraph dialog. Tabs wrap after full-width pictures and can keep text at the right edge. PDF export preserves gaps beside leaders, and bar tabs stay in the file without editing or display support.',
   },
   {
     id: 'paragraphs.frames',

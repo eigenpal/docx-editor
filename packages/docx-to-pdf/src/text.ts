@@ -19,8 +19,6 @@ import {
   glyphSizeFactorOf,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
-  TAB_LEADER_GLYPH,
-  tabLeaderPattern,
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
@@ -28,6 +26,7 @@ import {
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
+import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
 import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
@@ -130,7 +129,7 @@ export class TextWriter {
     visit: SemanticSpanVisit,
     page: PDFPage,
     marker = false,
-    repeat?: { at?: (absoluteX: number) => string },
+    repeat?: RepeatedGlyph,
     target?: string[]
   ): string {
     const { span, line, storyOrigin, absoluteBox } = visit;
@@ -142,7 +141,10 @@ export class TextWriter {
     const checkbox = legacyCheckboxOperators(visit, pageHeight(page));
     if (checkbox !== undefined) return checkbox;
     if (/^[\t\n\r\f]+$/.test(span.text)) {
-      if (span.tabLeader) return this.leader(visit, page);
+      if (span.tabLeader)
+        return tabLeaderOperators(visit, pageHeight(page), this.work, (part, repeated) =>
+          this.paint(part, page, false, repeated)
+        );
       // An underlined tab draws its rule across the tab: paint it as a space of the tab's
       // width, which places no ink of its own and keeps the run's underline metrics.
       if (span.text === '\t' && (span.style.underline || span.revisions?.length))
@@ -154,6 +156,10 @@ export class TextWriter {
       return '';
     };
     const shaped = this.session.shapeLaidOutText(span);
+    // A subset can cover the leader without covering the optional space.
+    // An unfilled end then stays empty, including in strict export.
+    if (repeat?.padding && (!shaped?.run.glyphs.length || shaped.run.glyphs.some((g) => !g.id)))
+      return '';
     // Name the font. Nearly every unshaped span is text in a family the document neither
     // embeds nor the bundle carries, and the reader's fix is to supply that family.
     const style = styleForFontSlot(span.style, span.fontSlot);
@@ -939,57 +945,5 @@ export class TextWriter {
       return report('font-embedding', reason);
     }
     return face;
-  }
-  private leader(visit: SemanticSpanVisit, page: PDFPage): string {
-    const glyph = TAB_LEADER_GLYPH.get(visit.span.tabLeader!);
-    if (!glyph || visit.absoluteBox.width <= 0) return '';
-    const advance = visit.span.tabLeaderAdvancePt;
-    if (!advance || advance <= 0) {
-      this.work.report(
-        'tab-leader-metrics',
-        'Tab leader has no measured advance',
-        visit.page.index
-      );
-      return '';
-    }
-    const x = visit.absoluteBox.x - visit.page.box.x;
-    const pattern = tabLeaderPattern(
-      visit.textboxDepth ? visit.span.box.x : x,
-      visit.absoluteBox.width,
-      advance
-    );
-    const y =
-      pageHeight(page) -
-      (visit.storyOrigin.y + visit.line.box.y - visit.page.box.y) -
-      visit.line.box.height;
-    const out = [
-      `q ${n(x)} ${n(y)} ${n(visit.absoluteBox.width)} ${n(visit.line.box.height)} re W n`,
-    ];
-    // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) repeats the same leader
-    // character. Its shape, font, and baseline stay fixed across the tab.
-    const absoluteBox = { ...visit.absoluteBox, width: advance };
-    const glyphVisit = {
-      ...visit,
-      absoluteBox,
-      span: {
-        ...visit.span,
-        text: glyph,
-        tabLeader: undefined,
-        style: {
-          ...visit.span.style,
-          characterSpacingPt: 0,
-          underline: null,
-          bold: visit.span.tabLeader === 'heavy' || visit.span.style.bold,
-        },
-      },
-    };
-    const repeat: { at?: (absoluteX: number) => string } = {};
-    for (let i = 0; i < pattern.count; i++) {
-      this.work.tick();
-      absoluteBox.x = visit.absoluteBox.x + pattern.offsetPt + i * advance;
-      out.push(repeat.at ? repeat.at(absoluteBox.x) : this.paint(glyphVisit, page, false, repeat));
-    }
-    out.push('Q');
-    return out.join('\n');
   }
 }

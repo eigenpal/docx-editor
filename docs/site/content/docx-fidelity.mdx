@@ -73,6 +73,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="paragraphs" />
 
 - When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
+- When you copy PDF text, spaces at the ends of a tab leader separate its marks from the surrounding text. A leader that fills the entire tab leaves no space.
 - When spaces reach the right margin, justified text fills the line up to the last visible word. The caret stays at the margin for clipped spaces.
 - A space can end a line before a number that starts with a period, such as `.136`. The period stays with its digits across formatting changes.
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
