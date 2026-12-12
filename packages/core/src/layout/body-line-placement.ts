@@ -46,6 +46,7 @@ import { lineBreakAfterFields, lineContentX, type PendingLine } from './pending-
 import type { LineRecord, TextMeasurer } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
+import { lineMarkerDrop } from './run-vertical-alignment.ts';
 
 /** Everything one placement of a body line reads. */
 export interface BodyLinePlacement {
@@ -308,6 +309,7 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
     leading: pendingLine.leading,
     trailingSpacing: pendingLine.trailingSpacing,
     ...lineEffectRoom(pendingLine),
+    ...lineMarkerDrop(pendingLine),
     ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),
     ...(pendingLine.characterFillBand ? { characterFillBand: pendingLine.characterFillBand } : {}),
     ...(pendingLine.manualBreakAfter ? { manualBreakAfter: true } : {}),

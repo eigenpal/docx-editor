@@ -114,6 +114,8 @@ export interface PendingLine {
    * first line after page breaks that open it ({@link holdsOnlyPageBreak}). Absent when zero.
    */
   firstLineOffset?: number;
+  /** Where the list marker sits against the line's baseline (`LineMarkerDrop`). */
+  markerDrop?: number;
   /**
    * The horizontal passage a float left this line, when that passage is narrower than the
    * paragraph's measure and holds the whole line.
@@ -589,6 +591,7 @@ export function frozenLine(line: PendingLine): PendingLine {
         ? { anchorClearanceBefore: line.anchorClearanceBefore }
         : {}),
       ...(line.firstLineOffset ? { firstLineOffset: line.firstLineOffset } : {}),
+      ...(line.markerDrop ? { markerDrop: line.markerDrop } : {}),
       ...(line.wrapSegment ? { wrapSegment: Object.freeze({ ...line.wrapSegment }) } : {}),
       ...(line.wrapPassages
         ? {

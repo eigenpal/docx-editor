@@ -28,6 +28,7 @@ import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import type { LineEffectRoom } from './run-text-effect-extent.ts';
+import type { LineMarkerDrop } from './run-vertical-alignment.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -326,7 +327,7 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord extends LineEffectRoom {
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */

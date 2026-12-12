@@ -53,6 +53,7 @@ import { withoutAnchorSinks } from './table-probe-deps.ts';
 import { nestedRowsAboveClip } from './clipped-nested-table.ts';
 import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
+import { lineMarkerDrop } from './run-vertical-alignment.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
 import { clipInlineDrawingRecordToRegion, shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { authoredCellFields, authoredRowFields } from './table-row-record-fields.ts';
@@ -603,6 +604,7 @@ function placeCellParagraph(
       leading: collapseHeight ? 0 : pendingLine.leading,
       trailingSpacing: collapseHeight ? 0 : pendingLine.trailingSpacing,
       ...(collapseHeight ? {} : lineEffectRoom(pendingLine)),
+      ...lineMarkerDrop(pendingLine),
       ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),
       ...(pendingLine.characterFillBand && !collapseHeight
         ? { characterFillBand: pendingLine.characterFillBand }

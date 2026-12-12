@@ -43,6 +43,7 @@ import {
   textEffectRoom,
 } from './paragraph-mark-metrics.ts';
 import { raiseLineToMarker } from './positioned-run-spacing.ts';
+import { centerLineRuns } from './run-vertical-alignment.ts';
 import { lineBoxMetrics } from './run-text-effect-extent.ts';
 import { paragraphMarkStyles } from './paragraph-mark-styles.ts';
 import { splitAtSpacedSoundMarks } from './sound-mark-pieces.ts';
@@ -839,15 +840,13 @@ export function breakParagraph(
       line.baseline += loweredRunHeight - line.height;
       line.height = loweredRunHeight;
     }
-    // The list marker is painted as furniture, but it sits on THIS line's baseline, so its
-    // face reserves space above it like the run the marker is in. The descent is the
-    // text's alone. Only the paragraph's first line carries a marker.
-    const firstLine = opensFirstLine();
+    const firstLine = opensFirstLine(); // Only the paragraph's first line carries a marker.
     if (firstLine && firstLineOffset !== 0) line.firstLineOffset = firstLineOffset;
-    const markerRise = firstLine ? raiseLineToMarker(line, markerAscent) : 0;
+    const lineMarker = centerLineRuns(line, measurer, flow, firstLine ? markerAscent : 0);
+    const markerRise = raiseLineToMarker(line, lineMarker);
     // Baseline of the visible glyph band before spacing: the line's baseline, less the room of
     // text effects above the glyphs. Paint's padding-top is `spaced.baseline - glyphBaseline`.
-    const marker = firstLine ? { ascent: markerAscent, room: flow?.firstLineMarkerEffectRoom } : {};
+    const marker = firstLine ? { ascent: lineMarker, room: flow?.firstLineMarkerEffectRoom } : {};
     const glyphBaseline = line.baseline - textEffectRoom(line, measurer, mark, lineSpacing, marker);
     borders.closeLine(line);
     publishSymbolFaceBaselines(line, measurer);

@@ -1,5 +1,6 @@
 import { storePendingLines } from './paragraph-break-cache-store.ts';
 import { paragraphAlignment } from './paragraph-alignment.ts';
+import { centersLineRuns } from './run-vertical-alignment.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 /** Internal contract shared by body flow and bounded/table stories. */
 import type { OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -306,6 +307,7 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'koreanHangingLineFills'
       ),
+      ...(centersLineRuns(formatting.props) ? { centersLineRuns: true } : {}),
       cjkPunctuationFit: justified,
       justified,
       lineSpacing:
