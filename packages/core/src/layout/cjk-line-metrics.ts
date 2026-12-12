@@ -1,38 +1,37 @@
-// A face that lists the CJK code pages takes a line of 1.3 times its own box (ascent plus
-// descent). Its own leading is absorbed, and the extra space is split above and below the
-// glyphs. A face with a one-em box takes at least that line in every role. A taller face takes it only
-// when it draws as the family that the run names: a packaged stand-in for a missing family, or
-// a glyph fallback, keeps its own box, which is not the box of the face it replaces.
+// An East Asian face adds 15% of its ascent plus descent on each side.
+// For a one-em face, round each side to whole font units. A taller face
+// uses its own enlarged box only when the run names that face.
 import { trustedFontBytes, type ResolvedFont } from './font-resource.ts';
+import { HEAD_TAG, OS2_TAG, tableDirectoryBase, tableOffset } from './sfnt-tables.ts';
 
-const cjkFaces = new WeakMap<ResolvedFont, boolean>();
-function hasCjkCodePages(font: ResolvedFont): boolean {
-  const cached = cjkFaces.get(font);
+const CJK_LINE_BOX_FACTOR = 1.3;
+const lineFactors = new WeakMap<ResolvedFont, number>();
+
+// Zero for a face without East Asian code pages. Cache once per selected face.
+function lineFactor(font: ResolvedFont): number {
+  const cached = lineFactors.get(font);
   if (cached !== undefined) return cached;
   const bytes = trustedFontBytes(font);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let supported = false;
-  // Admission validates the selected sfnt/TTC directory. These checks also bound
-  // reads of optional OS/2 fields that old fonts can omit.
-  const base = view.getUint32(0) === 0x74746366 ? view.getUint32(12 + font.faceIndex * 4) : 0;
-  const count = view.getUint16(base + 4);
-  for (let index = 0; index < count; index++) {
-    const record = base + 12 + index * 16;
-    if (view.getUint32(record) !== 0x4f532f32) continue;
-    const offset = view.getUint32(record + 8);
-    const length = view.getUint32(record + 12);
-    if (length >= 86 && offset <= bytes.byteLength - length && view.getUint16(offset) >= 1) {
-      // Windows code pages 932, 936, 949, and 950 (OS/2 bits 17–20).
-      supported = (view.getUint32(offset + 78) & 0x001e0000) !== 0;
-    }
-    break;
-  }
-  cjkFaces.set(font, supported);
-  return supported;
+  const base = tableDirectoryBase(view, bytes.byteLength, font.faceIndex);
+  const factor = base === null ? 0 : readLineFactor(view, base);
+  lineFactors.set(font, factor);
+  return factor;
 }
 
-/** The line of a CJK face: 1.3 times its face box. */
-const CJK_LINE_BOX_FACTOR = 1.3;
+function readLineFactor(view: DataView, base: number): number {
+  // OS/2 code page bits 17–20 select the East Asian line spacing.
+  const os2 = tableOffset(view, view.byteLength, base, OS2_TAG, 86);
+  if (os2 === null || view.getUint16(os2) < 1 || !(view.getUint32(os2 + 78) & 0x001e0000)) return 0;
+  const head = tableOffset(view, view.byteLength, base, HEAD_TAG, 54);
+  const units = head === null ? 0 : view.getUint16(head + 18);
+  if (units < 16 || units > 16384) return CJK_LINE_BOX_FACTOR;
+  // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) selects the face.
+  // Measured single spacing rounds each half of its extra leading in font
+  // units before w:spacing (CT_Spacing, §17.3.1.33, ST_LineSpacingRule,
+  // §17.18.48) scales the line. A 256-unit em takes 38 units on each side.
+  return 1 + (2 * Math.round(units * 0.15)) / units;
+}
 
 /**
  * The single-spaced line of `font` at `sizePt`, with the CJK line rule applied.
@@ -51,14 +50,13 @@ export function cjkLineMetrics(
 ): { height: number; baseline: number } {
   const faceBox = metrics.height - lineGap;
   const oneEm = Math.abs(faceBox - sizePt) <= roundingTolerance;
-  if ((!oneEm && !drawnAsNamedFace) || !hasCjkCodePages(font)) return metrics;
-  // MS Gothic lines at 11pt occupy 14.28pt before paragraph spacing, and SimSun lines at 12pt
-  // (a one-em box plus 0.14em of its own leading) occupy 15.6pt. A taller face scales its own
-  // box: Noto Sans CJK JP (1.448em) takes 1.882em, Malgun Gothic (1.33em) takes 1.729em, and
-  // Yu Gothic (1.102em plus 0.5em of leading) takes 1.433em, below its box plus leading.
+  if (!oneEm && !drawnAsNamedFace) return metrics;
+  const factor = lineFactor(font);
+  if (factor === 0) return metrics;
+  // A named taller face scales its own box. Substitutes retain a larger native gap.
   const height = drawnAsNamedFace
-    ? faceBox * CJK_LINE_BOX_FACTOR
-    : Math.max(metrics.height, sizePt * CJK_LINE_BOX_FACTOR);
+    ? faceBox * (oneEm ? factor : CJK_LINE_BOX_FACTOR)
+    : Math.max(metrics.height, sizePt * factor);
   const ascent = metrics.baseline - lineGap;
   return { height, baseline: ascent + (height - faceBox) / 2 };
 }

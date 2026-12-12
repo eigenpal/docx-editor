@@ -3,7 +3,6 @@ import {
   createFontResourceSnapshot,
   FontResolutionError,
   sha256FontBytes,
-  type ResolvedFont,
 } from '../font-resource.ts';
 import { DEFAULT_RUN_STYLE, type ResolvedRunStyle } from '../run-style.ts';
 import {
@@ -11,6 +10,7 @@ import {
   readCjkAutoSpacingFontMetrics,
 } from '../sfnt-auto-spacing-metrics.ts';
 import {
+  resolveMetricFixture,
   autoSpacingCollectionFixture,
   autoSpacingSfntFixture,
 } from './fixtures/sfnt-auto-spacing-fixture.ts';
@@ -21,25 +21,6 @@ const style = (fontSizePt = 14): ResolvedRunStyle => ({
   fontFamily: 'Metadata fixture',
   fontSizePt,
 });
-function resolved(bytes = autoSpacingSfntFixture(), faceIndex = 0): ResolvedFont {
-  const request = { family: 'Metadata fixture', weight: 400, style: 'normal' as const };
-  const snapshot = createFontResourceSnapshot({
-    epoch: 1,
-    maxFontBytes: 128 * 1024,
-    resources: [
-      { request, id: 'metadata-fixture', bytes, hash: sha256FontBytes(bytes), faceIndex },
-    ],
-    // This injected validator admits metadata fixtures only. These tests never shape glyphs.
-    validateFont: (value, index) =>
-      readCjkAutoSpacingFontMetrics(value, index)
-        ? { valid: true }
-        : { valid: false, diagnostic: 'Invalid metadata fixture' },
-  });
-  const font = snapshot.resolve(request);
-  if (font instanceof FontResolutionError) throw font;
-  return font;
-}
-
 test('SFNT average metrics preserve their own face and units per em', () => {
   expect(readCjkAutoSpacingFontMetrics(autoSpacingSfntFixture(), 0)?.averageAdvanceEm).toBe(0.5);
   const data = autoSpacingCollectionFixture();
@@ -79,7 +60,7 @@ test('SFNT reader rejects duplicate missing truncated and out-of-range tables', 
 });
 
 test('resolved metric scales only derived whitespace and caches one parse per admitted face', () => {
-  const font = resolved();
+  const font = resolveMetricFixture();
   let reads = 0;
   const metric = createResolvedCjkAutoSpacingGapMetric(
     () => font,
@@ -95,7 +76,7 @@ test('resolved metric scales only derived whitespace and caches one parse per ad
 
 test('resolved metric refuses missing faces invalid metrics and authored transformations', () => {
   expect(createResolvedCjkAutoSpacingGapMetric(() => null)!(style())).toBeUndefined();
-  const metric = createResolvedCjkAutoSpacingGapMetric(() => resolved())!;
+  const metric = createResolvedCjkAutoSpacingGapMetric(() => resolveMetricFixture())!;
   for (const delta of [
     { characterSpacingPt: 0.1 },
     { horizontalScalePercent: 90 },
@@ -104,7 +85,9 @@ test('resolved metric refuses missing faces invalid metrics and authored transfo
   ])
     expect(metric({ ...style(), ...delta } as ResolvedRunStyle)).toBeUndefined();
   expect(
-    createResolvedCjkAutoSpacingGapMetric(() => resolved(autoSpacingSfntFixture(32767)))!(style())
+    createResolvedCjkAutoSpacingGapMetric(() =>
+      resolveMetricFixture(autoSpacingSfntFixture(32767))
+    )!(style())
   ).toBeUndefined();
 });
 
@@ -112,7 +95,7 @@ test('metadata fixture predictions retain all 32 reference gap observations and 
   expect(observations.rows).toHaveLength(32);
   expect(observations.tolerancePt).toBe(0.2);
   for (const row of observations.rows) {
-    const font = resolved(autoSpacingSfntFixture(row.averageWidth, row.unitsPerEm));
+    const font = resolveMetricFixture(autoSpacingSfntFixture(row.averageWidth, row.unitsPerEm));
     const gap = createResolvedCjkAutoSpacingGapMetric(() => font)!(style(row.sizePt))!;
     expect(gap).toBeCloseTo(row.expectedGapPt, 12);
     expect(Math.abs(gap - row.referenceAdvancePt)).toBeLessThanOrEqual(observations.tolerancePt);

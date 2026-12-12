@@ -3,17 +3,19 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { updateSurfaceMeasurement } from '../../../../core/src/editor/surface-measurement.ts';
 import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
 import { expect } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import { caretAt, type TableFragmentRecord } from '@docx-editor.dev/core/layout';
+import { caretAt, type TableFragmentRecord, type TextMeasurer } from '@docx-editor.dev/core/layout';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 interface FormOptions {
+  measurer?: TextMeasurer;
   checkTable?: (table: TableFragmentRecord) => void;
   centered?: boolean;
   clippedSpaces?: boolean;
@@ -44,6 +46,7 @@ export async function checkPeers(
     reference,
     checkbox,
     checkTable,
+    measurer,
     centered,
     clippedSpaces,
     dotted,
@@ -112,6 +115,8 @@ export async function checkPeers(
     });
   });
   type Editor = ReturnType<typeof createDocxEditor>;
+  if (measurer)
+    for (const editor of editors) updateSurfaceMeasurement(editor.surface!, { measurer });
   const [alice, bob] = editors as [Editor, Editor];
   const sync = () => {
     for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
@@ -157,6 +162,7 @@ export async function checkPeers(
       document: await alice.save(),
     });
     try {
+      if (measurer) updateSurfaceMeasurement(cold.surface!, { measurer });
       expect(geometry(cold)).toEqual(geometry(alice));
       if (checkTable) {
         for (const editor of [alice, bob, cold]) {

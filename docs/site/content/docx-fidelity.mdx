@@ -387,6 +387,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - For fonts with a legacy line gap adjustment, scaled text uses the font’s own line gap. Normal-width Latin text keeps the adjustment.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
 - The editor matches the requested style first, then selects a weight from the available faces. Bold text can use weight 600.
+- For East Asian fonts with a one-em box, automatic line spacing rounds the extra space in font units. This keeps repeated checkbox lines aligned.
 - An unmapped word joiner can increase automatic line height without adding width.
 - A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
