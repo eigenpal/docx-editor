@@ -540,6 +540,38 @@ function modernMixedLeadPt(
 }
 
 /**
+ * A negative w:tblInd and a percentage w:tblW (CT_TblWidth, ECMA-376 Part 1,
+ * §§17.4.50 and 17.4.63) can put the grid across both text margins. If the
+ * leading side of the first row has no w:tcBorders rule (CT_TcBorders, §17.4.66),
+ * the grid starts at the indent. Later rules sit on the same grid lines.
+ */
+function openPercentGridAcrossMargins(
+  rows: readonly SemanticTableRow[],
+  table: SideRuleTableShape
+): boolean {
+  if (
+    table.widthType !== 'pct' ||
+    table.alignment !== 'left' ||
+    table.indentPt >= 0 ||
+    !hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules')
+  )
+    return false;
+  const first = rows[0]?.cells[0];
+  if (
+    !first ||
+    first.gridColumn !== 0 ||
+    (first.contentBorders ?? first.borders).left.state === 'edge'
+  )
+    return false;
+  const width = table.columnWidthsPt.reduce((sum, column) => sum + column, 0);
+  return (
+    table.indentPt + width > table.containerWidthPt + 1e-6 &&
+    hasSimpleSideRule(rows) &&
+    outerSideRulesSimple(rows, table.columnWidthsPt.length)
+  );
+}
+
+/**
  * Admit simple collapsed side rules to the shared-grid-line geometry.
  *
  * Modes 11, 12 and 14 (and an absent mode) take it for every top-level, collapsed, unpositioned
@@ -630,6 +662,8 @@ function sharedGridLineDecision(
     uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length) === undefined &&
     hasPartialSimpleSideGrid(rows, table.columnWidthsPt.length);
   if (!legacyMode && !modernCentred && !partialGrid && outerRuleOffsetPt === undefined) {
+    if (!modernGridWidth && openPercentGridAcrossMargins(rows, table))
+      return { legacyMode, modernGridWidth: true, outerRuleOffsetPt: 0, unequalSides: true };
     const lead = modernMixedLeadPt(rows, table);
     if (lead !== undefined)
       return { legacyMode, modernGridWidth, outerRuleOffsetPt: lead / 2, unequalSides: true };
@@ -642,7 +676,7 @@ function sharedGridLineDecision(
     // that overflows its container. These keep the full-stroke inset: a uniform grid that
     // widens past its room (above), an AutoFit grid that overflows without such a stated
     // width, an outer rule that is not simple (ST_Border, 17.18.2), and a
-    // percentage width with mixed rules, whose narrower grid this shape does not model.
+    // percentage width with mixed rules that does not meet the conditions above.
     const columns = table.columnWidthsPt.length;
     if (
       !hasCompatibilityRule(mode, 'modernGridLineSideRules') ||

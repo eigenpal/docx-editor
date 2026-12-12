@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert tables and edit cell text with fixed or automatic widths. Compatibility settings affect column widths with merged cells, indents, gaps in side borders, and dotted or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Insert tables and edit cell text with fixed or automatic widths. Compatibility settings affect merged cells, overhanging percentage tables, indents, gaps in side borders, and dotted or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',

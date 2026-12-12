@@ -11,6 +11,7 @@ import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ROOM = 300;
 interface Shape {
+  readonly indent?: number;
   readonly rows?: (row: string) => string;
   readonly width?: string;
   readonly type?: string;
@@ -42,6 +43,7 @@ function source(shape: Shape = {}) {
     `<w:tbl><w:tblPr>${shape.bidi ? '<w:bidiVisual/>' : ''}` +
     `<w:tblW w:w="${shape.width ?? '5000'}" w:type="${type}"/>` +
     `${shape.jc ? `<w:jc w:val="${shape.jc}"/>` : ''}${shape.fixed ? '<w:tblLayout w:type="fixed"/>' : ''}` +
+    (shape.indent ? `<w:tblInd w:w="${shape.indent}" w:type="dxa"/>` : '') +
     `${borders}<w:tblCellMar><w:left w:w="${margin * 20}" w:type="dxa"/>` +
     `<w:right w:w="${margin * 20}" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
     `<w:tblGrid><w:gridCol w:w="${col}"/><w:gridCol w:w="${col}"/></w:tblGrid>` +
@@ -126,6 +128,39 @@ test('a missing outer edge or a partly ruled row cannot establish a common rule'
   expect(
     read({ rows: (row) => row + separator + row, innerSz: 4 }).outerRuleOffsetPt
   ).toBeUndefined();
+});
+
+const overhang: Shape = {
+  indent: -360,
+  width: '6000',
+  col: 3600,
+  innerSz: 4,
+  rows: (row) => separator + row,
+};
+
+test('a percentage grid that extends into both margins keeps its open leading edge', () => {
+  for (const fixed of [false, true]) {
+    const result = read({ ...overhang, fixed });
+    expect(grid(result)).toBeCloseTo(360);
+    expect(result.outerRuleOffsetPt).toBe(0);
+    expect(result.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+    for (const cell of result.rows[1]!.cells) expect(cell.centeredSideRules).toBe(true);
+  }
+});
+
+test('a grid must reach both margins and start without a leading rule', () => {
+  for (const change of [
+    { indent: 0 },
+    { indent: -1200 },
+    { width: '5000' },
+    { jc: 'right' },
+    { sz: 0 },
+    { rows: (row: string) => row + separator },
+  ] satisfies Shape[]) {
+    const result = read({ ...overhang, ...change });
+    expect(result.outerRuleOffsetPt).toBeUndefined();
+    expect(result.rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+  }
 });
 
 test('mixed and absent rules keep the previous percentage geometry', () => {

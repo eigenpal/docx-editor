@@ -113,6 +113,19 @@ test('both editors preserve the column grid across a full-width gap in the side 
   await checkPeers(form, 15, [['First', 'Last']], { gridWidth: 239.5 });
 });
 
+test('both editors align a wide percentage table with its open leading edge', async () => {
+  const rule = 'w:val="single" w:sz="12"';
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="pct"/><w:tblInd w:w="-360" w:type="dxa"/>' +
+    `<w:tblBorders><w:left ${rule}/><w:right ${rule}/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>` +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders><w:left w:val="nil"/>' +
+    `<w:right w:val="nil"/></w:tcBorders></w:tcPr>${p('First')}</w:tc></w:tr>` +
+    `<w:tr><w:tc>${p('Last')}</w:tc><w:tc>${p('Value')}</w:tc></w:tr></w:tbl>` +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Last']], { gridWidth: 288, gridStart: -18 });
+});
+
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
   const cell = (text: string) =>
@@ -542,6 +555,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 
 interface FormOptions {
   gridWidth?: number;
+  gridStart?: number;
   centered?: boolean;
   clippedSpaces?: boolean;
   dotted?: boolean;
@@ -571,6 +585,7 @@ async function checkPeers(
     reference,
     checkbox,
     gridWidth,
+    gridStart,
     centered,
     clippedSpaces,
     dotted,
@@ -760,6 +775,12 @@ async function checkPeers(
     if (gridWidth !== undefined) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table');
       expect(table?.box.width).toBeCloseTo(gridWidth, 3);
+      if (gridStart !== undefined) {
+        expect(table?.box.x).toBeCloseTo(gridStart, 3);
+        const label = table!.rows[1]!.cells[0]!.blocks[0]!;
+        if (label.kind !== 'paragraph') throw new Error('Missing ruled cell label');
+        expect(label.lines[0]!.box.x).toBeCloseTo(gridStart + 0.75, 3);
+      }
     }
     if (clippedSpaces) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
