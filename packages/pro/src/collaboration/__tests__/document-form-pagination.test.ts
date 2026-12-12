@@ -602,6 +602,34 @@ test('two editors reserve the closing rule even with a saved page break in the r
   await checkPeers(form, 15, [['First'], ['Middle'], ['Last']]);
 });
 
+test('two editors keep text below the widest closing border of a nested table', async () => {
+  const cell = (text: string, width: number) =>
+    '<w:tc><w:tcPr><w:tcW w:w="1800" w:type="dxa"/><w:tcBorders>' +
+    `<w:bottom w:val="single" w:sz="${width}"/></w:tcBorders></w:tcPr>${p(text)}</w:tc>`;
+  const inner =
+    '<w:tbl><w:tblPr><w:tblW w:w="3600" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="600"/></w:trPr>' +
+    cell('Left', 4) +
+    cell('Right', 18) +
+    '</w:tr></w:tbl>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Before') +
+    inner +
+    p('After') +
+    `</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Before', 'After']], {
+    checkTable(table) {
+      const blocks = table.rows[0]!.cells[0]!.blocks;
+      const nested = blocks[1]!;
+      expect(nested.kind).toBe('table');
+      expect(nested.box.height).toBeCloseTo(32.25, 5);
+      expect(blocks[2]!.box.y).toBeCloseTo(nested.box.y + nested.box.height, 5);
+    },
+  });
+});
+
 test('two editors keep vertical labels and remote selections aligned after reconnection', async () => {
   const cell = (dir: string, label: string) =>
     `<w:tc><w:tcPr><w:textDirection w:val="${dir}"/></w:tcPr>${p(label)}</w:tc>`;

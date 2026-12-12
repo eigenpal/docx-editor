@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Use the table context menu to split rows across pages and repeat header rows. Rows leave space for closing borders and the opening border on the next page. Overlapping merged cells can continue across pages when their text fits the combined heights of rows that cannot split.',
+      'Use the table context menu to split rows across pages and repeat header rows. Single rows and tables with horizontal grid lines reserve the widest closing border. Overlapping merged cells can continue across pages when their text fits the combined heights of rows that cannot split.',
   },
   {
     id: 'tables.nested',
@@ -595,7 +595,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit and resize nested tables without changing their outer tables. Header rows and merged cells affect where nested tables split across pages. Fixed tables with absolute widths can extend past their cells.',
+      'Edit and resize nested tables without changing their outer tables. Rows with exact heights reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
   },
   {
     id: 'tables.conditional-formatting',

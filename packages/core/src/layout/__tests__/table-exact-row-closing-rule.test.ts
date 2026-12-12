@@ -5,8 +5,8 @@
 // `w:tcBorders/w:bottom` (CT_Border, 17.4.3), or else from the table's `w:tblBorders/w:bottom`
 // (17.4.4); the cell border wins over the table border (17.4.66). The last row grows by its
 // widest rule. A page or column break (`w:br`, CT_Br, ST_BrType, 17.3.3.1 and 17.18.4) inside
-// a cell does not change that. Header and footer tables follow the same rule. A table in a
-// cell keeps the rule inside its row.
+// a cell does not change that. Header and footer tables follow the same rule. A nested
+// table keeps an isolated table bottom border inside its row.
 
 import { expect, test } from 'bun:test';
 import { applyTreeOp } from '../../store/store/tree-ops.ts';
@@ -33,6 +33,8 @@ const rule = (side: string, sz: number | 'nil') =>
 interface TableOptions {
   /** `w:tblBorders/w:bottom` in eighths of a point. */
   readonly tableBottom?: number;
+  readonly onlyRow?: boolean;
+  readonly insideRule?: boolean;
   /** `w:tcBorders/w:bottom` of each cell of the last row; undefined leaves it out. */
   readonly cellBottoms?: readonly (number | 'nil' | undefined)[];
   readonly hRule?: 'exact' | 'atLeast';
@@ -45,7 +47,7 @@ function table(options: TableOptions = {}): string {
   const borders =
     options.tableBottom === undefined
       ? ''
-      : `<w:tblBorders>${rule('bottom', options.tableBottom)}</w:tblBorders>`;
+      : `<w:tblBorders>${rule('bottom', options.tableBottom)}${options.insideRule ? rule('insideH', 4) : ''}</w:tblBorders>`;
   const row = (last: boolean, texts: readonly string[]) =>
     `<w:tr><w:trPr><w:trHeight w:val="${EXACT * 20}" w:hRule="${options.hRule ?? 'exact'}"/></w:trPr>${texts
       .map((text, index) => {
@@ -62,7 +64,7 @@ function table(options: TableOptions = {}): string {
   return (
     `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/>${borders}<w:tblLayout w:type="fixed"/></w:tblPr>` +
     `<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>` +
-    row(false, ['Alpha', 'Beta']) +
+    (options.onlyRow ? '' : row(false, ['Alpha', 'Beta'])) +
     row(true, ['Gamma', 'Delta']) +
     '</w:tbl>'
   );
@@ -206,6 +208,39 @@ test('a table in a cell keeps the closing rule inside its exact last row', () =>
     tableOf(tableOf(layout.pages[0]!.fragments).rows[0]!.cells[0]!.blocks);
   const ruled = innerOf(bodyLayout(outer(table({ tableBottom: 12 }))));
   expect(ruled.box.height).toBeCloseTo(2 * EXACT, 6);
+});
+
+test('a single exact row reserves the widest border once, in either column order', () => {
+  for (const cellBottoms of [
+    [undefined, 18],
+    [18, undefined],
+    [18, 4],
+    [4, 18],
+  ]) {
+    const xml = table({ onlyRow: true, tableBottom: 4, cellBottoms });
+    const shape = bodyShape(bodyLayout(xml));
+    expect(shape.lastRow).toBeCloseTo(EXACT + 2.25, 6);
+    expect(shape.gapToAfter).toBeCloseTo(0, 6);
+  }
+});
+
+test('the widest closing border sets the height below a horizontal grid', () => {
+  const xml = table({ tableBottom: 4, cellBottoms: [18, undefined], insideRule: true });
+  expect(bodyShape(bodyLayout(xml)).lastRow).toBeCloseTo(EXACT + 2.25, 6);
+});
+
+test('an exact row closes the horizontal grid of a nested table before the next paragraph', () => {
+  for (const options of [{ tableBottom: 12, insideRule: true }, { cellBottoms: [12, 12] }]) {
+    const outer =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+      table(options) +
+      para('Inside') +
+      '</w:tc></w:tr></w:tbl>';
+    const blocks = tableOf(bodyLayout(outer).pages[0]!.fragments).rows[0]!.cells[0]!.blocks;
+    const inner = tableOf(blocks);
+    expect(inner.box.height).toBeCloseTo(2 * EXACT + 1.5, 6);
+    expect(blocks[1]!.box.y).toBeCloseTo(inner.box.y + inner.box.height, 6);
+  }
 });
 
 test('typing in an exact last row with mixed rules keeps incremental layout equal to a fresh one', () => {
