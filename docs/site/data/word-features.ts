@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set and clear tab stops in the Paragraph dialog, including stops inherited from styles. Alignment tabs and dot, hyphen, or underscore leaders display, and tabs wrap after full-width inline pictures. Bar tabs remain saved but do not display and cannot be edited.',
+      'Set and clear custom or inherited tab stops in the Paragraph dialog. Tabs support alignment, leaders, wrapping after full-width pictures, and pairs that keep text at the right edge. Bar tabs remain saved but do not display and cannot be edited.',
   },
   {
     id: 'paragraphs.frames',

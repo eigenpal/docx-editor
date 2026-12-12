@@ -178,6 +178,30 @@ test('both editors wrap a second column around a table anchored in the first col
   });
 });
 
+test('both editors keep a tab pair with its right-aligned label', async () => {
+  const row =
+    '<w:tr><w:tc><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2400"/>' +
+    '<w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
+    `<w:r><w:t>${'x'.repeat(24)}</w:t><w:tab/></w:r><w:r><w:tab/><w:t>Page</w:t></w:r>` +
+    '</w:p></w:tc></w:tr>';
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `${row}</w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Page']], {
+    measurer: createFixedMeasurer(6, 12),
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const spans = block.lines[1]!.spans;
+      expect(spans.map((span) => span.text).join('')).toBe('\t\tPage');
+      const label = spans.at(-1)!;
+      expect(label.box.x + label.box.width).toBeCloseTo(table.box.x + 240, 5);
+    },
+  });
+});
+
 test('both editors preserve column positions when a row clears the table borders', async () => {
   const row = (text: string, rules = '') =>
     `<w:tr>${rules}<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>${p(text)}</w:tc>` +

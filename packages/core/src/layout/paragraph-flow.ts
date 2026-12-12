@@ -26,6 +26,7 @@ import {
   tabBehindPen,
   tabLineClose,
   tabOpensLineEdge,
+  tabPairStart,
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
@@ -1150,6 +1151,7 @@ export function breakParagraph(
           (activeExclusionZones().length === 0 ||
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
         const penBefore = lineOrigin() + line.width;
+        const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
         const close = tabLineClose(tabStops, penBefore, rightEdge, {
           scope: replayScope,
@@ -1160,6 +1162,7 @@ export function breakParagraph(
           plain: plainTab,
           lineFull: line.width >= lineAvailable(),
           contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+          pairStart: tabPairStart(pieces, pieceIndex, boundary, fresh.x),
           behindPen: tabBehindPen(piece, penBefore, indentLeft, rightEdge, flow, paragraphRtl),
           unbounded: segmentRight === Number.POSITIVE_INFINITY,
           opensPast: tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
@@ -1193,7 +1196,6 @@ export function breakParagraph(
         const stopXAtPen = () => (paragraphRtl ? leading + lineOffset() + line.width : penX());
         let placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         const chopsWord = canChopAfterTabs() && tabAllowsWordChop(piece);
-        const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         const pen = { x: penX(), stopX: stopXAtPen(), room: lineAvailable() - line.width };
         if (
           plainTab &&

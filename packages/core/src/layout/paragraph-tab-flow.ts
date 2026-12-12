@@ -52,6 +52,8 @@ export interface TabCloseOptions {
   readonly lineFull: boolean;
   /** Content that takes room follows the tab. */
   readonly contentFollows: boolean;
+  /** Pen on the next line if this tab starts a sequence of pairs. */
+  readonly pairStart?: number | undefined;
   /**
    * The line has no bound: a legacy mode, after a stop at or past the right indent that keeps
    * its position (an aligned stop, see `alignedStopBound`, or a custom left stop past the margin).
@@ -63,6 +65,47 @@ export interface TabCloseOptions {
    * line.
    */
   readonly opensPast?: number | undefined;
+}
+
+/**
+ * Adjacent w:tab characters (CT_Empty, ECMA-376 Part 1 §17.3.3.32) can span
+ * runs. Count only at the start of the sequence. Each full line takes two
+ * tabs. An odd sequence can use the remaining right stop on this line.
+ */
+export function tabPairStart(
+  pieces: readonly Piece[],
+  index: number,
+  boundary: number,
+  start: number
+): number | undefined {
+  const text = pieces[index]!.text;
+  const previous = boundary > 1 ? text[boundary - 2] : pieces[index - 1]?.text.at(-1);
+  if (previous === '\t') return undefined;
+  let count = 1;
+  for (let i = index; i < pieces.length; i++) {
+    const piece = pieces[i]!;
+    if (piece.positionalTab || piece.text.length === 0) break;
+    let offset = i === index ? boundary : 0;
+    while (piece.text[offset] === '\t') {
+      count++;
+      offset++;
+    }
+    if (offset < piece.text.length) break;
+  }
+  return count % 2 === 0 ? start : undefined;
+}
+
+/**
+ * For a center stop followed by a right stop at the edge, passing the center
+ * leaves only one stop for two tabs. Start both on the next line if the same
+ * pair of stops is available there. ECMA-376 Part 1 §17.3.1.38 w:tabs (CT_Tabs),
+ * §17.3.1.37 w:tab (CT_TabStop), §17.18.84 ST_TabJc.
+ */
+function canReplayPair(tabs: ResolvedTabStops, start: number, edge: number): boolean {
+  const first = nextTabDestination(tabs, start, Infinity);
+  if (first.alignment !== 'center' || first.leader) return false;
+  const second = nextTabDestination(tabs, first.positionPt, Infinity);
+  return second.alignment === 'right' && second.positionPt === edge;
 }
 
 /**
@@ -115,6 +158,16 @@ export function tabClosesLine(
   const next = nextTabDestination(tabs, currentX, Number.POSITIVE_INFINITY);
   const pastEdge = next.alignment === 'left' && tabStopPastPen(next.positionPt, rightEdge);
   if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
+  if (
+    contentFollows &&
+    !edgeStopKeepsTabs &&
+    options.pairStart !== undefined &&
+    next.alignment === 'right' &&
+    !next.leader &&
+    Math.abs(next.positionPt - rightEdge) <= TAB_PEN_TOLERANCE_PT &&
+    canReplayPair(tabs, options.pairStart, next.positionPt)
+  )
+    return true;
   if (!pastEdge) return false;
   // `next` is a custom stop here, or a default stop, which opens the next line below anyway.
   if (opensPast !== undefined && tabStopPastPen(next.positionPt, opensPast)) return true;
