@@ -57,7 +57,7 @@ test('a legacy mode beside a wrapping object brings a stop past the edge back to
 });
 
 /** A 144pt picture at the right edge of the 468pt column: the passage beside it ends at 324pt. */
-function layoutBesideRightObject(stop: string) {
+function layoutBesideRightObject(stop: string, content = run('Name') + tab + run('value')) {
   const xml = squareAnchorAtLeft({ text: 'X' })
     .replace(
       '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset>',
@@ -67,7 +67,7 @@ function layoutBesideRightObject(stop: string) {
       '<w:p><w:r><w:drawing>',
       `<w:p><w:pPr><w:tabs>${stop}</w:tabs></w:pPr><w:r><w:drawing>`
     )
-    .replace('<w:r><w:t>X</w:t></w:r>', run('Name') + tab + run('value'));
+    .replace('<w:r><w:t>X</w:t></w:r>', content);
   const part = load(xml);
   const result = layoutSemanticDocument(part, 1, {
     measurer,
@@ -84,4 +84,14 @@ test('a tab whose stop a wrapping object covers to the line end opens the next l
   expect(texts(layoutBesideRightObject('<w:tab w:val="left" w:pos="3600"/>'))).toEqual([
     'Name\tvalue',
   ]);
+});
+
+test('a right stop or positional tab that ends the line beside the object keeps its line', () => {
+  // Right alignment (`w:ptab`, `CT_PTab`, 17.3.3.23) aligns nothing at the covered stop, so the
+  // line does not close. A left stop there still opens the next line (above).
+  const ptab = '<w:r><w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/></w:r>';
+  expect(texts(layoutBesideRightObject('', run('Name') + ptab))).toEqual(['Name\t']);
+  expect(
+    texts(layoutBesideRightObject('<w:tab w:val="right" w:pos="9360"/>', run('Name') + tab))
+  ).toEqual(['Name\t']);
 });

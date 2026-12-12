@@ -670,7 +670,9 @@ export function breakParagraph(
    * to its right on this line: a floating object's wrap zone (`wp:wrapSquare`, CT_WrapSquare,
    * ECMA-376 Part 1, 20.4.2.17) covers the stop and reaches the line end. The tab character
    * (`w:tab`, CT_Empty, 17.3.3.32) then opens the next line. A passage to the right keeps it.
-   * Beside only a frame, a table, or page furniture, the tab keeps its line.
+   * Beside only a frame, a table, or page furniture, the tab keeps its line. Only a left stop
+   * closes the line here. A center or right stop, also one of a positional tab (`w:ptab`,
+   * CT_PTab, 17.3.3.23), keeps it.
    */
   const tabStopPastLastPassage = (width: number): boolean => {
     const zones = activeExclusionZones();
@@ -1199,7 +1201,11 @@ export function breakParagraph(
           closeLine();
           placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         }
-        if (holdsContent() && tabStopPastLastPassage(placed.width)) {
+        if (
+          holdsContent() &&
+          placed.destination.alignment === 'left' &&
+          tabStopPastLastPassage(placed.width)
+        ) {
           closeLine();
           placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         }
