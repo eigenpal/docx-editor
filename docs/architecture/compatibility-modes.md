@@ -56,6 +56,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `headerFooterAnchorsWrapText` | `modern` | Header and footer text wraps around anchored objects |
 | `headerRowsKeepWithBody` | `modern` | Header rows keep with the opening body rows |
 | `justifiedSpaceShrink` | `modern` | Justified lines may shrink spaces |
+| `breakAfterInitialHyphen` | `modern` | A hyphen-minus after a space can end a line before a Latin letter. Column widths use the same rule. |
 | `balancedSpaceShrink` | `modern` | With `w:balanceSingleByteDoubleByteWidth`, a space at the balanced width keeps it when a justified or distributed line shrinks its spaces |
 | `keepNextGivesTailLines` | `modern` | When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page |
 | `legacyPercentTableContentWidth` | `legacy` | A percent-width table resolves against the legacy content width |

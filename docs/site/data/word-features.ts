@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justification handles trailing spaces, punctuation across runs, numbers like .136 at line starts, and natural final-line spacing. Distributed paragraphs stretch spaces and characters, and compatibility settings affect spacing near tabs, breaks, objects, and East Asian text.',
+      'Align paragraphs, center mixed sizes vertically, or distribute spaces and characters. Justification handles trailing spaces, punctuation across runs, numbers like .136 at line starts, and natural final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
   },
   {
     id: 'paragraphs.east-asian-typography',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set and clear custom or inherited tab stops in the Paragraph dialog. Tabs support alignment, leaders, wrapping after full-width pictures, and pairs that keep text at the right edge. Bar tabs remain saved but do not display and cannot be edited.',
+      'Set and clear custom or inherited tab stops, alignment, and leaders in the Paragraph dialog. Tabs wrap after full-width pictures, and the last two tabs can keep text at the right edge. Bar tabs remain saved but do not display and cannot be edited.',
   },
   {
     id: 'paragraphs.frames',

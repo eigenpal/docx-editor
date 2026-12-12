@@ -71,14 +71,17 @@ describe('paired center and right stops at the text edge', () => {
     expect(lines('Label', tabs(2) + run('Page'), indent + stops())).toEqual(['Label\t', '\tPage']);
   });
 
-  test('three tabs leave the first one on the original line', () => {
+  test('each center stop can take one tab before the final pair', () => {
     for (const group of [tabs(3), tabs(1) + tabs(1) + tabs(1)]) {
-      expect(lines(label, group + run('Page'))).toEqual([label + '\t', '\t\tPage']);
+      expect(lines('Short', group + run('Page'))).toEqual(['Short\t', '\t\tPage']);
     }
   });
 
-  test('two pairs use the center and right stops on successive lines', () => {
-    expect(lines(label, tabs(1) + tabs(3) + run('Page'))).toEqual([label, '\t\t', '\t\tPage']);
+  test('four tabs leave a line with a center tab before the page number', () => {
+    for (const group of [tabs(4), tabs(1) + tabs(3), tabs(1).repeat(4)]) {
+      expect(lines('Short', group + run('Page'))).toEqual(['Short\t', '\t', '\t\tPage']);
+    }
+    expect(lines(label, tabs(3) + run('Page'))).toEqual([label, '\t', '\t\tPage']);
   });
 
   test('an earlier stop or a visible leader keeps the first tab on the original line', () => {

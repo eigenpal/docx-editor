@@ -134,6 +134,11 @@ export const MODE_RULES = {
     'Justified lines may shrink spaces to fit one more word',
     'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1 §17.15.3.4) selects the mode.
+  breakAfterInitialHyphen: modern(
+    'A hyphen-minus after a space can end a line before a Latin letter',
+    'ECMA-376 Part 1 §17.3.3.31 t'
+  ),
   balancedSpaceShrink: modern(
     'With balanced single-byte and double-byte widths, a space at the balanced width keeps it when justified and distributed lines shrink their spaces',
     'ECMA-376 Part 1 §17.15.3.3 balanceSingleByteDoubleByteWidth'

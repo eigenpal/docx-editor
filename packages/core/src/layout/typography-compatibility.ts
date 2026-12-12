@@ -16,6 +16,7 @@ export function typographyUnderCompatibility(
   if (compatibility.has('lineEndPunctuationAtEveryAlignment'))
     turnOn({ legacyLineEndPunctuation: true });
   if (compatibility.has('alternateLineEndFit')) turnOn({ alternateLineEndFit: true });
+  if (compatibility.has('breakAfterInitialHyphen')) turnOn({ breakAfterInitialHyphen: true });
   if (compatibility.has('noBreakSpaceJoinsSpaces')) turnOn({ noBreakSpaceJoinsSpaces: true });
   // Only a document with a settings part declares its mode; others keep the modern rule.
   if (settingsRoot && compatibility.has('spaceBreaksBeforeClosingMark'))

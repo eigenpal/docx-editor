@@ -231,26 +231,42 @@ test('both editors keep a table between the paragraphs of a shared frame', async
   });
 });
 
-test('both editors keep a tab pair with its right-aligned label', async () => {
-  const row =
-    '<w:tr><w:tc><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2400"/>' +
+test('both editors keep the final tab pair with its right-aligned label', async () => {
+  const line = (label: string, tabs: number) =>
+    '<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2400"/>' +
     '<w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
-    `<w:r><w:t>${'x'.repeat(24)}</w:t><w:tab/></w:r><w:r><w:tab/><w:t>Page</w:t></w:r>` +
-    '</w:p></w:tc></w:tr>';
+    `<w:r><w:t>${label}</w:t><w:tab/></w:r><w:r>${'<w:tab/>'.repeat(tabs - 1)}<w:t>Page</w:t></w:r></w:p>`;
+  const term = 'x'.repeat(38);
+  const text =
+    line('x'.repeat(24), 2) +
+    line('Short', 4) +
+    `<w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${term} </w:t></w:r>` +
+    '<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>-beta</w:t></w:r></w:p>';
   const form =
     '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
     '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
     '</w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
-    `${row}</w:tbl><w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Page']], {
+    `<w:tr><w:tc>${text}</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Page', 'Page', 'beta']], {
     measurer: createFixedMeasurer(6, 12),
     checkTable(table) {
-      const block = table.rows[0]!.cells[0]!.blocks[0]!;
-      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
-      const spans = block.lines[1]!.spans;
-      expect(spans.map((span) => span.text).join('')).toBe('\t\tPage');
-      const label = spans.at(-1)!;
-      expect(label.box.x + label.box.width).toBeCloseTo(table.box.x + 240, 5);
+      const blocks = table.rows[0]!.cells[0]!.blocks;
+      const lines = blocks.map((block) => {
+        if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+        return block.lines.map((line) => line.spans.map((span) => span.text).join(''));
+      });
+      // Undo can add one character before the hyphen. Each line fits 40.
+      const prefix = lines[2]!.join('').split(' -')[0]!;
+      expect(lines).toEqual([
+        [expect.any(String), '\t\tPage'],
+        ['Short\t', '\t', '\t\tPage'],
+        prefix.length + 2 <= 40 ? [prefix + ' -', 'beta'] : [prefix + ' ', '-beta'],
+      ]);
+      for (const block of blocks.slice(0, 2)) {
+        if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+        const label = block.lines.at(-1)!.spans.at(-1)!;
+        expect(label.box.x + label.box.width).toBeCloseTo(table.box.x + 240, 5);
+      }
     },
   });
 });

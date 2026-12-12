@@ -248,7 +248,11 @@ function mergeBoundaries(latin: readonly number[], cjk: readonly number[]): numb
  * A dash run breaks only after its LAST dash, mirroring how a run of spaces is one
  * boundary; a dash beside a space adds nothing the space boundary does not already give.
  */
-export function wordBoundaries(text: string, ideographic: boolean): number[] {
+export function wordBoundaries(
+  text: string,
+  ideographic: boolean,
+  breakAfterInitialHyphen = false
+): number[] {
   const boundaries: number[] = [];
   for (let index = 0; index < text.length; index += 1) {
     const ch = text[index]!;
@@ -265,10 +269,15 @@ export function wordBoundaries(text: string, ideographic: boolean): number[] {
     } else if (
       BREAK_AFTER_DASH.has(ch) &&
       index > 0 &&
-      // A dash after a space opens its word ("-word") and stays with it, except before a
-      // right-to-left letter: there the dash may end the line alone, as the reference
-      // renders "... -word" in Arabic.
-      (text[index - 1] !== ' ' || RIGHT_TO_LEFT_LETTER.test(text[index + 1] ?? '')) &&
+      // After a space, a dash can end a line before a right-to-left letter.
+      // Modern lines also allow a literal hyphen-minus in w:t (CT_Text,
+      // ECMA-376 Part 1 §17.3.3.31) before a Latin letter. A minus sign
+      // before digits and w:noBreakHyphen (CT_Empty, §17.3.3.18) stay attached.
+      (text[index - 1] !== ' ' ||
+        RIGHT_TO_LEFT_LETTER.test(text[index + 1] ?? '') ||
+        (breakAfterInitialHyphen &&
+          ch === '-' &&
+          /\p{Script=Latin}/u.test(text[index + 1] ?? ''))) &&
       index + 1 < text.length &&
       text[index + 1] !== ' ' &&
       text[index + 1] !== ZERO_WIDTH_SPACE &&

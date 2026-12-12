@@ -69,6 +69,8 @@ export interface CjkTypographySettings {
    * @internal
    */
   readonly noBreakSpaceJoinsSpaces?: true;
+  /** A hyphen-minus after a space can end a line before a Latin letter. */
+  readonly breakAfterInitialHyphen?: true;
   /**
    * The compatibility rule `spaceBreaksBeforeClosingMark` (a legacy mode other than 14): a
    * space before a closing mark is a line-break opportunity in Latin text.

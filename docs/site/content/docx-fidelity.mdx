@@ -77,7 +77,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
-- In mode 15, two tabs can keep a page number at the right edge. If text passes the center stop, both tabs move to the next line with the number. This requires center and right stops without leaders.
+- In mode 15, two tabs can keep a page number at the right edge. If another tab would take the right stop, the last two tabs move with the number. This requires center and right stops without leaders.
 - The word cannot break after the stop when the page has a floating object or the paragraph has an anchor. It also cannot break when it holds a field or mark that cannot break. The tab then moves only when the word fits after the stop.
 - Text at a center, right, or decimal stop ends at a bound. A stop before the right indent or past the margin ends its text at the indent. A stop from the indent up to the margin ends it at the margin.
 - Text that would pass the bound moves back to end there, but never starts before the tab. When the text does not fit, the line keeps the words that fit, and the stop aligns them.
@@ -217,6 +217,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Korean paragraph-final mark with punctuation compression | Marks other than `。` and `、` can hang. | Starts the next line. |
 | Space shrink before a hanging mark | Justified and distributed lines shrink spaces first. | With punctuation compression and an East Asian default face, lines at any alignment shrink spaces to keep one more word. |
 | Space beside a no-break space (U+00A0) | No line breaks at the space. The words on both sides wrap as one word. | Mode 14 behaves as mode 15. In mode 13 or earlier, or with no declared mode, a line can break at the space. |
+| Hyphen-minus after a space and before a Latin letter | The hyphen can end a line, even across runs. | The hyphen stays with the letter. |
 | Hyphen-minus before a letter, digit, or symbol, with punctuation compression | A line can break after the hyphen. | The hyphen stays with the text after it. A word wider than the line still splits. |
 | Kana fitting in Traditional Chinese runs | Off. | On. |
 | Distributed text with pair kerning | Kerned runs keep their letters together. | Kerned runs spread too. |

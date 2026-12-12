@@ -8,7 +8,7 @@
 // that text, as in the East Asian analysis, and keeps its own boundaries.
 //
 // Nor can it see that a space in one run touches a no-break space in the next. With
-// `joinNoBreakSpaces`, a space beside U+00A0 offers no cut (`no-break-space-joins.ts`).
+// `noBreakSpaceJoinsSpaces`, a space beside U+00A0 offers no cut (`no-break-space-joins.ts`).
 
 import {
   BREAK_AFTER_DASH,
@@ -81,13 +81,17 @@ export interface ParagraphWordCuts {
  * Each piece's boundaries over the paragraph text, or null when per-piece `wordBoundaries`
  * already give every cut. A dash at a run start, a split decimal, or joined spaces
  * need the neighboring text. `skip` drops pieces that add no text, such as hidden runs, as they
- * add no width. `joinNoBreakSpaces` is the compatibility rule `noBreakSpaceJoinsSpaces`.
+ * add no width. Pass the same compatibility settings for line wrapping and AutoFit.
  */
 export function paragraphWordCuts(
   pieces: readonly FieldAwarePiece[],
   skip: (piece: FieldAwarePiece) => boolean = () => false,
-  joinNoBreakSpaces = false
+  settings?: Pick<
+    NonNullable<CjkParagraphTypography['settings']>,
+    'noBreakSpaceJoinsSpaces' | 'breakAfterInitialHyphen'
+  >
 ): ParagraphWordCuts | null {
+  const breakAfterInitialHyphen = settings?.breakAfterInitialHyphen === true;
   let previous: string | undefined;
   const needsNeighbors = pieces.some((piece, index) => {
     if (skip(piece) || !piece.text) return false;
@@ -95,6 +99,10 @@ export function paragraphWordCuts(
       previous = undefined;
       return false;
     }
+    // Check the next letter even when a w:r boundary (CT_R, ECMA-376 Part 1
+    // §17.3.2.25) separates it from the hyphen. A leading dash already
+    // selects paragraph-wide analysis at a run boundary.
+    if (breakAfterInitialHyphen && piece.text.includes(' -')) return true;
     const first = piece.text[0]!;
     if (index && (BREAK_AFTER_DASH.has(first) || startsDecimal(previous, first))) return true;
     previous = piece.text.at(-1);
@@ -102,7 +110,7 @@ export function paragraphWordCuts(
   });
   // A no-break space is rare, so most paragraphs skip the paragraph text here.
   const mayJoin =
-    joinNoBreakSpaces &&
+    settings?.noBreakSpaceJoinsSpaces &&
     pieces.some((piece) => !skip(piece) && piece.text.includes(NO_BREAK_SPACE));
   if (!needsNeighbors && !mayJoin) return null;
   const { text, starts } = paragraphBreakText(pieces, skip);
@@ -113,7 +121,7 @@ export function paragraphWordCuts(
   const boundariesOf = (piece: FieldAwarePiece): readonly number[] => {
     if (!isParagraphText(piece) || skip(piece)) return wordBoundaries(piece.text, false);
     // No ideographic pass: a paragraph with East Asian text takes the East Asian analysis.
-    paragraphCuts ??= wordBoundaries(text, false);
+    paragraphCuts ??= wordBoundaries(text, false, breakAfterInitialHyphen);
     const start = starts.get(piece)!;
     const end = start + piece.text.length;
     // The first paragraph cut inside the piece.
@@ -176,11 +184,7 @@ export const visibleWordCuts = (
   pieces: readonly FieldAwarePiece[],
   typography: CjkParagraphTypography
 ): ParagraphWordCuts | null =>
-  paragraphWordCuts(
-    pieces,
-    (piece) => piece.style.hidden === true,
-    typography.settings?.noBreakSpaceJoinsSpaces === true
-  );
+  paragraphWordCuts(pieces, (piece) => piece.style.hidden === true, typography.settings);
 
 /**
  * Whether a run opens with a breaking space that a line may break before. A space that

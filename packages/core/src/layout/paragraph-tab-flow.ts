@@ -52,7 +52,7 @@ export interface TabCloseOptions {
   readonly lineFull: boolean;
   /** Content that takes room follows the tab. */
   readonly contentFollows: boolean;
-  /** Pen on the next line if this tab starts a sequence of pairs. */
+  /** Pen on a fresh line if another ordinary tab follows. */
   readonly pairStart?: number | undefined;
   /**
    * The line has no bound: a legacy mode, after a stop at or past the right indent that keeps
@@ -69,8 +69,8 @@ export interface TabCloseOptions {
 
 /**
  * Adjacent w:tab characters (CT_Empty, ECMA-376 Part 1 §17.3.3.32) can span
- * runs. Count only at the start of the sequence. Each full line takes two
- * tabs. An odd sequence can use the remaining right stop on this line.
+ * runs. At a right edge, reserve the final pair for the text that follows.
+ * Each earlier tab can still use a center stop on its own line.
  */
 export function tabPairStart(
   pieces: readonly Piece[],
@@ -79,20 +79,9 @@ export function tabPairStart(
   start: number
 ): number | undefined {
   const text = pieces[index]!.text;
-  const previous = boundary > 1 ? text[boundary - 2] : pieces[index - 1]?.text.at(-1);
-  if (previous === '\t') return undefined;
-  let count = 1;
-  for (let i = index; i < pieces.length; i++) {
-    const piece = pieces[i]!;
-    if (piece.positionalTab || piece.text.length === 0) break;
-    let offset = i === index ? boundary : 0;
-    while (piece.text[offset] === '\t') {
-      count++;
-      offset++;
-    }
-    if (offset < piece.text.length) break;
-  }
-  return count % 2 === 0 ? start : undefined;
+  if (boundary < text.length) return text[boundary] === '\t' ? start : undefined;
+  const next = pieces[index + 1];
+  return next?.text.startsWith('\t') && !next.positionalTab ? start : undefined;
 }
 
 /**
