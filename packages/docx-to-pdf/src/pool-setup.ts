@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Work a thread does one time before its first document: load options, warm the converter.
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
-import { exportPdf } from './export-pdf.ts';
+import { convertPdf } from './export-pdf.ts';
 import { POOL_REFUSED_OPTION_NAMES, toError } from './pool-protocol.ts';
 import type { PdfExportOptions } from './types.ts';
 
@@ -26,12 +26,16 @@ let warm: Promise<void> | undefined;
  * @public
  */
 export function warmUpPdfExport(options: PdfExportOptions = {}): Promise<void> {
-  warm ??= exportPdf(blankDocumentBytes(), {
-    ...options,
-    signal: undefined,
-    fidelityPolicy: 'best-effort',
-    comments: false,
-  }).then(
+  warm ??= convertPdf(
+    blankDocumentBytes(),
+    {
+      ...options,
+      signal: undefined,
+      fidelityPolicy: 'best-effort',
+      comments: false,
+    },
+    'warmup'
+  ).then(
     () => undefined,
     () => undefined
   );

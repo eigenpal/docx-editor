@@ -21,21 +21,33 @@ Use Node.js 20.16.0 or later in the 20.x release line, or Node.js 22.3.0 or late
 ## Install the package
 
 ```sh
-npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core
+npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 For Chinese, Japanese, or Korean text, supply suitable fonts or install the optional `@docx-editor.dev/fonts-cjk` package. The converter finds the package without configuration. Install it on Linux servers and containers: they usually have no CJK fonts, and that text is then missing from the PDF.
 
 If you previously relied on bundled CJK coverage, add the optional package to your production dependencies. For installation and deployment details, see [Configure PDF fonts](docs/fonts.md).
 
+## Set up fonts
+
+PDF export searches the Node.js host for installed fonts by default. It then checks substitutes from `@docx-editor.dev/fonts`. A server cannot read fonts on a visitor's computer. Set `useSystemFonts: false` for consistent font selection across hosts.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+Check `result.fontResolution` for the fonts that the converter selected.
+
+If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
 ## Convert a document
 
 ```ts
 import { readFile, writeFile } from 'node:fs/promises';
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const source = await readFile('document.docx');
 const result = await exportPdf(source, {
+  fallbackFonts: googleFonts(),
   displayMode: 'proposed',
   comments: true,
 });
@@ -47,7 +59,7 @@ for (const { severity, code, message } of result.diagnostics)
   if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. Pass `fidelityPolicy: 'strict'` to throw instead. Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
+A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
 
 ## Reuse a layout
 

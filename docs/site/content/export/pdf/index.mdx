@@ -15,13 +15,23 @@ For a full-width view of the demo, see [DOCX to PDF converter for Node.js and Ne
 
 ## Install the converter
 
-Install the converter and its required Core peer. Use Node.js `^20.16.0 || >=22.3.0`.
+Install the converter, its required Core peer, and the fonts package for Google Fonts. Use Node.js `^20.16.0 || >=22.3.0`.
 
 ```sh
-npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core
+npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 For Chinese, Japanese, or Korean text, supply suitable fonts or install `@docx-editor.dev/fonts-cjk`. See [Add Chinese, Japanese, and Korean text](/docs/2.x/export/pdf/fonts#add-chinese-japanese-and-korean-text).
+
+## Set up fonts
+
+PDF export searches the Node.js host for installed fonts by default. It then checks substitutes from `@docx-editor.dev/fonts`. A server cannot read fonts on a visitor's computer. Set `useSystemFonts: false` for consistent font selection across hosts.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+Check `result.fontResolution` for the fonts that the converter selected.
+
+If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
 
 ## Convert a document
 
@@ -30,9 +40,11 @@ The following example reads DOCX bytes, converts them, and saves the PDF:
 ```ts
 import { readFile, writeFile } from 'node:fs/promises';
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const source = await readFile('document.docx');
 const result = await exportPdf(source, {
+  fallbackFonts: googleFonts(),
   displayMode: 'proposed',
   comments: true,
 });
@@ -44,7 +56,7 @@ for (const { severity, code, message } of result.diagnostics)
   if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. On Linux servers and containers, install `@docx-editor.dev/fonts-cjk` for Chinese, Japanese, and Korean text. Conversion preserves the source DOCX.
+A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. On Linux servers and containers, install `@docx-editor.dev/fonts-cjk` for Chinese, Japanese, and Korean text. Conversion preserves the source DOCX.
 
 ## Choose the output
 
