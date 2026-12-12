@@ -65,6 +65,41 @@ test('a table inside one page-anchored text frame floats at the frame position',
   expect(boxes.get('After')!.y).toBeCloseTo(12, 3);
 });
 
+test('the table indent starts inside a shared text frame and leaves the other blocks in place', () => {
+  const inside = (width: number) =>
+    table(FRAME).replace('<w:tblPr>', `<w:tblPr><w:tblInd w:type="dxa" w:w="${width}"/>`);
+  const boxes = linesByText(
+    paragraph('Top', FRAME) + inside(180) + paragraph('Bottom', FRAME) + paragraph('Anchor')
+  );
+  expect(boxes.get('Top')!.x).toBeCloseTo(120, 3);
+  expect(boxes.get('Left')!.x).toBeCloseTo(129, 3);
+  expect(boxes.get('Right')!.x).toBeCloseTo(189, 3);
+  expect(boxes.get('Left')!.y).toBeCloseTo(112, 3);
+  expect(boxes.get('Bottom')!.x).toBeCloseTo(120, 3);
+  expect(boxes.get('Bottom')!.y).toBeCloseTo(124, 3);
+  expect(linesByText(inside(-80) + paragraph('Anchor')).get('Left')!.x).toBeCloseTo(116, 3);
+});
+
+test('a shared text frame needs no separate body paragraph to position the table', () => {
+  const boxes = linesByText(paragraph('Top', FRAME) + table(FRAME) + paragraph('Bottom', FRAME));
+  expect(boxes.get('Top')!.y).toBeCloseTo(100, 3);
+  expect(boxes.get('Left')!.y).toBeCloseTo(112, 3);
+  expect(boxes.get('Bottom')!.y).toBeCloseTo(124, 3);
+  const first = linesByText(table(FRAME) + paragraph('Caption', FRAME));
+  expect(first.get('Left')!.y).toBeCloseTo(100, 3);
+  expect(first.get('Caption')!.y).toBeCloseTo(112, 3);
+});
+
+test('a table with its own position or a centered grid ignores the frame indent', () => {
+  const indented = table(FRAME).replace('<w:tblPr>', '<w:tblPr><w:tblInd w:type="dxa" w:w="180"/>');
+  const position =
+    '<w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="1601" w:tblpY="2001"/>';
+  const explicit = indented.replace('<w:tblPr>', '<w:tblPr>' + position);
+  expect(linesByText(explicit).get('Left')!.x).toBeCloseTo(80, 3);
+  const centered = indented.replace('<w:tblPr>', '<w:tblPr><w:jc w:val="center"/>');
+  expect(linesByText(centered).get('Left')!.x).toBeCloseTo(120, 3);
+});
+
 test('a table whose cells do not share one frame stays in the flow', () => {
   const boxes = linesByText(paragraph('Lead') + table(FRAME, '') + paragraph('After'));
   expect(boxes.get('Left')!.x).toBeCloseTo(0, 3);

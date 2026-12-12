@@ -17,6 +17,11 @@ import { translateBlocks } from './translate-blocks.ts';
 type ShiftAnchor = (paragraphId: string, dy: number) => void;
 type PositionedFrame = NonNullable<ParagraphFragmentRecord['positionedFrame']>;
 
+export type UnanchoredFrameTables = Map<
+  string,
+  Pick<PositionedFrame, 'sourceOrder' | 'columnIndex'>
+>;
+
 /** A table or a run of consecutive paragraphs already laid out as one frame. */
 interface Member {
   readonly order: number;
@@ -30,12 +35,17 @@ interface Member {
 
 function frameMembers(
   blocks: readonly BlockFragmentRecord[],
-  prepared: readonly PreparedBlock[]
+  prepared: readonly PreparedBlock[],
+  unanchored?: UnanchoredFrameTables
 ): Member[] {
   const members = new Map<number, Member>();
   for (const [index, block] of blocks.entries()) {
     const paragraph = block.kind === 'paragraph' ? block.positionedFrame : undefined;
-    const position = block.kind === 'table' ? block.floatingWrap : paragraph;
+    const position =
+      block.kind === 'table'
+        ? (block.floatingWrap ??
+          (block.fragmentIndex === 0 ? unanchored?.get(block.tableId) : undefined))
+        : paragraph;
     if (!position) continue;
     const order = position.sourceOrder;
     const entry = prepared[order];
@@ -81,9 +91,10 @@ function adjacent(left: Member, right: Member): boolean {
 export function placeSharedFrameContent(
   blocks: BlockFragmentRecord[],
   prepared: readonly PreparedBlock[],
-  shiftAnchor: ShiftAnchor = () => {}
+  shiftAnchor: ShiftAnchor = () => {},
+  unanchored?: UnanchoredFrameTables
 ): void {
-  const members = frameMembers(blocks, prepared);
+  const members = frameMembers(blocks, prepared, unanchored);
   for (let start = 0; start < members.length;) {
     const first = members[start]!;
     let end = start + 1;

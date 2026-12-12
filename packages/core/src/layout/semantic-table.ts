@@ -33,6 +33,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
@@ -743,7 +744,22 @@ function readTableRows(
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
   const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
-  const float = depth === 0 ? authoredFloat : undefined;
+  let float = depth === 0 ? authoredFloat : undefined;
+  // A numeric text frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11)
+  // sets the local margin. Apply w:tblInd (CT_TblWidth, §17.4.50) inside it
+  // for leading w:jc (CT_JcTable, §17.4.28). A real w:tblpPr (CT_TblPPr,
+  // §17.4.57) positions the table directly. Legacy modes already add the indent.
+  if (
+    float &&
+    !float.xSpec &&
+    readIndentPt !== 0 &&
+    alignment === 'left' &&
+    !bidiVisual &&
+    !hasFrameRule(compatibilityMode) &&
+    tableTextFrame(table)
+  ) {
+    float = { ...float, xPt: float.xPt + readIndentPt };
+  }
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??

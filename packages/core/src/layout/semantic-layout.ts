@@ -1,6 +1,6 @@
 import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
-import { placeSharedFrameContent } from './framed-table-flow.ts';
+import { placeSharedFrameContent, type UnanchoredFrameTables } from './framed-table-flow.ts';
 import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
@@ -1061,6 +1061,7 @@ function* layoutBlocksPass(
   const { prepared, keys, paragraphDocumentOrder, keepsNext, terminalTextTables } = prepass;
   const flowKeys = markJoinFlowKeys(prepass.flowKeys, options.markJoinsBreakSheet === true);
   const { positionedTables, positionedTablePolicy } = prepass.positioned;
+  let unanchoredFrameTables: UnanchoredFrameTables | undefined;
   const hasFramedTables = positionedTables.some(({ table }) => tableTextFrame(table));
   /** Retain the whole document's live keys — block keys plus recorded table-cell keys. */
   const publishRetainedKeys = (): void =>
@@ -1310,7 +1311,13 @@ function* layoutBlocksPass(
   let publishPositionedTablesForPage = (): void => undefined;
   const flushPage = (): void => {
     publishPositionedTablesForPage();
-    if (hasFramedTables) placeSharedFrameContent(pageFragments, prepared, tableDeps.onAnchorShift);
+    if (hasFramedTables || unanchoredFrameTables)
+      placeSharedFrameContent(
+        pageFragments,
+        prepared,
+        tableDeps.onAnchorShift,
+        unanchoredFrameTables
+      );
     const { usedBottom, hasBodyPageFields } = summarizeFlushedPage(pageFragments, columnRegionTop);
     // Header and footer furniture and page borders come with the shell (`pageShell`).
     pages.push({
@@ -2025,6 +2032,13 @@ function* layoutBlocksPass(
       // Tables waiting for the anchor of a text-anchored table placed in the flow are placed
       // where the body reaches that table, even when it then moves to the next page.
       const inFlow = positionedByTable.get(entry.table.id);
+      // A section with only w:framePr content (CT_FramePr, ECMA-376 Part 1
+      // §17.3.1.11) has no regular paragraph to anchor the table. Keep its
+      // place in the frame without adding an empty paragraph to the document.
+      if (!inFlow && tableTextFrame(entry.table)) {
+        unanchoredFrameTables ??= new Map();
+        unanchoredFrameTables.set(entry.table.id, { sourceOrder: index, columnIndex });
+      }
       if (inFlow?.float.vertAnchor === 'text') noteAnchor(inFlow.anchorId);
       // The waiting tables this one stacks below go into the flow first, right above it.
       for (const waiting of stacks.takeWaiting(entry.table.id, pendingFloatIds)) {
