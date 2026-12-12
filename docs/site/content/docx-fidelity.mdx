@@ -307,7 +307,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Row minimum height | A row starts only where its minimum height and closing rule fit. A split row keeps its minimum on the next page. |
 | Keep-with-next tables | Measure at most 256 kept rows and the next row. |
 | Vertical merges | Shared rows count once. A row of merged cells takes the height of its first cell's end paragraph, or its taller minimum. Content that does not fit is clipped at the last row. |
-| Overlapping vertical merges | Merged text can continue across a page break when each row has a minimum height and cannot split. The text must fit the combined row heights. |
+| Overlapping vertical merges | Merged text can continue across a page break when each row has a minimum height and cannot split. The text must fit the combined row heights. On the next page, text clears the opening row’s top border. |
 | Merges clipped at the first row | Some nested or overlapping merges. |
 | Merges over fixed-height rows at a page break | Merged text continues in the part of the merge on the next page. Its vertical alignment applies on the page where the text starts. Notes, floating objects, and page breaks clip at the first row, as do pictures and tables over growable rows. |
 | Merges from header rows into body rows | The covered body rows join the header rows. They move together and repeat on each continuation page. |

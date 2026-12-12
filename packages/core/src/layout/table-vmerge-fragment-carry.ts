@@ -47,6 +47,7 @@ import {
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
+import { fragmentTopBandPt } from './table-fragment-content-insets.ts';
 import { sharedCellContentInsets } from './cell-content-insets-memo.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
@@ -407,13 +408,48 @@ export function createVMergeFragmentCarry(
     return true;
   }
 
+  // At a page break a w:vMerge (CT_VMerge, ECMA-376 Part 1, §17.4.84)
+  // keeps the original cell's padding. Its top border comes from the opening
+  // row's w:top (CT_Border, §17.4.74) or w:tblBorders (CT_TblBorders, §17.4.38).
+  // Repeated headers have a separate boundary with the following row.
+  const openingBands = new Map<number, number>();
+  function openingInsets(
+    group: Group,
+    index: number
+  ): ReadonlyMap<string, CellContentInsets> | undefined {
+    if (index <= group.first || structure.cellSpacingPt > 0 || structure.rows[0]?.isHeader)
+      return undefined;
+    let band = openingBands.get(index);
+    if (band === undefined) {
+      band = fragmentTopBandPt(structure, rows[index]!);
+      openingBands.set(index, band);
+    }
+    const result = new Map<string, CellContentInsets>();
+    for (const { cell } of group.heads) {
+      const before = deps.cellContentInsets?.get(cell.id) ?? sharedCellContentInsets(cell, true);
+      const top = cell.margins.top + band;
+      if (Math.abs(top - before.top) > EPSILON) result.set(cell.id, { ...before, top });
+    }
+    return result.size ? result : undefined;
+  }
+
+  function withOpening(
+    base: TableFlowDeps,
+    opening: ReadonlyMap<string, CellContentInsets> | undefined
+  ): TableFlowDeps {
+    return opening
+      ? { ...base, cellContentInsets: new Map([...(base.cellContentInsets ?? []), ...opening]) }
+      : base;
+  }
+
   function placeHead(
     group: Group,
     head: Head,
     first: TableRowFragmentRecord,
     bottom: number,
     x: number,
-    final: boolean
+    final: boolean,
+    placementDeps: TableFlowDeps
   ): TableCellFragmentRecord {
     // The fragment that ends the span places the rest of the text as one exact row, so the
     // line it cuts shows partly and the text below the span stays in the document.
@@ -440,7 +476,7 @@ export function createVMergeFragmentCarry(
         false,
         head.cursor !== null,
         0,
-        deps,
+        placementDeps,
         cursors,
         structure.cellSpacingPt
       );
@@ -486,7 +522,10 @@ export function createVMergeFragmentCarry(
     let grow = group.last;
     while (grow >= index && rows[grow]!.height.rule === 'exact') grow--;
     if (grow < index) return;
-    const probeDeps = probeDepsFor('probe-vmerge-remainder');
+    const probeDeps = withOpening(
+      probeDepsFor('probe-vmerge-remainder'),
+      openingInsets(group, group.fragmentStart?.index ?? index)
+    );
     const available =
       top -
       textTop +
@@ -532,7 +571,10 @@ export function createVMergeFragmentCarry(
     bottom: number
   ): LayoutRowBoundedResult {
     const top = group.fragmentStart?.top ?? placed.record.box.y;
-    const probeDeps = probeDepsFor('probe-vmerge-final-row');
+    const probeDeps = withOpening(
+      probeDepsFor('probe-vmerge-final-row'),
+      openingInsets(group, group.fragmentStart?.index ?? group.last)
+    );
     let requiredBottom = placed.bottom;
     const pending = group.heads
       .filter((head) => !head.complete)
@@ -660,11 +702,12 @@ export function createVMergeFragmentCarry(
     group: Group,
     first: TableRowFragmentRecord,
     last: TableRowFragmentRecord,
+    opening: ReadonlyMap<string, CellContentInsets> | undefined,
     insets: ReadonlyMap<TableRowFragmentRecord, ReadonlyMap<string, CellContentInsets>>
   ): ReadonlyMap<string, CellContentInsets> | undefined {
     if (structure.cellSpacingPt > 0) return undefined;
     const lastRow = rows[rowIndex.get(last.id)!]!;
-    const cut = new Map<string, CellContentInsets>();
+    const cut = new Map(opening);
     for (const { cell } of group.heads) {
       const closing = lastRow.cells.find((other) => other.gridColumn === cell.gridColumn);
       if (!closing) continue;
@@ -675,7 +718,10 @@ export function createVMergeFragmentCarry(
           : last.hasContinuation && own
             ? own.bottom
             : cellContentInsets({ ...cell, contentBottomIsOuter: false }, true).bottom;
-      const before = insets.get(first)?.get(cell.id) ?? sharedCellContentInsets(cell, true);
+      const before =
+        opening?.get(cell.id) ??
+        insets.get(first)?.get(cell.id) ??
+        sharedCellContentInsets(cell, true);
       if (before.bottom !== bottom) cut.set(cell.id, { ...before, bottom });
     }
     return cut.size > 0 ? cut : undefined;
@@ -733,8 +779,13 @@ export function createVMergeFragmentCarry(
     const startedBefore = new Set(
       group.heads.filter((head) => head.started).map((head) => head.cell.id)
     );
+    const opening = openingInsets(group, rowIndex.get(first.id)!);
+    const placementDeps = withOpening(deps, opening);
     const placed = new Map(
-      group.heads.map((head) => [head.cell.id, placeHead(group, head, first, bottom, x, final)])
+      group.heads.map((head) => [
+        head.cell.id,
+        placeHead(group, head, first, bottom, x, final, placementDeps),
+      ])
     );
     group.fragmentStart = undefined;
     // When the last row splits while the text goes on, that row ends at its lowest line,
@@ -759,7 +810,7 @@ export function createVMergeFragmentCarry(
         source: topAligned.size > 0 ? withTopAlignedCells(source, topAligned) : source,
       },
       previous,
-      final ? undefined : cutInsets(group, first, last, insets)
+      final ? opening : cutInsets(group, first, last, opening, insets)
     );
 
     if (

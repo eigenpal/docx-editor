@@ -156,38 +156,43 @@ test('both editors keep the fitted percentage columns under a spanning cell', as
   });
 });
 
-test('two editors keep both overlapping merges across a shared page break', async () => {
-  const cell = (text: string, merge = '') =>
-    `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="1600"/>${merge}</w:tcPr>${text}</w:tc>`;
-  const head = (name: string, count: number) =>
-    cell(
-      Array.from({ length: count }, (_, i) => p(name + i)).join(''),
-      '<w:vMerge w:val="restart"/>'
-    );
-  const next = cell('<w:p/>', '<w:vMerge/>');
-  const rows = Array.from({ length: 7 }, (_, i) => {
-    const first = i === 0 ? head('Outer', 6) : next;
-    const second = i === 2 ? head('Inner', 4) : i > 2 && i < 6 ? next : cell(p('Cell' + i));
-    return (
-      '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="480"/></w:trPr>' +
-      first +
-      second +
-      cell(p('Row' + i)) +
-      '</w:tr>'
-    );
-  });
-  const form =
-    p('Lead', 70) +
-    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
-    '<w:gridCol w:w="1600"/>'.repeat(3) +
-    '</w:tblGrid>' +
-    rows.join('') +
-    `</w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [
-    ['Outer4', 'Inner0', 'Row2'],
-    ['Outer5', 'Inner1', 'Row3', 'After'],
-  ]);
-});
+test.each([false, true])(
+  'two editors keep overlapping merges across a page break (borders %p)',
+  async (bordered) => {
+    const top = (size: number) => (bordered ? `<w:top w:val="single" w:sz="${size}"/>` : '');
+    const cell = (text: string, merge = '') =>
+      `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="1600"/>${merge}</w:tcPr>${text}</w:tc>`;
+    const head = (name: string, count: number) =>
+      cell(
+        Array.from({ length: count }, (_, i) => p(name + i)).join(''),
+        `<w:vMerge w:val="restart"/><w:tcBorders>${top(12)}</w:tcBorders>`
+      );
+    const next = cell('<w:p/>', '<w:vMerge/>');
+    const rows = Array.from({ length: 7 }, (_, i) => {
+      const first = i === 0 ? head('Outer', 6) : next;
+      const second = i === 2 ? head('Inner', 4) : i > 2 && i < 6 ? next : cell(p('Cell' + i));
+      return (
+        '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="480"/></w:trPr>' +
+        first +
+        second +
+        cell(p('Row' + i)) +
+        '</w:tr>'
+      );
+    });
+    const form =
+      p('Lead', bordered ? 66 : 70) +
+      `<w:tbl><w:tblPr><w:tblBorders>${top(18)}</w:tblBorders>` +
+      '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+      '<w:gridCol w:w="1600"/>'.repeat(3) +
+      '</w:tblGrid>' +
+      rows.join('') +
+      `</w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+    await checkPeers(form, 15, [
+      ['Outer4', 'Inner0', 'Row2'],
+      ['Outer5', 'Inner1', 'Row3', 'After'],
+    ]);
+  }
+);
 
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;

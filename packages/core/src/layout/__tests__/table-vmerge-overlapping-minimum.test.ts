@@ -12,10 +12,14 @@ const cell = (content: string, merge = '') =>
 const labels = (name: string, count: number) =>
   Array.from({ length: count }, (_, i) => para(name + i)).join('');
 
-function form(outer = 6, keep = true, rule = 'atLeast') {
+function form(outer = 6, keep = true, rule = 'atLeast', border = 0) {
+  const top = (size: number) => `<w:top w:val="single" w:sz="${size}"/>`;
+  const tableBorders = border ? `<w:tblBorders>${top(border)}</w:tblBorders>` : '';
+  const headBorders = border ? `<w:tcBorders>${top(12)}</w:tcBorders>` : '';
   const props = `<w:trPr>${keep ? '<w:cantSplit/>' : ''}<w:trHeight w:hRule="${rule}" w:val="480"/></w:trPr>`;
   const rows = Array.from({ length: 7 }, (_, i) => {
-    const first = i === 0 ? cell(labels('A', outer), start) : cell('<w:p/>', continuation);
+    const first =
+      i === 0 ? cell(labels('A', outer), start + headBorders) : cell('<w:p/>', continuation);
     const second =
       i === 2
         ? cell(labels('B', 4), start)
@@ -26,7 +30,7 @@ function form(outer = 6, keep = true, rule = 'atLeast') {
   });
   return load(
     para('P', 6) +
-      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      `<w:tbl><w:tblPr>${tableBorders}<w:tblLayout w:type="fixed"/></w:tblPr>` +
       '<w:tblGrid>' +
       '<w:gridCol w:w="2000"/>'.repeat(3) +
       '</w:tblGrid>' +
@@ -114,5 +118,18 @@ test('a merge taller than its rows keeps every line when its last row must grow'
 test('a splittable or automatic row keeps the ordinary head height', () => {
   for (const part of [form(6, false), form(6, true, 'auto')]) {
     expect(tablePages(lay(part))[0]!.heights).toEqual([84]);
+  }
+});
+
+test.each([4, 18])('continued text clears the opening border of %i eighth points', (border) => {
+  const layout = lay(form(6, true, 'atLeast', border));
+  const table = layout.pages[1]!.fragments.find((f) => f.kind === 'table')!;
+  const content = table.rows.flatMap((r) => r.cells.flatMap((c) => c.blocks));
+  for (const text of ['A51', 'B11', 'R31']) {
+    const item = content.find(
+      (b) => b.kind === 'paragraph' && b.lines.some((l) => l.spans.some((s) => s.text === text))
+    );
+    if (item?.kind !== 'paragraph') throw new Error('Missing ' + text);
+    expect(item.lines[0]!.box.y - table.box.y).toBeCloseTo(border / 8, 3);
   }
 });

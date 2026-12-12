@@ -11,6 +11,23 @@ import {
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
+// The first row has one top border band across all its cells, including
+// any vertical merge that continues from the preceding page.
+export function fragmentTopBandPt(
+  structure: SemanticTableStructure,
+  row: SemanticTableRow
+): number {
+  let band = 0;
+  for (const cell of row.cells) {
+    const top = effectiveBorderSide(
+      cell.borders.top,
+      (cell.rowTableBorders ?? structure.tableBorders).top
+    );
+    band = Math.max(band, borderContentInset(cell.margins.top, top) - cell.margins.top);
+  }
+  return band;
+}
+
 export function firstRowContentDeps(
   structure: SemanticTableStructure,
   row: SemanticTableRow,
@@ -22,21 +39,12 @@ export function firstRowContentDeps(
     return row.spacingFrame && !row.spacingFrame.first ? { ...deps, opensTableBreak: true } : deps;
   const insets = new Map(deps.cellContentInsets);
   const minimumInsets = new Map(deps.cellMinimumContentInsets);
-  const own = row.cells.map((cell) =>
-    borderContentInset(
-      cell.margins.top,
-      effectiveBorderSide(cell.borders.top, (cell.rowTableBorders ?? structure.tableBorders).top)
-    )
-  );
-  // One boundary carries one content band: the row's widest top rule moves every cell down.
-  let band = 0;
-  for (const [index, cell] of row.cells.entries())
-    band = Math.max(band, own[index]! - cell.margins.top);
+  const band = fragmentTopBandPt(structure, row);
   let extension = 0;
   // The band this row borrowed from the bottom rule of the row above, in its authored place.
   let borrowed = 0;
-  for (const [index, cell] of row.cells.entries()) {
-    const top = Math.max(own[index]!, cell.margins.top + band);
+  for (const cell of row.cells) {
+    const top = cell.margins.top + band;
     const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
     extension = Math.max(extension, top - before.top);
     borrowed = Math.max(borrowed, before.top - top);
