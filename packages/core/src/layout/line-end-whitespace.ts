@@ -7,7 +7,7 @@ import {
   isFormFieldPlaceholder,
   whiteSpaceTextOf,
 } from './fixed-width-spaces.ts';
-import { withoutLineEndWhitespace } from './trailing-spaces.ts';
+import { withoutLineEndWhitespace, withoutTrailingSpaces } from './trailing-spaces.ts';
 import { measuredWidth } from './optional-hyphen-joining.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { FontSlot } from './script-itemization.ts';
@@ -139,6 +139,44 @@ export function appendWordEnd(
       lineEndWhitespace: true,
     }
   );
+}
+
+/**
+ * Justification (w:jc, CT_Jc, ECMA-376 Part 1 §17.3.1.13, ST_Jc §17.18.44)
+ * moved the last word to the right edge. Keep all its trailing U+0020 positions
+ * in w:t (CT_Text, §17.3.3.31) at that edge, including the word's own space.
+ * Count back from the end because justification can split earlier text spans.
+ */
+export function clipJustifiedSpaces(
+  spans: readonly StyleSpanRecord[],
+  tailCount: number,
+  edge: number
+): readonly StyleSpanRecord[] {
+  const index = spans.length - tailCount - 1;
+  const word = spans[index];
+  if (!word || tailCount <= 0) return spans;
+  const result = spans.slice(0, index);
+  const length = withoutTrailingSpaces(word.text).length;
+  if (
+    length &&
+    length < word.text.length &&
+    word.range.end - word.range.start === word.text.length &&
+    !word.projected
+  ) {
+    const width = Math.max(0, edge - word.box.x);
+    const fitted = { ...word, box: { ...word.box, width } };
+    appendWordEnd(result, fitted, { length, width, visibleWidth: width });
+  } else result.push(word);
+  for (let i = index + 1; i < spans.length; i++) {
+    const span = spans[i]!;
+    if (span.box.width && !isLineEndSpaceSpan(span)) return spans;
+    result.push({
+      ...span,
+      box: { ...span.box, x: edge, width: 0 },
+      ...(span.text.endsWith(' ') ? { lineEndWhitespace: true } : {}),
+    });
+  }
+  return result;
 }
 
 /**

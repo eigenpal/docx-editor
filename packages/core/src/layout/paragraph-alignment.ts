@@ -21,6 +21,7 @@ import {
   withoutTrailingZeroWidthSpaces,
   endsWithJustificationSlot,
 } from './trailing-spaces.ts';
+import { clipJustifiedSpaces } from './line-end-whitespace.ts';
 import { closingRunBorderPad } from './run-border-advance.ts';
 import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
 import { alignBidiTrailingSpaces, bidiTrailingSpaces } from './bidi-trailing-spaces.ts';
@@ -290,9 +291,8 @@ function alignLogicalSpans(
     if (used <= available + OVERFLOW_TOLERANCE_PT) return used;
     return end - trailingWhitespaceOf(contentEnd, withoutLineEndWhitespace(contentEnd.text));
   };
-  // A justified line's hanging spaces may follow a word that keeps its own space (a double
-  // space split across runs). That space hangs too: it is neither content nor a slot.
-  // Only U+0020 hangs; a tab or a no-break space before the hanging spaces is content.
+  // Justification uses the last visible word. The spaces that fit before the
+  // first clipped one also hang. A tab or no-break space remains content.
   const hangsAfterOwnSpace =
     alignment === 'both' &&
     !paragraphRtl &&
@@ -301,13 +301,8 @@ function alignLogicalSpans(
     trailingStart < trailingEnd;
   let used =
     lineUsedWidth ??
-    (hangingStart !== undefined && hangsAfterOwnSpace
-      ? hangingStart -
-        trailingWhitespaceOf(
-          spans[trailingStart - 1]!,
-          withoutTrailingSpaces(spans[trailingStart - 1]!.text)
-        )
-      : hangingStart) ??
+    (hangsAfterOwnSpace ? visible : undefined) ??
+    hangingStart ??
     contentEndWithoutTrailingWhitespace();
   // A justified line keeps the closing side of the border it ends in inside the measure.
   if (lineUsedWidth === undefined && !paragraphRtl) used += closingRunBorderPad(contentEnd);
@@ -393,6 +388,13 @@ function alignLogicalSpans(
       const start = slack - rtlTrailingAdvance;
       return spans.map((span) => ({ ...span, box: { ...span.box, x: span.box.x + start } }));
     };
+    const finish = (stretched: readonly StyleSpanRecord[]) =>
+      hangsAfterOwnSpace &&
+      visible !== undefined &&
+      !distributed &&
+      spans[trailingStart]!.text.startsWith(' ')
+        ? clipJustifiedSpaces(stretched, spans.length - contentLast - 1, indentLeft + available)
+        : stretched;
     // Float advances hold their reserved positions, so a line with one never moves.
     const floatReserved = spans.some((span) => (span.wrapAdvanceBefore ?? 0) > 0.001);
     // A line with a tab stretches only the text after its last tab (`w:tab`, CT_Empty,
@@ -421,7 +423,7 @@ function alignLogicalSpans(
               noBreakSpacesStretch
             )
           : null;
-      if (stretched) return [...spans.slice(0, from), ...stretched];
+      if (stretched) return finish([...spans.slice(0, from), ...stretched]);
       // Nothing stretches: a distributed line centers with its tab positions, and a justified
       // line (`w:jc`, CT_Jc, §17.3.1.13) stays at its start edge.
       if (distributed !== undefined) return centered();
@@ -444,7 +446,7 @@ function alignLogicalSpans(
       eastAsianSpacing,
       noBreakSpacesStretch
     );
-    if (stretched) return stretched;
+    if (stretched) return finish(stretched);
     // Nothing to stretch, such as one word before a manual line break: a distributed line
     // centers; any other line stays at its start edge, the right one in a right-to-left paragraph.
     return centers ? centered() : atStartEdge();

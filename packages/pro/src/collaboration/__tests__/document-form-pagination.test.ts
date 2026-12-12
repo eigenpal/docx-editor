@@ -444,6 +444,15 @@ test('both editors move a short split row with its footnote', async () => {
   await checkPeers(form, 15, [['First'], ['Cited', 'Last']], { footnotes });
 });
 
+test('both editors place the last word and the clipped spaces at the same margin', async () => {
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t xml:space="preserve">' +
+    `Project name${' '.repeat(80)}Next` +
+    `</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 14, [['Next']], { clippedSpaces: true });
+});
+
 test('both editors keep a dotted border outside the last character', async () => {
   const form =
     p('Label') +
@@ -476,6 +485,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
+  clippedSpaces?: boolean;
   dotted?: boolean;
   decimal?: boolean;
   checkbox?: boolean;
@@ -502,6 +512,7 @@ async function checkPeers(
     balanced,
     reference,
     checkbox,
+    clippedSpaces,
     dotted,
     decimal,
   }: FormOptions = {}
@@ -685,6 +696,18 @@ async function checkPeers(
       expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
       const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
       expect(table.rows[0]!.isContinuation).not.toBe(true);
+    }
+    if (clippedSpaces) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const field = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing label');
+      const first = field.lines[0]!;
+      const edge = first.box.x + first.box.width;
+      const word = first.spans.find((span) => span.text.trim() === 'name')!;
+      for (const span of first.spans.slice(first.spans.indexOf(word) + 1)) {
+        expect(span.box.x).toBeCloseTo(edge, 2);
+        expect(span.box.width).toBe(0);
+      }
     }
     if (dotted) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
