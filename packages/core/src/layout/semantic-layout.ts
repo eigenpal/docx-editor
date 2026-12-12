@@ -14,10 +14,7 @@ import {
 import { layoutWithCharacterHeadersSteps } from './character-header-layout.ts';
 import { contextualParagraphSpacing, flowNeighbourBeside } from './contextual-paragraph-spacing.ts';
 import { resolveParagraphFrame } from './paragraph-drop-cap.ts';
-import {
-  anchorLineSkipsExclusion,
-  createLinePlacementZones,
-} from './drawing-placement-exclusion.ts';
+import { createLinePlacement } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
 import { continuedPageZones, continuedWrapFlags } from './continued-page-zones.ts';
 import { retainedFurnitureWrap } from './furniture-drawing-exclusion.ts';
@@ -178,7 +175,7 @@ import { createPageContentInsets } from './page-furniture-insets.ts';
 import { convergenceTailShiftAllowed } from './page-reuse-guards.ts';
 import { commonKeyPrefix, commonKeySuffix } from './flow-key-diff.ts';
 import { createPreviousPassZones } from './previous-pass-zones.ts';
-import { lineBandSkip, ownTableKeepsTop, tableBandSpaceAfter } from './table-band-space-after.ts';
+import { ownTableKeepsTop, tableBandSpaceAfter } from './table-band-space-after.ts';
 import { hostSheetGeometry } from './continued-sheet-geometry.ts';
 import { TextTableCarry } from './table-text-carry.ts';
 import { documentOpeningCellParagraph } from './table-cell-terminator.ts';
@@ -1618,7 +1615,9 @@ function* layoutBlocksPass(
       placement: true,
     });
 
-  const placementZonesForLine = createLinePlacementZones({
+  const { placementZonesForLine, placementSkipBefore } = createLinePlacement({
+    cursorY: () => cursorY,
+    paragraphOrder: paragraphDocumentOrder,
     drawingLayout: options.inlineDrawingLayout,
     displayMode,
     ...(authorFilter ? { revisionAuthorFilter: authorFilter } : {}),
@@ -1639,43 +1638,6 @@ function* layoutBlocksPass(
       columnPaperClip(pageContentClip(), columns, columnIndex),
       contentHeight()
     );
-
-  const placementSkipBefore = (
-    entry: PreparedParagraph,
-    entryIndex: number,
-    brokenLines: readonly PendingLine[],
-    lineIndex: number,
-    fragmentFirstLine: number,
-    fragmentParagraphStartY: number,
-    pendingLine: PendingLine,
-    appliedSkipByLineIndex: ReadonlyMap<number, number>,
-    spaceBefore: number,
-    bandAfter: number,
-    ownBefore: number
-  ): number => {
-    if (anchorLineSkipsExclusion(entry.paragraph, options.inlineDrawingLayout, pendingLine))
-      return 0;
-    // Own bands frame from above the spacing before, as `paragraph-flow` synthesizes them.
-    const zones = placementZonesForLine(
-      entry,
-      entryIndex,
-      brokenLines,
-      lineIndex,
-      fragmentFirstLine,
-      fragmentParagraphStartY - spaceBefore,
-      appliedSkipByLineIndex
-    );
-    const above = lineIndex === fragmentFirstLine ? spaceBefore : 0;
-    const live =
-      zones.length > 0
-        ? lineBandSkip(cursorY, pendingLine.height, zones, above, bandAfter, {
-            id: entry.paragraph.id,
-            spaceAbove: lineIndex === fragmentFirstLine ? ownBefore : 0,
-          })
-        : 0;
-    const breakSkip = pendingLine.exclusionSkipBefore ?? 0;
-    return Math.max(live, breakSkip);
-  };
 
   /**
    * The part of a fragment's first-line skip that its own `wrapTopAndBottom` anchors cause.

@@ -47,6 +47,50 @@ function after(width: number, empties = 2, paragraph = '<w:p/>'): ParagraphFragm
   );
 }
 
+describe('a picture with no wrapping before a page-positioned table', () => {
+  function place(width: number, y = 95) {
+    const image = float(30).replace('<wp:wrapSquare wrapText="bothSides"/>', '<wp:wrapNone/>');
+    const part = load(
+      `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
+        '<w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>' +
+        `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${image}</w:p>` +
+        `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:tblpY="${y * 20}"/>` +
+        `<w:tblW w:type="dxa" w:w="${width}"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
+        '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1200"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl>' +
+        '<w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>'
+    );
+    const { pages } = layoutSemanticDocument(part, 1, {
+      measurer: createFixedMeasurer(6, 14),
+      inlineDrawingLayout: layoutContext(part),
+    });
+    expect(pages).toHaveLength(1);
+    const page = pages[0]!;
+    const [lead, mark, after] = page.fragments.filter((f) => f.kind === 'paragraph');
+    const table = page.fragments.find((f) => f.kind === 'table')!;
+    return {
+      image: page.anchoredDrawings![0]!.y,
+      leadEnd: lead!.box.y + lead!.box.height,
+      mark: mark!.lines[0]!.box,
+      after: after!.box.y,
+      bottom: table.box.y + table.box.height,
+    };
+  }
+
+  test('only the mark moves below the table, with the space before applied once', () => {
+    const placed = place(9360);
+    expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    expect(placed.mark.y).toBeCloseTo(placed.bottom + 3, 3);
+    expect(placed.after).toBeCloseTo(placed.mark.y + placed.mark.height, 3);
+  });
+
+  test('the mark stays beside a narrow table or above a lower one', () => {
+    for (const placed of [place(3500), place(9360, 140)]) {
+      expect(placed.mark.y).toBeCloseTo(placed.leadEnd + 3, 3);
+      expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    }
+  });
+});
+
 describe('an empty paragraph beside a square float', () => {
   test('moves below a float that covers the whole column', () => {
     const [, first, second, next] = after(468);

@@ -127,6 +127,16 @@ test('two editors place frame pictures and lowered inline pictures after reconne
   await checkPeers(form, 15, [['Mixed', 'After']], { pictures: 'frame' });
 });
 
+test('both editors keep the picture above a covered paragraph mark', async () => {
+  const form =
+    p('Label') +
+    `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${picture(1, true)}</w:p>` +
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:tblpY="1040"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
+    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'Cell', 'After']], { pictures: 'above' });
+});
+
 test('two editors place pictures beside a square in an older form', async () => {
   const square = picture(1, true)
     .replace('behindDoc="1"', 'behindDoc="0"')
@@ -414,7 +424,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 
 interface FormOptions {
   checkbox?: boolean;
-  pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'cellTop' | 'rule' | 'beside';
+  pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
@@ -598,7 +608,13 @@ async function checkPeers(
         last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
       ).toBe('After ');
     }
-    if (pictures === 'beside') {
+    if (pictures === 'above') {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const [, mark, after] = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(15, 2);
+      expect(mark!.lines[0]!.box.y).toBeCloseTo(table.box.y + table.box.height + 3, 2);
+      expect(after!.box.y).toBeCloseTo(mark!.box.y + mark!.box.height, 2);
+    } else if (pictures === 'beside') {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table');
       const after = pages[0]!.fragments.find(
         (f) =>
