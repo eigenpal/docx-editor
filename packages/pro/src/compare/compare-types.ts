@@ -16,7 +16,7 @@ export type { CompareDocumentsErrorCode, CompareDocumentsRefusalReason };
 /** Options for {@link compareDocuments}. @public */
 export interface CompareDocumentsOptions {
   /**
-   * Author recorded on every revision. When absent, empty, or only white space, the revised
+   * Author of each revision the comparison adds. When absent, empty, or only white space, the revised
    * document's last author (`cp:lastModifiedBy`, then `dc:creator`), else `Comparison`.
    */
   readonly authorName?: string;
@@ -26,8 +26,28 @@ export interface CompareDocumentsOptions {
    * original text with the revised formatting.
    */
   readonly detectFormatChanges?: boolean;
-  /** Write the revisions without dates. Default `false`. */
+  /** Omit dates only on revisions the comparison adds. Default `false`. */
   readonly removeDateAndTime?: boolean;
+  /**
+   * Keep the original's tracked changes, with their authors and dates, and record the
+   * differences between the original's accepted state and the revised document on top of
+   * them. Default `false`: the compare accepts the original's tracked changes first.
+   *
+   * Text the original inserts and the revised document drops becomes a deletion inside that
+   * insertion. Text the original deletes and the revised document keeps comes back as an
+   * insertion after that deletion. Accepting every change then gives the revised document,
+   * and rejecting only this compare's changes gives the original with its tracked changes.
+   * `revisionCount` counts only this compare's changes.
+   *
+   * The compare keeps insertions and deletions of text, paragraph marks, table rows, and
+   * whole tables, and run and paragraph formatting changes. Other tracked changes in the
+   * original, such as moves and table property changes, refuse with `unsupportedContent` and
+   * the `originalRevisions` reason. Formatting that the original records a change on and the
+   * revised document changes again refuses the same way, with or without
+   * `detectFormatChanges`, and so does a result that the compare cannot prove keeps the
+   * original's changes.
+   */
+  readonly keepOriginalRevisions?: boolean;
   /**
    * Revision timestamp. Defaults to the current time, truncated to the minute. A value that is
    * not a valid date refuses with `invalidOptions`.
@@ -45,11 +65,10 @@ export type CompareDocumentsResult =
        */
       readonly bytes: Uint8Array;
       /**
-       * Tracked change items recorded in the body, headers, footers, notes, and the default
+       * Changes the comparison adds in the body, headers, footers, notes, and the default
        * paragraph style. A replaced word counts as two items, a deletion and an insertion; the
        * review pane can show them as one replacement. Formatting revisions (run, paragraph,
-       * section, table, row, and cell property changes) count too, so a result that holds any
-       * revision has a count above zero.
+       * section, table, row, and cell property changes) count too. This count excludes preserved revisions.
        */
       readonly revisionCount: number;
       /**

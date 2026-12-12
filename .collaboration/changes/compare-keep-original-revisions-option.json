@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A compare accepted the original's tracked changes before it recorded the differences.",
+  "after": "With keepOriginalRevisions, a compare keeps the original's tracked changes and records the differences on top of them. The Compare documents dialog offers the option when the open document has tracked changes.",
+  "reason": "Compare documents refuses while a collaboration session is attached, so the option never reaches shared state. Operations, shared fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/compare-documents-state.test.ts",
+    "packages/pro/src/compare/__tests__/compare-kept-revisions.test.ts",
+    "packages/pro/src/__tests__/compare-documents-dialog.test.ts"
+  ],
+  "changeset": "compare-keep-original-revisions",
+  "migration": null
+}

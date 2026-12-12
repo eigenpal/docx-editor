@@ -6,7 +6,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The compare worker gives the same result as the compare on the calling thread, reports its
 // steps in order, and stops when the signal aborts.
 import { expect, test } from 'bun:test';
-import { readOoxmlPackage, writeOoxmlPackage } from '@docx-editor.dev/core/store';
+import {
+  readOoxmlPackage,
+  serializeOoxmlPart,
+  writeOoxmlPackage,
+} from '@docx-editor.dev/core/store';
 import type { CompareDocumentsProgress } from '@docx-editor.dev/core/editor';
 import { buildDocx } from '../../../../../scripts/compare-corpus/docx-builder.ts';
 import { compareDocuments } from '../index.ts';
@@ -102,4 +106,25 @@ test('an aborted compare rejects with the reason and ends its worker', async () 
     counted(originalBytes(), REVISED, {}, { signal: controller.signal, onProgress: () => {} })
   ).rejects.toThrow('stopped');
   expect(ended).toBe(1);
+});
+
+test('the worker keeps original revisions and dates with date removal on', async () => {
+  const original = buildDocx({
+    body: '<w:p><w:ins w:id="8" w:author="Other" w:date="2026-01-01T01:00:00Z"><w:r><w:t>Hello</w:t></w:r></w:ins></w:p>',
+  });
+  const options = { keepOriginalRevisions: true, authorName: 'Us', removeDateAndTime: true };
+  const result = await engine(original, REVISED, options, {
+    signal: new AbortController().signal,
+    onProgress: () => {},
+  });
+  const expected = compareDocuments(original, REVISED, options);
+  if (!result.ok || !expected.ok) throw new Error('compare refused');
+  expect(result.bytes).toEqual(expected.bytes);
+  if (!result.bytes) throw new Error('expected a changed document');
+  const output = readOoxmlPackage(result.bytes);
+  if (!output.ok) throw new Error(output.reason);
+  const xml = serializeOoxmlPart(output.package.parts.get(output.package.mainDocumentPart)!);
+  expect(xml).toContain('w:author="Other"');
+  expect(xml).toContain('w:author="Us"');
+  expect(xml.match(/w:date="[^"]*"/g)).toEqual(['w:date="2026-01-01T01:00:00Z"']);
 });

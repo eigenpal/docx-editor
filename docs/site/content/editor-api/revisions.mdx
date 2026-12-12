@@ -558,7 +558,7 @@ await runtime.run(async (context) => {
 const redline = await runtime.save();
 ```
 
-- The compare first accepts existing tracked changes in both documents.
+- The compare first accepts existing tracked changes in both documents. To keep the original's tracked changes, call `compareDocuments` from `@docx-editor.dev/pro` with `keepOriginalRevisions`. For more information, see [Keep the original's tracked changes](/docs/2.x/pro/compare-documents#keep-the-originals-tracked-changes).
 - It replaces content in one edit and one undo step. Keep it as the only write in its sync.
 - It returns nothing. Load `document.revisions` afterward to count changes.
 

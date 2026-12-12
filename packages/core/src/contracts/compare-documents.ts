@@ -41,14 +41,21 @@ export interface CompareDocumentsRequest {
   /** The revised document's DOCX bytes. The open document is the original. */
   readonly revised: Uint8Array;
   /**
-   * Author recorded on every revision. When absent or blank, the editor's author. Without an
+   * Author of each revision the comparison adds. When absent or blank, the editor's author. Without an
    * editor author, the revised document's last author, then its creator, then `Comparison`.
    */
   readonly authorName?: string;
   /** Record formatting differences as formatting revisions. Default `true`. */
   readonly detectFormatChanges?: boolean;
-  /** Write the revisions without dates. Default `false`. */
+  /** Omit dates only on revisions the comparison adds. Default `false`. */
   readonly removeDateAndTime?: boolean;
+  /**
+   * Keep the open document's tracked changes, with their authors and dates, and record the
+   * differences on top of them. Default `false`: the compare accepts them first. When the
+   * compare cannot keep them, or cannot prove the result keeps them, it refuses with the
+   * `originalRevisions` reason. `revisionCount` then counts only the compare's own changes.
+   */
+  readonly keepOriginalRevisions?: boolean;
 }
 
 /** The outcome of one compare. @public */
@@ -56,7 +63,7 @@ export type CompareDocumentsOutcome =
   | {
       readonly ok: true;
       /**
-       * Tracked change items recorded in the body, headers, footers, and notes. A replaced word
+       * Changes the comparison adds in the body, headers, footers, and notes. A replaced word
        * counts as two items, a deletion and an insertion; the review pane can show them as one
        * replacement.
        */
@@ -93,7 +100,8 @@ export interface CompareDocumentsDialogSession {
   readonly defaultAuthor: string;
   /**
    * Whether the open document has tracked changes when the dialog opens. The compare treats
-   * them as accepted, so a dialog says so before the user compares.
+   * them as accepted unless the request sets `keepOriginalRevisions`, so a dialog says so and
+   * offers that choice before the user compares.
    */
   readonly originalHasTrackedChanges: boolean;
   /** Whether a compare can run now. */

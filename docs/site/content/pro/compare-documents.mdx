@@ -81,9 +81,42 @@ For Office.js option details, see [Compare two documents](/docs/2.x/editor-api/r
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `authorName` | Editor author, revised file's last author, revised file's creator, then `Comparison` | The author of every tracked change. |
+| `authorName` | Editor author, revised file's last author, revised file's creator, then `Comparison` | The author of each change the comparison adds. |
 | `detectFormatChanges` | `true` | Records formatting changes. Set to `false` to apply revised formatting without tracking it. |
-| `removeDateAndTime` | `false` | Writes the tracked changes without dates. |
+| `removeDateAndTime` | `false` | Omits dates only on changes the comparison adds. |
+| `keepOriginalRevisions` | `false` | Keeps the original's tracked changes and records the differences on top of them. See [Keep the original's tracked changes](#keep-the-originals-tracked-changes). |
+
+## Keep the original's tracked changes
+
+Use `keepOriginalRevisions` to reply to a document that contains tracked changes. Pass the other party’s markup as the original and your clean copy as the revised document.
+
+```ts
+import { readFile, writeFile } from 'node:fs/promises';
+import { compareDocuments } from '@docx-editor.dev/pro';
+
+const theirMarkup = await readFile('their-markup.docx');
+const ourCleanCopy = await readFile('our-revision.docx');
+const result = compareDocuments(theirMarkup, ourCleanCopy, {
+  authorName: 'Legal review',
+  keepOriginalRevisions: true,
+});
+if (!result.ok) throw new Error(`${result.code}: ${result.reason ?? ''}`);
+await writeFile('counter-markup.docx', result.bytes);
+```
+
+The comparison records the differences between the markup with its changes accepted and your clean copy:
+
+- Text that they insert and you drop becomes your deletion inside their insertion.
+- Text that they delete and you keep stays deleted, and your insertion of the same text follows it.
+- Their paragraph, row, and table insertions and deletions, and their formatting changes, keep their authors, dates, and IDs.
+
+Accepting every change gives your clean text. Rejecting only your changes restores their markup. `revisionCount` counts only changes the comparison adds. A count of zero can mean the document still contains the original revisions.
+
+Use a distinct `authorName` to review the reply separately in Word. Filter the markup to show only that author before you select **Reject All Changes Shown**. If you reuse an earlier author’s name, Word groups both rounds under that name.
+
+The comparison cannot preserve moves or tracked changes inside text boxes. It also cannot preserve changes to numbering, table, cell, or section properties. Formatting that both versions change cannot be kept either, because one formatting record holds one change. This applies with and without `detectFormatChanges`. In these cases, and when the comparison cannot prove that the result keeps their changes, it refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
+
+In the editor, the **Compare documents** dialog offers **Keep the open document's tracked changes** when the open document has tracked changes. The `compareDocuments` command takes the same `keepOriginalRevisions` field.
 
 ## Handle errors
 
@@ -105,7 +138,7 @@ If the document changes during a background comparison, the dialog returns `docu
 
 With `reviewModule()` registered, the **Review** menu shows **Compare documents**. The dialog compares in a web worker, and **Cancel** stops a running compare.
 
-If the worker cannot start, the dialog compares on the main thread. If your bundler cannot load the packaged worker, pass your own. This example uses a Vite worker import:
+The dialog compares on the main thread if the worker cannot start or cannot confirm support for preserving revisions. If your bundler cannot load the packaged worker, pass your own. This example uses a Vite worker import:
 
 ```ts
 import CompareWorker from '@docx-editor.dev/pro/compare-worker?worker';
@@ -117,7 +150,7 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 
 ## Limits
 
-Comparison treats existing revisions in both files as accepted. Keep the original file if you need that review history. A lightly edited paragraph retains its shared words. A rewritten passage groups the new paragraphs before the old ones.
+Comparison treats existing revisions in both files as accepted, unless you set `keepOriginalRevisions`, which keeps the original's revisions. The revised file's revisions always count as accepted. `Document.compareFromBase64` follows the Office.js options, which have no such setting, so it always accepts the original's revisions. A lightly edited paragraph retains its shared words. A rewritten passage groups the new paragraphs before the old ones.
 
 Accept all gives the revised text. Reject all restores the original text. Style definitions, content control properties, and comments can survive rejection. In the editor, use undo to restore the complete original.
 

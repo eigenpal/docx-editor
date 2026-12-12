@@ -1524,8 +1524,11 @@
       "unrecordedSettings": "Versi lain menambahkan pengaturan bagian atau tabel yang tidak dapat dibatalkan dengan menolak perubahan.",
       "unresolvedRevisions": "Sebuah dokumen berisi perubahan terlacak yang tidak dapat diterima. Terima atau tolak perubahan itu di dokumen tersebut, lalu bandingkan lagi.",
       "untrackedContent": "Dokumen berbeda dalam konten yang tidak dapat ditampilkan sebagai perubahan terlacak, seperti file tersemat.",
-      "unverified": "Hasil perbandingan tidak akan mereproduksi kedua dokumen, sehingga tidak diterapkan."
-    }
+      "unverified": "Hasil perbandingan tidak akan mereproduksi kedua dokumen, sehingga tidak diterapkan.",
+      "originalRevisions": "Perbandingan tidak dapat mempertahankan beberapa perubahan terlacak di dokumen yang terbuka. Contohnya teks yang dipindahkan, pengaturan tabel yang diubah, dan format yang diubah oleh kedua versi. Bandingkan lagi tanpa mempertahankannya."
+    },
+    "keepTrackedChanges": "Pertahankan perubahan terlacak dokumen yang terbuka",
+    "trackedChangesKept": "Dokumen yang terbuka memiliki perubahan terlacak. Perbandingan mempertahankannya dan mencatat perbedaan di atasnya."
   },
   "chart": {
     "insert": "Bagan",
