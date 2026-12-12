@@ -389,6 +389,12 @@ export const PROFILE_RULES = {
     source: 'ECMA-376 Part 4 §14.8.3.28 noExtraLineSpacing',
     applies: (p) => p.legacy.noExtraLineSpacing === true,
   },
+  suppressTopSpacing: {
+    behavior:
+      'With `w:suppressTopSpacing`, the body line that opens a page keeps at most 9.6 pt above its baseline from an exact line height, and an at-least line of height H rises by H - 9.6 pt. The lines below move up with it',
+    source: 'ECMA-376 Part 4 §14.8.3.43 suppressTopSpacing',
+    applies: (p) => p.legacy.suppressTopSpacing === true,
+  },
   strictTableStyleHierarchy: {
     behavior:
       'Table style font size and justification apply over the default paragraph style. Without the setting, compatibility mode 15 and later behave so too',

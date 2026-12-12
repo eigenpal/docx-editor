@@ -192,6 +192,7 @@ import {
   sectionLineGridPt,
 } from './section-properties.ts';
 import { pageBreakBeforeRules } from './page-break-before.ts';
+import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
 import { previousBodyLayout } from './previous-body-pages.ts';
@@ -2543,11 +2544,9 @@ function* layoutBlocksPass(
     let emptyFurnitureAdvances = 0;
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-      const pendingLine = lines[lineIndex]!;
+      let pendingLine = lines[lineIndex]!;
       const isLastLine = lineIndex === lines.length - 1;
-      // Spacing-after stays out of the fit budget (see the firstTail note above): it moves
-      // where the NEXT paragraph starts, never whether this line fits, and it clips at the
-      // page boundary rather than carrying over. Above a footnote area it must fit too.
+      // Spacing-after stays out of the fit budget (firstTail note above), except above notes.
       const tail = isLastLine ? borderExtent + closingAfter(pendingLine) : 0;
       const bandAfter = isLastLine
         ? tableBandSpaceAfter(options.compatibilityMode, spacing.after)
@@ -2632,12 +2631,11 @@ function* layoutBlocksPass(
         // Un-placing hands line ids BACK: a line re-placed on the next page must carry the id
         // it already took, or every id below it is out of step with a clean pass.
         for (let back = lineIndex; back > breakAt; back -= 1) {
-          pending.pop();
-          const removedPending = lines[back - 1]!;
+          const removed = pending.pop()!;
           const removedSkip =
-            appliedSkipByLineIndex.get(back - 1) ?? removedPending.exclusionSkipBefore ?? 0;
+            appliedSkipByLineIndex.get(back - 1) ?? lines[back - 1]!.exclusionSkipBefore ?? 0;
           appliedSkipByLineIndex.delete(back - 1);
-          cursorY -= removedPending.height + removedSkip;
+          cursorY -= removed.box.height + removedSkip;
           lineCounter -= 1;
         }
         // Moving WHOLE preserves the next column's origin; space-before drops, the top rule travels.
@@ -2700,6 +2698,8 @@ function* layoutBlocksPass(
         keptBreakY = cursorY;
         cursorY = Math.min(cursorY, Math.max(0, contentHeight() - pendingLine.height));
       }
+      const opensPage = cursorY === 0 && pending.length === 0 && !regionHasFragments();
+      pendingLine = pageTopLine(pendingLine, entry.lineSpacing, styleCascade, opensPage);
       const { record, alignOffset } = placeBodyLine({
         pendingLine,
         paragraphId,

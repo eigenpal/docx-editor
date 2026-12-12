@@ -110,6 +110,8 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * @internal
    */
   readonly textBesideBrokenFloatingTable?: true;
+  /** `w:suppressTopSpacing`: the line that opens a page drops exact and at-least top space. */
+  readonly suppressTopSpacing?: true;
   /** Legacy or explicitly disabled optional OpenType substitutions. */
   readonly disableOptionalLigatures?: true;
   /**

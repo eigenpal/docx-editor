@@ -39,6 +39,7 @@ const LEGACY_OPTIONS = {
   noColumnBalance: ['on-or-missing', 'last'],
   noExtraLineSpacing: ['on-or-missing', 'last'],
   splitPgBreakAndParaMark: ['on-or-missing', 'last'],
+  suppressTopSpacing: ['on-or-missing', 'last'],
   useAltKinsokuLineBreakRules: ['on-or-missing', 'last'],
 } as const satisfies Record<string, Reading>;
 
