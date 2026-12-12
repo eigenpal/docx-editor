@@ -33,6 +33,10 @@ const CONTENT_ELEMENTS = new Set([
   'bookmarkStart',
   'bookmarkEnd',
   'proofErr',
+  // w:lastRenderedPageBreak (CT_Empty, ECMA-376 Part 1 §17.3.3.13) records an earlier
+  // layout. It takes no space. Still measure the cell and table w:bottom borders
+  // (CT_Border, §§17.4.3 and 17.4.4) before placing the row.
+  'lastRenderedPageBreak',
   'pPr',
   'rPr',
 ]);

@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables continue across pages with row splitting and header rows that repeat, which you set from the table context menu. In older documents, a header mark after a body row can keep that row together without repeating it. Row heights and merged cells affect page breaks, and some oversized rows can extend beyond the page.',
+      'Use the table context menu to split rows across pages and repeat header rows. Saved page breaks in cells leave room for the closing border. Merged cells and row heights affect page breaks, and oversized rows can extend beyond the page.',
   },
   {
     id: 'tables.nested',

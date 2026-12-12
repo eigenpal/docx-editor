@@ -106,6 +106,29 @@ test('two editors place frame pictures and lowered inline pictures after reconne
   await checkPeers(form, 15, [['Mixed', 'After']], true);
 });
 
+test('two editors reserve the closing rule even with a saved page break in the row', async () => {
+  const rules = ['top', 'bottom', 'insideH']
+    .map((edge) => `<w:${edge} w:val="single" w:sz="4"/>`)
+    .join('');
+  // Two 71.85 pt lines plus three half-point rules exceed the 145 pt body.
+  const row = (text: string, saved = false) => {
+    const line = p(text, 71.85);
+    return (
+      '<w:tr><w:tc>' +
+      (saved ? line.replace('<w:r>', '<w:r><w:lastRenderedPageBreak/>') : line) +
+      '</w:tc></w:tr>'
+    );
+  };
+  const form =
+    `<w:tbl><w:tblPr><w:tblBorders>${rules}</w:tblBorders></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    row('First') +
+    row('Middle', true) +
+    row('Last') +
+    `</w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First'], ['Middle'], ['Last']]);
+});
+
 test('two editors keep vertical labels and remote selections aligned after reconnection', async () => {
   const cell = (dir: string, label: string) =>
     `<w:tc><w:tcPr><w:textDirection w:val="${dir}"/></w:tcPr>${p(label)}</w:tc>`;
