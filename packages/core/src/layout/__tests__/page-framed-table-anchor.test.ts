@@ -1,6 +1,6 @@
 // A page- or margin-framed `w:tblpPr` table does not move with the flow. Body lines placed
-// before its logical anchor on the same sheet must clear it; when that would push the anchor
-// off the sheet, the anchor and its table open the next sheet and the earlier lines stay put.
+// before its logical anchor on the same sheet must clear it; the table moves only when those lines
+// would no longer fit below it.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
@@ -28,8 +28,8 @@ const layoutOf = (bodyXml: string): SemanticLayout =>
   layoutSemanticDocument(documentOf(bodyXml), 0, { measurer: createFixedMeasurer() });
 
 /** One paragraph of `count` forced lines. */
-const lines = (count: number, label = 'earlier') =>
-  `<w:p><w:r><w:t>${label}</w:t>${'<w:br/><w:t>line</w:t>'.repeat(count - 1)}</w:r></w:p>`;
+const lines = (count: number, label = 'earlier', properties = '') =>
+  `<w:p>${properties}<w:r><w:t>${label}</w:t>${'<w:br/><w:t>line</w:t>'.repeat(count - 1)}</w:r></w:p>`;
 
 const cell = (twips: number) =>
   `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${twips}"/></w:tcPr><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc>`;
@@ -71,7 +71,36 @@ function positionedTable(layout: SemanticLayout) {
 }
 
 describe('a page-framed table over earlier body lines', () => {
-  test('opens the next sheet with its anchor when clearing would push the anchor off', () => {
+  const exact = (count: number, label?: string) =>
+    lines(count, label, '<w:pPr><w:spacing w:line="280" w:lineRule="exact"/></w:pPr>');
+  const after = exact(1, 'anchorline');
+
+  for (const position of [PAGE_TOP, '<w:tblpPr w:vertAnchor="margin" w:tblpY="1"/>']) {
+    test(`only the anchor moves when the earlier lines still fit below ${position}`, () => {
+      // 216 + 30 × 14 = 636 pt. The next 14 pt line misses the 648 pt bottom.
+      const layout = layoutOf(exact(30) + table(position) + after);
+      expect(positionedTable(layout).pageIndex).toBe(0);
+      expect(paragraphNamed(layout, 'earlier').fragment.box.y).toBeCloseTo(216);
+      expect(paragraphNamed(layout, 'anchorline').pageIndex).toBe(1);
+      expect(paragraphNamed(layout, 'anchorline').fragment.box.y).toBe(0);
+    });
+  }
+
+  test('an in-flow table and the gap after it fit below the floating table', () => {
+    const layout = layoutOf(exact(14) + table('') + exact(1, 'gap') + table(PAGE_TOP) + after);
+    const tables = layout.pages[0]!.fragments.filter((block) => block.kind === 'table');
+    expect(tables.map((block) => block.box.y)).toEqual([412, 0]);
+    expect(paragraphNamed(layout, 'gap').fragment.box.y).toBe(628);
+    expect(paragraphNamed(layout, 'anchorline').pageIndex).toBe(1);
+  });
+
+  test('the table moves when one more earlier line would cross the bottom', () => {
+    const layout = layoutOf(exact(31) + table(PAGE_TOP) + after);
+    expect(positionedTable(layout).pageIndex).toBe(1);
+    expect(paragraphNamed(layout, 'earlier').fragment.box.y).toBe(0);
+  });
+
+  test('opens the next sheet with its anchor when the earlier lines would overflow', () => {
     const bare = layoutOf(lines(36) + anchor);
     const layout = layoutOf(lines(36) + table(PAGE_TOP) + anchor);
     const placed = positionedTable(layout);

@@ -418,9 +418,8 @@ function probeTableHeight(
  * a page- or margin-framed table, or a text-anchored one raised above its anchor.
  *
  * The table's box does not follow the flow, so the lines before its anchor on that page must
- * clear it too. Clearing moves them, and the anchor after them, below the table. When the
- * anchor then no longer fits, the band exceeds the page and the anchor opens the next page:
- * the table follows its anchor there, and the earlier lines keep their places. A raised table
+ * clear it too. When the earlier lines no longer fit, the table follows its anchor to the
+ * next page, and the earlier lines keep their places. A raised table
  * is priced where its anchor was before the lines it moved (`pushed`), as it is placed.
  *
  * Only a column-spanning table in single-column flow is priced. Lines beside a narrower table,
@@ -437,7 +436,8 @@ function coveredLinesAnchorBand(
     readonly verticalFrames: TableVerticalAnchorFrames;
     readonly earlier: readonly BlockFragmentRecord[];
   },
-  pushed: number
+  pushed: number,
+  shared: boolean
 ): number {
   const column = placement.frames.text;
   const raised = raisedAboveText(anchor.float);
@@ -491,8 +491,10 @@ function coveredLinesAnchorBand(
       firstTop = Math.min(firstTop, box.y);
   }
   if (firstTop > placement.anchorY) return 0;
-  // A raised table stays while the lines it moves fit below it; its anchor may move on alone.
-  return bandBottom - firstTop + (raised ? 0 : placement.anchorExtent);
+  // For a single w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57), Word fits the
+  // displaced content first. The next paragraph may then move alone, also for a page
+  // or margin anchor (ST_VAnchor §17.18.100). Keep shared page anchors together.
+  return bandBottom - firstTop + (shared && !raised ? placement.anchorExtent : 0);
 }
 
 export function requiredAnchorBand(
@@ -503,7 +505,7 @@ export function requiredAnchorBand(
   deps: TableFlowDeps,
   placement: {
     readonly anchorY: number;
-    /** Height of the anchor's first line, which must fit below any cleared table. */
+    /** Height of the first line for tables that must stay with a shared anchor. */
     readonly anchorExtent: number;
     readonly frames: TableAnchorFrames;
     readonly verticalFrames: TableVerticalAnchorFrames;
@@ -580,7 +582,8 @@ export function requiredAnchorBand(
       shift.dy -
       placement.anchorY +
       Math.min(0, anchor.float.yPt);
-    height = Math.max(height, band, coveredLinesAnchorBand(anchor, width, deps, placement, pushed));
+    const covered = coveredLinesAnchorBand(anchor, width, deps, placement, pushed, here.length > 1);
+    height = Math.max(height, band, covered);
   }
   return height;
 }

@@ -92,6 +92,9 @@ export function createLeadingBreakGroups(
     // Only line breaks after the opening break leave it alone on its line. A line break
     // directly after it cancels the break (`page-break-before-line-break.ts`).
     const rest = text.slice(PAGE_BREAK_CHAR.length);
+    // The split mark is itself content on the next sheet (w:splitPgBreakAndParaMark,
+    // CT_OnOff, ECMA-376 Part 4 §14.8.3.38).
+    if (text === PAGE_BREAK_CHAR) return styleCascade?.pageBreakMarkOnNextPage === true;
     return text.startsWith(PAGE_BREAK_CHAR) && !rest.startsWith('\n') && /[^\n]/.test(rest);
   };
 

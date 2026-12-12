@@ -121,7 +121,10 @@ export function paragraphKeeps(props: readonly OoxmlProperty[]): ParagraphKeeps 
  *
  * `aloneOnPage` — the lines from `fragmentStart` are all this page holds — is the fail-open
  * switch. Moving them again lands them on an identical empty page, so the rule would fire
- * forever; the near miss prints instead.
+ * forever; the near miss prints instead. A continuous section (w:type, CT_SectType,
+ * ECMA-376 Part 1 §17.6.22) starting below earlier content still has a full page to
+ * move to. Apply w:widowControl and w:keepLines (CT_OnOff, §17.3.1.44 and §17.3.1.14)
+ * to its first paragraph too.
  */
 export function adjustedBreakIndex(
   lineIndex: number,

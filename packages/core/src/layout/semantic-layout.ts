@@ -1121,7 +1121,10 @@ function* layoutBlocksPass(
     ownTableStaysForAnchor(pageExclusionZones(), anchorId, {
       column: columns.count > 1 ? flowColumnIndex : undefined,
       pushed: earlierLinePush.of(pages.length, flowColumnIndex, anchorId),
-      overrun: cursorY + extent - contentHeight(),
+      positionedTables,
+      cursorY,
+      extent,
+      bottom: contentHeight(),
     });
   /** Records that `anchorId` reached `anchorY` on the page being filled. */
   // `cursorY` is declared below, so it is read in the body and not in a parameter default.
@@ -1135,10 +1138,8 @@ function* layoutBlocksPass(
     );
   // Pass-local: the shared flow token prevents checkpoint resume inside this group.
   const terminalTextTableIds = new Set<string>();
-  // A continuous section resumes the previous section's column rather than opening a
-  // sheet, so its first block starts at that column's used height and its first paragraph
-  // is NOT at a page top — page-top space-before suppression must not apply to it, and the
-  // preceding paragraph's space-after still collapses against its space-before.
+  // A continuous section resumes below earlier content. Keep the previous paragraph's
+  // space after and suppress space before only at a page top.
   const paragraphFrames = new ParagraphFrameFlow();
   let cursorY = flowStartY;
   // A continuous section can open its column region below content already on the sheet.
@@ -2160,12 +2161,11 @@ function* layoutBlocksPass(
         (columnRegionBottom === undefined || pages.length !== columnRegionPage) &&
         columnIndex + 1 >= columns.count);
     // Floating tables and text frames anchor at the paragraph start, which would stay behind.
-    const breakLineFits = () => cursorY + (lines[0]?.height ?? 0) <= contentHeight() + 0.01;
     const leadingBreak = (): boolean =>
       leadingBreakGroups.admits(previousEntry, entry) &&
       paragraphFrames.checkpoint() === undefined &&
       !tableFloat.positionedTablesByAnchor(positionedTables).has(paragraphId) &&
-      opensWithPageBreak(entry, lines, options.inlineDrawingLayout, breakLineFits());
+      opensWithPageBreak(entry, lines, options, contentHeight() - cursorY);
     // `w:contextualSpacing` (17.3.1.9) drops the gap between paragraphs of the SAME style.
     // ListParagraph styles can set it to suppress paragraph gaps between list items.
     const spacing = contextualParagraphSpacing(
@@ -2620,9 +2620,8 @@ function* layoutBlocksPass(
             'wrapping page furniture leaves no room for body content'
           );
         }
-        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.14) change where a paragraph
-        // may be CUT, not where it fits: retreat off a stranded line, or off keepLines whole.
-        const alone = !regionHasFragments();
+        // The earlier section still occupies the page above a continuous section.
+        const alone = columnRegionTop === 0 && !regionHasFragments();
         const breakAt =
           retreats < maxRetreats
             ? adjustedBreakIndex(lineIndex, fragmentFirstLine, lines.length, keeps, alone)

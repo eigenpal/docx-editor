@@ -67,6 +67,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="paragraphs" />
 
+- When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
@@ -289,7 +290,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
 - Text-anchored tables with numeric vertical offsets follow their next paragraph onto its page and column.
-- A table that pushes its own anchor past the page bottom stays. Only the anchor moves.
+- A text-anchored table stays when it pushes only its anchor past the page bottom.
+- A single page- or margin-anchored table can also stay when it spans the only column. Earlier content must fit below it. If only the following paragraph overflows, that paragraph starts the next page.
 - A page- or margin-anchored table that starts a continuous section shares the page where the earlier section ends. The earlier text on that page moves below it. When that text no longer fits, the table starts the next page with its section.
 - When the anchor has a page break before it, a text-anchored table that fits the space left stays on the current page. Only the anchor starts the next page.
 - Two tables with identical positions and no paragraph between them stack into one table.
@@ -309,14 +311,15 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 | Area | Behavior |
 | --- | --- |
+| Caret after a page break | Clicking or right-clicking the caret keeps it after the break. |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
 | Inserted page break | Goes in a paragraph of its own between the text before and after the caret. The caret and the next typed or composed text start the next page. In a table cell, the table splits before the current row; in suggesting mode that split is refused. |
 | Standalone page break | If the break font is larger, the paragraph mark sets the line height. This rule applies when the mark stays on the same page. |
-| Page break exceptions | A paragraph with only one break, or with hidden content after it, keeps the ordinary rule. So does a paragraph that anchors a floating object. |
+| Page break exceptions | A lone break usually needs room for its line. In legacy modes, `w:splitPgBreakAndParaMark` keeps the break on a full page and moves the mark. Paragraphs that anchor floating objects keep the ordinary rule. |
 | Page break and line break | A page break directly followed by a line break starts no page. |
 | Column break at paragraph start | The following content starts in the next column, or on the next page after the last column. |
 | Column break in a table cell | Breaks nothing. The text continues on the same line. |
-| Continuous section | Shares the previous page when page size and orientation match. Its header and footer start on the next page. |
+| Continuous section | Shares the previous page when page size and orientation match. Widow control and `w:keepLines` apply to the first paragraph on that page. Its header and footer start on the next page. |
 | Odd-page and even-page sections | Can insert an empty sheet. `NUMPAGES` counts it; `SECTIONPAGES` does not. |
 | Empty paragraph that ends a section | Ignores its own page break before and adds no blank page. Text, a tab, hidden text, or a field turns this off. |
 | Empty section end after a page break | Stays on the page that the break ends. A click or right-click on its caret keeps the caret after the break, so a paste lands there. |
@@ -338,6 +341,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Fonts and text direction
 
+- Times New Roman version 7 uses its own line gap for expanded or compressed text. Normal-width Latin text uses the earlier font version’s line gap.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
 - A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.

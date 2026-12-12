@@ -25,19 +25,17 @@ await initializeHarfBuzz();
 
 const REQUEST: FontRequest = { family: 'DejaVu Sans', weight: 400, style: 'normal' };
 
-function resolvedFixture(): ResolvedFont {
+function resolvedFixture(request = REQUEST): ResolvedFont {
   const bytes = new Uint8Array(
     readFileSync(new URL('./fixtures/fonts/DejaVuSans.ttf', import.meta.url))
   );
   const snapshot = createFontResourceSnapshot({
     epoch: 1,
     maxFontBytes: 2_000_000,
-    resources: [
-      { request: REQUEST, id: 'dejavu-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 },
-    ],
+    resources: [{ request, id: 'dejavu-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 }],
     validateFont: harfBuzzFontValidator,
   });
-  const result = snapshot.resolve(REQUEST);
+  const result = snapshot.resolve(request);
   if (result instanceof FontResolutionError) throw result;
   return result;
 }
@@ -155,4 +153,34 @@ test('a slot passed with another style is filled again, not read', () => {
   expect(second.height).toBeCloseTo(first.height * 2, 2);
   expect(slot.lineStyle).toBe(large);
   expect(lineMetricsOf(font, small, slot)).toEqual(first);
+});
+
+test('one Times New Roman face keeps separate line heights for scaled and normal text', () => {
+  // Version 7 at 12 pt. The shaper supplies the face metrics without a legacy gap.
+  const face = resolvedFixture({ ...REQUEST, family: 'Times New Roman' });
+  const measure = createShapedLineMetrics(
+    {
+      shape: ({ text }) => ({
+        text,
+        direction: 'ltr',
+        bidiLevel: 0,
+        glyphs: [],
+        clusters: [],
+        fontSpans: [],
+        metrics: { ascent: 10_693, descent: 2_596, lineGap: 0 },
+      }),
+    },
+    ENVIRONMENT,
+    fallback,
+    4,
+    0.5
+  );
+  const slot: LineMetricsSlot = {};
+  for (const horizontalScalePercent of [100, 99, 125, 100, 75]) {
+    const run = style({ fontFamily: face.family, fontSizePt: 12, horizontalScalePercent });
+    const metrics = measure(face, run, slot);
+    const gap = horizontalScalePercent === 100 ? (87 * 12) / 2048 : 0;
+    expect(metrics.height).toBeCloseTo(13.289 + gap, 5);
+    expect(metrics.baseline).toBeCloseTo(10.693 + gap, 5);
+  }
 });

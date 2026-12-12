@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set paragraph spacing and single, multiple, exact, or minimum line spacing. Contextual spacing removes gaps between adjacent paragraphs with the same style. Document grids and compatibility settings affect spacing and page breaks.',
+      'Set paragraph spacing and single, multiple, exact, or minimum line spacing. Contextual spacing removes gaps between adjacent paragraphs with the same style. Fonts, text width scaling, document grids, and compatibility settings affect spacing and page breaks.',
   },
   {
     id: 'paragraphs.pagination',
@@ -389,7 +389,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. With formatting marks shown, a square in the margin marks these paragraphs. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. Widow control and keep-lines settings apply at the start of a continuous section. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. Page breaks depend on the anchor, available space, and document compatibility settings. You cannot edit floating-table positions from the interface.',
+      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A table can stay on the page when only its anchor paragraph overflows. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',
@@ -865,7 +865,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert manual page breaks in a paragraph of their own, and display their formatting marks. A click or right-click on the caret after a break keeps it after the break. In a table cell, the break splits the table before the current row; existing cell breaks start no page.',
+      'Insert manual page breaks in separate paragraphs and display their formatting marks. A legacy setting can move the paragraph mark to the next page. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
   },
   {
     id: 'layout.sections',

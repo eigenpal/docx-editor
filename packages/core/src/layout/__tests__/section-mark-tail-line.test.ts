@@ -85,3 +85,28 @@ describe('the empty line that holds only a section mark', () => {
     expect(topOf(marked, 'next')).toBeCloseTo(closingBox.box.y + closingBox.box.height, 3);
   });
 });
+
+describe('the first paragraph of a continuous section on a partly filled page', () => {
+  const opening = (properties: string, text = '') =>
+    `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t><w:br/><w:t>target</w:t></w:r></w:p>`;
+  const shared = (count: number, body: string) =>
+    lay(fillers(count) + `<w:p><w:pPr>${sect()}</w:pPr></w:p>` + body + sect('continuous'));
+
+  test('widow control moves the opening break with the text below it', () => {
+    const moved = shared(19, opening(''));
+    expect(pageOf(moved, 'target')).toBe(1);
+    expect(fragmentOf(moved, 'target')!.lines).toHaveLength(2);
+    expect(topOf(moved, 'target')).toBe(0);
+    expect(pageOf(shared(18, opening('')), 'target')).toBe(0);
+  });
+
+  test('keepLines works independently of widow control', () => {
+    const split = '<w:widowControl w:val="0"/>';
+    const allowed = shared(19, opening(split, 'first'));
+    expect(pageOf(allowed, 'first')).toBe(0);
+    expect(pageOf(allowed, 'target')).toBe(1);
+    const kept = shared(19, opening(split + '<w:keepLines/>', 'first'));
+    expect(pageOf(kept, 'first')).toBe(1);
+    expect(pageOf(kept, 'target')).toBe(1);
+  });
+});

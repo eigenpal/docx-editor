@@ -5046,6 +5046,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly strictTableStyleHierarchy?: boolean;
     // (undocumented)
     readonly styles: ReadonlyMap<string, StyleDefinition>;
+    readonly suppressTopSpacing?: true;
     // @internal
     readonly textBesideBrokenFloatingTable?: true;
     readonly themeFonts: ThemeFonts;
