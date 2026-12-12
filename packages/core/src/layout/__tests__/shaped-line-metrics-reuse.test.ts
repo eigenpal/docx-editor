@@ -1,6 +1,7 @@
 // Line metrics of a run style: line breaking asks for each word of a run, so the answer for
 // one style object under one face is read without building the cache key again.
 
+import { FORMAT_DEFAULT_LATIN_FAMILY } from '../../store/package/default-font-faces.ts';
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
@@ -31,7 +32,7 @@ function resolvedFixture(request = REQUEST, file = 'DejaVuSans.ttf'): ResolvedFo
   const snapshot = createFontResourceSnapshot({
     epoch: 1,
     maxFontBytes: 2_000_000,
-    resources: [{ request, id: 'dejavu-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 }],
+    resources: [{ request, id: 'fixture-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 }],
     validateFont: harfBuzzFontValidator,
   });
   const result = snapshot.resolve(request);
@@ -42,14 +43,16 @@ function resolvedFixture(request = REQUEST, file = 'DejaVuSans.ttf'): ResolvedFo
 const font = resolvedFixture();
 const fallback = createFixedMeasurer(6, 14);
 
-const measurer = () =>
-  createShapedMeasurer({
+const measurementOptions = () => {
+  return {
     shaper: createHarfBuzzTextShaper(),
     resolveFont: () => font,
     fallback,
     shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
     unicodeDataVersion: '15.1',
-  });
+  };
+};
+const measurer = () => createShapedMeasurer(measurementOptions());
 
 const style = (overrides: Partial<ResolvedRunStyle> = {}): ResolvedRunStyle => ({
   ...DEFAULT_RUN_STYLE,
@@ -156,7 +159,7 @@ test('a slot passed with another style is filled again, not read', () => {
 
 test('one font face keeps separate line heights for scaled and normal text', () => {
   // Version 7 at 12 pt. The shaper supplies the face metrics without a legacy gap.
-  const face = resolvedFixture({ ...REQUEST, family: 'Times New Roman' });
+  const face = resolvedFixture({ ...REQUEST, family: FORMAT_DEFAULT_LATIN_FAMILY });
   const measure = createShapedLineMetrics(
     {
       shape: ({ text }) => ({
@@ -185,14 +188,12 @@ test('one font face keeps separate line heights for scaled and normal text', () 
 });
 
 test('a missing word joiner uses symbol line metrics without adding width', () => {
-  const hb = createHarfBuzzTextShaper();
+  const options = measurementOptions();
   const m = (face: ResolvedFont) =>
     createShapedMeasurer({
-      shaper: markMissingGlyphFallbackShaper({ shape: hb.shape.bind(hb) }),
+      ...options,
+      shaper: markMissingGlyphFallbackShaper({ shape: options.shaper.shape.bind(options.shaper) }),
       resolveFont: () => face,
-      fallback,
-      shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
-      unicodeDataVersion: '15.1',
     });
   const sample = style({ fontSizePt: 10 });
   const missing = m(resolvedFixture({ ...REQUEST, family: 'Test' }, 'variable-weight.ttf'));

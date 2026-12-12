@@ -1,14 +1,13 @@
 // Header and footer heights under the document's page count.
 //
-// A NUMPAGES field (ECMA-376 Part 1, 17.16.5.42) in a header (`w:hdr`, 17.10.4) or footer
-// (`w:ftr`, 17.10.3) shows the document's page count, and a longer count can wrap the story
-// onto one more line. The body's content box leaves room for the story's height on each page.
-// The first pass does not know the count, so its stories use their saved field results. When
-// the count that pass finds gives a story another height, the document lays out once more
-// with that count. The count of the second pass is final, also when it differs again.
-// A layout session remembers the count of its last pass, so the next pass starts from it and
-// lays out again only when its own count gives a story another height.
+// NUMPAGES (ECMA-376 Part 1 §17.16.5.42) can wrap a header or footer onto another
+// line (w:hdr and w:ftr, CT_HdrFtr, §§17.10.4 and 17.10.3). The body reserves
+// space for that line beyond w:pgMar (CT_PageMar, §17.6.11). Always measure the
+// saved result first. At a digit boundary, both nine pages with a short footer
+// and ten with a tall footer can fit the same text. Starting with the previous
+// count would make the answer depend on the edit history.
 
+import { createLayoutSession, type LayoutSession } from './layout-session.ts';
 import { carryCharacterHeaderPages } from './character-header-pages.ts';
 import { storyNeedsPageFields } from './field-page-furniture.ts';
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
@@ -17,22 +16,9 @@ import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 
 const HEIGHT_TOLERANCE_PT = 0.01;
-const sessionCounts = new WeakMap<object, number>();
-
-/** The page count the last pass of `session` sized its stories under. */
-export function rememberedFurniturePageCount(session: object | undefined): number | undefined {
-  return session ? sessionCounts.get(session) : undefined;
-}
-
-/** Records the page count a pass of `session` sized its stories under. */
-export function rememberFurniturePageCount(
-  session: object | undefined,
-  pageCount: number | undefined
-): void {
-  if (!session) return;
-  if (pageCount === undefined) sessionCounts.delete(session);
-  else sessionCounts.set(session, pageCount);
-}
+// Only documents that needed a second pass retain a separate first-pass cache.
+// The caller's session always holds the final geometry and checkpoints.
+const firstPassSessions = new WeakMap<LayoutSession, LayoutSession>();
 
 /** The page furniture of a pass that knows the document's page count. */
 export interface CountedPageFurniture extends PageFurniture {
@@ -112,27 +98,33 @@ export function furnitureMovesUnderPageCount(
   return false;
 }
 
-/** `options` that start a full pass from the page count its session remembers. */
-export function seededFurnitureCount(options: SemanticLayoutOptions): SemanticLayoutOptions {
-  if (options.furniturePageCount !== undefined || options.bodyBlockLimit !== undefined)
+/** Reuse the uncounted pass independently of the pages that the editor displays. */
+export function firstFurniturePass(options: SemanticLayoutOptions): SemanticLayoutOptions {
+  if (
+    !options.session ||
+    options.furniturePageCount !== undefined ||
+    options.bodyBlockLimit !== undefined
+  )
     return options;
-  const furniturePageCount = rememberedFurniturePageCount(options.session);
-  return furniturePageCount === undefined ? options : { ...options, furniturePageCount };
+  const session = firstPassSessions.get(options.session);
+  return session ? { ...options, session } : options;
 }
 
-/**
- * The options of one more pass when the page count of `layout` gives a header or footer
- * another height, else undefined. A full pass records the count it keeps in its session.
- */
+/** Request at most one more pass, using the caller's session for the final pages. */
 export function recountedFurniture(
   layout: SemanticLayout,
   furniture: CountedPageFurniture | undefined,
-  options: SemanticLayoutOptions,
-  recount: boolean
+  options: SemanticLayoutOptions
 ): SemanticLayoutOptions | undefined {
   if (options.bodyBlockLimit !== undefined) return undefined;
-  if (recount && furnitureMovesUnderPageCount(layout, furniture))
+  const { session } = options;
+  if (furnitureMovesUnderPageCount(layout, furniture)) {
+    if (session && !firstPassSessions.has(session))
+      firstPassSessions.set(session, createLayoutSession());
     return { ...options, furniturePageCount: layout.pages.length };
-  rememberFurniturePageCount(options.session, options.furniturePageCount);
+  }
+  // When the footer fits again, refresh the final session once at the original
+  // margins. Its checkpoints still describe the taller footer.
+  if (session && firstPassSessions.delete(session)) return options;
   return undefined;
 }

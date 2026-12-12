@@ -2,13 +2,12 @@
 // line when its `coordsize` is zero on one axis, also when its style gives that axis a small
 // extent. The line may be relative (`r`) to the move, and an omitted value is zero.
 
+import { VML as V, WORD_VML as W10 } from '../package/legacy-vml-values.ts';
 import { describe, expect, test } from 'bun:test';
 import { projectDrawingsInPart } from '../package/drawing-projection.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const V = 'urn:schemas-microsoft-com:vml';
-const W10 = 'urn:schemas-microsoft-com:office:word';
 
 function projections(shapeAttributes: string, style = 'width:300pt;height:.1pt') {
   const xml =

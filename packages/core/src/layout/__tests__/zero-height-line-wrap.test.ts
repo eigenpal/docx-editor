@@ -3,6 +3,8 @@
 // only when its effect extent (`wp:effectExtent`, CT_EffectExtent, 20.4.2.6) reaches above it. A VML line (`w10:wrap` `type="topAndBottom"`, Part 4, 19.3.2.6) keeps text off it only
 // in compatibility mode 14 and modern modes (`w:compatSetting`, CT_CompatSetting, 17.15.3.4).
 
+import { VML, WORD_VML } from '../../store/package/legacy-vml-values.ts';
+import { WPS_NAMESPACE_URI } from '../../store/package/ooxml-drawing-rules.ts';
 import { describe, expect, test } from 'bun:test';
 import {
   DEFAULT_DRAWING_PROJECTION_LIMITS,
@@ -10,7 +12,10 @@ import {
   projectDrawing,
 } from '../../store/package/drawing-projection.ts';
 import { WML_NAMESPACE_URI, readOoxmlPart } from '../../store/package/ooxml-tree.ts';
-import { compatibilityProfileFromSettings } from '../compatibility/compatibility-profile.ts';
+import {
+  COMPAT_SETTING_URI,
+  compatibilityProfileFromSettings,
+} from '../compatibility/compatibility-profile.ts';
 import type { InlineDrawingLayoutContext } from '../drawing-layout.ts';
 import { drawingAtomIdentities } from '../inline-drawing-source.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
@@ -19,11 +24,11 @@ import { unwrapZeroHeightObjects } from '../zero-height-line-wrap.ts';
 import { load } from './anchored-drawing-test-fixtures.ts';
 
 const NS =
-  `xmlns:w="${WML_NAMESPACE_URI}" xmlns:v="urn:schemas-microsoft-com:vml" ` +
-  'xmlns:w10="urn:schemas-microsoft-com:office:word" ' +
+  `xmlns:w="${WML_NAMESPACE_URI}" xmlns:v="${VML}" ` +
+  `xmlns:w10="${WORD_VML}" ` +
   'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
-  'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
+  `xmlns:wps="${WPS_NAMESPACE_URI}"`;
 const EMU = 12_700;
 
 /** A horizontal line 16 pt below the top of its paragraph. */
@@ -39,7 +44,7 @@ const drawingLine = (effectTop: number) =>
   `<wp:extent cx="${300 * EMU}" cy="0"/><wp:effectExtent l="0" t="${effectTop * EMU}" r="0" b="0"/>` +
   '<wp:wrapTopAndBottom/>' +
   '<wp:docPr id="1" name="Line"/><wp:cNvGraphicFramePr/><a:graphic>' +
-  '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' +
+  `<a:graphicData uri="${WPS_NAMESPACE_URI}"><wps:wsp>` +
   `<wps:cNvCnPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${300 * EMU}" cy="0"/></a:xfrm>` +
   '<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="6350"/></wps:spPr><wps:bodyPr/></wps:wsp>' +
   '</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
@@ -106,7 +111,7 @@ describe('zeroHeightLegacyShapesWrap', () => {
     return result.part.root;
   };
   const mode = (value: number) =>
-    `<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${value}"/>`;
+    `<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${value}"/>`;
 
   test.each([
     [11, false],

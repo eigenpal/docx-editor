@@ -119,3 +119,17 @@ test('counted furniture keeps the page-specific header stories of its source', (
   expect(counted).not.toBe(source);
   expect(characterHeaderPageToken(counted!)).toBe('styleref');
 });
+
+test('deleting lines at a digit boundary yields the same footer and page count as reopening', () => {
+  const session = createLayoutSession();
+  layoutDocument(120, session);
+  const edited = layoutDocument(86, session, 1);
+  const reopened = layoutDocument(86);
+  expect(reopened.pages.length).toBe(9);
+  expect(edited.pages.length).toBe(reopened.pages.length);
+  expect(bottomInset(edited, 0)).toBeCloseTo(bottomInset(reopened, 0), 6);
+  const restored = layoutDocument(120, session, 2);
+  expect(restored.pages.length).toBe(layoutDocument(120).pages.length);
+  expect(bottomInset(restored, 0)).toBeCloseTo(FOOTER_DISTANCE + 2 * LINE, 6);
+  expect(layoutDocument(120, session, 3).pages[0]).toBe(restored.pages[0]);
+});

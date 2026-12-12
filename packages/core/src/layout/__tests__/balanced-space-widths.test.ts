@@ -2,6 +2,7 @@
 // space beside East Asian text, and each space of a run of spaces, takes the balanced width:
 // half the font size beside a face that holds East Asian glyphs, otherwise the average
 // character width of the space's face. The rule holds in every compatibility mode.
+import { COMPAT_SETTING_URI } from '../compatibility/compatibility-profile.ts';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { loadBody } from './float-over-table-harness.ts';
@@ -47,7 +48,7 @@ function part(name: string, xml: string) {
 }
 // Authored run defaults (`w:rPrDefault`, 17.7.5.5) that name an East Asian face, so spaces widen.
 const RUN_DEFAULTS =
-  '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsia="Batang"/></w:rPr></w:rPrDefault></w:docDefaults>';
+  '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsia="테스트 글꼴"/></w:rPr></w:rPrDefault></w:docDefaults>';
 const cascade = (balanced: boolean, mode: number, runDefaults = false) =>
   buildStyleCascadeTable(
     part(
@@ -60,7 +61,7 @@ const cascade = (balanced: boolean, mode: number, runDefaults = false) =>
       `<w:settings xmlns:w="${W}"><w:compat>` +
         (balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : '') +
         '<w:compatSetting w:name="compatibilityMode" ' +
-        `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`
+        `w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`
     ).root
   );
 type Run =
@@ -186,7 +187,7 @@ describe('the document defaults decide whether spaces widen', () => {
         '/word/settings.xml',
         `<w:settings xmlns:w="${W}"><w:compat><w:balanceSingleByteDoubleByteWidth/>` +
           '<w:compatSetting w:name="compatibilityMode" ' +
-          'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+          `w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`
       ).root
     );
   // The width of the first line: four 10 pt letters and spaces of 4 pt, or wider when widened.
@@ -203,10 +204,10 @@ describe('the document defaults decide whether spaces widen', () => {
     )[0]!.spans.reduce((sum, span) => sum + span.box.width, 0);
 
   test('defaults with an East Asian face widen runs of spaces', () => {
-    expect(width('<w:rFonts w:eastAsia="Batang"/>', 'ab  cd')).toBeCloseTo(51, 6);
+    expect(width('<w:rFonts w:eastAsia="테스트 글꼴"/>', 'ab  cd')).toBeCloseTo(51, 6);
     // A run that names a face without East Asian glyphs takes that face's average width.
     expect(
-      width('<w:rFonts w:eastAsia="Batang"/>', { text: 'ab  cd', font: LATIN_ONLY })
+      width('<w:rFonts w:eastAsia="테스트 글꼴"/>', { text: 'ab  cd', font: LATIN_ONLY })
     ).toBeCloseTo(48.82, 2);
   });
 

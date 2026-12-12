@@ -152,7 +152,7 @@ export function convertPatternFile(sources, entry, source, parse) {
       upstream: upstreamUrl(entry),
     },
     conversion:
-      'The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.',
+      'Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.',
     leftMin: parsed.leftMin,
     rightMin: parsed.rightMin,
     patterns: parsed.patterns,

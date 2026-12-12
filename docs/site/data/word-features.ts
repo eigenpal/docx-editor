@@ -1098,7 +1098,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields and arithmetic formulas calculate page numbers and totals in body text, headers, and footers. Update field uses the clicked header or footer page, with section or field number formats. Unsupported switches and formula terms keep saved results, and wider values preserve the position of following text.',
+      'Page fields and formulas calculate page numbers and totals in body text, headers, and footers. Single-section documents adjust for wrapping page totals after edits. Unsupported switches and formula terms keep saved results.',
   },
   {
     id: 'fields.toc',
@@ -1121,7 +1121,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. References to empty text fields display separately stored en spaces as ordinary spaces. Unsupported switches and header and footer references keep saved results.',
+      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. References recognize leading placeholder spaces even when a form field instruction spans multiple runs. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

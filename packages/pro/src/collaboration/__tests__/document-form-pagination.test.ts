@@ -3,6 +3,9 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
+import { VML, WORD_VML } from '../../../../core/src/store/package/legacy-vml-values.ts';
+import { FORMAT_DEFAULT_LATIN_FAMILY } from '../../../../core/src/store/package/default-font-faces.ts';
 import { expect, test } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
@@ -11,7 +14,7 @@ import { installHyphenation } from '../../hyphenation/index.ts';
 import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
 import { caretAt, installHyphenationProvider } from '@docx-editor.dev/core/layout';
 import { collaborationModule } from '../collaboration-module.ts';
-import { createPeerHarness, zipDocument, W, REL, OD } from './document-peer-support.ts';
+import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 const page =
@@ -32,7 +35,7 @@ const body =
   p('First\nSecond') +
   p('End', 112) +
   '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
-  '<w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/><w:w w:val="99"/></w:rPr><w:t>Scaled</w:t></w:r></w:p>' +
+  `<w:p><w:r><w:rPr><w:rFonts w:ascii="${FORMAT_DEFAULT_LATIN_FAMILY}"/><w:w w:val="99"/></w:rPr><w:t>Scaled</w:t></w:r></w:p>` +
   `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
 
 test('two editors keep the same page breaks after concurrent edits and reopen', async () => {
@@ -101,12 +104,12 @@ test('two editors place frame pictures and lowered inline pictures after reconne
     picture(2, false) +
     '</w:p>' +
     '<w:p><w:pPr><w:rPr><w:rStyle w:val="Hide"/></w:rPr></w:pPr><w:r><w:rPr><w:rStyle w:val="Hide"/></w:rPr><w:t>Hint</w:t></w:r></w:p>' +
-    '<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">' +
+    `<w:p><w:r><w:pict xmlns:v="${VML}" xmlns:w10="${WORD_VML}">` +
     '<v:shape style="position:absolute;margin-left:40pt;margin-top:16pt;width:120pt;height:.1pt;z-index:-25;mso-position-horizontal-relative:page" coordorigin="0,0" coordsize="2400,0" path="m0,0r2400,e" filled="f" strokeweight=".5pt">' +
     '<v:path arrowok="t"/><w10:wrap type="topAndBottom" anchorx="page"/></v:shape></w:pict></w:r></w:p>' +
     p('After') +
     `<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Mixed', 'After']], true);
+  await checkPeers(form, 15, [['Mixed', 'After']], { pictures: 'frame' });
 });
 
 test('two editors place pictures beside a square in an older form', async () => {
@@ -124,7 +127,7 @@ test('two editors place pictures beside a square in an older form', async () => 
     '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>Costs for the project&#160;? Include the budget and a breakdown of all expenses.</w:t></w:r></w:p>' +
     p('After') +
     `<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 12, [['Label.', 'After']], 'square');
+  await checkPeers(form, 12, [['Label.', 'After']], { pictures: 'square' });
 });
 
 test('two editors wrap cell text at the saved paragraph offset', async () => {
@@ -137,7 +140,7 @@ test('two editors wrap cell text at the saved paragraph offset', async () => {
   const form =
     '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
     `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Label', 'After']], 'cell');
+  await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cell' });
 });
 
 test('two editors preserve nonbreaking spaces before punctuation in a justified cell', async () => {
@@ -195,7 +198,7 @@ test('two editors keep selections aligned with an unavailable proportional font'
   const form =
     '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
     `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('Value')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Label', 'Value']], false, true);
+  await checkPeers(form, 15, [['Label', 'Value']], { fontTable: true });
 });
 
 test('two editors keep editable text after misplaced run properties', async () => {
@@ -252,32 +255,76 @@ test('two editors hyphenate a word across matching runs during edits', async () 
     `<w:tr><w:tc><w:p>${runs}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
   try {
     await installHyphenation({ patterns: PACKAGE_PATTERNS, preload: ['de-DE'] });
-    await checkPeers(form, 15, [['Silben', 'After']], false, false, true);
+    await checkPeers(form, 15, [['Silben', 'After']], { hyphenate: true });
   } finally {
     installHyphenationProvider(null);
   }
 });
 
+test('both editors recalculate a wrapping page total after deleting lines', async () => {
+  const footer =
+    `<w:ftr xmlns:w="${W}"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>${'A'.repeat(39)}</w:t></w:r>` +
+    '<w:fldSimple w:instr=" NUMPAGES "><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>2</w:t></w:r></w:fldSimple></w:p></w:ftr>';
+  const form =
+    p('Start') +
+    p('Line').repeat(90) +
+    '<w:sectPr><w:footerReference w:type="default" r:id="footer"/>' +
+    page.replace('<w:pgMar', '<w:pgMar w:footer="300"') +
+    '</w:sectPr>';
+  await checkPeers(form, 15, [['Start']], { footer });
+});
+
+test('two editors keep a reference to a placeholder inside a split instruction', async () => {
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>FORM</w:instrText></w:r>' +
+    '<w:bookmarkStart w:id="7" w:name="Target"/>' +
+    '<w:r><w:instrText>TEXT</w:instrText><w:fldChar w:fldCharType="separate"/></w:r>' +
+    '<w:r><w:t>&#8194;</w:t></w:r><w:bookmarkEnd w:id="7"/><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Label').replace('</w:p>', field + '</w:p>') +
+    '</w:tc></w:tr></w:tbl>' +
+    p('After').replace('</w:p>', '<w:fldSimple w:instr=" REF Target "/></w:p>') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], { reference: true });
+});
+
+interface FormOptions {
+  pictures?: 'frame' | 'square' | 'cell';
+  fontTable?: boolean;
+  hyphenate?: boolean;
+  footer?: string;
+  reference?: boolean;
+}
+
 async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
-  pictures: boolean | 'square' | 'cell' = false,
-  fontTable = false,
-  hyphenate = false
+  { pictures, fontTable, hyphenate, footer, reference }: FormOptions = {}
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
+  const parts = ['settings'];
+  if (pictures || fontTable) parts.push('styles');
+  if (fontTable) parts.push('fontTable');
+  if (footer) parts.push('footer');
   const source = zipDocument(body, {
     overrides:
-      (fontTable
-        ? '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-        : '') +
-      (pictures
-        ? '<Default Extension="png" ContentType="image/png"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-        : '') +
-      '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
-    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${fontTable ? `<Relationship Id="fonts" Type="${OD}/fontTable" Target="fontTable.xml"/><Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/>` : ''}${pictures ? `<Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
+      parts
+        .map(
+          (name) =>
+            `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name}+xml"/>`
+        )
+        .join('') + (pictures ? '<Default Extension="png" ContentType="image/png"/>' : ''),
+    documentRels:
+      `<Relationships xmlns="${REL}">` +
+      parts
+        .map((name) => `<Relationship Id="${name}" Type="${R}/${name}" Target="${name}.xml"/>`)
+        .join('') +
+      (pictures ? `<Relationship Id="pic" Type="${R}/image" Target="media/image.png"/>` : '') +
+      '</Relationships>',
     extraXml: {
+      ...(footer ? { 'word/footer.xml': footer } : {}),
       ...(fontTable
         ? {
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
@@ -289,7 +336,7 @@ async function checkPeers(
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
           }
         : {}),
-      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
   const peers = await harness.pair(
@@ -330,6 +377,10 @@ async function checkPeers(
     editor
       .surface!.layout()
       .pages.map((page) => [
+        page.contentBox,
+        page.footer?.fragments.map((f) =>
+          f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => s.text).join('')) : f.box
+        ),
         page.anchoredDrawings?.map((d) => [d.x, d.y]),
         blocks(page).map((fragment) =>
           fragment.kind === 'paragraph'
@@ -362,8 +413,35 @@ async function checkPeers(
   };
   try {
     await converge();
-    const pages = alice.surface!.layout().pages;
-    expect(pages).toHaveLength(labels.length);
+    let pages = alice.surface!.layout().pages;
+    if (footer) {
+      // A 240 pt line holds the 39 letters and one digit. With two digits
+      // the footer takes a second line, leaving space for nine body lines.
+      expect(pages).toHaveLength(11);
+      expect(pages[0]!.contentBox.height).toBe(132);
+      const paragraphs = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      alice.surface!.setSelection({
+        anchor: { paragraphId: paragraphs[1]!.paragraphId, offset: 0 },
+        head: { paragraphId: paragraphs[6]!.paragraphId, offset: 0 },
+      });
+      expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+      await converge();
+      expect(alice.surface!.layout().pages).toHaveLength(9);
+      expect(alice.surface!.layout().pages[0]!.contentBox.height).toBe(145);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      await converge();
+      expect(alice.surface!.layout().pages).toHaveLength(pages.length);
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      await converge();
+      pages = alice.surface!.layout().pages;
+      expect(pages).toHaveLength(9);
+    } else expect(pages).toHaveLength(labels.length);
+    if (reference) {
+      const last = pages[0]!.fragments.at(-1)!;
+      expect(
+        last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
+      ).toBe('After ');
+    }
     if (pictures === 'cell') {
       expect(pages[0]!.anchoredDrawings).toHaveLength(1);
       expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
@@ -377,7 +455,7 @@ async function checkPeers(
             (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
           )
         ).toBe(true);
-    } else expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    } else if (!footer) expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
     if (hyphenate) {
       expect(
         blocks(pages[0]!).some(

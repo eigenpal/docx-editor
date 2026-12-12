@@ -20,6 +20,7 @@ import {
 } from './compatibility-rules.ts';
 
 const COMPAT_SETTING_URI = 'http://schemas.microsoft.com/office/word';
+export { COMPAT_SETTING_URI };
 
 /**
  * How each option is read, as the reader it replaced read it. `on-or-missing`: a missing value

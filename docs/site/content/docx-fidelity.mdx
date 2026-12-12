@@ -159,7 +159,8 @@ See [Pages and sections](#pages-and-sections) for page break and section rules.
 - `LISTNUM` fields count on the counters of their list's numbered paragraphs. The number replaces any saved result.
 - Saved results of fields nested in another field's instruction add no text, breaks, or links.
 - Paragraphs inside a field instruction take no line, show no list marker, and do not advance list numbers. The text before the field and the text after its instruction share one line.
-- A `REF` field displays individual en spaces in an empty `FORMTEXT` result as ordinary spaces. Groups in one text element keep their width.
+- A `REF` field can read a `FORMTEXT` instruction across multiple runs, even when the bookmark starts inside the field.
+- Each leading en space in a separate text element displays as an ordinary space in the reference. Groups in one text element and spaces after entered text keep their width.
 - `STYLEREF` headers resolve supported display-name references. See [Fields and cross-references](/docs/2.x/guides/fields).
 
 ### Document structure and content controls
@@ -315,6 +316,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A text-anchored table stays whole when it has a text distance above, a negative offset, or more than one section column. A table taller than a page still breaks.
 - A text-anchored table with a vertical alignment floats at the top of its anchor paragraph.
 - An ordinary table moves beside a floating table, a wrapping picture, or a text frame when the space beside it holds the table. The table keeps its alignment there. Otherwise it starts below.
+- In single-section documents, a change to `NUMPAGES` can wrap a header or footer. The editor recalculates the available space after edits, including when the page count loses a digit.
 - A header or footer table wraps body text on every page that shows that part.
 - A floating table in a table cell is positioned within that cell and stays inside the cell box. The cell text wraps around it, and the cell grows to hold it.
 - In a cell, `page` and `margin` vertical anchors measure from the top of the cell. Floats in one cell do not overlap. Vertical cell alignment moves the text but not the floats.

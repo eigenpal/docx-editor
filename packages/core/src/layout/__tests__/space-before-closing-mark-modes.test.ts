@@ -7,6 +7,7 @@
 // Asian language, the mark may not open a line (`w:kinsoku`, 17.3.1.16), so the space before
 // it is no break either, in every mode.
 
+import { COMPAT_SETTING_URI } from '../compatibility/compatibility-profile.ts';
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { breakParagraph } from '../paragraph-flow.ts';
@@ -29,7 +30,7 @@ function lines(text: string, mode: number | null, language = '', jc = 'left'): s
   const compat =
     mode === null
       ? ''
-      : `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat>`;
+      : `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat>`;
   const settings = root(`<w:settings xmlns:w="${W}">${compat}</w:settings>`);
   const styles = root(
     `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsia="Test CJK"/>${language}</w:rPr></w:rPrDefault></w:docDefaults></w:styles>`

@@ -161,12 +161,12 @@ describe('a w:rFonts theme reference resolves against the theme part', () => {
     const style = resolveRunStyle(
       [
         { localName: 'rFonts', attributes: { asciiTheme: 'minorHAnsi' } },
-        { localName: 'rFonts', attributes: { ascii: 'Times New Roman', hAnsi: 'Times New Roman' } },
+        { localName: 'rFonts', attributes: { ascii: 'Text Face', hAnsi: 'Text Face' } },
         { localName: 'rFonts', attributes: { hAnsiTheme: 'minorHAnsi', cstheme: 'minorBidi' } },
       ],
       theme
     );
-    expect(style.fontFamily).toBe('Times New Roman');
+    expect(style.fontFamily).toBe('Text Face');
   });
 
   test('minor is body text, major is headings', () => {

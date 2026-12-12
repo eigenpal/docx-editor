@@ -1,5 +1,9 @@
 import { withAuthoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
-import { fontSubstitutionFor, substitutionLineBox } from './font-substitution-table.ts';
+import {
+  GLYPH_FALLBACK_FAMILIES,
+  standInLineBox,
+  SYMBOL_STAND_IN_FAMILY,
+} from './font-fallback-rules.ts';
 import { authoredLineBox } from './authored-line-boxes.ts';
 import { createResolvedCjkAutoSpacingGapMetric } from './sfnt-auto-spacing-metrics.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
@@ -622,8 +626,7 @@ export function createShapedMeasurer(
           text.includes('\u2060') &&
           fontMapsCodePoint(font, 0x2060) === false
         ) {
-          const symbol = fontSubstitutionFor('Segoe UI Symbol');
-          const box = symbol && substitutionLineBox(symbol, 400);
+          const box = standInLineBox(GLYPH_FALLBACK_FAMILIES[0]!, SYMBOL_STAND_IN_FAMILY);
           if (box) {
             const size = (layoutRunHalfPointsOf(style) / 2) * glyphSizeFactorOf(style);
             baseline = box.baselineEm * size;
