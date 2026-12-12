@@ -96,15 +96,24 @@ function closingRowContentDeps(
   const insets = new Map(deps.cellContentInsets);
   const minimumInsets = new Map(deps.cellMinimumContentInsets);
   let changed = false;
-  for (const cell of row.cells) {
-    const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
-    const bottom = borderContentInset(
+  const own = row.cells.map((cell) =>
+    borderContentInset(
       cell.margins.bottom,
       effectiveBorderSide(
         cell.borders.bottom,
         (cell.rowTableBorders ?? structure.tableBorders)[edge]
       )
-    );
+    )
+  );
+  // The table's closing boundary carries one band (`w:tcBorders` bottom, CT_TcBorders,
+  // ECMA-376 Part 1 §17.4.66): the row's widest bottom rule sits below every cell's content.
+  let band = 0;
+  if (edge === 'bottom')
+    for (const [index, cell] of row.cells.entries())
+      band = Math.max(band, own[index]! - cell.margins.bottom);
+  for (const [index, cell] of row.cells.entries()) {
+    const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
+    const bottom = Math.max(own[index]!, cell.margins.bottom + band);
     if (before.bottom !== bottom) changed = true;
     insets.set(cell.id, { ...before, bottom });
     const minimum = minimumInsets.get(cell.id) ?? cell.minimumContentInsets;
