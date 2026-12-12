@@ -96,6 +96,13 @@ export const PAINTED_TEXT_CSS = [
   // editable line (`setFurnitureText`). `attr()` shows the value as plain text. It takes the
   // text values of the element it belongs to, so a host rule on `::before` cannot move it.
   `${PAGE} [data-docx-marker-text]::before { content: attr(data-docx-marker-text); ${INHERIT} ${BOX} }`,
+  // Equation text parts place their baseline at layout's published `node.baseline`, not at the
+  // CSS half-leading midpoint (`line-height`), so faces with a non-zero `hhea.lineGap` and
+  // trimmed boxes align with rules and stretched glyphs (`m:oMath`, ISO/IEC 29500-1 22.1.2.77).
+  `${PAGE} .docx-equation-text::before, ${PAGE} .docx-equation-fallback:not([data-docx-customized])::before { content: ''; display: inline-block; ${BOX} width: 0; height: var(--docx-eq-baseline, 0px); vertical-align: baseline; }`,
+  // A host component that replaces a fallback has no strut and lays out on the fallback's line
+  // height, over the inline `line-height: 0` that the strut needs.
+  `${PAGE} .docx-equation-fallback[data-docx-customized] { line-height: var(--docx-eq-height) !important; }`,
 ].join('\n');
 
 const adopted = new WeakMap<object, CSSStyleSheet | HTMLStyleElement>();
