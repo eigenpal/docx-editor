@@ -6,7 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { OoxmlPackage } from '@docx-editor.dev/core/store';
 import type { RepairIssue } from './schema.ts';
 
-export type MaterializeFailureCode = 'missing-blob' | 'missing-root' | 'invalid-relationships';
+export type MaterializeFailureCode =
+  'missing-blob' | 'missing-root' | 'invalid-relationships' | 'too-many-nodes';
 
 export type MaterializeResult =
   | { readonly ok: true; readonly package: OoxmlPackage; readonly issues: readonly RepairIssue[] }

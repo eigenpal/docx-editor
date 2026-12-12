@@ -282,14 +282,14 @@ export class DocumentRegistry {
   }
 
   /**
-   * How many XML parts the directory holds.
+   * How many entries the part directory holds: parts of records, parts kept as one value
+   * (`opaque-parts.ts`), and entries no reader shows, as the resource caps count them.
    *
-   * {@link partEntries} decodes and sorts the whole directory. The journal's part cap read it
-   * once per `putXmlPart` effect, so admitting N parts walked the directory N times. The
-   * count is cached; any write to the part map, local or remote, drops it.
+   * The journal's part cap reads it once per `putXmlPart` effect. The count is cached; any
+   * write to the part map, local or remote, drops it.
    */
   partCount(): number {
-    if (this.partCountCache < 0) this.partCountCache = this.partEntries().length;
+    if (this.partCountCache < 0) this.partCountCache = this.schema.parts.size;
     return this.partCountCache;
   }
 

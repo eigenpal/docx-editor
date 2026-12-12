@@ -154,7 +154,9 @@ export type RepairIssueCode =
   | 'child-id-not-in-registry'
   | 'deleted-referenced'
   | 'orphan'
-  | 'orphan-with-content';
+  | 'orphan-with-content'
+  /** A part kept as one value whose value does not read (`opaque-parts.ts`). */
+  | 'unreadable-part';
 
 export interface RepairIssue {
   readonly code: RepairIssueCode;
@@ -200,7 +202,7 @@ export interface RepairIssue {
  * replica cannot produce, so the document is short of something shared state says is there.
  */
 const DROPPED_CONTENT_REPAIR_CODES: ReadonlySet<RepairIssueCode> = Object.freeze(
-  new Set<RepairIssueCode>(['missing-node', 'child-id-not-in-registry', 'cycle'])
+  new Set<RepairIssueCode>(['missing-node', 'child-id-not-in-registry', 'cycle', 'unreadable-part'])
 );
 
 /** Longest detail string built from an issue list. Enough for every distinct code twice over. */

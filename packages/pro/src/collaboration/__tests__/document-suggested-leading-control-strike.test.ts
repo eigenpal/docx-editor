@@ -129,11 +129,10 @@ for (const accept of [true, false]) {
     converge();
     decide(bob, accept);
     converge();
-    // Text typed inside a control struck whole joins the deletion: Accept removes the control
-    // with it, and Reject restores it in the one control.
-    expect(alice.surface!.session.bodyText()).toBe(accept ? 'Next' : 'ClaXuse rest\nNext');
-    expect(controlCount(alice)).toBe(accept ? 0 : 1);
-    expect(controlCount(bob)).toBe(accept ? 0 : 1);
+    // The proposal covers only the characters its author saw.
+    expect(alice.surface!.session.bodyText()).toBe(accept ? 'XNext' : 'ClaXuse rest\nNext');
+    expect(controlCount(alice)).toBe(1);
+    expect(controlCount(bob)).toBe(1);
   });
 }
 

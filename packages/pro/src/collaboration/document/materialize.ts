@@ -12,7 +12,7 @@ import {
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { withChildren } from './node-shapes.ts';
-import { idOf, type LogicalId } from './identity.ts';
+import { asLogicalId, idOf, type LogicalId } from './identity.ts';
 import { awaitingUpdates } from './yjs-items.ts';
 import { rejectDangerousKey } from './limits.ts';
 import {
@@ -28,6 +28,7 @@ import {
 import type { DocumentRegistry } from './registry.ts';
 import type { BlobBytesStore } from './seed.ts';
 import { projectRelsParts } from './materialize-rels.ts';
+import { opaquePartReaderOf } from './opaque-parts.ts';
 import {
   customXmlDirectoryChanged,
   customXmlPropsOverrides,
@@ -75,15 +76,13 @@ import {
   replaceChildRange,
 } from './materialize-freeze.ts';
 
+export { markPlaced, replaceChildRange } from './materialize-freeze.ts';
 export {
-  markPlaced,
   materializedBlobBytesRead,
   materializedNodeBuilds,
   materializedNodeReads,
-  materializedPassCounts,
-  materializedPlacementClaims,
-  replaceChildRange,
 } from './materialize-freeze.ts';
+export { materializedPassCounts, materializedPlacementClaims } from './materialize-freeze.ts';
 
 import type { MaterializeResult } from './materialize-result.ts';
 export type { MaterializeFailureCode, MaterializeResult } from './materialize-result.ts';
@@ -373,6 +372,9 @@ export class PackageMaterializer {
       for (const [name, part] of phaseParts) built.set(name, part);
     }
     for (const entry of all) parts.set(entry.name, built.get(entry.name)!);
+    const opaque = opaquePartReaderOf(this.registry).addTo(this.registry, parts);
+    for (const name of opaque.unreadable) this.push('unreadable-part', asLogicalId(name));
+    if (opaque.overBudget) return { ok: false, code: 'too-many-nodes', issues: [...this.issues] };
     dropRelsOfRemovedParts(this.registry.schema, parts, this.partCache);
     projectRelsParts(
       parts,

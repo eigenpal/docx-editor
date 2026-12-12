@@ -65,6 +65,7 @@ import {
   lastShownIdentityOf,
   noteMintedParagraph,
 } from './split-points.ts';
+import { totalNodeCount } from './opaque-parts.ts';
 
 export type JournalRefusalCode =
   LimitCode | 'unknown-logical-id' | 'invalid-bound' | 'partial-apply-forbidden';
@@ -609,7 +610,7 @@ export function applyPrimitiveJournal(
     if (plan) journal = { ...given, effects: routed.passThrough };
   }
   const effects = journal.effects.map(sharedEffect);
-  if (registry.nodeCount() + mintedNodeCount(effects) > registry.limits.maxNodes) {
+  if (totalNodeCount(registry) + mintedNodeCount(effects) > registry.limits.maxNodes) {
     return { ok: false, code: 'too-many-nodes' };
   }
   // Nothing is written until every effect is admitted.

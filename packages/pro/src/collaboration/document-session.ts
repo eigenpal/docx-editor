@@ -70,13 +70,14 @@ import { CaretAnchors } from './document-caret-anchors.ts';
 import { EditWait } from './document-edit-wait.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
 import { PressureWatches, limitFailure, type PressureArgs } from './resource-pressure.ts';
+import { prepareOpaqueJournal, writeOpaqueParts } from './document-opaque-journal.ts';
 import {
   AWARENESS_FIELD,
   MAX_AWARENESS_STATES,
   MAX_IDENTITY_LENGTH,
   awarenessPayload,
   encodeSelection,
-  type AwarenessPayload,
+  localAwarenessPayload,
   type EncodedSelection,
 } from './document-awareness.ts';
 import { CollaborationSchemaError } from './errors.ts';
@@ -591,7 +592,13 @@ class DocumentSession implements DocumentCollaborationSession {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
     if (!this.canWriteSharedState()) return;
-    const translated = this.identityMap.translate(journal);
+    const prepared = prepareOpaqueJournal(
+      this.port,
+      this.registry,
+      this.identityMap.translate(journal)
+    );
+    if ('code' in prepared) return this.refuseLocalJournal(prepared);
+    const { translated, opaque } = prepared;
     // Where the edit split paragraphs, in shared identities (`split-cut-tracker.ts` in core).
     const resolve = (id: string) => this.identityMap.resolve(id);
     const cuts = journalSplitCuts(journal, this.materializer, resolve);
@@ -663,6 +670,7 @@ class DocumentSession implements DocumentCollaborationSession {
           cuts,
           sharedClipboardMove(journal, resolve)
         );
+        if (result.ok && opaque) writeOpaqueParts(this.registry, opaque.entries);
         if (!result.ok) {
           transient = result.transient === true;
           return {
@@ -682,7 +690,9 @@ class DocumentSession implements DocumentCollaborationSession {
       // Shared state can show this edit differently from the tree the editor computed: an ID
       // another paragraph also holds, text that follows a move. Take what shared state shows.
       // Typing only splices text, which renames nothing; any other edit can.
+      // A part written whole reads back with its own IDs and bindings: the editor takes it.
       const drift =
+        opaque !== null ||
         this.registry.inline.takeDrift() ||
         (journal.effects.some((effect) => effect.kind !== 'spliceText') &&
           viewRenamesPlan(this.registry, projected.plan));
@@ -887,13 +897,7 @@ class DocumentSession implements DocumentCollaborationSession {
 
   private publishAwareness(selection?: EncodedSelection, rebuild = false): void {
     this.currentSelection = selection;
-    const payload: AwarenessPayload = {
-      actorId: this.identity.actorId,
-      name: this.identity.name,
-      ...(this.identity.color ? { color: this.identity.color } : {}),
-      role: this.identity.role ?? 'human',
-      ...(selection ? { selection } : {}),
-    };
+    const payload = localAwarenessPayload(this.identity, selection);
     // A field write does nothing while the local state is null, so presence stays withdrawn.
     // Only a reconnect (`setTransportStatus('ready')`) creates the state again.
     if (rebuild && this.awareness.getLocalState() === null) {
