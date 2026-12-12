@@ -476,6 +476,53 @@ test('side-rule reuse respects changed borders and grid coverage', () => {
 });
 
 test.each([false, true])(
+  'a first leading rule aligns the grid when a later row omits its rule (fixed=%s)',
+  (fixed) => {
+    const cell = (props = '') =>
+      `<w:tc><w:tcPr>${props}</w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc>`;
+    const full = `<w:tr>${cell()}${cell()}</w:tr>`;
+    const partial = `<w:tr>${cell('<w:tcBorders><w:left w:val="nil"/></w:tcBorders>')}${cell()}</w:tr>`;
+    const shape = { cols: [1800, 1800], sz: 8, fixed };
+    const { part, table } = source({ ...shape, rows: full + partial });
+    expect(read(table, 15).outerRuleOffsetPt).toBe(0.5);
+    const fragment = firstTable(layout(part, 15));
+    for (const row of fragment.rows) {
+      const first = row.cells[0]!;
+      expect(first.box.x).toBe(0.5);
+      expect(first.blocks[0]!.box.x).toBeCloseTo(5.9, 6);
+    }
+    // A missing first rule leaves the grid on the text edge.
+    const reversed = source({ ...shape, rows: partial + full });
+    expect(read(reversed.table, 15).outerRuleOffsetPt).toBeUndefined();
+    const centered = source({ ...shape, jc: 'center', rows: full + partial });
+    expect(read(centered.table, 15).outerRuleOffsetPt).toBeUndefined();
+  }
+);
+
+test('a fitted automatic grid leaves half the visible leading rule outside the grid', () => {
+  const cell = (side: 'left' | 'right') =>
+    '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="3000"/>' +
+    `<w:tcBorders><w:${side} w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc>`;
+  const { part } = source({
+    cols: [3000, 2995],
+    sz: 4,
+    fixed: false,
+    widthType: 'auto',
+    rows: `<w:tr>${cell('right')}${cell('right')}</w:tr><w:tr>${cell('left')}${cell('left')}</w:tr>`,
+  });
+  const table = firstTable(layout(part, 15));
+  expect(table.box.x).toBe(0.25);
+  expect(table.box.width).toBe(299.75);
+  for (const row of table.rows) expect(row.cells[1]!.box.x).toBe(150.25);
+  const session = createLayoutSession();
+  for (const width of [300, 280, 300]) {
+    expect(layout(part, 15, session, width).pages).toEqual(
+      layout(part, 15, createLayoutSession(), width).pages
+    );
+  }
+});
+
+test.each([false, true])(
   'a partial header frame keeps body margins on the shared grid (fixed=%s)',
   (fixed) => {
     const cell = (text: string, properties = '') =>

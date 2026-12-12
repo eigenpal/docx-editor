@@ -380,6 +380,25 @@ test('two editors toggle a checkbox with a trailing blank marker and edit its la
   await checkPeers(form, 15, [['Label']], { checkbox: true });
 });
 
+test('two editors keep fitted columns and partial borders through edits and reopen', async () => {
+  const cell = (label: string, width: number, properties = '') =>
+    `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${width}"/>${properties}</w:tcPr>${p(label)}</w:tc>`;
+  const automatic =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="240"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2600"/><w:gridCol w:w="1960"/></w:tblGrid>' +
+    `<w:tr>${cell('First', 2400)}${cell('Second', 2400)}</w:tr></w:tbl>`;
+  const fixed =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="4200"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="8"/><w:right w:val="single" w:sz="8"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1400"/><w:gridCol w:w="1400"/><w:gridCol w:w="1400"/></w:tblGrid>' +
+    `<w:tr>${cell('Heading', 4800, '<w:gridSpan w:val="3"/>')}</w:tr>` +
+    `<w:tr>${cell('Left', 1200, '<w:tcBorders><w:left w:val="nil"/></w:tcBorders>')}` +
+    `${cell('Value', 3600, '<w:gridSpan w:val="2"/>')}</w:tr>` +
+    `<w:tr>${cell('Name', 3200, '<w:gridSpan w:val="2"/>')}${cell('Right', 1600)}</w:tr></w:tbl>`;
+  const body = automatic + p('') + fixed + `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(body, 15, [['Second', 'Value', 'Right']]);
+});
+
 interface FormOptions {
   checkbox?: boolean;
   pictures?: 'frame' | 'square' | 'cell' | 'cellTop' | 'rule' | 'beside';

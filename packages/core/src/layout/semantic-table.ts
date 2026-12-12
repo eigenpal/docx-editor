@@ -9,6 +9,7 @@ import {
 import { tableHasHidableRevisions } from './table-revision-markup.ts';
 import { mirroredAlignment, tableAlignmentOf, tableIndentNode } from './table-alignment.ts';
 import {
+  autoGridFramePt,
   autoWidthOuterRulePt,
   modernPercentRulePt,
   withSharedGridLineSideRules,
@@ -788,9 +789,24 @@ function readTableRows(
     collapsed
   );
   const statedOut: { widths?: readonly number[] } = {};
+  const framePt =
+    tableWidth.type === 'auto' &&
+    !layoutFixed &&
+    !hasOmittedRows &&
+    !float &&
+    !textBox &&
+    !bidiVisual &&
+    depth === 0 &&
+    cellSpacingPt === 0 &&
+    alignment === 'left' &&
+    hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
+      ? autoGridFramePt(contentRows, columnCount)
+      : undefined;
   const resolveColumns = (width: PreferredWidth): readonly number[] =>
     resolveColumnWidthsPt({
       statedOut,
+      autoGridFit:
+        framePt === undefined ? undefined : { framePt, containerWidthPt: contentWidthPt },
       gridCols,
       claims: placement.claims,
       columnCount,

@@ -54,6 +54,23 @@ const grid = (...cols: (number | string)[]) =>
   `<w:tblGrid>${cols.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
 const total = (widths: readonly number[]) => widths.reduce((sum, width) => sum + width, 0);
 
+test('a span cannot supply the width of an unrelated automatic cell', () => {
+  const first = cell(tcW('3000')) + cell(tcW('3000'));
+  const joined = cell('<w:tcPr><w:tcW w:w="6000" w:type="dxa"/><w:gridSpan w:val="2"/></w:tcPr>');
+  const row = (prefix: string) => `<w:tr>${prefix}${cell()}</w:tr>`;
+  const read = (last: string) => {
+    const tbl = tableNode(
+      '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/></w:tblPr>' +
+        grid(2000, 2000, 4640) +
+        row(first) +
+        row(last) +
+        '</w:tbl>'
+    );
+    return readTableStructure(tbl, 432, 0, undefined, 'proposed', undefined, 15)!.columnWidthsPt;
+  };
+  expect(read(joined)).toEqual(read(first));
+});
+
 describe('w:tcW is read onto the cell', () => {
   test('a dxa preference lands in points', () => {
     const structure = structureOf(

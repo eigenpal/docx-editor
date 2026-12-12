@@ -281,6 +281,9 @@ To type matrices in the popover, change equations from code, and learn how concu
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
 | Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
 | Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
+| Left-aligned AutoFit tables in mode 15 | An exact grid fit can preserve column widths with an indent, a partial frame, or merged cells. Content can still widen a column. |
+| Partial table borders in mode 15 | The first row's leading border aligns the grid even if later rows omit that border. |
+| Fixed tables with merged cells | A spanning cell can supply one missing column width before the columns shrink to the table width. |
 | Nested fixed tables | An absolute table width can extend past the host cell, including for floating tables. |
 | Fixed tables without a width | Positive one-column cell widths can replace a wider grid. Hidden revision rows prevent this. |
 | Nested fixed tables | Paint no wider than their cell. |

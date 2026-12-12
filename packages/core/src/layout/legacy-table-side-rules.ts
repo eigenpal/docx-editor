@@ -8,7 +8,6 @@ import {
   carryPartialSimpleSideGrid,
   hasPartialSimpleSideGrid,
   mixedSimpleSideGridLeadPt,
-  partialSimpleSideGridLeadPt,
 } from './table-partial-side-grid.ts';
 import { carryWidenedCellContentInsets } from './cell-content-insets-memo.ts';
 
@@ -419,6 +418,23 @@ export function modernPercentRulePt(
 }
 
 /**
+ * Room outside the first and last grid lines of an incomplete frame. In mode 15,
+ * w:tblBorders (CT_TblBorders, ECMA-376 Part 1 §17.4.38) and w:tcBorders
+ * (CT_TcBorders, §17.4.66) contribute half of each resolved outer rule, including
+ * w:end (CT_Border, §§17.4.12 and 17.4.13) when the first row has a trailing rule.
+ * A uniform grid already accounts for its frame in autoWidthOuterRulePt.
+ */
+export function autoGridFramePt(
+  rows: readonly SemanticTableRow[],
+  columns: number
+): number | undefined {
+  if (uniformSimpleSideRuleWidth(rows, columns) !== undefined) return undefined;
+  if (!hasPartialSimpleSideGrid(rows, columns)) return 0;
+  const lead = firstOuterRulePt(rows, 'left', columns);
+  return lead > 0 ? (lead + firstOuterRulePt(rows, 'right', columns)) / 2 : 0;
+}
+
+/**
  * The room a mode-15 automatic-width AutoFit table gives its outer side rules: AutoFit keeps
  * the outer box, the grid plus half of each outer rule, inside the container for every
  * alignment, so the grid settles one rule narrower. 0 for any other table.
@@ -602,14 +618,13 @@ function sharedGridLineDecision(
       ...(edgeOffset ? { outerRuleOffsetPt: edgeOffset } : {}),
     };
   }
-  // A left-aligned partial grid whose rows all open with one leading rule moves inward by
-  // half that rule, as a complete grid does.
-  const partialLead =
-    partialGrid && table.alignment === 'left'
-      ? partialSimpleSideGridLeadPt(rows, table.columnWidthsPt.length)
-      : undefined;
-  if (partialLead !== undefined)
-    return { legacyMode, modernGridWidth, outerRuleOffsetPt: partialLead / 2 };
+  // A left w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the shared w:tblGrid
+  // (CT_TblGrid, §17.4.48) to the first row's leading rule. A later row that omits
+  // w:start (CT_Border, §§17.4.33 and 17.4.36) does not move that grid.
+  if (partialGrid && table.alignment === 'left') {
+    const lead = firstOuterRulePt(rows, 'left', table.columnWidthsPt.length);
+    if (lead > 0) return { legacyMode, modernGridWidth, outerRuleOffsetPt: lead / 2 };
+  }
   // The legacy modes centre a cell's simple side rules on their grid lines and measure its
   // margins from those centres when the left and right rules differ in width as well:
   // captured controls in modes 12 and 14 with 0.5/1.5, 1.5/0.5 and 3/0.5pt rules, fixed and
