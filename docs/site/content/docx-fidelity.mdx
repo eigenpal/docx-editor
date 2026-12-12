@@ -249,6 +249,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Body frames support numeric and relative positions, fixed or column width, and `auto`, `atLeast`, and `exact` heights. Exact heights clip content.
 - Adjacent paragraphs with identical resolved `w:framePr` share one frame.
 - A frame right before a table is positioned at that table.
+- A body table whose cell paragraphs all share one frame floats at the frame position, as a floating table with the same anchors and offsets.
+- A page-anchored frame that would push its anchor off the page moves to the next page with the anchor. The text before it keeps its place.
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.

@@ -82,8 +82,15 @@ export function addParagraphFrameExclusions(
         left,
         width,
       });
+      const anchorTop = page.fragments.find((fragment) =>
+        fragment.kind === 'paragraph'
+          ? fragment.paragraphId === frame.anchorId && !fragment.outOfFlow
+          : fragment.kind === 'table' && fragment.tableId === frame.anchorId
+      )?.box.y;
       zones ??= [...(existing.get(pageIndex) ?? [])];
-      zones.push(zone);
+      zones.push(
+        frame.pageFramed && anchorTop !== undefined ? { ...zone, frameAnchorTop: anchorTop } : zone
+      );
     }
     if (zones) {
       result ??= new Map(existing);

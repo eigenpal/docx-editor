@@ -444,7 +444,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Supported text frames display in single-column sections, including single-line left-to-right drop caps. Unsupported frame layouts use ordinary paragraph flow, and exact-height frames can clip text. Text stays editable, but you cannot create, move, or resize frames.',
+      'Supported text frames display in single-column sections, including single-line left-to-right drop caps and tables in frames. Unsupported frame layouts use ordinary paragraph flow, and exact-height frames can clip text. Text stays editable, but you cannot create, move, or resize frames.',
   },
   {
     id: 'paragraphs.hyphenation',

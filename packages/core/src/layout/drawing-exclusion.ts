@@ -147,6 +147,11 @@ export interface ExclusionZone {
    */
   readonly reachesEarlierLines?: boolean;
   /**
+   * A page-framed text frame's anchor top on the zone's page, where the text after the frame
+   * resumes. `cycleZones` uses it to keep the anchor off a page that the frame leaves.
+   */
+  readonly frameAnchorTop?: number;
+  /**
    * A text-anchored table, beside which text passes, whose band rises above its anchor top: a
    * negative `w:tblpY`, or a `w:topFromText` larger than the offset. The earlier lines on its page
    * that the band crosses wrap beside it. Its own position leaves out the lines that wrap adds

@@ -46,6 +46,7 @@ import {
   withoutHiddenMarkParagraphs,
 } from './hidden-paragraph-mark.ts';
 import { projectRevisionFormatting } from './revision-formatting-projection.ts';
+import { framedTableAsFloat } from './framed-table-float.ts';
 import { fieldCodeMergedParagraph } from './field-code-paragraph-merge.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 
@@ -233,9 +234,11 @@ export function mergedFlowBlocks(
   numberingIndex?: NumberingIndex,
   excludedParagraphs?: ReadonlySet<string> | (() => ReadonlySet<string>)
 ): OoxmlElement[] {
+  // A body table inside a text frame floats as the frame (see `framedTableAsFloat`).
+  const bodyFloat = (block: OoxmlElement) => (styleSeparators ? framedTableAsFloat(block) : block);
   const blocks = flowBlocksWithParent(children).map((entry) => ({
     ...entry,
-    block: projectRevisionFormatting(entry.block, displayMode, authorFilter),
+    block: bodyFloat(projectRevisionFormatting(entry.block, displayMode, authorFilter)),
   }));
   const revisionBlocks = withMergedParagraphs(blocks, displayMode, authorFilter).filter((entry) =>
     acceptStoryBlock(entry.block, displayMode, authorFilter)

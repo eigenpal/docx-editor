@@ -1,0 +1,72 @@
+// A table whose cell paragraphs all carry one text frame (`w:framePr`, CT_FramePr, ECMA-376
+// Part 1, 17.3.1.11) is that frame's content: it floats at the frame's position, as a floating
+// table (`w:tblpPr`, CT_TblPPr, 17.4.57) with the frame's anchors and offsets would. A table whose
+// cells disagree, or whose frame keeps text off its sides, stays in the flow.
+
+import { expect, test } from 'bun:test';
+import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
+import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
+import { linesOf } from '../semantic-records.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+function load(body: string): OoxmlPart {
+  const result = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
+    name: '/word/document.xml',
+    contentType: 'app/xml',
+  });
+  if (!result.ok) throw new Error(result.reason);
+  return result.part;
+}
+
+const FRAME =
+  '<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="2400" w:y="2000"/>';
+const paragraph = (text: string, frame = '') =>
+  `<w:p><w:pPr>${frame}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const cell = (text: string, frame: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr>${paragraph(text, frame)}</w:tc>`;
+const table = (first: string, second = first) =>
+  '<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/><w:tblCellMar>' +
+  '<w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+  '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+  `<w:tr>${cell('Left', first)}${cell('Right', second)}</w:tr></w:tbl>`;
+
+/** The first line box of each text, with its page. */
+function linesByText(body: string): Map<string, { page: number; x: number; y: number }> {
+  const layout = layoutSemanticDocument(load(body), 1, {
+    measurer: createFixedMeasurer(6, 12),
+    compatibilityMode: 15,
+    geometry: { width: 400, height: 400, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
+  });
+  const boxes = new Map<string, { page: number; x: number; y: number }>();
+  layout.pages.forEach((page, index) => {
+    for (const line of linesOf({ pages: [page] } as typeof layout)) {
+      const text = line.spans.map((span) => span.text).join('');
+      if (!boxes.has(text)) boxes.set(text, { page: index, x: line.box.x, y: line.box.y });
+    }
+  });
+  return boxes;
+}
+
+test('a table inside one page-anchored text frame floats at the frame position', () => {
+  const boxes = linesByText(paragraph('Lead') + table(FRAME) + paragraph('After'));
+  expect(boxes.get('Left')!.x).toBeCloseTo(120, 3);
+  expect(boxes.get('Left')!.y).toBeCloseTo(100, 3);
+  expect(boxes.get('Right')!.x).toBeCloseTo(180, 3);
+  // The table takes no room in the flow: the next paragraph sits right below the lead.
+  expect(boxes.get('After')!.y).toBeCloseTo(12, 3);
+});
+
+test('a table whose cells do not share one frame stays in the flow', () => {
+  const boxes = linesByText(paragraph('Lead') + table(FRAME, '') + paragraph('After'));
+  expect(boxes.get('Left')!.x).toBeCloseTo(0, 3);
+  expect(boxes.get('Left')!.y).toBeCloseTo(12, 3);
+  expect(boxes.get('After')!.y).toBeCloseTo(24, 3);
+});
+
+test('a table in a frame that keeps text off its sides stays in the flow', () => {
+  const notBeside = FRAME.replace('w:wrap="around"', 'w:wrap="notBeside"');
+  const boxes = linesByText(paragraph('Lead') + table(notBeside) + paragraph('After'));
+  expect(boxes.get('Left')!.y).toBeCloseTo(12, 3);
+  expect(boxes.get('After')!.y).toBeCloseTo(24, 3);
+});
