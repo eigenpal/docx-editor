@@ -266,11 +266,12 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Width over 100% | A percentage up to 655.34% extends the table past the text column. Larger fiftieths values wrap at 65536. |
 | AutoFit minimum | A column widens for its widest unbroken word, with indents and cell margins. East Asian text breaks at legal line breaks. |
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
-| Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width wider than the column can pass the page edge. |
+| Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
 | Fixed tables without a width | Positive one-column cell widths can replace a wider grid. Hidden revision rows prevent this. |
 | Nested fixed tables | Paint no wider than their cell. |
 | Cell spacing | Applies on each side of each cell, out of the table width. |
 | Revisions | AutoFit keeps the minimum width of each revision view. |
+| Hidden cell end marks | A final manual line break leaves a caret position without an extra line of height. |
 | Manual page breaks in cells | Add no line or page. They stay in the document. |
 | Bottom-to-top text | Does not make the row taller. The cell width clips overflow. |
 | Fixed-height rows | Show lines that start in the content box. Text below it does not continue. |
@@ -290,7 +291,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
 - Text-anchored tables with numeric vertical offsets follow their next paragraph onto its page and column.
-- A text-anchored table stays when it pushes only its anchor past the page bottom.
+- A text-anchored table can stay when its anchor moves to keep several paragraphs together.
+- Modern floating tables with equal side borders use the outer edges for placement and the border centers for cell margins.
 - A single page- or margin-anchored table can also stay when it spans the only column. Earlier content must fit below it. If only the following paragraph overflows, that paragraph starts the next page.
 - A page- or margin-anchored table that starts a continuous section shares the page where the earlier section ends. The earlier text on that page moves below it. When that text no longer fits, the table starts the next page with its section.
 - When the anchor has a page break before it, a text-anchored table that fits the space left stays on the current page. Only the anchor starts the next page.
@@ -343,6 +345,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 - Times New Roman version 7 uses its own line gap for expanded or compressed text. Normal-width Latin text uses the earlier font version’s line gap.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
+- The editor matches the requested style first, then selects a weight from the available faces. Bold text can use weight 600.
+- An unmapped word joiner can increase automatic line height without adding width.
 - A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.

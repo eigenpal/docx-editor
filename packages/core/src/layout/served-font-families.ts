@@ -62,6 +62,41 @@ export function nearestFaceOrder(
 }
 
 /**
+ * CSS weight order within one style. DOCX w:b and w:i (CT_OnOff, ECMA-376
+ * Part 1 §17.3.2.1 and §17.3.2.16) select a face of w:rFonts (CT_Fonts,
+ * §17.3.2.26). A family can supply its bold face at 600 instead of 700.
+ */
+export function faceWeightRank(weight: number, wanted: number): number {
+  if (wanted > 500) return weight >= wanted ? weight - wanted : 1000 + wanted - weight;
+  if (wanted < 400) return weight <= wanted ? wanted - weight : 1000 + weight - wanted;
+  if (weight >= wanted && weight <= 500) return weight - wanted;
+  return weight < wanted ? 1000 + wanted - weight : 2000 + weight - wanted;
+}
+
+/** Weight and style search for the sources available to one resolver. */
+export function familyFaceOrders(faces: Iterable<Face>) {
+  // Keep exact requests, host substitutions and failed slots in the same
+  // search order as the extra weights. Most families have only static slots.
+  const extras = new Map<string, Face[]>();
+  for (const face of faces) {
+    if (face.weight === 400 || face.weight === 700) continue;
+    const key = fold(face.family);
+    const list = extras.get(key);
+    if (list) list.push(face);
+    else extras.set(key, [face]);
+  }
+  const orderFor = (name: string, weight: number, style: Face['style']) => {
+    const order = nearestFaceOrder(weight, style);
+    const more = extras.get(fold(name));
+    if (!more) return order;
+    return [...order, ...more.map((f) => [f.weight, f.style] as const)].sort(([a, sa], [b, sb]) =>
+      sa === sb ? faceWeightRank(a, weight) - faceWeightRank(b, weight) : sa === style ? -1 : 1
+    );
+  };
+  return { orderFor, hasExtra: (name: string) => extras.has(fold(name)) };
+}
+
+/**
  * Whether a host substitution from `from` to `to` gives a family with its own faces one more
  * face: the same style from another family. Paint registers such a face in the family's alias
  * (`registerHostFacesOfOwnFamilies` in `embedded-font-faces.ts`), and measurement takes it as a
@@ -177,6 +212,7 @@ export function servedFontFamilies(
   const sources = new Map(
     configuration.sources.map((source) => [fontRequestKey(source.request), source.request])
   );
+  const { orderFor: familyOrder } = familyFaceOrders(sources.values());
   const own = new Set(configuration.sources.map((source) => fold(source.request.family)));
   // Each English name whose bytes come only under a localized name (`Meiryo` supplied as
   // `メイリオ`), with that name as the sources spell it.
@@ -234,7 +270,7 @@ export function servedFontFamilies(
     return undefined;
   };
   const nearestSource = (family: string, { weight, style }: Face): Face | undefined => {
-    for (const [w, s] of nearestFaceOrder(weight, style)) {
+    for (const [w, s] of familyOrder(family, weight, style)) {
       const to = sources.get(fontRequestKey({ family, weight: w, style: s }));
       if (to) return to;
       if (failed(family, w, s)) return undefined;
@@ -275,7 +311,7 @@ export function servedFontFamilies(
       if (name === undefined) return undefined;
       const key = fold(family);
       const hosted = fold(name) === key ? served.get(key)?.faces : undefined;
-      for (const [weight, style] of nearestFaceOrder(request.weight, request.style)) {
+      for (const [weight, style] of familyOrder(name, request.weight, request.style)) {
         const to = sources.get(fontRequestKey({ family: name, weight, style }));
         if (to) return { to };
         // Paint holds this face only when the browser loads the whole composite alias; when it

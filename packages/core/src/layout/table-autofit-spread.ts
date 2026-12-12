@@ -103,11 +103,15 @@ export function preferredSpreadWidths(
   // Minimums wider than the table keep their width, up to its room or the width it already
   // has, whichever is wider: an indent can leave the text column no room.
   const fitPt = Math.max(roomPt, totalPt);
-  if (tableWidth.type === 'auto')
-    return spreadPreferredColumns(preferred, minimums, roomPt, fitPt, {
+  if (tableWidth.type === 'auto') {
+    const spread = spreadPreferredColumns(preferred, minimums, roomPt, fitPt, {
       stretch: false,
       insets: content.insets,
     });
+    return spread && structure.autoOuterRulePt && preferredPt > roomPt
+      ? fitGridEdges(spread, minimums)
+      : spread;
+  }
   return tableWidth.value > 0
     ? spreadPreferredColumns(preferred, minimums, totalPt, fitPt, {
         stretch: true,
@@ -197,4 +201,25 @@ export function fixedNestedWidths(
     { currentPt: room, insets: [] }
   );
   return gaps > 0 ? columnsAroundCells(cells, gaps) : cells;
+}
+
+/**
+ * An automatic w:tblW (CT_TblWidth, ECMA-376 Part 1 §17.4.63) that shrinks
+ * w:tcW preferences (CT_TblWidth, §17.4.71) for its outer rules resolves
+ * shared w:gridCol edges (CT_TblGridCol, §17.4.16) in twips. Keep the
+ * outer width and never round through a word's AutoFit minimum (§17.18.87).
+ */
+function fitGridEdges(widths: readonly number[], minimums: readonly number[]): readonly number[] {
+  let edge = 0;
+  let last = 0;
+  const result: number[] = [];
+  for (const [index, width] of widths.entries()) {
+    edge += width;
+    const next = index === widths.length - 1 ? edge : Math.round(edge * 20) / 20;
+    const fitted = next - last;
+    if (fitted + 1e-8 < minimums[index]! || fitted <= 0) return widths;
+    result.push(fitted);
+    last = next;
+  }
+  return result;
 }

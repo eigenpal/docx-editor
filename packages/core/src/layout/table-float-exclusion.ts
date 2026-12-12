@@ -618,8 +618,26 @@ export function anchorTableBandOf(
 }
 
 /**
- * Whether the tables that wait for `paragraphId` stay on the page that its `w:pageBreakBefore`
- * closes. A text-anchored table goes where the body flow reaches it, and the break moves only
+ * A w:keepNext group (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) needs room below
+ * its text-anchored w:tblpPr table (CT_TblPPr, §17.4.57). The line breaker
+ * measures that clearance separately from the line height used by the group.
+ */
+export function keptTableSkip(zones: readonly ExclusionZone[], id: string, skip = 0): number {
+  return skip > 0 &&
+    zones.some(
+      (zone) =>
+        zone.sourceKind === 'table' &&
+        zone.anchorParagraphId === id &&
+        !zone.pageFramedBand &&
+        !zone.continuedTablePart
+    )
+    ? skip
+    : 0;
+}
+
+/**
+ * Whether the tables that wait for `paragraphId` stay on the page that a page break or
+ * a keep group closes. A text-anchored table goes where the body flow reaches it, and the break moves only
  * the anchor paragraph. A table that does not fit is not split here: it follows its anchor.
  *
  * The tables stay only when each one is text-anchored and `fits` finds room for them below the

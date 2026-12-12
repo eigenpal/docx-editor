@@ -2093,19 +2093,17 @@ function* layoutBlocksPass(
     const previousEntry = index > 0 ? prepared[index - 1] : undefined;
     const nextEntry = prepared[index + 1];
     const listItem = listItems?.get(paragraph.id) ?? entry.listItem;
-    // `w:firstLine` moves the first line right of the indent, `w:hanging` moves it left.
-    // The schema treats them as mutually exclusive; where a file states both, hanging
-    // wins.
-    // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
-    // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-    // level), and `w:suff` puts the text back at `left` — or after the marker, or at
-    // the next tab stop past an overflowing one (§17.9.30).
+    // A list marker owns the first-line slot (§17.9.30). A hanging indent wins
+    // when both firstLine and hanging are present.
     const paragraphId = paragraph.id;
-    // `w:between` (§17.3.1.24): consecutive paragraphs with IDENTICAL border settings are ONE
-    // bordered block — the box opens above the first and closes below the last, and
-    // each interior boundary carries `w:between` or nothing. Applying a box to three selected
-    // paragraphs draws one box, not three, and this is why.
-    // A paragraph that opens with a page break leaves the group: its text opens a new box.
+    const textTablesFit = () =>
+      tableWrap.staysBeforeAnchorBreak(
+        positionedTables,
+        pendingFloatIds,
+        paragraphId,
+        () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight()
+      );
+    // Matching borders share a box until a page break (§17.3.1.24).
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
     // A collapsed section mark paints no rules, so the box above it closes on its own.
     const continuesBelow =
@@ -2125,9 +2123,7 @@ function* layoutBlocksPass(
       (pageFragments.length > 0 || cursorY > 0) &&
       index !== markOnBreakSheet
     ) {
-      const fits = () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight();
-      if (tableWrap.staysBeforeAnchorBreak(positionedTables, pendingFloatIds, paragraphId, fits))
-        noteAnchor(paragraphId, cursorY);
+      if (textTablesFit()) noteAnchor(paragraphId, cursorY);
       flushPage();
       previousSpaceAfter = 0;
     }
@@ -2251,11 +2247,14 @@ function* layoutBlocksPass(
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
       // A final kept table row already prices the next paragraph as part of its group
       // (`w:keepNext`, CT_OnOff, ECMA-376 Part 1 §17.3.1.15).
-      if (keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry)) {
+      const keepHead =
+        keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry);
+      if (keepHead) {
         needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),
-          lead,
+          lead:
+            lead + tableWrap.keptTableSkip(firstZones, paragraphId, lines[0]?.exclusionSkipBefore),
           topExtent,
           pricedLead: collapsedMark
             ? 0
@@ -2266,7 +2265,8 @@ function* layoutBlocksPass(
       const overflows = cursorY + needed > contentHeight() || anchorMoves;
       if (overflows && cursorY > 0 && !holdsSheet() && !leadingBreak()) {
         const plainExtent = lead + topExtent + (lines[0]?.height ?? 0) + firstTail;
-        if (!frame && ownTableStays(paragraphId, plainExtent)) noteAnchor(paragraphId, cursorY);
+        if ((keepHead && textTablesFit()) || ownTableStays(paragraphId, plainExtent))
+          noteAnchor(paragraphId, cursorY);
         advanceColumn();
         previousSpaceAfter = 0;
         rebreakInCurrentColumn(0);

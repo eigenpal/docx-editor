@@ -253,14 +253,26 @@ test('an empty numbered cell retains its printable marker metrics', () => {
   expect(block.marker?.text).toBe('•');
 });
 
-test('hidden markers retain manual line breaks and earlier printable text', () => {
-  const result = run(
-    table(
-      row(cell(paragraph('<w:r><w:rPr><w:sz w:val="10"/></w:rPr><w:t>Small</w:t><w:br/></w:r>')))
-    )
-  );
-  expect(cellLinesOf(result).map((line) => line.box.height)).toEqual([5, 20]);
-  expect(rows(result)[0]!.box.height).toBe(25);
+test('a manual break leaves only the hidden cell mark on its last line', () => {
+  for (const br of ['<w:br/>', '<w:cr/>']) {
+    const content = paragraph(`<w:r><w:rPr><w:sz w:val="10"/></w:rPr><w:t>Small</w:t>${br}</w:r>`);
+    const hidden = run(table(row(cell(content))));
+    expect(cellLinesOf(hidden).map((line) => line.box.height)).toEqual([5, 0]);
+    expect(rows(hidden)[0]!.box.height).toBe(5);
+    expect(height(table(row(cell(content, ''))))).toBe(25);
+    const last = cellLinesOf(hidden).at(-1)!;
+    expect(last.range.start).toBe(last.range.end);
+  }
+});
+
+test('only the last empty line collapses, and content after a break keeps its line', () => {
+  const after = (tail: string) =>
+    run(table(row(cell(paragraph(text + `<w:r><w:br/>${tail}</w:r>`)))));
+  const two = cellLinesOf(after('<w:br/>'));
+  expect(two[1]!.box.height).toBeGreaterThan(0);
+  expect(two[2]!.box.height).toBe(0);
+  for (const tail of ['<w:t>More</w:t>', '<w:t xml:space="preserve"> </w:t>'])
+    expect(cellLinesOf(after(tail))[1]!.box.height).toBeGreaterThan(0);
 });
 
 test('vertical cells exclude hidden markers but retain printable content', () => {

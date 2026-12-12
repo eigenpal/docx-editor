@@ -99,16 +99,16 @@ test('a requested face without an exact listed face downloads the face the edito
     url: `/fonts/Acme Sans-${weight}i.ttf`,
   });
   const resolve = customFonts({
-    sources: [source('Acme Sans', 300), source('Acme Sans', 700), italic(400)],
+    sources: [source('Acme Sans', 300), source('Acme Sans', 700), italic(400), italic(600)],
     fetcher: fetcher as typeof fetch,
   });
-  // Regular falls to bold of the same style before a nearer weight such as 300.
+  // For regular text, weight 300 precedes weight 700 in the same style.
   await resolve({ ...request, faces: [{ family: 'Acme Sans', weight: 400, style: 'normal' }] });
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-700.ttf']);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-300.ttf']);
   fetcher.mockClear();
-  // Bold italic falls to regular italic.
+  // A bold italic request takes the available semibold italic face.
   await resolve({ ...request, faces: [{ family: 'Acme Sans', weight: 700, style: 'italic' }] });
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-400i.ttf']);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-600i.ttf']);
 
   // A family with no 400 or 700 face loads its nearest weight, so paint has its glyphs.
   fetcher.mockClear();

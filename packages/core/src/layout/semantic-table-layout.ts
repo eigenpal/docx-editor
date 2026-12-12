@@ -481,6 +481,19 @@ function placeCellParagraph(
   const includeAfter = options?.includeAfter ?? true;
   const includeBottomBorder = options?.includeBottomBorder ?? true;
   const lines = brokenLines;
+  // With w:hideMark (CT_OnOff, ECMA-376 Part 1 §17.4.21), a final
+  // w:br (CT_Br, §17.3.3.1) or w:cr (CT_Empty, §17.3.3.4) leaves only
+  // the hidden cell mark on the next line. Preserve its model position
+  // without charging a line of height. The preceding break still counts.
+  const tail = lines.at(-1);
+  const hideTail =
+    options?.hideEndMark &&
+    lines.at(-2)?.manualBreakAfter &&
+    tail &&
+    tail.start === tail.end &&
+    !tail.spans.length &&
+    !tail.drawings.length &&
+    !publishesPlacedGlyphs();
   const fragmentX = originX + indent.left;
   const rawRecords: LineRecord[] = [];
   let y = cellParagraphFirstTop(top, appliedBefore, topExtent);
@@ -500,12 +513,12 @@ function placeCellParagraph(
         ? paragraphBorderExtentPt(closingEdge)
         : 0;
     const afterExtra = isLastLine && includeAfter && !collapseHeight ? spacing.after : 0;
-    const skipBefore = collapseHeight
+    const collapsed = collapseHeight || (isLastLine && !!hideTail);
+    const skipBefore = collapsed
       ? 0
       : pendingLineExclusionSkipAtPlacement(pendingLine, probeY, pageZones);
-    const lineBottom = collapseHeight
-      ? probeY
-      : probeY + skipBefore + pendingLine.height + borderExtra + afterExtra;
+    const lineBottom =
+      probeY + skipBefore + (collapsed ? 0 : pendingLine.height) + borderExtra + afterExtra;
     const requiredBottom =
       isLastLine && !collapseHeight
         ? Math.max(lineBottom, options?.cellEndMarkMinBottom ?? lineBottom)
@@ -516,7 +529,7 @@ function placeCellParagraph(
     }
     if (anchorFit?.(pendingLine, probeY + skipBefore, lineTops.length)) break;
     lineTops.push(probeY + skipBefore);
-    if (!collapseHeight) probeY += skipBefore + pendingLine.height;
+    if (!collapsed) probeY += skipBefore + pendingLine.height;
   }
   let lineEnd = lineStart + lineTops.length;
   // Legacy table flow ignores widow control even when the paragraph enables it.
@@ -582,6 +595,7 @@ function placeCellParagraph(
     const alignedDrawings = content.drawings.map((drawing) =>
       clipInlineDrawingRecordToRegion(drawing, cellClip)
     );
+    const collapsed = collapseHeight || (isLastLine && !!hideTail);
     rawRecords.push({
       id: deps.nextLineId(paragraphId, pendingLine.start, priorLineCount + lineIndex),
       range: { paragraphId, start: pendingLine.start, end: pendingLine.end },
@@ -595,18 +609,18 @@ function placeCellParagraph(
         // `caretBoxOnLine` all read this box, so a line that keeps its height while the cell
         // stops at `y` paints caret and highlight below the row. It costs the terminator its
         // caret until something is typed into it, which un-collapses it.
-        height: collapseHeight ? 0 : pendingLine.height,
+        height: collapsed ? 0 : pendingLine.height,
       },
       contentX: lineContentX(alignedSpans, alignedDrawings, lineIndent + alignOffset),
-      baseline: collapseHeight
+      baseline: collapsed
         ? Math.max(0, Math.min(pendingLine.baseline, options?.collapseBandAbove ?? 0))
         : pendingLine.baseline,
-      leading: collapseHeight ? 0 : pendingLine.leading,
-      trailingSpacing: collapseHeight ? 0 : pendingLine.trailingSpacing,
-      ...(collapseHeight ? {} : lineEffectRoom(pendingLine)),
+      leading: collapsed ? 0 : pendingLine.leading,
+      trailingSpacing: collapsed ? 0 : pendingLine.trailingSpacing,
+      ...(collapsed ? {} : lineEffectRoom(pendingLine)),
       ...lineMarkerDrop(pendingLine),
       ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),
-      ...(pendingLine.characterFillBand && !collapseHeight
+      ...(pendingLine.characterFillBand && !collapsed
         ? { characterFillBand: pendingLine.characterFillBand }
         : {}),
       ...(pendingLine.manualBreakAfter ? { manualBreakAfter: true } : {}),
@@ -614,7 +628,7 @@ function placeCellParagraph(
       ...(pendingLine.anchorRevisions ? { anchorRevisions: pendingLine.anchorRevisions } : {}),
       ...(pendingLine.changeSites ? { changeSites: pendingLine.changeSites } : {}),
     });
-    if (!collapseHeight) y += pendingLine.height;
+    if (!collapsed) y += pendingLine.height;
     nextLineIndex = lineIndex + 1;
     fitted = true;
   }
@@ -839,6 +853,7 @@ function placeCellParagraph(
     complete &&
     startsParagraph &&
     !collapseHeight &&
+    !hideTail &&
     !pageZones.length &&
     !rtl &&
     !listItem &&

@@ -107,3 +107,16 @@ test('a failed face that a later origin supplies is not failed', async () => {
     )
   ).toEqual(['400 italic > Brand Sans', '700 italic > Brand Sans']);
 });
+
+test('a supplied semibold face serves bold text before the regular face', async () => {
+  const sources = [source('Brand', 400, 'normal'), source('Brand', 600, 'normal')];
+  expect(await standInsOf('Brand', { sources })).toEqual([
+    '400 italic > Brand 400 normal',
+    '700 italic > Brand 600 normal',
+    '700 normal > Brand 600 normal',
+  ]);
+  const failures = [failure(face('Brand', 700, 'normal'))];
+  expect(await standInsOf('Brand', { sources, failures })).not.toContain(
+    '700 normal > Brand 600 normal'
+  );
+});

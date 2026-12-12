@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families and sizes, including variable fonts at each declared weight. Growing or shrinking a selection adjusts each run from its own size. Exact wrapping requires font files, and export waits for fonts to load.',
+      'Choose font families and sizes, including intermediate weights in static and variable fonts. Growing or shrinking a selection adjusts each run from its own size. Exact wrapping requires font files, and export waits for fonts to load.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Document settings and compatibility modes control widths, indents, alignment, and cell spacing. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Document settings and compatibility modes control widths, borders, indents, alignment, cell spacing, and hidden cell marks. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A table can stay on the page when only its anchor paragraph overflows. You cannot edit floating-table positions from the interface.',
+      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A table can stay on the page when its anchor moves with the next paragraph. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',

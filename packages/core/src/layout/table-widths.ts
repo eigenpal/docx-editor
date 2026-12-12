@@ -581,11 +581,14 @@ export function resolveColumnWidthsPt(input: {
  * wide as the column breaks it; a 450pt table fits everything into the column. In a 207pt
  * section column, a 300pt table stretches a 150pt grid to 300pt. Right-aligned and centered
  * 500pt tables keep their alignment (into the left margin). A floating table follows the same
- * rule; the indent does not count. Header, footer and note tables measure against their own
+ * rule without consuming its indent. A positive leading indent reduces the room of an
+ * inline table in modern AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1
+ * §17.4.52, ST_TblLayoutType §17.18.87). Header, footer and note tables measure against their own
  * text column. Nested and text-box tables, whose container is not a text column, keep the
  * column rule, as do fixed-layout tables and percentage widths, for want of evidence.
  */
 export function tableWidthPastTextColumn(table: {
+  readonly edge: number;
   readonly tableWidth: PreferredWidth;
   readonly textColumnPt: number;
   readonly layoutFixed: boolean;
@@ -600,7 +603,8 @@ export function tableWidthPastTextColumn(table: {
     tableWidth.type === 'dxa' &&
     Number.isFinite(textColumnPt) &&
     textColumnPt > 0 &&
-    tableWidth.value > textColumnPt + WIDTH_EPSILON_PT
+    tableWidth.value > 0 &&
+    tableWidth.value + table.edge > textColumnPt + WIDTH_EPSILON_PT
   );
 }
 

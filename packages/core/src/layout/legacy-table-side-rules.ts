@@ -503,7 +503,24 @@ function sharedGridLineDecision(
   unequalSides?: true;
 } | null {
   const { compatibilityMode: mode } = table;
-  if (table.floating || table.cellSpacingPt !== 0) return null;
+  if (table.cellSpacingPt !== 0) return null;
+  if (table.floating) {
+    // In mode 15 a w:tblpPr table (CT_TblPPr, ECMA-376 Part 1 §17.4.57)
+    // positions the outer edge of its uniform w:tblBorders (CT_TblBorders,
+    // §17.4.38). Measure w:tblCellMar (CT_TblCellMar, §17.4.42) from
+    // each grid line. The horizontal anchor determines the sign of the shift.
+    if (
+      table.depth !== 0 ||
+      table.bidiVisual ||
+      table.widthType !== 'dxa' ||
+      !hasCompatibilityRule(mode, 'modernGridLineSideRules')
+    )
+      return null;
+    const rule = uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
+    return rule === undefined
+      ? null
+      : { legacyMode: false, modernGridWidth: true, outerRuleOffsetPt: rule / 2 };
+  }
   if (table.depth !== 0) return nestedSharedGridLineDecision(rows, table);
   // The legacy modes give right-to-left tables the same shared grid lines.
   if (table.bidiVisual && hasCompatibilityRule(mode, 'legacySharedGridLineSideRules'))

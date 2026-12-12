@@ -743,6 +743,23 @@ describe('autofit layout', () => {
     expect(stretched.reduce((sum, width) => sum + width, 0)).toBeCloseTo(350, 1);
   });
 
+  test('AutoFit grows past the text column only when the indent puts the preferred width past it', () => {
+    const table = (indent: number, jc = 'left') =>
+      '<w:tbl><w:tblPr><w:tblW w:w="5800" w:type="dxa"/>' +
+      `<w:tblInd w:w="${indent}" w:type="dxa"/><w:jc w:val="${jc}"/>` +
+      '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2900"/><w:gridCol w:w="2900"/></w:tblGrid><w:tr>' +
+      `<w:tc><w:tcPr><w:tcW w:w="2900" w:type="dxa"/></w:tcPr><w:p>${run('A'.repeat(27))}</w:p></w:tc>`.repeat(
+        2
+      ) +
+      '</w:tr></w:tbl>';
+    const widths = (indent: number, jc?: string) =>
+      columns(table(indent, jc), { compatibilityMode: 15 }).widths;
+    expect(widths(200)).toEqual([145, 145]);
+    expect(widths(220)).toEqual([162, 162]);
+    expect(widths(220, 'center')).toEqual([150, 150]);
+  });
+
   test('an empty grid band gains no width when the table scales down', () => {
     const banded =
       '<w:tbl><w:tblPr><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/>' +

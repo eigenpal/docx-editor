@@ -163,7 +163,8 @@ test('mode 15 keeps the full-stroke inset for shapes its controls do not cover',
     source(0.5, `${CENTRED}<w:tblCellSpacing w:w="20" w:type="dxa"/>`).table,
     source(
       0.5,
-      `${CENTRED}<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>`
+      `${CENTRED}<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>`,
+      8 // Floating tables with unequal rules still use full insets.
     ).table,
   ]) {
     const cell = read(table, 15).rows[0]!.cells[0]!;

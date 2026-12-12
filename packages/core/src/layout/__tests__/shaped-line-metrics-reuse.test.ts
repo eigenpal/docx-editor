@@ -18,6 +18,7 @@ import {
   type ResolvedFont,
   type ResolvedRunStyle,
 } from '../index.ts';
+import { markMissingGlyphFallbackShaper } from '../shaped-run.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from '../shaped-line-metrics.ts';
 import type { LayoutShapingEnvironment } from '../layout-run-shape.ts';
 
@@ -25,10 +26,8 @@ await initializeHarfBuzz();
 
 const REQUEST: FontRequest = { family: 'DejaVu Sans', weight: 400, style: 'normal' };
 
-function resolvedFixture(request = REQUEST): ResolvedFont {
-  const bytes = new Uint8Array(
-    readFileSync(new URL('./fixtures/fonts/DejaVuSans.ttf', import.meta.url))
-  );
+function resolvedFixture(request = REQUEST, file = 'DejaVuSans.ttf'): ResolvedFont {
+  const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/fonts/${file}`, import.meta.url)));
   const snapshot = createFontResourceSnapshot({
     epoch: 1,
     maxFontBytes: 2_000_000,
@@ -183,4 +182,24 @@ test('one Times New Roman face keeps separate line heights for scaled and normal
     expect(metrics.height).toBeCloseTo(13.289 + gap, 5);
     expect(metrics.baseline).toBeCloseTo(10.693 + gap, 5);
   }
+});
+
+test('a missing word joiner uses symbol line metrics without adding width', () => {
+  const hb = createHarfBuzzTextShaper();
+  const m = (face: ResolvedFont) =>
+    createShapedMeasurer({
+      shaper: markMissingGlyphFallbackShaper({ shape: hb.shape.bind(hb) }),
+      resolveFont: () => face,
+      fallback,
+      shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+      unicodeDataVersion: '15.1',
+    });
+  const sample = style({ fontSizePt: 10 });
+  const missing = m(resolvedFixture({ ...REQUEST, family: 'Test' }, 'variable-weight.ttf'));
+  expect(missing.measure('A\u2060B', sample)).toBeCloseTo(missing.measure('AB', sample), 4);
+  expect(missing.lineMetrics(sample, 'A\u2060B').baseline).toBeGreaterThan(
+    missing.lineMetrics(sample, 'AB').baseline
+  );
+  const covered = m(font);
+  expect(covered.lineMetrics(sample, 'A\u2060B')).toEqual(covered.lineMetrics(sample, 'AB'));
 });

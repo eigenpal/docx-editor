@@ -3,7 +3,7 @@ import type {
   FontSourceSubstitution,
   FontSubstituteMatch,
 } from '../contracts/editor.ts';
-import { nearestFaceOrder } from '../layout/served-font-families.ts';
+import { faceWeightRank } from '../layout/served-font-families.ts';
 import { supportedFontFamilies } from '../layout/supported-font-families.ts';
 import type { FontResolutionRequest } from './font-composition.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
@@ -109,27 +109,18 @@ const faceKey = (face: Pick<FontFaceRequest, 'family' | 'weight' | 'style'>): st
   JSON.stringify([familyKey(face.family), face.weight, face.style]);
 
 /**
- * The listed face that draws `need`. The editor measures a missing face with a stand-in in
- * {@link nearestFaceOrder}: the requested face, then weight 400 or 700, then the other style.
- * Run properties ask for weight 400 or 700 only (`w:b`, `CT_OnOff`, ECMA-376 Part 1
- * §17.3.2.1). When the family lists none of those faces, the nearest listed weight loads so
- * that paint has the family's own glyphs.
+ * Use the same weight order as layout for the run's w:b and w:i settings
+ * (CT_OnOff, ECMA-376 Part 1 §17.3.2.1 and §17.3.2.16).
  */
 function nearestFace(
   faces: readonly FontUrlSource[],
   need: Pick<FontFaceRequest, 'weight' | 'style'>
 ): FontUrlSource | undefined {
-  for (const [weight, style] of nearestFaceOrder(need.weight, need.style)) {
-    const exact = faces.find((face) => face.weight === weight && face.style === style);
-    if (exact) return exact;
-  }
   let best: FontUrlSource | undefined;
   let bestRank = Infinity;
   for (const face of faces) {
     const rank =
-      (face.style === need.style ? 0 : 10_000) +
-      Math.abs(face.weight - need.weight) * 2 +
-      (face.weight > need.weight ? 1 : 0);
+      (face.style === need.style ? 0 : 10_000) + faceWeightRank(face.weight, need.weight);
     if (rank < bestRank) {
       best = face;
       bestRank = rank;

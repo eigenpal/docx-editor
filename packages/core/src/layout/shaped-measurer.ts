@@ -1,4 +1,5 @@
 import { withAuthoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
+import { fontSubstitutionFor, substitutionLineBox } from './font-substitution-table.ts';
 import { authoredLineBox } from './authored-line-boxes.ts';
 import { createResolvedCjkAutoSpacingGapMetric } from './sfnt-auto-spacing-metrics.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
@@ -612,6 +613,23 @@ export function createShapedMeasurer(
         const run = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
         let baseline = 0;
         let descent = 0;
+        // A missing U+2060 has no visible glyph, so shaping can discard it
+        // before fallback. Word still includes the symbol face in automatic
+        // line spacing (w:rFonts, CT_Fonts, ECMA-376 Part 1 §17.3.2.26;
+        // w:spacing, CT_Spacing, §17.3.1.33). Leave the advance at zero.
+        if (
+          missingGlyphFallback &&
+          text.includes('\u2060') &&
+          fontMapsCodePoint(font, 0x2060) === false
+        ) {
+          const symbol = fontSubstitutionFor('Segoe UI Symbol');
+          const box = symbol && substitutionLineBox(symbol, 400);
+          if (box) {
+            const size = (layoutRunHalfPointsOf(style) / 2) * glyphSizeFactorOf(style);
+            baseline = box.baselineEm * size;
+            descent = (box.heightEm - box.baselineEm) * size;
+          }
+        }
         for (const span of run.fontSpans) {
           const metrics = faceLineMetrics(span.font, style, entry);
           baseline = Math.max(baseline, metrics.baseline);

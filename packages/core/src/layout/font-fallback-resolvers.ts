@@ -18,7 +18,7 @@ import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
 import { failedOriginFaces } from './failed-origin-faces.ts';
 import { markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
-import { nearestFaceOrder } from './served-font-families.ts';
+import { familyFaceOrders } from './served-font-families.ts';
 
 /**
  * Reads the fallback faces of `families`, each under its own family name. A family the reader
@@ -196,7 +196,7 @@ export function namedFallbackFontResolver(read: FallbackFaceReader): FallbackFon
  * Two answers. A family with no face at all renders in a fallback face of its class
  * ({@link genericStandInFamily}), with the line box that the rules keep for it. A family with
  * some faces covered points each other face at its nearest covered face
- * (`nearestFaceOrder`), which the renderer emboldens or slants: every symbol face, most CJK
+ * (`familyFaceOrders`), which the renderer emboldens or slants: every symbol face, most CJK
  * faces, and a family that ships in bold only. A face that an earlier origin declared but
  * failed to load is not such a gap (`failed-origin-faces.ts`). The fallback face of the
  * family's class fills its slot, and each face that reaches that slot first in the order draws
@@ -210,6 +210,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
     const { families, signal, resolvedFaces } = request;
     const has = paintedFaces(resolvedFaces);
     const failed = paintedFaces(failedOriginFaces(request));
+    const { orderFor, hasExtra } = familyFaceOrders(resolvedFaces ?? []);
     /** Whether the text needs this face, by static weight. Every face when the request names none. */
     const asks = (family: string, weight: number, style: FaceStyle): boolean =>
       !request.faces ||
@@ -228,10 +229,10 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
     const slots: FontSourceSubstitution[] = [];
     const wanted = new Set<string>();
     for (const family of families) {
-      if (STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
+      if (hasExtra(family) || STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
         for (const [weight, style] of STATIC_FACES) {
           if (has(family, weight, style)) continue;
-          const [toWeight, toStyle] = nearestFaceOrder(weight, style).find(
+          const [toWeight, toStyle] = orderFor(family, weight, style).find(
             ([w, s]) => has(family, w, s) || failed(family, w, s)
           )!;
           if (has(family, toWeight, toStyle)) {
