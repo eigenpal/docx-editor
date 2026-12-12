@@ -1,4 +1,6 @@
 // A run font reference is one bounded name, never a CSS fallback list.
+import { ownString } from './xml-text.ts';
+
 const FONT_FAMILY_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
 /**
@@ -7,9 +9,22 @@ const FONT_FAMILY_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
  */
 export const UNMATCHED_FONT_FAMILY = 'Cambria';
 
+// w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) repeats the same small set
+// of names across runs. Remember only bounded names that passed the full check.
+const checkedNames = new Set<string>();
+function validName(name: string): boolean {
+  // A Unicode code point takes at most two UTF-16 units. Bound work before hashing.
+  if (name.length > 128) return false;
+  if (checkedNames.has(name)) return true;
+  if (!FONT_FAMILY_NAME.test(name)) return false;
+  if (checkedNames.size >= 256) checkedNames.clear();
+  checkedNames.add(ownString(name));
+  return true;
+}
+
 /** Preserve the complete name while rejecting CSS-breaking characters. */
 export function fontFamilyName(raw: string | undefined): string | null {
-  return raw !== undefined && raw.trim().length > 0 && FONT_FAMILY_NAME.test(raw) ? raw : null;
+  return raw !== undefined && raw.trim().length > 0 && validName(raw) ? raw : null;
 }
 
 /**
@@ -23,12 +38,15 @@ export function fontFamilyName(raw: string | undefined): string | null {
  * resolver or a CSS sink passes it through {@link fontFamilyName} as well.
  */
 export function paintedFontFamilyName(raw: string | undefined): string | null {
-  if (raw === undefined || raw.trim().length === 0) return null;
+  if (raw === undefined || raw.length === 0) return null;
+  if (raw.length <= 128 && checkedNames.has(raw) && !raw.includes(',') && raw.trim() === raw)
+    return raw;
+  if (raw.trim().length === 0) return null;
   // Past the bound the name is never parsed: it cannot name a face either.
   if (raw.length > 1024) return UNMATCHED_FONT_FAMILY;
   const first = firstFontFamilyItem(raw);
   if (first.length === 0) return null;
-  if (FONT_FAMILY_NAME.test(first)) return first;
+  if (validName(first)) return first;
   // A vertical-writing name (`@MS Gothic`, or the full-width `＠`) is not a stray name. Layout
   // reads it as written, and the measuring and painting sinks give it their own fallback.
   if (first.startsWith('@') || first.startsWith('＠')) return first.length <= 128 ? first : null;

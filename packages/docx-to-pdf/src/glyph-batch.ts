@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import type { ShapedRun } from '@docx-editor.dev/core/layout';
 import { number as n, roundedCoordinate } from './context.ts';
 import type { EmbeddedFace } from './fonts.ts';
 
@@ -83,4 +84,21 @@ export function createGlyphBatch(out: string[], horizontal: number) {
       penX += (nextFace.declaredWidth(code) / 1000) * unit;
     },
   };
+}
+
+/**
+ * Sum unrounded advances in glyph order. Rounding each advance before summing
+ * would accumulate errors across the line. Index the result for clusters that
+ * paint out of order or skip glyphs.
+ */
+export function penOrigins(run: ShapedRun): readonly number[] | undefined {
+  const advances = run.exactAdvancesX;
+  if (!advances || advances.length !== run.glyphs.length) return undefined;
+  const origins: number[] = [];
+  let pen = 0;
+  for (const advance of advances) {
+    origins.push(pen);
+    pen += advance;
+  }
+  return origins;
 }

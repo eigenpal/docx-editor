@@ -13,7 +13,6 @@ import { fontVariationCoordinates } from './font-variation-axes.ts';
 import { unkernedTextRanges } from './run-kerning.ts';
 import { hasSoundMark, spacedSoundMarks, withSpacingSoundMarks } from './sound-mark-spacing.ts';
 import {
-  createShapedRun,
   createShapingEnvironment,
   fixedPoint,
   MAX_SHAPING_CONTEXT,
@@ -307,9 +306,6 @@ const tableTags = (bytes: Uint8Array, faceIndex: number): ReadonlySet<string> =>
 const instanceSuffix = (coordinates: readonly (readonly [string, number])[]): string =>
   coordinates.map(([tag, value]) => `@${tag}=${value}`).join('');
 
-const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
-  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-
 const validateRequiredTables: FontByteValidator = (bytes, faceIndex) => {
   const structural = boundedStructuralFontValidator(bytes, faceIndex);
   if (!structural.valid) return structural;
@@ -337,7 +333,7 @@ const clustersFromGlyphs = (
   glyphs: readonly ShapedGlyph[],
   direction: 'ltr' | 'rtl'
 ): readonly ShapedCluster[] => {
-  if (glyphs.length === 0) return [];
+  if (glyphs.length === 0) return Object.freeze([]);
   // MONOTONE_CHARACTERS keeps equal clusters together and orders their starts by direction.
   // Adjacent groups therefore give logical ends without a set, sort, or per-cluster slice.
   const clusters: ShapedCluster[] = [];
@@ -351,21 +347,26 @@ const clustersFromGlyphs = (
       glyphEnd += 1;
     }
     const safeAdvance = fixedPoint(advance);
-    clusters.push({
-      textStart,
-      textEnd:
-        direction === 'rtl'
-          ? (glyphs[glyphStart - 1]?.cluster ?? text.length)
-          : (glyphs[glyphEnd]?.cluster ?? text.length),
-      glyphStart,
-      glyphEnd,
-      advance: safeAdvance,
-      caretEdges: Object.freeze([fixedPoint(0), safeAdvance]),
-      fontSpan: 0,
-    });
+    const textEnd =
+      direction === 'rtl'
+        ? (glyphs[glyphStart - 1]?.cluster ?? text.length)
+        : (glyphs[glyphEnd]?.cluster ?? text.length);
+    if (textEnd <= textStart || textEnd > text.length)
+      throw new RangeError('Shaped cluster range is invalid');
+    clusters.push(
+      Object.freeze({
+        textStart,
+        textEnd,
+        glyphStart,
+        glyphEnd,
+        advance: safeAdvance,
+        caretEdges: Object.freeze([fixedPoint(0), safeAdvance]),
+        fontSpan: 0,
+      })
+    );
     glyphStart = glyphEnd;
   }
-  return clusters;
+  return Object.freeze(clusters);
 };
 
 interface ActiveHarfBuzzFont {
@@ -415,8 +416,13 @@ const conservativeCandidateRunBytes = (text: string): number =>
   arrayStorageBytes(text.length) +
   text.length * GLYPH_OBJECT_BYTES;
 
-const shapedRunStorageBytes = (run: ShapedRun): number => {
-  const uniqueOutlines = new Set(run.glyphs.map((glyph) => glyph.outline));
+// The native shaper emits exactly two caret edges per cluster and interns outlines by glyph ID.
+const shapedRunStorageBytes = (
+  run: ShapedRun,
+  outlines: ReadonlyMap<number, GlyphOutline>
+): number => {
+  let outlineBytes = 0;
+  for (const outline of outlines.values()) outlineBytes += outlineStorageBytes(outline.path);
   return (
     SHAPED_RUN_OBJECT_BYTES +
     stringStorageBytes(run.text) +
@@ -424,14 +430,14 @@ const shapedRunStorageBytes = (run: ShapedRun): number => {
     run.glyphs.length * GLYPH_OBJECT_BYTES +
     arrayStorageBytes(run.clusters.length) +
     run.clusters.length * CLUSTER_OBJECT_BYTES +
-    run.clusters.reduce((sum, cluster) => sum + arrayStorageBytes(cluster.caretEdges.length), 0) +
+    run.clusters.length * arrayStorageBytes(2) +
     arrayStorageBytes(run.fontSpans.length) +
     run.fontSpans.length * FONT_SPAN_OBJECT_BYTES +
     (run.exactAdvancesX === undefined
       ? 0
       : ARRAY_OVERHEAD_BYTES + run.exactAdvancesX.length * NUMBER_STORAGE_BYTES) +
     METRICS_OBJECT_BYTES +
-    [...uniqueOutlines].reduce((sum, outline) => sum + outlineStorageBytes(outline.path), 0)
+    outlineBytes
   );
 };
 
@@ -587,7 +593,8 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
     // Another instance of the same face shares its blob and face; only the font differs.
     const sibling = coordinates.length > 0 ? this.#faces.sibling(fontResource.identity) : undefined;
     if (!sibling) this.#instrumentation?.onByteCopy?.();
-    const blob = sibling?.blob ?? new this.#harfBuzz.Blob(toArrayBuffer(bytes));
+    // HarfBuzz copies the view into WASM memory before returning. No staging copy is needed.
+    const blob = sibling?.blob ?? new this.#harfBuzz.Blob(bytes);
     const face = sibling?.face ?? new this.#harfBuzz.Face(blob, fontResource.faceIndex);
     const font = new this.#harfBuzz.Font(face);
     if (coordinates.length > 0) {
@@ -693,6 +700,7 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         actual: text.length,
       });
     }
+    if (text.length <= this.#maxCodepoints) return;
     let codePoints = 0;
     for (let offset = 0; offset < text.length;) {
       const codePoint = text.codePointAt(offset)!;
@@ -707,8 +715,18 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
     }
   }
 
-  shape(input: ShapeInput): ShapedRun {
+  shape(request: ShapeInput): ShapedRun {
     if (!this.#buffer) throw new HarfBuzzShapingError('disposed');
+    // Use the same values for validation, the cache key, and the frozen run even if an
+    // instrumentation callback changes the caller's request during shaping.
+    const { text, environment: source, fontSizeHalfPoints, bidiLevel, context } = request;
+    const input: ShapeInput = {
+      text,
+      environment: source,
+      fontSizeHalfPoints,
+      bidiLevel,
+      ...(context ? { context: { before: context.before, after: context.after } } : {}),
+    };
     assertValidatedResolvedFont(input.environment.font);
     if (input.environment.font.byteLength > this.#maxFontBytes) {
       throw new HarfBuzzShapingError('fontOverLimit', {
@@ -716,8 +734,8 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         actual: input.environment.font.byteLength,
       });
     }
-    this.#assertTextBudget(input.text);
-    const candidateBytes = conservativeCandidateRunBytes(input.text);
+    this.#assertTextBudget(text);
+    const candidateBytes = conservativeCandidateRunBytes(text);
     if (candidateBytes > this.#maxShapedRunBytes) {
       throw new HarfBuzzShapingError('shapedRunOverLimit', {
         limit: this.#maxShapedRunBytes,
@@ -775,8 +793,6 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       throw new HarfBuzzShapingError('unsupportedColorFont');
     }
 
-    const text = input.text;
-    this.#assertTextBudget(text);
     const before = input.context?.before ?? '';
     const after = input.context?.after ?? '';
     const limit = MAX_SHAPING_CONTEXT;
@@ -856,9 +872,17 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         const advanceX = convert(xAdvance);
         const advanceY = convert(position?.yAdvance ?? 0);
         const glyphId = soundMark?.glyph ?? glyph.codepoint;
+        const cluster = glyph.cluster - before.length;
+        if (
+          !Number.isSafeInteger(glyphId) ||
+          glyphId < 0 ||
+          !Number.isSafeInteger(cluster) ||
+          cluster < 0
+        )
+          throw new RangeError('Invalid shaped glyph or cluster index');
         const positioned = {
           id: glyphId,
-          cluster: glyph.cluster - before.length,
+          cluster,
           originX,
           originY,
           advanceX,
@@ -875,37 +899,39 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         };
         originX = fixedPoint(originX + advanceX);
         originY = fixedPoint(originY + advanceY);
-        return positioned;
+        return Object.freeze(positioned);
       });
       const extents = font.hExtents();
-      const result = createShapedRun(
-        {
-          text,
-          direction: environment.direction,
-          bidiLevel: input.bidiLevel,
-          glyphs,
-          exactAdvancesX,
-          clusters: clustersFromGlyphs(text, glyphs, environment.direction),
-          fontSpans:
-            glyphs.length === 0
-              ? []
-              : [
-                  {
-                    glyphStart: 0,
-                    glyphEnd: glyphs.length,
-                    font: environment.font,
-                    fallbackIndex: null,
-                  },
-                ],
-          metrics: {
-            ascent: convert(extents.ascender),
-            descent: convert(-extents.descender),
-            lineGap: convert(extents.lineGap),
-          },
-        },
-        environment
-      );
-      const resultBytes = shapedRunStorageBytes(result);
+      // Shape w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in its resolved face.
+      // This shaper owns every record. Freeze them once, without the defensive copies
+      // createShapedRun makes for caller-owned runs. The environment and bidi level have
+      // already passed validation. One primary span covers all glyphs by construction.
+      const result: ShapedRun = Object.freeze({
+        text,
+        direction: environment.direction,
+        bidiLevel: input.bidiLevel,
+        glyphs: Object.freeze(glyphs),
+        exactAdvancesX: Object.freeze(exactAdvancesX),
+        clusters: clustersFromGlyphs(text, glyphs, environment.direction),
+        fontSpans: Object.freeze(
+          glyphs.length === 0
+            ? []
+            : [
+                Object.freeze({
+                  glyphStart: 0,
+                  glyphEnd: glyphs.length,
+                  font: environment.font,
+                  fallbackIndex: null,
+                }),
+              ]
+        ),
+        metrics: Object.freeze({
+          ascent: convert(extents.ascender),
+          descent: convert(-extents.descender),
+          lineGap: convert(extents.lineGap),
+        }),
+      });
+      const resultBytes = shapedRunStorageBytes(result, runOutlines);
       if (resultBytes > this.#maxShapedRunBytes) {
         throw new HarfBuzzShapingError('shapedRunOverLimit', {
           limit: this.#maxShapedRunBytes,

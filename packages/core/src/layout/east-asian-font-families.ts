@@ -109,6 +109,21 @@ export type EastAsianLanguageFontScanner = ((
   ): number;
 };
 
+function scanContext(stylesRoot: OoxmlElement | null, theme: ThemeFonts): ScanContext {
+  const styles = buildStyleCascadeTable(stylesRoot, theme);
+  return {
+    key: `${styles.cacheToken}|0|undefined`,
+    baseKey: styles.cacheToken,
+    styles,
+    theme,
+    depth: 0,
+    supplementalFamilies: new Set([
+      ...Object.values(theme.majorSupplemental ?? {}),
+      ...Object.values(theme.minorSupplemental ?? {}),
+    ]),
+  };
+}
+
 /** Reusable discovery belongs to the live editor session that needs incremental updates. */
 export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScanner {
   const scan = createFontFamilyTreeCache(inspectFontNode);
@@ -116,19 +131,8 @@ export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScann
   let previousStylesRoot: OoxmlElement | null | undefined;
   const contextFor = (stylesRoot: OoxmlElement | null, theme: ThemeFonts): ScanContext => {
     if (!previousContext || previousStylesRoot !== stylesRoot || previousContext.theme !== theme) {
-      const styles = buildStyleCascadeTable(stylesRoot, theme);
       previousStylesRoot = stylesRoot;
-      previousContext = {
-        key: `${styles.cacheToken}|0|undefined`,
-        baseKey: styles.cacheToken,
-        styles,
-        theme,
-        depth: 0,
-        supplementalFamilies: new Set([
-          ...Object.values(theme.majorSupplemental ?? {}),
-          ...Object.values(theme.minorSupplemental ?? {}),
-        ]),
-      };
+      previousContext = scanContext(stylesRoot, theme);
     }
     return previousContext;
   };
@@ -156,11 +160,34 @@ export function createEastAsianLanguageFontScanner(): EastAsianLanguageFontScann
   });
 }
 
-/** One-shot export discovery releases its subtree cache before layout allocates its live set. */
+/**
+ * One-shot exports visit each w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) once.
+ * Keep the same reverse traversal and w:tbl cell scopes (CT_Tbl, §17.4.37) as the live
+ * scanner without caching a set of font families for every subtree.
+ */
 export function eastAsianLanguageFontFamilies(
   roots: readonly OoxmlElement[],
   stylesRoot: OoxmlElement | null,
   theme: ThemeFonts
 ): readonly string[] {
-  return createEastAsianLanguageFontScanner()(roots, stylesRoot, theme);
+  if (!roots.length) return [];
+  const families = new Set<string>();
+  const root = scanContext(stylesRoot, theme);
+  const stack = roots.map((node) => ({ node, context: root }));
+  while (stack.length) {
+    const { node, context } = stack.pop()!;
+    // Most descendants are run properties. Only paragraphs, tables and text boxes
+    // need a cascade or a new scope. Visit other containers without building child lists.
+    if (node.kind !== 'table' && node.kind !== 'paragraph' && node.localName !== 'txbxContent') {
+      for (const child of node.children) {
+        if (child.kind !== 'textValue' && child.children.length)
+          stack.push({ node: child, context });
+      }
+      continue;
+    }
+    const result = inspectFontNode(node, context);
+    for (const family of result.families ?? []) families.add(family);
+    for (let i = result.children.length - 1; i >= 0; i--) stack.push(result.children[i]!);
+  }
+  return [...families];
 }

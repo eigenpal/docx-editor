@@ -393,14 +393,10 @@ export function tabContextFor(input: {
 }): TabContext {
   const { pieces, pieceIndex, boundary, measurer, pageBreaksIgnored, stopRight, flow } = input;
   const marginExtent = flow?.marginExtent;
-  const segment = measureFollowingTabSegment(
-    pieces,
-    pieceIndex,
-    boundary,
-    measurer,
-    pageBreaksIgnored,
-    input.equationLayoutOf
-  );
+  // A left stop places w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) without
+  // measuring the following text. A retry can reach a different w:tab stop
+  // (CT_TabStop, §17.3.1.37), so measure once on the first aligned placement.
+  let segment: TabContext['segment'] | undefined;
   // A `w:ptab` states its own destination and leader, so it does NOT consult the
   // paragraph's tab stops — a table-of-contents line authored with one has none.
   // A positional tab whose destination is behind the pen opens the next line first
@@ -425,7 +421,16 @@ export function tabContextFor(input: {
     rtl: input.rtl,
     justified: flow?.justified === true,
     zonesActive: input.zonesActive,
-    segment,
+    get segment() {
+      return (segment ??= measureFollowingTabSegment(
+        pieces,
+        pieceIndex,
+        boundary,
+        measurer,
+        pageBreaksIgnored,
+        input.equationLayoutOf
+      ));
+    },
     // A tab can be placed several times (on its line and on a fresh line), so each room is
     // measured once.
     onLine: (room) => {
@@ -480,7 +485,7 @@ export function tabPlacement(
   stopX: number,
   segmentRight: number
 ): TabPlacement {
-  const { tabs, stopRight, tabEdge, rightEdge, positional, pastMargin, rtl, segment } = context;
+  const { tabs, stopRight, tabEdge, rightEdge, positional, pastMargin, rtl } = context;
   const destination = tabDestinationForFlow(
     tabs,
     stopX,
@@ -498,6 +503,18 @@ export function tabPlacement(
   );
   if (context.reopenedPastIndent && !context.zonesActive)
     return { destination: { ...destination, segmentRight: 0 }, width: 0 };
+  if (destination.alignment === 'left')
+    return {
+      destination,
+      width: tabAdvanceWidth(
+        'left',
+        positional === null ? stopX : currentX,
+        destination.positionPt,
+        0,
+        0
+      ),
+    };
+  const { segment } = context;
   const atStop = textAtStopPastMargin(context, destination, stopX);
   if (atStop?.kept === null)
     return { destination, width: Math.max(0, atStop.stop - stopX), keepsLineAlone: true };
