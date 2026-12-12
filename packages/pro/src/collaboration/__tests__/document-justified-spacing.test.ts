@@ -6,13 +6,22 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+function justifiedCell(width: number, runs: string): string {
+  return (
+    `<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${width}"/><w:tblLayout w:type="fixed"/>` +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
+    `</w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc>` +
+    `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p></w:tc></w:tr></w:tbl>`
+  );
+}
+
 const form =
-  '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1500"/><w:tblLayout w:type="fixed"/>' +
-  '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
-  '</w:tblPr><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc>' +
-  '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t xml:space="preserve">Name B</w:t></w:r>' +
-  '<w:r><w:rPr><w:spacing w:val="80"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>' +
-  '<w:r><w:t>C next</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  justifiedCell(
+    1500,
+    '<w:r><w:t xml:space="preserve">Name B</w:t></w:r>' +
+      '<w:r><w:rPr><w:spacing w:val="80"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>' +
+      '<w:r><w:t>C next</w:t></w:r>'
+  ) +
   '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/>' +
   '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
 
@@ -55,11 +64,7 @@ test('both editors preserve the no-break space between letters in a justified ce
   const runs = ['Name ', 'a', '\u00a0', 'B ', 'C ', 'next']
     .map((text) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`)
     .join('');
-  const body =
-    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1900"/><w:tblLayout w:type="fixed"/>' +
-    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
-    '</w:tblPr><w:tblGrid><w:gridCol w:w="1900"/></w:tblGrid><w:tr><w:tc>' +
-    `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p></w:tc></w:tr></w:tbl><w:p/>`;
+  const body = justifiedCell(1900, runs) + '<w:p/>';
   await checkPeers(body, 14, [['Name ']], {
     measurer: {
       measure: (text) =>
@@ -73,6 +78,34 @@ test('both editors preserve the no-break space between letters in a justified ce
       const a = spans.find((span) => span.text === 'a')!;
       const b = spans.find((span) => span.text.startsWith('B'))!;
       expect(b.box.x - a.box.x).toBeCloseTo(14, 6);
+    },
+  });
+});
+
+test('both editors fit a number at a written hyphen during concurrent changes', async () => {
+  const body = justifiedCell(2840, '<w:r><w:t>Name aa bb cc 12-34-56</w:t></w:r>') + '<w:p/>';
+  await checkPeers(body, 15, [['Name ']], {
+    measurer: {
+      measure: (text, style) =>
+        [...text].reduce(
+          (width, c) => width + (c === ' ' ? 4 + (style.shaping?.wordSpacingPt ?? 0) : 10),
+          0
+        ),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const lines = block.lines.map((line) =>
+        line.spans
+          .map((span) => span.text)
+          .join('')
+          .trimEnd()
+      );
+      // Undo restores the deleted letters, but keeps the remote insertion.
+      const longer = lines[0]!.indexOf(' ') > 4;
+      expect(lines[0]!.endsWith(longer ? 'cc' : '12-')).toBe(true);
+      expect(lines[1]).toBe(longer ? '12-34-56' : '34-56');
     },
   });
 });

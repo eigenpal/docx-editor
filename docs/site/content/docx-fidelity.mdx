@@ -64,7 +64,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
 - A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
 - A style separator can join an indented paragraph and text with no left indent. The text keeps the first paragraph's indent on each line. Different alignment or line spacing prevents the join.
-- Justified text can reduce spaces to fit a word and its punctuation across runs. In mode 15, wider spaces also take more extra width until each space grows by half. The remaining width divides equally.
+- Justified text can narrow spaces to fit punctuation across runs or part of a hyphenated word or number. In mode 15, wider spaces also take more extra width until each space grows by half. The remaining width divides equally.
 - PDF export rounds the page margin before it adds a body paragraph's indent. Text beside a picture can start at a different position.
 - Text with an automatic color paints white on dark run shading, paragraph shading, cell shading, or text box and shape fill, and black on light ones.
 - For equation limits, see [Equations](#equations).

@@ -363,6 +363,14 @@ test('a hyphen-break fragment borrows inter-word space', () => {
   expect(justifiedLines('aa aa aa aa aa-bb cc', 124)[0]).toBe('aa aa aa aa aa-');
 });
 
+test('a justified line can fit a number up to the next written hyphen', () => {
+  expect(justifiedLines('aa aa aa aa 12-34 cc', 124)).toEqual(['aa aa aa aa 12-', '34 cc']);
+  expect(justifiedLines('aa aa aa aa 1-23-45 cc', 144)).toEqual(['aa aa aa aa 1-23-', '45 cc']);
+  // Keep the earlier break when even the minimum spaces leave too little room.
+  expect(justifiedLines('aa aa aa aa 1-23-45 cc', 141)[0]).toBe('aa aa aa aa 1-');
+  expect(justifiedLines('aa aa aa aa 1234 cc', 124)[0]).toBe('aa aa aa aa');
+});
+
 test('a word with a currency sign lends its space', () => {
   // The fit needs all four spaces' shrink, including the one after `$a`.
   expect(justifiedLines('$a aa aa aa bb cc', 112)[0]).toBe('$a aa aa aa bb');

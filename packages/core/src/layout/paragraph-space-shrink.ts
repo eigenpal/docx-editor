@@ -63,11 +63,12 @@ function edgeSpaces(
 }
 
 /**
- * Whether a candidate ends at the break after a hyphen inside a word ("well-" of
- * "well-known"). That fragment can borrow inter-word space as a whole word does.
+ * A written hyphen after a letter or digit in w:t (CT_Text, ECMA-376 Part 1
+ * §17.3.3.31) can end the line. Justification (w:jc, CT_Jc, §17.3.1.13,
+ * ST_Jc, §17.18.44) can narrow the spaces between words to fit that fragment.
  */
 export function endsAtHyphenBreak(candidate: string): boolean {
-  return /\p{L}[-‐]$/u.test(candidate);
+  return /[\p{L}\p{Nd}][-‐]$/u.test(candidate);
 }
 
 /**
