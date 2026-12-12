@@ -137,6 +137,27 @@ test('both editors align a wide percentage table with its open leading edge', as
   });
 });
 
+test('both editors keep the column width beside a blank cell with an end indent', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="480"/><w:gridCol w:w="1920"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>' +
+    p('First') +
+    '</w:tc><w:tc><w:tcPr><w:tcW w:w="480" w:type="dxa"/></w:tcPr>' +
+    '<w:p><w:pPr><w:ind w:right="1440"/></w:pPr></w:p></w:tc>' +
+    '<w:tc><w:tcPr><w:tcW w:w="1920" w:type="dxa"/></w:tcPr>' +
+    p('Last') +
+    `</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Last']], {
+    checkTable(table) {
+      const [first, blank, last] = table.rows[0]!.cells;
+      expect(first!.box.width).toBeCloseTo(120, 3);
+      expect(blank!.box.width).toBeCloseTo(24, 3);
+      expect(last!.box.x).toBeCloseTo(144, 3);
+    },
+  });
+});
+
 test('both editors keep the fitted percentage columns under a spanning cell', async () => {
   const form =
     '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr>' +

@@ -519,9 +519,13 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   }
   close();
   endLine();
-  // An empty paragraph keeps its side indents and a list marker slot, never a first-line indent.
+  // w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) measures the end indent from the text.
+  // With no text or marker, only the caret's leading offset sets the content minimum
+  // for w:tcW (CT_TblWidth, §17.4.71) under AutoFit (ST_TblLayoutType, §17.18.87).
+  // A negative end indent can still cancel part of the leading indent.
+  const emptySides = listItem ? left + right : Math.min(left + right, rtl ? right : left);
   const emptyShift = listItem ? firstShift : Math.min(0, firstShift);
-  const min = widest > 0 ? widest : Math.max(0, left + right + emptyShift);
+  const min = widest > 0 ? widest : Math.max(0, emptySides + emptyShift);
   const minWidened = Math.max(min, widestWidened);
   const widths = { min, max: Math.max(minWidened, longest), minWidened };
   if (key) byParagraph.set(paragraph, { key, widths, scope });

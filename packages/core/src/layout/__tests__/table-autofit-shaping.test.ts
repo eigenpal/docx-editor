@@ -114,6 +114,26 @@ test('an empty indented paragraph keeps its indent as a minimum', () => {
   expect(middle(tableOf(empty, 400), fixed)[1]!.width).toBeCloseTo(72, 6);
 });
 
+test('the trailing indent needs content before it can widen a cell', () => {
+  const props = '<w:pPr><w:ind w:right="1440"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
+  const cell = middle(tableOf(props + run('ab'), 400), fixed)[1]!;
+  const textWidth = cell.lines[0]!.spans.reduce((sum, span) => sum + span.box.width, 0);
+  expect(cell.width).toBeCloseTo(72 + textWidth, 6);
+  const both = '<w:pPr><w:ind w:left="720" w:right="1440"/></w:pPr>';
+  expect(middle(tableOf(both, 400), fixed)[1]!.width).toBeCloseTo(36, 6);
+});
+
+test('a negative end indent can still reduce the minimum of a blank paragraph', () => {
+  const props = '<w:pPr><w:ind w:start="1440" w:end="-720"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed)[1]!.width).toBeCloseTo(36, 6);
+});
+
+test('a right-to-left empty paragraph keeps only its leading indent', () => {
+  const props = '<w:pPr><w:bidi/><w:ind w:start="720" w:end="1440"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed)[1]!.width).toBeCloseTo(36, 6);
+});
+
 test('an empty paragraph with a hanging indent reserves only its first line', () => {
   const empty = '<w:pPr><w:ind w:left="1440" w:hanging="1440"/></w:pPr>';
   expect(middle(tableOf(empty, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
