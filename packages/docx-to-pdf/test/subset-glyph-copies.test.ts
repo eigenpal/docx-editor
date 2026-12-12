@@ -6,7 +6,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { create, type FontkitFont } from 'fontkit';
-import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import {
+  PDFNumber,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  decodePDFRawStream,
+} from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
 import { Work } from '../src/context.ts';
 import { EmbeddedFace } from '../src/fonts.ts';
@@ -36,9 +44,9 @@ test('glyph copies past the short loca limit keep every outline', async () => {
     .enumerateIndirectObjects()
     .flatMap(([, object]) => (object instanceof PDFRawStream ? [object] : []));
   const fontFile = streams.find((stream) => stream.dict.get(PDFName.of('Length1')));
-  const encoding = streams
-    .map((stream) => new TextDecoder().decode(decodePDFRawStream(stream).decode()))
-    .find((text) => text.includes('/CMapType 1'))!;
+  expect(doc.context.lookup(face.ref, PDFDict).get(PDFName.of('Encoding'))).toBe(
+    PDFName.of('Identity-H')
+  );
   const subset = create(Buffer.from(decodePDFRawStream(fontFile!).decode())) as FontkitFont & {
     loca: { offsets: number[] };
     head: { indexToLocFormat: number };
@@ -50,11 +58,72 @@ test('glyph copies past the short loca limit keep every outline', async () => {
 
   const outline = (font: FontkitFont, glyph: number) =>
     JSON.stringify(font.getGlyph(glyph).path.commands);
-  let copies = 0;
-  for (const [, code, cid] of encoding.matchAll(/<([0-9a-fA-F]{4})> (\d+)/g)) {
-    const glyph = glyphOfCode.get(code!.toLowerCase())!;
-    expect(outline(subset, Number(cid))).toBe(outline(original, glyph));
-    copies += 1;
+  expect(glyphOfCode.size).toBe(2 * (original.numGlyphs - 1));
+  for (const [code, glyph] of glyphOfCode) {
+    expect(outline(subset, parseInt(code, 16))).toBe(outline(original, glyph));
   }
-  expect(copies).toBe(2 * (original.numGlyphs - 1));
+});
+
+test('a full TrueType face can reuse an outline without reusing its text or width entry', async () => {
+  const doc = await PDFDocument.create();
+  const face = new EmbeddedFace(
+    doc,
+    {
+      bytes,
+      faceIndex: 0,
+      request: { family: 'Noto Sans Arabic', weight: 400, style: 'normal' },
+    } as unknown as ExportAdmittedFontFace,
+    1
+  );
+  // Exercise the composite glyph reserve without allocating a 65,535-glyph fixture.
+  Object.defineProperty(face, 'glyphCount', { value: 65535 });
+  const one = original.glyphForCodePoint(0x0628).id;
+  const two = original.glyphForCodePoint(0x0020).id;
+  expect(face.encode(one, 'a')).toBe('0001');
+  expect(face.encode(one, 'b')).toBe('0002');
+  expect(face.encode(two, ' ')).toBe('0003');
+  expect(face.encode(one, 'b')).toBe('0002');
+  await face.finish(new Work(new AbortController().signal));
+  const font = doc.context.lookup(face.ref, PDFDict);
+  expect(font.get(PDFName.of('Encoding'))).toBe(PDFName.of('Identity-H'));
+  const descendant = font.lookup(PDFName.of('DescendantFonts'), PDFArray).lookup(0, PDFDict);
+  const map = descendant.lookup(PDFName.of('CIDToGIDMap'));
+  if (!(map instanceof PDFRawStream)) throw new Error('Missing CIDToGIDMap');
+  expect([...decodePDFRawStream(map).decode()]).toEqual([0, 0, 0, 1, 0, 1, 0, 2]);
+  const widths = descendant.lookup(PDFName.of('W'), PDFArray).lookup(1, PDFArray);
+  expect(widths.size()).toBe(3);
+  for (const [i, glyph] of [one, one, two].entries())
+    expect(widths.lookup(i, PDFNumber).asNumber()).toBeCloseTo(
+      (original.getGlyph(glyph).advanceWidth * 1000) / original.unitsPerEm
+    );
+  const stream = font.lookup(PDFName.of('ToUnicode'));
+  if (!(stream instanceof PDFRawStream)) throw new Error('Missing ToUnicode');
+  const unicode = new TextDecoder().decode(decodePDFRawStream(stream).decode());
+  expect(unicode).toContain('<0001> <0061>');
+  expect(unicode).toContain('<0002> <0062>');
+  expect(unicode).toContain('<0003> <0020>');
+});
+
+test('a CFF subset gives a shared outline a charstring for each text', async () => {
+  const doc = await PDFDocument.create();
+  const face = new EmbeddedFace(
+    doc,
+    {
+      bytes: new Uint8Array(readFileSync(new URL('./fixtures/CJK.subset.otf', import.meta.url))),
+      faceIndex: 0,
+      request: { family: 'Noto Sans CJK JP', weight: 400, style: 'normal' },
+    } as unknown as ExportAdmittedFontFace,
+    1
+  );
+  // A large source face must not trigger the TrueType composite reserve.
+  Object.defineProperty(face, 'glyphCount', { value: 65535 });
+  expect(face.encode(1, 'a')).toBe('0001');
+  expect(face.encode(1, 'b')).toBe('0002');
+  expect(face.encode(2, 'c')).toBe('0003');
+  await face.finish(new Work(new AbortController().signal));
+  const font = doc.context.lookup(face.ref, PDFDict);
+  expect(font.get(PDFName.of('Encoding'))).toBe(PDFName.of('Identity-H'));
+  const descendant = font.lookup(PDFName.of('DescendantFonts'), PDFArray).lookup(0, PDFDict);
+  expect(descendant.get(PDFName.of('Subtype'))).toBe(PDFName.of('CIDFontType0'));
+  expect(descendant.has(PDFName.of('CIDToGIDMap'))).toBe(false);
 });

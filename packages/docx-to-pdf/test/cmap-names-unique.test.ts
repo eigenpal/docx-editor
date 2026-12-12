@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { create, type FontkitFont } from 'fontkit';
-import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
 import { Work } from '../src/context.ts';
 import { EmbeddedFace } from '../src/fonts.ts';
@@ -35,6 +35,8 @@ async function exportFaces(
     const face = new EmbeddedFace(doc, admitted, faceIndex(index));
     for (let glyph = 1; glyph <= count; glyph++) face.encode(glyph, 'a');
     await face.finish(work, subsetTags);
+    const font = doc.context.lookup(face.ref, PDFDict);
+    expect(font.get(PDFName.of('Encoding'))).toBe(PDFName.of('Identity-H'));
   }
 }
 
@@ -44,10 +46,7 @@ function cmapNames(doc: PDFDocument): string[] {
     const text = new TextDecoder().decode(decodePDFRawStream(object).decode());
     const name = /\/CMapName \/(\S+) def/.exec(text)?.[1];
     if (name === undefined) return [];
-    if (text.includes('/CMapType 1')) {
-      expect(object.dict.get(PDFName.of('CMapName'))?.toString()).toBe(`/${name}`);
-      expect(object.dict.get(PDFName.of('Type'))?.toString()).toBe('/CMap');
-    }
+    expect(text).toContain('/CMapType 2');
     return [name];
   });
 }
@@ -57,8 +56,8 @@ test('each embedded face has its own CMap and font names', async () => {
   const doc = await PDFDocument.create();
   await exportFaces(doc, [10, 40]);
   const names = cmapNames(doc);
-  expect(names).toHaveLength(4);
-  expect(new Set(names).size).toBe(4);
+  expect(names).toHaveLength(2);
+  expect(new Set(names).size).toBe(2);
 
   // Font names come from the subset, so separate exports of different text differ and
   // repeated exports of the same text stay byte-stable.
@@ -76,6 +75,6 @@ test('faces with byte-identical subsets still get distinct names', async () => {
   // keeps the names apart.
   await exportFaces(doc, [10, 10, 10], () => 1);
   const names = cmapNames(doc);
-  expect(names).toHaveLength(6);
-  expect(new Set(names).size).toBe(6);
+  expect(names).toHaveLength(3);
+  expect(new Set(names).size).toBe(3);
 });
