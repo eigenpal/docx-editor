@@ -428,6 +428,22 @@ test('two editors toggle a checkbox with a trailing blank marker and edit its la
   await checkPeers(form, 15, [['Label']], { checkbox: true });
 });
 
+test('both editors move a short split row with its footnote', async () => {
+  const row = (content: string) => `<w:tr><w:tc>${content}</w:tc></w:tr>`;
+  const reference = '<w:r><w:footnoteReference w:id="1"/></w:r>';
+  const form =
+    p('Before', 112) +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    row(p('First')) +
+    row(p('Cited').replace('</w:p>', reference + '</w:p>') + p('Detail') + p('Last')) +
+    `</w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  const footnotes =
+    `<w:footnotes xmlns:w="${W}">` +
+    `<w:footnote w:type="separator" w:id="-1">${p('').replace('<w:t></w:t>', '<w:separator/>')}</w:footnote>` +
+    `<w:footnote w:id="1">${p('Line one\nLine two')}</w:footnote></w:footnotes>`;
+  await checkPeers(form, 15, [['First'], ['Cited', 'Last']], { footnotes });
+});
+
 test('both editors keep a dotted border outside the last character', async () => {
   const form =
     p('Label') +
@@ -468,6 +484,7 @@ interface FormOptions {
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
+  footnotes?: string;
   balanced?: boolean;
   reference?: boolean;
 }
@@ -481,6 +498,7 @@ async function checkPeers(
     fontTable,
     hyphenate,
     footer,
+    footnotes,
     balanced,
     reference,
     checkbox,
@@ -493,6 +511,7 @@ async function checkPeers(
   if (pictures || fontTable) parts.push('styles');
   if (fontTable) parts.push('fontTable');
   if (footer) parts.push('footer');
+  if (footnotes) parts.push('footnotes');
   const source = zipDocument(body, {
     overrides:
       parts
@@ -510,6 +529,7 @@ async function checkPeers(
       '</Relationships>',
     extraXml: {
       ...(footer ? { 'word/footer.xml': footer } : {}),
+      ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
       ...(fontTable
         ? {
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
@@ -564,6 +584,7 @@ async function checkPeers(
       .surface!.layout()
       .pages.map((page) => [
         page.contentBox,
+        page.footnotes?.notes.map((note) => [note.noteId, note.fragments.map((f) => f.box)]),
         page.footer?.fragments.map((f) =>
           f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => [s.text, s.box])) : f.box
         ),
@@ -657,6 +678,13 @@ async function checkPeers(
       expect(
         last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
       ).toBe('After ');
+    }
+    if (footnotes) {
+      expect(pages).toHaveLength(2);
+      expect(pages[0]!.footnotes?.notes ?? []).toHaveLength(0);
+      expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+      const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
+      expect(table.rows[0]!.isContinuation).not.toBe(true);
     }
     if (dotted) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;

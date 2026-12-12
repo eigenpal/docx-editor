@@ -911,7 +911,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert, edit, delete, or convert notes, select words, update fields, and select across notes of one kind. Notes continue across pages according to their placement and paragraph settings. Automation cannot create notes, and notes in headers and footers are unsupported.',
+      'Insert, edit, delete, or convert notes, select words, update fields, and select across notes of one kind. Notes can continue across pages or move with short table rows, subject to paragraph and placement settings. Automation cannot create notes, and notes in headers and footers are unsupported.',
     docsLink: '/docs/2.x/guides/footnotes-and-endnotes',
   },
   {

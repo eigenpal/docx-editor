@@ -84,7 +84,7 @@ import {
 } from './note-fragment-geometry.ts';
 import { splitNoteFragments } from './note-splitting.ts';
 import { evictsReferenceLine } from './note-eviction-guard.ts';
-import { continuedRowId } from './note-table-reference-band.ts';
+import { continuedRow } from './note-table-reference-band.ts';
 import { holdOutReserveNeed } from './note-reserve-holdout.ts';
 import { searchFootnoteReserves, type ReserveSearchState } from './note-reserve-search.ts';
 export { noteRoundBlocks } from './note-reserve-search.ts';
@@ -332,8 +332,8 @@ interface NotesPassMemo {
       readonly pageRefs: readonly PageRefHit[];
       readonly marks: NoteMarkContext;
       readonly allowOrphanDeferral: boolean;
-      /** Whether the next page opens with a split row's rest ({@link continuedRowId}). */
-      readonly nextOpening: string | null;
+      /** A different continuation can change how much room the row and its note need. */
+      readonly nextOpening: ReturnType<typeof continuedRow>;
       /**
        * The next page's content box, which decides whether a reference line may move there.
        * A resumed body pass keeps this page while the next page's reserve, and so its box,
@@ -2121,7 +2121,7 @@ function computeFootnoteReservesWithPolicy(
         cached &&
         cached.marks === noteMarks &&
         cached.allowOrphanDeferral === allowOrphanDeferral &&
-        cached.nextOpening === continuedRowId(nextPage) &&
+        cached.nextOpening === continuedRow(nextPage) &&
         cached.nextBox === contentBoxToken(nextPage) &&
         pageRefsEqual(fnRefs, cached.pageRefs)
       ) {
@@ -2186,7 +2186,7 @@ function computeFootnoteReservesWithPolicy(
     if (memo && carryWasEmpty && carry.size === 0) {
       memo.pageReserve.set(page, {
         allowOrphanDeferral,
-        nextOpening: continuedRowId(nextPage),
+        nextOpening: continuedRow(nextPage),
         nextBox: contentBoxToken(nextPage),
         pageRefs: fnRefs,
         marks: noteMarks,

@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createLayoutSession } from '../layout-session.ts';
 import { bodyOnlyPage } from '../note-fragment-geometry.ts';
-import { rowContinuesOn } from '../note-table-reference-band.ts';
+import { continuedRow } from '../note-table-reference-band.ts';
 import type { SemanticLayout } from '../semantic-records.ts';
 import {
   bandOf,
@@ -666,8 +666,8 @@ describe('rows that take the row band but do not move', () => {
       'T17 T18 T19 T20 R5a R5b R6a R6b TAIL | ',
     ]);
     const { band } = bandOf(laid, 1);
-    expect(band.endsPageRowId).toBeDefined();
-    expect(rowContinuesOn(bodyOnlyPage(laid.layout.pages[1]!), band.endsPageRowId!)).toBe(true);
+    expect(band.pageEndRow).toBeDefined();
+    expect(continuedRow(bodyOnlyPage(laid.layout.pages[1]!))?.id).toBe(band.pageEndRow!.id);
     expect(laid.fixedPoint).toBe(true);
   });
 
@@ -803,4 +803,41 @@ describe('a whole row taller than the page before mode 15', () => {
     expect(notesOn(laid.layout, at + 1)).toEqual([]);
     expect(laid.fixedPoint).toBe(true);
   });
+});
+
+test('a short split row moves with its footnote when only the reference line fits', () => {
+  const body =
+    INTRO +
+    tbl(
+      rows(10, new Map([[10, 1]]), (n, row) => (n === 10 ? { ...row, first: para('T', 4) } : row))
+    ) +
+    TAIL;
+  const laid = layoutProbe(body, new Map([[1, 2]]));
+  const start = ['INTRO1', 'INTRO2', ...names(9)];
+  const end = ['T1', 'T2', 'T3', 'T4', 'R10b', 'TAIL'];
+  expect(pages(laid.layout)).toEqual([start.join(' ') + ' | ', 'T1 T2 T3 T4 R10b1 TAIL | 1']);
+  expectComplete(laid.layout, [...start, ...end], [1]);
+  expect(laid.fixedPoint).toBe(true);
+});
+
+test('changing the length of a split row updates the note reserve in a reused session', () => {
+  const session = createLayoutSession();
+  const notes = new Map([[1, 2]]);
+  for (const [revision, count] of [4, 11, 24, 4].entries()) {
+    const body =
+      INTRO +
+      tbl(
+        rows(10, new Map([[10, 1]]), (n, row) =>
+          n === 10 ? { ...row, first: para('T', count) } : row
+        )
+      ) +
+      TAIL;
+    const warm = layoutProbe(body, notes, session, revision + 1);
+    const cold = layoutProbe(body, notes);
+    expect(pages(warm.layout)).toEqual(pages(cold.layout));
+    const first = pages(warm.layout)[0]!;
+    // With the separator and both note lines, only the four-line row fits whole.
+    expect(first.includes('R10b1')).toBe(count > 4);
+    expect(warm.fixedPoint).toBe(true);
+  }
 });

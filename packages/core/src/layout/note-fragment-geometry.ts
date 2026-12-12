@@ -219,8 +219,8 @@ export interface NoteReferenceLineBand {
    * its note would place fewer than two lines below the reference; otherwise the note splits.
    */
   readonly tableRow?: true;
-  /** The referencing row's id when that row ends the page's flow (`endsPage`). */
-  readonly endsPageRowId?: string;
+  /** The entire row fragment and any headers above it, even when the reference is on its first line. */
+  readonly pageEndRow?: { readonly id: string; readonly height: number };
   /**
    * The referencing table row is taller than the content band, so it runs past the bottom
    * margin on every page. A row that only ends past the margin (below repeated header rows)
@@ -290,7 +290,7 @@ function computeReferenceLineBand(
   let evictable = false;
   let preserveOrphanLine = false;
   let tableRow = false;
-  let endsPageRowId: string | undefined;
+  let pageEndRow: NoteReferenceLineBand['pageEndRow'];
   let rowTallerThanPage = false;
   for (const block of page.fragments) {
     if (block.kind === 'paragraph') {
@@ -310,7 +310,7 @@ function computeReferenceLineBand(
         // may continue before sacrificing that pair; explicit keepLines and short
         // unsplittable paragraphs still move together with their references.
         tableRow = false;
-        endsPageRowId = undefined;
+        pageEndRow = undefined;
         rowTallerThanPage = false;
         preserveOrphanLine =
           evictable &&
@@ -335,7 +335,10 @@ function computeReferenceLineBand(
       evictable = band.evictable;
       preserveOrphanLine = false;
       tableRow = row !== 'table';
-      endsPageRowId = row !== 'table' && row.endsPage ? row.row.id : undefined;
+      pageEndRow =
+        row !== 'table' && row.endsPage
+          ? { id: row.row.id, height: row.row.box.y + row.row.box.height - row.blockTop }
+          : undefined;
       rowTallerThanPage = row !== 'table' && row.row.box.height > page.contentBox.height + 0.001;
     }
   }
@@ -352,7 +355,7 @@ function computeReferenceLineBand(
     evictable: evictable && clampedBottom > clampedTop,
     ...(preserveOrphanLine ? { preserveOrphanLine: true } : {}),
     ...(tableRow ? { tableRow: true } : {}),
-    ...(endsPageRowId !== undefined ? { endsPageRowId } : {}),
+    ...(pageEndRow ? { pageEndRow } : {}),
     ...(rowTallerThanPage ? { rowOverflowsPage: true } : {}),
   };
 }
