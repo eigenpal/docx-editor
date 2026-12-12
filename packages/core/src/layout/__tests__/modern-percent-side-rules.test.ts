@@ -11,6 +11,7 @@ import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ROOM = 300;
 interface Shape {
+  readonly rows?: (row: string) => string;
   readonly width?: string;
   readonly type?: string;
   readonly jc?: string;
@@ -36,6 +37,7 @@ function source(shape: Shape = {}) {
   const col = shape.col ?? 1440;
   const cell = (text: string) =>
     `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const row = `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr>`;
   const xml =
     `<w:tbl><w:tblPr>${shape.bidi ? '<w:bidiVisual/>' : ''}` +
     `<w:tblW w:w="${shape.width ?? '5000'}" w:type="${type}"/>` +
@@ -43,7 +45,7 @@ function source(shape: Shape = {}) {
     `${borders}<w:tblCellMar><w:left w:w="${margin * 20}" w:type="dxa"/>` +
     `<w:right w:w="${margin * 20}" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
     `<w:tblGrid><w:gridCol w:w="${col}"/><w:gridCol w:w="${col}"/></w:tblGrid>` +
-    `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr></w:tbl>`;
+    `${shape.rows?.(row) ?? row}</w:tbl>`;
   const parsed = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body>${xml}<w:p/></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
@@ -94,6 +96,36 @@ test('the text starts a margin from the rule centre, or at its inner half', () =
   };
   expect(run(0)).toEqual({ grid: 1.5, text: 3 });
   expect(run(5.4)).toEqual({ grid: 1.5, text: 6.9 });
+});
+
+const separator =
+  '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
+  '<w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc></w:tr>';
+
+test('a full-width gap between ruled rows keeps the common column grid', () => {
+  for (const fixed of [false, true]) {
+    const structure = read({ fixed, rows: (row) => row + separator + row });
+    expect(grid(structure)).toBeCloseTo(ROOM - 3);
+    expect(structure.outerRuleOffsetPt).toBe(1.5);
+    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+    expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+    expect(structure.rows[2]!.cells[0]!.centeredSideRules).toBe(true);
+  }
+});
+
+test('a missing outer edge or a partly ruled row cannot establish a common rule', () => {
+  const partial = separator.replace('<w:right w:val="nil"/>', '');
+  for (const rows of [
+    (row: string) => separator + row,
+    (row: string) => row + separator,
+    (row: string) => row + partial + row,
+  ]) {
+    expect(read({ rows }).outerRuleOffsetPt).toBeUndefined();
+  }
+  expect(read({ rows: (row) => row + separator + row }, 14).outerRuleOffsetPt).toBeUndefined();
+  expect(
+    read({ rows: (row) => row + separator + row, innerSz: 4 }).outerRuleOffsetPt
+  ).toBeUndefined();
 });
 
 test('mixed and absent rules keep the previous percentage geometry', () => {

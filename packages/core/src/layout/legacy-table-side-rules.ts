@@ -261,7 +261,7 @@ const uniformRows = new WeakMap<
 >();
 const uniformTables = new WeakMap<
   readonly SemanticTableRow[],
-  { columns: number; value: number | undefined }
+  { columns: number; value: number | undefined; acrossGaps?: number }
 >();
 
 /**
@@ -317,23 +317,58 @@ function uniformRowRule(row: SemanticTableRow, columnCount: number): number | nu
   uniformRows.set(row, { columns: columnCount, value });
   return value;
 }
+/**
+ * A single cell spanning the grid (w:gridSpan, CT_DecimalNumber, ECMA-376
+ * Part 1 §17.4.17) can turn off both side rules (w:tcBorders, CT_TcBorders,
+ * §17.4.66). Between rows with the same rules it leaves their grid intact.
+ */
+function isFullWidthGap(row: SemanticTableRow, columns: number): boolean {
+  const cell = row.cells[0];
+  if (
+    columns < 2 ||
+    row.cells.length !== 1 ||
+    !cell ||
+    cell.gridColumn !== 0 ||
+    cell.gridSpan !== columns ||
+    cell.vMergeContinue ||
+    cell.headsVerticalMerge
+  )
+    return false;
+  const { left, right } = cell.contentBorders ?? cell.borders;
+  return left.state === 'none' && right.state === 'none';
+}
+
 function uniformSimpleSideRuleWidth(
   rows: readonly SemanticTableRow[],
-  columnCount: number
+  columnCount: number,
+  acrossGaps = false
 ): number | undefined {
   const known = uniformTables.get(rows);
-  if (known?.columns === columnCount) return known.value;
+  if (known?.columns === columnCount) return acrossGaps ? known.acrossGaps : known.value;
   let width: number | undefined;
-  for (const row of rows) {
+  let gap = false;
+  for (const [index, row] of rows.entries()) {
     const value = uniformRowRule(row, columnCount);
+    if (
+      value === null &&
+      width !== undefined &&
+      index < rows.length - 1 &&
+      isFullWidthGap(row, columnCount)
+    ) {
+      gap = true;
+      continue;
+    }
     if (value === null || (value !== undefined && width !== undefined && value !== width)) {
       uniformTables.set(rows, { columns: columnCount, value: undefined });
       return undefined;
     }
     if (value !== undefined) width = value;
   }
-  uniformTables.set(rows, { columns: columnCount, value: width });
-  return width;
+  // Only top-level percentage widths take a rule across a gap. Cache both
+  // answers because the same rows also supply the ordinary border checks.
+  const value = gap ? undefined : width;
+  uniformTables.set(rows, { columns: columnCount, value, acrossGaps: width });
+  return acrossGaps ? width : value;
 }
 
 /**
@@ -395,7 +430,8 @@ function modernEdgeAlignedOffsetPt(
  * that rule, and the outer box, the grid plus half of each outer rule, is one rule wider
  * (`modernSharedPercentWidth`). Captured controls cover 0.5, 1.5 and 3pt single rules, 0 to
  * 3pt margins, 50 to 150%, left, indented, right and centred AutoFit tables, top-level in
- * mode 15 and nested in modes 11 to 15. Mixed, compound and absent rules keep the full-stroke
+ * mode 15 and nested in modes 11 to 15. A full-width gap between matching rules can
+ * keep their width in mode 15. Other mixed, compound and absent rules keep the full-stroke
  * inset.
  */
 export function modernPercentRulePt(
@@ -414,7 +450,13 @@ export function modernPercentRulePt(
     table.cellSpacingPt !== 0
   )
     return undefined;
-  return uniformSimpleSideRuleWidth(rows, table.columnCount ?? table.columnWidthsPt?.length ?? 0);
+  // The percentage of the text width (w:tblW, CT_TblWidth, ECMA-376 Part 1
+  // §17.4.63) still accounts for the common border above and below a gap.
+  return uniformSimpleSideRuleWidth(
+    rows,
+    table.columnCount ?? table.columnWidthsPt?.length ?? 0,
+    table.depth === 0
+  );
 }
 
 /**

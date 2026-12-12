@@ -98,6 +98,21 @@ test('two editors center the table above a paragraph with a leading page break',
   await checkPeers(form, 14, [['Cell'], ['After']], { centered: true });
 });
 
+test('both editors preserve the column grid across a full-width gap in the side borders', async () => {
+  const rule = 'w:val="single" w:sz="4"';
+  const row = (text: string) => `<w:tr><w:tc>${p(text)}</w:tc><w:tc>${p('Value')}</w:tc></w:tr>`;
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>' +
+    `<w:tblBorders><w:left ${rule}/><w:right ${rule}/><w:insideV ${rule}/></w:tblBorders>` +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="2395"/><w:gridCol w:w="2395"/></w:tblGrid>' +
+    row('First') +
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders><w:left w:val="nil"/>' +
+    '<w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc></w:tr>' +
+    row('Last') +
+    `</w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Last']], { gridWidth: 239.5 });
+});
+
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
   const cell = (text: string) =>
@@ -526,6 +541,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
+  gridWidth?: number;
   centered?: boolean;
   clippedSpaces?: boolean;
   dotted?: boolean;
@@ -554,6 +570,7 @@ async function checkPeers(
     balanced,
     reference,
     checkbox,
+    gridWidth,
     centered,
     clippedSpaces,
     dotted,
@@ -739,6 +756,10 @@ async function checkPeers(
       expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
       const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
       expect(table.rows[0]!.isContinuation).not.toBe(true);
+    }
+    if (gridWidth !== undefined) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
+      expect(table?.box.width).toBeCloseTo(gridWidth, 3);
     }
     if (clippedSpaces) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
