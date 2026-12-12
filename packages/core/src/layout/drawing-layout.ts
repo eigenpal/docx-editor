@@ -503,6 +503,12 @@ export interface AnchoredDrawingRecord extends Omit<
    * `layoutInCell="0"`. Everywhere else it is the authored `wp:anchor/@layoutInCell`.
    */
   readonly layoutInCell: boolean;
+  /**
+   * The left and right edges of the table cell (`w:tc`, ECMA-376 Part 1 §17.4.65) that lays
+   * the object out, in the record's coordinates. Set only for an object laid out in a real
+   * table cell: its wrap reaches the text of that cell and of no other.
+   */
+  readonly cellSpan?: { readonly left: number; readonly right: number };
   readonly relativeHeight: number;
   readonly wrap: Exclude<ImageWrapTarget, 'inline'>;
   readonly layoutFallback?: AnchoredDrawingLayoutFallback;
@@ -946,6 +952,7 @@ export function buildAnchoredDrawingRecord(options: {
   readonly start: number;
   readonly resolved: ResolvedAnchoredPosition;
   readonly layoutInCell: boolean;
+  readonly cellSpan?: { readonly left: number; readonly right: number };
   readonly clipRegion?: LayoutBox;
   readonly verticalPageTop?: number | undefined;
   readonly horizontalPageLeft?: number | undefined;
@@ -995,6 +1002,7 @@ export function buildAnchoredDrawingRecord(options: {
     behindDocument: anchorMeta?.behindDocument ?? false,
     allowOverlap: anchorMeta?.allowOverlap ?? true,
     layoutInCell: options.layoutInCell,
+    ...(options.cellSpan ? { cellSpan: options.cellSpan } : {}),
     relativeHeight: anchorMeta?.relativeHeight ?? 0,
     wrap: projection.wrap === 'inline' ? 'inFront' : projection.wrap,
     ...(options.sourceOrder !== undefined ? { sourceOrder: options.sourceOrder } : {}),
@@ -1204,6 +1212,14 @@ export function publishAnchoredDrawingsForParagraph(
       start: characterFrameOffset,
       resolved,
       layoutInCell,
+      ...(resolvedInCell && options.cellAnchorScope?.inTableCell === true
+        ? {
+            cellSpan: Object.freeze({
+              left: options.cellBox!.x,
+              right: options.cellBox!.x + options.cellBox!.width,
+            }),
+          }
+        : {}),
       clipRegion,
       ...pageAxes,
       revisions,

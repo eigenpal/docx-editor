@@ -164,6 +164,8 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
+  /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
+  readonly cellSpan?: { readonly left: number; readonly right: number };
 }
 
 export interface ExclusionColumnLayout {
@@ -245,6 +247,7 @@ export function exclusionZoneFromAnchoredDrawing(options: {
       : {}),
     verticalBand: verticalBandOfExclusion(input),
     input,
+    ...(options.drawing.cellSpan ? { cellSpan: options.drawing.cellSpan } : {}),
   });
 }
 

@@ -31,6 +31,10 @@ export interface AnchoredDrawingRecord extends Omit<InlineDrawingRecord, 'kind' 
     readonly anchorParagraphId: string;
     // (undocumented)
     readonly behindDocument: boolean;
+    readonly cellSpan?: {
+        readonly left: number;
+        readonly right: number;
+    };
     // (undocumented)
     readonly horizontalFrame: DrawingHorizontalReferenceFrame;
     // (undocumented)
