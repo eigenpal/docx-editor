@@ -1154,7 +1154,9 @@ export function breakParagraph(
         const close = tabLineClose(tabStops, penBefore, rightEdge, {
           scope: replayScope,
           edgeStopKeepsTabs:
-            flow?.edgeStopKeepsTrailingTabs === true && flow?.cellAnchorScope?.inTableCell !== true,
+            flow?.edgeStopKeepsTrailingTabs === true &&
+            flow?.cellAnchorScope?.inTableCell !== true &&
+            line.drawings.at(-1)?.start !== spanRange.start - 1,
           plain: plainTab,
           lineFull: line.width >= lineAvailable(),
           contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,

@@ -111,6 +111,17 @@ const picture = (id: number, anchor: boolean) => {
   );
 };
 
+test('both editors wrap tabs that follow a full-width inline picture', async () => {
+  const wide = picture(1, false).replaceAll('cx="254000"', 'cx="3048000"');
+  const form =
+    p('Label') +
+    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
+    wide +
+    '<w:r><w:tab/><w:tab/></w:r></w:p>' +
+    `${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 14, [['Label', 'After']], { pictures: 'edge' });
+});
+
 test('two editors place frame pictures and lowered inline pictures after reconnection', async () => {
   const form =
     '<w:p><w:pPr><w:framePr w:x="3000" w:y="200" w:w="1000" w:h="1000" w:hRule="exact" w:wrap="none"/></w:pPr>' +
@@ -452,7 +463,8 @@ interface FormOptions {
   dotted?: boolean;
   decimal?: boolean;
   checkbox?: boolean;
-  pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
+  pictures?:
+    'edge' | 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
@@ -668,7 +680,13 @@ async function checkPeers(
         )
       ).toEqual(['Code', '.136']);
     }
-    if (pictures === 'above') {
+    if (pictures === 'edge') {
+      const [, picture, after] = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      expect(picture!.lines).toHaveLength(2);
+      expect(picture!.lines[0]!.drawings).toHaveLength(1);
+      expect(picture!.lines[1]!.spans.map((span) => span.text).join('')).toBe('\t\t');
+      expect(after!.box.y).toBeCloseTo(picture!.box.y + picture!.box.height, 2);
+    } else if (pictures === 'above') {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
       const [, mark, after] = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
       expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(15, 2);

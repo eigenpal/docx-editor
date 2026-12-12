@@ -40,6 +40,10 @@ export interface TabCloseOptions {
   /**
    * A legacy mode outside a table cell: a custom stop at the pen counts as a stop past it, so
    * text aligned on a stop at the edge keeps its trailing tabs on its line.
+   * An inline w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) with wp:inline
+   * (CT_Inline, §20.4.2.8) occupies one position at its own width. It does not
+   * align text to w:tab (CT_TabStop, §17.3.1.37). A w:tab character (CT_Empty,
+   * §17.3.3.32) directly after the drawing still needs a stop ahead of the pen.
    */
   readonly edgeStopKeepsTabs: boolean;
   /** Left-to-right, not positional, and no exclusion zone cuts the line short of the right edge. */

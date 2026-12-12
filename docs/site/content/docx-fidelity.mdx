@@ -187,6 +187,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Square wrap on the largest side, equal sides | Text keeps the left side. | Text keeps the right side. |
 | Header or footer text beside a floating table or wrapping object in the same part | Wraps beside it or moves below it. The part grows with that text. | Ignores the object. |
 | Page- or margin-anchored floating table past the bottom | The first part ends at the bottom margin. | Breaks only past the page edge, and can reach that edge. |
+| Tab directly after an inline picture that fills the line, with no stop past the right edge | Starts the next line. | Starts the next line. |
 | Tab after text that ends on a custom stop at the right edge, with no stop past it | Starts the next line. | Stays on the line, except in a table cell, where it starts the next line. |
 | Tab after content whose next stop is a custom left stop past the margin | Starts the next line, also past the text edge of a table cell, away from wrapped objects. | Stays on the line. |
 | No-overlap floating table | Can move left or right of an earlier table. | Moves right only, then below. |
