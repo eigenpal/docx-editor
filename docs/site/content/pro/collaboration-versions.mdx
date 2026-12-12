@@ -1,6 +1,6 @@
 ---
 title: 'Collaboration versions and upgrades'
-description: 'Check client compatibility, deploy collaboration updates, and upgrade saved rooms without losing pending work.'
+description: 'Compare COLLABORATION_FORMAT_VERSION, detect required bridge upgrades, and decide when to wait, refresh, or stop migration.'
 category: 'Pro'
 order: 65
 seoTitle: 'DOCX collaboration version compatibility and upgrade guide'
@@ -13,6 +13,36 @@ Collaboration has its own format version, separate from the package version. It 
 - Check clients before synchronization, and saved rooms separately before loading.
 
 The four numbers of a value such as `docx-collaboration:1.5.3.1` identify the synchronization rules, storage structure, conflict-repair rules, and document model.
+
+## Check an upgrade before deployment
+
+Run this check in each installed build, including the deployed server, target server, clients, and background writers. Use the exact installed packages. This Node.js command reads SDK capabilities without opening a room.
+
+```sh
+node --input-type=module -e '
+  import * as sdk from "@docx-editor.dev/pro/collaboration";
+  if (!sdk.COLLABORATION_FORMAT_VERSION) throw new Error("Unknown collaboration format");
+  console.log(JSON.stringify({
+    format: sdk.COLLABORATION_FORMAT_VERSION,
+    hasUpgradeHelper: typeof sdk.collaborationUpgradeActionOf === "function"
+  }));
+'
+```
+
+For published versions, you can also [compare the release data](#read-the-release-table-as-data). Compare both endpoints even when you skip releases. The `formatChanged` flag compares only adjacent releases.
+
+| Result | Deployment action |
+| --- | --- |
+| Unknown version or format | Stop. Verify the installed builds and inspect the saved room format before writing. |
+| Same format | No conversion is necessary for rooms already on this format. Check older saved rooms separately. |
+| Different formats and the deployed SDK lacks the helper | Find a bridge with the deployed format and the helper. Deploy it to clients and servers first. Otherwise, use a [coordinated shutdown](/docs/2.x/pro/collaboration-server#upgrade-with-a-coordinated-shutdown). |
+| Different formats and the target lacks the helper | Stop the automatic rollout. Verify the target version and use the coordinated procedure for a supported upgrade. |
+| Different formats and both builds have the helper | Verify that the target is newer. Follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) before allowing automatic migration. |
+| Target predates the stored format | Stop. Follow the [rollback procedure](#roll-back-a-migration). Never overwrite the room with an older server. |
+
+Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. A bridge can share that format.
+
+For WebRTC or a custom provider, coordinate the change unless your application implements the upgrade protocol. Never force a reload with unsent edits. If recovery cannot account for a participant, keep the affected room on its previous format.
 
 ## Upgrade at a glance
 
@@ -29,9 +59,9 @@ A tab on the bridge pauses editing during shutdown. A client that starts before 
 
 Use [the room upgrade protocol](/docs/2.x/pro/collaboration-server#prepare-for-a-room-upgrade) with Hocuspocus. Read `collaborationUpgradeActionOf(code)` from `@docx-editor.dev/pro/collaboration`.
 
-- For `wait`, keep the editor mounted. The provider pauses editing and retries. If the initial join times out, offer to connect again.
-- For `reload`, keep the local document available. Offer to save a copy before reloading the app. Rejoining with the same client cannot change its format. Unsent edits stay outside the upgraded room.
-- For `null`, use the recovery instructions for the original error.
+- For `wait` (`collaboration-server-outdated` or `room-upgrade-pending`), keep the editor mounted. The provider pauses editing and retries. If the initial join times out, offer to connect again.
+- For `reload` (`collaboration-client-outdated`), keep the local document available. Offer to save a copy before reloading the app. Rejoining with the same client cannot change its format. Unsent edits stay outside the upgraded room.
+- For `null`, check the [original error](/docs/2.x/pro/collaboration-server#troubleshoot-a-refused-client). A generic `collaboration-format-mismatch` cannot tell you which side needs an update.
 
 In React and Vue, `DocxEditorCollaboration.Status` shows `upgrading` during a wait and `reloadRequired` for an outdated client.
 
@@ -212,7 +242,7 @@ The server also does this when it loads a room of its own format: a missing or s
 
 ### Read the release table as data
 
-The table in the next section is also a JSON file, [`collaboration-releases.json`](https://github.com/eigenpal/docx-editor/blob/main/docs/site/data/collaboration-releases.json). Each entry holds a `version`, its `format`, and `formatChanged`, which is `true` when the format differs from the release before it. To fail a deployment pipeline when an upgrade changes the format without a plan, compare the two formats:
+The table in the next section is also a JSON file, [`collaboration-releases.json`](https://raw.githubusercontent.com/eigenpal/docx-editor/main/docs/site/data/collaboration-releases.json). Each entry holds a `version`, its `format`, and `formatChanged`, which is `true` when the format differs from the release before it. To fail a deployment pipeline when an upgrade changes the format without a plan, compare the two formats:
 
 ```ts
 interface Release {
