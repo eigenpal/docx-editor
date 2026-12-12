@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Use the table context menu to split rows across pages and repeat header rows. Pictures and controls in cells preserve space for the closing border below a fixed-height last row. Merged cells and row heights affect page breaks, and oversized rows can extend beyond the page.',
+      'Use the table context menu to split rows across pages and repeat header rows. Splittable rows can move the last line to make room for the closing border. Pictures and controls preserve borders below fixed-height rows, but oversized rows can extend beyond the page.',
   },
   {
     id: 'tables.nested',

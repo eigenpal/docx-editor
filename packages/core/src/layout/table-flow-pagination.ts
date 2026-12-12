@@ -785,7 +785,7 @@ export function* paginateTableInFlowSteps(
       // Prefer an unsplit placement when the natural height fits the remaining band. The
       // page bottom goes in for the detached head, whose height this row does not carry
       // and whose overflow the `placed.bottom` check below therefore cannot see.
-      if (!isContinuation && naturalHeight <= remaining + 0.001) {
+      if (rules.fitsUnsplit(remaining, closingEdge, pinnedBreak !== undefined)) {
         const placementDeps = rowDeps();
         let placed =
           (!vMerge && !deferred

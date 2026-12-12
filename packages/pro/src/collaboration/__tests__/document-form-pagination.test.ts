@@ -42,6 +42,21 @@ test('two editors keep the same page breaks after concurrent edits and reopen', 
   await checkPeers(body, 11, [['Earlier'], ['Anchor'], ['First'], ['Scaled']]);
 });
 
+test('two editors move the last cell line when only the closing border exceeds the page', async () => {
+  const rule = 'w:val="single" w:sz="4"';
+  const form =
+    p('Lead', 102.25) +
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/>' +
+    `<w:tblBorders><w:top ${rule}/><w:bottom ${rule}/><w:insideH ${rule}/></w:tblBorders>` +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${p('First')}${p('Middle')}${p('Last')}</w:tc></w:tr>` +
+    `<w:tr><w:tc>${p('After')}</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [
+    ['First', 'Middle'],
+    ['Last', 'After'],
+  ]);
+});
+
 test('two editors leave room for the last border below a short first row', async () => {
   // The body holds 145 pt. The 2 pt bottom border moves the last paragraph to page two.
   const exact = '<w:trHeight w:hRule="exact" w:val="400"/>';

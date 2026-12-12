@@ -130,14 +130,14 @@ test('a row splits only where its minimum and the rule at the cut fit', () => {
 });
 
 /** Lines per page of a ruled table: one row of `count` one-line paragraphs, then a short row. */
-function linesPerPage(count: number, height: number): number[] {
+function linesPerPage(count: number, height: number, leading = '', rowProps = ''): number[] {
   const lines = Array.from({ length: count }, (_, index) => paragraph(`Line${index}`)).join('');
   const parsed = readOoxmlPart(
-    `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>` +
+    `<w:document xmlns:w="${W}"><w:body>${leading}<w:tbl><w:tblPr>` +
       `<w:tblBorders>${edges.map((edge) => `<w:${edge} w:val="single" w:sz="4"/>`).join('')}</w:tblBorders>` +
       `<w:tblCellMar>${['top', 'bottom', 'left', 'right'].map((s) => `<w:${s} w:w="0" w:type="dxa"/>`).join('')}</w:tblCellMar>` +
       `</w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>` +
-      `<w:tr><w:tc>${lines}</w:tc></w:tr><w:tr><w:tc>${paragraph('After')}</w:tc></w:tr>` +
+      `<w:tr>${rowProps}<w:tc>${lines}</w:tc></w:tr><w:tr><w:tc>${paragraph('After')}</w:tc></w:tr>` +
       '</w:tbl></w:body></w:document>',
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
@@ -159,6 +159,14 @@ function linesPerPage(count: number, height: number): number[] {
       ).length
   );
 }
+
+test('a row can split when its last line fits but the closing border does not', () => {
+  const lead = paragraph('Lead');
+  // A 12 pt line leaves 60.75 pt for five lines and two half-point borders.
+  expect(linesPerPage(5, 72.75, lead)).toEqual([4, 2]);
+  expect(linesPerPage(5, 73, lead)).toEqual([5, 1]);
+  expect(linesPerPage(5, 72.75, lead, '<w:trPr><w:cantSplit/></w:trPr>')).toEqual([0, 5, 1]);
+});
 
 test('every part of a row that spans pages keeps room for the rule at its cut', () => {
   // A 60.75pt page holds the 0.5pt top rule and five 12pt lines, but not with the 0.5pt rule
