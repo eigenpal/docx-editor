@@ -58,17 +58,30 @@ type Marked = {
 /**
  * A FORMTEXT result piece for the paragraph walk, with its placeholder text in a marked piece
  * of its own. `field.placeholderEnd` is the model offset where the placeholder ends so far: the
- * result start at first, then the end of each piece that holds only U+2002. The mark says only
+ * result start at first, then the end of each piece that holds only U+2002. A later piece that
+ * holds only U+2002 is placeholder text too when it continues a U+2002 run that follows U+0020. The mark says only
  * that the whole piece is placeholder text, so it stays true when a later pass cuts the piece
  * or moves its offsets. No pass joins the piece to a neighbour: a field result piece is never
  * merged (`coalesceBidiPieces`).
  */
 export function withFormTextPlaceholder(
-  field: { placeholderEnd?: number },
+  field: { placeholderEnd?: number; resultEndsWithSpace?: boolean },
   piece: FieldAwarePiece
 ): FieldAwarePiece[] {
   const { text, start } = piece;
-  if (field.placeholderEnd !== start || text.length === 0) return [piece];
+  if (field.placeholderEnd === undefined || text.length === 0) return [piece];
+  const afterSpace = field.resultEndsWithSpace === true;
+  const literal = piece.end - start === text.length && isRunOf(text, isEnSpace);
+  // The U+2002 run that follows U+0020 continues over pieces of one U+2002 each.
+  field.resultEndsWithSpace = text.endsWith(' ') || (literal && afterSpace);
+  if (field.placeholderEnd !== start) {
+    // A later run of U+2002 right after U+0020 is placeholder text too: it takes room and line
+    // height, and it opens the next line when it does not fit. After other text it stays
+    // line-end white space.
+    return literal && afterSpace
+      ? [{ ...piece, [placeholderText]: true } as FieldAwarePiece]
+      : [piece];
+  }
   let length = 0;
   // A piece that is not its own text one to one (a positional tab) ends the placeholder.
   if (piece.end - start === text.length) {

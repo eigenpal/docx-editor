@@ -36,7 +36,12 @@ import { spacePendingLine } from './pending-line-spacing.ts';
 import { spaceShrinkWordTail } from './space-shrink-word-tail.ts';
 import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
-import { breakLineBox, growScriptLineMetrics, textEffectRoom } from './paragraph-mark-metrics.ts';
+import {
+  breakLineBox,
+  growScriptLineMetrics,
+  spaceOnlyLineBox,
+  textEffectRoom,
+} from './paragraph-mark-metrics.ts';
 import { raiseLineToMarker } from './positioned-run-spacing.ts';
 import { lineBoxMetrics } from './run-text-effect-extent.ts';
 import { paragraphMarkStyles } from './paragraph-mark-styles.ts';
@@ -810,15 +815,15 @@ export function breakParagraph(
     return { extentTopY: layout.extentTopY };
   };
 
-  const closeLine = (): void => {
+  const closeLine = (endsParagraph = false): void => {
     advance.closeLine(); // A field that ended the line before keeps its ascent on this one.
     previousLineCut = false; // Only the oversized-word cut sets it again.
     placeLeadingIgnoredBreaks(line, pageBreaksIgnored);
     const empty = line.drawings.length === 0 && line.spans.every(isHeightlessSpan);
-    const metrics = empty
-      ? lineBoxMetrics(measurer, emptyStyle)
-      : measurer.lineMetrics(cascadeStyle);
-    const mark = empty && line.height === 0 ? emptyStyle : undefined;
+    const spaced = empty && !endsParagraph ? spaceOnlyLineBox(line.spans, measurer) : undefined;
+    const metrics =
+      spaced ?? (empty ? lineBoxMetrics(measurer, emptyStyle) : measurer.lineMetrics(cascadeStyle));
+    const mark = empty && !spaced && line.height === 0 ? emptyStyle : undefined;
     if (line.height === 0) {
       line.height = metrics.height;
       line.baseline = metrics.baseline;
@@ -1647,7 +1652,7 @@ export function breakParagraph(
   // Retain the final line for the caret and paragraph mark; wraps do not inherit mark metrics.
   advance.growLineEnd(emptyStyle);
   if (line.spans.length > 0 || line.drawings.length > 0 || lines.length === 0 || trailingLineBreak)
-    closeLine();
+    closeLine(true);
   // A shared punctuation bearing holds only on one line: retry with natural advances.
   const retry = lineLocalBearingRetry(lines, advances);
   const shifted = advanceFlow.advanceRebreakFlow(flow, lines, rawPieces);

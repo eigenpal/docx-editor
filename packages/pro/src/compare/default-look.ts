@@ -267,10 +267,11 @@ function mergedContent(
     const slots = SLOTS[half][child.localName]!;
     const stated = new Set([...attributes.keys()].map((key) => slotOf(slots, key)));
     const merged = new Map(attributes);
-    // The engine takes the Latin face from one element: a style that names one keeps it whole.
+    // A style that names the ascii slot takes its Latin faces from its own element. A style that
+    // names only the hAnsi slot keeps the ascii face of the defaults (§17.3.2.26).
     const ownLatin =
       child.localName === 'rFonts' &&
-      [...attributes.keys()].some((key) => LATIN_FONT_ATTRIBUTES.has(key));
+      [...attributes.keys()].some((key) => key === 'ascii' || key === 'asciiTheme');
     for (const [key, value] of fold.attributes) {
       if (ownLatin && LATIN_FONT_ATTRIBUTES.has(key)) continue;
       // An explicit font the style names beats a theme font of the same slot, and the reverse.

@@ -1,6 +1,11 @@
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
-import { isHeightlessSpan, lineBandText, positionedRunMetrics } from './pending-line.ts';
+import {
+  growLineMetrics,
+  isHeightlessSpan,
+  lineBandText,
+  positionedRunMetrics,
+} from './pending-line.ts';
 import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { styleForFontSlot, type FontSlot } from './script-itemization.ts';
@@ -201,4 +206,27 @@ export function growScriptLineMetrics(
   line.baseline = ascent;
   line.height = ascent + descent;
   return raised;
+}
+
+/**
+ * The line box of a line that holds only spaces (U+0020, U+2002, U+2003, U+2005) and does not end
+ * its paragraph. The paragraph mark is not on that line, so its spaces size it as text does.
+ * Returns undefined for any other line, which keeps the paragraph mark's box when it holds no
+ * text.
+ */
+export function spaceOnlyLineBox(
+  spans: readonly Pick<StyleSpanRecord, 'text' | 'style' | 'fontSlot'>[],
+  measurer: Pick<TextMeasurer, 'lineMetrics'>
+): { height: number; baseline: number } | undefined {
+  if (spans.length === 0 || !spans.every((span) => /^[ \u2002\u2003\u2005]+$/.test(span.text)))
+    return undefined;
+  const box = { height: 0, baseline: 0 };
+  for (const span of spans) {
+    const style = lineBoxStyleOf(styleForFontSlot(span.style, span.fontSlot));
+    growLineMetrics(
+      box,
+      textEffectLineBox(positionedRunMetrics(measurer.lineMetrics(style), style), style)
+    );
+  }
+  return box;
 }
