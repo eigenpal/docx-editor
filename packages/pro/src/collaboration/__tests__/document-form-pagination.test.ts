@@ -12,7 +12,11 @@ import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awarene
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { installHyphenation } from '../../hyphenation/index.ts';
 import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
-import { caretAt, installHyphenationProvider } from '@docx-editor.dev/core/layout';
+import {
+  caretAt,
+  installHyphenationProvider,
+  type TableFragmentRecord,
+} from '@docx-editor.dev/core/layout';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -110,7 +114,9 @@ test('both editors preserve the column grid across a full-width gap in the side 
     '<w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc></w:tr>' +
     row('Last') +
     `</w:tbl><w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['First', 'Last']], { gridWidth: 239.5 });
+  await checkPeers(form, 15, [['First', 'Last']], {
+    checkTable: (table) => expect(table.box.width).toBeCloseTo(239.5, 3),
+  });
 });
 
 test('both editors align a wide percentage table with its open leading edge', async () => {
@@ -123,7 +129,31 @@ test('both editors align a wide percentage table with its open leading edge', as
     `<w:right w:val="nil"/></w:tcBorders></w:tcPr>${p('First')}</w:tc></w:tr>` +
     `<w:tr><w:tc>${p('Last')}</w:tc><w:tc>${p('Value')}</w:tc></w:tr></w:tbl>` +
     `<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['First', 'Last']], { gridWidth: 288, gridStart: -18 });
+  await checkPeers(form, 15, [['First', 'Last']], {
+    checkTable(table) {
+      expect(table.box.width).toBeCloseTo(288, 3);
+      expect(table.box.x).toBeCloseTo(-18, 3);
+      const label = table.rows[1]!.cells[0]!.blocks[0]!;
+      if (label.kind !== 'paragraph') throw new Error('Missing ruled cell label');
+      expect(label.lines[0]!.box.x).toBeCloseTo(-17.25, 3);
+    },
+  });
+});
+
+test('both editors keep the fitted percentage columns under a spanning cell', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="960"/><w:gridCol w:w="1440"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:tcPr><w:tcW w:w="864" w:type="dxa"/></w:tcPr>${p('First')}</w:tc>` +
+    '<w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcW w:w="3456" w:type="dxa"/></w:tcPr>' +
+    `${p('Last')}</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Last']], {
+    checkTable(table) {
+      const [first, last] = table.rows[0]!.cells;
+      expect(first!.box.width).toBeCloseTo(48, 3);
+      expect(last!.box.width).toBeCloseTo(192, 3);
+    },
+  });
 });
 
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
@@ -554,8 +584,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
-  gridWidth?: number;
-  gridStart?: number;
+  checkTable?: (table: TableFragmentRecord) => void;
   centered?: boolean;
   clippedSpaces?: boolean;
   dotted?: boolean;
@@ -584,8 +613,7 @@ async function checkPeers(
     balanced,
     reference,
     checkbox,
-    gridWidth,
-    gridStart,
+    checkTable,
     centered,
     clippedSpaces,
     dotted,
@@ -700,6 +728,15 @@ async function checkPeers(
     });
     try {
       expect(geometry(cold)).toEqual(geometry(alice));
+      if (checkTable) {
+        for (const editor of [alice, bob, cold]) {
+          const table = editor
+            .surface!.layout()
+            .pages[0]!.fragments.find((f) => f.kind === 'table');
+          if (!table) throw new Error('Missing first-page table');
+          checkTable(table);
+        }
+      }
     } finally {
       cold.destroy();
     }
@@ -771,16 +808,6 @@ async function checkPeers(
       expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
       const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
       expect(table.rows[0]!.isContinuation).not.toBe(true);
-    }
-    if (gridWidth !== undefined) {
-      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
-      expect(table?.box.width).toBeCloseTo(gridWidth, 3);
-      if (gridStart !== undefined) {
-        expect(table?.box.x).toBeCloseTo(gridStart, 3);
-        const label = table!.rows[1]!.cells[0]!.blocks[0]!;
-        if (label.kind !== 'paragraph') throw new Error('Missing ruled cell label');
-        expect(label.lines[0]!.box.x).toBeCloseTo(gridStart + 0.75, 3);
-      }
     }
     if (clippedSpaces) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;

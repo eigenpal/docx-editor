@@ -479,6 +479,49 @@ function fittedAutoGrid(
 }
 
 /**
+ * A complete w:tblGrid (CT_TblGrid, ECMA-376 Part 1, §17.4.48) can already
+ * fit a percentage w:tblW (CT_TblWidth, §17.4.63) to the nearest twip.
+ * The saved w:gridCol widths (CT_TblGridCol, §17.4.16) then preserve the
+ * internal boundaries of a span. Distributing its w:tcW (CT_TblWidth,
+ * §17.4.71) a second time can move columns that the span never split.
+ */
+function fittedPercentGrid(
+  grid: readonly (number | undefined)[],
+  resolved: readonly number[],
+  claims: readonly CellWidthClaim[],
+  target: number,
+  total: number,
+  minimums: readonly number[] | undefined
+): readonly number[] | undefined {
+  const halfTwip = 0.025;
+  if (
+    grid.length < 2 ||
+    grid.length !== resolved.length ||
+    !grid.every((w, i): w is number => w !== undefined && w >= (minimums?.[i] ?? 0))
+  )
+    return undefined;
+  const width = grid.reduce((sum, w) => sum + w, 0);
+  // A different total is evidence of a resize. Equal totals still allow
+  // an explicit edit to move a boundary without changing the table width.
+  if (Math.abs(width - target) > halfTwip || Math.abs(total - width) <= halfTwip) return undefined;
+
+  const absolute = claims.some((c) => c.preferred.type === 'dxa');
+  const scale = width / total;
+  const difference = (i: number) => Math.abs(resolved[i]! * scale - grid[i]!);
+  if (absolute) {
+    // Absolute widths can restate every column. Keep those proportions
+    // unless a spanning claim leaves boundaries open or the columns agree
+    // to one twip after scaling.
+    return claims.some((c) => c.span > 1) || grid.every((_, i) => difference(i) <= 2 * halfTwip)
+      ? grid
+      : undefined;
+  }
+  // Percentage shares only widen the seed. Discard the resulting excess
+  // if fitting it back would change a saved column by at least one rounded twip.
+  return grid.some((_, i) => difference(i) > halfTwip) ? grid : undefined;
+}
+
+/**
  * The table's resolved column widths, in points.
  *
  * `w:tblGrid` seeds the columns, the authored `w:tcW`/`w:wBefore` preferences are laid over
@@ -511,6 +554,8 @@ export function resolveColumnWidthsPt(input: {
   readonly spacing?: SpacingTake;
   /** Leading-aligned inline tables with automatic width and collapsed borders. */
   readonly autoGridFit?: AutoGridFit;
+  /** A top-level percentage table with collapsed borders in modern layout. */
+  readonly fitPercentGrid?: boolean;
   /** Receives the cell widths before a table width fits them, when it changes them. */
   readonly statedOut?: { widths?: readonly number[] };
 }): readonly number[] {
@@ -620,6 +665,25 @@ export function resolveColumnWidthsPt(input: {
       gaps,
     floor
   );
+
+  if (
+    input.fitPercentGrid &&
+    tableWidth.type === 'pct' &&
+    hasPage &&
+    gaps === 0 &&
+    !input.hasOmittedRows &&
+    statedTableWidth >= floor
+  ) {
+    const fitted = fittedPercentGrid(
+      grid,
+      resolved,
+      input.claims,
+      target,
+      total,
+      input.layoutFixed ? input.minimumsPt : undefined
+    );
+    if (fitted) return fitted;
+  }
 
   let cells: readonly number[] = resolved;
   if (frame) {

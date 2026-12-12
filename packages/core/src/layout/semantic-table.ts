@@ -805,6 +805,12 @@ function readTableRows(
   const resolveColumns = (width: PreferredWidth): readonly number[] =>
     resolveColumnWidthsPt({
       statedOut,
+      fitPercentGrid:
+        depth === 0 &&
+        !bidiVisual &&
+        !textBox &&
+        cellSpacingPt === 0 &&
+        hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules'),
       autoGridFit:
         framePt === undefined ? undefined : { framePt, containerWidthPt: contentWidthPt },
       gridCols,
