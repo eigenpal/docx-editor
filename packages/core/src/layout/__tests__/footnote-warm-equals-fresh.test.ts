@@ -214,12 +214,14 @@ describe('a warm footnote pass matches a fresh one after each edit', () => {
     readonly timeoutMs?: number;
   }[] = [
     { label: 'one section', shape: {}, modes: [15, 14], seeds: ALL_SEEDS },
-    {
-      label: 'odd-page sections and columns',
+    // Each sectioned document runs ten edits and two layouts per edit. Give each
+    // document its own test so slow runs identify the seed that took the time.
+    ...ALL_SEEDS.map((seed) => ({
+      label: `odd-page sections and columns, seed ${seed}`,
       shape: { minCount: 60, sections: true },
       modes: [15, 14],
-      seeds: ALL_SEEDS,
-    },
+      seeds: [seed],
+    })),
     // These seeds make an edit remove or add a blank parity sheet: the pages after it start
     // where earlier pages did, one page off, so the previous decisions do not apply.
     {
