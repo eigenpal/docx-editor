@@ -833,8 +833,13 @@ function readTableRows(
   let columnWidthsPt = resolveColumns(placement.tableWidth);
   // A mode-15 percentage table whose rules share its grid lines takes its share less the rule.
   const percentRulePt = modernPercentRulePt(contentRows, {
-    ...{ compatibilityMode, depth, cellSpacingPt, widthType: tableWidth.type },
-    ...{ floating: float !== undefined, columnCount: columnWidthsPt.length },
+    compatibilityMode,
+    depth,
+    bidiVisual,
+    cellSpacingPt,
+    widthType: tableWidth.type,
+    floating: float !== undefined,
+    columnCount: columnWidthsPt.length,
   });
   const structureWidth =
     percentRulePt === undefined

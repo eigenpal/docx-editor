@@ -438,7 +438,7 @@ export function modernPercentRulePt(
   rows: readonly SemanticTableRow[],
   table: Pick<
     SideRuleTableShape,
-    'compatibilityMode' | 'depth' | 'floating' | 'cellSpacingPt' | 'widthType'
+    'compatibilityMode' | 'depth' | 'floating' | 'bidiVisual' | 'cellSpacingPt' | 'widthType'
   > & { readonly columnCount?: number; readonly columnWidthsPt?: readonly number[] }
 ): number | undefined {
   if (
@@ -446,7 +446,7 @@ export function modernPercentRulePt(
     (table.depth === 0 &&
       !hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules')) ||
     table.widthType !== 'pct' ||
-    table.floating ||
+    (table.floating && (table.depth !== 0 || table.bidiVisual)) ||
     table.cellSpacingPt !== 0
   )
     return undefined;
@@ -614,11 +614,17 @@ function sharedGridLineDecision(
     if (
       table.depth !== 0 ||
       table.bidiVisual ||
-      table.widthType !== 'dxa' ||
+      (table.widthType !== 'dxa' && table.widthType !== 'pct') ||
       !hasCompatibilityRule(mode, 'modernGridLineSideRules')
     )
       return null;
-    const rule = uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
+    // ECMA-376 Part 1, 17.4.63, w:tblW (CT_TblWidth). Use the same
+    // uniform border that reduced the percentage grid (w:tblGrid,
+    // CT_TblGrid, 17.4.48) when placing the floating frame.
+    const rule =
+      table.widthType === 'pct'
+        ? modernPercentRulePt(rows, table)
+        : uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
     return rule === undefined
       ? null
       : { legacyMode: false, modernGridWidth: true, outerRuleOffsetPt: rule / 2 };

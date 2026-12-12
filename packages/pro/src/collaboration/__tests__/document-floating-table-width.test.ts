@@ -1,0 +1,28 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { checkPeers } from './document-form-peer-support.ts';
+
+test('both editors place a floating percentage grid inside its borders', async () => {
+  const rules = ['left', 'right', 'insideV']
+    .map((side) => `<w:${side} w:val="single" w:sz="24"/>`)
+    .join('');
+  const cell = (label: string) => `<w:tc><w:p><w:r><w:t>${label}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center" w:vertAnchor="text" w:tblpY="1"/>' +
+    `<w:tblW w:type="pct" w:w="5000"/><w:tblBorders>${rules}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    `<w:tr>${cell('Left')}${cell('Right')}</w:tr></w:tbl>` +
+    '<w:p><w:r><w:t>After</w:t></w:r></w:p>' +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(1.5, 5);
+      expect(table.box.width).toBeCloseTo(237, 5);
+      expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(120, 5);
+    },
+  });
+});

@@ -221,6 +221,42 @@ test('mode 15 positions the outer edges of uniform floating table borders', () =
   }
 });
 
+test('floating percentage tables measure their grid and position from the same border', () => {
+  for (const fixed of [false, true]) {
+    for (const [spec, x] of [
+      ['left', 1.5],
+      ['center', 75.75],
+      ['right', 150],
+    ] as const) {
+      const extra = `<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="${spec}" w:tblpY="1"/>`;
+      const { part, table } = source({ extra, fixed, widthType: 'pct', cols: [1250, 1250] });
+      const structure = read(table, 15);
+      expect(structure.outerRuleOffsetPt).toBe(1.5);
+      // The grid uses half of 300 - 3 pt. The outer edges add 1.5 pt per side.
+      const result = layout(part, 15);
+      const placed = result.pages[0]!.fragments.find((f) => f.kind === 'table');
+      expect(placed?.box.width).toBeCloseTo(148.5, 5);
+      expect(placed?.box.x).toBeCloseTo(x, 5);
+      const first = placed!.rows[0]!.cells[0]!;
+      const text = first.blocks[0]!;
+      if (text.kind !== 'paragraph') throw Error('Missing cell text');
+      expect(text.lines[0]!.box.x - first.box.x).toBeCloseTo(5.4, 5);
+    }
+  }
+});
+
+test('floating percentages retain the old grid for earlier modes, separate cells, and reversed tables', () => {
+  const anchor = '<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center" w:tblpY="1"/>';
+  const table = (more = '') =>
+    source({ extra: anchor + more, widthType: 'pct', cols: [2500, 2500] }).table;
+  for (const structure of [
+    read(table(), 14),
+    read(table('<w:tblCellSpacing w:w="20" w:type="dxa"/>'), 15),
+    read(table('<w:bidiVisual/>'), 15),
+  ])
+    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+});
+
 test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
   // One rule width on every side: the grid moves in by half the rule and the rules centre on
   // their grid lines, also when a row starts after the first grid column (17.4.15).

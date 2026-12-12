@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text wraps around floating tables across text columns and inside cells. Wide tables can move a covered paragraph mark or a leading line break below them. You cannot edit floating-table positions from the interface.',
+      'Text wraps around floating tables across columns and inside cells. Modern percentage widths account for equal side borders. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',
