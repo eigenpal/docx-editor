@@ -35,6 +35,7 @@ export function zonesReachingCellParagraph(
   cell: {
     /** Each paragraph's document order; a zone anchored later wraps only later paragraphs. */
     readonly paragraphOrderIndex?: ((paragraphId: string) => number | undefined) | undefined;
+    readonly fixedSquares?: ReadonlySet<ExclusionZone> | undefined;
     readonly originX: number;
     readonly width: number;
     readonly paragraphId: string;
@@ -50,7 +51,8 @@ export function zonesReachingCellParagraph(
     ? filterExclusionZonesForParagraphOrder(
         zones,
         order(cell.paragraphId) ?? Number.MAX_SAFE_INTEGER,
-        order
+        order,
+        cell.fixedSquares
       )
     : zones;
   // Tested in the page frame, so only the zones that reach are copied into the cell's frame.

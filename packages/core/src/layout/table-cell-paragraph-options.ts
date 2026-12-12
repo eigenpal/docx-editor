@@ -1,4 +1,5 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { HeldCellBreak } from './cell-continuation-lines.ts';
 import type { TableCellStyleFormatting } from './style-cascade.ts';
 
@@ -6,6 +7,7 @@ import type { TableCellStyleFormatting } from './style-cascade.ts';
 export interface CellParagraphPlacementOptions {
   /** A real `w:tc`, not a header, footer, note or text-box story reusing cell flow. */
   readonly inTableCell?: boolean;
+  readonly fixedSquares?: ReadonlySet<ExclusionZone> | undefined;
   readonly cellEndMark?: boolean;
   readonly hideEndMark?: boolean;
   /** Final-line admission also reserves the cell marker minimum, excluding bottom padding. */

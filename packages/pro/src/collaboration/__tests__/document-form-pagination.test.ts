@@ -130,6 +130,21 @@ test('two editors place pictures beside a square in an older form', async () => 
   await checkPeers(form, 12, [['Label.', 'After']], { pictures: 'square' });
 });
 
+test('both editors wrap an earlier label beside a picture at the cell top', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace(
+      'relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset>',
+      'relativeFrom="margin"><wp:align>top</wp:align>'
+    )
+    .replaceAll('cy="254000"', 'cy="762000"');
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${p('Label')}<w:p>${square}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cellTop' });
+});
+
 test('two editors wrap cell text at the saved paragraph offset', async () => {
   const square = picture(1, true)
     .replace('behindDoc="1"', 'behindDoc="0"')
@@ -338,7 +353,7 @@ for (const anchor of ['page', 'text'])
   });
 
 interface FormOptions {
-  pictures?: 'frame' | 'square' | 'cell' | 'rule' | 'beside';
+  pictures?: 'frame' | 'square' | 'cell' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
@@ -514,6 +529,12 @@ async function checkPeers(
       );
       expect(images).toHaveLength(1);
       expect(images[0]!.x).toBeCloseTo((pages[0]!.contentBox.width - 100) / 2, 2);
+    } else if (pictures === 'cellTop') {
+      const paragraphs = blocks(pages[0]!).flatMap((f) => (f.kind === 'paragraph' ? f.lines : []));
+      const span = (label: string) =>
+        paragraphs.flatMap((line) => line.spans).find((s) => s.text === label)!;
+      expect(span('Label').box.x).toBeGreaterThanOrEqual(22);
+      expect(span('After').box.y).toBeGreaterThanOrEqual(60);
     } else if (pictures === 'cell') {
       expect(pages[0]!.anchoredDrawings).toHaveLength(1);
       expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);

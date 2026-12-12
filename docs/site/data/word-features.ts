@@ -654,7 +654,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows wrap distances, quarter turns, and positions, including paragraph offsets for square wrapping in cells. In older files, a square image can shift nearby pictures to the wider text area.',
+      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Square wrapping respects distances, quarter turns, paragraph offsets, and earlier lines beside pictures at the top of a cell. In older files, a square image can shift nearby pictures to the wider text area.',
   },
   {
     id: 'images.bmp-webp',

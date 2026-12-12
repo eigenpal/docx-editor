@@ -142,6 +142,20 @@ describe('a wrapping picture in a table cell', () => {
     expect(split[1]!.growth).toBeLessThan(HEIGHT_PT / 2);
   });
 
+  test('a top-aligned picture leaves no extra height on the continuation', () => {
+    const picture = PICTURE.replace(
+      'relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset>',
+      'relativeFrom="margin"><wp:align>top</wp:align>'
+    );
+    const split = rows(lay(`<w:p><w:r>${picture}<w:t>${'word '.repeat(355)}</w:t></w:r></w:p>`));
+    expect(split.length).toBeGreaterThan(1);
+    expect(split[0]!.drawings).toBe(1);
+    for (const row of split.slice(1)) {
+      expect(row.drawings).toBe(0);
+      expect(row.growth).toBeLessThan(HEIGHT_PT / 2);
+    }
+  });
+
   test('does not grow the cell where the display mode drops its deleted run', () => {
     const paragraph =
       '<w:p><w:r><w:t>A</w:t></w:r>' +

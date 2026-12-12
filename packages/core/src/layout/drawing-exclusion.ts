@@ -448,15 +448,17 @@ export function localizeExclusionZones(
   );
 }
 
-/** Keep only zones whose anchor paragraph is at or before `paragraphOrder` in document order. */
+/** Keep earlier zones and the fixed squares of the paragraph’s own cell. */
 export function filterExclusionZonesForParagraphOrder(
   zones: readonly ExclusionZone[],
   paragraphOrder: number,
-  orderOfParagraph: (paragraphId: string) => number | undefined
+  orderOfParagraph: (paragraphId: string) => number | undefined,
+  fixedSquares?: ReadonlySet<ExclusionZone>
 ): readonly ExclusionZone[] {
   return Object.freeze(
     zones.filter((zone) => {
-      if (zone.sourceKind === 'furniture' || zone.earlierSection) return true;
+      if (zone.sourceKind === 'furniture' || zone.earlierSection || fixedSquares?.has(zone))
+        return true;
       const anchorOrder = orderOfParagraph(zone.anchorParagraphId);
       if (anchorOrder === undefined) return zone.sourceOrder <= paragraphOrder;
       return anchorOrder <= paragraphOrder;

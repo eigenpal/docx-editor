@@ -158,7 +158,11 @@ import {
 } from './table-cell-text-direction.ts';
 import { finalizeTableRows } from './table-fragment-finalize.ts';
 import { cellAnchorFlow, cellAnchorScope } from './cell-anchor-layout.ts';
-import { cellBottomWithAnchors, publishCellParagraphAnchors } from './cell-paragraph-anchors.ts';
+import {
+  cellBottomWithAnchors,
+  fixedCellSquares,
+  publishCellParagraphAnchors,
+} from './cell-paragraph-anchors.ts';
 import { cellAnchorPageFit } from './cell-paragraph-anchors.ts';
 import { storyParagraphAnchorFlow } from './story-own-anchors.ts';
 export { finalizeTableRows } from './table-fragment-finalize.ts';
@@ -373,6 +377,7 @@ function placeCellParagraph(
   const cellBoxWidth = indent.left + available + indent.right;
   // Only zones that can reach this paragraph: one above it or beside its lines changes nothing.
   const pageZones = zonesReachingCellParagraph(rawZones, {
+    fixedSquares: options?.fixedSquares,
     paragraphOrderIndex: deps.paragraphOrderIndex,
     originX,
     width: cellBoxWidth,
@@ -951,6 +956,7 @@ function flowBlocksInBoxBounded(
   let nestedSplitBlocked = false;
   // Carried across page cuts by the cursor; never re-derived from the source node's kind.
   let lastEmittedTable = cursor.precededByEmittedTable;
+  const fixedSquares = inTableCell ? fixedCellSquares(blocks, deps, maxBottom) : undefined;
   const floats = inTableCell ? createCellFloats(blocks, left, right, deps) : undefined;
   // The fresh paragraphs placed since the last table, which a raised float can move.
   const restarts: CellParagraphRestart[] = [];
@@ -981,6 +987,7 @@ function flowBlocksInBoxBounded(
       spaceAfter,
       {
         inTableCell,
+        fixedSquares,
         lineStart,
         startOffset: offset,
         // Only the cursor's own paragraph continues; every later block starts fresh.
@@ -1137,7 +1144,14 @@ function flowBlocksInBoxBounded(
 
   return {
     blocks: fragments,
-    bottom: cellBottomWithAnchors(floats?.bottom(y) ?? y, blocks, fragments, deps, inTableCell),
+    bottom: cellBottomWithAnchors(
+      floats?.bottom(y) ?? y,
+      blocks,
+      fragments,
+      deps,
+      inTableCell,
+      fixedSquares
+    ),
     cursor: {
       blockIndex,
       lineIndex,

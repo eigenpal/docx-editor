@@ -38,6 +38,7 @@ import {
 } from './revision-projection.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BlockFragmentRecord, LayoutBox, LineRecord } from './semantic-records.ts';
+import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
 /** Publish (or defer to the row) the anchored objects of one placed cell paragraph. */
@@ -305,6 +306,42 @@ interface AnchorLineRange {
 const BOTTOM_TOLERANCE = 0.01;
 
 /**
+ * A wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) that aligns to the
+ * top margin inside a w:tc (CT_Tc, §17.4.65) stays at that cell's top.
+ * Its wp:positionV (CT_PosV, §20.4.2.11) cannot chase earlier text down.
+ * Only the owning cell uses its wp:wrapSquare (CT_WrapSquare, §20.4.2.17)
+ * before the anchor paragraph. A column span alone cannot identify a row.
+ */
+export function fixedCellSquares(
+  blocks: readonly OoxmlElement[],
+  deps: TableFlowDeps,
+  maxBottom: number
+): ReadonlySet<ExclusionZone> | undefined {
+  const layout = deps.inlineDrawingLayout;
+  const zones = layout && deps.pageExclusionZones?.();
+  if (!layout || !zones?.length) return undefined;
+  let fixed: Set<ExclusionZone> | undefined;
+  for (const zone of zones) {
+    if (!zone.cellSpan || !zone.pageFramedBand || zone.input.mode !== 'square') continue;
+    // Row pagination still owns a band that would cross this fragment's limit.
+    if (zone.verticalBand.y + zone.verticalBand.height > maxBottom + 0.001) continue;
+    const paragraph = paragraphById(blocks, zone.anchorParagraphId);
+    if (!paragraph) continue;
+    const atom = anchoredDrawingAtomsInParagraph(paragraph, layout).find(
+      (entry) => entry.projection.drawingNodeId === zone.drawingNodeId
+    );
+    const vertical = atom?.projection.position?.vertical;
+    if (
+      vertical?.relativeFrom === 'margin' &&
+      vertical.align === 'top' &&
+      !atom?.projection.anchor?.simplePos
+    )
+      (fixed ??= new Set()).add(zone);
+  }
+  return fixed;
+}
+
+/**
  * A table cell's content bottom, grown to hold the wrapping objects its paragraphs lay out
  * in it. Story boxes that reuse cell flow (headers, footers, text boxes) keep their bottom.
  */
@@ -313,9 +350,25 @@ export function cellBottomWithAnchors(
   blocks: readonly OoxmlElement[],
   fragments: readonly BlockFragmentRecord[],
   deps: TableFlowDeps,
-  inTableCell: boolean | undefined
+  inTableCell: boolean | undefined,
+  fixed?: ReadonlySet<ExclusionZone>
 ): number {
   if (inTableCell !== true) return bottom;
+  // A split cell holds the square only on the fragment with the anchor.
+  if (fixed)
+    for (const zone of fixed) {
+      if (
+        fragments.some(
+          (f) =>
+            f.kind === 'paragraph' &&
+            f.paragraphId === zone.anchorParagraphId &&
+            f.lines.some(
+              (l) => l.range.start <= zone.anchorModelStart && zone.anchorModelStart < l.range.end
+            )
+        )
+      )
+        bottom = Math.max(bottom, zone.verticalBand.y + zone.verticalBand.height);
+    }
   return Math.max(bottom, lowestAnchorBottom(blocks, fragments, deps, true));
 }
 
