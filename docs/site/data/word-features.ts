@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing for editing and PDF export. Contextual spacing removes gaps between adjacent paragraphs with the same style. Font metrics, scaling, grids, and compatibility settings affect spacing, including balanced spaces beside checkbox symbols.',
+      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing. PDF export rounds baselines separately, and contextual spacing removes gaps between adjacent paragraphs with the same style. Font metrics, scaling, grids, and compatibility settings affect spacing, including balanced spaces beside checkbox symbols.',
   },
   {
     id: 'paragraphs.pagination',

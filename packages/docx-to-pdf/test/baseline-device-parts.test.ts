@@ -161,6 +161,22 @@ test('after-spacing counts as slack below the last line', () => {
   expect(baselineUnits({ face: SANS, sizePt: 9.5, top: 72, multiple: 1.15 })).toBe(300 + 37);
 });
 
+test('rounding a two-unit surplus splits it across the baseline', () => {
+  // The two 3pt gaps round to 13 units each. The 82-unit frame leaves
+  // 58 units above the baseline from below, but 60 from above.
+  for (const face of [SANS, SERIF]) {
+    expect(baselineUnits({ face, sizePt: 12, top: 75, before: 3, after: 3 })).toBe(300 + 59);
+  }
+});
+
+test('rounding a two-unit shortfall splits it across the baseline', () => {
+  // The rounded parts add up to 29 units in a 31-unit frame.
+  const face = { ...SERIF, lineGap: 0 };
+  expect(baselineUnits({ face, sizePt: 6, top: 72.35, before: 0.35, multiple: 1.05 })).toBe(
+    300 + 24
+  );
+});
+
 // Slack above only: the rounded descent stands on the device bottom. 12pt sans under a 15pt
 // `atLeast` line keeps all 11 descent units, where the single-spaced line gave one up.
 test('a line grown above its glyphs keeps its rounded descent', () => {

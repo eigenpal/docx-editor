@@ -73,8 +73,8 @@ function exactDescentUnits(
  *
  * - **Slack below** (an `auto` multiple above single spacing, or the after-spacing of a
  *   paragraph's last line). Round the room above the glyphs with any paragraph spacing
- *   before the line. Add the rounded glyph ascent. The slack absorbs a rounding surplus.
- *   When the rounded parts fall short of the frame, the ascent takes the difference.
+ *   before the line. Add the rounded glyph ascent. Also count back from the frame bottom
+ *   by the rounded descent and slack. Use the midpoint, rounding a tie down the page.
  * - **Slack above only** (space that layout reports above the glyphs, such as `atLeast`
  *   growth, or the before-spacing of a first line). The baseline stands on the bottom: the
  *   rounded descent above the line's device bottom.
@@ -147,9 +147,11 @@ export function paintedBaselineUnits(
     // With room below, the extra height of a minimum line joins the space
     // before it. Round the glyph ascent separately. See w:spacing (CT_Spacing,
     // ECMA-376 Part 1 §17.3.1.33) and ST_LineSpacingRule (§17.18.48).
-    const above = roundUnits(before + leading) + roundUnits(ascent - leading);
-    const left = roundUnits(before + height + after) - descentUnits - roundUnits(slackBelow);
-    return roundUnits(top - before) + Math.max(above, left);
+    const fromTop = roundUnits(before + leading) + roundUnits(ascent - leading);
+    const fromBottom = roundUnits(before + height + after) - descentUnits - roundUnits(slackBelow);
+    // Four separately rounded parts can miss the frame by two units.
+    // Split that difference equally. A single unit still favors the lower baseline.
+    return roundUnits(top - before) + Math.round((fromTop + fromBottom) / 2);
   }
   if (leading + before > 0)
     return Math.min(roundUnits(top - before) + roundUnits(before + height), bottom) - descentUnits;
