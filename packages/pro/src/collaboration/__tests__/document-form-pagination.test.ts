@@ -7,7 +7,9 @@ import { expect, test } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import { caretAt } from '@docx-editor.dev/core/layout';
+import { installHyphenation } from '../../hyphenation/index.ts';
+import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
+import { caretAt, installHyphenationProvider } from '@docx-editor.dev/core/layout';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, W, REL, OD } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -228,12 +230,29 @@ test('two editors keep vertical labels and remote selections aligned after recon
   await checkPeers(form, 15, [['Down', 'Upward']]);
 });
 
+test('two editors hyphenate a word across matching runs during edits', async () => {
+  const runs = ['Si', 'l', 'bentrennung']
+    .map((text) => `<w:r><w:rPr><w:lang w:val="de-DE"/></w:rPr><w:t>${text}</w:t></w:r>`)
+    .join('');
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1300"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1300"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:p>${runs}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  try {
+    await installHyphenation({ patterns: PACKAGE_PATTERNS, preload: ['de-DE'] });
+    await checkPeers(form, 15, [['Silben', 'After']], false, false, true);
+  } finally {
+    installHyphenationProvider(null);
+  }
+});
+
 async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
   pictures: boolean | 'square' | 'cell' = false,
-  fontTable = false
+  fontTable = false,
+  hyphenate = false
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const source = zipDocument(body, {
@@ -258,7 +277,7 @@ async function checkPeers(
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
           }
         : {}),
-      'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
   const peers = await harness.pair(
@@ -347,6 +366,14 @@ async function checkPeers(
           )
         ).toBe(true);
     } else expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    if (hyphenate) {
+      expect(
+        blocks(pages[0]!).some(
+          (f) =>
+            f.kind === 'paragraph' && f.lines.some((line) => line.spans.at(-1)?.optionalHyphenBreak)
+        )
+      ).toBe(true);
+    }
     for (const [index, names] of labels.entries())
       for (const text of names) {
         const fragment = blocks(pages[index]!).find(

@@ -455,7 +455,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'With the hyphenation module and patterns that you supply, text hyphenates at line ends, following the document settings. You can turn hyphenation on or off and set the text language. Text without patterns hyphenates only at optional hyphens.',
+      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs. Without patterns, words break only at optional hyphens.',
     docsLink: '/docs/2.x/pro/hyphenation',
   },
 

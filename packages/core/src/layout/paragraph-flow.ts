@@ -244,12 +244,9 @@ export function breakParagraph(
         : undefined
     );
   const paragraphRtl = flow?.paragraphRtl ?? paragraphIsRtl(paragraphProperties());
-  const allPieces = fitTextGroups(
-    isolateFixedWidthSpaces(
-      bidiPieces(rawPieces, paragraphRtl, bidiSourceBoundaries(paragraph), pageBreaksIgnored)
-    ),
-    measurer
-  );
+  const bounds = bidiSourceBoundaries(paragraph);
+  const runs = bidiPieces(rawPieces, paragraphRtl, bounds, pageBreaksIgnored, flow?.hyphenation);
+  const allPieces = fitTextGroups(isolateFixedWidthSpaces(runs), measurer);
   const startOffset = Math.max(0, flow?.startOffset ?? 0);
   const carriesSlot = flow?.firstLineAfterLeadingBreaks === true;
   const slotOpen =
