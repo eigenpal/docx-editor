@@ -1001,7 +1001,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Use the review pane to review text, formatting, and supported table suggestions with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration.',
+      'Use the review pane to review text, formatting, and supported table suggestions with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {

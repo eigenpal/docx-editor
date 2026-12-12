@@ -272,6 +272,7 @@ test('a refusal with a reason shows the message for that reason', async () => {
 function heldSession(cancelable: boolean, originalHasTrackedChanges = false) {
   const controller = new AbortController();
   const calls: {
+    readonly request: Parameters<CompareDocumentsDialogSession['apply']>[0];
     readonly onProgress?: (progress: CompareDocumentsProgress) => void;
     readonly answer: (outcome: CompareDocumentsOutcome) => void;
   }[] = [];
@@ -281,8 +282,8 @@ function heldSession(cancelable: boolean, originalHasTrackedChanges = false) {
     originalHasTrackedChanges,
     cancelable,
     canApply: () => !controller.signal.aborted,
-    apply: (_request, options) =>
-      new Promise((answer) => calls.push({ onProgress: options?.onProgress, answer })),
+    apply: (request, options) =>
+      new Promise((answer) => calls.push({ request, onProgress: options?.onProgress, answer })),
     cancel: () => controller.abort(),
   };
   return { session, calls };
@@ -410,4 +411,29 @@ test('the dialog says before a compare that the open tracked changes count as ac
     described: true,
   });
   expect(noteOf(false)).toEqual({ text: null, described: false });
+});
+
+test('with tracked changes open, the dialog offers to keep them, off by default', async () => {
+  const held = heldSession(true, true);
+  const view = renderDialog(<Dialog session={held.session} />);
+  const keep = view.getByLabelText("Keep the open document's tracked changes") as HTMLInputElement;
+  expect(keep.checked).toBe(false);
+  const note = () => view.container.querySelector('[data-docx-part="trackedChanges"]')!.textContent;
+  expect(note()).toBe(en.compareDocuments.trackedChangesAccepted);
+  await act(async () => {
+    fireEvent.click(keep);
+  });
+  expect(note()).toBe(en.compareDocuments.trackedChangesKept);
+  await startCompare(view);
+  expect(held.calls[0]!.request.keepOriginalRevisions).toBe(true);
+  await act(async () => held.calls[0]!.answer({ ok: true, revisionCount: 0, changed: false }));
+});
+
+test('without tracked changes open, the dialog neither offers nor requests keeping them', async () => {
+  const held = heldSession(true, false);
+  const view = renderDialog(<Dialog session={held.session} />);
+  expect(view.queryByLabelText("Keep the open document's tracked changes")).toBeNull();
+  await startCompare(view);
+  expect(held.calls[0]!.request).not.toHaveProperty('keepOriginalRevisions');
+  await act(async () => held.calls[0]!.answer({ ok: true, revisionCount: 0, changed: false }));
 });

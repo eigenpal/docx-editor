@@ -536,3 +536,115 @@ export function selfCheck(
     ...(detail === undefined ? {} : { detail }),
   };
 }
+
+/** Move range markers, which take revision ids. */
+const MOVE_RANGES = new Set([
+  'moveFromRangeStart',
+  'moveFromRangeEnd',
+  'moveToRangeStart',
+  'moveToRangeEnd',
+]);
+
+/** Node ids of the revision sites in `node` whose `w:id` is one of `ids`. */
+function sitesWithIds(node: ElementNode, ids: ReadonlySet<string>, out: string[]): string[] {
+  if (
+    node.namespaceUri === W_NS &&
+    (REVISION_NAMES.has(node.localName) || MOVE_RANGES.has(node.localName)) &&
+    ids.has(attributeOf(node, 'id', W_NS) ?? '')
+  )
+    out.push(node.id);
+  for (const child of elementChildren(node)) sitesWithIds(child, ids, out);
+  return out;
+}
+
+/**
+ * Every revision of the compared stories, as `name|author|date|id`, sorted and without
+ * repeats: one revision split over several elements counts once.
+ */
+function revisionIdentities(parts: readonly OoxmlPart[]): string {
+  const out = new Set<string>();
+  const visit = (node: ElementNode) => {
+    if (node.namespaceUri === W_NS && REVISION_NAMES.has(node.localName))
+      out.add(
+        ['', 'author', 'date', 'id']
+          .map((name) => (name ? (attributeOf(node, name, W_NS) ?? '') : node.localName))
+          .join('|')
+      );
+    for (const child of elementChildren(node)) visit(child);
+  };
+  for (const part of parts) visit(part.root as ElementNode);
+  return [...out].sort().join('\n');
+}
+
+/**
+ * Proves a compare that keeps the original's tracked changes. `ours` holds the ids of the
+ * revisions the compare added. Three views must hold, each with every decision resolved:
+ *
+ * - accepting every revision gives the revised document;
+ * - rejecting every revision gives the original with its own revisions rejected;
+ * - rejecting only the compare's revisions leaves as many review items as the original holds,
+ *   and accepting those then gives the accepted original.
+ */
+export function keptRevisionsCheck(
+  output: OoxmlPackage,
+  original: OoxmlPackage,
+  revised: OoxmlPackage,
+  ours: ReadonlySet<string>
+): { readonly ok: boolean; readonly detail?: string } {
+  const guards = new Set<string>();
+  const accepted = fingerprint(resolved(output, 'acceptAllRevisions', guards), 'text');
+  const expectedAccepted = fingerprint(storyParts(revised), 'text');
+  if (accepted !== expectedAccepted)
+    return { ok: false, detail: `accept: ${firstDifference(accepted, expectedAccepted)}` };
+  const rejected = fingerprint(resolved(output, 'rejectAllRevisions', guards), 'text');
+  const originalGuards = new Set<string>();
+  const expectedRejected = fingerprint(
+    resolved(original, 'rejectAllRevisions', originalGuards),
+    'text'
+  );
+  if (rejected !== expectedRejected)
+    return { ok: false, detail: `reject: ${firstDifference(rejected, expectedRejected)}` };
+  const theirs: OoxmlPart[] = [];
+  for (const part of storyParts(output)) {
+    if (!hasRevision(part.root)) {
+      theirs.push(part);
+      continue;
+    }
+    const sites = sitesWithIds(part.root as ElementNode, ours, []);
+    if (sites.length === 0) {
+      theirs.push(part);
+      continue;
+    }
+    const result = applyTreeOp(part, { op: 'rejectAllRevisions', siteNodeIds: sites });
+    if (!result.ok) {
+      guards.add(GUARDS.has(result.reason) ? result.reason : UNDECIDED);
+      continue;
+    }
+    const reread = readOoxmlPart(serializeOoxmlPart(result.part), {
+      name: part.name,
+      contentType: part.contentType,
+    });
+    theirs.push(reread.ok ? reread.part : result.part);
+  }
+  if (guards.size > 0) return { ok: false, detail: `undecided: ${[...guards].sort().join(',')}` };
+  // Every revision of the original stays, with its author, date, and id, and no other one.
+  const kept = revisionIdentities(theirs);
+  const expectedKept = revisionIdentities(storyParts(original));
+  if (kept !== expectedKept)
+    return { ok: false, detail: `revisions: ${firstDifference(kept, expectedKept)}` };
+  const theirsAccepted = fingerprint(
+    theirs.map((part) =>
+      hasRevision(part.root) ? decide(part, 'acceptAllRevisions', guards) : part
+    ),
+    'text'
+  );
+  const expectedTheirs = fingerprint(
+    resolved(original, 'acceptAllRevisions', originalGuards),
+    'text'
+  );
+  if (theirsAccepted !== expectedTheirs)
+    return { ok: false, detail: `original: ${firstDifference(theirsAccepted, expectedTheirs)}` };
+  return guards.size > 0
+    ? { ok: false, detail: `undecided: ${[...guards].sort().join(',')}` }
+    : { ok: true };
+}

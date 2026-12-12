@@ -116,7 +116,7 @@ const ENGINE_EXEC_CODES: Partial<Record<CompareDocumentsErrorCode, ExecErrorCode
 function invalidOption(request: CompareDocumentsRequest): string | null {
   if (request.authorName !== undefined && typeof request.authorName !== 'string')
     return 'authorName must be a string';
-  for (const name of ['detectFormatChanges', 'removeDateAndTime'] as const)
+  for (const name of ['detectFormatChanges', 'removeDateAndTime', 'keepOriginalRevisions'] as const)
     if (request[name] !== undefined && typeof request[name] !== 'boolean')
       return `${name} must be a boolean`;
   return null;
@@ -253,6 +253,7 @@ export function createCompareDocumentsState(host: CompareDocumentsStateHost) {
         ...(authorName ? { authorName } : {}),
         detectFormatChanges: request.detectFormatChanges !== false,
         ...(request.removeDateAndTime === true ? { removeDateAndTime: true } : {}),
+        ...(request.keepOriginalRevisions === true ? { keepOriginalRevisions: true } : {}),
       },
     };
   };

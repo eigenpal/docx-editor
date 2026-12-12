@@ -29,6 +29,24 @@ export interface CompareDocumentsOptions {
   /** Write the revisions without dates. Default `false`. */
   readonly removeDateAndTime?: boolean;
   /**
+   * Keep the original's tracked changes, with their authors and dates, and record the
+   * differences between the original's accepted state and the revised document on top of
+   * them. Default `false`: the compare accepts the original's tracked changes first.
+   *
+   * Text the original inserts and the revised document drops becomes a deletion inside that
+   * insertion. Text the original deletes and the revised document keeps comes back as an
+   * insertion after that deletion. Accepting every change then gives the revised document,
+   * and rejecting only this compare's changes gives the original with its tracked changes.
+   * `revisionCount` counts only this compare's changes.
+   *
+   * The compare keeps insertions and deletions of text, paragraph marks, and table rows, and
+   * run and paragraph formatting changes. Other tracked changes in the original, such as
+   * moves and table property changes, refuse with `unsupportedContent` and the
+   * `originalRevisions` reason. Formatting changes that the compare records on text the
+   * original reformats refuse the same way.
+   */
+  readonly keepOriginalRevisions?: boolean;
+  /**
    * Revision timestamp. Defaults to the current time, truncated to the minute. A value that is
    * not a valid date refuses with `invalidOptions`.
    */

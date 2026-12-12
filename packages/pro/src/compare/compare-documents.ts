@@ -63,6 +63,7 @@ import {
 import { pushAll } from './arrays.ts';
 import { relatedPart } from './related-parts.ts';
 import { keepDeletedMarkers } from './deleted-markers.ts';
+import { keepOriginalRevisions } from './kept-revisions.ts';
 
 /** Inputs larger than this many blocks (paragraphs, tables, rows, cells) are refused. */
 /**
@@ -263,6 +264,9 @@ function compareChecked(
 ): ComparePackagesResult {
   // One timestamp for the compare and its no-difference oracle.
   const fixed: CompareDocumentsOptions = { ...options, date: options.date ?? new Date() };
+  const originalRevisions = [...original.parts.values()].some((part) => hasRevision(part.root));
+  if (options.keepOriginalRevisions === true && originalRevisions)
+    return compareKeeping(original, revised, fixed, unchecked, progress);
   const result = compareOnce(original, revised, fixed, unchecked, progress);
   if (!result.ok || result.revisionCount > 0) return result;
   // No revision written. The result still differs from the original when the compare accepted
@@ -270,12 +274,49 @@ function compareChecked(
   // detection off, comments, styles, or lists of the revised document). The original compared
   // with itself goes through the same normalization, so a result equal to that one adds
   // nothing: the original itself is the answer, and an editor records no step.
-  if (![...original.parts.values()].some((part) => hasRevision(part.root))) {
+  if (!originalRevisions) {
     const itself = compareOnce(original, original, fixed, true);
     if (itself.ok && samePackage(result.package, itself.package))
       return { ...result, package: original, changed: false };
   }
   return result;
+}
+
+/**
+ * A compare that keeps the original's tracked changes: the compare of the accepted original
+ * with the revised document, with the original's revisions written back on top. The revision
+ * count holds only the revisions the compare adds.
+ */
+function compareKeeping(
+  original: OoxmlPackage,
+  revised: OoxmlPackage,
+  options: CompareDocumentsOptions,
+  unchecked: boolean,
+  progress?: CompareProgress
+): ComparePackagesResult {
+  const result = compareOnce(original, revised, options, unchecked, progress);
+  if (!result.ok) return result;
+  const revisedAccepted = acceptAll(revised);
+  if (!revisedAccepted) return unacceptable('revised');
+  const kept = keepOriginalRevisions(original, result.package, revisedAccepted);
+  if (!kept.ok)
+    return { ok: false, code: 'unsupportedContent', reason: kept.reason, message: kept.message };
+  if (result.revisionCount === 0) {
+    // No revision added. When the compare of the original with itself gives the same result,
+    // nothing changed untracked either: the original itself is the answer.
+    const itself = compareOnce(original, original, options, true);
+    const self = itself.ok && keepOriginalRevisions(original, itself.package, acceptAll(original)!);
+
+    if (self && self.ok && samePackage(kept.pkg, self.pkg))
+      return { ok: true, bytes: kept.bytes, package: original, revisionCount: 0, changed: false };
+  }
+  return {
+    ok: true,
+    bytes: kept.bytes,
+    package: kept.pkg,
+    revisionCount: result.revisionCount,
+    changed: true,
+  };
 }
 
 function compareOnce(
@@ -496,13 +537,16 @@ function reviewItemCount(pkg: OoxmlPackage): number {
 
 /** Why an option is unusable, or null. Every check matches a documented option type. */
 function invalidOption(options: CompareDocumentsOptions): string | null {
-  const { authorName, detectFormatChanges, removeDateAndTime, date } = options;
+  const { authorName, detectFormatChanges, removeDateAndTime, keepOriginalRevisions, date } =
+    options;
   if (authorName !== undefined && typeof authorName !== 'string')
     return 'authorName must be a string.';
   if (detectFormatChanges !== undefined && typeof detectFormatChanges !== 'boolean')
     return 'detectFormatChanges must be a boolean.';
   if (removeDateAndTime !== undefined && typeof removeDateAndTime !== 'boolean')
     return 'removeDateAndTime must be a boolean.';
+  if (keepOriginalRevisions !== undefined && typeof keepOriginalRevisions !== 'boolean')
+    return 'keepOriginalRevisions must be a boolean.';
   if (
     date !== undefined &&
     (Object.prototype.toString.call(date) !== '[object Date]' || Number.isNaN(date.getTime()))

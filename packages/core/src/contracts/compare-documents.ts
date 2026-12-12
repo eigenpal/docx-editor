@@ -49,6 +49,13 @@ export interface CompareDocumentsRequest {
   readonly detectFormatChanges?: boolean;
   /** Write the revisions without dates. Default `false`. */
   readonly removeDateAndTime?: boolean;
+  /**
+   * Keep the open document's tracked changes, with their authors and dates, and record the
+   * differences on top of them. Default `false`: the compare accepts them first. A tracked
+   * change the compare cannot keep refuses with the `originalRevisions` reason. `revisionCount`
+   * then counts only the compare's own changes.
+   */
+  readonly keepOriginalRevisions?: boolean;
 }
 
 /** The outcome of one compare. @public */
@@ -93,7 +100,8 @@ export interface CompareDocumentsDialogSession {
   readonly defaultAuthor: string;
   /**
    * Whether the open document has tracked changes when the dialog opens. The compare treats
-   * them as accepted, so a dialog says so before the user compares.
+   * them as accepted unless the request sets `keepOriginalRevisions`, so a dialog says so and
+   * offers that choice before the user compares.
    */
   readonly originalHasTrackedChanges: boolean;
   /** Whether a compare can run now. */

@@ -1522,10 +1522,13 @@
       "unrecordedSettings": "L’altra versione aggiunge impostazioni di sezione o di tabella che non potrebbero essere annullate rifiutando le modifiche.",
       "headerFooter": "I documenti differiscono in un’intestazione o in un piè di pagina di una sezione precedente, e quella sezione non ha una sezione corrispondente nell’altro documento.",
       "packageStructure": "Il documento aperto non può contenere il risultato di questo confronto.",
-      "unverified": "Il risultato del confronto non riprodurrebbe entrambi i documenti, quindi non è stato applicato."
+      "unverified": "Il risultato del confronto non riprodurrebbe entrambi i documenti, quindi non è stato applicato.",
+      "originalRevisions": "Il documento aperto contiene revisioni che il confronto non può mantenere, come testo spostato o impostazioni di tabella modificate. Esegui di nuovo il confronto senza mantenerle."
     },
     "readFailed": "Non è stato possibile leggere il file scelto.",
-    "fileRequired": "Scegli prima un documento con cui confrontare."
+    "fileRequired": "Scegli prima un documento con cui confrontare.",
+    "keepTrackedChanges": "Mantieni le revisioni del documento aperto",
+    "trackedChangesKept": "Il documento aperto contiene revisioni. Il confronto le mantiene e registra le differenze sopra di esse."
   },
   "chart": {
     "insert": "Grafico",

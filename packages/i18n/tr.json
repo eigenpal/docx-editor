@@ -1524,8 +1524,11 @@
       "unrecordedSettings": "Diğer sürüm, değişiklikler reddedilerek geri alınamayan bölüm veya tablo ayarları ekliyor.",
       "unresolvedRevisions": "Bir belge, kabul edilemeyen izlenen değişiklikler içeriyor. Bunları o belgede kabul edin veya reddedin, ardından yeniden karşılaştırın.",
       "untrackedContent": "Belgeler, gömülü bir dosya gibi izlenen değişiklik olarak gösterilemeyen içerikte farklılık gösteriyor.",
-      "unverified": "Karşılaştırma sonucu iki belgeyi de yeniden üretmeyeceği için uygulanmadı."
-    }
+      "unverified": "Karşılaştırma sonucu iki belgeyi de yeniden üretmeyeceği için uygulanmadı.",
+      "originalRevisions": "Açık belgede karşılaştırmanın koruyamadığı izlenen değişiklikler var; örneğin taşınan metin veya değiştirilen tablo ayarları. Bunları korumadan yeniden karşılaştırın."
+    },
+    "keepTrackedChanges": "Açık belgenin izlenen değişikliklerini koru",
+    "trackedChangesKept": "Açık belgede izlenen değişiklikler var. Karşılaştırma bunları korur ve farkları bunların üzerine kaydeder."
   },
   "chart": {
     "insert": "Grafik",

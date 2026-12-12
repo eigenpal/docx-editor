@@ -1,0 +1,532 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+/**
+ * The compare option that keeps the original's tracked changes (`keepOriginalRevisions`).
+ *
+ * The compare first records the differences between the original's accepted state and the
+ * revised document, as it always does. Rejecting those revisions gives the accepted original.
+ * Accepting the original's own revisions gives the same text. So the two documents pair token
+ * by token in those views, and this module writes the original's revisions back into the
+ * result at the paired places:
+ *
+ * - its insertions (`w:ins`, ECMA-376 Part 1 17.13.5.18) around the paired content, outside
+ *   any deletion the compare records there (17.13.5.14);
+ * - its deletions where they were, before what the compare inserts at the same place;
+ * - its paragraph mark revisions (`w:pPr/w:rPr/w:ins` 17.13.5.20 and `w:del` 17.13.5.15);
+ * - its row revisions (`w:trPr/w:ins` 17.13.5.17 and `w:del` 17.13.5.12);
+ * - its format records, `w:rPrChange` (17.13.5.31) and `w:pPrChange` (17.13.5.29), when the
+ *   compare records no format change on the same content.
+ *
+ * The original's revisions keep their ids, authors, and dates. The compare's own revisions
+ * take ids above the original's, so they never share an id with one of them.
+ *
+ * Other kinds of original revisions, such as moves (`w:moveFrom` 17.13.5.22 and `w:moveTo`
+ * 17.13.5.25) and table, cell, and section property records, refuse the compare.
+ */
+import {
+  readOoxmlPackage,
+  readOoxmlPart,
+  serializeOoxmlPart,
+  withPart,
+  writeOoxmlPackage,
+  type OoxmlPackage,
+  type OoxmlPart,
+} from '@docx-editor.dev/core/store';
+import {
+  emptyPlan,
+  KeptPlanError,
+  rebuildPart,
+  type Annotation,
+  type Item,
+  type PartPlan,
+} from './kept-rebuild.ts';
+import {
+  markRevision,
+  rowRevision,
+  tokenizePart,
+  W_NS,
+  type OriginalEvent,
+  type ParagraphInfo,
+  type Token,
+  type TokenizedPart,
+} from './kept-tokens.ts';
+import { diffKeysWithin } from './sequence-diff.ts';
+import { hasRevision, keptRevisionsCheck, REVISION_NAMES } from './self-check.ts';
+import { attributeOf, childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
+
+export type KeptOutcome =
+  | { readonly ok: true; readonly pkg: OoxmlPackage; readonly bytes: Uint8Array }
+  | {
+      readonly ok: false;
+      readonly reason: 'originalRevisions' | 'unverified';
+      readonly message: string;
+    };
+
+/** Story parts whose revisions the compare keeps. */
+const STORY_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes', 'comments']);
+const INSERTIONS = new Set(['ins']);
+/** Edits past this many in one part make the pairing fail: the views should be equal. */
+const MAX_PAIRING_EDITS = 3000;
+/** Move range markers: they take ids of the revision kind. */
+const MOVE_RANGES = new Set([
+  'moveFromRangeStart',
+  'moveFromRangeEnd',
+  'moveToRangeStart',
+  'moveToRangeEnd',
+]);
+
+/**
+ * `compared`, the compare of the accepted original with the revised document, with the
+ * original's own tracked changes written back. `revised` is the accepted revised package that
+ * the compare checked against.
+ */
+export function keepOriginalRevisions(
+  original: OoxmlPackage,
+  compared: OoxmlPackage,
+  revised: OoxmlPackage
+): KeptOutcome {
+  const unsupported = unsupportedRevision(original);
+  if (unsupported) return { ok: false, reason: 'originalRevisions', message: unsupported };
+  const { pkg: renumbered, ours } = withRevisionIdsAbove(compared, maxRevisionId(original));
+  let pkg = renumbered;
+  for (const [name, part] of original.parts) {
+    if (!hasRevision(part.root)) continue;
+    const result = pkg.parts.get(name);
+    if (!result)
+      return unverified(`The result has no part ${name} for the original's tracked changes.`);
+    let root: ElementNode;
+    try {
+      root = composePart(part.root as ElementNode, result.root as ElementNode);
+    } catch (error) {
+      if (error instanceof KeptPlanError)
+        return { ok: false, reason: error.reason, message: error.message };
+      throw error;
+    }
+    const read = readOoxmlPart(serializeOoxmlPart({ ...result, root } as OoxmlPart), {
+      name: result.name,
+      contentType: result.contentType,
+    });
+    if (!read.ok) return unverified(`The part ${name} does not read back (${read.reason}).`);
+    pkg = withPart(pkg, read.part);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = writeOoxmlPackage(pkg);
+  } catch (error) {
+    return unverified(`The result cannot be written (${(error as Error).message}).`);
+  }
+  const reread = readOoxmlPackage(bytes);
+  if (!reread.ok) return unverified(`The result does not read back (${reread.reason}).`);
+  const check = keptRevisionsCheck(reread.package, original, revised, ours);
+  if (!check.ok)
+    return unverified(`The result does not keep the original's tracked changes (${check.detail}).`);
+  return { ok: true, pkg: reread.package, bytes };
+}
+
+const unverified = (message: string): KeptOutcome => ({ ok: false, reason: 'unverified', message });
+
+/**
+ * Why the original holds a revision that the compare cannot keep, or null. The supported
+ * kinds sit in story parts: content insertions and deletions in a paragraph, paragraph mark
+ * and row insertions and deletions, and run and paragraph format records.
+ */
+export function unsupportedRevision(pkg: OoxmlPackage): string | null {
+  for (const part of pkg.parts.values()) {
+    const root = part.root as ElementNode;
+    if (!hasRevision(root)) continue;
+    if (root.namespaceUri !== W_NS || !STORY_ROOTS.has(root.localName))
+      return `The part ${part.name} holds tracked changes outside the document's stories.`;
+    const found = unsupportedIn(root, [], false);
+    if (found) return `The original holds a tracked change that the compare cannot keep: ${found}.`;
+  }
+  return null;
+}
+
+function unsupportedIn(
+  node: ElementNode,
+  ancestors: readonly ElementNode[],
+  inRun: boolean
+): string | null {
+  const parent = ancestors[ancestors.length - 1];
+  const grandparent = ancestors[ancestors.length - 2];
+  if (node.namespaceUri === W_NS && REVISION_NAMES.has(node.localName)) {
+    const name = `w:${node.localName}`;
+    if (inRun) return `${name} inside a text box or an embedded object`;
+    switch (node.localName) {
+      case 'ins':
+      case 'del': {
+        if (parent?.localName === 'trPr') break;
+        if (parent?.localName === 'rPr' && grandparent?.localName === 'pPr') break;
+        const inParagraph = ancestors.some((ancestor) => ancestor.localName === 'p');
+        if (!inParagraph) return `${name} around block content`;
+        break;
+      }
+      case 'rPrChange':
+        if (
+          parent?.localName === 'rPr' &&
+          (grandparent?.localName === 'r' || grandparent?.localName === 'pPr')
+        )
+          return null;
+        return `${name} outside a run or a paragraph mark`;
+      case 'pPrChange':
+        if (parent?.localName === 'pPr' && grandparent?.localName === 'p') return null;
+        return `${name} outside a paragraph`;
+      default:
+        return name;
+    }
+  }
+  const run = node.namespaceUri === W_NS && node.localName === 'r';
+  const next = [...ancestors, node];
+  for (const child of elementChildren(node)) {
+    const inside = inRun || (run && child.localName !== 'rPr');
+    const found = unsupportedIn(child, next, inside);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The highest numeric revision id the original uses, or -1. */
+function maxRevisionId(pkg: OoxmlPackage): number {
+  let max = -1;
+  for (const part of pkg.parts.values()) {
+    if (!hasRevision(part.root)) continue;
+    visitRevisions(part.root as ElementNode, (node) => {
+      const id = Number(attributeOf(node, 'id', W_NS));
+      if (Number.isSafeInteger(id) && id > max) max = id;
+    });
+  }
+  return max;
+}
+
+function visitRevisions(node: ElementNode, visit: (node: ElementNode) => void): void {
+  if (
+    node.namespaceUri === W_NS &&
+    (REVISION_NAMES.has(node.localName) || MOVE_RANGES.has(node.localName)) &&
+    attributeOf(node, 'id', W_NS) !== undefined
+  )
+    visit(node);
+  for (const child of elementChildren(node)) visitRevisions(child, visit);
+}
+
+/**
+ * `pkg` with every revision id renumbered above `floor`. Sites that shared an id, author, and
+ * date share their new id, and a move range keeps its pair. Returns the new ids.
+ */
+function withRevisionIdsAbove(
+  pkg: OoxmlPackage,
+  floor: number
+): { pkg: OoxmlPackage; ours: ReadonlySet<string> } {
+  const ids = new Map<string, string>();
+  let next = floor + 1;
+  const ours = new Set<string>();
+  const idOf = (node: ElementNode): string => {
+    const old = attributeOf(node, 'id', W_NS) ?? '';
+    const key = MOVE_RANGES.has(node.localName)
+      ? `range|${node.localName.replace(/(Start|End)$/, '')}|${old}`
+      : `${attributeOf(node, 'author', W_NS) ?? ''}|${attributeOf(node, 'date', W_NS) ?? ''}|${old}`;
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = String(next++);
+      ids.set(key, id);
+      ours.add(id);
+    }
+    return id;
+  };
+  let out = pkg;
+  for (const part of pkg.parts.values()) {
+    if (!hasRevision(part.root)) continue;
+    const root = renumbered(part.root as ElementNode, idOf);
+    out = withPart(out, { ...part, root } as OoxmlPart);
+  }
+  return { pkg: out, ours };
+}
+
+function renumbered(node: ElementNode, idOf: (node: ElementNode) => string): ElementNode {
+  let attributes = node.attributes;
+  if (
+    node.namespaceUri === W_NS &&
+    (REVISION_NAMES.has(node.localName) || MOVE_RANGES.has(node.localName)) &&
+    attributeOf(node, 'id', W_NS) !== undefined
+  ) {
+    const id = idOf(node);
+    attributes = node.attributes.map((attribute) =>
+      attribute.namespaceUri === W_NS && attribute.localName === 'id'
+        ? { ...attribute, value: id }
+        : attribute
+    ) as typeof node.attributes;
+  }
+  let changed = attributes !== node.attributes;
+  const children = node.children.map((child) => {
+    if (child.kind === 'textValue') return child;
+    const next = renumbered(child, idOf);
+    if (next !== child) changed = true;
+    return next;
+  });
+  return changed ? ({ ...node, attributes, children } as ElementNode) : node;
+}
+
+/** The result part's root with the original part's revisions written back. */
+function composePart(originalRoot: ElementNode, resultRoot: ElementNode): ElementNode {
+  const original = tokenizePart(originalRoot, 'accepted');
+  const result = tokenizePart(resultRoot, 'rejected');
+  const visible = original.events.flatMap((event) => (event.type === 'token' ? [event.token] : []));
+  const shown = result.tokens.filter((token) => !token.hidden);
+  const ops = diffKeysWithin(
+    visible.map((token) => token.key),
+    shown.map((token) => token.key),
+    MAX_PAIRING_EDITS
+  );
+  if (!ops)
+    throw new KeptPlanError('The accepted original and the rejected result differ too much.');
+  const pairs = new Map<Token, Token>();
+  for (const op of ops) {
+    if (op.op === 'eq') pairs.set(visible[op.a]!, shown[op.b]!);
+    else if (op.op === 'del')
+      throw new KeptPlanError(`The rejected result has no place for "${visible[op.a]!.key}".`);
+  }
+  const paragraphs = new Map<ElementNode, ParagraphInfo>(
+    result.paragraphs.map((info) => [info.node, info])
+  );
+  const plan = emptyPlan(result.markers, paragraphs);
+  new Planner(original, result, pairs, plan).run();
+  coverInsertedFields(shown, new Set(pairs.values()), plan);
+  return rebuildPart(resultRoot, plan);
+}
+
+/**
+ * A field the compare writes for a deleted link or simple field (`w:fldChar`, 17.16.18) has no
+ * counterpart in the original, which holds the link element. When the original inserts all of
+ * the field's result, the field characters and instructions go inside that insertion too, so
+ * rejecting it leaves no empty field behind.
+ */
+function coverInsertedFields(
+  shown: readonly Token[],
+  paired: ReadonlySet<Token>,
+  plan: PartPlan
+): void {
+  const open: { tokens: Token[]; insertions: readonly ElementNode[] | null | undefined }[] = [];
+  for (const token of shown) {
+    const field = token.piece?.child.localName === 'fldChar' && !paired.has(token);
+    const type = field ? attributeOf(token.piece!.child, 'fldCharType', W_NS) : undefined;
+    if (type === 'begin') open.push({ tokens: [], insertions: undefined });
+    const top = open[open.length - 1];
+    if (top) {
+      if (paired.has(token) && token.piece) {
+        const insertions = plan.pieces.get(token.piece)?.insertions ?? [];
+        // Every paired token of the result must sit in the same insertions.
+        if (top.insertions === undefined) top.insertions = insertions;
+        else if (!sameNodes(top.insertions, insertions)) top.insertions = null;
+      } else if (token.piece) top.tokens.push(token);
+    }
+    if (type === 'end' && top) {
+      open.pop();
+      const insertions = top.insertions;
+      if (insertions && insertions.length > 0)
+        for (const unpaired of top.tokens) plan.pieces.set(unpaired.piece!, { insertions });
+      // An enclosing field sees this one's result as its own.
+      const outer = open[open.length - 1];
+      if (outer && insertions !== undefined) {
+        if (outer.insertions === undefined) outer.insertions = insertions;
+        else if (insertions === null || !sameNodes(outer.insertions ?? [], insertions))
+          outer.insertions = null;
+        outer.tokens.push(...top.tokens);
+      }
+    }
+  }
+}
+
+const sameNodes = (a: readonly ElementNode[] | null, b: readonly ElementNode[]) =>
+  a !== null && a.length === b.length && a.every((node, index) => node === b[index]);
+
+type Pair = readonly [Token, Token];
+type RowEvent = Extract<OriginalEvent, { type: 'row' }>;
+
+class Planner {
+  readonly #rows = new Set<ElementNode>();
+
+  constructor(
+    readonly original: TokenizedPart,
+    readonly result: TokenizedPart,
+    readonly pairs: ReadonlyMap<Token, Token>,
+    readonly plan: PartPlan
+  ) {}
+
+  run(): void {
+    let previous: Pair | null = null;
+    let gap: OriginalEvent[] = [];
+    for (const event of this.original.events) {
+      if (event.type !== 'token') {
+        gap.push(event);
+        continue;
+      }
+      const pair: Pair = [event.token, this.pairs.get(event.token)!];
+      this.#place(gap, previous, pair);
+      gap = [];
+      this.#annotate(pair);
+      previous = pair;
+    }
+    this.#place(gap, previous, null);
+  }
+
+  #annotate([kept, shown]: Pair): void {
+    const row = kept.paragraph.row;
+    if (row && !this.#rows.has(row)) {
+      this.#rows.add(row);
+      const insertion = rowRevision(row, INSERTIONS);
+      if (insertion) {
+        const target = shown.paragraph.row;
+        if (!target || rowRevision(target, INSERTIONS))
+          throw new KeptPlanError(
+            'The compare records a change on a row the original inserts.',
+            'originalRevisions'
+          );
+        this.plan.rowInsertions.set(target, insertion);
+      }
+    }
+    if (kept.key.startsWith('\u0002')) return;
+    if (kept.isMark) {
+      this.#annotateMark(kept.paragraph, shown.paragraph);
+      return;
+    }
+    const leaf = kept.leaf!;
+    const insertions = leaf.chain.filter(
+      (wrapper) =>
+        wrapper.namespaceUri === W_NS &&
+        (wrapper.localName === 'ins' || wrapper.localName === 'moveTo')
+    );
+    const rPr = leaf.node.localName === 'r' ? childNamed(leaf.node, 'rPr') : undefined;
+    const format = rPr && childNamed(rPr, 'rPrChange');
+    if (insertions.length === 0 && !format) return;
+    const annotation: Annotation = { insertions, ...(format ? { format } : {}) };
+    if (shown.piece) {
+      if (format) {
+        const own = childNamed(shown.leaf!.node, 'rPr');
+        if (own && childNamed(own, 'rPrChange'))
+          throw new KeptPlanError(
+            'The compare records a format change on text the original reformats.',
+            'originalRevisions'
+          );
+      }
+      this.plan.pieces.set(shown.piece, annotation);
+    } else if (shown.leaf && !format) this.plan.leaves.set(shown.leaf, annotation);
+    else throw new KeptPlanError(`The result holds "${kept.key}" in another form.`);
+  }
+
+  #annotateMark(kept: ParagraphInfo, shown: ParagraphInfo): void {
+    const insertion = markRevision(kept.markRPr, INSERTIONS);
+    const format = kept.markRPr && childNamed(kept.markRPr, 'rPrChange');
+    const paragraphFormat = kept.pPr && childNamed(kept.pPr, 'pPrChange');
+    if (!insertion && !format && !paragraphFormat) return;
+    if (format && shown.markRPr && childNamed(shown.markRPr, 'rPrChange'))
+      throw new KeptPlanError(
+        'The compare records a format change on a paragraph mark the original reformats.',
+        'originalRevisions'
+      );
+    if (paragraphFormat && shown.pPr && childNamed(shown.pPr, 'pPrChange'))
+      throw new KeptPlanError(
+        'The compare records a format change on a paragraph the original reformats.',
+        'originalRevisions'
+      );
+    this.plan.marks.set(shown.node, {
+      ...(insertion ? { insertion } : {}),
+      ...(format ? { format } : {}),
+      ...(paragraphFormat ? { paragraphFormat } : {}),
+    });
+  }
+
+  /**
+   * Puts the original's deleted content of one gap back between `previous` and `next`. Deleted
+   * rows go between rows; deleted text before them stays with `previous`, and deleted text
+   * after them goes with `next`.
+   */
+  #place(gap: readonly OriginalEvent[], previous: Pair | null, next: Pair | null): void {
+    if (gap.length === 0) return;
+    const segments: OriginalEvent[][] = [];
+    for (const event of gap) {
+      const last = segments[segments.length - 1];
+      if (last && (last[0]!.type === 'row') === (event.type === 'row')) last.push(event);
+      else segments.push([event]);
+    }
+    if (segments.length === 1) {
+      const only = segments[0]!;
+      if (only[0]!.type === 'row') this.#placeRows(only as RowEvent[], previous, next);
+      else this.#placeInline(only, previous, next);
+      return;
+    }
+    segments.forEach((segment, index) => {
+      if (segment[0]!.type === 'row') this.#placeRows(segment as RowEvent[], previous, next);
+      else if (index === 0) this.#placeInline(segment, previous, null);
+      else if (index === segments.length - 1) this.#placeInline(segment, null, next);
+      else throw new KeptPlanError('Deleted text sits between deleted rows.');
+    });
+  }
+
+  #placeInline(gap: readonly OriginalEvent[], previous: Pair | null, next: Pair | null): void {
+    const items = gap.map((event): Item =>
+      event.type === 'mark'
+        ? { type: 'mark', paragraph: event.paragraph }
+        : { type: 'leaf', leaf: (event as Extract<OriginalEvent, { type: 'leaf' }>).leaf }
+    );
+    const marks = items.flatMap((item) => (item.type === 'mark' ? [item.paragraph] : []));
+    const last = items.map((item) => item.type).lastIndexOf('mark');
+    const boundary = (pair: Pair) => pair[0].key.startsWith('\u0002');
+    if (previous !== null && !previous[0].isMark && !boundary(previous)) {
+      // Within a paragraph: right after the previous paired token. A deleted mark splits the
+      // result paragraph there. When the compare inserts a paragraph break before the next
+      // token, the content after the last deleted mark starts that next paragraph instead.
+      const split = next !== null && next[1].paragraph !== previous[1].paragraph && last >= 0;
+      if (last >= 0 && last + 1 < items.length && !next)
+        throw new KeptPlanError('Deleted text after a deleted paragraph mark has no paragraph.');
+      const anchor = previous[1].piece ?? previous[1].leaf!;
+      this.#append(this.plan.after, anchor, split ? items.slice(0, last + 1) : items);
+      if (split && last + 1 < items.length)
+        this.#append(this.plan.atStart, next[1].paragraph.node, items.slice(last + 1));
+      return;
+    }
+    const sameParent = (other: ParagraphInfo) =>
+      marks.every((mark) => mark.parent === other.parent);
+    if (next && !boundary(next) && sameParent(next[0].paragraph)) {
+      this.#append(this.plan.atStart, next[1].paragraph.node, items);
+      return;
+    }
+    const whole = last === items.length - 1;
+    if (previous?.[0].isMark && whole && sameParent(previous[0].paragraph)) {
+      this.#append(this.plan.afterParagraph, previous[1].paragraph.node, items);
+      return;
+    }
+    throw new KeptPlanError('Deleted content has no place in the result.');
+  }
+
+  #placeRows(rows: readonly RowEvent[], previous: Pair | null, next: Pair | null): void {
+    const table = rows[0]!.table;
+    if (rows.some((row) => row.table !== table))
+      throw new KeptPlanError('Deleted rows of two tables share one place.');
+    const nodes = rows.map((row) => row.row);
+    const tableOf = (row: ElementNode | undefined) => row && this.original.rowTables.get(row);
+    const nextRow = next?.[0].paragraph.row;
+    const previousRow = previous?.[0].paragraph.row;
+    if (
+      nextRow &&
+      tableOf(nextRow) === table &&
+      previousRow !== nextRow &&
+      next![1].paragraph.row
+    ) {
+      this.#append(this.plan.rowsBefore, next![1].paragraph.row, nodes);
+      return;
+    }
+    if (previousRow && tableOf(previousRow) === table && previous![1].paragraph.row) {
+      this.#append(this.plan.rowsAfter, previous![1].paragraph.row, nodes);
+      return;
+    }
+    throw new KeptPlanError('A deleted row has no neighbor row in the result.');
+  }
+
+  #append<K, V>(map: Map<K, V[]>, key: K, values: readonly V[]): void {
+    const list = map.get(key);
+    if (list) list.push(...values);
+    else map.set(key, [...values]);
+  }
+}

@@ -1524,8 +1524,11 @@
       "unrecordedSettings": "A outra versão adiciona configurações de seção ou de tabela que não podem ser desfeitas ao rejeitar as alterações.",
       "unresolvedRevisions": "Um documento contém alterações controladas que não podem ser aceitas. Aceite-as ou rejeite-as nesse documento e compare novamente.",
       "untrackedContent": "Os documentos diferem em conteúdo que não pode ser mostrado como alterações controladas, como um arquivo incorporado.",
-      "unverified": "O resultado da comparação não reproduziria os dois documentos, por isso não foi aplicado."
-    }
+      "unverified": "O resultado da comparação não reproduziria os dois documentos, por isso não foi aplicado.",
+      "originalRevisions": "O documento aberto tem alterações controladas que a comparação não consegue manter, como texto movido ou configurações de tabela alteradas. Compare novamente sem mantê-las."
+    },
+    "keepTrackedChanges": "Manter as alterações controladas do documento aberto",
+    "trackedChangesKept": "O documento aberto tem alterações controladas. A comparação as mantém e registra as diferenças por cima delas."
   },
   "chart": {
     "insert": "Gráfico",

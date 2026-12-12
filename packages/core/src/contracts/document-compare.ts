@@ -13,6 +13,12 @@ export interface CompareDocumentsEngineOptions {
   readonly detectFormatChanges?: boolean;
   /** Omit the revision timestamps. Default `false`. */
   readonly removeDateAndTime?: boolean;
+  /**
+   * Keep the original's tracked changes and record the differences between its accepted state
+   * and the revised document on top of them. Default `false`: the original's tracked changes
+   * count as accepted.
+   */
+  readonly keepOriginalRevisions?: boolean;
 }
 
 /**
@@ -96,6 +102,12 @@ export type CompareDocumentsRefusalReason =
   | 'headerFooter'
   /** The result needs a part type that the original document does not declare. */
   | 'packageStructure'
+  /**
+   * With `keepOriginalRevisions`: the original holds a tracked change that the compare cannot
+   * keep, such as a move or a table property change, or the compare records a formatting
+   * change on content that the original reformats.
+   */
+  | 'originalRevisions'
   /**
    * The result fails the check: accepting all changes does not give the revised text, rejecting
    * them does not give the original text, or a tracked change cannot be accepted or rejected.

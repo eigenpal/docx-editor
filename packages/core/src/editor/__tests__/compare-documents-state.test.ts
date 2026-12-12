@@ -597,6 +597,7 @@ test('every compare refusal has an English message', () => {
     unrecordedSettings: true,
     headerFooter: true,
     packageStructure: true,
+    originalRevisions: true,
     unverified: true,
   };
   const detailMessages = en.compareDocuments.reasons as Record<string, string>;
