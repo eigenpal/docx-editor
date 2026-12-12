@@ -213,6 +213,27 @@ test('an exact pitch counts paragraph spacing as slack', () => {
   ).toBe(707);
 });
 
+test('a half-unit descent uses the exact pitch without moving an aligned baseline', () => {
+  const at = (top: number, exact: number) => baselineUnits({ face: SANS, sizePt: 8, top, exact });
+  // A 9pt pitch puts 30 units above the baseline and 7.5 below it.
+  expect(at(50.4, 9)).toBe(240);
+  expect(at(71.85, 9)).toBe(330);
+  expect(at(80.85, 9)).toBe(367);
+  // Check both directions at other half-unit descents.
+  expect(at(135.65, 7.8)).toBe(592);
+  expect(at(33.3, 12.6)).toBe(180);
+  expect(at(70.9, 15)).toBe(345);
+});
+
+test('a minimum line adds its extra height to the space above the text when space follows', () => {
+  const shape = { face: SANS, sizePt: 12 };
+  // The extra height and the preceding space together occupy 17.505 units.
+  expect(baselineUnits({ ...shape, top: 75.2, atLeast: 16, before: 2, after: 2 })).toBe(370);
+  expect(baselineUnits({ ...shape, top: 120.83672, atLeast: 18, after: 6 })).toBe(568);
+  // With no space below, the descent still rests on the bottom of the line.
+  expect(baselineUnits({ ...shape, top: 75.2, atLeast: 16, before: 2 })).toBe(369);
+});
+
 // Slack above from both sources: a 15pt `atLeast` line under 4pt of before-spacing. The frame
 // starts at the paragraph top and the rounded descent stands on its bottom.
 test('before-spacing and growth above share one frame', () => {

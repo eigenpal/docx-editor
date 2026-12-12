@@ -39,6 +39,24 @@ const FRACTION_TOLERANCE = 1e-6;
 const EXACT_LINE_ASCENT_SHARE = 0.8;
 
 /**
+ * For an exact pitch (w:spacing, CT_Spacing, ECMA-376 Part 1 §17.3.1.33,
+ * w:lineRule, ST_LineSpacingRule, §17.18.48), the descent comes from the
+ * line box alone. At a half unit, measured exports match the ratio of the
+ * two single-precision lengths in points. This rounds 1.8pt to seven units
+ * and 3pt to thirteen. Keep the usual tie rule for an aligned baseline.
+ * Never reduce the precision of the accumulated page position.
+ */
+function exactDescentUnits(
+  line: SemanticSpanVisit['line'],
+  baseline: number,
+  descent: number
+): number {
+  if (fraction(snapToGrid(descent)) !== 0.5 || Number.isInteger(snapToGrid(baseline)))
+    return roundUnits(descent);
+  return Math.round(Math.fround(line.box.height - line.baseline) / Math.fround(PDF_PAINT_GRID_PT));
+}
+
+/**
  * The device unit a line's baseline is painted on, counted from the page top.
  *
  * The line box comes from layout: `w:spacing` `w:line` and `w:lineRule` set its height, and
@@ -54,9 +72,9 @@ const EXACT_LINE_ASCENT_SHARE = 0.8;
  * has slack:
  *
  * - **Slack below** (an `auto` multiple above single spacing, or the after-spacing of a
- *   paragraph's last line). The baseline hangs from the top: rounded line top plus rounded
- *   ascent. The slack absorbs a rounding surplus. When the rounded parts fall short of the
- *   rounded frame, the ascent takes the difference, so the baseline is that much lower.
+ *   paragraph's last line). Round the room above the glyphs with any paragraph spacing
+ *   before the line. Add the rounded glyph ascent. The slack absorbs a rounding surplus.
+ *   When the rounded parts fall short of the frame, the ascent takes the difference.
  * - **Slack above only** (space that layout reports above the glyphs, such as `atLeast`
  *   growth, or the before-spacing of a first line). The baseline stands on the bottom: the
  *   rounded descent above the line's device bottom.
@@ -121,16 +139,17 @@ export function paintedBaselineUnits(
   // No room under the baseline: keep the authored baseline offset under the bottom clamp.
   if (!(descent > 0)) return Math.min(roundUnitsTowardTop(top) + box, bottom) - (box - ascentUnits);
 
-  const descentUnits = roundUnits(descent);
+  const descentUnits = exact ? exactDescentUnits(line, top + ascent, descent) : roundUnits(descent);
   const before = spaceBeforeLine(line, paragraph) / PDF_PAINT_GRID_PT;
   const after = spaceAfterLine(line, paragraph) / PDF_PAINT_GRID_PT;
   const slackBelow = trailing + after;
   if (slackBelow > 0) {
-    const beforeUnits = roundUnits(before);
-    // What the rounded frame leaves the ascent once the other rounded parts are placed.
-    const left =
-      roundUnits(before + height + after) - beforeUnits - descentUnits - roundUnits(slackBelow);
-    return roundUnits(top - before) + beforeUnits + Math.max(ascentUnits, left);
+    // With room below, the extra height of a minimum line joins the space
+    // before it. Round the glyph ascent separately. See w:spacing (CT_Spacing,
+    // ECMA-376 Part 1 §17.3.1.33) and ST_LineSpacingRule (§17.18.48).
+    const above = roundUnits(before + leading) + roundUnits(ascent - leading);
+    const left = roundUnits(before + height + after) - descentUnits - roundUnits(slackBelow);
+    return roundUnits(top - before) + Math.max(above, left);
   }
   if (leading + before > 0)
     return Math.min(roundUnits(top - before) + roundUnits(before + height), bottom) - descentUnits;
