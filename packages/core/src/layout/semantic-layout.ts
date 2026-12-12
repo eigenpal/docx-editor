@@ -1829,10 +1829,10 @@ function* layoutBlocksPass(
         }
       }
     );
-  /** The section's last block, when it is an empty paragraph carrying the section mark. */
+  /** The section's last flow block, when it is an empty paragraph carrying the section mark. */
   const emptySectionMarkAt = (at: number, lines?: readonly PendingLine[]) => {
     const mark = prepared[at];
-    return at === prepared.length - 1 &&
+    return at === prepared.length - 1 - (options.trailingHostFloats ?? 0) &&
       mark?.kind === 'paragraph' &&
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&

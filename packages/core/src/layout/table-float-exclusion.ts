@@ -147,12 +147,19 @@ export function addFloatingTableExclusions(
         // The earlier lines a rising band crosses wrap beside it, in every column too.
         wrapsWhenRising: inBodyFlow && bandRisesAboveText(metadata.float),
       });
+      const anchorTop = page.fragments.find(
+        (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === metadata.anchorId
+      )?.box.y;
       if (!pageZones) {
         result ??= new Map(drawingZones);
         pageZones = [...(drawingZones.get(pageIndex) ?? [])];
         result.set(pageIndex, pageZones);
       }
-      pageZones.push(zone);
+      pageZones.push(
+        inBodyFlow && metadata.float.vertAnchor !== 'text' && anchorTop !== undefined
+          ? { ...zone, frameAnchorTop: anchorTop }
+          : zone
+      );
     }
   }
   return result ?? drawingZones;

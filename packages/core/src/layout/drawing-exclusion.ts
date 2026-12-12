@@ -147,8 +147,9 @@ export interface ExclusionZone {
    */
   readonly reachesEarlierLines?: boolean;
   /**
-   * A page-framed text frame's anchor top on the zone's page, where the text after the frame
-   * resumes. `cycleZones` uses it to keep the anchor off a page that the frame leaves.
+   * A page-framed text frame's or floating table's anchor top on the zone's page, where the
+   * text after the float resumes. `cycleZones` uses it to keep the anchor off a page that the
+   * float leaves.
    */
   readonly frameAnchorTop?: number;
   /**

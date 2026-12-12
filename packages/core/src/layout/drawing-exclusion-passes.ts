@@ -161,20 +161,20 @@ export function cycleZones(cycle: readonly Zones[]): Zones {
   return merged;
 }
 
-/** The last page each page-framed text frame of a cycle reaches, by zone id. */
+/** The last page each page-framed text frame or floating table of a cycle reaches, by zone id. */
 function lastFramePages(cycle: readonly Zones[]): ReadonlyMap<string, number> {
   const last = new Map<string, number>();
   for (const zonesByPage of cycle)
     for (const [page, zones] of zonesByPage)
       for (const zone of zones)
-        if (zone.sourceKind === 'frame' && zone.frameAnchorTop !== undefined)
+        if (zone.frameAnchorTop !== undefined)
           last.set(zone.drawingNodeId, Math.max(page, last.get(zone.drawingNodeId) ?? page));
   return last;
 }
 
 /**
- * A page-framed text frame (`w:framePr`, CT_FramePr, ECMA-376 Part 1 §17.3.1.11) that a cycle
- * places on a later page leaves this one: the text before its anchor keeps its place here, and
+ * A page-framed text frame (`w:framePr`, CT_FramePr, ECMA-376 Part 1 §17.3.1.11) or floating
+ * table (`w:tblpPr`, CT_TblPPr, §17.4.57) that a cycle places on a later page leaves this one: the text before its anchor keeps its place here, and
  * the anchor, with the frame, starts on the later page. So its zone here is only the band from
  * the anchor top down, which turns the anchor away.
  */

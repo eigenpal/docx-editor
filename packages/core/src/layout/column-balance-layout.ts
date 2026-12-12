@@ -62,6 +62,8 @@ export type BlockLayoutOptions<HostOptions extends object = object> = HostOption
   readonly balanceColumns?: boolean;
   /** A continuous section follows, so an empty section-mark paragraph takes no flow height. */
   readonly sectionMarkCollapses?: boolean;
+  /** Page-anchored floats of the next section, laid out after this section's mark. */
+  readonly trailingHostFloats?: number;
   /**
    * A later section opens the next sheet, so an empty mark right after a page break stays on
    * the sheet the break closed.

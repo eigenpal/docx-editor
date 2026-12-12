@@ -43,6 +43,12 @@ import {
 } from './section-properties.ts';
 import { pageBordersFingerprint } from './page-borders.ts';
 import { sectionMarksJoiningBreakSheet } from './section-mark-break.ts';
+import {
+  contentInsetsOf,
+  hostedFloatsCoverText as floatsCoverText,
+  hostedLeadingFloats,
+  samePageSize,
+} from './continuous-section-sheet.ts';
 import type { LayoutBox, PageGeometry, PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { PageFurniture, SemanticLayoutOptions } from './semantic-layout.ts';
 import {
@@ -112,6 +118,7 @@ export type LayoutSectionFn = (
     readonly furniturePageNumberStart?: number;
     readonly balanceColumns?: boolean;
     readonly sectionMarkCollapses?: boolean;
+    readonly trailingHostFloats?: number;
     readonly markJoinsBreakSheet?: boolean;
     readonly continuedPageInsets?: PageContentInsets;
     readonly continuedPageFurniture?: ContinuedPageHost;
@@ -303,32 +310,6 @@ export function emptySectionNeedsBlankPage(
   breakType: DocumentSection['properties']['breakType']
 ): boolean {
   return breakType !== 'continuous';
-}
-
-/**
- * Whether two sections could occupy one sheet: identical page box (size / orientation).
- *
- * A sheet has ONE size. Layout honours `continuous` by continuing the column on the current
- * page; a continuous break that also changes paper size or orientation starts a new page.
- * Mid-page margin / header-distance changes stay on the sheet: the continued section takes
- * its own side margins below the resumed cursor (`continued-section-origin.ts`), and the host
- * sheet keeps its furniture.
- */
-function samePageSize(a: PageGeometry, b: PageGeometry): boolean {
-  return a.width === b.width && a.height === b.height;
-}
-
-/** One sheet's content box, as the insets a section pass flows against. */
-function contentInsetsOf(page: PageRecord): PageContentInsets {
-  const top = page.contentBox.y - page.box.y;
-  const left = page.contentBox.x - page.box.x;
-  return {
-    top,
-    bottom: page.box.height - top - page.contentBox.height,
-    height: page.contentBox.height,
-    left,
-    right: page.box.width - left - page.contentBox.width,
-  };
 }
 
 /**
@@ -531,9 +512,15 @@ export function* layoutMultiSectionDocumentSteps(
       samePageSize(geometries[index - 1]!, geometries[index]!)
   );
 
+  const hosted = [...hostedLeadingFloats(blocks, sections, geometries)];
+
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
     const section = sections[sectionIndex]!;
-    const slice = blocks.slice(section.blockStart, section.blockEndExclusive);
+    let trailingHostFloats = hosted[sectionIndex]!;
+    let slice = blocks.slice(
+      section.blockStart + (sectionIndex > 0 ? hosted[sectionIndex - 1]! : 0),
+      section.blockEndExclusive + trailingHostFloats
+    );
     const geometry = geometries[sectionIndex]!;
     const furniture = furnitureForSection(options, sectionIndex, sections.length);
     const prevSpan = multi?.spans[sectionIndex];
@@ -675,6 +662,7 @@ export function* layoutMultiSectionDocumentSteps(
           // The empty paragraph that carries this section's mark takes no flow height when the
           // next section is continuous: the next section starts where the content ended.
           ...(endsContinuous ? { sectionMarkCollapses: true } : {}),
+          ...(trailingHostFloats ? { trailingHostFloats } : {}),
           ...(markJoinsBreakSheet ? { markJoinsBreakSheet } : {}),
           lineCounterStart: lineCounter,
           // A continued section's local page 0 IS the host sheet, so its document page index
@@ -702,6 +690,18 @@ export function* layoutMultiSectionDocumentSteps(
         revision
       );
     let laid: SectionLayoutResult = replayed ?? (yield* layOut());
+    // Floats that cover text leave the sheet, to open the next one with the next section.
+    const floatsLeave: boolean = floatsCoverText(
+      laid,
+      slice,
+      trailingHostFloats,
+      continuedPageFurniture
+    );
+    if (floatsLeave) {
+      slice = slice.slice(0, -trailingHostFloats);
+      trailingHostFloats = hosted[sectionIndex] = 0;
+      laid = yield* layOut();
+    }
     // A continued section that puts nothing on its host sheet starts on its next sheet, so that
     // sheet is its first page and shows the `first` variant (`w:titlePg`, 17.10.6).
     if (
@@ -712,13 +712,13 @@ export function* layoutMultiSectionDocumentSteps(
       laid.pages[0]!.fragments.length === 0
     )
       laid = yield* layOut(1);
-    if (roundInputs && !replayed) rememberSectionRound(roundInputs, laid);
+    if (roundInputs && !replayed && !floatsLeave) rememberSectionRound(roundInputs, laid);
     sectionShells.push({ startIndex, at: laid.overflowShellAt });
     sectionReads.take(sectionSession);
     lineCounter = laid.lineCounter;
     flowCursorY = laid.endCursorY;
     flowSpaceAfter = laid.endSpaceAfter;
-    flowOpenPage = laid.endsOpenPage;
+    flowOpenPage = laid.endsOpenPage && !floatsLeave;
     previousGeometry = geometry;
 
     if (sectionSession) {
