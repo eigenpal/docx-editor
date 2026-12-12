@@ -440,10 +440,13 @@ export function defaultsTypography(
   defaultRun: readonly OoxmlProperty[],
   themeFonts: ThemeFonts
 ): Pick<CjkTypographySettings, 'sourceEastAsianFont' | 'eastAsianSpacing'> {
-  const sourceEastAsianFont = defaultsSelectEastAsianFace(defaultRun, themeFonts);
-  const spacing =
-    stylesRoot.namespaceUri !== WML_NAMESPACE_URI ||
-    omittedDocDefaults(stylesRoot).run ||
-    namesEastAsianFont(defaultRun);
-  return spacing ? { sourceEastAsianFont } : { sourceEastAsianFont, eastAsianSpacing: false };
+  const omitted =
+    stylesRoot.namespaceUri !== WML_NAMESPACE_URI || omittedDocDefaults(stylesRoot).run;
+  // Without authored run defaults the application's own East Asian face applies, so the
+  // answer stays open (absent) rather than false.
+  const face = omitted
+    ? {}
+    : { sourceEastAsianFont: defaultsSelectEastAsianFace(defaultRun, themeFonts) };
+  const spacing = omitted || namesEastAsianFont(defaultRun);
+  return spacing ? face : { ...face, eastAsianSpacing: false };
 }
