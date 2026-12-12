@@ -37,6 +37,18 @@ function renameTable(bytes: Uint8Array, from: string, to: string): Uint8Array {
   return copy;
 }
 
+/** `bytes` with its `OS/2` weight class set to `weight`. */
+function withWeightClass(bytes: Uint8Array, weight: number): Uint8Array {
+  const copy = bytes.slice();
+  const view = new DataView(copy.buffer);
+  for (let index = 0; index < view.getUint16(4); index += 1) {
+    const record = 12 + index * 16;
+    if (String.fromCharCode(...copy.subarray(record, record + 4)) !== 'OS/2') continue;
+    view.setUint16(view.getUint32(record + 8) + 4, weight);
+  }
+  return copy;
+}
+
 /** A one-face collection (`ttcf`) around `bytes`. */
 function collectionOf(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(16 + bytes.length);
@@ -248,6 +260,20 @@ describe('local font files', () => {
     reader.consider(['Garamond']);
     await settle();
     expect(fake.calls.filter((call) => call === 'queryLocalFonts')).toHaveLength(1);
+  });
+
+  test('a family of one black face reads that face as its regular face', async () => {
+    const black = withWeightClass(BOLD, 900);
+    expect(inspectLocalFace(black, 'DejaVuSans-Bold')?.weight).toBe(900);
+    const fake = fakeWindow({
+      faces: [{ family: 'Heavy Sans', postscriptName: 'DejaVuSans-Bold', bytes: black }],
+    });
+    const { reader } = files(fake.win);
+    reader.consider(['Heavy Sans']);
+    await settle();
+    expect(
+      reader.sources().map((source) => [source.request.family, source.request.weight])
+    ).toEqual([['Heavy Sans', 400]]);
   });
 
   test("'granted' that still asks for activation retries on the next trusted event", async () => {
