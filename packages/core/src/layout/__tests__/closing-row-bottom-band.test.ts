@@ -27,12 +27,20 @@ const cell = (texts: readonly string[], bottomSize: number) =>
     : '<w:bottom w:val="nil"/>') +
   `</w:tcBorders></w:tcPr>${texts.map(paragraph).join('')}</w:tc>`;
 
-/** The top of the paragraph after a one-row table whose cells differ in content and rule. */
-function afterTop(shortRule: number, tallRule: number): number {
+/** Top of the paragraph after a table whose last cells differ in content and rule. */
+function afterTop(
+  shortRule: number,
+  tallRule: number,
+  { earlierRows = '', spacing = 0 }: { earlierRows?: string; spacing?: number } = {}
+): number {
   const body =
-    '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/>' +
+    (spacing ? `<w:tblCellSpacing w:w="${spacing}" w:type="dxa"/>` : '') +
+    '<w:tblLayout w:type="fixed"/>' +
     '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
-    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    earlierRows +
+    '<w:tr>' +
     cell(['Short'], shortRule) +
     cell(['Tall1', 'Tall2', 'Tall3'], tallRule) +
     '</w:tr></w:tbl>' +
@@ -55,6 +63,24 @@ test('the widest bottom rule of the closing row sits below its tallest cell', ()
   // The wider of two rules wins.
   expect(afterTop(24, 6)).toBeCloseTo(39, 3);
   expect(afterTop(0, 0)).toBeCloseTo(36, 3);
+});
+
+test('a vertical merge above the last row does not suppress its shared bottom border', () => {
+  const row = (merge: string) =>
+    `<w:tr><w:tc><w:tcPr>${merge}</w:tcPr>${paragraph('')}</w:tc>${cell(['Other'], 0)}</w:tr>`;
+  const earlierRows = row('<w:vMerge w:val="restart"/>') + row('<w:vMerge/>');
+  const plain = afterTop(0, 0, { earlierRows });
+  expect(plain).toBeCloseTo(60);
+  expect(afterTop(24, 0, { earlierRows })).toBeCloseTo(plain + 3);
+  expect(afterTop(24, 8, { earlierRows })).toBeCloseTo(plain + 3);
+  expect(afterTop(0, 24, { earlierRows })).toBeCloseTo(plain + 3);
+});
+
+test('separate cells reserve only their own bottom border', () => {
+  const separate = { spacing: 40 };
+  const plain = afterTop(0, 0, separate);
+  expect(afterTop(24, 0, separate)).toBeCloseTo(plain);
+  expect(afterTop(0, 24, separate)).toBeCloseTo(plain + 3);
 });
 
 test('a merge restart leaves room for the closing border below its neighboring cell', () => {

@@ -250,7 +250,7 @@ export interface SemanticTableCell {
   /**
    * The rules that set the content insets, when they differ from `contentBorders`. On a
    * collapsed interior edge the cell on the right clears only its own left rule, not the
-   * winning rule that paints there.
+   * winning rule that paints there. Cells ending at the table bottom share its widest rule.
    */
   readonly insetBorders?: CellBorderBox;
   /**

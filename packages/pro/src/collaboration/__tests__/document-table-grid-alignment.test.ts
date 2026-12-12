@@ -6,6 +6,31 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+test('both editors clear the widest bottom border after a vertical merge', async () => {
+  const paragraph = (text: string) =>
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>' +
+    `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const row = (merge: string, text: string) =>
+    `<w:tr><w:tc><w:tcPr>${merge}</w:tcPr>${paragraph('')}</w:tc><w:tc>${paragraph(text)}</w:tc></w:tr>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    row('<w:vMerge w:val="restart"/>', 'First') +
+    row('<w:vMerge/>', 'Second') +
+    '<w:tr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="24"/></w:tcBorders></w:tcPr>' +
+    `${paragraph('Short')}</w:tc><w:tc>${paragraph('Tall')}${paragraph('Last')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After');
+  await checkPeers(source, 15, [['First', 'Second', 'Short', 'Tall', 'Last', 'After']], {
+    checkTable(table) {
+      const row = table.rows[2]!;
+      expect(row.box.height).toBeCloseTo(27);
+      expect(table.box.height).toBeCloseTo(51);
+      expect(row.cells[0]!.borders?.bottom?.widthPt).toBe(3);
+      expect(row.cells[1]!.borders?.bottom).toBeUndefined();
+    },
+  });
+});
+
 test('both editors keep an inset title and a bordered row on the same grid', async () => {
   const source =
     '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
