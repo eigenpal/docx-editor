@@ -149,6 +149,24 @@ export class TextWriter {
       // width, which places no ink of its own and keeps the run's underline metrics.
       if (span.text === '\t' && (span.style.underline || span.revisions?.length))
         return this.paint({ ...visit, span: { ...span, text: ' ' } }, page, marker);
+      // ECMA-376 Part 1 §17.3.3.32 w:tab (CT_Empty) advances to the next
+      // stop, even if the gap is narrower than a space. Give a short
+      // interior tab a blank glyph so copying the line keeps words apart.
+      // The next span still starts at its own absolute position.
+      if (
+        span.text === '\t' &&
+        !marker &&
+        absoluteBox.width > 0 &&
+        absoluteBox.width < span.style.fontSizePt &&
+        line.spans.length > 2 &&
+        span !== line.spans[0] &&
+        span !== line.spans.at(-1)
+      ) {
+        const style = { ...span.style, strike: false, doubleStrike: false };
+        return this.paint({ ...visit, span: { ...span, text: ' ', style } }, page, marker, {
+          padding: true,
+        });
+      }
       return '';
     }
     const report = (code: string, message: string): string => {

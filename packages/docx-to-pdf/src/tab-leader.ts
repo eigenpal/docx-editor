@@ -12,7 +12,7 @@ import { number as n, type Work } from './context.ts';
 
 export interface RepeatedGlyph {
   at?: (absoluteX: number) => string;
-  /** A gap at the edge of a repeat has no authored glyph. */
+  /** A plain tab or a gap beside a leader has no authored space glyph. */
   readonly padding?: true;
 }
 

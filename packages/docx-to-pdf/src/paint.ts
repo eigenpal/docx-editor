@@ -67,7 +67,7 @@ function extractedText(span: SemanticSpanVisit['span']): string {
   return element ? span.text : span.text.replaceAll('\u00ad', '-');
 }
 
-/** A span's text in its ActualText region. Tabs and breaks paint no glyph, so they have none. */
+/** Tabs use their painted spaces or leaders directly. Breaks have no glyph. */
 function spanLogicalText(visit: SemanticSpanVisit): string {
   return (visit.span.equation?.fallbackText ?? extractedText(visit.span)).replace(
     /[\t\n\r\f]/g,
@@ -535,7 +535,7 @@ export async function paint(
   // span keeps its logical Unicode in its own ActualText region.
   //
   // Per span, not per line: extractors give ActualText characters to the region's glyphs in
-  // order. A character without a painted glyph (a tab, hidden text, a marker separator) in a
+  // order. A character without a painted glyph (a break, hidden text, a marker separator) in a
   // line-wide region moved every later character of the line onto the next glyph.
   //
   // Not for a line with right-to-left text. MuPDF and Poppler lay ActualText characters out
