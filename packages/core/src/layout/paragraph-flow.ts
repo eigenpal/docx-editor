@@ -1510,9 +1510,9 @@ export function breakParagraph(
         if (!ensurePlacementWidth(fitWidth)) continue;
       } else if (borrowsSpace) {
         line.borrowedSpace = true;
-        if (flow?.spaceShrink?.everyAlignment) {
+        if (flow?.spaceShrink) {
           const start = opensWord ? line.spans.length : wordStartSpan;
-          const gained = compressLineSpaces(line, start, measurer, flow.spaceShrink.floor!);
+          const gained = compressLineSpaces(line, start, measurer, flow.spaceShrink);
           if (!opensWord) wordStartWidth += gained;
         }
         // Only this admission may compress the paragraph's last line when it is aligned.

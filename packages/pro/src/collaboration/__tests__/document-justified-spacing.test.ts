@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import type { TextMeasurer } from '@docx-editor.dev/core/layout';
 import { checkPeers } from './document-form-peer-support.ts';
 
 function justifiedCell(width: number, runs: string): string {
@@ -82,17 +83,19 @@ test('both editors preserve the no-break space between letters in a justified ce
   });
 });
 
+const shrinkMeasurer: TextMeasurer = {
+  measure: (text, style) =>
+    [...text].reduce(
+      (width, c) => width + (c === ' ' ? 4 + (style.shaping?.wordSpacingPt ?? 0) : 10),
+      0
+    ),
+  lineMetrics: () => ({ height: 14, baseline: 11 }),
+};
+
 test('both editors fit a number at a written hyphen during concurrent changes', async () => {
   const body = justifiedCell(2840, '<w:r><w:t>Name aa bb cc 12-34-56</w:t></w:r>') + '<w:p/>';
   await checkPeers(body, 15, [['Name ']], {
-    measurer: {
-      measure: (text, style) =>
-        [...text].reduce(
-          (width, c) => width + (c === ' ' ? 4 + (style.shaping?.wordSpacingPt ?? 0) : 10),
-          0
-        ),
-      lineMetrics: () => ({ height: 14, baseline: 11 }),
-    },
+    measurer: shrinkMeasurer,
     checkTable(table) {
       const block = table.rows[0]!.cells[0]!.blocks[0]!;
       if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
@@ -106,6 +109,30 @@ test('both editors fit a number at a written hyphen during concurrent changes', 
       const longer = lines[0]!.indexOf(' ') > 4;
       expect(lines[0]!.endsWith(longer ? 'cc' : '12-')).toBe(true);
       expect(lines[1]).toBe(longer ? '12-34-56' : '34-56');
+    },
+  });
+});
+
+test('both editors keep the blank before a word that moves across the margin', async () => {
+  const blank = ' '.repeat(20);
+  const body =
+    justifiedCell(3240, `<w:r><w:t xml:space="preserve">Name a a a a${blank}b</w:t></w:r>`) +
+    '<w:p/>';
+  await checkPeers(body, 15, [['Name ']], {
+    measurer: shrinkMeasurer,
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const first = block.lines[0]!.spans;
+      const text = first.map((span) => span.text).join('');
+      if (first[0]!.text.length > 5) {
+        expect(text.endsWith(blank)).toBe(true);
+        expect(block.lines[1]!.spans[0]!.text).toBe('b');
+        return;
+      }
+      expect(text.endsWith(blank + 'b')).toBe(true);
+      expect(first.every((span) => !span.lineEndWhitespace)).toBe(true);
+      expect(first.at(-1)!.box.x - first[0]!.box.x).toBeCloseTo(152, 6);
     },
   });
 });

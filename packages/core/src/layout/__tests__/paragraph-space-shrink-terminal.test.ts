@@ -123,6 +123,37 @@ test('no-break spaces are neither slots nor word ends for the last word', () => 
   }
 });
 
+test('spaces clipped at the margin keep their full count when the final word fits', () => {
+  const label = 'a a a a a';
+  const blank = ' '.repeat(20);
+  // Six glyphs and 24 spaces fit exactly when each space gives up one point.
+  for (const text of ['b', '.']) {
+    for (const parts of [[label + blank + text], [label, blank, text]]) {
+      const result = modern(paragraph(runs(parts), 132));
+      expect(content(result)).toEqual([label + blank + text]);
+      expect(wordEnd(result, text)).toBeCloseTo(132, 6);
+      const spans = linesOf(result)[0]!.spans;
+      expect(spans.every((span) => !span.lineEndWhitespace)).toBe(true);
+      expect(spacingOf(spans)).toEqual(spans.map((span) => (span.text.endsWith(' ') ? -1 : 0)));
+      const paragraphId = spans[0]!.range.paragraphId;
+      for (let i = 0; i <= blank.length; i++) {
+        const caret = caretAt(result, { paragraphId, offset: label.length + i }, measurer);
+        expect(caret!.x - spans[0]!.box.x).toBeCloseTo(62 + 3 * i, 6);
+      }
+    }
+  }
+});
+
+test('a final word wraps when the spaces at their minimum width leave too little room', () => {
+  const label = 'a a a a a';
+  const blank = ' '.repeat(20);
+  const result = modern(paragraph(runs([label, blank, 'b']), 131));
+  expect(content(result)).toEqual([label, 'b']);
+  const first = linesOf(result)[0]!.spans;
+  expect(first.map((s) => s.text).join('')).toBe(label + blank);
+  expect(first.at(-1)!.lineEndWhitespace).toBe(true);
+});
+
 test('the space floor and the expansion preference still decide for the last word', () => {
   expect(content(modern(paragraph(runs(['aa bb cc']), 65)))).toEqual(['aa bb', 'cc']);
   // Ten spaces could absorb the 9pt overflow, but the line without the word is only 1pt
