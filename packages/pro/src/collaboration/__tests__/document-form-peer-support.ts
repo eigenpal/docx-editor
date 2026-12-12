@@ -422,3 +422,20 @@ export async function checkPeers(
     harness.cleanup();
   }
 }
+
+export const picture = (id: number, anchor: boolean) => {
+  const type = anchor ? 'anchor' : 'inline';
+  const offset = anchor
+    ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
+    : '';
+  const flags = anchor
+    ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
+    : '';
+  return (
+    `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+    '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
+    `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
+  );
+};

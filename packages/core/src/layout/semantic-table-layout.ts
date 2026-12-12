@@ -372,12 +372,14 @@ function placeCellParagraph(
     startsParagraph && !collapseHeight ? groupOpeningExtentPt(continuesAbove, borders) : 0;
   // A square at a cell margin stays put when earlier paragraphs change height.
   // Include the distance in the break key only for paragraphs with anchored objects.
-  const contentAbove =
-    options?.inTableCell &&
-    options.contentAbove &&
-    anchorsAnyDrawing(paragraph, deps.inlineDrawingLayout)
-      ? options.contentAbove
-      : 0;
+  const hasCellAnchor =
+    options?.inTableCell && anchorsAnyDrawing(paragraph, deps.inlineDrawingLayout);
+  const contentAbove = hasCellAnchor ? (options.contentAbove ?? 0) : 0;
+  // The w:tcMar (CT_TcMar, ECMA-376 Part 1 §17.4.68) or w:tblCellMar
+  // (CT_TblCellMar, §17.4.42) insets separate the text area from the
+  // edges that constrain a wp:wrapSquare (CT_WrapSquare, §20.4.2.17).
+  const room = hasCellAnchor ? deps.inlinePictureRoom : undefined;
+  const cellFrame = room ? { x: room.left - originX, width: room.right - room.left } : undefined;
   const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId, contentAbove);
   const story = storyParagraphAnchorFlow(deps, anchorScope, paragraph, appliedBefore + topExtent);
   const rawZones = (anchorScope.anchorsWrapText && deps.pageExclusionZones?.()) || [];
@@ -404,6 +406,7 @@ function placeCellParagraph(
   const exclusionToken =
     exclusionLayoutToken(pageZones) +
     story.token +
+    (cellFrame ? `|cellFrame:${cellFrame.x}:${cellFrame.width}` : '') +
     (contentAbove ? `|cellAbove:${contentAbove}` : '') +
     (anchorDisplacement ? `|lift:${anchorDisplacement}` : '');
   const positionedExclusionToken = positionedParagraphExclusionToken(exclusionToken, top);
@@ -467,7 +470,7 @@ function placeCellParagraph(
           contentRight: cellBoxWidth,
           paragraphStartY: top,
           ...(anchorDisplacement ? { anchorParagraphStartY: top - anchorDisplacement } : {}),
-          ...cellAnchorFlow(cellBoxWidth, available, anchorScope),
+          ...cellAnchorFlow(cellBoxWidth, available, anchorScope, cellFrame),
           ...story.flow,
           ...(pageZones.length > 0 ? { pageExclusionZones: pageZones } : {}),
         },

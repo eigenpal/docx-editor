@@ -143,14 +143,24 @@ export function breakTimeCellPlacement(
   };
 }
 
-/** The anchor frame a cell-flow paragraph breaks against, and the scope that reads it. */
+/**
+ * Constrain a wrapping wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3)
+ * to the whole w:tc (CT_Tc, §17.4.65). In text coordinates its left
+ * edge can be negative because the origin is inside the cell margins.
+ */
 export function cellAnchorFlow(
   width: number,
   available: number,
-  scope: CellAnchorScope
+  scope: CellAnchorScope,
+  frame?: Pick<LayoutBox, 'x' | 'width'>
 ): { readonly anchorCellBox: LayoutBox; readonly cellAnchorScope: CellAnchorScope } {
   return {
-    anchorCellBox: Object.freeze({ x: 0, y: 0, width, height: Math.max(1, available) }),
+    anchorCellBox: Object.freeze({
+      x: frame?.x ?? 0,
+      y: 0,
+      width: frame?.width ?? width,
+      height: Math.max(1, available),
+    }),
     cellAnchorScope: scope,
   };
 }

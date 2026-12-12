@@ -22,7 +22,7 @@ import {
   sha256FontBytes,
 } from '@docx-editor.dev/core/layout';
 import { W, R } from './document-peer-support.ts';
-import { checkPeers } from './document-form-peer-support.ts';
+import { checkPeers, picture } from './document-form-peer-support.ts';
 
 const page =
   '<w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/>';
@@ -442,23 +442,6 @@ test('two editors keep legacy rows together across a page break', async () => {
   await checkPeers(rows + `<w:sectPr>${page}</w:sectPr>`, 14, [['Lead'], ['First', 'Last']]);
 });
 
-const picture = (id: number, anchor: boolean) => {
-  const type = anchor ? 'anchor' : 'inline';
-  const offset = anchor
-    ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
-    : '';
-  const flags = anchor
-    ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
-    : '';
-  return (
-    `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
-    `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
-    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
-    '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
-    `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
-  );
-};
-
 test('both editors wrap tabs that follow a full-width inline picture', async () => {
   const wide = picture(1, false).replaceAll('cx="254000"', 'cx="3048000"');
   const form =
@@ -531,6 +514,28 @@ test.each(['top', 'center', 'bottom'])(
     await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cellTop' });
   }
 );
+
+test('both editors wrap a label beside a picture in the cell margin', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0" distR="76200"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace('>25400<', '>-152400<')
+    .replace('>12700<', '>177800<');
+  const label = p('Label\nValue').replace('<w:r>', square + '<w:r>');
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="200" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>` +
+    `${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], {
+    pictures: 'cell',
+    checkTable(table, page) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Missing label');
+      const image = page.anchoredDrawings![0]!;
+      expect(block.lines[1]!.spans[0]!.box.x).toBeCloseTo(image.x + image.width + 6, 3);
+    },
+  });
+});
 
 test('two editors wrap cell text at the saved paragraph offset', async () => {
   const square = picture(1, true)
