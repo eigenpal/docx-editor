@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { liveBaseline, liveUpgrade } from './live-upgrade.mjs';
+import { liveBaseline, liveUpgrade, originalRelease } from './live-upgrade.mjs';
 import { read } from './common.mjs';
 
 const entry = { version: '2.44.0', format: 'docx-collaboration:1.5.5.1' };
@@ -77,6 +77,22 @@ test('both CI and publication run the shared release matrix', () => {
     );
   }
   expect(read('scripts/collaboration/test.mjs')).toContain(
-    'liveUpgrade(entry, info.format, directory, candidate)'
+    'liveUpgrade(entry, info.format, directory, candidate, run, previous)'
+  );
+});
+
+test('a format change must retain edits from the release before the bridge', () => {
+  const bridge = { ...entry, version: '2.45.0' };
+  const releases = [entry, bridge, next];
+  expect(originalRelease(releases, bridge, next.format)).toBe(entry);
+  expect(originalRelease(releases, bridge, entry.format)).toBeUndefined();
+  expect(originalRelease(releases, next, 'future')).toBeUndefined();
+  const execute = (_cmd: string, args: string[]) => {
+    if (args.includes('-e')) return 'function';
+    expect(args).toContain('--previous');
+    return success(scenarios);
+  };
+  expect(() => liveUpgrade(bridge, next.format, 'bridge', 'target', execute, 'original')).toThrow(
+    'pre-bridge room'
   );
 });

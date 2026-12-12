@@ -21,7 +21,7 @@ function option(name, fallback) {
 const port = Number(option('--port'));
 const rooms = option('--rooms');
 const serverId = randomUUID();
-const holdMs = Number(option('--hold-ms', '3000'));
+const holdMs = option('--hold-ms');
 const say = (line) => console.log(JSON.stringify(line));
 const recovering = process.env.COLLAB_RECOVER_FORMAT;
 if (recovering && recovering !== COLLABORATION_FORMAT_VERSION)
@@ -39,8 +39,7 @@ if (previous && !recovering)
     String(port),
     '--rooms',
     rooms,
-    '--hold-ms',
-    String(holdMs),
+    ...(holdMs ? ['--hold-ms', holdMs] : []),
     '--recovery-ms',
     option('--recovery-ms', '90000'),
   ]);
@@ -48,7 +47,7 @@ const extension = collaborationServerExtension({
   storage: db.storage,
   drainOnStop: !recovering,
   serverId,
-  holdMs,
+  ...(holdMs ? { holdMs: Number(holdMs) } : {}),
   onEvent: (event) => say({ event }),
 });
 const server = new Server({

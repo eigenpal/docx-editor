@@ -12,7 +12,14 @@ export function liveBaseline(releases, format, retryVersion) {
   return latest;
 }
 
-export function liveUpgrade(entry, format, earlier, later, execute = run) {
+// The last same-format predecessor supplies a real saved room for the bridge.
+export function originalRelease(releases, entry, format) {
+  if (format === entry.format) return;
+  const previous = releases[releases.indexOf(entry) - 1];
+  if (previous?.format === entry.format) return previous;
+}
+
+export function liveUpgrade(entry, format, earlier, later, execute = run, previous) {
   const changed = entry.format !== format;
   if (changed) {
     const capable = execute(
@@ -37,6 +44,7 @@ export function liveUpgrade(entry, format, earlier, later, execute = run) {
     resolve(earlier),
     '--later',
     resolve(later),
+    ...(previous ? ['--previous', resolve(previous)] : []),
     ...(changed ? [] : ['--only', 'same-format']),
   ]);
   const report = output.match(/^ROOM_RESULTS (.+)$/m);
@@ -45,6 +53,7 @@ export function liveUpgrade(entry, format, earlier, later, execute = run) {
   for (const name of changed ? scenarios : ['same-format'])
     assert.ok(evidence[name], `Missing live room test result for ${name}`);
   if (changed) {
+    if (previous) assert.ok(evidence.drain.original > 0, 'No edits from the pre-bridge room');
     assert.ok(evidence.crash.before > 0, 'Crash test admitted no edits');
     assert.equal(evidence.crash.lostWithTheCrash, 0, 'Crash recovery lost edits');
   }
