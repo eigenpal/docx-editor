@@ -51,6 +51,7 @@ import { FAITHFUL_RULES, rule, strokeRule } from './border-rule.ts';
 import { TextWriter } from './text.ts';
 import { comments, destinations, linkAnnotation } from './annotations.ts';
 import { markerMarkBox, markerRevisions } from './marker-markup.ts';
+import { cellLabelGap } from './paragraph-grid-origin.ts';
 import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
@@ -688,6 +689,13 @@ export async function paint(
               )
         );
         if (clipping) out.push('Q');
+        else if (logicalText && painted && group.length === 1) {
+          const gap = cellLabelGap(visit);
+          if (gap)
+            out.push(
+              separatorGlyph(text, page, visit, visit.absoluteBox.x + visit.absoluteBox.width, gap)
+            );
+        }
         linkAnnotation(doc, page, visit, names);
       }
       const outlines = text.takeOutlines();

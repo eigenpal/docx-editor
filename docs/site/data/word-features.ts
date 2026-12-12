@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Exports support review markup, system fonts, small capitals, substitute line heights, and rounded cell margins that preserve indents and borders. Missing handlers show a setup error.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Exports preserve list gaps, standalone cell symbols, indents, borders, small capitals, substitute line heights, system fonts, and review markup.',
     docsLink: '/docs/2.x/guides/export',
   },
   {

@@ -7,12 +7,71 @@ import type {
   ParagraphFragmentRecord,
   SemanticSpanVisit,
   StoryDrawingHost,
+  StyleSpanRecord,
+  TableCellFragmentRecord,
   TableFragmentRecord,
 } from '@docx-editor.dev/core/layout';
 import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
 type CellEdges = WeakMap<ParagraphFragmentRecord, number | 'leading-half-twip'>;
-const cellEdges = new WeakMap<StoryDrawingHost, CellEdges>();
+interface CellGrid {
+  readonly edges: CellEdges;
+  readonly labelGaps: WeakMap<StyleSpanRecord, number>;
+}
+const cellGrids = new WeakMap<StoryDrawingHost, CellGrid>();
+
+/**
+ * A symbol in its own w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65) and a label
+ * in the next cell of the w:tr (CT_Row, §17.4.78) are separate text.
+ * Only bridge a narrow gap between overlapping lines. A continuation
+ * of w:vMerge (CT_VMerge, §17.4.84) has no independent label.
+ */
+function recordLabelGap(
+  gaps: CellGrid['labelGaps'],
+  left: TableCellFragmentRecord,
+  right: TableCellFragmentRecord
+): void {
+  if (left.blocks.length !== 1 || left.vMergeContinue || right.vMergeContinue) return;
+  const mark = left.blocks[0]!;
+  const label = right.blocks[0];
+  if (
+    mark.kind !== 'paragraph' ||
+    mark.marker ||
+    mark.lines.length !== 1 ||
+    label?.kind !== 'paragraph' ||
+    label.marker
+  )
+    return;
+  const spans = mark.lines[0]!.spans;
+  const first = label.lines[0]?.spans[0];
+  if (
+    spans.length !== 1 ||
+    !first ||
+    first.style.hidden ||
+    !/^\S/u.test(first.text) ||
+    (first.style.shaping?.level ?? 0) % 2
+  )
+    return;
+  const symbol = spans[0]!;
+  if (!/^\p{So}$/u.test(symbol.text) || symbol.fieldAtom || symbol.equation || symbol.noteSeparator)
+    return;
+  const a = symbol.box;
+  const b = first.box;
+  const gap = b.x - a.x - a.width;
+  if (
+    gap > 0 &&
+    gap < symbol.style.fontSizePt &&
+    Math.max(a.y, b.y) < Math.min(a.y + a.height, b.y + b.height)
+  )
+    gaps.set(symbol, gap);
+}
+
+/** Only a line with one symbol needs to look for a neighboring cell label. */
+export function cellLabelGap(visit: SemanticSpanVisit): number {
+  return visit.line.spans.length === 1 && /^\p{So}$/u.test(visit.span.text)
+    ? (sharedCellGrid(visit.root.host).labelGaps.get(visit.span) ?? 0)
+    : 0;
+}
 
 /**
  * ECMA-376 Part 1, 17.3.1.12, w:ind (CT_Ind) offsets text from the
@@ -36,24 +95,28 @@ function textGridOrigin(visit: SemanticSpanVisit, start: number): number {
 }
 
 /**
- * Index shared grid edges once, only for stories that need cell rounding.
+ * Index shared grid edges and symbol labels together, once per story.
  * ECMA-376 Part 1 §17.4.48 w:tblGrid (CT_TblGrid) defines the shared edges.
  * The winning w:tcBorders (CT_TcBorders, §17.4.66) rule can belong to either
  * neighbor. At the first column, the outer rule can put the grid between
  * twips (w:tblBorders, CT_TblBorders, §17.4.38). Keep that case separate
  * from ties on interior edges.
  */
-function sharedCellEdges(host: StoryDrawingHost): CellEdges {
-  const known = cellEdges.get(host);
+function sharedCellGrid(host: StoryDrawingHost): CellGrid {
+  const known = cellGrids.get(host);
   if (known) return known;
   const edges: CellEdges = new WeakMap();
+  const labelGaps: CellGrid['labelGaps'] = new WeakMap();
   const tables: TableFragmentRecord[] = host.fragments.filter((block) => block.kind === 'table');
   while (tables.length) {
     const table = tables.pop()!;
     for (const row of table.rows) {
       for (const [index, cell] of row.cells.entries()) {
         const previous = row.cells[index - 1];
+        // w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1 §17.4.17)
+        // counts every column occupied by the previous cell.
         const adjacent = previous && previous.gridColumn + previous.gridSpan === cell.gridColumn;
+        if (adjacent) recordLabelGap(labelGaps, previous, cell);
         const rule = cell.borders?.left ?? (adjacent ? previous.borders?.right : undefined);
         const halfWidthTwips = ((rule?.widthPt ?? 0) / 2) * 20;
         const shared = !row.spacingFrame && Number.isInteger(halfWidthTwips);
@@ -69,8 +132,9 @@ function sharedCellEdges(host: StoryDrawingHost): CellEdges {
       }
     }
   }
-  cellEdges.set(host, edges);
-  return edges;
+  const grid = { edges, labelGaps };
+  cellGrids.set(host, grid);
+  return grid;
 }
 
 /**
@@ -124,7 +188,7 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
   // origins and free text keep the page rule. This affects only PDF painting.
   const fraction = snapped - Math.floor(snapped);
   if (fraction === 0.5 && !Number.isInteger(snapToGrid(origin)) && !visit.textboxDepth) {
-    const edge = sharedCellEdges(visit.root.host).get(visit.paragraph);
+    const edge = sharedCellGrid(visit.root.host).edges.get(visit.paragraph);
     if (typeof edge === 'number') {
       const start = visit.storyOrigin.x + edge;
       if (start < origin && Number.isInteger(snapToGrid(start / PDF_PAINT_GRID_PT)))
@@ -142,7 +206,7 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
     const twips = snapToGrid(origin * 20);
     if (
       twips - Math.floor(twips) === 0.5 &&
-      sharedCellEdges(visit.root.host).get(visit.paragraph) === 'leading-half-twip'
+      sharedCellGrid(visit.root.host).edges.get(visit.paragraph) === 'leading-half-twip'
     ) {
       const margin = Math.round(twips) / 20;
       return Math.round(snapToGrid(margin / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT - origin;
