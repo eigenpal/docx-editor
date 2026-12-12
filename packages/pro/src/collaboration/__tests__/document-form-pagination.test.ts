@@ -57,6 +57,21 @@ test('two editors leave room for the last border below a short first row', async
   await checkPeers(form, 15, [['Cell', 'Last'], ['After']]);
 });
 
+test('both editors keep the gap above a section mark at a table edge', async () => {
+  // The 4 pt gap puts the last line beyond the 145 pt body.
+  const form =
+    p('Lead', 94) +
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="400" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+    '<w:p><w:pPr><w:spacing w:before="80" w:after="0" w:line="280" w:lineRule="exact"/>' +
+    `<w:sectPr>${page}</w:sectPr></w:pPr></w:p>` +
+    p('After') +
+    `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Cell'], ['After']]);
+});
+
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
   const cell = (text: string) =>

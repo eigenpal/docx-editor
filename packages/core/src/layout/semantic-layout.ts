@@ -122,7 +122,12 @@ import {
 import { keptFloatAnchor } from './balanced-float-anchors.ts';
 import { createEarlierLinePush, ownTableStaysForAnchor } from './earlier-line-push.ts';
 import { createStackPlacement } from './table-float-stack.ts';
-import { isBareSectionMark, markCarriedAfter, markStaysAfterTable } from './section-mark-break.ts';
+import {
+  isBareSectionMark,
+  markCarriedAfter,
+  markKeepsSpaceBefore,
+  markStaysAfterTable,
+} from './section-mark-break.ts';
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
@@ -1816,11 +1821,13 @@ function* layoutBlocksPass(
   /** The mark a trailing page break kept on its own sheet (`markJoinsBreakSheet`). */
   let markOnBreakSheet = -1;
   /** `markStaysAfterTable` for the paragraph at `at`, before a continuous section. */
-  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean => {
+  const closingTableAt = (at: number, entry: PreparedParagraph): OoxmlElement | undefined => {
     const previous = prepared[at - 1];
-    if (!options.sectionMarkCollapses || previous?.kind !== 'table') return false;
+    if (!options.sectionMarkCollapses || previous?.kind !== 'table') return undefined;
     const anchor = positionedByTable.get(previous.table.id);
-    return markStaysAfterTable(entry.paragraph, anchor, options.compatibilityMode);
+    return markStaysAfterTable(entry.paragraph, anchor, options.compatibilityMode)
+      ? previous.table
+      : undefined;
   };
   // Before a continuous section, the empty closing mark is out of flow; its fragment stays.
   const collapsesSectionMark = (at: number, lines?: readonly PendingLine[]): boolean => {
@@ -1829,7 +1836,7 @@ function* layoutBlocksPass(
     if (options.sectionMarkCollapses !== true || at === 0 || anchorsFrames(prepared[at - 1]))
       return false;
     const mark = emptySectionMarkAt(at, lines);
-    return mark !== undefined && !breaksBeforeAt(at, mark) && !staysAfterTable(at, mark);
+    return mark !== undefined && !breaksBeforeAt(at, mark) && !closingTableAt(at, mark);
   };
   // `w:keepNext` chains. Members measure at THIS column's width (a memo hit when equal).
   const keepChains = keepNextChains(
@@ -2058,8 +2065,11 @@ function* layoutBlocksPass(
     const preparedEntry = prepared[index]!;
     const preparedSpacing =
       preparedEntry.kind === 'paragraph' ? preparedEntry.spacing : entry.spacing;
+    const closingTable = preparedSpacing.before > 0 ? closingTableAt(index, entry) : undefined;
     const startBefore =
-      staysAfterTable(index, entry) && emptySectionMarkAt(index) !== undefined
+      closingTable &&
+      emptySectionMarkAt(index) &&
+      (positionedByTable.has(closingTable.id) || !markKeepsSpaceBefore(paragraph, closingTable))
         ? 0
         : spaceBeforeAt(index, entry, preparedSpacing.before);
     const authoredSpacing =

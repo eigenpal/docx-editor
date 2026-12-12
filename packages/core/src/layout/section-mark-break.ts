@@ -1,6 +1,18 @@
 // Where an empty section mark stays when a page break precedes it or it carries its own.
 
-import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
+import {
+  readTwipsMeasure,
+  WML_NAMESPACE_URI,
+  type OoxmlElement,
+  type OoxmlNode,
+} from '@docx-editor.dev/core/store';
+import {
+  isWmlElement,
+  wmlAttributeValue,
+  wmlChildNamed,
+} from '../store/store/tree-op-table-shared.ts';
+import { readRowHeight } from './table-row-properties.ts';
+import { readTableBorders } from './table-borders.ts';
 import type { PositionedTableAnchor } from './table-float-position.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { paragraphMarkHidden } from './hidden-paragraph-mark.ts';
@@ -141,7 +153,7 @@ export function isBareSectionMark(paragraph: OoxmlElement): boolean {
  * Whether an empty section mark before a continuous section stays in the flow because a table
  * is directly before it (`w:sectPr`, `CT_SectPr`, ECMA-376 Part 1 §17.6.18; `w:type`,
  * `CT_SectType`, §17.6.22). The mark is then the paragraph that closes the table: it keeps its
- * line and its space after, and its space before is not applied. Compatibility mode 15 and
+ * line and its space after. See markKeepsSpaceBefore for the gap above it. Mode 15 and
  * later only; in legacy modes the mark takes no room after a table either.
  *
  * For a floating table (`w:tblpPr`, `CT_TblPPr`, §17.4.57) positioned relative to the
@@ -161,6 +173,37 @@ export function markStaysAfterTable(
     hasCompatibilityRule(compatibilityMode, 'sectionMarkAfterTableKeepsLine') &&
     !paragraphMarkHidden(mark)
   );
+}
+
+/**
+ * An inline table can set its closing edge with a row height (w:trHeight, CT_Height,
+ * ECMA-376 Part 1 §17.4.80) or a bottom rule (w:tblBorders, CT_TblBorders, §17.4.38,
+ * w:bottom, CT_Border, §17.4.4). A visible section mark that closes that table keeps
+ * its own gap above the line (w:spacing, CT_Spacing, §17.3.1.33). Inherited spacing
+ * alone does not add a gap. A plain, content-sized row keeps the mark flush.
+ */
+export function markKeepsSpaceBefore(mark: OoxmlElement, table: OoxmlElement): boolean {
+  const props = wmlChildNamed(mark, 'pPr');
+  const spacing = props && wmlChildNamed(props, 'spacing');
+  if (!spacing || (readTwipsMeasure(wmlAttributeValue(spacing, 'before')) ?? 0) <= 0) return false;
+  // A positive fallback can accompany automatic or line-based spacing.
+  const auto = wmlAttributeValue(spacing, 'beforeAutospacing');
+  if (
+    auto === '1' ||
+    auto === 'true' ||
+    auto === 'on' ||
+    wmlAttributeValue(spacing, 'beforeLines') !== undefined
+  )
+    return false;
+  for (let index = table.children.length - 1; index >= 0; index--) {
+    const row = table.children[index]!;
+    if (!isWmlElement(row, 'tr')) continue;
+    return (
+      readRowHeight(wmlChildNamed(row, 'trPr')).rule !== 'auto' ||
+      readTableBorders(wmlChildNamed(table, 'tblPr')).bottom.state === 'edge'
+    );
+  }
+  return false;
 }
 
 /**

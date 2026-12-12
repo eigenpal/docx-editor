@@ -876,7 +876,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set page size, orientation, and margins per section or document. Insert, delete, or retype next-page and continuous section breaks. Odd-page and even-page breaks display, but you cannot insert them.',
+      'Set page size, orientation, and margins, and edit next-page or continuous section breaks. A section break can keep spacing after a table with a bottom border or a specified final row height. You can display odd-page and even-page breaks but cannot insert them.',
   },
   {
     id: 'layout.headers-footers',
