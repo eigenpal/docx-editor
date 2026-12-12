@@ -325,12 +325,12 @@ export function createParagraphDrawingWrap(options: {
         })
         .map((candidate) => {
           if (
-            candidate.sourceKind === 'table' &&
+            wrapsAdjacentColumns(candidate) &&
             !candidate.earlierSection &&
             options.columns.count > 1 &&
             candidate.columnIndex !== columnIndex
           ) {
-            // Clip the same table to the column where this line will appear.
+            // Clip the wrap area to the column where this line will appear.
             // Its anchor column can have a different width or no room beside it.
             const left = options.columns.lefts[columnIndex]!;
             const width = options.columns.widths[columnIndex]!;
@@ -472,6 +472,14 @@ export interface FollowingBreak {
   readonly breakWithout: (anchorId: string) => readonly PendingLine[];
 }
 
+// Fixed page frames (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11)
+// also wrap lines in any column they reach (w:cols, CT_Columns, §17.6.4).
+function wrapsAdjacentColumns(zone: ExclusionZone): boolean {
+  return (
+    zone.sourceKind === 'table' || (zone.sourceKind === 'frame' && zone.pageFramedBand === true)
+  );
+}
+
 /**
  * A floating table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) can cover
  * another column (w:cols, CT_Columns, §17.6.4). The anchor order check above
@@ -484,7 +492,7 @@ function reachesAcross(
   width: number | undefined
 ): boolean {
   if (left === undefined || width === undefined) return false;
-  if (zone.sourceKind !== 'table' && !zone.reachesEarlierLines) return false;
+  if (!wrapsAdjacentColumns(zone) && !zone.reachesEarlierLines) return false;
   const band = zone.verticalBand;
   return band.x < left + width && band.x + band.width > left;
 }

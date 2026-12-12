@@ -54,6 +54,6 @@ export function sameSectionParagraphOrder<
 
 /** Column layout and wrap probes decide whether an authored paragraph frame participates. */
 export function framePolicy(columns: number, disabled?: ReadonlySet<string>): string {
-  if (columns !== 1) return 'columns';
-  return disabled?.size ? JSON.stringify([...disabled].sort()) : 'body';
+  const mode = columns === 1 ? 'body' : 'columns';
+  return disabled?.size ? mode + JSON.stringify([...disabled].sort()) : mode;
 }

@@ -178,6 +178,32 @@ test('both editors wrap a second column around a table anchored in the first col
   });
 });
 
+test('both editors wrap the second column around a shared page frame', async () => {
+  const frame =
+    '<w:framePr w:vAnchor="page" w:hAnchor="page" w:x="3240" w:y="600" w:w="2160" w:wrap="around"/>';
+  const framed = (text: string) => p(text, 12).replace('<w:pPr>', '<w:pPr>' + frame);
+  const form =
+    framed('Title') +
+    '<w:tbl><w:tblPr><w:tblW w:w="2160" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2160"/></w:tblGrid>' +
+    `<w:tr><w:tc>${framed('Cell')}</w:tc></w:tr></w:tbl>` +
+    framed('Caption') +
+    p('First', 12) +
+    '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' +
+    p('Last', 12) +
+    `<w:sectPr>${page}<w:cols w:num="2" w:space="480"/></w:sectPr>`;
+  await checkPeers(form, 15, [['Title', 'Cell', 'Last']], {
+    measurer: createFixedMeasurer(6, 12),
+    checkTable(table, sheet) {
+      expect(table.box.x).toBeCloseTo(132, 4);
+      expect(table.box.y).toBeCloseTo(12, 4);
+      const last = sheet.fragments.at(-1)!;
+      expect(last.box.x).toBeCloseTo(132, 4);
+      expect(last.box.y).toBeGreaterThanOrEqual(36);
+    },
+  });
+});
+
 test('both editors keep a table between the paragraphs of a shared frame', async () => {
   const frame =
     '<w:framePr w:vAnchor="page" w:hAnchor="page" w:x="600" w:y="960" w:w="2400" w:wrap="around"/>';

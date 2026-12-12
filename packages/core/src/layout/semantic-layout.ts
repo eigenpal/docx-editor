@@ -768,12 +768,16 @@ function* layoutBlocksPass(
         : block.kind === 'table'
           ? refTokenForTableBlock(block, refFields)
           : styleSeparatorToken(block, (member) => refFields.tokenForParagraph(member.id));
+    const frameMode = options.disabledParagraphFrameIds?.has(block.id)
+      ? 'off'
+      : columns.count === 1
+        ? 'body'
+        : 'page';
     const memo = preparedBlocks.get(block);
     if (
       memo &&
       memo.contentWidth === availableWidth &&
-      memo.frameEnabled ===
-        (columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id)) &&
+      memo.frameMode === frameMode &&
       memo.marksPageBreak === marksPageBreak &&
       memo.producer === producer &&
       memo.drawingToken === paragraphDrawingToken &&
@@ -816,14 +820,15 @@ function* layoutBlocksPass(
         options.paragraphLineUnitPt
       );
       const frame =
-        columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id)
+        frameMode !== 'off'
           ? resolveParagraphFrame(
               block,
               preparedParagraph,
               measurer,
               styleCascade,
               options.inlineDrawingLayout,
-              options.compatibilityMode
+              options.compatibilityMode,
+              frameMode === 'page'
             )
           : undefined;
       if (frame)
@@ -900,7 +905,7 @@ function* layoutBlocksPass(
     }
     preparedBlocks.set(block, {
       contentWidth: availableWidth,
-      frameEnabled: columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id),
+      frameMode,
       marksPageBreak,
       producer,
       drawingToken: paragraphDrawingToken,

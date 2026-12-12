@@ -32,17 +32,25 @@ const table = (first: string, second = first) =>
   `<w:tr>${cell('Left', first)}${cell('Right', second)}</w:tr></w:tbl>`;
 
 /** The first line box of each text, with its page. */
-function linesByText(body: string): Map<string, { page: number; x: number; y: number }> {
+function linesByText(
+  body: string
+): Map<string, { page: number; x: number; y: number; textX: number }> {
   const layout = layoutSemanticDocument(load(body), 1, {
     measurer: createFixedMeasurer(6, 12),
     compatibilityMode: 15,
     geometry: { width: 400, height: 400, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
   });
-  const boxes = new Map<string, { page: number; x: number; y: number }>();
+  const boxes = new Map<string, { page: number; x: number; y: number; textX: number }>();
   layout.pages.forEach((page, index) => {
     for (const line of linesOf({ pages: [page] } as typeof layout)) {
       const text = line.spans.map((span) => span.text).join('');
-      if (!boxes.has(text)) boxes.set(text, { page: index, x: line.box.x, y: line.box.y });
+      if (!boxes.has(text))
+        boxes.set(text, {
+          page: index,
+          x: line.box.x,
+          y: line.box.y,
+          textX: line.spans[0]?.box.x ?? line.contentX,
+        });
     }
   });
   return boxes;
@@ -110,5 +118,53 @@ test('equal coordinates do not join distinct frames or explicitly positioned tab
     const boxes = linesByText(paragraph('Caption', FRAME) + content + paragraph('Anchor'));
     expect(boxes.get('Caption')!.y).toBeCloseTo(100, 3);
     expect(boxes.get('Left')!.y).toBeCloseTo(100, 3);
+  }
+});
+
+const columns = '<w:sectPr><w:cols w:num="2" w:space="400"/></w:sectPr>';
+const turn = '<w:p><w:r><w:br w:type="column"/></w:r></w:p>';
+const onPage =
+  '<w:framePr w:hAnchor="page" w:vAnchor="page" w:x="4200" w:y="0" w:w="3800" w:wrap="around"/>';
+
+test('a fixed page frame reserves its height in the column it covers', () => {
+  const body =
+    paragraph('Title', onPage) +
+    table(onPage) +
+    paragraph('Caption', onPage) +
+    paragraph('Lead') +
+    turn +
+    paragraph('After') +
+    columns;
+  const lines = linesByText(body);
+  expect(lines.get('Title')!.x).toBeCloseTo(210, 4);
+  expect(lines.get('Title')!.y).toBeCloseTo(0, 4);
+  expect(lines.get('Left')!.y).toBeCloseTo(12, 4);
+  expect(lines.get('Caption')!.y).toBeCloseTo(24, 4);
+  expect(lines.get('Lead')!.x).toBeCloseTo(0, 4);
+  expect(lines.get('Lead')!.y).toBeCloseTo(0, 4);
+  expect(lines.get('After')!.x).toBeCloseTo(210, 4);
+  expect(lines.get('After')!.y).toBeGreaterThanOrEqual(36);
+});
+
+test('a narrow page frame leaves the rest of the target column open', () => {
+  const narrow = onPage.replace('w:w="3800"', 'w:w="1200" w:h="1200" w:hRule="exact"');
+  const lines = linesByText(
+    paragraph('Title', narrow) + paragraph('Lead') + turn + paragraph('After') + columns
+  );
+  expect(lines.get('Lead')!.y).toBeCloseTo(0, 4);
+  expect(lines.get('After')!.textX).toBeCloseTo(270, 4);
+  expect(lines.get('After')!.y).toBeLessThan(60);
+});
+
+test('column-relative frames, automatic widths, and unsupported wrapping still use column flow', () => {
+  for (const props of [
+    onPage.replace('w:w="3800"', ''),
+    onPage.replace('w:hAnchor="page"', 'w:hAnchor="text"'),
+    onPage.replace('w:vAnchor="page"', 'w:vAnchor="text"'),
+    onPage.replace('w:wrap="around"', 'w:wrap="none"'),
+  ]) {
+    const lines = linesByText(paragraph('Title', props) + paragraph('Lead') + columns);
+    expect(lines.get('Title')!.x).toBeCloseTo(0, 4);
+    expect(lines.get('Lead')!.y).toBeCloseTo(12, 4);
   }
 });
