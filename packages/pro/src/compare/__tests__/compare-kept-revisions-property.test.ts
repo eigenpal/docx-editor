@@ -263,8 +263,6 @@ test('random markups with tables, rows, and formatting records: every result hol
         const state = cases.pick<Row['state']>(['plain', 'plain', 'ins', 'del']);
         return { state, paragraph: cases.paragraph(true, state === 'plain' ? undefined : state) };
       });
-      if (rows.every((row) => row.state === 'del'))
-        rows[0] = { state: 'plain', paragraph: cases.paragraph(true) };
       const after = [cases.paragraph(true)];
       const original = buildDocx({
         body:
@@ -282,7 +280,10 @@ test('random markups with tables, rows, and formatting records: every result hol
           acceptedLines(before)
             .map((line) => plainParagraph(cases.edit(line)))
             .join('') +
-          table(keptRows.map((line) => rowXml(cases, plainParagraph(line), 'plain'))) +
+          // A table whose rows the original all deletes is gone from the revised document.
+          (keptRows.length > 0
+            ? table(keptRows.map((line) => rowXml(cases, plainParagraph(line), 'plain')))
+            : '') +
           acceptedLines(after)
             .map((line) => plainParagraph(cases.edit(line)))
             .join(''),

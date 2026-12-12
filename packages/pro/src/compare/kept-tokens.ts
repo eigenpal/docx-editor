@@ -51,6 +51,8 @@ export interface ParagraphInfo {
   readonly node: ElementNode;
   /** The element that holds the paragraph: a body, cell, content control, or note. */
   readonly parent: ElementNode;
+  /** The block elements from the part's root to `parent`, outermost first. */
+  readonly ancestors: readonly ElementNode[];
   readonly row: ElementNode | undefined;
   readonly leaves: Leaf[];
   readonly pPr: ElementNode | undefined;
@@ -75,7 +77,13 @@ export type OriginalEvent =
   | { readonly type: 'token'; readonly token: Token }
   | { readonly type: 'leaf'; readonly leaf: Leaf }
   | { readonly type: 'mark'; readonly paragraph: ParagraphInfo }
-  | { readonly type: 'row'; readonly row: ElementNode; readonly table: ElementNode };
+  | { readonly type: 'row'; readonly row: ElementNode; readonly table: ElementNode }
+  /** A table whose rows the original all deletes, with the block elements that hold it. */
+  | {
+      readonly type: 'table';
+      readonly table: ElementNode;
+      readonly ancestors: readonly ElementNode[];
+    };
 
 export interface TokenizedPart {
   readonly tokens: Token[];
@@ -169,27 +177,38 @@ export function tokenizePart(root: ElementNode, view: TokenView): TokenizedPart 
     rowTables: new Map(),
   };
   const hides = view === 'accepted' ? DELETIONS : INSERTIONS;
-  walkBlocks(root, root, undefined, undefined, out, view, hides);
+  walkBlocks(root, [root], undefined, undefined, out, view, hides);
   return out;
 }
 
 function walkBlocks(
   node: ElementNode,
-  parent: ElementNode,
+  path: readonly ElementNode[],
   row: ElementNode | undefined,
   table: ElementNode | undefined,
   out: TokenizedPart,
   view: TokenView,
   hides: ReadonlySet<string>
 ): void {
+  const inner = (child: ElementNode) => [...path, child];
   for (const child of elementChildren(node)) {
     if (child.namespaceUri === W_NS && SKIPPED_BLOCKS.has(child.localName)) continue;
     if (isW(child, 'p')) {
-      paragraph(child, parent, row, out, view, hides);
+      paragraph(child, path, row, out, view, hides);
       continue;
     }
     if (isW(child, 'tbl')) {
-      walkBlocks(child, child, row, child, out, view, hides);
+      // A table the original deletes row by row goes whole on accept: one deleted block.
+      const rows = elementChildren(child).filter((kid) => isW(kid, 'tr'));
+      if (
+        view === 'accepted' &&
+        rows.length > 0 &&
+        rows.every((kid) => rowRevision(kid, DELETIONS) !== undefined)
+      ) {
+        out.events.push({ type: 'table', table: child, ancestors: path });
+        continue;
+      }
+      walkBlocks(child, inner(child), row, child, out, view, hides);
       continue;
     }
     if (isW(child, 'tr')) {
@@ -199,7 +218,7 @@ function walkBlocks(
         out.events.push({ type: 'row', row: child, table: table ?? node });
         continue;
       }
-      walkBlocks(child, child, child, table, out, view, hides);
+      walkBlocks(child, inner(child), child, table, out, view, hides);
       continue;
     }
     if (
@@ -211,27 +230,36 @@ function walkBlocks(
       // Notes and comments stay in order; the boundary keeps two of them from pairing as one.
       const token: Token = {
         key: `\u0002${child.localName}`,
-        paragraph: emptyParagraph(child, parent),
+        paragraph: emptyParagraph(child, path),
         isMark: false,
         hidden: false,
       };
       out.tokens.push(token);
       out.events.push({ type: 'token', token });
-      walkBlocks(child, child, row, table, out, view, hides);
+      walkBlocks(child, inner(child), row, table, out, view, hides);
       continue;
     }
     // Block content controls, custom XML, and other containers hold blocks.
-    walkBlocks(child, child, row, table, out, view, hides);
+    walkBlocks(child, inner(child), row, table, out, view, hides);
   }
 }
 
-function emptyParagraph(node: ElementNode, parent: ElementNode): ParagraphInfo {
-  return { node, parent, row: undefined, leaves: [], pPr: undefined, markRPr: undefined };
+function emptyParagraph(node: ElementNode, ancestors: readonly ElementNode[]): ParagraphInfo {
+  const parent = ancestors[ancestors.length - 1]!;
+  return {
+    node,
+    parent,
+    ancestors,
+    row: undefined,
+    leaves: [],
+    pPr: undefined,
+    markRPr: undefined,
+  };
 }
 
 function paragraph(
   node: ElementNode,
-  parent: ElementNode,
+  ancestors: readonly ElementNode[],
   row: ElementNode | undefined,
   out: TokenizedPart,
   view: TokenView,
@@ -239,7 +267,8 @@ function paragraph(
 ): void {
   const pPr = childNamed(node, 'pPr');
   const markRPr = pPr && childNamed(pPr, 'rPr');
-  const info: ParagraphInfo = { node, parent, row, leaves: [], pPr, markRPr };
+  const parent = ancestors[ancestors.length - 1]!;
+  const info: ParagraphInfo = { node, parent, ancestors, row, leaves: [], pPr, markRPr };
   out.paragraphs.push(info);
   // A row the result inserts holds only inserted content; its marks hide with it.
   const rowHidden =

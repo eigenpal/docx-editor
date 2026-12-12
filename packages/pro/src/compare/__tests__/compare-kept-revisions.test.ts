@@ -62,6 +62,28 @@ function withNoteRuns(bytes: Uint8Array, runs: string): Uint8Array {
   return writeOoxmlPackage(withPart(pkg, read.part));
 }
 
+/** `bytes` with the XML of the part whose root is `root` changed by `edit`. */
+function patched(bytes: Uint8Array, root: string, edit: (xml: string) => string): Uint8Array {
+  const pkg = packageOf(bytes);
+  const part = [...pkg.parts.values()].find((item) => item.root.localName === root)!;
+  const read = readOoxmlPart(edit(serializeOoxmlPart(part)), {
+    name: part.name,
+    contentType: part.contentType,
+  });
+  if (!read.ok) throw new Error(read.reason);
+  return writeOoxmlPackage(withPart(pkg, read.part));
+}
+
+/** `bytes` with the final section's header used by a first section that ends after one paragraph. */
+function headerInFirstSection(bytes: Uint8Array): Uint8Array {
+  return patched(bytes, 'document', (xml) => {
+    const reference = /<w:headerReference\b[^>]*\/>/.exec(xml)![0];
+    return xml
+      .replace(reference, '')
+      .replace('<w:p>', `<w:p><w:pPr><w:sectPr>${reference}</w:sectPr></w:pPr>`);
+  });
+}
+
 type Element = Exclude<OoxmlNode, { kind: 'textValue' }>;
 const isElement = (node: OoxmlNode): node is Element => node.kind !== 'textValue';
 const kids = (node: Element): Element[] => node.children.filter(isElement) as Element[];
@@ -324,6 +346,119 @@ describe('keepOriginalRevisions', () => {
     const xml = serializeOoxmlPart(mainPart(packageOf(result.bytes)));
     expect(xml).toMatch(/<w:trPr>(?:(?!<\/w:trPr>).)*<w:ins\b[^>]*Counterparty/s);
     expect(xml).toMatch(/<w:trPr>(?:(?!<\/w:trPr>).)*<w:del\b[^>]*Counterparty/s);
+  });
+
+  test('keeps a table the original deletes row by row', () => {
+    const deletedRow = (id: number, text: string) =>
+      `<w:tr><w:trPr><w:del w:id="${id}" ${THEM}/></w:trPr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(del(id + 1, dr(text)))}</w:tc></w:tr>`;
+    const table = `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${deletedRow(1, 'Old fee')}${deletedRow(3, 'Old tax')}</w:tbl>`;
+    const original = buildDocx({ body: p(r('Before the table.')) + table + p(r('After it.')) });
+    const revised = buildDocx({ body: p(r('Before the table.')) + p(r('After it, revised.')) });
+    const result = compareDocuments(original, revised, {
+      authorName: 'Us',
+      date: DATE,
+      keepOriginalRevisions: true,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expectViews(result.bytes, original, revised);
+    const xml = serializeOoxmlPart(mainPart(packageOf(result.bytes)));
+    expect(xml.match(/<w:tr\b/g)?.length).toBe(2);
+  });
+
+  test('keeps deleted paragraphs next to a table', () => {
+    const table = `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(r('Cell text.'))}</w:tc></w:tr></w:tbl>`;
+    const gone = (id: number, text: string) => p(del(id + 1, dr(text)), markDel(id));
+    const original = buildDocx({
+      body: gone(1, 'A deleted heading.') + table + gone(3, 'A deleted note.') + p(r('End.')),
+    });
+    const revised = buildDocx({
+      body: table.replace('Cell text.', 'Cell text, revised.') + p(r('End.')),
+    });
+    const result = compareDocuments(original, revised, {
+      authorName: 'Us',
+      date: DATE,
+      keepOriginalRevisions: true,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expectViews(result.bytes, original, revised);
+    const body = markup(mainPart(packageOf(result.bytes)));
+    expect(body[0]).toBe('[-Counterparty]A deleted heading. ¶[-Counterparty]');
+    expect(body[2]).toBe('[-Counterparty]A deleted note. ¶[-Counterparty]');
+  });
+
+  test('pairs many deleted links past the edit limit of the diff', () => {
+    const links = Array.from({ length: 900 }, (_, index) =>
+      p(`<w:hyperlink w:anchor="a${index}">${r(`Link ${index}`)}</w:hyperlink>`)
+    ).join('');
+    const original = buildDocx({ body: p(ins(1, r('Added.'))) + links });
+    const revised = buildDocx({ body: p(r('Added.')) });
+    const result = compareDocuments(original, revised, {
+      authorName: 'Us',
+      date: DATE,
+      keepOriginalRevisions: true,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expectViews(result.bytes, original, revised);
+  });
+
+  test('refuses a numbering change, which it cannot keep', () => {
+    const numPr = `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins w:id="1" ${THEM}/></w:numPr></w:pPr>`;
+    const result = keep({ body: p(r('Item.'), numPr) }, { body: p(r('Item, revised.')) });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+    });
+  });
+
+  test("keeps revisions in comments and in an earlier section's header", () => {
+    const reference = '<w:r><w:commentReference w:id="0"/></w:r>';
+    const spec = (body: string, header: string): DocSpec => ({
+      body,
+      headers: { default: header, first: undefined, even: undefined },
+      comments: [{ id: 0, author: 'Reviewer', text: 'COMMENT' }],
+    });
+    const original = patched(
+      headerInFirstSection(
+        buildDocx(
+          spec(
+            p(r('First section.')) + p(`${r('Fees apply.')}${reference}`),
+            p(`${r('Draft ')}${ins(11, r('for signature'))}`)
+          )
+        )
+      ),
+      'comments',
+      (xml) =>
+        xml.replace(
+          '<w:r><w:t>COMMENT</w:t></w:r>',
+          `${r('Check ')}${del(12, dr('the old '))}${r('fee.')}`
+        )
+    );
+    const revised = patched(
+      headerInFirstSection(
+        buildDocx(
+          spec(
+            p(r('First section.')) + p(`${r('Fees always apply.')}${reference}`),
+            p(r('Draft for signature'))
+          )
+        )
+      ),
+      'comments',
+      (xml) => xml.replace('COMMENT', 'Check fee.')
+    );
+    const result = compareDocuments(original, revised, {
+      authorName: 'Us',
+      date: DATE,
+      keepOriginalRevisions: true,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expectViews(result.bytes, original, revised);
+    const parts = [...packageOf(result.bytes).parts.values()];
+    const header = parts.find((part) => part.root.localName === 'hdr')!;
+    expect(markup(header)).toEqual(['Draft |[+Counterparty]for signature']);
+    const comments = parts.find((part) => part.root.localName === 'comments')!;
+    // The compare keeps the comments of both documents; the original's keeps its deletion.
+    expect(markup(comments)).toContain('Check |[-Counterparty]the old |fee.');
   });
 
   test('keeps run and paragraph formatting records', () => {

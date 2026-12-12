@@ -17,7 +17,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   `w:pPr/w:rPr` (CT_ParaRPr, 17.3.1.29), and a paragraph property record, `w:pPrChange`
  *   (17.13.5.29), comes back in `w:pPr`. A deleted mark splits the paragraph where it was.
  * - A row the original inserts takes the original's `w:trPr/w:ins` (17.13.5.17); a row it
- *   deletes, `w:trPr/w:del` (17.13.5.12), comes back whole.
+ *   deletes, `w:trPr/w:del` (17.13.5.12), comes back whole. So does a table whose rows it all
+ *   deletes, and deleted paragraphs that no kept paragraph can hold go between blocks.
  */
 import {
   CONTENT_REVISIONS,
@@ -49,6 +50,9 @@ export type Item =
   | { readonly type: 'leaf'; readonly leaf: Leaf }
   | { readonly type: 'mark'; readonly paragraph: ParagraphInfo };
 
+/** A block the original deletes: whole paragraphs, or a table it deletes row by row. */
+export type Block = { readonly items: readonly Item[] } | { readonly node: ElementNode };
+
 export interface PartPlan {
   readonly pieces: Map<Piece, Annotation>;
   readonly leaves: Map<Leaf, Annotation>;
@@ -59,6 +63,9 @@ export interface PartPlan {
   readonly rowInsertions: Map<ElementNode, ElementNode>;
   readonly rowsBefore: Map<ElementNode, ElementNode[]>;
   readonly rowsAfter: Map<ElementNode, ElementNode[]>;
+  /** Deleted blocks that go before or after a block of the result. */
+  readonly blocksBefore: Map<ElementNode, Block[]>;
+  readonly blocksAfter: Map<ElementNode, Block[]>;
   /** Markers the result already holds: a copied deletion leaves them out. */
   readonly markers: ReadonlySet<string>;
   /** The result's paragraphs, by node. */
@@ -79,6 +86,8 @@ export function emptyPlan(
     rowInsertions: new Map(),
     rowsBefore: new Map(),
     rowsAfter: new Map(),
+    blocksBefore: new Map(),
+    blocksAfter: new Map(),
     markers,
     paragraphs,
   };
@@ -110,19 +119,24 @@ function rewrite(node: ElementNode, plan: PartPlan): ElementNode[] {
       children.push(child);
       continue;
     }
-    const before = plan.rowsBefore.get(child);
-    if (before) children.push(...before);
+    const before = [...(plan.rowsBefore.get(child) ?? []), ...blockNodes(child, 'before', plan)];
     const next = rewrite(child, plan);
     if (next.length !== 1 || next[0] !== child) changed = true;
-    children.push(...next);
-    const after = plan.rowsAfter.get(child);
-    if (after) children.push(...after);
-    if (before || after) changed = true;
+    const after = [...blockNodes(child, 'after', plan), ...(plan.rowsAfter.get(child) ?? [])];
+    children.push(...before, ...next, ...after);
+    if (before.length > 0 || after.length > 0) changed = true;
   }
   let out = changed ? withChildren(node, children) : node;
   const insertion = plan.rowInsertions.get(node);
   if (insertion) out = withRowInsertion(out, insertion);
   return [out];
+}
+
+function blockNodes(anchor: ElementNode, side: 'before' | 'after', plan: PartPlan): ElementNode[] {
+  const blocks = (side === 'before' ? plan.blocksBefore : plan.blocksAfter).get(anchor) ?? [];
+  return blocks.flatMap((block) =>
+    'node' in block ? [block.node] : splitParagraphs([], block.items, plan, null)
+  );
 }
 
 /** Row properties keep `w:ins` after every property and before `w:del` (CT_TrPr, 17.4.81). */

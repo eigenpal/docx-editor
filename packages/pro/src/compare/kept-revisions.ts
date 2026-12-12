@@ -16,7 +16,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   any deletion the compare records there (17.13.5.14);
  * - its deletions where they were, before what the compare inserts at the same place;
  * - its paragraph mark revisions (`w:pPr/w:rPr/w:ins` 17.13.5.20 and `w:del` 17.13.5.15);
- * - its row revisions (`w:trPr/w:ins` 17.13.5.17 and `w:del` 17.13.5.12);
+ * - its row revisions (`w:trPr/w:ins` 17.13.5.17 and `w:del` 17.13.5.12), and whole tables
+ *   whose rows it all deletes;
  * - its format records, `w:rPrChange` (17.13.5.31) and `w:pPrChange` (17.13.5.29), when the
  *   compare records no format change on the same content.
  *
@@ -24,7 +25,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * take ids above the original's, so they never share an id with one of them.
  *
  * Other kinds of original revisions, such as moves (`w:moveFrom` 17.13.5.22 and `w:moveTo`
- * 17.13.5.25) and table, cell, and section property records, refuse the compare.
+ * 17.13.5.25), revisions inside other property elements such as numbering properties, and
+ * table, cell, and section property records, refuse the compare.
  */
 import {
   readOoxmlPackage,
@@ -40,6 +42,7 @@ import {
   KeptPlanError,
   rebuildPart,
   type Annotation,
+  type Block,
   type Item,
   type PartPlan,
 } from './kept-rebuild.ts';
@@ -120,7 +123,7 @@ export function keepOriginalRevisions(
   }
   const reread = readOoxmlPackage(bytes);
   if (!reread.ok) return unverified(`The result does not read back (${reread.reason}).`);
-  const check = keptRevisionsCheck(reread.package, original, revised, ours);
+  const check = keptRevisionsCheck(reread.package, original, revised, compared, ours);
   if (!check.ok)
     return unverified(`The result does not keep the original's tracked changes (${check.detail}).`);
   return { ok: true, pkg: reread.package, bytes };
@@ -160,6 +163,8 @@ function unsupportedIn(
       case 'del': {
         if (parent?.localName === 'trPr') break;
         if (parent?.localName === 'rPr' && grandparent?.localName === 'pPr') break;
+        // Other property elements, such as numbering properties, hold no content to keep.
+        if (parent && /Pr(Ex)?$/.test(parent.localName)) return `${name} in w:${parent.localName}`;
         const inParagraph = ancestors.some((ancestor) => ancestor.localName === 'p');
         if (!inParagraph) return `${name} around block content`;
         break;
@@ -274,19 +279,7 @@ function composePart(originalRoot: ElementNode, resultRoot: ElementNode): Elemen
   const result = tokenizePart(resultRoot, 'rejected');
   const visible = original.events.flatMap((event) => (event.type === 'token' ? [event.token] : []));
   const shown = result.tokens.filter((token) => !token.hidden);
-  const ops = diffKeysWithin(
-    visible.map((token) => token.key),
-    shown.map((token) => token.key),
-    MAX_PAIRING_EDITS
-  );
-  if (!ops)
-    throw new KeptPlanError('The accepted original and the rejected result differ too much.');
-  const pairs = new Map<Token, Token>();
-  for (const op of ops) {
-    if (op.op === 'eq') pairs.set(visible[op.a]!, shown[op.b]!);
-    else if (op.op === 'del')
-      throw new KeptPlanError(`The rejected result has no place for "${visible[op.a]!.key}".`);
-  }
+  const pairs = pairTokens(visible, shown);
   const paragraphs = new Map<ElementNode, ParagraphInfo>(
     result.paragraphs.map((info) => [info.node, info])
   );
@@ -294,6 +287,36 @@ function composePart(originalRoot: ElementNode, resultRoot: ElementNode): Elemen
   new Planner(original, result, pairs, plan).run();
   coverInsertedFields(shown, new Set(pairs.values()), plan);
   return rebuildPart(resultRoot, plan);
+}
+
+/**
+ * Pairs each visible original token with a shown result token. The result may hold extra
+ * tokens, such as the field characters of a deleted link, but never fewer. Past
+ * `MAX_PAIRING_EDITS` extra tokens, the pairing takes each next token with the same key.
+ */
+function pairTokens(visible: readonly Token[], shown: readonly Token[]): Map<Token, Token> {
+  const pairs = new Map<Token, Token>();
+  const ops = diffKeysWithin(
+    visible.map((token) => token.key),
+    shown.map((token) => token.key),
+    MAX_PAIRING_EDITS
+  );
+  if (ops) {
+    for (const op of ops) {
+      if (op.op === 'eq') pairs.set(visible[op.a]!, shown[op.b]!);
+      else if (op.op === 'del')
+        throw new KeptPlanError(`The rejected result has no place for "${visible[op.a]!.key}".`);
+    }
+    return pairs;
+  }
+  let at = 0;
+  for (const token of visible) {
+    while (at < shown.length && shown[at]!.key !== token.key) at++;
+    if (at === shown.length)
+      throw new KeptPlanError('The accepted original and the rejected result differ too much.');
+    pairs.set(token, shown[at++]!);
+  }
+  return pairs;
 }
 
 /**
@@ -342,6 +365,12 @@ const sameNodes = (a: readonly ElementNode[] | null, b: readonly ElementNode[]) 
   a !== null && a.length === b.length && a.every((node, index) => node === b[index]);
 
 type Pair = readonly [Token, Token];
+/** The paired tokens around one gap, for the deleted blocks in it. */
+interface BlockPlacer {
+  readonly previous: Pair | null;
+  readonly next: Pair | null;
+  usedNext: boolean;
+}
 type RowEvent = Extract<OriginalEvent, { type: 'row' }>;
 
 class Planner {
@@ -439,32 +468,44 @@ class Planner {
 
   /**
    * Puts the original's deleted content of one gap back between `previous` and `next`. Deleted
-   * rows go between rows; deleted text before them stays with `previous`, and deleted text
-   * after them goes with `next`.
+   * rows go between rows, and deleted tables and whole paragraphs that no paragraph can hold go
+   * between blocks. Deleted text before them stays with `previous`, and deleted text after them
+   * goes with `next`.
    */
   #place(gap: readonly OriginalEvent[], previous: Pair | null, next: Pair | null): void {
     if (gap.length === 0) return;
+    const kind = (event: OriginalEvent) =>
+      event.type === 'row' || event.type === 'table' ? event.type : 'inline';
     const segments: OriginalEvent[][] = [];
     for (const event of gap) {
       const last = segments[segments.length - 1];
-      if (last && (last[0]!.type === 'row') === (event.type === 'row')) last.push(event);
+      if (last && kind(last[0]!) === kind(event) && event.type !== 'table') last.push(event);
       else segments.push([event]);
     }
-    if (segments.length === 1) {
-      const only = segments[0]!;
-      if (only[0]!.type === 'row') this.#placeRows(only as RowEvent[], previous, next);
-      else this.#placeInline(only, previous, next);
-      return;
-    }
+    const blocks: BlockPlacer = { previous, next, usedNext: false };
     segments.forEach((segment, index) => {
-      if (segment[0]!.type === 'row') this.#placeRows(segment as RowEvent[], previous, next);
-      else if (index === 0) this.#placeInline(segment, previous, null);
-      else if (index === segments.length - 1) this.#placeInline(segment, null, next);
-      else throw new KeptPlanError('Deleted text sits between deleted rows.');
+      const first = segment[0]!;
+      if (first.type === 'row') this.#placeRows(segment as RowEvent[], previous, next);
+      else if (first.type === 'table')
+        this.#placeBlock({ node: first.table }, first.ancestors, blocks);
+      else
+        this.#placeInline(
+          segment,
+          index === 0 ? previous : null,
+          index === segments.length - 1 ? next : null,
+          blocks,
+          index > 0
+        );
     });
   }
 
-  #placeInline(gap: readonly OriginalEvent[], previous: Pair | null, next: Pair | null): void {
+  #placeInline(
+    gap: readonly OriginalEvent[],
+    previous: Pair | null,
+    next: Pair | null,
+    blocks: BlockPlacer,
+    afterBlock: boolean
+  ): void {
     const items = gap.map((event): Item =>
       event.type === 'mark'
         ? { type: 'mark', paragraph: event.paragraph }
@@ -497,7 +538,47 @@ class Planner {
       this.#append(this.plan.afterParagraph, previous[1].paragraph.node, items);
       return;
     }
+    // Whole paragraphs next to a table or another block: they go between blocks.
+    const own = marks[0];
+    const startsParagraph =
+      afterBlock || previous === null || previous[0].isMark || boundary(previous);
+    if (whole && startsParagraph && own && sameParent(own)) {
+      this.#placeBlock({ items }, own.ancestors, blocks);
+      return;
+    }
     throw new KeptPlanError('Deleted content has no place in the result.');
+  }
+
+  /**
+   * Puts a deleted block back in its container: before the result block that holds the next
+   * paired token, or after the one that holds the previous paired token. Once a gap uses the
+   * next token, its later blocks use it too, so they keep their order.
+   */
+  #placeBlock(block: Block, ancestors: readonly ElementNode[], placer: BlockPlacer): void {
+    const anchor = (pair: Pair | null): ElementNode | undefined => {
+      if (!pair) return undefined;
+      const kept = [...pair[0].paragraph.ancestors, pair[0].paragraph.node];
+      const shown = [...pair[1].paragraph.ancestors, pair[1].paragraph.node];
+      const depth = ancestors.length;
+      if (kept.length <= depth || shown.length !== kept.length) return undefined;
+      for (let index = 0; index <= depth; index++) {
+        if (index < depth && kept[index] !== ancestors[index]) return undefined;
+        if (shown[index]!.localName !== kept[index]!.localName) return undefined;
+      }
+      return shown[depth];
+    };
+    const before = anchor(placer.next);
+    if (before) {
+      placer.usedNext = true;
+      this.#append(this.plan.blocksBefore, before, [block]);
+      return;
+    }
+    const after = placer.usedNext ? undefined : anchor(placer.previous);
+    if (after) {
+      this.#append(this.plan.blocksAfter, after, [block]);
+      return;
+    }
+    throw new KeptPlanError('A deleted block has no neighbor block in the result.');
   }
 
   #placeRows(rows: readonly RowEvent[], previous: Pair | null, next: Pair | null): void {

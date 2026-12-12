@@ -576,43 +576,73 @@ function revisionIdentities(parts: readonly OoxmlPart[]): string {
   return [...out].sort().join('\n');
 }
 
+/** Story roots whose revisions a compare that keeps the original's revisions writes. */
+const KEPT_STORY_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes', 'comments']);
+
+/** Every story part of `pkg`: the body, all headers and footers, notes, and comments. */
+function keptStoryParts(pkg: OoxmlPackage): OoxmlPart[] {
+  return [...pkg.parts.values()]
+    .filter((part) => {
+      const root = part.root;
+      return isElement(root) && root.namespaceUri === W_NS && KEPT_STORY_ROOTS.has(root.localName);
+    })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** The text of each paragraph of `part`, one per line, for parts the digest does not read. */
+function plainText(part: OoxmlPart): string {
+  const out: string[] = [];
+  const visit = (node: ElementNode) => {
+    if (node.namespaceUri === W_NS && node.localName === 'p') out.push(textOf(node));
+    else for (const child of elementChildren(node)) visit(child);
+  };
+  visit(part.root as ElementNode);
+  return out.join('\n');
+}
+
 /**
- * Proves a compare that keeps the original's tracked changes. `ours` holds the ids of the
- * revisions the compare added. Three views must hold, each with every decision resolved:
+ * Proves a compare that keeps the original's tracked changes. `compared` is the compare of the
+ * accepted original with the revised document, and `ours` holds the ids its revisions take in
+ * `output`. These views must hold, each with every decision resolved:
  *
- * - accepting every revision gives the revised document;
- * - rejecting every revision gives the original with its own revisions rejected;
- * - rejecting only the compare's revisions leaves as many review items as the original holds,
- *   and accepting those then gives the accepted original.
+ * - accepting every revision gives the revised document, as accepting `compared` does;
+ * - in the compared stories, rejecting every revision gives the original with its own
+ *   revisions rejected;
+ * - rejecting only the compare's revisions keeps every revision of the original, with its
+ *   author, date, and id, and accepting those then gives what rejecting `compared` gives.
+ *
+ * The compared stories also keep their properties: a view that resolves `compared` the same
+ * way must show the same paragraph and run properties.
  */
 export function keptRevisionsCheck(
   output: OoxmlPackage,
   original: OoxmlPackage,
   revised: OoxmlPackage,
+  compared: OoxmlPackage,
   ours: ReadonlySet<string>
 ): { readonly ok: boolean; readonly detail?: string } {
   const guards = new Set<string>();
-  const accepted = fingerprint(resolved(output, 'acceptAllRevisions', guards), 'text');
+  // Decisions on the reference documents: their guards say nothing about the output.
+  const reference = new Set<string>();
+  const fail = (view: string, a: string, b: string) => ({
+    ok: false,
+    detail: `${view}: ${firstDifference(a, b)}`,
+  });
+  const accepted = resolved(output, 'acceptAllRevisions', guards);
+  const acceptedText = fingerprint(accepted, 'text');
   const expectedAccepted = fingerprint(storyParts(revised), 'text');
-  if (accepted !== expectedAccepted)
-    return { ok: false, detail: `accept: ${firstDifference(accepted, expectedAccepted)}` };
-  const rejected = fingerprint(resolved(output, 'rejectAllRevisions', guards), 'text');
-  const originalGuards = new Set<string>();
-  const expectedRejected = fingerprint(
-    resolved(original, 'rejectAllRevisions', originalGuards),
-    'text'
-  );
-  if (rejected !== expectedRejected)
-    return { ok: false, detail: `reject: ${firstDifference(rejected, expectedRejected)}` };
-  const theirs: OoxmlPart[] = [];
-  for (const part of storyParts(output)) {
-    if (!hasRevision(part.root)) {
-      theirs.push(part);
-      continue;
-    }
-    const sites = sitesWithIds(part.root as ElementNode, ours, []);
+  if (acceptedText !== expectedAccepted) return fail('accept', acceptedText, expectedAccepted);
+  const rejected = resolved(output, 'rejectAllRevisions', guards);
+  const rejectedText = fingerprint(rejected, 'text');
+  const originalRejected = resolved(original, 'rejectAllRevisions', reference);
+  const expectedRejected = fingerprint(originalRejected, 'text');
+  if (rejectedText !== expectedRejected) return fail('reject', rejectedText, expectedRejected);
+  // Every story part with only the compare's revisions rejected.
+  const theirs = new Map<string, OoxmlPart>();
+  for (const part of keptStoryParts(output)) {
+    const sites = hasRevision(part.root) ? sitesWithIds(part.root as ElementNode, ours, []) : [];
     if (sites.length === 0) {
-      theirs.push(part);
+      theirs.set(part.name, part);
       continue;
     }
     const result = applyTreeOp(part, { op: 'rejectAllRevisions', siteNodeIds: sites });
@@ -624,26 +654,56 @@ export function keptRevisionsCheck(
       name: part.name,
       contentType: part.contentType,
     });
-    theirs.push(reread.ok ? reread.part : result.part);
+    theirs.set(part.name, reread.ok ? reread.part : result.part);
   }
   if (guards.size > 0) return { ok: false, detail: `undecided: ${[...guards].sort().join(',')}` };
-  // Every revision of the original stays, with its author, date, and id, and no other one.
-  const kept = revisionIdentities(theirs);
-  const expectedKept = revisionIdentities(storyParts(original));
-  if (kept !== expectedKept)
-    return { ok: false, detail: `revisions: ${firstDifference(kept, expectedKept)}` };
-  const theirsAccepted = fingerprint(
-    theirs.map((part) =>
-      hasRevision(part.root) ? decide(part, 'acceptAllRevisions', guards) : part
-    ),
-    'text'
-  );
-  const expectedTheirs = fingerprint(
-    resolved(original, 'acceptAllRevisions', originalGuards),
-    'text'
-  );
-  if (theirsAccepted !== expectedTheirs)
-    return { ok: false, detail: `original: ${firstDifference(theirsAccepted, expectedTheirs)}` };
+  const kept = revisionIdentities([...theirs.values()]);
+  const expectedKept = revisionIdentities(keptStoryParts(original));
+  if (kept !== expectedKept) return fail('revisions', kept, expectedKept);
+  const accept = (part: OoxmlPart, into: Set<string>) =>
+    hasRevision(part.root) ? decide(part, 'acceptAllRevisions', into) : part;
+  const stories = storyParts(output).map((part) => theirs.get(part.name) ?? part);
+  const theirsAccepted = stories.map((part) => accept(part, guards));
+  const comparedRejected = resolved(compared, 'rejectAllRevisions', reference);
+  const theirsText = fingerprint(theirsAccepted, 'text');
+  const expectedTheirs = fingerprint(resolved(original, 'acceptAllRevisions', reference), 'text');
+  if (theirsText !== expectedTheirs) return fail('original', theirsText, expectedTheirs);
+  // Headers and footers of earlier sections and comments: each part against the same views.
+  const named = new Set(storyParts(output).map((part) => part.name));
+  for (const part of keptStoryParts(output)) {
+    if (named.has(part.name)) continue;
+    // A compare can merge these parts, such as the comments of both documents, so each view
+    // is checked against `compared` resolved the same way. Rejecting everything must resolve.
+    const before = compared.parts.get(part.name);
+    if (!before) return { ok: false, detail: `part: ${part.name}` };
+    decide(part, 'rejectAllRevisions', guards);
+    const views: [string, OoxmlPart, OoxmlPart][] = [
+      ['accept', accept(part, guards), accept(before, reference)],
+      [
+        'original',
+        accept(theirs.get(part.name)!, guards),
+        decide(before, 'rejectAllRevisions', reference),
+      ],
+    ];
+    for (const [view, actual, expected] of views) {
+      const a = plainText(actual);
+      const b = plainText(expected);
+      if (a !== b) return fail(`${view} ${part.name}`, a, b);
+    }
+  }
+  // Properties: each view against `compared` resolved the same way.
+  const properties = (list: readonly OoxmlPart[]) => fingerprint(list, 'properties');
+  const comparedAccepted = resolved(compared, 'acceptAllRevisions', reference);
+  const pairs: [string, string, string][] = [
+    ['accept properties', properties(accepted), properties(comparedAccepted)],
+    ['original properties', properties(theirsAccepted), properties(comparedRejected)],
+  ];
+  // When rejecting `compared` gives the accepted original's properties, rejecting everything
+  // must give the original's rejected properties.
+  const acceptedOriginal = resolved(original, 'acceptAllRevisions', reference);
+  if (properties(comparedRejected) === properties(acceptedOriginal))
+    pairs.push(['reject properties', properties(rejected), properties(originalRejected)]);
+  for (const [view, a, b] of pairs) if (a !== b) return fail(view, a, b);
   return guards.size > 0
     ? { ok: false, detail: `undecided: ${[...guards].sort().join(',')}` }
     : { ok: true };
