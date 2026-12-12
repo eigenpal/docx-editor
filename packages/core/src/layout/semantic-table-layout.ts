@@ -370,7 +370,15 @@ function placeCellParagraph(
   // only: a paragraph continued onto the next page opens once, the way it closes once.
   const topExtent =
     startsParagraph && !collapseHeight ? groupOpeningExtentPt(continuesAbove, borders) : 0;
-  const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId);
+  // A square at a cell margin stays put when earlier paragraphs change height.
+  // Include the distance in the break key only for paragraphs with anchored objects.
+  const contentAbove =
+    options?.inTableCell &&
+    options.contentAbove &&
+    anchorsAnyDrawing(paragraph, deps.inlineDrawingLayout)
+      ? options.contentAbove
+      : 0;
+  const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId, contentAbove);
   const story = storyParagraphAnchorFlow(deps, anchorScope, paragraph, appliedBefore + topExtent);
   const rawZones = (anchorScope.anchorsWrapText && deps.pageExclusionZones?.()) || [];
   // The cell's own content box: tabs measure against it, and cell anchors resolve in it.
@@ -396,6 +404,7 @@ function placeCellParagraph(
   const exclusionToken =
     exclusionLayoutToken(pageZones) +
     story.token +
+    (contentAbove ? `|cellAbove:${contentAbove}` : '') +
     (anchorDisplacement ? `|lift:${anchorDisplacement}` : '');
   const positionedExclusionToken = positionedParagraphExclusionToken(exclusionToken, top);
   // `positioned` false names the break apart from where the paragraph sits, for a held break.
@@ -519,9 +528,20 @@ function placeCellParagraph(
         : 0;
     const afterExtra = isLastLine && includeAfter && !collapseHeight ? spacing.after : 0;
     const collapsed = collapseHeight || (isLastLine && !!hideTail);
-    const skipBefore = collapsed
+    const clearance = collapsed
       ? 0
       : pendingLineExclusionSkipAtPlacement(pendingLine, probeY, pageZones);
+    // An exact w:trHeight (CT_Height, ECMA-376 Part 1 §17.4.80, ST_HeightRule,
+    // §17.18.37) clips the picture. Keep its anchor line inside the row even when
+    // its own wp:wrapSquare (CT_WrapSquare, §20.4.2.17) leaves no room below.
+    // Do not reduce the clearance from other objects.
+    const skipBefore =
+      options?.clipOverflow &&
+      pendingLine.anchorClearanceBefore !== undefined &&
+      clearance === pendingLine.exclusionSkipBefore &&
+      probeY + clearance >= maxBottom - 0.001
+        ? Math.max(pendingLine.anchorClearanceBefore, maxBottom - probeY - pendingLine.height)
+        : clearance;
     const lineBottom =
       probeY + skipBefore + (collapsed ? 0 : pendingLine.height) + borderExtra + afterExtra;
     const requiredBottom =
@@ -618,7 +638,7 @@ function placeCellParagraph(
       },
       contentX: lineContentX(alignedSpans, alignedDrawings, lineIndent + alignOffset),
       baseline: collapsed
-        ? Math.max(0, Math.min(pendingLine.baseline, options?.collapseBandAbove ?? 0))
+        ? Math.max(0, Math.min(pendingLine.baseline, options?.contentAbove ?? 0))
         : pendingLine.baseline,
       leading: collapsed ? 0 : pendingLine.leading,
       trailingSpacing: collapsed ? 0 : pendingLine.trailingSpacing,
@@ -1007,7 +1027,7 @@ function flowBlocksInBoxBounded(
         cellEndMarkMinBottom: index === blocks.length - 1 ? cellEndMarkMinBottom : undefined,
         collapseHeight: collapsible,
         collapseInEmptyCell: collapsible && placedCount === 0,
-        collapseBandAbove: at - top,
+        contentAbove: at - top,
         ...(lift?.anchorDisplacement ? { anchorDisplacement: lift.anchorDisplacement } : {}),
         ...(tableCellStyle ? { tableCellStyle } : {}),
         borderNeighbours: {

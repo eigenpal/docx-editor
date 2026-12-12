@@ -173,6 +173,19 @@ test('two editors wrap cell text at the saved paragraph offset', async () => {
   await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cell' });
 });
 
+test('both editors keep the cell margin fixed when text precedes an anchored picture', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace('relativeFrom="paragraph"', 'relativeFrom="margin"')
+    .replace('>12700<', '>177800<')
+    .replaceAll('cx="254000"', 'cx="3048000"');
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${p('Label')}<w:p>${square}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cellMargin' });
+});
+
 test('two editors preserve nonbreaking spaces before punctuation in a justified cell', async () => {
   const question =
     '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:lang w:val="fr-FR" w:eastAsia="zh-CN"/></w:rPr><w:t>Budget&#160;?</w:t></w:r></w:p>';
@@ -401,7 +414,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 
 interface FormOptions {
   checkbox?: boolean;
-  pictures?: 'frame' | 'square' | 'cell' | 'cellTop' | 'rule' | 'beside';
+  pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
@@ -606,7 +619,11 @@ async function checkPeers(
         paragraphs.flatMap((line) => line.spans).find((s) => s.text === label)!;
       expect(span('Label').box.x).toBeGreaterThanOrEqual(22);
       expect(span('After').box.y).toBeGreaterThanOrEqual(60);
-    } else if (pictures === 'cell') {
+    } else if (pictures === 'cell' || pictures === 'cellMargin') {
+      if (pictures === 'cellMargin') {
+        const after = pages[0]!.fragments.find((f) => f.kind === 'paragraph');
+        expect(after?.box.y).toBeGreaterThan(34);
+      }
       expect(pages[0]!.anchoredDrawings).toHaveLength(1);
       expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
     } else if (pictures) {

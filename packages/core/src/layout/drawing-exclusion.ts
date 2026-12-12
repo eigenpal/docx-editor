@@ -176,7 +176,7 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
-  /** A cell paragraph's own square resolved at its saved positive vertical offset. */
+  /** A cell paragraph's own square resolved at its saved vertical offset. */
   readonly cellPlaced?: true;
   /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
   readonly cellSpan?: { readonly left: number; readonly right: number };
@@ -522,21 +522,25 @@ export function synthesizeParagraphWrapExclusionZones(options: {
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
     // ECMA-376 Part 1, w:tc (CT_Tc, §17.4.65), wp:anchor (CT_Anchor, §20.4.2.3),
-    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). A positive wp:posOffset
-    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) in paragraph-relative wp:positionV
-    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5) starts at the paragraph top.
-    // The line holding the anchor can be much lower. Its offset must not move the wrap band.
+    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). Measure wp:posOffset
+    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) from the wp:positionV base
+    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5), even for a zero offset.
+    // The margin starts at the cell content top. Neither base follows the anchor line.
     const vertical = projection.position?.vertical;
-    const cellOffset =
+    const offset =
       options.cellAnchorScope?.inTableCell &&
       projection.wrap === 'square' &&
       !projection.anchor?.simplePos &&
-      vertical?.relativeFrom === 'paragraph' &&
+      (vertical?.relativeFrom === 'paragraph' || vertical?.relativeFrom === 'margin') &&
       vertical.align == null &&
       vertical.offsetEmu != null &&
-      vertical.offsetEmu > 0
+      vertical.offsetEmu >= 0
         ? emuToPointsSafe(vertical.offsetEmu)
         : null;
+    const cellOffset =
+      offset !== null && vertical?.relativeFrom === 'margin'
+        ? offset - (options.cellAnchorScope?.contentAbove ?? 0)
+        : offset;
     const anchorY = options.frameBase
       ? resolved.y
       : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));

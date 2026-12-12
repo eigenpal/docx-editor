@@ -51,7 +51,7 @@ export interface CellParagraphPlacementOptions {
   /** The collapsing paragraph is the cell's only content; its paragraph borders keep its line. */
   readonly collapseInEmptyCell?: boolean;
   /**
-   * How much flowed content sits above the collapse point inside this cell.
+   * Distance from the cell content top to this paragraph. Margin offsets use that top.
    *
    * The caret for a collapsed terminator is drawn upward from the collapse point, sized off
    * the line's published `baseline`. That ascent comes from the paragraph MARK's own
@@ -60,7 +60,7 @@ export interface CellParagraphPlacementOptions {
    * that started above the page. Only the caller knows the band, so it passes it and the
    * published baseline is clamped into it.
    */
-  readonly collapseBandAbove?: number;
+  readonly contentAbove?: number;
   /** What the table style says about this cell's paragraphs (17.7.6.6). */
   readonly tableCellStyle?: TableCellStyleFormatting;
   /**

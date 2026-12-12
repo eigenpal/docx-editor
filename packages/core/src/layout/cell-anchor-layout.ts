@@ -18,6 +18,8 @@ import type { LayoutBox } from './semantic-records.ts';
 export interface CellAnchorScope {
   /** A real table cell, as opposed to a story box that reuses cell flow. */
   readonly inTableCell: boolean;
+  /** Distance from the cell content top to this paragraph at line breaking time, in points. */
+  readonly contentAbove?: number;
   readonly compatibilityMode: number | undefined;
   /**
    * False where layout lays the story's text out as if its anchored objects had no wrap: a
@@ -52,10 +54,12 @@ export function cellAnchorScope(
     readonly anchorsWrapText?: boolean;
     readonly outOfCellFloatParagraphs?: ReadonlySet<string>;
   },
-  paragraphId?: string
+  paragraphId?: string,
+  contentAbove = 0
 ): CellAnchorScope {
   return Object.freeze({
     inTableCell: inTableCell === true,
+    ...(contentAbove ? { contentAbove } : {}),
     compatibilityMode: story.compatibilityMode,
     anchorsWrapText: story.anchorsWrapText !== false || inTableCell === true,
     rowsClearOutOfCellFloats:
