@@ -16,7 +16,7 @@ import {
 import { legacyTemplateOf } from './legacy-vml-textbox-geometry.ts';
 import { legacyVectorGroup, type LegacyVectorGroup } from './legacy-vml-group.ts';
 import { inlineLegacyProjection, legacyPlaceholderProjection } from './legacy-vml-placeholder.ts';
-import { legacyHorizontalRule } from './legacy-vml-rule.ts';
+import { legacyHorizontalRule, pictureRuleAlign } from './legacy-vml-rule.ts';
 import { legacyPathShape } from './legacy-vml-path-shape.ts';
 import {
   legacyLineReach,
@@ -601,6 +601,7 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
     ownerPartName: '',
     kind: floating ? 'anchored' : 'inline',
     relationshipId: photo?.relationshipId ?? null,
+    pictureRuleAlign: photo && !border && !floating ? pictureRuleAlign(root) : undefined,
     docPrId: null,
     name: a(root, 'id') ?? 'Legacy graphic',
     title: a(root, 'title') ?? '',

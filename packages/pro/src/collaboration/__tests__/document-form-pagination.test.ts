@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
-import { VML, WORD_VML } from '../../../../core/src/store/package/legacy-vml-values.ts';
+import { OFFICE, VML, WORD_VML } from '../../../../core/src/store/package/legacy-vml-values.ts';
 import { FORMAT_DEFAULT_LATIN_FAMILY } from '../../../../core/src/store/package/default-font-faces.ts';
 import { expect, test } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
@@ -261,6 +261,20 @@ test('two editors hyphenate a word across matching runs during edits', async () 
   }
 });
 
+test('two editors keep balanced spaces beside the page number after edits', async () => {
+  const footer =
+    `<w:ftr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>` +
+    '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText> PAGE </w:instrText>' +
+    '<w:fldChar w:fldCharType="separate"/><w:t>1</w:t><w:fldChar w:fldCharType="end"/></w:r>' +
+    '<w:r><w:t xml:space="preserve"> of 1</w:t></w:r></w:p></w:ftr>';
+  await checkPeers(
+    p('Start') + `<w:sectPr><w:footerReference w:type="default" r:id="footer"/>${page}</w:sectPr>`,
+    14,
+    [['Start']],
+    { footer, balanced: true }
+  );
+});
+
 test('both editors recalculate a wrapping page total after deleting lines', async () => {
   const footer =
     `<w:ftr xmlns:w="${W}"><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>${'A'.repeat(39)}</w:t></w:r>` +
@@ -289,11 +303,46 @@ test('two editors keep a reference to a placeholder inside a split instruction',
   await checkPeers(form, 15, [['Label', 'After']], { reference: true });
 });
 
+test('two editors keep a picture rule centered after edits and reopen', async () => {
+  const rule =
+    `<w:p><w:r><w:pict xmlns:v="${VML}" xmlns:o="${OFFICE}" xmlns:r="${R}">` +
+    '<v:shape type="#_x0000_t75" o:hr="t" o:hralign="center" style="width:100pt;height:8pt">' +
+    '<v:imagedata r:id="pic"/></v:shape></w:pict></w:r></w:p>';
+  await checkPeers(
+    p('Label') + rule + p('After') + `<w:sectPr>${page}</w:sectPr>`,
+    14,
+    [['Label', 'After']],
+    { pictures: 'rule' }
+  );
+});
+
+for (const anchor of ['page', 'text'])
+  test(`two editors keep text between a picture and a table anchored to ${anchor}`, async () => {
+    const square = picture(1, true)
+      .replace('behindDoc="1"', 'behindDoc="0"')
+      .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>');
+    const form =
+      p('Label').replace(
+        '<w:r>',
+        (anchor === 'text'
+          ? square.replace('relativeFrom="paragraph"', 'relativeFrom="margin"')
+          : square) + '<w:r>'
+      ) +
+      `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="${anchor}" w:horzAnchor="margin" w:tblpY="${anchor === 'text' ? 1 : 601}" w:tblpXSpec="right"/>` +
+      '<w:tblW w:w="1200" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="1200"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1400" w:hRule="exact"/></w:trPr>' +
+      `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+      p('After') +
+      `<w:sectPr>${page}</w:sectPr>`;
+    await checkPeers(form, 15, [['Label', 'After']], { pictures: 'beside' });
+  });
+
 interface FormOptions {
-  pictures?: 'frame' | 'square' | 'cell';
+  pictures?: 'frame' | 'square' | 'cell' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
   footer?: string;
+  balanced?: boolean;
   reference?: boolean;
 }
 
@@ -301,7 +350,7 @@ async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
-  { pictures, fontTable, hyphenate, footer, reference }: FormOptions = {}
+  { pictures, fontTable, hyphenate, footer, balanced, reference }: FormOptions = {}
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const parts = ['settings'];
@@ -336,7 +385,7 @@ async function checkPeers(
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
           }
         : {}),
-      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : ''}${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
   const peers = await harness.pair(
@@ -379,7 +428,7 @@ async function checkPeers(
       .pages.map((page) => [
         page.contentBox,
         page.footer?.fragments.map((f) =>
-          f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => s.text).join('')) : f.box
+          f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => [s.text, s.box])) : f.box
         ),
         page.anchoredDrawings?.map((d) => [d.x, d.y]),
         blocks(page).map((fragment) =>
@@ -414,7 +463,15 @@ async function checkPeers(
   try {
     await converge();
     let pages = alice.surface!.layout().pages;
-    if (footer) {
+    if (balanced) {
+      const first = pages[0]!.footer?.fragments[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing footer');
+      const spans = first.lines[0]!.spans;
+      expect(spans.map((span) => span.text).join('')).toBe('Page 1 of 1');
+      expect(
+        spans.filter((span) => span.text === ' ' && span.style.characterSpacingPt !== 0)
+      ).toHaveLength(2);
+    } else if (footer) {
       // A 240 pt line holds the 39 letters and one digit. With two digits
       // the footer takes a second line, leaving space for nine body lines.
       expect(pages).toHaveLength(11);
@@ -442,7 +499,22 @@ async function checkPeers(
         last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
       ).toBe('After ');
     }
-    if (pictures === 'cell') {
+    if (pictures === 'beside') {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
+      const after = pages[0]!.fragments.find(
+        (f) =>
+          f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === 'After'))
+      );
+      if (!table || after?.kind !== 'paragraph') throw new Error('Missing block');
+      expect(after.box.y).toBeLessThan(table.box.y + table.box.height);
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+    } else if (pictures === 'rule') {
+      const images = pages[0]!.fragments.flatMap((f) =>
+        f.kind === 'paragraph' ? f.lines.flatMap((l) => l.drawings ?? []) : []
+      );
+      expect(images).toHaveLength(1);
+      expect(images[0]!.x).toBeCloseTo((pages[0]!.contentBox.width - 100) / 2, 2);
+    } else if (pictures === 'cell') {
       expect(pages[0]!.anchoredDrawings).toHaveLength(1);
       expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
     } else if (pictures) {

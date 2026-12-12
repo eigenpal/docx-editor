@@ -354,7 +354,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Document and paragraph settings control word wrapping, spacing between scripts, balanced space widths, punctuation compression, and line-end punctuation. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
+      'Settings control wrapping, punctuation compression, and spacing between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {
@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. Framed headings can stay above split tables, and empty section marks can anchor tables without adding a line. You cannot edit floating-table positions from the interface.',
+      'Text and narrower tables wrap around floating tables, including beside pictures and inside table cells. Framed headings can stay above split tables, and empty section marks can anchor tables without adding a line. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',
@@ -749,7 +749,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported legacy VML pictures, simple shapes, and annotation groups display without changing their saved source. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
+      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
   },
   {
     id: 'images.crop',

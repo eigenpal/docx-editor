@@ -253,6 +253,10 @@ function collectSpaceRuns(
     if (
       length > 0 &&
       (length > 1 ||
+        // w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+        // §17.15.3.3) also widens the space at a decimal page field boundary.
+        previous.piece?.resolvedPageNumber ||
+        piece?.resolvedPageNumber ||
         eastAsianNeighbour(previous.piece, previous.character, measurer) ||
         eastAsianNeighbour(piece, character, measurer))
     )

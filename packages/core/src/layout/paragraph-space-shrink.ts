@@ -14,7 +14,7 @@ import { withoutTrailingZeroWidthSpaces } from './trailing-spaces.ts';
 import { authoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
 import { knownFamilyReverseGap } from './authored-average-widths.ts';
 import { opensWithWidenedSpaces } from './balanced-line-start.ts';
-import { isBalancedSpace } from './balanced-space-widths.ts';
+import { isBalancedSpace, unwidenedStyle } from './balanced-space-widths.ts';
 import { balancedStretchRatio } from './balanced-space-stretch.ts';
 import { PICTURE_CHAR } from './line-picture-alignment.ts';
 
@@ -119,6 +119,14 @@ function capacity(
 ): number {
   // The spaces of a fitted group keep the group's own spacing.
   if (span.lineEndWhitespace || span.equation || fitTextGroupOf(span) !== undefined) return 0;
+  // Under w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+  // §17.15.3.3), the added advance belongs to the balanced space. Keep it
+  // when testing line fit and when positioning the accepted line.
+  if (
+    floorKind === 'quarterEm' &&
+    span.style.characterSpacingPt > unwidenedStyle(span.style).characterSpacingPt
+  )
+    return 0;
   const style = styleForFontSlot(span.style, span.fontSlot);
   // A face whose space is no wider than its floor lends nothing: answer before the text
   // tests, so a line in such a face pays one lookup per span.

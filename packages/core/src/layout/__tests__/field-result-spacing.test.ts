@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, serializeOoxmlPart } from '../../store/index.ts';
+import { widenBalancedSpaces, isBalancedSpace } from '../balanced-space-widths.ts';
+import { cjkTypographyFromSettings, DEFAULT_CJK_TYPOGRAPHY } from '../cjk-typography.ts';
+import { piecesOfParagraph } from '../field-projection.ts';
 import { withAuthoredCjkGapMetric } from '../cjk-auto-spacing-metric-port.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf } from '../semantic-records.ts';
@@ -252,4 +255,34 @@ test('an auto-fit cell prices no gap inside a page number, which line layout kee
   const x = lines.find((line) => line.spans.some((span) => span.text === 'X'))!;
   const last = page.spans.at(-1)!;
   expect(x.spans[0]!.box.x).toBeCloseTo(last.box.x + last.box.width, 6);
+});
+
+test('balanced footer spaces follow page fields and keep literal digits unchanged', () => {
+  const settings = read(
+    'settings',
+    `<w:settings xmlns:w="${W}"><w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat></w:settings>`
+  );
+  const typography = {
+    ...DEFAULT_CJK_TYPOGRAPHY,
+    settings: cjkTypographyFromSettings(settings.root),
+  };
+  for (const instruction of ['PAGE', 'NUMPAGES', 'SECTIONPAGES']) {
+    const field =
+      '<w:r><w:fldChar w:fldCharType="begin"/>' +
+      `<w:instrText> ${instruction} </w:instrText><w:fldChar w:fldCharType="separate"/></w:r>` +
+      run('7') +
+      end;
+    const footer = read(
+      'footer1',
+      `<w:ftr xmlns:w="${W}"><w:p>${run('Page ')}${field}${run(' of 12')}</w:p></w:ftr>`
+    );
+    const paragraph = footer.root.children[0]!;
+    const pieces = piecesOfParagraph(paragraph, [], { pageNumber: 12, pageCount: 12 });
+    const result = widenBalancedSpaces(pieces, typography, measurer);
+    expect(result.map((piece) => piece.text).join('')).toBe('Page 12 of 12');
+    expect(result.filter(isBalancedSpace).map((piece) => piece.start)).toEqual([4, 6]);
+    const page = result.find((piece) => piece.fieldAtom)!;
+    expect([page.start, page.end]).toEqual([5, 6]);
+    expect(widenBalancedSpaces(pieces, DEFAULT_CJK_TYPOGRAPHY, measurer)).toBe(pieces);
+  }
 });

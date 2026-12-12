@@ -62,13 +62,35 @@ function ruleShape(projection: DrawingProjection, cx: number): VectorShapeProjec
   });
 }
 
+function ruleProjection(projection: DrawingProjection, cx: number): DrawingProjection {
+  // ECMA-376 Part 4 §19.1.2.19, v:shape (CT_Shape), o:hralign (ST_HrAlign,
+  // §19.2.3.16). Reserve the space on each side without stretching the image.
+  if (projection.pictureRuleAlign) {
+    const free = Math.max(0, cx - projection.extentEmu.cx);
+    const left = Math.round(free * { left: 0, center: 0.5, right: 1 }[projection.pictureRuleAlign]);
+    return Object.freeze({
+      ...projection,
+      effectExtentEmu: Object.freeze({ ...projection.effectExtentEmu, left, right: free - left }),
+    });
+  }
+  return Object.freeze({
+    ...projection,
+    extentEmu: Object.freeze({ cx, cy: projection.extentEmu.cy }),
+    vectorShape: ruleShape(projection, cx),
+  });
+}
+
+function isRule(input?: InlineDrawingLayoutInput): boolean {
+  return !!(input?.projection.horizontalRule || input?.projection.pictureRuleAlign);
+}
+
 /** The drawing input of a rule at `widthPt`; any other drawing is returned as it is. */
 export function widenedRule(
   input: InlineDrawingLayoutInput,
   widthPt: number
 ): InlineDrawingLayoutInput {
   const projection = input.projection;
-  if (!projection.horizontalRule) return input;
+  if (!isRule(input)) return input;
   const cx = Math.max(0, Math.round(widthPt * EMU_PER_POINT));
   let byWidth = widened.get(input);
   if (!byWidth) widened.set(input, (byWidth = new Map()));
@@ -76,11 +98,7 @@ export function widenedRule(
   if (hit) return hit;
   const result = Object.freeze({
     ...input,
-    projection: Object.freeze({
-      ...projection,
-      extentEmu: Object.freeze({ cx, cy: projection.extentEmu.cy }),
-      vectorShape: ruleShape(projection, cx),
-    }),
+    projection: ruleProjection(projection, cx),
   });
   // A paragraph lays out at a handful of widths; keep the latest few.
   if (byWidth.size >= 8) byWidth.delete(byWidth.keys().next().value!);
@@ -93,9 +111,9 @@ export function withRuleWidths<P extends { readonly inlineDrawing?: InlineDrawin
   pieces: P[],
   widthPt: number
 ): P[] {
-  if (!pieces.some((piece) => piece.inlineDrawing?.projection.horizontalRule)) return pieces;
+  if (!pieces.some((piece) => isRule(piece.inlineDrawing))) return pieces;
   return pieces.map((piece) =>
-    piece.inlineDrawing?.projection.horizontalRule
+    piece.inlineDrawing && isRule(piece.inlineDrawing)
       ? { ...piece, inlineDrawing: widenedRule(piece.inlineDrawing, widthPt) }
       : piece
   );

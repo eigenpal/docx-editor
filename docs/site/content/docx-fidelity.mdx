@@ -128,6 +128,7 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 | DrawingML diagrams | Renders the saved diagram drawing. You can resize, move, wrap, and delete a diagram, but not edit its content. A diagram without its drawing needs the drawing module. | Full |
 | VML text paths | Renders with the drawing module. Without it, an inline text path shows a placeholder and a floating text path does not show. | Full |
 
+- Fixed-width inline picture rules use their left, center, or right alignment. Percentage widths on picture rules are unsupported.
 - In compatibility modes 14 and later, text below a thin horizontal VML rule clears at least one point. This applies to top and bottom wrapping.
 - A group displays its shapes, pictures, and text boxes in the saved order. A member that the editor cannot display, such as a chart or a tiled picture, is left out, and the support report and PDF export name it.
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.
@@ -301,6 +302,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Floating tables
 
+- Text can fit between a fixed picture and a floating table when both use square wrapping.
 - A framed heading keeps its position above a text-anchored table when the table splits across pages.
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
@@ -411,7 +413,7 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 | `w:useAltKinsokuLineBreakRules` | Before compatibility mode 15, a full-width or curly line-end mark outside its language's hanging set does not hang. With punctuation compression, only its blank half may pass the margin. Otherwise it wraps, unless interior blank sides make room. |
 | `w:characterSpacingControl` | `compressPunctuationAndJapaneseKana` lets kana compress by up to 1/16 em to fit a prohibited character on a full line. Kana do not compress for a mark that hangs within its blank sides. |
 | `w:kern` | At the font size in both runs, adjacent full-width punctuation shares a half-cell bearing. Kana and ideographs keep their advances. |
-| `w:balanceSingleByteDoubleByteWidth` | Balances spaces beside East Asian text and repeated spaces. Modern distributed character spacing uses each space's original font advance. |
+| `w:balanceSingleByteDoubleByteWidth` | Balances repeated spaces and spaces beside East Asian text or decimal page fields in headers and footers. Older compatibility modes retain widened spaces when fitting a line. Modern distributed character spacing uses each space's original font advance. |
 | `w:noPunctuationKerning` | Turns off punctuation pair compression. |
 | Font hints (`w:hint="eastAsia"`) | Select the East Asian face for punctuation, symbols, Greek, and Cyrillic. Missing glyphs keep the Latin face. |
 

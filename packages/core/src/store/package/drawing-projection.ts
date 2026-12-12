@@ -262,6 +262,8 @@ export interface DrawingProjection {
   readonly textArt?: import('./legacy-vml-text-art.ts').LegacyTextArtProjection;
   /** A horizontal rule; layout widens it to its line and gives it its `vectorShape`. */
   readonly horizontalRule?: import('./legacy-vml-rule.ts').HorizontalRuleProjection;
+  /** A fixed-width rule drawn by its embedded picture. */
+  readonly pictureRuleAlign?: 'left' | 'center' | 'right';
   readonly locks: DrawingLocks;
   readonly effects: DrawingImageEffects;
   readonly compatibilityBranchNodeId: string | null;

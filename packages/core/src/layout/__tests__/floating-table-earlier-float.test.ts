@@ -137,6 +137,26 @@ const expectRowFlow = (floated: TableFragmentRecord, side: ParagraphFragmentReco
   expect(side.lines[0]!.box.y).toBeGreaterThanOrEqual(floated.box.y + floated.box.height);
 };
 
+test('a page-fixed square beside the table leaves the passage open', () => {
+  const square = picture(SQUARE, 300, 20, 60, 80).replace(
+    'relativeFrom="paragraph"',
+    'relativeFrom="page"'
+  );
+  const { floated, side } = render(p('Lead', square));
+  expectBesideTable(floated, side);
+  const last = side.lines[0]!.spans.at(-1)!;
+  expect(last.box.x + last.box.width).toBeLessThanOrEqual(300);
+});
+
+test('a page-fixed square over the cells still needs row placement', () => {
+  const square = picture(SQUARE, 50, 20, 60, 80).replace(
+    'relativeFrom="paragraph"',
+    'relativeFrom="page"'
+  );
+  const { floated, side } = render(p('Lead', square));
+  expectRowFlow(floated, side);
+});
+
 test('a square picture that reaches down beside the cells keeps the table in the row flow', () => {
   // The band ends 38pt below the top of the cells, right of the table.
   const { floated, side } = render(p('Lead', picture(SQUARE, 300, 0, 60, 80)));

@@ -306,8 +306,12 @@ export function admitsAtAnchor(
   deps: TableFlowDeps,
   flow: FloatAdmissionFlow
 ): boolean {
-  const cellsTop = cellsTopAtAnchor(table, deps, flow);
-  if (hasEarlierCellExclusions(table, flow.zones, deps, flow.page, cellsTop)) return false;
+  const structure = floatTableStructure(table, flow.width, deps) ?? undefined;
+  const cellsTop = cellsTopAtAnchor(structure, deps, flow);
+  if (
+    hasEarlierCellExclusions(table, flow.zones, deps, flow.page, cellsTop, structure, flow.frames)
+  )
+    return false;
   if (breaksAcrossPages(table, deps, flow)) return false;
   // `w:doNotBreakWrappedTables` (ECMA-376 Part 4, 14.8.3.10) keeps every positioned table
   // whole, also one taller than a page: placement then moves it up onto the sheet.
@@ -315,7 +319,7 @@ export function admitsAtAnchor(
   // Rows that fit keep the table whole, even when its `w:bottomFromText` reaches past the room.
   // Only rows taller than a page take row pagination: a table that a page holds stays whole
   // although its `w:tblpY` pushes it past the bottom margin.
-  const float = floatTableStructure(table, flow.width, deps)?.float;
+  const float = structure?.float;
   const band = floatingTableBand(table, flow.width, deps) - (float?.distances?.bottom ?? 0);
   if (band - Math.max(0, float?.yPt ?? 0) > flow.bottom) return false;
   return (
@@ -342,11 +346,11 @@ export function admitsAtAnchor(
  *   flow, it sets the anchor's position at its own top, and the others follow it there.
  */
 function cellsTopAtAnchor(
-  table: OoxmlElement,
+  structure: SemanticTableStructure | undefined,
   deps: TableFlowDeps,
   flow: FloatAdmissionFlow
 ): number | undefined {
-  const float = floatTableStructure(table, flow.width, deps)?.float;
+  const float = structure?.float;
   if (!float || float.ySpec || deps.styleCascade?.doNotBreakWrappedTables) return undefined;
   // `allowBreak` holds in a single-column flow only (`FloatAdmissionFlow`).
   if (!flow.allowBreak || flow.sharesAnchor) return undefined;
@@ -818,6 +822,32 @@ const earliestExclusions = new WeakMap<
   }
 >();
 
+// A page-fixed wp:wrapSquare (CT_WrapSquare, ECMA-376 Part 1 §20.4.2.17)
+// cannot follow text down. When its band clears the w:tblpPr grid
+// (CT_TblPPr, §17.4.57), the paragraph can use the gap between them.
+function fixedSquareClearsGrid(
+  zone: ExclusionZone,
+  structure: SemanticTableStructure | undefined,
+  frames: TableAnchorFrames | undefined,
+  compatibilityMode: number | undefined
+): boolean {
+  if (
+    zone.sourceKind ||
+    !zone.pageFramedBand ||
+    zone.input.mode !== 'square' ||
+    zone.input.textSide !== 'bothSides' ||
+    !frames ||
+    structure?.float?.vertAnchor !== 'text'
+  )
+    return false;
+  const left = positionedTableOriginX(structure, frames, compatibilityMode);
+  const band = zone.verticalBand;
+  return (
+    band.x + band.width <= left ||
+    band.x >= left + structure.columnWidthsPt.reduce((sum, width) => sum + width, 0)
+  );
+}
+
 /**
  * A floating table needs placement-aware row admission when earlier objects wrap its cells.
  *
@@ -827,14 +857,16 @@ const earliestExclusions = new WeakMap<
  * `CT_WrapTight`, 20.4.2.19; `wp:wrapThrough`, `CT_WrapThrough`, 20.4.2.18), and top-and-bottom
  * (`wp:wrapTopAndBottom`, `CT_WrapTopBottom`, 20.4.2.20). The table then floats, and the text
  * after it wraps beside it. A band that reaches down to the cells keeps the table in the row
- * flow, also when it stands beside them.
+ * flow unless a fixed square leaves the entire grid clear.
  */
 export function hasEarlierCellExclusions(
   table: OoxmlElement,
   zones: ReadonlyMap<number, readonly ExclusionZone[]> | undefined,
   deps: TableFlowDeps,
   firstPage = 0,
-  cellsTop?: number
+  cellsTop?: number,
+  structure?: SemanticTableStructure,
+  frames?: TableAnchorFrames
 ): boolean {
   if (!deps.pageExclusionZones || !zones?.size) return false;
   if (cellsTop !== undefined) {
@@ -842,6 +874,7 @@ export function hasEarlierCellExclusions(
     const wrapsCells = (zone: ExclusionZone) =>
       zone.sourceKind !== 'table' &&
       zone.verticalBand.y + zone.verticalBand.height > cellsTop + 0.001 &&
+      !fixedSquareClearsGrid(zone, structure, frames, deps.compatibilityMode) &&
       (deps.paragraphOrderIndex?.(zone.anchorParagraphId) ?? zone.sourceOrder) < tableOrder;
     if (zones.get(firstPage)?.some(wrapsCells)) return true;
     return hasEarlierCellExclusions(table, zones, deps, firstPage + 1);

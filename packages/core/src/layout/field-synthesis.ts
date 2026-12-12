@@ -59,6 +59,8 @@ export interface AtomicFieldSynthesis {
   readonly text: string;
   readonly props: readonly OoxmlProperty[];
   readonly style: ResolvedRunStyle;
+  /** The header or footer already supplies the decimal page value. */
+  readonly resolvedPageNumber?: true;
   /**
    * Present when this is a BODY page-field placeholder: {@link text} is the measurement digit and
    * document finalize substitutes the real value for this kind. The caller carries the marker onto
@@ -140,7 +142,16 @@ export function synthesizeAtomicField(
     pageKind && ctx.pageContext
       ? pageFieldText({ ...pending.pageSwitches, kind: pageKind }, ctx.pageContext)
       : null;
-  if (liveText !== null) return { text: liveText, props: pending.props, style: pending.style };
+  // A resolved w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) can
+  // supply a decimal PAGE (§17.16.5.44), NUMPAGES (§17.16.5.42), or
+  // SECTIONPAGES (§17.16.5.55). Keep this distinction for space balancing.
+  if (liveText !== null)
+    return {
+      text: liveText,
+      props: pending.props,
+      style: pending.style,
+      ...(/^[0-9]+$/.test(liveText) ? { resolvedPageNumber: true as const } : {}),
+    };
   // A BODY page field (no page context) paints the page it lands on, whatever the file cached:
   // the value is a property of pagination, so a saved result is stale as soon as the layout
   // moves. Paint a placeholder now and record the kind so document finalize substitutes the
