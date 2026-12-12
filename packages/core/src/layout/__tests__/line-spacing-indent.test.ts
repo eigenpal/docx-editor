@@ -84,14 +84,23 @@ describe('paragraphLineSpacing reads w:line and w:lineRule', () => {
       rule: 'auto',
       value: 240,
     });
-    expect(paragraphLineSpacing([{ localName: 'spacing', attributes: { line: '-480' } }])).toEqual({
-      rule: 'auto',
-      value: 240,
-    });
     const huge = paragraphLineSpacing([
       { localName: 'spacing', attributes: { line: '99999999', lineRule: 'exact' } },
     ]);
     expect(huge.value).toBeLessThanOrEqual(132 * 12);
+    const hugeNegative = paragraphLineSpacing([
+      { localName: 'spacing', attributes: { line: '-99999999' } },
+    ]);
+    expect(hugeNegative.value).toBeLessThanOrEqual(132 * 12);
+  });
+
+  test('a negative line is an exact height of its magnitude under every rule', () => {
+    for (const lineRule of [undefined, 'auto', 'atLeast', 'exact'])
+      expect(
+        paragraphLineSpacing([
+          { localName: 'spacing', attributes: { line: '-72', ...(lineRule ? { lineRule } : {}) } },
+        ])
+      ).toEqual({ rule: 'exact', value: 3.6 });
   });
 });
 
