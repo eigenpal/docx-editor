@@ -28,6 +28,14 @@ function documentWith(
   slots = `w:ascii="${family}" w:hAnsi="${family}"`,
   defaultFamily = 'Calibri'
 ) {
+  return documentWithRuns(
+    `<w:r><w:rPr><w:rFonts ${slots}/></w:rPr><w:t>Text</w:t></w:r>`,
+    tableEntry,
+    defaultFamily
+  );
+}
+
+function documentWithRuns(runs: string, tableEntry: string, defaultFamily: string) {
   const opened = openHeadlessDocument(
     zipSync({
       '[Content_Types].xml': strToU8(
@@ -40,7 +48,7 @@ function documentWith(
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="f" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/></Relationships>'
       ),
       'word/document.xml': strToU8(
-        `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:rPr><w:rFonts ${slots}/></w:rPr><w:t>Text</w:t></w:r></w:p></w:body></w:document>`
+        `<w:document xmlns:w="${W}"><w:body><w:p>${runs}</w:p></w:body></w:document>`
       ),
       'word/fontTable.xml': strToU8(`<w:fonts xmlns:w="${W}">${tableEntry}</w:fonts>`),
       'word/styles.xml': strToU8(
@@ -587,4 +595,73 @@ test('display fallback respects an unavailable face and requires a complete suff
   expect(resolve('Example Display')).toEqual(base.request);
   expect(resolve('Example Display Text')).toBeUndefined();
   expect(resolve('ExampleDisplay')).toBeUndefined();
+});
+
+const symbolFamily = 'Example Symbols';
+const latinSymbol = (code: string) =>
+  `<w:r><w:sym w:font="${symbolFamily}" w:char="${code}"/></w:r>`;
+
+function symbolPlan(runs: string, charset = '00', theme: string | null = 'Theme Text') {
+  const doc = documentWithRuns(
+    runs,
+    `<w:font w:name="${symbolFamily}"><w:charset w:val="${charset}"/></w:font>`,
+    'Body Text'
+  );
+  return documentFontSubstitutionPlan(
+    {
+      currentPackage: () => doc.currentPackage(),
+      stylesRoot: () => doc.stylesRoot(),
+      documentThemeFonts: () => ({ ...doc.documentThemeFonts(), minor: theme }),
+    },
+    [symbolFamily]
+  );
+}
+
+test('printable symbols in an unavailable Latin family use the minor theme face', async () => {
+  const plan = symbolPlan(latinSymbol('003D') + latinSymbol('0027'));
+  const theme = FACES.map(([w, s]) => source('Theme Text', w, s));
+  const generic = await standInFontResolver(async (names) =>
+    [...names].flatMap((name) => FACES.map(([w, s]) => source(name, w, s)))
+  )({ families: [symbolFamily], defaultFamily: 'Body Text' });
+  const resolve = (mapped: readonly FontSourceSubstitution[], extras: readonly FontSource[] = []) =>
+    applyDocumentFontSubstitutions(
+      composeFontConfiguration({
+        sources: [...theme, ...generic.sources, ...extras],
+        substitutions: mapped,
+      }),
+      plan
+    ).substitutions?.filter((sub) => sub.from.family === symbolFamily) ?? [];
+  for (const mapping of [[], generic.substitutions]) {
+    const result = resolve(mapping);
+    expect(result).toHaveLength(4);
+    for (const sub of result) {
+      expect(sub.to).toEqual({ ...sub.from, family: 'Theme Text' });
+      expect(sub.lineMetrics).toBeUndefined();
+    }
+  }
+  const explicit = generic.substitutions.map((row) => ({ ...row }));
+  expect(resolve(explicit)).toEqual(explicit);
+  expect(
+    resolve(
+      [],
+      FACES.map(([w, s]) => source(symbolFamily, w, s))
+    )
+  ).toEqual([]);
+});
+
+test('mixed codes, symbol character sets and ordinary runs keep the existing face selection', () => {
+  const symbol = latinSymbol('003D');
+  const ordinary = `<w:r><w:rPr><w:rFonts w:ascii="${symbolFamily}"/></w:rPr><w:t>A</w:t></w:r>`;
+  for (const plan of [
+    symbolPlan(symbol, '02'),
+    symbolPlan(symbol, '00', null),
+    symbolPlan(symbol + latinSymbol('F024')),
+    symbolPlan(latinSymbol('F024') + symbol),
+    symbolPlan(symbol + latinSymbol('007F')),
+    symbolPlan(latinSymbol('000A') + symbol),
+    symbolPlan(latinSymbol('0041Z') + symbol),
+    symbolPlan(ordinary + symbol),
+  ]) {
+    expect(plan.fallbacks.get(symbolFamily.toLowerCase())).not.toBe('Theme Text');
+  }
 });

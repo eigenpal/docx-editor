@@ -1,4 +1,4 @@
-import { isGenericText } from './failed-slot-stand-ins.ts';
+import { genericStandInKind } from './failed-slot-stand-ins.ts';
 import { recordedLineBoxFamily } from './authored-line-boxes.ts';
 import type {
   FontConfiguration,
@@ -43,6 +43,7 @@ export interface DocumentFontSubstitutionPlan {
   readonly fallbacks: ReadonlyMap<string, string>;
   readonly ambiguousFamilies: readonly string[];
   readonly preferDocumentDefault?: ReadonlySet<string>;
+  readonly latinSymbols?: ReadonlySet<string>;
   /**
    * The families that can stand in for each requested family, case-folded key: its English
    * name, its font-table alternate, and its script or class defaults. A face that text uses
@@ -154,6 +155,7 @@ function scriptDefaults(
   fallbacks: ReadonlyMap<string, string>;
   ambiguousFamilies: readonly string[];
   preferDocumentDefault: ReadonlySet<string>;
+  latinSymbols: ReadonlySet<string>;
   defaults: ReadonlyMap<string, readonly string[]>;
 } {
   const styles = view.stylesRoot();
@@ -180,7 +182,9 @@ function scriptDefaults(
   // is of the same class (or either class is unknown), else the class's standard face. A
   // serif family set in the document's sans-serif default changed the look of every line.
   const proportionalText = new Set<string>();
-  const classes = fontTableClasses(view.currentPackage(), proportionalText);
+  const latinText = new Set<string>();
+  const latinSymbols = new Set<string>();
+  const classes = fontTableClasses(view.currentPackage(), proportionalText, latinText);
   const classOf = (family: string): FontFamilyClass | undefined =>
     classes.get(family.trim().toLowerCase()) ?? fontFamilyClassFromName(family);
   const latinTarget = (family: string, slotDefault: string): string => {
@@ -209,6 +213,19 @@ function scriptDefaults(
       if (node.kind === 'textValue') continue;
       if (node.namespaceUri === WML_NAMESPACE_URI) {
         if (TEXT_ONLY_ELEMENTS.has(node.localName)) continue;
+        // w:sym (CT_Sym, ECMA-376 Part 1 §17.3.3.30) selects its own
+        // face. Use a text substitute only for printable ASCII codes in a
+        // declared Latin face. One private or malformed code rules it out.
+        if (node.localName === 'sym' && latinText.size) {
+          const family = fontFamilyName(wordAttribute(node, 'font'))?.toLowerCase();
+          if (family && latinText.has(family)) {
+            const code = wordAttribute(node, 'char') ?? '';
+            const value = /^[\da-f]{4}$/i.test(code) ? Number.parseInt(code, 16) : -1;
+            if (value >= 0x20 && value <= 0x7e) latinSymbols.add(family);
+            else latinText.delete(family);
+          }
+          continue;
+        }
         if (node.localName === 'rFonts') {
           for (const [slot, target] of [
             ['ascii', latin],
@@ -220,8 +237,10 @@ function scriptDefaults(
             const family = fontFamilyName(
               paintedFontFamilyName(wordAttribute(node, slot)) ?? undefined
             );
-            if (!family || !target) continue;
+            if (!family) continue;
             const key = family.trim().toLowerCase();
+            if (latinText.size) latinText.delete(key);
+            if (!target) continue;
             const targets = needs.get(key) ?? new Set<string>();
             const latinSlot = slot === 'ascii' || slot === 'hAnsi';
             const slotTarget = latinSlot ? latinTarget(family, target) : target;
@@ -241,6 +260,15 @@ function scriptDefaults(
       for (const next of node.children) stack.push(next);
     }
   }
+  // For a missing face, try the minor Latin typeface (a:minorFont,
+  // CT_FontCollection, §20.1.4.1.25 and a:latin, CT_TextFont, §21.1.2.3.7).
+  // A partial scan cannot establish that the face has no other use.
+  const minor = fontFamilyName(theme.minor ?? undefined);
+  for (const family of latinSymbols) {
+    if (minor && inspected < MAX_SCRIPT_DEFAULT_SCAN_NODES && latinText.has(family)) {
+      needs.set(family, new Set([minor]));
+    } else latinSymbols.delete(family);
+  }
   // A symbol-encoded face draws private-use codes that no text face carries. A text default
   // would paint missing glyphs and size the line by the wrong face, so these stay unresolved.
   for (const family of SYMBOL_ENCODED_FAMILIES) needs.delete(family);
@@ -258,6 +286,7 @@ function scriptDefaults(
   }
   return {
     fallbacks,
+    latinSymbols,
     preferDocumentDefault,
     ambiguousFamilies,
     defaults: new Map([...needs].map(([family, targets]) => [family, [...targets]])),
@@ -303,6 +332,7 @@ export function documentFontSubstitutionPlan(
     alternates,
     fallbacks: scripts.fallbacks,
     preferDocumentDefault: scripts.preferDocumentDefault,
+    latinSymbols: scripts.latinSymbols,
     ambiguousFamilies: scripts.ambiguousFamilies,
     standIns,
   };
@@ -466,20 +496,20 @@ export function applyDocumentFontSubstitutions(
           continue;
         }
         const current = hostSubstitutions.get(fontRequestKey(from));
-        if (current && isGenericText(current) && related) {
+        const generic = current && genericStandInKind(current);
+        if (generic === 'text' && related) {
           push({ ...related, match: 'coverage' });
           continue;
         }
         if (
-          current &&
-          isGenericText(current) &&
           classFallback &&
-          plan.preferDocumentDefault?.has(key)
+          ((generic === 'text' && plan.preferDocumentDefault?.has(key)) ||
+            (generic === 'symbol' && plan.latinSymbols?.has(key)))
         ) {
           const request = { family: classFallback, weight, style };
           const mapped = hostSubstitutions.get(fontRequestKey(request));
           const supplied = supply(request);
-          if (supplied && !(mapped && isGenericText(mapped))) {
+          if (supplied && !(mapped && genericStandInKind(mapped))) {
             push({ ...supplied, ...fallbackMatchField(family, supplied.to.family) });
             continue;
           }

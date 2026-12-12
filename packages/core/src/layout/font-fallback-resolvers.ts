@@ -5,6 +5,7 @@
 import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts';
 import {
   CJK_FALLBACK_FAMILY,
+  SYMBOL_STAND_IN_FAMILY,
   canonicalFontFamily,
   classifiedStandInFamily,
   fallbackMatchField,
@@ -18,7 +19,7 @@ import type { FontResolutionRequest } from './font-composition.ts';
 import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
 import { failedOriginFaces } from './failed-origin-faces.ts';
-import { markFailedSlotStandIn, markGenericText } from './failed-slot-stand-ins.ts';
+import { markFailedSlotStandIn, markGenericStandIn } from './failed-slot-stand-ins.ts';
 import { familyFaceOrders } from './served-font-families.ts';
 
 /**
@@ -292,7 +293,9 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
           ...(lineMetrics ? { lineMetrics } : {}),
           ...fallbackMatchField(family, target),
         };
-        generic.push(unclassified ? markGenericText(substitution) : substitution);
+        if (unclassified) markGenericStandIn(substitution, 'text');
+        else if (target === SYMBOL_STAND_IN_FAMILY) markGenericStandIn(substitution, 'symbol');
+        generic.push(substitution);
       }
     }
     const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];

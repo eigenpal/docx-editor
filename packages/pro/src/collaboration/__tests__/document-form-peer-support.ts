@@ -32,7 +32,8 @@ interface FormOptions {
   checkbox?: boolean;
   pictures?:
     'edge' | 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
-  fontTable?: boolean;
+  fontTable?: boolean | string;
+  theme?: string;
   styles?: string;
   settings?: string;
   hyphenate?: boolean;
@@ -49,6 +50,7 @@ export async function checkPeers(
   {
     pictures,
     fontTable,
+    theme,
     styles,
     settings,
     hyphenate,
@@ -68,16 +70,18 @@ export async function checkPeers(
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const parts = ['settings'];
-  if (pictures || fontTable || styles) parts.push('styles');
+  if (pictures || fontTable === true || styles) parts.push('styles');
   if (fontTable) parts.push('fontTable');
+  if (theme) parts.push('theme');
   if (footer) parts.push('footer');
   if (footnotes) parts.push('footnotes');
   const source = zipDocument(body, {
     overrides:
       parts
-        .map(
-          (name) =>
-            `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name}+xml"/>`
+        .map((name) =>
+          name === 'theme'
+            ? '<Override PartName="/word/theme.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+            : `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name}+xml"/>`
         )
         .join('') + (pictures ? '<Default Extension="png" ContentType="image/png"/>' : ''),
     documentRels:
@@ -91,7 +95,9 @@ export async function checkPeers(
       ...(styles ? { 'word/styles.xml': styles } : {}),
       ...(footer ? { 'word/footer.xml': footer } : {}),
       ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
-      ...(fontTable
+      ...(theme ? { 'word/theme.xml': theme } : {}),
+      ...(typeof fontTable === 'string' ? { 'word/fontTable.xml': fontTable } : {}),
+      ...(fontTable === true
         ? {
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
             'word/fontTable.xml': `<w:fonts xmlns:w="${W}"><w:font w:name="Unlisted"><w:family w:val="modern"/><w:pitch w:val="variable"/></w:font></w:fonts>`,

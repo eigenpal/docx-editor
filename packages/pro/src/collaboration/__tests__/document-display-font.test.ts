@@ -4,11 +4,16 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
-import { sha256FontBytes, type FontSource } from '@docx-editor.dev/core/layout';
+import {
+  sha256FontBytes,
+  type FontSource,
+  type TableFragmentRecord,
+} from '@docx-editor.dev/core/layout';
 import {
   boldFaceBytes,
   regularFaceBytes,
 } from '../../../../core/src/layout/__tests__/fixtures/layout-shaping.ts';
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { checkPeers } from './document-form-peer-support.ts';
 
 function source(family: string, bytes: Uint8Array): FontSource {
@@ -19,6 +24,15 @@ function source(family: string, bytes: Uint8Array): FontSource {
     hash: sha256FontBytes(bytes),
     faceIndex: 0,
   };
+}
+
+function checkMatchingWidths(table: TableFragmentRecord): void {
+  const widths = table.rows[0]!.cells[0]!.blocks.slice(0, 3).map((block) => {
+    if (block.kind !== 'paragraph') throw Error('Expected paragraph');
+    return block.lines[0]!.spans[0]!.box.width;
+  });
+  expect(widths[0]).toBeCloseTo(widths[1]!, 5);
+  expect(widths[0]).not.toBeCloseTo(widths[2]!, 5);
 }
 
 test('two editors keep a missing display face aligned with its base family', async () => {
@@ -38,13 +52,31 @@ test('two editors keep a missing display face aligned with its base family', asy
       sources: [source('Example', regularFaceBytes()), source('Body', boldFaceBytes())],
       defaultFont: { family: 'Body', sizeHalfPoints: 24 },
     },
-    checkTable(table) {
-      const widths = table.rows[0]!.cells[0]!.blocks.slice(0, 3).map((block) => {
-        if (block.kind !== 'paragraph') throw Error('Expected paragraph');
-        return block.lines[0]!.spans[0]!.box.width;
-      });
-      expect(widths[0]).toBeCloseTo(widths[1]!, 5);
-      expect(widths[0]).not.toBeCloseTo(widths[2]!, 5);
+    checkTable: checkMatchingWidths,
+  });
+});
+
+test('both editors use the minor theme font for printable codes from a missing Latin symbol face', async () => {
+  const letter = (face: string) =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr><w:t>W</w:t></w:r></w:p>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:sym w:font="Example Symbols" w:char="0057"/></w:r></w:p>' +
+    letter('Theme Text') +
+    letter('Body') +
+    '<w:p><w:r><w:t>Edit</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Edit']], {
+    fontTable: `<w:fonts xmlns:w="${WML_NAMESPACE_URI}"><w:font w:name="Example Symbols"><w:charset w:val="00"/></w:font></w:fonts>`,
+    theme:
+      '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Plain">' +
+      '<a:majorFont><a:latin typeface="Body"/></a:majorFont><a:minorFont><a:latin typeface="Theme Text"/></a:minorFont>' +
+      '</a:fontScheme></a:themeElements></a:theme>',
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [source('Theme Text', regularFaceBytes()), source('Body', boldFaceBytes())],
+      defaultFont: { family: 'Body', sizeHalfPoints: 24 },
     },
+    checkTable: checkMatchingWidths,
   });
 });
