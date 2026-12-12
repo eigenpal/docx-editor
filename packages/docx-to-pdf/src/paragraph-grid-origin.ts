@@ -3,10 +3,47 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import type {
+  ParagraphFragmentRecord,
+  SemanticSpanVisit,
+  StoryDrawingHost,
+  TableFragmentRecord,
+} from '@docx-editor.dev/core/layout';
+import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
-/** Device grid that painted output uses: 1/300 inch. */
-const PDF_PAINT_GRID_PT = 0.24;
+type CellEdges = WeakMap<ParagraphFragmentRecord, number>;
+const cellEdges = new WeakMap<StoryDrawingHost, CellEdges>();
+
+/**
+ * Index shared grid edges once, only for stories with an exact half-unit tie.
+ * ECMA-376 Part 1 §17.4.48 w:tblGrid (CT_TblGrid) defines the shared edges.
+ * The winning w:tcBorders (CT_TcBorders, §17.4.66) rule can belong to either
+ * neighbor. A stroke whose inner edge falls between twips keeps page rounding.
+ */
+function sharedCellEdges(host: StoryDrawingHost): CellEdges {
+  const known = cellEdges.get(host);
+  if (known) return known;
+  const edges: CellEdges = new WeakMap();
+  const tables: TableFragmentRecord[] = host.fragments.filter((block) => block.kind === 'table');
+  while (tables.length) {
+    const table = tables.pop()!;
+    for (const row of table.rows) {
+      for (const [index, cell] of row.cells.entries()) {
+        const previous = row.cells[index - 1];
+        const adjacent = previous && previous.gridColumn + previous.gridSpan === cell.gridColumn;
+        const rule = cell.borders?.left ?? (adjacent ? previous.borders?.right : undefined);
+        const halfWidthTwips = ((rule?.widthPt ?? 0) / 2) * 20;
+        const shared = !row.spacingFrame && Number.isInteger(halfWidthTwips);
+        for (const block of cell.blocks) {
+          if (block.kind === 'table') tables.push(block);
+          else if (shared) edges.set(block, cell.box.x);
+        }
+      }
+    }
+  }
+  cellEdges.set(host, edges);
+  return edges;
+}
 
 /**
  * Where a justified line's text starts. A right-to-left line can place its trailing
@@ -54,7 +91,25 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
       : alignment === 'left'
         ? visit.storyOrigin.x + textStartX(visit.line)
         : visit.storyOrigin.x + visit.paragraph.box.x;
-  return Math.round(origin / PDF_PAINT_GRID_PT) * PDF_PAINT_GRID_PT - origin;
+  const units = origin / PDF_PAINT_GRID_PT;
+  const snapped = snapToGrid(units);
+  // ECMA-376 Part 1 §17.4.42 w:tblCellMar (CT_TblCellMar) and §17.4.68
+  // w:tcMar (CT_TcMar) place text inward from the cell edge. On a grid-aligned
+  // edge, round a fractional half-unit inset toward that edge. Whole-point
+  // origins and free text keep the page rule. This affects only PDF painting.
+  if (
+    snapped - Math.floor(snapped) === 0.5 &&
+    !Number.isInteger(snapToGrid(origin)) &&
+    !visit.textboxDepth
+  ) {
+    const edge = sharedCellEdges(visit.root.host).get(visit.paragraph);
+    if (edge !== undefined) {
+      const start = visit.storyOrigin.x + edge;
+      if (start < origin && Number.isInteger(snapToGrid(start / PDF_PAINT_GRID_PT)))
+        return Math.floor(snapped) * PDF_PAINT_GRID_PT - origin;
+    }
+  }
+  return Math.round(snapped) * PDF_PAINT_GRID_PT - origin;
 }
 
 /**

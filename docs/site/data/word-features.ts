@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'Export PDF on Node.js with a configured menu.exporters.pdf handler and the EigenPal Pro License. PDF conversion supports review markup and checks system fonts before packaged substitutes. Missing handlers show a setup error.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Exports support review markup, prefer system fonts over packaged substitutes, and align cell text to the device grid. Missing handlers show a setup error.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
