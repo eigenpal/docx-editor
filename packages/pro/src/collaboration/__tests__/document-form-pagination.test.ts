@@ -106,6 +106,15 @@ test('two editors place frame pictures and lowered inline pictures after reconne
   await checkPeers(form, 15, [['Mixed', 'After']], true);
 });
 
+test('two editors keep editable text after misplaced run properties', async () => {
+  const label = p('Label').replace('<w:r>', '<w:rPr/><w:r>');
+  const value = p('Value').replace('<w:r>', '<w:rPr><w:vanish/></w:rPr><w:r>');
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${value}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'Value']]);
+});
+
 test('two editors reserve the closing rule even with a saved page break in the row', async () => {
   const rules = ['top', 'bottom', 'insideH']
     .map((edge) => `<w:${edge} w:val="single" w:sz="4"/>`)

@@ -1287,7 +1287,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor recovers editable text from supported repeated or misplaced markup. Saving writes recovered content in schema order. Unsupported structures remain hidden and unchanged.',
+      'The editor recovers editable text from supported repeated or misplaced markup. Run properties directly inside a paragraph stay in place without formatting the text. Unsupported structures remain hidden and unchanged.',
   },
   {
     id: 'structure.macros',

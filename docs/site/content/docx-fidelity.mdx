@@ -437,6 +437,7 @@ A DOCX file is a ZIP package with XML parts and binary payloads. The editor pres
 - Rewritten XML parts have no byte-identity guarantee.
 - Unsupported content can survive save without displaying or staying editable.
 - `w:br` and `w:cr` outside runs keep their position and start no line or page.
+- A `w:rPr` directly inside a paragraph stays in place. Its settings do not apply to adjacent text.
 - A `w:tab` or `w:t` outside a run makes its paragraph unknown content. The paragraph is saved but does not render and is not editable.
 - Continuous integration checks real documents with a canonical tree fingerprint and a save-and-reopen semantic digest.
 
