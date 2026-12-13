@@ -172,3 +172,29 @@ test.each(['plain', 'inserted'])(
     });
   }
 );
+
+test('both editors center the grid including a skipped trailing column', async () => {
+  const cell = (text: string, extra = '') =>
+    '<w:tc><w:tcPr><w:tcW w:w="4800" w:type="dxa"/>' +
+    extra +
+    `</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:jc w:val="center"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="100"/><w:right w:type="dxa" w:w="100"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="4800"/><w:gridCol w:w="40"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:gridAfter w:val="1"/><w:wAfter w:w="40" w:type="dxa"/></w:trPr>' +
+    cell('Heading') +
+    '</w:tr><w:tr><w:tblPrEx><w:tblBorders>' +
+    '<w:left w:val="single" w:sz="8"/><w:right w:val="single" w:sz="8"/>' +
+    '</w:tblBorders></w:tblPrEx>' +
+    cell('Detail', '<w:gridSpan w:val="2"/><w:tcMar><w:left w:type="dxa" w:w="120"/></w:tcMar>') +
+    '</w:tr></w:tbl><w:p/><w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+    '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Heading', 'Detail']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(-1);
+      expect(table.rows[0]!.cells[0]!.box.width).toBeCloseTo(240);
+      expect(table.rows[1]!.cells[0]!.box.width).toBeCloseTo(242);
+    },
+  });
+});

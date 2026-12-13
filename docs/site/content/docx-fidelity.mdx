@@ -323,7 +323,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
 | Empty cell paragraphs | The leading indent can widen the column. A positive end indent needs text or a list marker to increase the width. |
 | Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
-| Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
+| Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. Centered tables can include skipped columns when the side borders fit inside the cell margins. |
 | Dotted and dot-dash side borders | With a shared grid, cell margins start at the center of each stroke. Separate cell borders use the full stroke width. |
 | Cell border resets | Four zero-width `none` sides with automatic color restore the table grid. A single hidden side stays hidden. |
 | Fractional table borders | Layout rounds each stroke down to whole twips before calculating the space for a double or triple border. The document keeps the original border width. PDF export aligns first-column text when later rows have narrower borders on the same grid edge. |

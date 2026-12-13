@@ -1,7 +1,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import type { TableBorderBox } from './table-borders.ts';
+import { readBorderSide, type TableBorderBox } from './table-borders.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { cellSpacingGeometry } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -53,9 +53,10 @@ function repeatsTableProperty(property: OoxmlElement, tableProperties?: OoxmlNod
  * ECMA-376 Part 1 §17.4.60 w:tblPrEx (CT_TblPrEx) can override w:tblBorders
  * (§17.4.39, CT_TblBorders) for one row. Horizontal rules and cleared vertical
  * rules (CT_Border, §§17.4.36, 17.4.13, 17.4.24, ST_Border §17.18.2)
- * add no width to a shared grid. The table still places the other rows.
+ * add no width to a shared grid. A visible stroke can also fit when
+ * every cell margin covers its inner half.
  */
-function addsNoSideRule(property: OoxmlElement): boolean {
+function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
   if (property.localName !== 'tblBorders' || property.namespaceUri !== WML_NAMESPACE_URI)
     return false;
   return property.children.every((side) => {
@@ -66,7 +67,10 @@ function addsNoSideRule(property: OoxmlElement): boolean {
     const value = side.attributes.find(
       (attr) => attr.namespaceUri === WML_NAMESPACE_URI && attr.localName === 'val'
     )?.value;
-    return value === 'none' || value === 'nil';
+    if (value === 'none' || value === 'nil') return true;
+    if (marginPt <= 0 || (value !== 'single' && value !== 'thick')) return false;
+    const edge = readBorderSide(side);
+    return edge.state === 'edge' && outerBandPt(edge) / 2 <= marginPt;
   });
 }
 
@@ -85,12 +89,12 @@ export function hasUnsupportedRowGeometry(
     allowGridSkips = false,
     placedRows = false,
     sharedGrid = false,
-    sharedOrigin = false,
+    sharedMarginPt,
   }: {
     allowGridSkips?: boolean;
     placedRows?: boolean;
     sharedGrid?: boolean;
-    sharedOrigin?: boolean;
+    sharedMarginPt?: number;
   } = {}
 ): boolean {
   const tableProperties = table.children.find(
@@ -121,14 +125,18 @@ export function hasUnsupportedRowGeometry(
         (child) =>
           child.kind !== 'textValue' &&
           !(placedRows && PLACED_EXCEPTIONS.has(child.localName)) &&
-          !(sharedGrid && node.namespaceUri === WML_NAMESPACE_URI && addsNoSideRule(child)) &&
+          !(
+            sharedGrid &&
+            node.namespaceUri === WML_NAMESPACE_URI &&
+            fitsSharedMargins(child, sharedMarginPt)
+          ) &&
           !repeatsTableProperty(child, tableProperties) &&
           (['tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'tblLayout'].includes(
             child.localName
           ) ||
             (child.localName === 'tblCellMar' &&
               !(
-                sharedOrigin &&
+                sharedMarginPt !== undefined &&
                 node.namespaceUri === WML_NAMESPACE_URI &&
                 child.namespaceUri === WML_NAMESPACE_URI
               ) &&

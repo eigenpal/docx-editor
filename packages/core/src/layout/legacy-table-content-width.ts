@@ -214,15 +214,17 @@ export function legacyTableContentWidth(input: {
   const last = rows[0]?.cells.at(-1);
   if (!first || !last) return undefined;
   if (!hasSupportedLegacyTableMargins(table, input.propertyNodes)) return undefined;
-  // A merged cell across an automatic table (w:gridSpan, CT_DecimalNumber, ECMA-376
-  // Part 1 §17.4.17) shares the first
-  // row's origin. Later w:tcMar overrides (CT_TcMar, §17.4.68) move
-  // the text within those columns without moving the grid itself.
+  // A merged cell across an automatic table (w:gridSpan, CT_DecimalNumber,
+  // ECMA-376 Part 1, 17.4.17) shares the first row's grid. Centering
+  // (w:jc, CT_JcTable, 17.4.28) includes empty columns specified by
+  // w:gridAfter (CT_DecimalNumber, 17.4.14)
+  // at their preferred w:wAfter width (CT_TblWidth, 17.4.85). Later w:tcMar
+  // overrides (CT_TcMar, 17.4.68) move the text inside the same grid.
   const sharedOrigin =
     automatic &&
     !input.layoutFixed &&
     !input.bidiVisual &&
-    input.alignment === 'left' &&
+    (input.alignment === 'left' || (input.alignment === 'center' && !input.floating)) &&
     !input.textBox &&
     columnCount > 1 &&
     rows.some(({ cells }) => cells[0]?.gridSpan === columnCount);
@@ -230,7 +232,7 @@ export function legacyTableContentWidth(input: {
     hasUnsupportedRowGeometry(table, {
       allowGridSkips: true,
       sharedGrid: true,
-      sharedOrigin: sharedOrigin && !input.floating,
+      ...(sharedOrigin && !input.floating ? { sharedMarginPt: minimumSideMargin(rows) } : {}),
     })
   )
     return undefined;
@@ -273,6 +275,18 @@ export function legacyTableContentWidth(input: {
     widthPt: target,
     gridConfirmed: gridConfirms(table, columnCount, target, input),
   };
+}
+
+/** The narrowest inset limits the stroke that any row can add without shifting the grid. */
+function minimumSideMargin(rows: readonly SemanticTableRow[]): number {
+  let minimum = Infinity;
+  for (const row of rows) {
+    for (const { margins } of row.cells) {
+      minimum = Math.min(minimum, margins.left, margins.right);
+      if (minimum === 0) return 0;
+    }
+  }
+  return minimum;
 }
 
 /** Whether a table-level margin box states both outer side margins. */

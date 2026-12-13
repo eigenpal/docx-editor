@@ -168,6 +168,34 @@ describe('explicit legacy full-width content alignment', () => {
     ).toBeUndefined();
   });
 
+  test('a centered grid retains the skipped column when a merged row changes the side borders', () => {
+    const automatic = '<w:tblW w:type="auto" w:w="0"/><w:jc w:val="center"/>';
+    const columns = '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="40"/></w:tblGrid>';
+    const entry = (span: string) =>
+      `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${span}</w:tcPr><w:p/></w:tc>`;
+    const heading =
+      '<w:tr><w:trPr><w:gridAfter w:val="1"/><w:wAfter w:w="40" w:type="dxa"/></w:trPr>' +
+      entry('') +
+      '</w:tr>';
+    const rowWithRule = (size: number) =>
+      '<w:tr><w:tblPrEx><w:tblBorders>' +
+      `<w:left w:val="single" w:sz="${size}"/><w:right w:val="single" w:sz="${size}"/>` +
+      '</w:tblBorders></w:tblPrEx>' +
+      entry('<w:gridSpan w:val="2"/><w:tcMar><w:left w:type="dxa" w:w="120"/></w:tcMar>') +
+      '</w:tr>';
+    const source = fixture(automatic, columns, heading + rowWithRule(8));
+    const fit = read(source, 14);
+    expect(fit.columnWidthsPt).toEqual([200, 2]);
+    expect(tableOriginX(fit, 200)).toBeCloseTo(-1);
+    expect(fit.rows[1]!.cells[0]!.margins.left).toBe(6);
+    expect(read(source, 15).legacyContentAlignment).toBeUndefined();
+    const wide = fixture(automatic, columns, heading + rowWithRule(96));
+    expect(read(wide, 14).legacyContentAlignment).toBeUndefined();
+    expect(
+      read(source.replace('w:val="center"', 'w:val="right"'), 14).legacyContentAlignment
+    ).toBeUndefined();
+  });
+
   test('a tracked row exception lays out its current properties, not the earlier ones', () => {
     const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
     const wide = traditionalMargins.replaceAll('w:w="108"', 'w:w="216"');
