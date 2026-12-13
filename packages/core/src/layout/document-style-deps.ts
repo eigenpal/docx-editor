@@ -3,7 +3,7 @@
 import type { HeadlessDocumentView, OoxmlElement } from '@docx-editor.dev/core/store';
 import { buildNumberingIndex, type NumberingIndex } from './numbering-index.ts';
 import { pictureBulletPixelHeights } from './picture-bullet-pixels.ts';
-import { defaultTabIntervalFromSettings } from './paragraph-tabs.ts';
+import { automaticTabIntervalFromSettings } from './paragraph-tabs.ts';
 import { compatibilityModeFromSettings } from './compatibility/compatibility-profile.ts';
 import { buildStyleCascadeTable, type StyleCascadeTable } from './style-cascade.ts';
 import { languageTag } from './run-proofing.ts';
@@ -85,7 +85,7 @@ export function createDocumentStyleDependencies(
       const current = view.settingsRoot();
       if (defaultTabStopPt === undefined || current !== settingsRoot) {
         settingsRoot = current;
-        defaultTabStopPt = defaultTabIntervalFromSettings(current);
+        defaultTabStopPt = automaticTabIntervalFromSettings(current);
       }
       return defaultTabStopPt;
     },

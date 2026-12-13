@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Center mixed sizes vertically across wrapped lines without including the extra font gap, or distribute spaces and characters. Justification accounts for trailing and nonbreaking spaces, split punctuation and ellipses, hyphenated numbers, leading decimals, and final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
+      'Center mixed sizes vertically across wrapped lines without including the extra font gap, or distribute spaces and characters. Justification accounts for split words before tabs and breaks, punctuation, nonbreaking spaces, hyphenated numbers, leading decimals, and final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
   },
   {
     id: 'paragraphs.east-asian-typography',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set and clear custom or inherited tab stops, alignment, and leaders in the Paragraph dialog. Tabs wrap after full-width pictures and can keep text at the right edge. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
+      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. A zero default interval keeps only custom stops, including those that align text at the right edge. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
   },
   {
     id: 'paragraphs.frames',

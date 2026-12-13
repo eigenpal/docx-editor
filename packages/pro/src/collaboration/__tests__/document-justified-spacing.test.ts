@@ -178,3 +178,56 @@ test('both editors keep the blank before a word that moves across the margin', a
     },
   });
 });
+
+test('both editors keep the final letter before a manual break during concurrent edits', async () => {
+  const body =
+    justifiedCell(
+      1540,
+      '<w:r><w:t xml:space="preserve">Edit bb c</w:t></w:r>' +
+        '<w:r><w:rPr><w:b/></w:rPr><w:t>j</w:t></w:r><w:r><w:br/></w:r>' +
+        '<w:r><w:t>Next</w:t></w:r>'
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Edit ']], {
+    measurer: {
+      measure: (text, style) =>
+        [...text].reduce(
+          (sum, ch) =>
+            sum + (ch === ' ' ? 4 + (style.shaping?.wordSpacingPt ?? 0) : ch === 'j' ? 1 : 10),
+          0
+        ),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const p = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (p.kind !== 'paragraph') throw Error('Missing paragraph');
+      const text = p.lines.map((line) =>
+        line.spans
+          .map((s) => s.text)
+          .join('')
+          .trimEnd()
+      );
+      expect(text.at(-1)).toBe('Next');
+      expect(text.at(-2)?.endsWith('cj')).toBe(true);
+      if (text[0]?.startsWith('Edit ')) expect(text[0]).toBe('Edit bb cj');
+    },
+  });
+});
+
+test('both editors preserve zero-width tabs during edits and after reopening', async () => {
+  const body =
+    justifiedCell(3000, '<w:r><w:t>Name</w:t><w:tab/><w:tab/><w:t>Value</w:t></w:r>') + '<w:p/>';
+  await checkPeers(body, 15, [['Name']], {
+    settings: '<w:defaultTabStop w:val="0"/>',
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(table) {
+      const p = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (p.kind !== 'paragraph') throw Error('Missing cell content');
+      const spans = p.lines[0]!.spans;
+      const tabs = spans.filter((s) => s.text === '\t');
+      expect(tabs.map((s) => s.box.width)).toEqual([0, 0]);
+      expect(tabs[0]!.range.end).toBe(tabs[1]!.range.start);
+      const label = spans[0]!;
+      expect(spans.at(-1)!.box.x).toBeCloseTo(label.box.x + label.box.width, 5);
+    },
+  });
+});

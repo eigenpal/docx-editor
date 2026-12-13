@@ -150,6 +150,27 @@ test('a word split across source runs borrows the same inter-word space', () => 
   ).toEqual(['aa bb', 'cc dd']);
 });
 
+for (const control of ['br', 'tab']) {
+  test(`a separate ${control} after the last letter keeps the complete word on the line`, () => {
+    // The prefix needs 58 pt and its last letter needs 1 pt. Two spaces can supply 2 pt.
+    const thin: TextMeasurer = {
+      ...measurer,
+      measure: (text, style) => measurer.measure(text, style) - 9 * (text.match(/j/g)?.length ?? 0),
+    };
+    const doc = loadBody(
+      '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>aa bb c</w:t></w:r>' +
+        `<w:r><w:rPr><w:b/></w:rPr><w:t>j</w:t></w:r><w:r><w:${control}/></w:r>` +
+        '<w:r><w:t>OK</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="2140" w:h="6000"/>' +
+        '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>'
+    );
+    const result = layoutSemanticDocument(doc, 1, { measurer: thin, compatibilityMode: 15 });
+    expect(content(result)).toEqual(['aa bb cj', control === 'tab' ? '\tOK' : 'OK']);
+    expect(shrunkBy(linesOf(result)[0]!.spans, 0)).toBeCloseTo(1, 6);
+    const older = layoutSemanticDocument(doc, 1, { measurer: thin, compatibilityMode: 14 });
+    expect(content(older)[0]).toBe('aa bb');
+  });
+}
+
 test('a seam does not lift the space floor for a split word', () => {
   expect(
     content(

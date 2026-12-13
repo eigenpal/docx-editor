@@ -146,6 +146,10 @@ export function tabClosesLine(
   if (unbounded && tabStopPastPen(currentX, rightEdge)) return false;
   const next = nextTabDestination(tabs, currentX, Number.POSITIVE_INFINITY);
   const pastEdge = next.alignment === 'left' && tabStopPastPen(next.positionPt, rightEdge);
+  // A zero w:defaultTabStop (CT_TwipsMeasure, ECMA-376 Part 1 §17.15.1.25)
+  // removes the advance, but a trailing w:tab (CT_Empty, §17.3.3.32) still
+  // needs a line position. A full line moves it to the next line.
+  if (lineFull && tabs.defaultIntervalPt === 0 && next.positionPt === currentX) return true;
   if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
   if (
     contentFollows &&

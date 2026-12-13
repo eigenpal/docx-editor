@@ -85,6 +85,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that starts below a floating table needs room for the gap above its first line. This also applies when an earlier paragraph anchors the table.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
+- A zero default tab interval disables automatic tab stops for text and list markers. Custom tab stops still apply. Each tab stays editable, even when it has no width.
+- A tab can wrap after a full-width picture. A zero-width tab moves to the next line when preceding spaces fill the line.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
 - In mode 15, two tabs can keep a page number at the right edge. If another tab would take the right stop, the last two tabs move with the number. This requires center and right stops without leaders.
@@ -434,7 +436,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A missing legacy symbol keeps the font's placeholder width when available. Nearby characters can still use fallback fonts. PDF export reports the missing glyph and leaves it blank in best-effort mode.
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
 - Symbol bullets and `w:sym` characters map Greek letters, math signs, arrows, and the dash to Unicode. Extension pieces and the euro sign keep their private-use codes. The PDF export leaves Symbol characters in the Latin-1 range, such as `±` and `°`, unpainted when the font is missing.
-- Justified lines can narrow spaces to fit a word and its closing punctuation. This includes ellipses split across runs.
+- Justified lines can narrow spaces to fit a word and its closing punctuation. This includes ellipses split across runs. A run boundary before a tab or line break keeps the same word fit.
 - The last character stays on the line if only its added spacing crosses the margin. The caret stops at the margin. Spacing between characters stays unchanged.
 - No-break spaces and word joiners keep their break behavior across runs. In justified left-to-right text, a single nonbreaking space between letters keeps its width.
 - Paragraph `w:bidi` controls alignment and group order. Run `w:rtl` controls direction within a group.
