@@ -1,3 +1,4 @@
+import { paintedTargets } from '../output/semantic-paint-retained.ts';
 // "Field shading: when selected", which is a CARET question, not a layout one.
 //
 // The mode shades a field only while the insertion point is inside it. Resolving that in layout
@@ -10,8 +11,6 @@
 // most one query per caret move, against a document that never relayouts.
 
 const ACTIVE_CLASS = 'docx-field-atom--active';
-/** What paint adds only where shading is enabled for that field. */
-const SHADABLE_CLASS = 'docx-field-atom';
 
 /** Where the caret is, in the model's own addressing. */
 export interface FieldShadingCaret {
@@ -81,7 +80,7 @@ export function syncActiveFieldShading(
   // engine-minted, but it is built from a PART NAME, and part names come out of the file — so
   // it is attacker-influenced text, and the only way to interpolate it safely into a selector
   // is not to.
-  const candidates = pagesLayer.querySelectorAll<HTMLElement>(`.${SHADABLE_CLASS}`);
+  const candidates = paintedTargets(pagesLayer, 'field');
   for (const candidate of candidates) {
     if (candidate.dataset.paragraphId !== caret.paragraphId) continue;
     // An editable saved result publishes the range of the whole result on each of its pieces.

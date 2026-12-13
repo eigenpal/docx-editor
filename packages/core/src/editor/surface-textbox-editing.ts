@@ -1,3 +1,4 @@
+import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import type { SurfaceCaretInput } from './surface-caret.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
@@ -175,7 +176,7 @@ export function createTextboxEditing(deps: {
       activePage = open.pageIndex;
       cached = null;
     }
-    for (const box of deps.pagesLayer.querySelectorAll<HTMLElement>('.docx-drawing-textbox')) {
+    for (const box of paintedTargets(deps.pagesLayer, 'textbox')) {
       // A header or footer box repeats on every page of its story; only the copy on the page
       // it is edited on binds, so the native selection and focus stay with the engine caret.
       const editing =

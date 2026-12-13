@@ -286,6 +286,7 @@ export function applyPageOffsets(
     const element = pagesLayer.children.item(page.index) as HTMLElement | null;
     if (element?.dataset.pageIndex !== String(page.index)) continue;
     const offsetX = extent.pageOffsetX.get(page.index) ?? 0;
-    element.style.left = `${(page.box.x + offsetX) * scale}px`;
+    const left = `${(page.box.x + offsetX) * scale}px`;
+    if (element.style.left !== left) element.style.left = left;
   }
 }

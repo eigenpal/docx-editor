@@ -12,7 +12,12 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semantic-layout.ts';
-import { paintSemanticLayout, type PaintOptions } from '../semantic-paint.ts';
+import {
+  discardRetainedPaintOf,
+  paintSemanticLayout,
+  type PaintOptions,
+} from '../semantic-paint.ts';
+import { paintedTargets } from '../semantic-paint-retained.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
@@ -53,6 +58,41 @@ function complexField(text: string, formField: boolean): string {
 }
 
 describe('marking which spans are fields', () => {
+  test('retained field targets follow materialization, partial discards, and replacement blocks', () => {
+    const root = document.createElement('div');
+    const read = (label: string) =>
+      layoutSemanticDocument(load(complexField(label, true).repeat(16)), 1, {
+        measurer,
+        geometry: { width: 140, height: 55, margin: { left: 0, right: 0, top: 0, bottom: 0 } },
+      });
+    const layout = read('One');
+    expect(layout.pages.length).toBeGreaterThan(2);
+    const show = (doc: typeof layout, pages: number[]) =>
+      paintSemanticLayout(root, doc, { fieldShading: 'always', materialize: new Set(pages) });
+    const check = () => {
+      const live = [...root.querySelectorAll<HTMLElement>('[data-field-atom="form"][data-start]')];
+      expect(live.length).toBeGreaterThan(0);
+      for (const kind of ['field', 'form'] as const) {
+        const found = [...paintedTargets(root, kind)];
+        expect(found.length).toBe(live.length);
+        expect(found.every((el, i) => el === live[i])).toBe(true);
+      }
+      return live;
+    };
+    show(layout, [0, 1]);
+    const first = check();
+    show(layout, [1, 2]);
+    expect(check()).toContain(first.at(-1)!);
+    const removed = check()[0]!;
+    discardRetainedPaintOf(root, [removed]);
+    removed.remove();
+    expect(check()).not.toContain(removed);
+    show(layout, [1, 2]);
+    check();
+    show(read('Two'), [1, 2]);
+    expect(check().every((span) => span.textContent === 'Two')).toBe(true);
+  });
+
   test('a form field is distinguishable from an ordinary one', () => {
     expect(fieldSpans(paint(complexField('Placeholder', true)))[0]?.dataset.fieldAtom).toBe('form');
     expect(fieldSpans(paint(complexField('Section 3', false)))[0]?.dataset.fieldAtom).toBe('field');

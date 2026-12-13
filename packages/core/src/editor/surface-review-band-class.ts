@@ -9,12 +9,24 @@
 import {
   reviewItemKey,
   type KeyedRange,
+  type SemanticLayout,
+  type TextMeasurer,
   type ReviewItem,
   type ReviewRevisionKind,
 } from '@docx-editor.dev/core/layout';
-import { parseReviewItemKey } from '../store/store/review-items.ts';
+import {
+  indexReviewEndpoints,
+  reviewRangeIndex,
+  parseReviewItemKey,
+} from '../store/store/review-items.ts';
 import type { OverlayRect } from '@docx-editor.dev/core/output';
 import type { ReviewAuthorInfo } from '../output/revision-presentation.ts';
+import {
+  measureKeyedRanges,
+  rangesOnPages,
+  type ParagraphRanges,
+} from '../layout/selection-rects.ts';
+import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { reviewItemAuthor } from './surface-review-authors.ts';
 
 /** Separates a decision's key from its per-range index. A NUL cannot occur in either. */
@@ -24,13 +36,12 @@ export const RANGE_SUFFIX = '\u0000range\u0000';
 export function bandClassFor(
   key: string,
   activeKeys: ReadonlySet<string>,
-  byKey: ReadonlyMap<string, ReviewItem>
+  byKey: ReadonlyMap<string, ReviewItem>,
+  decision = decisionOf(key)
 ): string | null {
   // A revision's key is suffixed per range when one decision covers several sites, so the
   // active test compares the DECISION, not the site. Split on NUL, which an author name
   // cannot contain — `#` can, and an author called `A#b` never saw their band light up.
-  const parts = key.split(RANGE_SUFFIX);
-  const decision = parts[0]!;
   const isActive = activeKeys.has(decision);
   if (key.startsWith('comment-')) {
     const item = byKey.get(decision);
@@ -52,11 +63,11 @@ export function bandClassFor(
   // colours: its leading ranges are the struck half, the rest is what took their place, and
   // painting the pair one neutral grey said "something changed here" about an edit whose
   // two halves the page is already colouring.
-  const index = parts.length > 1 ? Number(parts[1]) : 0;
   const kindOf = (revisionKind: ReviewRevisionKind): 'delete' | 'insert' | 'other' => {
     if (revisionKind === 'delete' || revisionKind === 'moveFrom') return 'delete';
     if (revisionKind === 'insert' || revisionKind === 'moveTo') return 'insert';
     if (revisionKind === 'replace' && item.replacedRangeCount !== undefined) {
+      const index = key === decision ? 0 : Number(key.slice(decision.length + RANGE_SUFFIX.length));
       return index < item.replacedRangeCount ? 'delete' : 'insert';
     }
     return 'other';
@@ -66,6 +77,28 @@ export function bandClassFor(
   // with no tint at all made "which of these is selected" a question about a 1px margin
   // bar; a page where only the active one tints made the others look resolved.
   return `docx-revision-band docx-revision-band--${kind}${isActive ? ' docx-revision-band--active' : ''}`;
+}
+
+// A w:commentRangeStart / w:commentRangeEnd pair (CT_MarkupRange,
+// ECMA-376 Part 1 §§17.13.4.4, 17.13.4.3) can reach the screen with
+// both endpoints off it. Use the index only for paragraph-local ranges.
+function visibleSlots(
+  items: readonly ReviewItem[],
+  onScreen: (from: string, to: string) => boolean
+) {
+  const index = reviewRangeIndex(items);
+  if (!index || index.crossesParagraphs || index.endpoints.size >= items.length) return;
+  const slots: number[] = [];
+  let ordered = true;
+  for (const [paragraph, entries] of index.endpoints) {
+    if (!onScreen(paragraph, paragraph)) continue;
+    if (slots.length + entries.length > items.length / 2) return;
+    // Each paragraph lists its own slots once and in queue order.
+    if (slots.length && slots[slots.length - 1]! >= entries[0]!) ordered = false;
+    for (const i of entries) slots.push(i);
+  }
+  // An item can cover several paragraphs. Keep the queue's original order.
+  return ordered ? slots : Array.from(new Set(slots)).sort((a, b) => a - b);
 }
 
 /**
@@ -85,22 +118,91 @@ export function bandRanges(
   onScreen: (fromParagraphId: string, toParagraphId: string) => boolean
 ): KeyedRange[] {
   const ranges: KeyedRange[] = [];
-  for (const item of items) {
-    const itemRanges = item.kind === 'revision' ? item.ranges : item.range ? [item.range] : [];
-    // A comment has one range and its key is never suffixed.
-    const suffixed = item.kind !== 'comment' && itemRanges.length !== 1;
-    let key: string | undefined;
-    for (const [index, range] of itemRanges.entries()) {
-      if (!onScreen(range.start.paragraphId, range.end.paragraphId)) continue;
-      key ??= reviewItemKey(item);
-      ranges.push({
-        key: suffixed ? `${key}${RANGE_SUFFIX}${index}` : key,
-        from: { paragraphId: range.start.paragraphId, offset: range.start.offset },
-        to: { paragraphId: range.end.paragraphId, offset: range.end.offset },
-      });
-    }
+  const slots = visibleSlots(items, onScreen);
+  const count = slots?.length ?? items.length;
+  for (let at = 0; at < count; at++) {
+    const item = items[slots ? slots[at]! : at]!;
+    addBandRanges(ranges, item, onScreen);
   }
   return ranges;
+}
+
+function addBandRanges(
+  ranges: KeyedRange[],
+  item: ReviewItem,
+  onScreen: (from: string, to: string) => boolean
+): void {
+  const itemRanges = item.kind === 'revision' ? item.ranges : item.range ? [item.range] : [];
+  // A comment has one range and its key is never suffixed.
+  const suffixed = item.kind !== 'comment' && itemRanges.length !== 1;
+  let key: string | undefined;
+  for (const [index, range] of itemRanges.entries()) {
+    if (!onScreen(range.start.paragraphId, range.end.paragraphId)) continue;
+    key ??= reviewItemKey(item);
+    ranges.push({
+      key: suffixed ? `${key}${RANGE_SUFFIX}${index}` : key,
+      from: { paragraphId: range.start.paragraphId, offset: range.start.offset },
+      to: { paragraphId: range.end.paragraphId, offset: range.end.offset },
+    });
+  }
+}
+
+interface VisibleRanges extends ParagraphRanges {
+  readonly items: readonly ReviewItem[];
+}
+
+/** A w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) stays with
+ * its run, but typing may move either end. Reuse a paragraph's ranges
+ * only when every item at its endpoint slots is unchanged. */
+export function createBandRectReader() {
+  let previous = new Map<readonly number[], VisibleRanges>();
+  const seen = new WeakSet<readonly ReviewItem[]>();
+  return (
+    layout: SemanticLayout,
+    items: readonly ReviewItem[],
+    pages: ReadonlySet<number>,
+    measurer?: TextMeasurer
+  ) => {
+    // Scrolling can revisit the same long queue before its first text edit.
+    const index = seen.has(items) ? indexReviewEndpoints(items) : reviewRangeIndex(items);
+    if (!index) seen.add(items);
+    // A comment can also start in a text box. Cross-paragraph ranges can
+    // cover the page without either endpoint occurring on it.
+    // Bound the work for a decision listed in many paragraphs. Read a
+    // large group once in queue order instead of once for each endpoint.
+    if (!index || index.hasComments || index.crossesParagraphs || index.longestItem > 64) {
+      previous.clear();
+      const ranges = bandRanges(items, items.length ? rangesOnPages(layout, pages) : () => true);
+      return keyedRangeRectsWithTextboxes(layout, ranges, pages, measurer);
+    }
+    const current = new Map<readonly number[], VisibleRanges>();
+    const { endpoints } = index;
+    function get(id: string) {
+      const slots = endpoints.get(id);
+      if (!slots) return;
+      const known = current.get(slots);
+      if (known) return known;
+      const prior = previous.get(slots);
+      if (prior && slots.every((slot, i) => prior.items[i] === items[slot])) {
+        current.set(slots, prior);
+        return prior;
+      }
+      const owners = slots.map((slot) => items[slot]!);
+      const ranges: KeyedRange[] = [];
+      for (const item of owners) addBandRanges(ranges, item, (from) => from === id);
+      const ordered = ranges.every(
+        (r, i) =>
+          !i ||
+          (ranges[i - 1]!.from.offset <= r.from.offset && ranges[i - 1]!.to.offset <= r.to.offset)
+      );
+      const bucket: VisibleRanges = { items: owners, ranges, ordered, measured: new WeakMap() };
+      current.set(slots, bucket);
+      return bucket;
+    }
+    const result = measureKeyedRanges(layout, pages, measurer, { get });
+    previous = current;
+    return result;
+  };
 }
 
 /** A measured band and the key of the range it draws. */
@@ -118,6 +220,8 @@ function decisionOf(key: string): string {
 function sameDecisions(previous: readonly ReviewItem[], next: readonly ReviewItem[]): boolean {
   if (previous === next) return true;
   if (previous.length !== next.length) return false;
+  const index = reviewRangeIndex(previous);
+  if (index && index === reviewRangeIndex(next)) return true;
   for (let i = 0; i < previous.length; i++) {
     const a = previous[i]!,
       b = next[i]!;
@@ -208,9 +312,9 @@ export function reviewBands(
 ): OverlayRect[] {
   const bands: OverlayRect[] = [];
   for (const rect of rects) {
-    const className = bandClassFor(rect.key, activeKeys, byKey);
-    if (!className) continue;
     const decision = decisionOf(rect.key);
+    const className = bandClassFor(rect.key, activeKeys, byKey, decision);
+    if (!className) continue;
     const item = byKey.get(decision);
     const name = item ? reviewItemAuthor(item) : null;
     const reviewAuthor = name === null || name === '' ? undefined : authors.get(name);

@@ -1,3 +1,4 @@
+import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import { pointerStoryTransitions } from './surface-pointer-stories.ts';
 import { crossesTableCellBoundary } from './table-cell-boundary.ts';
 import { cutRowsPlan } from './surface-cut-rows.ts';
@@ -225,13 +226,11 @@ import {
   paragraphTextFromLayout,
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
-import { rangesOnPages } from '../layout/selection-rects.ts';
 import { lineEndSelection } from './line-end-selection.ts';
 import { spacedCutRemoval } from './clipboard-cut-link.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { offsetPastDeletion, positionPastDeletion } from '../layout/paragraph-lines.ts';
-import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
 import { createFieldUpdates } from './surface-field-update.ts';
 import { type RevisionAuthorFilter } from '../layout/revision-projection.ts';
@@ -421,7 +420,11 @@ import {
   noteScopeIdInLayout,
 } from './surface-scope.ts';
 import { drawingSelectionIntentKey, memberIntent } from './group-member-selection.ts';
-import { bandRanges, createBandItemLookup, reviewBands } from './surface-review-band-class.ts';
+import {
+  createBandRectReader,
+  createBandItemLookup,
+  reviewBands,
+} from './surface-review-band-class.ts';
 import { createCaretViewFollower, type CaretFollowMode } from './surface-caret-follow.ts';
 import { createInPlaceReplacement } from './surface-replace-in-place.ts';
 import {
@@ -2122,14 +2125,14 @@ export function mountPaginatedSurface(
   }
 
   /**
-   * Hover retints the chrome ALREADY PAINTED — it must never repaint the document.
-   *
    * Chrome sends `mousedown` and then `contextmenu` for one right-click. Repainting on the
    * pointermove that enters a TOC replaced the node the gesture started on, and the
    * `contextmenu` that followed fired on a detached element, so it never bubbled to this
    * layer and the first right-click on a TOC did nothing. So hover moves attributes only.
    */
   function applyTocHoverChrome(): void {
+    const controls = paintedTargets(pagesLayer, 'toc');
+    if (!controls.length) return;
     // The caret's TOC shows its boundary and label tab: where a write at the caret is
     // refused, and in a paragraph of the TOC's own `w:sdt` (`CT_SdtBlock`, ECMA-376
     // §17.5.2.29) with `w:docPartObj` (`CT_SdtDocPart`, §17.5.2.13) that holds no field
@@ -2154,9 +2157,7 @@ export function mountPaginatedSurface(
       }
       return refusals.get(controlId)!;
     };
-    for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
-      '.docx-content-control-chrome[data-docx-toc]'
-    )) {
+    for (const chrome of controls) {
       const id = chrome.getAttribute('data-docx-content-control');
       const empty = id !== null && emptyIds.has(id);
       toggle(chrome, 'data-toc-empty', empty);
@@ -3731,12 +3732,13 @@ export function mountPaginatedSurface(
   }
 
   /**
-   * Comment bands, computed ONCE per layout and re-classed on a caret move.
+   * Comment bands in points, independent of zoom. A caret move changes their classes.
    *
    * The rectangles depend only on the layout and the comment ranges, so recomputing them
    * because the caret moved would re-walk the document on every arrow key. What the caret
    * changes is which band is the active one, and that is a class.
    */
+  const readBandRects = createBandRectReader();
   let commentRectCache: {
     layout: SemanticLayout;
     revision: number;
@@ -3774,14 +3776,7 @@ export function mountPaginatedSurface(
     ) {
       return commentRectCache.rects;
     }
-    // Skip an item that cannot be on screen, before measuring anything about it. The WHOLE
-    // range, not its start: testing only the start dropped the band for a comment spanning
-    // pages 1–5 the moment page 1 scrolled away. `keyedRangeRects` clips to the visible pages
-    // anyway; this is only a pre-filter, and a false keep costs one range's measurement.
-    const items = visibleReviewItems();
-    const onScreen = pages && items.length ? rangesOnPages(currentLayout, pages) : () => true;
-    const ranges = bandRanges(items, onScreen);
-    const byKey = keyedRangeRectsWithTextboxes(currentLayout, ranges, pages, measurer);
+    const byKey = readBandRects(currentLayout, visibleReviewItems(), pages, measurer);
     const rects: (OverlayRect & { key: string })[] = [];
     for (const [key, found] of byKey) for (const rect of found) rects.push({ ...rect, key });
     commentRectCache = { layout: currentLayout, revision, pages, rects };
@@ -4447,7 +4442,6 @@ export function mountPaginatedSurface(
         scale = nextScale;
         materializedSet = undefined;
         materializedExtent = undefined;
-        commentRectCache = null;
         // An input method is composing into the painted page: every page rebuilds at a new
         // scale, which would replace its nodes. The paint waits for `compositionend`, as a
         // collaborator's layout does (see `render`), and restores the centre then.
@@ -4470,7 +4464,6 @@ export function mountPaginatedSurface(
         scale = previous;
         materializedSet = undefined;
         materializedExtent = undefined;
-        commentRectCache = null;
         // NESTED, because the rollback paints too: whatever failed the rescale can fail the
         // recovery, and the caller still has to be told "no". The previous paint stands, and
         // the next commit or scroll repaints it.

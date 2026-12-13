@@ -127,41 +127,41 @@ export function appendHeaderFooterHoverChrome(
 /** Retint furniture chrome on retained pages. Newly painted pages go through the same path. */
 export function applyHeaderFooterPaintChrome(
   pages: readonly HeaderFooterPaintTarget[],
-  chrome: HeaderFooterPaintChrome
+  chrome: HeaderFooterPaintChrome,
+  unchanged?: readonly HeaderFooterPaintTarget[]
 ): void {
-  for (const { record: page, element, materialized } of pages) {
-    if (!materialized) continue;
-    // Every write below is skipped when the value is already in place. This runs over every
-    // materialized sheet on every paint, and an attribute write is a mutation and a style
-    // invalidation even when it stores the value the attribute already had.
-    const content = element.querySelector<HTMLElement>(':scope > .docx-page-content');
-    if (content)
-      setAttributeIfChanged(
-        content,
-        'contenteditable',
-        chrome.activeHeaderFooterRId ? 'false' : null
-      );
-    // The sheet names the band being edited, so the stylesheet can dim the change bars of
-    // every OTHER story alongside the content they stand beside (the overlay is a sibling
-    // of the bands, not a child, so no band selector can reach it).
+  for (let index = 0; index < pages.length; index++) {
+    const target = pages[index]!;
+    if (target === unchanged?.[index] || !target.materialized) continue;
+    const { record: page, element } = target;
+    // w:hdr and w:ftr (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4,
+    // 17.10.3) paint as direct children of the sheet. Do not query
+    // through every paragraph and table to find those siblings.
     let activeKind: string | null = null;
-    for (const band of element.querySelectorAll<HTMLElement>(
-      ':scope > .docx-hf:not(.docx-hf--placeholder)'
-    )) {
-      const story = storyOfBand(page, band);
-      if (!story) continue;
-      const active = headerFooterBandIsActive(story, page.index, chrome);
-      if (active) activeKind = story.kind;
-      applyBandChrome(band, page, story, active, chrome.scale);
+    for (const child of element.children) {
+      const layer = child as HTMLElement;
+      const classes = layer.classList;
+      if (classes.contains('docx-page-content')) {
+        setAttributeIfChanged(
+          layer,
+          'contenteditable',
+          chrome.activeHeaderFooterRId ? 'false' : null
+        );
+      } else if (classes.contains('docx-hf') && !classes.contains('docx-hf--placeholder')) {
+        const story = storyOfBand(page, layer);
+        if (!story) continue;
+        const active = headerFooterBandIsActive(story, page.index, chrome);
+        if (active) activeKind = story.kind;
+        applyBandChrome(layer, page, story, active, chrome.scale);
+      } else if (layer.hasAttribute('data-docx-hf-front')) {
+        const story = storyOfKind(page, layer.dataset.docxHfFront);
+        setDrawingInteractivity(
+          layer,
+          !!story && headerFooterBandIsActive(story, page.index, chrome)
+        );
+      }
     }
     setAttributeIfChanged(element, 'data-docx-hf-active-kind', activeKind);
-    for (const layer of element.querySelectorAll<HTMLElement>(':scope > [data-docx-hf-front]')) {
-      const story = storyOfKind(page, layer.dataset.docxHfFront);
-      setDrawingInteractivity(
-        layer,
-        !!story && headerFooterBandIsActive(story, page.index, chrome)
-      );
-    }
   }
 }
 
