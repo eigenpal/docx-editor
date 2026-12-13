@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. Aligned tabs include inline picture widths and skip floating picture anchors. The editor preserves bar tabs but cannot display or edit them.',
+      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. Aligned tabs count inline pictures and skip floating anchors. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',

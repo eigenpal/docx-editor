@@ -84,6 +84,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
 - When you copy PDF text, a short tab between words provides a space. Gaps beside a tab leader separate the marks from the surrounding text. A leader that fills the entire tab leaves no space.
 - Justified lines reserve space for the full blank before a word. If the word wraps, the caret stays at the margin for clipped spaces.
+- In mode 15, justified text keeps the width of leading spaces after the last tab when fitting another word.
 - A space can end a line before a number that starts with a period, such as `.136`. The period stays with its digits across formatting changes.
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that starts below a floating table needs room for the gap above its first line. This also applies when an earlier paragraph anchors the table.

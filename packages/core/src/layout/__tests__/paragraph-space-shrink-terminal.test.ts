@@ -268,3 +268,14 @@ test('a word before a text-wrapping break or a tab borrows inter-word space', ()
     expect(compressed(result)).toBe(true);
   }
 });
+
+test('only the spaces between words after the last tab can shrink', () => {
+  // The tab advances to 36 pt. The leading space keeps 4 pt.
+  // Two inter-word spaces can each give up 1 pt, so the line needs 106 pt.
+  const xml = '<w:r><w:tab/><w:t xml:space="preserve"> aa bb cc</w:t></w:r>';
+  const fits = modern(paragraph(xml, 106));
+  expect(content(fits)).toEqual(['\t aa bb cc']);
+  expect(compressed(fits)).toBe(true);
+  const wrapped = modern(paragraph(xml, 105));
+  expect(content(wrapped)).toEqual(['\t aa bb', 'cc']);
+});
