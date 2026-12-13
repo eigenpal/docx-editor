@@ -1,3 +1,4 @@
+import { repeatedRunChange } from './repeated-run-change.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import {
@@ -44,15 +45,22 @@ const properties = (node: OoxmlElement) =>
  * Compare the formatting delta, including properties not exposed by UI summaries. A paragraph
  * mark's record has one only when `marks` asks for it: run grouping keeps to text.
  */
-export function runFormattingSignature(site: RevisionSite, marks = false): string | undefined {
-  if (
-    site.node.localName !== 'rPrChange' ||
-    !site.parent ||
-    (site.paragraphMark && !marks) ||
-    site.refused
-  )
-    return;
-  const previous = site.node.children.find(
+export function createRunFormattingSignature(marks = false) {
+  const calculate = repeatedRunChange(runFormattingDelta);
+  return (site: RevisionSite): string | undefined => {
+    if (
+      site.node.localName !== 'rPrChange' ||
+      !site.parent ||
+      (site.paragraphMark && !marks) ||
+      site.refused
+    )
+      return;
+    return calculate(site.node, site.parent);
+  };
+}
+
+function runFormattingDelta(change: OoxmlElement, current: OoxmlElement): string | undefined {
+  const previous = change.children.find(
     (node) =>
       node.kind !== 'textValue' &&
       node.namespaceUri === WML_NAMESPACE_URI &&
@@ -60,7 +68,7 @@ export function runFormattingSignature(site: RevisionSite, marks = false): strin
   );
   if (!previous || previous.kind === 'textValue') return;
   const before = properties(previous);
-  const after = properties(site.parent);
+  const after = properties(current);
   const changes = [...new Set([...before.keys(), ...after.keys()])]
     .sort()
     .filter((key) => before.get(key) !== after.get(key))
@@ -68,13 +76,25 @@ export function runFormattingSignature(site: RevisionSite, marks = false): strin
   return changes.length ? JSON.stringify(changes) : undefined;
 }
 
+/** Both run grouping and paragraph marks compare these same run changes. */
+export function runFormattingSignatures(
+  sites: readonly RevisionSite[]
+): ReadonlyMap<string, string> {
+  const signatureOf = createRunFormattingSignature();
+  const signatures = new Map<string, string>();
+  for (const site of sites) {
+    const signature = signatureOf(site);
+    if (signature !== undefined) signatures.set(site.node.id, signature);
+  }
+  return signatures;
+}
+
 export function groupAdjacentRunFormatting(
   items: readonly ReviewRevisionItem[],
-  sites: readonly RevisionSite[],
+  signatures: ReadonlyMap<string, string>,
   /** Where the item sits: a wrapper's edge or a field character ends a change. */
   segmentOf: (item: ReviewRevisionItem) => string = () => ''
 ): ReviewRevisionItem[] {
-  const signatures = new Map(sites.map((site) => [site.node.id, runFormattingSignature(site)]));
   const buckets = new Map<string, ReviewRevisionItem[]>();
   for (const item of items) {
     if (

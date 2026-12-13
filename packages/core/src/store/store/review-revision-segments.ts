@@ -139,8 +139,8 @@ export function revisionSegments(part: OoxmlPart): {
   readonly fieldOf: (nodeId: string, parent?: OoxmlElement | null) => string | undefined;
 } {
   const containers = new Map<string, string>();
-  const containerOf = (id: string): string => {
-    const parent = parentNodeOf(part, id);
+  const segments = new Map<string, string>();
+  const containerOf = (id: string, parent = parentNodeOf(part, id)): string => {
     if (!parent) return '';
     let found = containers.get(parent.id);
     if (found === undefined) {
@@ -179,9 +179,16 @@ export function revisionSegments(part: OoxmlPart): {
       return found;
     },
     segmentOf: (id, parent) => {
-      const paragraph = paragraphOf(id, parent);
+      // Grouping looks up the same site by id after the initial walk. Cache
+      // only the indexed parent's answer, even for a noncanonical part.
+      const cached = parent === undefined ? segments.get(id) : undefined;
+      if (cached !== undefined) return cached;
+      const indexed = parentNodeOf(part, id);
+      const paragraph = paragraphAt(parent === undefined ? indexed : parent);
       const field = paragraph ? (fieldPositions(paragraph)?.get(id) ?? '') : '';
-      return `${containerOf(id)}\u0000${field}`;
+      const segment = `${containerOf(id, indexed)}\u0000${field}`;
+      if (parent === undefined || parent === indexed) segments.set(id, segment);
+      return segment;
     },
     markSegmentOf: (id, parent) => {
       const paragraph = paragraphOf(id, parent);

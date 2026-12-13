@@ -54,7 +54,7 @@ import { createTextHighlights } from './text-highlights.ts';
 import { layoutReadingOrder, navigateHighlight } from './highlight-navigation.ts';
 import { createReviewItemsAt } from './review-items-at.ts';
 import { createParagraphTextReads } from './paragraph-text-read.ts';
-import { reviewItemPlacement } from './review-placement-cache.ts';
+import { createReviewQueuePlacer } from './review-placement-cache.ts';
 import {
   findReviewPlacement,
   keyUnderQuery,
@@ -1645,6 +1645,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     return surface?.activeReviewKey() ?? null;
   }
 
+  let placeReviewItems = createReviewQueuePlacer(reviewItemActivatable);
   const rankReviewItems = createReviewRanker();
   const keepPlacements = createPlacementKeeper<ReviewItemPlacement>();
 
@@ -1673,24 +1674,10 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     };
     const revision = surface?.session.packageRevision() ?? -1;
     const ranking = rankReviewItems(items, anchors, revision, groupOf);
-    const { geometries, order } = ranking;
-    const locked = reviewChangesLocked(surface);
     return keepPlacements(
       items,
       anchors !== null,
-      order.map((position) => {
-        const item = items[position]!;
-        return reviewItemPlacement(item, {
-          anchorY: geometries[position]?.y ?? null,
-          pageIndex: geometries[position]?.pageIndex ?? null,
-          // A paired replacement opens through its deletion, so both halves must be openable.
-          activatable: reviewItemWithHalves(item).every(reviewItemActivatable),
-          isActive:
-            activeKeys.size > 0 &&
-            reviewItemWithHalves(item).some((part) => activeKeys.has(reviewItemKey(part))),
-          locked,
-        });
-      })
+      placeReviewItems(items, ranking, activeKeys, reviewChangesLocked(surface))
     );
   }
 
@@ -2477,6 +2464,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       reviewActivationFormattingKinds = options?.formattingKinds
         ? [...options.formattingKinds]
         : undefined;
+      // A prior card can carry the old policy even when the queue and selection stand.
+      placeReviewItems = createReviewQueuePlacer(reviewItemActivatable);
       surface?.setReviewActivationExclusions(reviewActivationExclusions, {
         formattingKinds: reviewActivationFormattingKinds,
       });

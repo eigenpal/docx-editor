@@ -235,6 +235,7 @@ test('deleting a comment keeps the anchored run text', async ({ browser, page: c
   await expect(commentCard(joiner, 'Delete me')).toBeVisible({ timeout: 20_000 });
 
   const local = commentCard(creator, 'Delete me');
+  await local.getByTestId('review-comment-actions').click();
   await local.getByTestId('review-delete').click();
   await expect(local).toHaveCount(0);
 

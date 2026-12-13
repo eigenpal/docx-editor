@@ -1,3 +1,4 @@
+import { MOVE_START, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 import { isOrHoldsMoveNode } from './revision-container-presence.ts';
@@ -21,6 +22,7 @@ const cache = new WeakMap<OoxmlNode, readonly OrdinaryMoveRange[]>();
 const containsRangeCache = new WeakMap<OoxmlNode, boolean>();
 function containsRange(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & MOVE_START)) return false;
   const cached = containsRangeCache.get(node);
   if (cached !== undefined) return cached;
   const result =

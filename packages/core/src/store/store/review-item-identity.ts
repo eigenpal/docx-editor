@@ -52,7 +52,7 @@ const hasOwn = (value: object, key: string): boolean =>
 
 const budget = { left: 0 };
 
-function sameCard(previous: ReviewRevisionItem, next: ReviewRevisionItem): boolean {
+export function sameCard(previous: ReviewRevisionItem, next: ReviewRevisionItem): boolean {
   budget.left = COMPARISON_BUDGET;
   return (
     samePlainData(previous, next, budget) &&

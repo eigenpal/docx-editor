@@ -8,7 +8,7 @@ import {
   type ReviewRevisionItem,
 } from './review-items.ts';
 import { followingSiblingParagraphs } from './review-paragraph-breaks.ts';
-import { runFormattingSignature } from './review-run-format-groups.ts';
+import { createRunFormattingSignature } from './review-run-format-groups.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
@@ -76,11 +76,13 @@ export function mergeParagraphMarkFormatting(
   items: readonly ReviewRevisionItem[],
   part: OoxmlPart,
   sites: readonly RevisionSite[],
-  order: ReadonlyMap<string, number>
+  order: ReadonlyMap<string, number>,
+  runSignatures: ReadonlyMap<string, string>
 ): readonly ReviewRevisionItem[] {
   // Most documents hold no formatting change on a paragraph mark: skip the signature pass.
   if (!sites.some((site) => site.paragraphMark && site.node.localName === 'rPrChange'))
     return items;
+  const runFormattingSignature = createRunFormattingSignature(true);
   const byId = new Map(sites.map((site) => [site.node.id, site]));
   // The delta, with the author: one change by one author, whatever the dates or ids. An
   // enclosing insertion or deletion does not separate the records.
@@ -90,7 +92,11 @@ export function mergeParagraphMarkFormatting(
     const ids = revisionSiteNodeIdsOf(item);
     const owned = ids.map((id) => byId.get(id));
     if (!owned.length || owned.some((site) => !site)) return;
-    const signatures = new Set(owned.map((site) => runFormattingSignature(site!, true)));
+    const signatures = new Set(
+      owned.map((site) =>
+        site!.paragraphMark ? runFormattingSignature(site!) : runSignatures.get(site!.node.id)
+      )
+    );
     const [signature] = signatures;
     if (signatures.size !== 1 || signature === undefined) return;
     if (item.ranges.some((range) => range.start.paragraphId !== range.end.paragraphId)) return;

@@ -1,3 +1,4 @@
+import { hasRevisionSite } from '../store/store/tree-op-revisions.ts';
 import { shareUndoHistoryPosition } from '../store/store/undo-history-position.ts';
 import { replaceWholePackage } from '../store/store/tree-package-replace.ts';
 import { applyPackageUpdate } from '../store/store/tree-package-update.ts';
@@ -26,7 +27,7 @@ import { patchDecidedReviewItems as patchDecided } from './review-decision-patch
 import {
   canApplyLocalReviewPatch,
   localReviewPatchParagraphId,
-  reviewQueueKeptByStructure,
+  carriedReviewItems,
   patchLocalReviewItems,
 } from './review-patch.ts';
 import { createReviewItemsMemo } from './review-items-memo.ts';
@@ -61,7 +62,6 @@ import {
   relationshipTargetIn,
   normalizeParagraphIdentity,
   paragraphTextOf,
-  collectRevisionSites,
   type BookmarkIndex,
   type EmbeddedFont,
   type HeaderFooterParts,
@@ -1071,13 +1071,15 @@ export function openTreeSessionFromPackage(
         let items: readonly ReviewItem[];
         // Null until a patch needs it: a split keeps the queue but moves the order.
         let paragraphOrder: ReadonlyMap<string, number> | null = null;
-        if (
+        const carried =
           reviewCache &&
           lastChange &&
           filtering.sameFilter &&
-          reviewQueueKeptByStructure(lastChange, reviewCache, reviewCache.items, inputs)
-        ) {
-          items = reviewCache.items;
+          carriedReviewItems(lastChange, reviewCache, reviewCache.items, inputs);
+        if (carried) {
+          items = carried;
+          if (lastChange && !lastChange.splitJoin.length)
+            paragraphOrder = reviewCache?.paragraphOrder ?? null;
         } else {
           const patchParagraphId =
             reviewCache && lastChange
@@ -1155,8 +1157,7 @@ export function openTreeSessionFromPackage(
             // The memoized anchor check first: it answers by path after an edit, where the
             // site list is rebuilt for the whole story.
             present: stories.some(
-              (part) =>
-                storyCarriesCommentAnchor(part.root) || collectRevisionSites(part).length > 0
+              (part) => storyCarriesCommentAnchor(part.root) || hasRevisionSite(part)
             ),
           };
         }
