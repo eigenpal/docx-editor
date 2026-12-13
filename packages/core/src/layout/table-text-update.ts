@@ -1,4 +1,5 @@
-import { tableTextStructureUnchanged } from './table-text-change.ts';
+import { tableInlineEdit } from './table-text-change.ts';
+import { updateFixedCell } from './table-fixed-cell-update.ts';
 import { carryBlockMetadataIdentity } from './block-metadata-identity.ts';
 import { editableTableParagraph } from './table-ordinary-paragraph.ts';
 import {
@@ -19,7 +20,10 @@ import {
 } from './semantic-table-layout.ts';
 import { finalizeTableRows } from './table-fragment-finalize.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
-import { updateTableWidths, type TablePageBand } from './table-width-update.ts';
+import { sameCellBlocks } from './semantic-fragment-signature.ts';
+import { createRepeatedHeaderPlacements } from './table-header-repeat-reuse.ts';
+import { headerOccurrence } from './table-header-occurrence.ts';
+import { sameRowHeights, updateTableWidths, type TablePageBand } from './table-width-update.ts';
 import { finalizedWithHeadroom, withBudgetProof } from './table-budget-proof.ts';
 import { registerEditedTableCellBreakKeys } from './table-cell-break-keys.ts';
 import { keptOpeningLastRow } from './table-row-keeps.ts';
@@ -51,7 +55,8 @@ export function updateTableText(
   /** The structure the updated pages now come from, when only one row's text changed. */
   textStructure?: SemanticTableStructure;
 } | null {
-  if (!tableTextStructureUnchanged(before, after)) return null;
+  const edit = tableInlineEdit(before, after);
+  if (!edit) return null;
   const structureOf = (table: OoxmlElement) =>
     readTableStructure(
       table,
@@ -65,11 +70,12 @@ export function updateTableText(
     );
   const oldStructure = structureOf(before);
   const structure = structureOf(after);
-  if (!oldStructure || !structure || structure.float) return null;
+  if (!oldStructure || !structure) return null;
   if (oldStructure.rows.length !== structure.rows.length) return null;
   const widthsChanged =
     JSON.stringify(oldStructure.columnWidthsPt) !== JSON.stringify(structure.columnWidthsPt);
-  if (keptOpening && widthsChanged) return null;
+  const fixedCell = !!structure.float || edit !== 'text';
+  if ((keptOpening || fixedCell) && widthsChanged) return null;
   if (widthsChanged) {
     const update = updateTableWidths(after, oldStructure, structure, pages, width, deps, pageBand);
     // Carry attribution metadata only when existing text values changed. New revision
@@ -90,6 +96,33 @@ export function updateTableText(
     if (last === null || structure.rows.indexOf(source) <= last) return null;
   }
   const oldSource = oldStructure.rows[structure.rows.indexOf(source)]!;
+  let fragmentCount = 0;
+  const occurrences: {
+    page: PageRecord;
+    fragment: Extract<BlockFragmentRecord, { kind: 'table' }>;
+    index: number;
+  }[] = [];
+  for (const page of pages)
+    for (const fragment of page.fragments) {
+      if (fragment.kind !== 'table' || fragment.tableId !== after.id) continue;
+      fragmentCount++;
+      for (let index = 0; index < fragment.rows.length; index++)
+        if (fragment.rows[index]!.id === source.id) occurrences.push({ page, fragment, index });
+    }
+  if (occurrences.length === 0 || occurrences.length > 4096) return null;
+  if (fixedCell) {
+    if (occurrences.length !== 1) return null;
+    return updateFixedCell(
+      before,
+      after,
+      pages,
+      deps,
+      oldSource,
+      source,
+      structure,
+      occurrences[0]!
+    );
+  }
   // A continued merge cell holds no content and keeps its finalized record. A merge head is
   // placed here like any cell: one row's placement lets its content raise the row, so a head
   // whose content stays within its own row places as the full layout did, and a taller one
@@ -103,6 +136,29 @@ export function updateTableText(
     if (cell.vMergeContinue) continued.add(index);
     else if (cell.headsVerticalMerge) heads.add(index);
   });
+  // w:tblHeader (CT_OnOff, ECMA-376 Part 1 §17.4.49) repeats a
+  // contiguous leading group. Only accept one complete row followed by
+  // body content in every fragment. A missing repeat, merge, or split
+  // requires the paginator to decide which rows fit after the edit.
+  const header = source.isHeader;
+  if (
+    header &&
+    (structure.rows[0] !== source ||
+      structure.rows[1]?.isHeader ||
+      structure.cellSpacingPt ||
+      continued.size ||
+      heads.size ||
+      occurrences.length !== fragmentCount ||
+      occurrences.length < 2 ||
+      occurrences.some(
+        ({ fragment, index }, i) =>
+          index !== 0 ||
+          fragment.rows.length < 2 ||
+          !fragment.rows[0]!.isHeaderRow ||
+          fragment.rows[0]!.isHeaderRepeat !== (i !== 0)
+      ))
+  )
+    return null;
   // Cell counts match (checked below), so every index has an old cell.
   const edited = (index: number) => {
     const oldBlocks = oldSource.cells[index]!.blocks;
@@ -110,7 +166,6 @@ export function updateTableText(
     return newBlocks.length !== oldBlocks.length || newBlocks.some((b, i) => b !== oldBlocks[i]);
   };
   if (
-    source.isHeader ||
     // An exact row clips a head placed in it, while the full layout may detach the head and
     // let its content run through the rows of its span. The clip hides which one applies.
     (heads.size > 0 && source.height.rule === 'exact') ||
@@ -129,18 +184,6 @@ export function updateTableText(
     })
   )
     return null;
-  const occurrences: {
-    page: PageRecord;
-    fragment: Extract<BlockFragmentRecord, { kind: 'table' }>;
-    index: number;
-  }[] = [];
-  for (const page of pages)
-    for (const fragment of page.fragments) {
-      if (fragment.kind !== 'table' || fragment.tableId !== after.id) continue;
-      for (let index = 0; index < fragment.rows.length; index++)
-        if (fragment.rows[index]!.id === source.id) occurrences.push({ page, fragment, index });
-    }
-  if (occurrences.length === 0 || occurrences.length > 4096) return null;
   // Where a row that may split breaks, or whether it starts on a page at all, the paginator
   // decides from the lines of every cell (`rowFollowsBelow`, cell widow control), not from
   // the row's height. A text edit can change that decision, so such a row is laid out again
@@ -150,7 +193,7 @@ export function updateTableText(
   // the paginator splits it or moves it by the lines of its cells. A row placed whole between
   // other rows of its page keeps its height, so it still fits whole there. A table that opens
   // the document has no page before it.
-  const splits = !source.cantSplit && source.height.rule !== 'exact';
+  const splits = !header && !source.cantSplit && source.height.rule !== 'exact';
   const opensDocument =
     deps.documentFirstParagraphId !== undefined &&
     structure.rows[0]?.cells[0]?.blocks[0]?.id === deps.documentFirstParagraphId &&
@@ -167,13 +210,29 @@ export function updateTableText(
   const replacements = new Map<BlockFragmentRecord, BlockFragmentRecord>();
   let oldCursors: readonly CellPlaceCursor[] = initialCellCursors(oldSource);
   let newCursors: readonly CellPlaceCursor[] = initialCellCursors(source);
+  // Once we know each fragment has a complete header, its first-row
+  // insets and break keys are the same throughout this update. Keep
+  // both the old and new placements for repeats with the same origin.
+  const headerDeps = header
+    ? {
+        ...firstRowContentDeps(structure, source, deps),
+        pageExclusionZones: undefined,
+        nextLineId: bodyLineId,
+        onCellBreakKey: undefined,
+      }
+    : undefined;
+  const repeats = header ? createRepeatedHeaderPlacements() : undefined;
   let lineDelta = 0;
   for (let occurrenceIndex = 0; occurrenceIndex < occurrences.length; occurrenceIndex++) {
     const { page, fragment, index } = occurrences[occurrenceIndex]!;
     const oldRow = fragment.rows[index]!;
-    const continues = occurrenceIndex + 1 < occurrences.length;
+    const continuation = !header && occurrenceIndex > 0;
+    const continues = !header && occurrenceIndex + 1 < occurrences.length;
+    // A copy has its own line IDs. Never use the authored row's IDs on a later page.
+    const occurrence = oldRow.isHeaderRepeat ? headerOccurrence(oldRow) : undefined;
+    if (oldRow.isHeaderRepeat && (!header || occurrence === undefined)) return null;
     if (
-      !!oldRow.isContinuation !== occurrenceIndex > 0 ||
+      !!oldRow.isContinuation !== continuation ||
       !!oldRow.hasContinuation !== continues ||
       page.anchoredDrawings?.length ||
       // Borders and merge spans stay as finalized; a spent pass budget could have cut them.
@@ -187,7 +246,8 @@ export function updateTableText(
       )
     )
       return null;
-    const baseDeps = index === 0 ? firstRowContentDeps(structure, source, deps) : deps;
+    const baseDeps =
+      headerDeps ?? (index === 0 ? firstRowContentDeps(structure, source, deps) : deps);
     // The paginator places the first part of a split row with the rule at the cut, and only so.
     const candidates =
       continues && occurrenceIndex === 0
@@ -201,22 +261,43 @@ export function updateTableText(
       placementDeps: TableFlowDeps,
       cursors: readonly CellPlaceCursor[]
     ) => {
+      // Every repeated copy uses the same unbounded placement and first-row
+      // insets. Its occurrence changes only the line IDs. Replay the break
+      // cache reads. The old and new key sets already contain those keys.
+      const repeat =
+        occurrence !== undefined && headerDeps && fragment.box.x === occurrences[0]!.fragment.box.x
+          ? {
+              index,
+              source: row,
+              top: oldRow.box.y,
+              deps: headerDeps,
+              options: undefined,
+              occurrence,
+            }
+          : undefined;
+      const reused = repeat && repeats?.take(repeat);
+      if (reused) return { finalized: reused, remainder: null };
+      const reported: string[] | undefined = repeat ? [] : undefined;
       const placed = layoutRowFragmentBounded(
         row,
         structure.columnWidthsPt,
         fragment.box.x,
         oldRow.box.y,
-        oldRow.box.y + oldRow.box.height,
-        false,
-        occurrenceIndex > 0,
+        header ? Number.POSITIVE_INFINITY : oldRow.box.y + oldRow.box.height,
+        oldRow.isHeaderRepeat,
+        continuation,
         0,
         {
           ...placementDeps,
+          ...(occurrence === undefined ? {} : { pageOccurrenceKey: () => occurrence }),
           pageExclusionZones: undefined,
           nextLineId: bodyLineId,
-          onCellBreakKey: (key) => keys.add(key),
+          onCellBreakKey: (key) => {
+            keys.add(key);
+            reported?.push(key);
+          },
         },
-        cursors,
+        header ? initialCellCursors(row) : cursors,
         structure.cellSpacingPt
       );
       if (
@@ -250,6 +331,7 @@ export function updateTableText(
         )
       )
         return null;
+      if (repeat && reported) repeats?.remember(repeat, finalized, reported);
       return { finalized, remainder: placed.remainder };
     };
     // The old row tells which placement the paginator used only when one candidate gives it.
@@ -260,9 +342,7 @@ export function updateTableText(
       const old = place(oldSource, oldKeys, candidate, oldCursors);
       if (
         !old?.finalized.cells.every(
-          (cell, i) =>
-            continued.has(i) ||
-            JSON.stringify(cell.blocks) === JSON.stringify(oldRow.cells[i]!.blocks)
+          (cell, i) => continued.has(i) || sameCellBlocks(cell.blocks, oldRow.cells[i]!.blocks)
         )
       )
         continue;
@@ -291,6 +371,9 @@ export function updateTableText(
       continued.has(i) ? cell : { ...cell, blocks: finalized.cells[i]!.blocks }
     );
     const row = { ...oldRow, cells };
+    // A different line height or line count can move the opening or
+    // suppress a repeat, even when the header's outer box still fits.
+    if (header && !sameRowHeights(oldRow, row)) return null;
     const prior = replacements.get(fragment) as typeof fragment | undefined;
     const replacement = {
       ...fragment,
@@ -319,7 +402,7 @@ function samePlacedBlocks(
 ): boolean {
   return a.cells.every(
     (cell, i) =>
-      continued.has(i) || JSON.stringify(cell.blocks) === JSON.stringify(b.cells[i]?.blocks)
+      continued.has(i) || (!!b.cells[i] && sameCellBlocks(cell.blocks, b.cells[i].blocks))
   );
 }
 
