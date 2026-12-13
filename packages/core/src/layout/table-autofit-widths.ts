@@ -863,8 +863,8 @@ function fitAutofitColumns(
   const content = emptyColumnContent();
   const minimumsNow = autofitColumnMinimumsPt(structure, context, view, ifWidened, content);
   // Deleted content widens a column too: take the larger need of the two readings.
-  const markup = view.markupStructure;
-  if (markup && markup.columnWidthsPt.length === structure.columnWidthsPt.length) {
+  const markup = columnFit.markupForGrid(structure, view.markupStructure);
+  if (markup) {
     const markupView: AutofitView = { ...view, displayMode: 'all-markup' };
     mergeMarkupNeeds({ minimumsNow, ifWidened, content }, (widened, into) =>
       autofitColumnMinimumsPt(markup, context, markupView, widened, into)

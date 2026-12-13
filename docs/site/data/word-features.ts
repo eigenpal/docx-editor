@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit can use space from a negative indent or a shared border when it adjusts column widths. Compatibility settings affect merged cells, percentage widths, row margins, indents, border gaps, and dotted, double, or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit can use negative indents and shared border space in all revision views. Compatibility settings affect merged cells, percentage widths, row margins, indents, border gaps, and dotted, double, or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',

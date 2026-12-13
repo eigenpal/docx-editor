@@ -727,3 +727,25 @@ for (const style of ['dotted', 'dotDash']) {
     expect(stroke.x + cell.box.x).toBe(0);
   });
 }
+
+test.each(['ins', 'del'])('revision views keep the same fitted column for a tracked %s', (kind) => {
+  const text = kind === 'ins' ? '<w:t>Name</w:t>' : '<w:delText>Name</w:delText>';
+  const change = `<w:${kind} w:id="1" w:author="A"><w:r>${text}</w:r></w:${kind}>`;
+  const content = (width: number, runs: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p>${runs}</w:p></w:tc>`;
+  const rows = `<w:tr>${content(400, change)}${content(2600, '<w:r><w:t>Value</w:t></w:r>')}</w:tr>`;
+  const { part } = source({ fixed: false, cols: [400, 2600], rows });
+  const widths = (['all-markup', 'original', 'proposed'] as const).map((displayMode) => {
+    const result = layoutSemanticDocument(part, 0, {
+      compatibilityMode: 15,
+      measurer: createFixedMeasurer(6, 12),
+      displayMode,
+      geometry: { width: 300, height: 792, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    });
+    const table = firstTable(result);
+    expect(table.box.width).toBeCloseTo(150);
+    return table.rows[0]!.cells[0]!.box.width;
+  });
+  expect(widths[0]!).toBeGreaterThan(20);
+  for (const width of widths.slice(1)) expect(width).toBeCloseTo(widths[0]!);
+});

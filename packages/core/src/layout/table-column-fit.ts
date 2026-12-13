@@ -48,6 +48,27 @@ export function fitWithinSharedGrid(
 }
 
 /**
+ * Include w:del and w:ins runs (CT_RunTrackChange, ECMA-376 Part 1,
+ * 17.13.5.14 and 17.13.5.18) when measuring the same w:tblGrid
+ * (CT_TblGrid, 17.4.48). A hidden run must use the same side insets
+ * as a visible run. A structural edit can give the other view its own grid.
+ */
+export function markupForGrid(
+  table: SemanticTableStructure,
+  markup: SemanticTableStructure | undefined
+): SemanticTableStructure | undefined {
+  const widths = table.columnWidthsPt;
+  if (!markup || markup.columnWidthsPt.length !== widths.length) return undefined;
+  if (
+    !table.sharedGridLinesHold ||
+    markup.sharedGridLinesHold ||
+    !widths.every((width, column) => Math.abs(width - markup.columnWidthsPt[column]!) <= EPSILON_PT)
+  )
+    return markup;
+  return { ...markup, sharedGridLinesHold: true };
+}
+
+/**
  * Widths that total `targetPt`. A wider total grows every column in proportion to its width.
  * A narrower one takes from each column in proportion to its width above its minimum, so a
  * column at its minimum keeps it. Past every minimum, the minimums scale down together.
