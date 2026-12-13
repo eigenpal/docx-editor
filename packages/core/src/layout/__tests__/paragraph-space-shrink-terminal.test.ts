@@ -141,6 +141,25 @@ test('no-break spaces are neither slots nor word ends for the last word', () => 
   }
 });
 
+test.each(['\u00a0', '\u2007', '\u202f'])(
+  'a nonbreaking space in a separate run keeps the same justified line as inline text (%s)',
+  (space) => {
+    // The word alone exceeds the line by 1pt. The 24 ordinary spaces
+    // can also absorb the nonbreaking space and the punctuation.
+    const text = 'ab '.repeat(24) + 'abcdefgh';
+    const split = runs([text, space, ':'], 1);
+    const joined = text + space + ':';
+    const result = modern(paragraph(split, 655));
+    expect(content(result)).toEqual([joined]);
+    expect(compressed(result)).toBe(true);
+    expect(content(result)).toEqual(content(modern(paragraph(runs([joined]), 655))));
+    expect(content(modern(paragraph(split, 645)))).toEqual([
+      'ab '.repeat(24).trimEnd(),
+      'abcdefgh' + space + ':',
+    ]);
+  }
+);
+
 test('spaces clipped at the margin keep their full count when the final word fits', () => {
   const label = 'a a a a a';
   const blank = ' '.repeat(20);

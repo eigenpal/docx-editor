@@ -275,3 +275,29 @@ test('both editors place the custom tab before wrapping text at the cell margin'
     },
   });
 });
+
+test('both editors fit a label with a nonbreaking space in a separate run', async () => {
+  const body =
+    justifiedCell(
+      5780,
+      `<w:r><w:t xml:space="preserve">${'a '.repeat(24)}</w:t></w:r>` +
+        '<w:r><w:t>Identifier</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>&#160;</w:t></w:r>' +
+        '<w:r><w:t>:</w:t></w:r>'
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Identifier']], {
+    measurer: {
+      measure: (text, style) =>
+        text.length * 5 + (text.match(/ /g)?.length ?? 0) * (style.shaping?.wordSpacingPt ?? 0),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!.blocks[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing cell paragraph');
+      expect(first.lines).toHaveLength(1);
+      const spans = first.lines[0]!.spans;
+      expect(spans.at(-2)!.text).toBe('\u00a0');
+      expect(spans.at(-2)!.box.width).toBe(5);
+      expect(spans.at(-1)!.text).toBe(':');
+    },
+  });
+});

@@ -65,11 +65,15 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
       }
       const current = pieces[index]!;
       const text = wordText(current);
-      const space = text.search(/\s/u);
+      // In justified text (w:jc, CT_Jc, ECMA-376 Part 1, 17.3.1.13),
+      // a w:r boundary (CT_R, 17.3.2.25) must not turn a nonbreaking
+      // space in w:t (CT_Text, 17.3.3.31) into a word end. Count its
+      // advance with the word, even if the punctuation starts another run.
+      const space = text.search(/[^\S\u00a0\u2007\u202f]/u);
       const word = space < 0 ? text : text.slice(0, space);
       if (
         !wordPiece(current) ||
-        !/^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}]+$/u.test(word) ||
+        !/^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\u00a0\u2007\u202f]+$/u.test(word) ||
         wordBoundaries(word, true).length !== 1
       ) {
         cache.set(index, undefined);
