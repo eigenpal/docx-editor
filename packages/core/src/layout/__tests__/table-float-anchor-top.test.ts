@@ -48,8 +48,8 @@ function tops(layout: SemanticLayout): Record<string, number> {
   return result;
 }
 
-// 600 twips less the one-twip storage bias of a numeric position.
-const OFFSET = 29.95;
+// A text anchor measures all 600 twips from the top of the paragraph.
+const OFFSET = 30;
 
 test('the offset counts from the anchor paragraph top, above its space before', () => {
   const placed = tops(
@@ -94,17 +94,16 @@ test('an anchor its own table covers keeps its space before below the table', ()
   // A table as wide as the column, 12pt below the lead line, covers the anchor line at 20pt.
   const body = p('Lead', plain) + float(240, 9400) + p('MID', spacing(160, 0)) + p('END', plain);
   const placed = tops(lay(body));
-  expect(placed.TWO).toBeCloseTo(12 + 11.95, 1);
-  expect(placed.MID).toBeCloseTo(12 + 11.95 + 100 + 8, 1);
+  expect(placed.TWO).toBeCloseTo(12 + 12, 5);
+  expect(placed.MID).toBeCloseTo(12 + 12 + 100 + 8, 5);
 });
 
 test('an anchor its own table covers at the top of the first page keeps its space before', () => {
   // The table opens the page, so the anchor would lose its space before at the top. Its own
   // table covers the anchor line, so the line moves below the table and keeps that space.
   const placed = tops(lay(float(-200, 9400) + p('MID', spacing(160, 0)) + p('END', plain)));
-  // Raised 10pt above the anchor top, less the one-twip storage bias.
-  expect(placed.TWO).toBeCloseTo(-10.05, 1);
-  expect(placed.MID).toBeCloseTo(-10.05 + 100 + 8, 1);
+  expect(placed.TWO).toBeCloseTo(-10, 5);
+  expect(placed.MID).toBeCloseTo(-10 + 100 + 8, 5);
 });
 
 test('before mode 15, a table beside its anchor at the page top keeps the space before', () => {
@@ -127,7 +126,7 @@ test('a fitting text table stays when the kept paragraphs below it move together
   for (const count of [34, 42]) {
     const layout = lay(p('Lead', plain).repeat(count) + float(21, 9400) + group);
     const placed = tops(layout);
-    expect(placed.TWO).toBeCloseTo(count * 12 + 1, 1);
+    expect(placed.TWO).toBeCloseTo(count * 12 + 21 / 20, 5);
     expect(placed.MID).toBeUndefined();
     expect(layout.pages).toHaveLength(2);
   }
@@ -155,5 +154,5 @@ test('a text frame keeps the first page of a split text-anchored table', () => {
   );
   expect(layout.pages).toHaveLength(2);
   expect(tops(layout).Heading).toBeCloseTo(22, 1);
-  expect(tops(layout).TWO).toBeCloseTo(42, 1);
+  expect(tops(layout).TWO).toBeCloseTo(42.05, 5);
 });

@@ -35,7 +35,7 @@ const table = ({
   distance = '',
   body = '',
 } = {}) =>
-  `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" ${anchor} ${distance} w:tblpY="${offset * 20 + (offset < 0 ? -1 : 1)}"/>${extra}<w:tblLayout w:type="fixed"/><w:tblW w:type="dxa" w:w="${width * 20}"/><w:tblCellMar><w:top w:type="dxa" w:w="0"/><w:left w:type="dxa" w:w="0"/><w:bottom w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 20}"/></w:tblGrid>${
+  `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" ${anchor} ${distance} w:tblpY="${offset * 20}"/>${extra}<w:tblLayout w:type="fixed"/><w:tblW w:type="dxa" w:w="${width * 20}"/><w:tblCellMar><w:top w:type="dxa" w:w="0"/><w:left w:type="dxa" w:w="0"/><w:bottom w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 20}"/></w:tblGrid>${
     body || Array.from({ length: rows }, (_, index) => row(index, header && index === 0)).join('')
   }</w:tbl>`;
 /** A row of `lines` 12 pt lines and no authored height, which may split between lines. */
@@ -458,11 +458,11 @@ test('a whole floating table that still fits can push only its anchor to the nex
 
 test('a zero vertical offset keeps a whole table with room for its rows', () => {
   const styleCascade = cascadeWithFlag('<w:doNotBreakWrappedTables/>');
-  const float = table({ rows: 2 }).replace('w:tblpY="1"', 'w:tblpY="0"');
+  const float = table({ rows: 2 });
   const source = part(lead(115) + float + p('Anchor'));
   const result = layoutSemanticDocument(source, 0, { ...options, styleCascade });
   expect(tablesOn(result, 0)).toHaveLength(1);
-  expect(tablesOn(result, 0)[0]!.box.y).toBeCloseTo(114.95);
+  expect(tablesOn(result, 0)[0]!.box.y).toBeCloseTo(115, 5);
   expect(lineAt(result, 1, 'Anchor').box.y).toBeCloseTo(0);
 });
 
@@ -790,7 +790,7 @@ describe('a text-anchored table near the bottom of an A4 page', () => {
       ['Row 0', 'Row 1', 'Row 2', 'Row 3'],
       ['Row 4', 'Row 5', 'Row 6'],
     ]);
-    expect(tablesOn(positioned, 0)[0]!.box.y).toBeCloseTo(541.85, 5);
+    expect(tablesOn(positioned, 0)[0]!.box.y).toBeCloseTo(541.9, 5);
     // The paragraph after the table opens the second page beside the continued rows.
     const after = lineAt(positioned, 1, 'After');
     expect(after.box.y).toBe(0);

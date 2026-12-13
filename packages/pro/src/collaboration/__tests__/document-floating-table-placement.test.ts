@@ -53,10 +53,33 @@ test('both editors place successive full-width floating tables on separate pages
       keepWholeTables: true,
       checkTable(first, page) {
         expect(page.fragments.filter((f) => f.kind === 'table')).toHaveLength(1);
-        expect(first.box.y).toBeCloseTo(60);
+        expect(first.box.y).toBeCloseTo(55 + 101 / 20, 5);
       },
     }
   );
+});
+
+test('both editors keep two-twip offsets across successive text anchors', async () => {
+  const row = (text: string) =>
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="2"/>' +
+    '<w:tblW w:type="dxa" w:w="4800"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="400"/></w:trPr>' +
+    `<w:tc>${paragraph(text)}</w:tc></w:tr></w:tbl>`;
+  const source =
+    row('First') +
+    paragraph('Middle', 400) +
+    row('Second') +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['First', 'Middle', 'Second', 'After']], {
+    checkTable(first, page) {
+      const tables = page.fragments.filter((block) => block.kind === 'table');
+      expect(tables).toHaveLength(2);
+      expect(first.box.y).toBeCloseTo(0.1, 5);
+      expect(tables[1]!.box.y).toBeCloseTo(20 + 20 + 0.2, 5);
+    },
+  });
 });
 
 test('both editors use the outside cell margins for a legacy floating percentage table', async () => {

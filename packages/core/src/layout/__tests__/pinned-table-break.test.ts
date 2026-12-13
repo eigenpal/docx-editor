@@ -328,7 +328,7 @@ describe('positioned tables that keep their sheet position', () => {
     pinned(layoutOf(lead + table({ tblpPr: PAGE }) + tail, { styleCascade }));
     const text = '<w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="1"/>';
     const flowing = tableFragments(layoutOf(lead + table({ tblpPr: text }) + tail));
-    expect(flowing[0]!.fragment.box.y).toBeCloseTo(24, 6);
+    expect(flowing[0]!.fragment.box.y).toBeCloseTo(24.05, 6);
   });
 
   test('an anchor that keeps whole-table placement still breaks a table taller than the page', () => {

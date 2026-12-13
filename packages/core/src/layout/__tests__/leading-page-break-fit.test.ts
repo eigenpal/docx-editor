@@ -238,10 +238,15 @@ const floatingTable =
   '</w:tbl>';
 
 describe('lines that still move to the next sheet', () => {
-  for (const count of [12, 14]) {
-    test(`a floating table anchored after ${count} lines moves with its paragraph`, () => {
-      // The table anchors at the paragraph start, so the break line cannot stay behind.
-      const layout = lay(load(fill(count) + floatingTable + leading('after') + sect));
+  for (const [count, offset] of [
+    [12, -1],
+    [14, -1],
+    [14, 0],
+  ] as const) {
+    test(`a table after ${count} lines at offset ${offset} moves whole with its paragraph`, () => {
+      // A raised table can touch earlier lines. At 14 lines even one row cannot fit.
+      const table = floatingTable.replace('w:tblpY="0"', `w:tblpY="${offset}"`);
+      const layout = lay(load(fill(count) + table + leading('after') + sect));
       expect(pageTexts(layout)).toEqual([lastFill(count), '', 'after']);
       const tables = layout.pages.flatMap((page, index) =>
         page.fragments.flatMap((fragment) =>
@@ -254,6 +259,20 @@ describe('lines that still move to the next sheet', () => {
       expect(fragmentsAt(layout, count + 1)[0]!.fragment.outOfFlow).toBeUndefined();
     });
   }
+
+  test('a zero offset leaves two rows before the break when there is room', () => {
+    const layout = lay(load(fill(12) + floatingTable + leading('after') + sect));
+    expect(pageTexts(layout)).toEqual([lastFill(12), '', 'after']);
+    const tables = layout.pages.flatMap((page, index) =>
+      page.fragments.flatMap((fragment) =>
+        fragment.kind === 'table' ? [[index, fragment.box.y, fragment.rows.length]] : []
+      )
+    );
+    expect(tables).toEqual([
+      [0, 240, 2],
+      [1, 0, 1],
+    ]);
+  });
 
   test('a paragraph that anchors text frames keeps the ordinary fit', () => {
     const framed = `<w:framePr w:x="400" w:y="0" w:w="1000" w:vAnchor="text"/>${exact}`;

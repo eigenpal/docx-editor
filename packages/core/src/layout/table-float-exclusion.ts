@@ -355,7 +355,7 @@ function cellsTopAtAnchor(
   // `allowBreak` holds in a single-column flow only (`FloatAdmissionFlow`).
   if (!flow.allowBreak || flow.sharesAnchor) return undefined;
   // The condition of the earlier-line push in `createStackPlacement`.
-  if (float.yPt - (float.distances?.top ?? 0) < -0.051) return undefined;
+  if (bandRisesAboveText(float)) return undefined;
   return tableFloatOriginY(float, 0, flow.verticalFrames);
 }
 

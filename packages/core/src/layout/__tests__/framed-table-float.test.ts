@@ -65,6 +65,13 @@ test('a table inside one page-anchored text frame floats at the frame position',
   expect(boxes.get('After')!.y).toBeCloseTo(12, 3);
 });
 
+test('a text-relative frame keeps the signed Y offset when converted to a floating table', () => {
+  const frame = FRAME.replace('w:vAnchor="page"', 'w:vAnchor="text"');
+  const boxes = linesByText(paragraph('Lead') + table(frame) + paragraph('After'));
+  expect(boxes.get('Left')!.x).toBeCloseTo(120, 5);
+  expect(boxes.get('Left')!.y).toBeCloseTo(12 + 100, 5);
+});
+
 test('the table indent starts inside a shared text frame and leaves the other blocks in place', () => {
   const inside = (width: number) =>
     table(FRAME).replace('<w:tblPr>', `<w:tblPr><w:tblInd w:type="dxa" w:w="${width}"/>`);

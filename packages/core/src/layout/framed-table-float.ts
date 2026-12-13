@@ -87,11 +87,13 @@ function floatAttributes(frame: Map<string, string>): [string, string][] | undef
   const xAlign = frame.get('xAlign');
   const yAlign = frame.get('yAlign');
   if (yAlign === 'inline') return undefined;
-  // A table offset carries a one-twip storage bias that a frame offset does not.
+  // A text-relative Y offset has the same origin in w:framePr (CT_FramePr,
+  // ECMA-376 Part 1 §17.3.1.11) and w:tblpPr (CT_TblPPr, §17.4.57).
   const offset = (name: 'tblpX' | 'tblpY', raw: string | undefined): boolean => {
     if (raw === undefined) return true;
     if (!SIGNED_TWIPS.test(raw)) return false;
-    result.push([name, String(Number(raw) + 1)]);
+    const origin = name === 'tblpY' && vertAnchor === 'text' ? 0 : 1;
+    result.push([name, String(Number(raw) + origin)]);
     return true;
   };
   if (xAlign !== undefined) {

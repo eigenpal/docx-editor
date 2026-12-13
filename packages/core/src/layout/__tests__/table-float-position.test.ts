@@ -101,9 +101,26 @@ describe('w:tblpPr is read off the table', () => {
     expect(structureOf(floatingTable('')).float).toBeUndefined();
   });
 
-  test('numeric offsets remove the one-twip storage bias', () => {
+  test('horizontal and margin offsets remove the one-twip storage bias', () => {
     const float = structureOf(floatingTable('<w:tblpPr w:tblpX="720" w:tblpY="200"/>')).float;
     expect(float).toEqual({ horzAnchor: 'text', vertAnchor: 'margin', xPt: 35.95, yPt: 9.95 });
+  });
+
+  test('the text anchor keeps every signed vertical twip without changing horizontal placement', () => {
+    for (const offset of [-200, -1, 0, 1, 2, 600]) {
+      const xml = floatingTable(`<w:tblpPr w:vertAnchor="text" w:tblpX="1" w:tblpY="${offset}"/>`);
+      const position = structureOf(xml).float!;
+      expect(position.xPt).toBe(0);
+      expect(position.yPt).toBe(offset / 20);
+    }
+    const aligned = floatingTable(
+      '<w:tblpPr w:vertAnchor="text" w:tblpY="200" w:tblpYSpec="top"/>'
+    );
+    expect(structureOf(aligned).float?.yPt).toBe(0);
+    for (const anchor of ['page', 'margin']) {
+      const xml = floatingTable(`<w:tblpPr w:vertAnchor="${anchor}" w:tblpY="2"/>`);
+      expect(structureOf(xml).float?.yPt).toBe(0.05);
+    }
   });
 
   test('encoded zero positions differ from absent or malformed offsets; clearances are unbiased', () => {
@@ -265,7 +282,7 @@ describe('a floated table lays out at its anchored position', () => {
     const floated = firstTable(
       paragraph + floatingTable('<w:tblpPr w:vertAnchor="text" w:tblpY="201"/>')
     ).box.y;
-    expect(floated - inFlow).toBeCloseTo(10, 3);
+    expect(floated - inFlow).toBeCloseTo(201 / 20, 5);
   });
 
   test('an omitted vertical anchor measures tblpY from the top margin', () => {
