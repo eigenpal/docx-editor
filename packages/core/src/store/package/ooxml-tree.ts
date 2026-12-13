@@ -1725,6 +1725,7 @@ function resolvedXmlSpace(
   attributes: readonly OoxmlAttribute[],
   inheritedPreserve: boolean
 ): boolean {
+  if (!attributes.length) return inheritedPreserve;
   const value = attributes.find(
     (attribute) => attribute.namespaceUri === XML_NAMESPACE_URI && attribute.localName === 'space'
   )?.value;
@@ -1762,8 +1763,7 @@ function preserveGovernsChildren(kind: KnownKind | 'generic'): boolean {
  */
 export interface OpenedElement {
   readonly metadata: OoxmlReadMetadata;
-  readonly partName: string;
-  readonly path: string;
+  readonly id: string;
   readonly name: ReturnType<typeof resolveElementName>;
   readonly declarations: ReturnType<typeof namespaceDeclarations>;
   readonly resolvedAttributes: ReturnType<typeof resolveAttributes>;
@@ -1775,13 +1775,26 @@ export interface OpenedElement {
   readonly retainedChildren: readonly XmlNode[];
 }
 
+function retainedOf(
+  element: LegacyElement,
+  candidateKind: KnownKind | 'generic',
+  preserve: boolean
+) {
+  const preserveGoverns = preserveGovernsChildren(candidateKind);
+  return canonicalLegacyChildren(
+    element.children,
+    preserve && preserveGoverns,
+    WML_TEXT_KINDS.has(candidateKind),
+    preserve && !preserveGoverns ? XML_INDENTATION_TEXT : BLANK_TEXT
+  );
+}
+
 /** @internal Names, attributes, scope and candidate kind of `element`, before its children. */
 export function openElement(
   element: LegacyElement,
   metadata: OoxmlReadMetadata,
   inherited: ReadonlyMap<string, string>,
-  partName: string,
-  path: string,
+  id: string,
   inheritedPreserve: boolean,
   parentWmlLocalName?: string,
   parentCandidate: KnownKind | 'generic' | undefined = undefined,
@@ -1835,13 +1848,7 @@ export function openElement(
     drawingKind !== null && drawingKind !== 'generic' && isDrawingKnownKind(drawingKind)
       ? drawingKind
       : wmlKind;
-  const preserveGoverns = preserveGovernsChildren(candidateKind);
-  const retainedChildren = canonicalLegacyChildren(
-    element.children,
-    preserve && preserveGoverns,
-    WML_TEXT_KINDS.has(candidateKind),
-    preserve && !preserveGoverns ? XML_INDENTATION_TEXT : BLANK_TEXT
-  );
+  const retainedChildren = retainedOf(element, candidateKind, preserve);
   const childParent: DrawingParentContext = {
     wmlLocalName: isWml ? name.localName : undefined,
     kind: candidateKind,
@@ -1851,8 +1858,7 @@ export function openElement(
   };
   return {
     metadata,
-    partName,
-    path,
+    id,
     name,
     declarations,
     resolvedAttributes,
@@ -1872,29 +1878,45 @@ export function openChildOf(
   index: number
 ): OpenedElement {
   const { childParent } = opened;
-  return openElement(
+  const id = childId(opened.id, index);
+  const known = opened.metadata.opening(opened, child.name, child.attributes);
+  if (known)
+    return {
+      metadata: opened.metadata,
+      id,
+      name: known.name,
+      declarations: known.declarations,
+      resolvedAttributes: known.resolvedAttributes,
+      attributes: known.attributes,
+      preserve: known.preserve,
+      candidateKind: known.candidateKind,
+      childParent: known.childParent,
+      parent: childParent,
+      retainedChildren: retainedOf(child, known.candidateKind, known.preserve),
+    };
+  const value = openElement(
     child,
     opened.metadata,
     opened.declarations.bindings,
-    opened.partName,
-    childPath(opened.path, index),
+    id,
     opened.preserve,
     childParent.wmlLocalName,
     childParent.kind === 'generic' ? undefined : (childParent.kind as KnownKind),
     childParent
   );
+  opened.metadata.rememberOpening(opened, child.name, child.attributes, value);
+  return value;
 }
 
-// Ids and paths are built with `join`, which gives a flat string. A template literal gives a
-// rope that points at the parent's path, and a large document kept millions of those.
-const childPath = (path: string, index: number): string => [path, index].join('.');
-const nodeId = (partName: string, path: string): string => [partName, path].join('#');
+// Append each index directly to the complete parent id. Join makes one
+// flat string without retaining a chain of intermediate paths.
+const childId = (parent: string, index: number): string => [parent, index].join('.');
 
 /** @internal The read of `child`, the `index`th retained child of `opened`. */
 export function convertChildOf(opened: OpenedElement, child: XmlNode, index: number): OoxmlNode {
   if (child.type === 'text')
     return {
-      id: nodeId(opened.partName, childPath(opened.path, index)),
+      id: childId(opened.id, index),
       kind: 'textValue',
       value: child.value,
     };
@@ -1907,7 +1929,7 @@ export function convertChildOf(opened: OpenedElement, child: XmlNode, index: num
 
 /** @internal The kind checks and the node of `opened`, over its converted children. */
 export function closeElement(opened: OpenedElement, converted: readonly OoxmlNode[]): OoxmlElement {
-  const id = nodeId(opened.partName, opened.path);
+  const { id } = opened;
   const children = repairedChildren(opened, converted, id);
   const { name, declarations, resolvedAttributes, attributes, candidateKind, parent } = opened;
   const attributesOk =
@@ -1945,6 +1967,10 @@ export function closeElement(opened: OpenedElement, converted: readonly OoxmlNod
   const namespaceBindings = declarations.authored.length
     ? declarations.authored
     : EMPTY_NAMESPACE_BINDINGS;
+  // A repair can insert, remove or move nodes. Demoting an a:graphicData
+  // subtree (CT_GraphicalObjectData, ECMA-376 Part 1 §20.1.2.2.17)
+  // changes only kinds. Its children keep their positions and ids.
+  if (children !== converted) opened.metadata.pathsIntact = false;
   const content = finalChildren.length ? finalChildren : EMPTY_NODE_CHILDREN;
   return (
     prefix === undefined
@@ -1962,15 +1988,12 @@ export function closeElement(opened: OpenedElement, converted: readonly OoxmlNod
   ) as OoxmlElement;
 }
 
-function convertElement(
+function convertRoot(
   element: LegacyElement,
   metadata: OoxmlReadMetadata,
-  inherited: ReadonlyMap<string, string>,
-  partName: string,
-  path: string,
-  inheritedPreserve: boolean
+  partName: string
 ): OoxmlElement {
-  const opened = openElement(element, metadata, inherited, partName, path, inheritedPreserve);
+  const opened = openElement(element, metadata, rootBindings(), [partName, '0'].join('#'), false);
   return closeElement(
     opened,
     opened.retainedChildren.map((child, index) => convertChildOf(opened, child, index))
@@ -2003,9 +2026,9 @@ export function readOoxmlPart(
   if (roots.length === 0) return { ok: false, reason: 'missing-root' };
   if (roots.length !== 1) return { ok: false, reason: 'multiple-roots' };
   try {
-    const root = deepFreezeNode(
-      convertElement(roots[0], new OoxmlReadMetadata(), rootBindings(), metadata.name, '0', false)
-    ) as OoxmlElement;
+    const read = new OoxmlReadMetadata();
+    const converted = convertRoot(roots[0], read, metadata.name);
+    const root = read.finish(deepFreezeNode(converted) as OoxmlElement);
     return {
       ok: true,
       part: Object.freeze({

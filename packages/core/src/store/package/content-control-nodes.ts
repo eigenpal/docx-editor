@@ -22,6 +22,7 @@
 // is fetched, resolved, or evaluated. A projection that reached for a part would be a
 // zero-click load of a target an untrusted file chose.
 
+import { CONTROL, paragraphContentFlags } from './paragraph-content-flags.ts';
 import { inlineCharacterTextOf } from './hyphen-text.ts';
 import { hardBreakKind } from './hard-break.ts';
 import { nextStripedDecimalId, resolveAllocationActor } from './actor-scoped-ids.ts';
@@ -616,6 +617,7 @@ function collectContentControlsIn(
   const entries: ContentControlEntry[] = [];
   const walk = (node: OoxmlNode, depth: number, ancestors: OoxmlContentControlNode[]): void => {
     if (node.kind === 'textValue' || entries.length >= limit) return;
+    if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & CONTROL)) return;
     for (const child of node.children) {
       if (entries.length >= limit) return;
       if (child.kind === 'contentControl') {

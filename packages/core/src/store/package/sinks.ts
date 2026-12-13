@@ -97,12 +97,21 @@ export function assertValidXmlText(value: string, what: string): void {
 
 /** Validate (fail-closed) then XML-escape an authored value bound for an owned attribute/text node. */
 export function escapeXmlChecked(value: string, what: string): string {
+  if (plainXmlScalar(value)) return value;
   assertValidXmlText(value, what);
   return escapeXml(value);
 }
 
+// Most w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) and attribute values
+// contain only printable ASCII. Reject every markup delimiter here, and
+// leave all whitespace controls and Unicode to the full XML 1.0 check.
+function plainXmlScalar(value: string): boolean {
+  return typeof value === 'string' && !/[^\x20-\x7e]|[&<>"']/.test(value);
+}
+
 /** Validate (fail-closed) then XML-escape an authored value bound for an owned attribute. */
 export function escapeXmlAttributeChecked(value: string, what: string): string {
+  if (plainXmlScalar(value)) return value;
   assertValidXmlText(value, what);
   return escapeXmlAttribute(value);
 }

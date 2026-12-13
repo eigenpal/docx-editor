@@ -50,7 +50,14 @@ describe('canonicalize', () => {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
       return seed;
     };
-    const samples: unknown[] = ['', 'a', '￿', '😀', { a: 1, b: [2, 'x'] }];
+    const samples: unknown[] = [
+      '',
+      'a',
+      '￿',
+      '😀',
+      { a: 1, b: [2, 'x'] },
+      '￿\u0000📖'.repeat(4096),
+    ];
     for (let n = 0; n < 200; n++) {
       let text = '';
       const length = random() % 64;

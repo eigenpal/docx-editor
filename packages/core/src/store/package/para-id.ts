@@ -1,3 +1,4 @@
+import { carryReadFacts } from './ooxml-read-metadata.ts';
 // `w14:paraId` — the stable paragraph identity.
 //
 // Files stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
@@ -427,6 +428,7 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
 
   // A rebuilt root outside the edit primitives carries its index — a no-op at document
   // open (no index exists yet), load-bearing when a story replacement normalizes mid-life.
+  carryReadFacts(part.root, root);
   carryIndexToRebuiltRoot(part.root, root);
   // Frozen like every part the edit primitives publish — layout memos key on part identity,
   // and the freeze discipline is what makes that identity trustworthy.

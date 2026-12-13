@@ -1,4 +1,10 @@
-import type { OoxmlAttribute, OoxmlNamespaceBinding, OoxmlNode } from './ooxml-tree.ts';
+import type {
+  OpenedElement,
+  OoxmlAttribute,
+  OoxmlElement,
+  OoxmlNamespaceBinding,
+  OoxmlNode,
+} from './ooxml-tree.ts';
 
 const EMPTY_ATTRIBUTES: readonly OoxmlAttribute[] = Object.freeze([]);
 export const EMPTY_NAMESPACE_BINDINGS: readonly OoxmlNamespaceBinding[] = Object.freeze([]);
@@ -22,8 +28,92 @@ function attributesKey(attributes: readonly OoxmlAttribute[]): string {
   return key;
 }
 
+// Only the two XML readers establish this fact, on the frozen root.
+// They assign the part name and each retained child index, starting at
+// #0. No authored attribute supplies a node id. Never infer this from a
+// root id alone, or carry it across a structural edit.
+interface ReadFacts {
+  readonly pathsIntact: boolean;
+  readonly dirtyAttribute: boolean;
+}
+const readFacts = new WeakMap<OoxmlElement, ReadFacts>();
+
+export function hasParsedPaths(root: OoxmlElement): boolean {
+  return readFacts.get(root)?.pathsIntact === true;
+}
+
+/** w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) identity normalization
+ * replaces attributes and namespace bindings only. */
+export function carryReadFacts(before: OoxmlElement, after: OoxmlElement): void {
+  const facts = readFacts.get(before);
+  if (facts) readFacts.set(after, facts);
+}
+
+// w:dirty (ST_OnOff, §22.9.2.7) can mark a w:fldChar (CT_FldChar,
+// §17.16.18) or a w:fldSimple (CT_SimpleField, §17.16.19). Count every
+// spelling of the local name. Only an unchanged read can prove absence.
+export function readWithoutDirtyFields(root: OoxmlElement): boolean {
+  const facts = readFacts.get(root);
+  return !!facts?.pathsIntact && !facts.dirtyAttribute;
+}
+
 /** Shares immutable metadata within one part read, without retaining document nodes. */
 export class OoxmlReadMetadata {
+  pathsIntact = true;
+  private dirtyAttribute = false;
+
+  finish(root: OoxmlElement): OoxmlElement {
+    readFacts.set(root, { pathsIntact: this.pathsIntact, dirtyAttribute: this.dirtyAttribute });
+    return root;
+  }
+
+  // Fast XML reads share frozen attribute records, especially for w:p,
+  // w:r and w:t (CT_P, CT_R, CT_Text, ECMA-376 Part 1 §§17.3.1.22,
+  // 17.3.2.25, 17.3.3.31). Resolve the same start tag once per context.
+  // Never reuse its content, path, or decision about its children's kinds.
+  private readonly openings = new Map<
+    string,
+    {
+      record: object;
+      inherited: ReadonlyMap<string, string>;
+      preserve: boolean;
+      value: OpenedElement;
+    }
+  >();
+
+  opening(parent: OpenedElement, name: string, record: object): OpenedElement | undefined {
+    const known = this.openings.get(name);
+    if (
+      !known ||
+      known.record !== record ||
+      known.inherited !== parent.declarations.bindings ||
+      known.preserve !== parent.preserve
+    )
+      return;
+    const before = known.value.parent!;
+    const after = parent.childParent;
+    if (before === after) return known.value;
+    if (
+      before.wmlLocalName !== after.wmlLocalName ||
+      before.kind !== after.kind ||
+      before.localName !== after.localName ||
+      before.namespaceUri !== after.namespaceUri ||
+      before.attributes !== after.attributes
+    )
+      return;
+    return known.value;
+  }
+
+  rememberOpening(parent: OpenedElement, name: string, record: object, value: OpenedElement): void {
+    if (name.length > 128 || this.openings.size >= 128 || !Object.isFrozen(record)) return;
+    this.openings.set(name, {
+      record,
+      inherited: parent.declarations.bindings,
+      preserve: parent.preserve,
+      value: { ...value, id: '', retainedChildren: [] },
+    });
+  }
+
   private readonly attributes = new Map<string, readonly OoxmlAttribute[]>();
   private keyBytes = 0;
   /** Reads of a shared, frozen authored record, with the namespace scope they were read in. */
@@ -48,6 +138,16 @@ export class OoxmlReadMetadata {
 
   shareAttributes(attributes: readonly OoxmlAttribute[]): readonly OoxmlAttribute[] {
     if (attributes.length === 0) return EMPTY_ATTRIBUTES;
+    // A w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) carries
+    // a revision id. Avoid building a long key for each distinct change.
+    // Repeated start tags still share their read. deepFreezeNode freezes
+    // the other lists before the reader publishes the part.
+    let unique = false;
+    for (const attribute of attributes) {
+      if (attribute.localName === 'dirty') this.dirtyAttribute = true;
+      if (attribute.localName === 'id' || attribute.localName === 'paraId') unique = true;
+    }
+    if (unique) return attributes;
     const key = attributesKey(attributes);
     // A hit does not move the entry. Reordering on every hit cost more than the sharing saved
     // on a long part; eviction stays oldest-first.
@@ -67,4 +167,14 @@ export class OoxmlReadMetadata {
     }
     return attributes;
   }
+}
+
+// Parsed w:p, w:r and w:t (ECMA-376 Part 1 §§17.3.1.22 CT_P, 17.3.2.25 CT_R,
+// 17.3.3.31 CT_Text) name their parent. Compare without slicing each path.
+// Moved nodes and minted ids still need explicit parent entries.
+export function namesParent(id: string, parent: string): boolean {
+  const dot = parent.length;
+  if (id[dot] !== '.' || !id.startsWith(parent)) return false;
+  const hash = id.lastIndexOf('#');
+  return hash >= 0 && hash < dot && id.lastIndexOf('.') === dot;
 }

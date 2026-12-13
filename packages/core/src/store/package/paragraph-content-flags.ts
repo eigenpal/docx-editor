@@ -8,7 +8,32 @@ export const LINK = 8;
 export const DRAWING = 16;
 export const DESCENDANT_ID = 32;
 export const MOVE_START = 64;
-const ALL = FIELD | BOOKMARK | NESTED_PARAGRAPH | LINK | DRAWING | DESCENDANT_ID | MOVE_START;
+export const MOVE_NODE = 128;
+export const CONTROL = 256;
+const ALL =
+  FIELD |
+  BOOKMARK |
+  NESTED_PARAGRAPH |
+  LINK |
+  DRAWING |
+  DESCENDANT_ID |
+  MOVE_START |
+  MOVE_NODE |
+  CONTROL;
+
+// w:moveFrom, w:moveTo (CT_RunTrackChange, §§17.13.5.22, 17.13.5.25),
+// w:moveFromRangeEnd, w:moveToRangeEnd (CT_MarkupRange, §§17.13.5.23,
+// 17.13.5.27) and their starts (CT_MoveBookmark, §§17.13.5.24, 17.13.5.28).
+export function isMoveKind(kind: OoxmlNode['kind']): boolean {
+  return (
+    kind === 'moveFromRangeStart' ||
+    kind === 'moveToRangeStart' ||
+    kind === 'moveFromRangeEnd' ||
+    kind === 'moveToRangeEnd' ||
+    kind === 'revisionMoveFrom' ||
+    kind === 'revisionMoveTo'
+  );
+}
 const flags = new WeakMap<OoxmlNode, number>();
 
 /**
@@ -46,6 +71,9 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     else if (node.localName === 'hyperlink')
       found |= LINK; // w:hyperlink, CT_Hyperlink, §17.16.22
     else if (node.localName === 'p' || node.kind === 'table') found |= NESTED_PARAGRAPH;
+    // Include generic w:sdt wrappers (CT_SdtRun, §17.5.2.31 and
+    // CT_SdtBlock, §17.5.2.29) in the negative test for controls.
+    if (node.kind === 'contentControl' || node.localName === 'sdt') found |= CONTROL;
     // A story revision site needs w:id, for example w:ins and w:del
     // (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14).
     // Include all namespaces and names. A false positive only costs a full scan.
@@ -60,6 +88,7 @@ export function paragraphContentFlags(paragraph: OoxmlNode): number {
     // The move scan also handles markers without an id. w:moveFromRangeStart
     // and w:moveToRangeStart use CT_MoveBookmark (Part 1, 17.13.5.24 and 17.13.5.28).
     if (node.kind === 'moveFromRangeStart' || node.kind === 'moveToRangeStart') found |= MOVE_START;
+    if (isMoveKind(node.kind)) found |= MOVE_NODE;
     // The numbering scan needs every w:pPr (CT_PPr, §17.3.1.26).
     if (node.kind === 'paragraphProperties') {
       if (depth !== 1 || hasProperties) found |= NESTED_PARAGRAPH;

@@ -18,7 +18,17 @@ export function displayedText(
   children: readonly OoxmlNode[],
   preserve: boolean
 ): readonly OoxmlNode[] {
-  if (children.length === 0 || children.some((child) => child.kind !== 'textValue'))
+  // A single w:t or w:delText (CT_Text, ECMA-376 Part 1 §§17.3.3.31,
+  // 17.3.3.7) usually needs neither a replacement nor a new child array.
+  if (children.length === 1 && children[0]!.kind === 'textValue') {
+    const { value } = children[0]!;
+    if (
+      !value.includes('\r') &&
+      !value.includes('\n') &&
+      (preserve || (!value.startsWith(' ') && !value.endsWith(' ') && !value.includes('\t')))
+    )
+      return children;
+  } else if (children.length === 0 || children.some((child) => child.kind !== 'textValue'))
     return children;
   let changed = false;
   const out = children.map((child, index) => {

@@ -15,9 +15,15 @@
 
 import { findNode, parentNodeOf } from './ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
+import { preservesNodeIds } from './ooxml-index-storage.ts';
 
 /** The first node id `part` holds twice, given a fully unique `previous`, or null. */
-export function duplicateIdAgainstPrevious(previous: OoxmlPart, part: OoxmlPart): string | null {
+export function duplicateIdAgainstPrevious(
+  previous: OoxmlPart,
+  part: OoxmlPart,
+  onInstall?: (() => void)[]
+): string | null {
+  if (preservesNodeIds(previous.root, part.root, onInstall)) return null;
   const unchanged = new Set<OoxmlNode>();
   // Each changed id with the node the previous part holds under it, read once here.
   const changed = new Map<string, OoxmlNode | null>();

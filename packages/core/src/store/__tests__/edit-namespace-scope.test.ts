@@ -88,6 +88,23 @@ test('does not rewrite explicitly contradictory declarations', () => {
   } as OoxmlElement;
   expect(bindConflictingPrefixes(node, new Map([['w', W]]))).toBe(node);
 });
+test('an authored or generated binding on an edited ancestor rechecks its unchanged children', () => {
+  const parsed = readOoxmlPart(
+    '<w:document xmlns:w="' + W + '"><w:body><w:p><w:r/></w:p></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!parsed.ok) throw new Error(parsed.reason);
+  const body = parsed.part.root.children[0] as OoxmlElement;
+  const scope = new Map([['w', W]]);
+  for (const bindings of [body.namespaceBindings, [{ prefix: 'w', namespaceUri: 'urn:other' }]]) {
+    const next = { ...body, namespaceUri: 'urn:other', namespaceBindings: bindings };
+    const result = bindConflictingPrefixes(next, scope, body) as OoxmlElement;
+    expect(result).toEqual(bindConflictingPrefixes(next, scope));
+    expect((result.children[0] as OoxmlElement).namespaceBindings).toEqual([
+      { prefix: 'w', namespaceUri: W },
+    ]);
+  }
+});
 test('hands back the same subtree when nothing in it needs a binding', () => {
   const leaf = {
     id: 'r',

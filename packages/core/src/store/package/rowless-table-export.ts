@@ -7,6 +7,7 @@
 // because neither of them deleted the table. The save leaves the shell out. The document state
 // keeps the shell: removing it there would be a write that nobody made.
 
+import { blockScanSummary } from './block-scan-summary.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import { withPart, type OoxmlPackage } from './ooxml-package.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
@@ -26,17 +27,30 @@ function isRowlessTable(node: OoxmlElement): boolean {
 }
 
 /**
- * Whether a subtree holds a rowless table, memoized by node: the tree is immutable, so a
- * save after a small edit walks only the nodes the edit replaced.
+ * Cache immutable blocks, not each property and run. A later save skips
+ * unchanged w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), w:tr (CT_Row, §17.4.78)
+ * and w:tbl (CT_Tbl, §17.4.37) subtrees, including nested tables.
  */
 const holdsRowless = new WeakMap<OoxmlNode, boolean>();
 function holdsRowlessTable(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
   const known = holdsRowless.get(node);
   if (known !== undefined) return known;
-  const found = isRowlessTable(node) || node.children.some(holdsRowlessTable);
+  const inside = node.kind === 'paragraph' || node.kind === 'tableRow';
+  if (inside && blockScanSummary(node).plainElements !== null) return false;
+  const found =
+    isRowlessTable(node) || node.children.some(inside ? scanInsideBlock : holdsRowlessTable);
   holdsRowless.set(node, found);
   return found;
+}
+
+// Resume caching at nested blocks. Keep the root and wrappers outside blocks
+// cached too, so another save of an unchanged part costs one lookup.
+function scanInsideBlock(node: OoxmlNode): boolean {
+  if (node.kind === 'textValue') return false;
+  if (node.kind === 'paragraph' || node.kind === 'tableRow' || node.kind === 'table')
+    return holdsRowlessTable(node);
+  return isRowlessTable(node) || node.children.some(scanInsideBlock);
 }
 
 /** `node` without its rowless tables, copying only the ancestors of what it drops. */
