@@ -13,8 +13,8 @@ import {
   type RailWindow,
 } from '../review/rail-window.ts';
 
-/** The measure runs before paint in a browser; a server render has nothing to measure. */
-const useBeforePaintEffect =
+/** The rail measures before paint in a browser. A server render has nothing to measure. */
+export const useBeforePaintEffect =
   typeof globalThis.document === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
