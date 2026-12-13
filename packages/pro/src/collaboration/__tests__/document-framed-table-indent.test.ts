@@ -72,3 +72,23 @@ test('both editors keep a table indent inside a shared text frame', async () => 
     },
   });
 });
+
+test('both editors fit an automatic table from its indented edge to the opposite margin', async () => {
+  const cell = (text: string, width: number) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>` +
+    `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="-200"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+    `<w:tr>${cell('Left', 2000)}${cell('Right', 3000)}</w:tr></w:tbl>` +
+    '<w:p><w:r><w:t>After</w:t></w:r></w:p>' +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Before', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(-10, 5);
+      expect(table.box.width).toBeCloseTo(250, 5);
+      expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(90, 5);
+    },
+  });
+});

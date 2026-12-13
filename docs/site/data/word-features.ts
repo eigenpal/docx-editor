@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Automatic widths ignore a positive end indent on a blank paragraph without a list marker. Compatibility settings affect merged cells, percentage widths, row margins, indents, border gaps, and dotted, double, or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Automatic table widths can use the space a negative indent adds in the left margin. Compatibility settings affect merged cells, percentage widths, row margins, indents, border gaps, and dotted, double, or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
