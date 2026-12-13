@@ -75,4 +75,27 @@ describe('agent docs sync', () => {
       expect(readFileSync(join(root, file), 'utf8')).toBe(content);
     }
   });
+
+  test('the site and offline SDK indexes lead to the room storage recipe', () => {
+    const slug = 'collaboration-storage';
+    const content = join(root, 'docs/site/content');
+    for (const [dir, page] of [
+      ['', 'recipes/' + slug],
+      ['recipes', slug],
+    ]) {
+      const meta = JSON.parse(readFileSync(join(content, dir, 'meta.json'), 'utf8'));
+      expect(meta.pages).toContain(page);
+    }
+    const source = readFileSync(join(content, 'recipes', slug + '.mdx'), 'utf8');
+    const summary = source.match(/^description: (.+)$/m)?.[1] ?? '';
+    for (const term of ['CollaborationRoomStorage', 'PostgreSQL', 'S3', 'bridge']) {
+      expect(summary).toContain(term);
+    }
+    const outputs = expectedOutputs();
+    for (const pkg of ['core', 'pro', 'react', 'vue', 'editor-api']) {
+      const path = `packages/${pkg}/docs/`;
+      expect(outputs.get(path + 'index.md')).toContain(`(./${slug}.md)`);
+      expect(outputs.get(path + slug + '.md')).toContain('COLLABORATION_FORMAT_VERSION');
+    }
+  });
 });

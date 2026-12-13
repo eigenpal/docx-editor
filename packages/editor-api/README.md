@@ -184,6 +184,8 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
+For a Hocuspocus server, [store collaboration rooms](https://www.docx-editor.dev/docs/2.x/recipes/collaboration-storage) with `CollaborationRoomStorage`. Check the installed format and bridge support before deployment.
+
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).
 
 ## License

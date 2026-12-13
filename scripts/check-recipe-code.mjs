@@ -45,6 +45,7 @@ const PLACEHOLDERS = {
  */
 const RECIPE_PATHS = {
   '@docx-editor.dev/pro': 'src/index.ts',
+  '@docx-editor.dev/pro/collaboration': 'src/collaboration/index.ts',
   '@docx-editor.dev/pro/react': 'src/react/index.ts',
   '@docx-editor.dev/pro/vue': 'src/vue/index.ts',
   '@docx-editor.dev/react': '../react/src/index.ts',

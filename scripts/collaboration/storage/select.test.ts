@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,6 +15,8 @@ test('unrelated work and the fast model tests do not require Docker', () => {
     affected([
       'packages/react/src/index.ts',
       'docs/architecture/collaboration-storage-plan.md',
+      'docs/site/content/recipes/collaboration-storage.mdx',
+      'packages/pro/docs/collaboration-storage.md',
       'scripts/collaboration/recovery.mjs',
       sdk + 'document/index.ts',
       probes + 'postgres/README.md',
@@ -54,6 +56,8 @@ test('SQL changes select both SQL databases once, alongside any other affected b
 test('common probes and the shared storage contract cover every backend', () => {
   for (const file of [
     probes + 'probe.mjs',
+    probes + 'room-smoke.mjs',
+    probes + 'room-worker.mjs',
     probes + 'select.mjs',
     sdk + 'collaboration-server.ts',
     sdk + 'collaboration-server-types.ts',
@@ -70,6 +74,31 @@ test('explicit runs deduplicate services and reject invalid selections', () => {
   expect(() => select(['s3'], 'HEAD')).toThrow();
   expect(() => select([], '')).toThrow();
   expect(select([], '0'.repeat(40))).toEqual(all);
+});
+
+test('the release smoke test is optional and rejects incomplete input before Docker', () => {
+  const run = (...args: string[]) =>
+    spawnSync(Bun.which('node')!, ['probe.mjs', ...args], {
+      cwd: import.meta.dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    });
+  const flags = ['--release', '0.0.0', '--bridge', 'one', '--target', 'two'];
+  const help = run('--help');
+  expect(help.status).toBe(0);
+  expect(help.stdout).toContain('--release VERSION --bridge DIR --target DIR');
+  const listed = run(...flags, '--list', 's3');
+  expect(listed.status).toBe(0);
+  expect(listed.stdout.trim()).toBe('Storage probes: s3');
+  for (const index of [0, 2, 4]) {
+    const partial = run(...flags.filter((_, i) => i < index || i > index + 1));
+    expect(partial.status).toBe(1);
+    expect(partial.stderr).toContain('Provide --release');
+  }
+  const unknown = run(...flags);
+  expect(unknown.status).toBe(1);
+  expect(unknown.stderr).toContain('Use a cataloged release');
+  expect(unknown.stdout).not.toContain('Disposable Compose project');
 });
 
 function repository() {

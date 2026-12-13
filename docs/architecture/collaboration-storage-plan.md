@@ -1,6 +1,6 @@
 # Plan for collaboration storage adapters
 
-**Status: proposal and storage experiments only.** No new SDK imports are available. Keep this work independent of the bridge and format releases.
+**Status: proposal and storage experiments only.** For application code, use the [storage recipe](../site/content/recipes/collaboration-storage.mdx). The SDK has no built-in database drivers. Keep this work independent of the bridge and format releases.
 
 ## Goal and scope
 
@@ -62,7 +62,41 @@ Each backend must pass these checks.
 
 These experiments test storage operations. Concurrent calls can reach a service sequentially. Discarding a response simulates one outcome of a timeout. It does not interrupt a network connection. A process restart does not simulate power loss or replica failover. Moto stores data in memory, so the probe skips its restart.
 
-The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) runs in the unit suite without Docker. It checks decisions with synthetic receipts. Neither experiment runs an SDK adapter or migrates a room.
+The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) runs in the unit suite without Docker. It checks decisions with synthetic receipts. The default probes test storage operations without an SDK or room migration.
+
+### Test a saved room across two builds
+
+Use the optional [saved-room check](../../scripts/collaboration/storage/room-smoke.mjs) before a format change. It runs locally. CI does not build two additional releases for each storage change.
+
+1. Choose a published fixture from [the catalog](../../.collaboration/releases.json). Its format must match the bridge. Choose a later target with a different format. Both builds must support the upgrade protocol.
+2. In each trusted build's source directory, run the following commands. Use the printed absolute installation paths for `BRIDGE` and `TARGET`. Each installation includes its own packages, Yjs runtime, and test worker.
+
+```sh
+bun install --frozen-lockfile
+bun run build:packages
+bun run notices:generate
+node --input-type=module -e '
+  import { packCandidate } from "./scripts/collaboration/installation.mjs";
+  console.log(await packCandidate());
+'
+```
+
+3. Run the following command from the checkout that contains the storage probes. The example uses a 2.44.0 room. Replace both paths. Omit the service names to check all four backends.
+
+```sh
+BRIDGE=/absolute/path/to/first/pack-directory
+TARGET=/absolute/path/to/second/pack-directory
+node scripts/collaboration/storage/probe.mjs --release 2.44.0 \
+  --bridge "$BRIDGE" --target "$TARGET" postgres s3
+```
+
+Expect one passing `upgrade and reopen` test per selected service. The check verifies the fixture hashes and reads the formats from the installed packages. It runs the server extension for each build in a separate process.
+
+- Refuse a missing or stale export and a failed backup. Verify that storage keeps the original room.
+- Create the export with the bridge. Change the stored revision during backup and reject the stale save. Retry from storage, upgrade once, and verify the backup. Refuse an older writer after the upgrade.
+- Edit the room and save it. Restart the disposable database, except for Moto. Reopen both the saved state and the DOCX with another editor. Compare the document, including embedded files.
+
+The check uses a test-only, single-writer transport and small fixtures. Never use that transport for customer documents. It cannot verify production drivers, overlapping owners, or recovery of edits in disconnected tabs. Run the [release compatibility checks](./collaboration-compatibility.md) separately. A passing saved-room check cannot authorize a live format change.
 
 ## 1. Establish one storage contract
 
@@ -97,7 +131,9 @@ The [bridge's SQLite example](https://github.com/eigenpal/docx-editor/blob/41270
 3. Release the room. Acquire it again as A without changing X.
 4. Submit the delayed save. The example accepts Y because the server ID and digest still match.
 
-This sequence tests the storage interface. It does not show that the SDK schedules requests in this order. The PostgreSQL experiment expires the first hold and issues a fresh acquisition token. It rejects the delayed save and accepts a save from the current holder.
+This sequence tests the storage interface. Also test the server lifecycle with a pending save. Delay `save` during the last disconnect and reconnect before it returns. Verify that the server keeps the same room and hold. Finish the save, disconnect, and verify that the next connection acquires another hold.
+
+Hocuspocus 4.9.0 kept the hold during this reconnect in the single-host example. A storage client that retries an earlier write can bypass that ordering. The PostgreSQL experiment expires the first hold and issues a fresh acquisition token. It rejects the delayed save and accepts a save from the current holder.
 
 Capture the token when you acquire the room. Pass it through queued saves, renewals, releases, and backups. Never substitute the newest token when a delayed request runs. Extend the public contract compatibly if the adapter cannot distinguish these requests.
 

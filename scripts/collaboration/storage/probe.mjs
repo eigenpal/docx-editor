@@ -1,4 +1,4 @@
-// Disposable storage primitive probes only. Never accept a database URL or production credentials.
+// Disposable storage probes. Never accept a database URL or production credentials.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -13,19 +13,46 @@ const key = (tenant, room) => hex(JSON.stringify([tenant, room]));
 const snapshot = (owner, state) => hex(JSON.stringify({ revision: randomUUID(), owner, state }));
 
 const { values, positionals } = parseArgs({
-  options: { changed: { type: 'string' }, list: { type: 'boolean' } },
+  options: {
+    bridge: { type: 'string' },
+    target: { type: 'string' },
+    release: { type: 'string' },
+    changed: { type: 'string' },
+    list: { type: 'boolean' },
+    help: { type: 'boolean' },
+  },
   allowPositionals: true,
 });
+if (values.help) {
+  console.log(`Usage: node scripts/collaboration/storage/probe.mjs [services ... | --changed BASE] [--list]
+Services: postgres mysql redis s3 (default: all)
+--list prints the selection without starting Docker.
+
+Optional saved-room check: --release VERSION --bridge DIR --target DIR
+Use trusted installations from packCandidate(). See docs/architecture/collaboration-storage-plan.md.`);
+  process.exit(0);
+}
+if (
+  [values.bridge, values.target, values.release].some((v) => v !== undefined) &&
+  !(values.bridge && values.target && values.release)
+) {
+  throw new Error(
+    'Provide --release <version> --bridge <installation> --target <installation> together.'
+  );
+}
 const services = select(positionals, values.changed);
 console.log('Storage probes:', services.join(', ') || 'none');
 if (services.length && !values.list) {
+  const smoke = values.release
+    ? (await import('./room-smoke.mjs')).prepareSmoke(values)
+    : undefined;
   await test('collaboration storage', { concurrency: 2 }, async (t) => {
-    await Promise.all(services.map((name) => t.test(name, (child) => probe(name, child))));
+    await Promise.all(services.map((name) => t.test(name, (child) => probe(name, child, smoke))));
   });
 }
 
 // Each service owns one Compose project. Unselected services never load or pull images.
-async function probe(name, t) {
+async function probe(name, t, smoke) {
   const project = 'room-probe-' + randomUUID();
   const compose = async (...args) => {
     const { stdout } = await exec(
@@ -45,7 +72,7 @@ async function probe(name, t) {
   try {
     await start();
     const store = await open(command, t);
-    await checkStorage(store, name, t, async () => {
+    await checkStorage(store, name, t, smoke, async () => {
       await compose('kill', '--signal', 'SIGKILL');
       await start();
     });
@@ -54,7 +81,7 @@ async function probe(name, t) {
   }
 }
 
-async function checkStorage(store, name, t, restart) {
+async function checkStorage(store, name, t, smoke, restart) {
   // SQL and Redis compare the whole manifest. S3 compares the ETag from the
   // same read. Retain the original token even when another read intervenes.
   const read = async (id) => {
@@ -110,6 +137,11 @@ async function checkStorage(store, name, t, restart) {
   assert.equal(await write(id, old, reconnect), true);
   const lateDisconnect = snapshot(owner, { pending: ['bob'] });
   await reject(old, lateDisconnect, reconnect);
+  if (smoke) {
+    await t.test('upgrade and reopen ' + values.release, () =>
+      smoke({ read, write }, name === 's3' ? undefined : restart)
+    );
+  }
   if (name === 's3') {
     t.diagnostic('Moto only. No AWS or restart guarantee.');
     return;
@@ -117,7 +149,7 @@ async function checkStorage(store, name, t, restart) {
 
   // Kill only this project's disposable database. Do not give it time to
   // flush on shutdown. Check both the data and the ability to write again.
-  await restart();
+  if (!smoke) await restart(); // The upgrade test restarts this database after the edit.
   const reopened = await check(reconnect);
   await reject(old, lateDisconnect, reconnect);
   const saved = snapshot(owner, 'after restart');

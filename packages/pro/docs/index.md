@@ -22,6 +22,8 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Supply fonts and font substitutes](./configure-fonts.md) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
+For a Hocuspocus server, [store collaboration rooms](./collaboration-storage.md) with `CollaborationRoomStorage`. Check the installed format and bridge support before deployment.
+
 ## Check prerequisites
 
 - The review hooks need `reviewModule()` from `@docx-editor.dev/pro` in the editor's modules.
