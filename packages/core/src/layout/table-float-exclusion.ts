@@ -1,6 +1,7 @@
 // Floating tables use the same scanline geometry and convergence keys as anchored drawings.
 import { autofitContextOf, type TableAutofitContext } from './table-autofit-widths.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { fragmentCitesFootnote } from './note-area-fit.ts';
 import { hardBreakKind } from '../store/package/hard-break.ts';
 import { paragraphBreaksBefore } from './paragraph-style.ts';
 import { tableTextFrame } from './framed-table-float.ts';
@@ -142,7 +143,7 @@ export function addFloatingTableExclusions(
       const column = metadata.columnIndex;
       const left = columns.columnLefts?.[column] ?? 0;
       const width = columns.columnWidths?.[column] ?? columns.contentWidth;
-      const zone = floatingTableZone(block, metadata, {
+      const wrap = floatingTableZone(block, metadata, {
         left,
         width,
         columnIndex: column,
@@ -152,6 +153,10 @@ export function addFloatingTableExclusions(
         // The earlier lines a rising band crosses wrap beside it, in every column too.
         wrapsWhenRising: inBodyFlow && bandRisesAboveText(metadata.float),
       });
+      const zone =
+        inBodyFlow && fragmentCitesFootnote(block)
+          ? { ...wrap, footnoteTableId: block.tableId }
+          : wrap;
       const anchorTop = page.fragments.find(
         (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === metadata.anchorId
       )?.box.y;

@@ -4,6 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { createFixedMeasurer } from '../../../../core/src/layout/fixed-measurer.ts';
+import { W } from './document-peer-support.ts';
 import { checkPeers, picture } from './document-form-peer-support.ts';
 
 const paragraph = (text: string, height = 240) =>
@@ -231,4 +233,48 @@ test('both editors place a floating percentage grid inside its borders', async (
       expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(120, 5);
     },
   });
+});
+
+test('both editors reserve the footnote of a numbered floating table during edits', async () => {
+  const numbering =
+    `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">` +
+    '<w:start w:val="1"/><w:numFmt w:val="ordinal"/><w:lvlText w:val="%1"/>' +
+    '<w:pPr><w:ind w:left="300" w:hanging="300"/></w:pPr><w:rPr><w:lang w:val="pl-PL"/></w:rPr></w:lvl>' +
+    '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>';
+  const footnotes =
+    `<w:footnotes xmlns:w="${W}"><w:footnote w:type="separator" w:id="-1">` +
+    paragraph('').replace('<w:t></w:t>', '<w:separator/>') +
+    `</w:footnote><w:footnote w:id="1">${paragraph('Note')}</w:footnote></w:footnotes>`;
+  const cell = paragraph('Cell')
+    .replace('<w:pPr>', '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>')
+    .replace('</w:p>', '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>');
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="2100" w:tblpY="1"/>' +
+    '<w:tblW w:w="1800" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${cell}</w:tc></w:tr></w:tbl>` +
+    paragraph('Anchor') +
+    paragraph('Spacer', 880) +
+    paragraph('Closing', 480).replace('w:lineRule="exact"', 'w:lineRule="auto"') +
+    paragraph('Tail') +
+    '<w:sectPr><w:pgSz w:w="4000" w:h="2000"/><w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/></w:sectPr>';
+  await checkPeers(
+    source,
+    15,
+    [
+      ['Cell', 'Anchor'],
+      ['Closing', 'Tail'],
+    ],
+    {
+      numbering,
+      footnotes,
+      footnotePage: 0,
+      measurer: createFixedMeasurer(5, 12),
+      checkTable(table) {
+        expect(table.positioned).toBe(true);
+        const content = table.rows[0]!.cells[0]!.blocks[0]!;
+        if (content.kind !== 'paragraph') throw Error('Missing cell paragraph');
+        expect(content.marker?.text).toBe('1.');
+      },
+    }
+  );
 });

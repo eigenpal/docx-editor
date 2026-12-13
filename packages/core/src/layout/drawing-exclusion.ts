@@ -116,10 +116,9 @@ export function exclusionZoneIdentity(zone: ExclusionZone): string {
 export interface ExclusionZone {
   /** Objects outside body drawing flow publish their exclusion directly instead of synthesizing it. */
   readonly sourceKind?: 'table' | 'frame' | 'furniture';
-  /**
-   * Placed by an earlier section on the sheet a `continuous` section continues on. Its anchor
-   * is not in the continued section, so the zone reaches every line and column there.
-   */
+  /** Body table whose visible fragment cites a footnote on this page. */
+  readonly footnoteTableId?: string;
+  /** An earlier section on a shared sheet reaches every line and column here. */
   readonly earlierSection?: boolean;
   /**
    * The header or footer object a `furniture` zone comes from. Node ids are unique only within
@@ -797,7 +796,7 @@ export function exclusionLayoutToken(
       );
       return [
         exclusionZoneIdentity(zone),
-        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}`,
+        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}`,
         String(zone.sourceOrder),
         String(zone.columnIndex),
         zone.y.toFixed(3),

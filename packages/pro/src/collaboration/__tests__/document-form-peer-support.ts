@@ -49,6 +49,8 @@ interface FormOptions {
   hyphenate?: boolean;
   footer?: string;
   footnotes?: string;
+  footnotePage?: 0 | 1;
+  numbering?: string;
   balanced?: boolean;
   keepWholeTables?: boolean;
   reference?: boolean;
@@ -67,6 +69,8 @@ export async function checkPeers(
     hyphenate,
     footer,
     footnotes,
+    footnotePage = 1,
+    numbering,
     balanced,
     keepWholeTables,
     reference,
@@ -87,6 +91,7 @@ export async function checkPeers(
   if (theme) parts.push('theme');
   if (footer) parts.push('footer');
   if (footnotes) parts.push('footnotes');
+  if (numbering) parts.push('numbering');
   const source = zipDocument(body, {
     overrides:
       parts
@@ -106,6 +111,7 @@ export async function checkPeers(
     extraXml: {
       ...(styles ? { 'word/styles.xml': styles } : {}),
       ...(footer ? { 'word/footer.xml': footer } : {}),
+      ...(numbering ? { 'word/numbering.xml': numbering } : {}),
       ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
       ...(theme ? { 'word/theme.xml': theme } : {}),
       ...(typeof fontTable === 'string' ? { 'word/fontTable.xml': fontTable } : {}),
@@ -289,9 +295,9 @@ export async function checkPeers(
     }
     if (footnotes) {
       expect(pages).toHaveLength(2);
-      expect(pages[0]!.footnotes?.notes ?? []).toHaveLength(0);
-      expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
-      const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
+      expect(pages[1 - footnotePage]!.footnotes?.notes ?? []).toHaveLength(0);
+      expect(pages[footnotePage]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+      const table = pages[footnotePage]!.fragments.find((f) => f.kind === 'table')!;
       expect(table.rows[0]!.isContinuation).not.toBe(true);
     }
     if (clippedSpaces) {

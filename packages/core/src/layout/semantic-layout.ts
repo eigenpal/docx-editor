@@ -205,7 +205,12 @@ import {
   layoutSemanticDocumentWithNotesSteps,
   noteRoundBlocks,
 } from './note-pagination.ts';
-import { closingSpaceAfterPt, droppableSpacingPt, keepNoteClosing } from './note-area-fit.ts';
+import {
+  closingSpaceAfterPt,
+  droppableSpacingPt,
+  keepNoteClosing,
+  pageNoteFit,
+} from './note-area-fit.ts';
 import { passProducerOf } from './pass-producer.ts';
 import { documentProjectionProducer } from './document-property-context.ts';
 
@@ -1120,6 +1125,12 @@ function* layoutBlocksPass(
   const anchorPageDeferCounts = new Map<string, number>();
   const pendingFloatIds = new Set<string>();
   const floatSignals: tableFloat.PositionedTableAnchorSignal[] = [];
+  const noteFit = pageNoteFit(
+    options.compatibilityMode,
+    () => previousPassZones(pages.length),
+    pendingFloatIds,
+    floatSignals
+  );
   // Adjacent tables with the same position stack (`table-float-stack.ts`).
   const stacks = createStackPlacement(positionedTables, {
     fragments: () => pageFragments,
@@ -1876,7 +1887,7 @@ function* layoutBlocksPass(
       breaksBefore: (at) => prepared[at]?.kind === 'paragraph' && breaksBeforeAt(at, prepared[at]),
       sumAdjacentSpacing: styleCascade?.fixedParagraphSpacing,
       multiColumn: columns.count > 1,
-      noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, options),
+      noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, noteFit),
       tableOpening: (at) =>
         keptTables.opening(prepared[at], columnWidth(), contentHeight(), tableDeps),
     },
@@ -2315,9 +2326,9 @@ function* layoutBlocksPass(
     let fragmentIndex = 0;
     let pending: LineRecord[] = [];
     const closingAfter = (line: PendingLine): number =>
-      closingSpaceAfterPt(noteReserveHere(), pageFragments, pending, line, spacing.after, options);
+      closingSpaceAfterPt(noteReserveHere(), pageFragments, pending, line, spacing.after, noteFit);
     const droppedBelow = (line: PendingLine): number =>
-      droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, options);
+      droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, noteFit);
     let fragmentStart = lines[0]?.start ?? 0;
     let fragmentBefore = appliedBefore;
     // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
