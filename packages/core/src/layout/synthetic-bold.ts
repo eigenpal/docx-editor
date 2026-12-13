@@ -161,6 +161,37 @@ export function syntheticBoldParts(
 }
 
 /**
+ * Keep the face of each shaped cluster when w:b or w:bCs (CT_OnOff, ECMA-376
+ * Part 1 §17.3.2.1 and §17.3.2.2) needs synthesis on only some faces.
+ * Paint consumes logical text ranges, even for a run in visual order.
+ */
+export function shapedBoldParts(run: ShapedRun): ReturnType<typeof syntheticBoldParts> {
+  const synthesize = run.fontSpans.map((span) => !faceIsBold(span.font));
+  if (!synthesize.includes(true)) return [];
+  if (!synthesize.includes(false)) return syntheticBoldParts(run.text);
+
+  const parts: ReturnType<typeof syntheticBoldParts> = [];
+  let from = 0;
+  let widened = false;
+  const cut = (to: number) => {
+    if (to <= from) return;
+    if (widened) {
+      for (const part of syntheticBoldParts(run.text.slice(from, to))) {
+        parts.push({ from: from + part.from, to: from + part.to, widened: part.widened });
+      }
+    } else parts.push({ from, to, widened: false });
+    from = to;
+  };
+  for (const cluster of [...run.clusters].sort((a, b) => a.textStart - b.textStart)) {
+    const next = synthesize[cluster.fontSpan] === true;
+    if (next !== widened) cut(cluster.textStart);
+    widened = next;
+  }
+  cut(run.text.length);
+  return parts;
+}
+
+/**
  * Caret advances with the synthesized bold extra added: the advance at each UTF-16 offset
  * grows by `extraPt` for every widened cluster that starts before that offset. `starts` holds
  * the UTF-16 offsets where the widened clusters start.

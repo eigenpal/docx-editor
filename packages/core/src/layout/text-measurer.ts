@@ -72,6 +72,13 @@ export interface TextMeasurer {
    * @internal
    */
   syntheticBold?(style: ResolvedRunStyle): boolean;
+  /** Per-face spacing when glyph fallback changes which parts need synthesized bold. @internal */
+  syntheticBoldParts?(
+    text: string,
+    style: ResolvedRunStyle
+  ):
+    | readonly { readonly from: number; readonly to: number; readonly widened: boolean }[]
+    | undefined;
   /** Vertical dimensions of a reduced glyph in the resolved face. @internal */
   scriptMetrics?(style: ResolvedRunStyle): ResolvedRunStyle['scriptMetrics'];
   /**

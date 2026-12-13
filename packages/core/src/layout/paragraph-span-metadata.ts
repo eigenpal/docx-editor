@@ -29,6 +29,16 @@ export const paragraphSpanMetadata = (
   ...(piece.noteSeparator ? { noteSeparator: piece.noteSeparator } : {}),
 });
 
+function boldParts(span: StyleSpanRecord, measurer: TextMeasurer) {
+  if (!span.style.bold || span.syntheticBold) return [];
+  const style = styleForFontSlot(span.style, span.fontSlot);
+  if (isSplittableSpan(span)) {
+    const parts = measurer.syntheticBoldParts?.(span.text, style);
+    if (parts) return parts;
+  }
+  return measurer.syntheticBold?.(style) ? syntheticBoldParts(span.text) : [];
+}
+
 /**
  * Mark the spans of a finished line whose bold the measurer synthesizes. Only the measurer knows
  * the face, and paint, which adds the extra advance of that bold, has no measurer.
@@ -45,12 +55,7 @@ export function markSyntheticBoldSpans(
   let spans: StyleSpanRecord[] | undefined;
   for (let index = 0; index < line.spans.length; index++) {
     const span = line.spans[index]!;
-    const parts =
-      span.style.bold &&
-      !span.syntheticBold &&
-      measurer.syntheticBold?.(styleForFontSlot(span.style, span.fontSlot))
-        ? syntheticBoldParts(span.text)
-        : [];
+    const parts = boldParts(span, measurer);
     if (!parts.some((part) => part.widened)) {
       spans?.push(span);
       continue;

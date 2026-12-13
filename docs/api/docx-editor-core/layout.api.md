@@ -5576,6 +5576,12 @@ export interface TextMeasurer {
     strikeoutMetrics?(style: ResolvedRunStyle): StrikeoutStrokePt | undefined;
     // @internal
     syntheticBold?(style: ResolvedRunStyle): boolean;
+    // @internal
+    syntheticBoldParts?(text: string, style: ResolvedRunStyle): readonly {
+        readonly from: number;
+        readonly to: number;
+        readonly widened: boolean;
+    }[] | undefined;
     textOutline?(text: string, style: ResolvedRunStyle): TextOutline | undefined;
 }
 
