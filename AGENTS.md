@@ -110,7 +110,7 @@ Feature support is in `docs/site/data/word-features.ts`. Public API snapshots ar
 
 Collaboration support is part of each editor feature. Check it for each feature you add or change.
 
-For room storage, start with the [SDK recipe](docs/site/content/recipes/collaboration-storage.mdx). The [storage plan](docs/architecture/collaboration-storage-plan.md) covers the Docker probes and saved-room upgrade checks. Preview affected services with `node scripts/collaboration/storage/probe.mjs --changed origin/main --list`.
+For room storage, start with the [SDK recipe](docs/site/content/recipes/collaboration-storage.mdx) and [runnable storage examples](examples/collaboration-hocuspocus/README.md#choose-room-storage). Keep PostgreSQL and S3 drivers on the example server. The [storage plan](docs/architecture/collaboration-storage-plan.md) covers the Docker probes and saved-room upgrade checks. Preview affected services with `node scripts/collaboration/storage/probe.mjs --changed origin/main --list`.
 
 - Exercise the feature through two editor instances attached to real collaboration sessions.
 - Verify that supported edits synchronize, converge, and survive save and reopen.

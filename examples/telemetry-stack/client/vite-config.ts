@@ -50,6 +50,7 @@ function sourceAliases(): Alias[] {
       find: /^@docx-editor\.dev\/telemetry\/(otel|sentry|prometheus|server|hocuspocus)$/,
       replacement: source('telemetry/src/$1/index.ts'),
     },
+    { find: '@docx-editor.dev/fonts/google', replacement: source('fonts/src/google-fonts.ts') },
     { find: '@docx-editor.dev/fonts', replacement: source('fonts/src/index.ts') },
     { find: '@docx-editor.dev/i18n', replacement: source('i18n/src/index.ts') },
   ];
@@ -77,7 +78,11 @@ function sampleDocument(): Plugin {
 export function telemetryExampleConfig(port: number): UserConfig {
   return {
     plugins: [react(), sampleDocument()],
-    resolve: { alias: process.env.USE_PUBLISHED_PACKAGES === 'true' ? [] : sourceAliases() },
+    resolve: {
+      alias: process.env.USE_PUBLISHED_PACKAGES === 'true' ? [] : sourceAliases(),
+      // The shared event log uses the app's installation, including in package builds.
+      dedupe: ['@docx-editor.dev/telemetry'],
+    },
     css: {
       postcss: {
         plugins: [

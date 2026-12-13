@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import { affected, select } from './select.mjs';
 
 const probes = 'scripts/collaboration/storage/';
+const example = 'examples/collaboration-hocuspocus/';
+const drivers = example + 'server/storage/';
 const sdk = 'packages/pro/src/collaboration/';
 const all = ['postgres', 'mysql', 'redis', 's3'];
 
@@ -19,6 +21,10 @@ test('unrelated work and the fast model tests do not require Docker', () => {
       'packages/pro/docs/collaboration-storage.md',
       'scripts/collaboration/recovery.mjs',
       sdk + 'document/index.ts',
+      example + 'src/App.tsx',
+      example + 'server/room-storage.ts',
+      drivers + 'config.test.ts',
+      drivers + 's3/README.md',
       probes + 'postgres/README.md',
       probes + 'recovery.test.ts',
       probes + 'select.test.ts',
@@ -45,6 +51,18 @@ for (const name of all) {
     expect(config.services[name].network_mode).toBe('none');
   });
 }
+
+test('the official examples select only their drivers', () => {
+  expect(affected([drivers + 'postgres/room-storage.ts'])).toEqual(['postgres']);
+  expect(affected([drivers + 's3/index.ts'])).toEqual(['s3']);
+  for (const file of [
+    drivers + 'open.ts',
+    drivers + 'check.mjs',
+    example + 'package.json',
+    probes + 'example.mjs',
+  ])
+    expect(affected([file])).toEqual(['postgres', 's3']);
+});
 
 test('SQL changes select both SQL databases once, alongside any other affected backend', () => {
   expect(affected([probes + 'sql.mjs'])).toEqual(['postgres', 'mysql']);
@@ -144,6 +162,19 @@ test('Git selection includes both sides of renames, deletions and local addition
     expect(select([], 'HEAD', root)).toEqual(['postgres', 'mysql', 's3']);
     put('redis/new file.mjs');
     expect(select([], 'HEAD', root)).toEqual(all);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an untracked example driver triggers its own Docker service', () => {
+  const { root, put, commit } = repository();
+  try {
+    put('probe.mjs');
+    commit();
+    mkdirSync(join(root, drivers, 's3'), { recursive: true });
+    writeFileSync(join(root, drivers, 's3/index.ts'), '');
+    expect(select([], 'HEAD', root)).toEqual(['s3']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

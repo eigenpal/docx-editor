@@ -17,95 +17,56 @@ seoTitle: 'Hocuspocus server setup and room migration for DOCX collaboration'
 
 For every option and limit, see [Run a room server](/docs/2.x/pro/collaboration#run-a-room-server).
 
-For a PostgreSQL example, S3 guidance, and SDK version checks, see [Store collaboration rooms](/docs/2.x/recipes/collaboration-storage).
+Start with the [runnable storage examples](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#choose-room-storage) for files, SQLite, PostgreSQL, or S3. For the SDK contract and version checks, see [Store collaboration rooms](/docs/2.x/recipes/collaboration-storage).
 
 ## Quickstart
 
 ### 1. Install
 
-The Hocuspocus v4 server runs on Node.js, not on Bun.
+Use Node.js 24 and PostgreSQL 17 for this example. Install the server dependencies in your application.
 
 ```bash
-npm install @docx-editor.dev/pro yjs @hocuspocus/server
+npm install @docx-editor.dev/core @docx-editor.dev/pro yjs@13 @hocuspocus/server@4 pg@8
+npm install --save-dev @types/pg
 ```
 
 ### 2. Add storage for three values
 
-The SDK calls your storage code through `CollaborationRoomStorage`. You choose and operate the database. This SQL example assumes one writer and a coordinated shutdown. For overlapping servers, see [Check your storage implementation](#check-your-storage-implementation).
+Copy [room-storage.ts](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/storage/postgres/room-storage.ts) from the [PostgreSQL recipe](/docs/2.x/recipes/collaboration-storage#connect-postgresql-to-one-room-writer). Run its `schema` once through your database migration tool. Set `COLLAB_POSTGRES_URL` on the server.
 
-Each room has a state, a DOCX export, and the SHA-256 digest of the exported state. For example, in SQL:
-
-```sql
-create table rooms (
-  name    text primary key,
-  state   bytea not null,
-  docx    bytea,          -- The export. Null until the first export.
-  digest  text,           -- The digest that arrived with `docx`.
-  previous bytea          -- The state before the last upgrade.
-);
-```
+The table holds the room state, DOCX export, and digest of the exported state. The bridge checks the previous state before each replacement. Keep one writer per room. Finish all writes before a replacement server starts. For overlapping servers, see [Check your storage implementation](#check-your-storage-implementation).
 
 ### 3. Write the server
 
+Provide two functions from your application. Authenticate the token and authorize access to the tenant and document in `verifyDocumentAccess`. Return the original DOCX only for authorized room creation in `readInitialDocument`. Return `null` for unknown documents. Throw if a known room loses its state.
+
 ```ts
 import { Server } from '@hocuspocus/server';
-import {
-  collaborationServerExtension,
-  type CollaborationRoomStorage,
-} from '@docx-editor.dev/pro/collaboration';
+import { Pool } from 'pg';
+import { roomExtension } from './room-storage.ts';
 
-// This example assumes one writer. The query wrapper returns rows directly.
-// With node-postgres, return the result's rows property.
-interface RoomRow {
-  state: Uint8Array;
-  docx: Uint8Array | null;
-  digest: string | null;
-}
-declare const db: { query(sql: string, values: unknown[]): Promise<RoomRow[]> };
 declare function verifyDocumentAccess(token: string, roomName: string): Promise<void>;
+declare function readInitialDocument(roomName: string): Promise<Uint8Array | null>;
 
-const storage: CollaborationRoomStorage = {
-  async load(name) {
-    const [room] = await db.query('select state, docx, digest from rooms where name = $1', [name]);
-    if (!room) return null;
-    const exported =
-      room.docx && room.digest ? { docx: room.docx, stateDigest: room.digest } : null;
-    return { state: room.state, export: exported };
-  },
-
-  async save(name, { state, export: exported }) {
-    // `exported` is null when this store has no new export: keep the stored one.
-    await db.query(
-      `insert into rooms (name, state, docx, digest) values ($1, $2, $3, $4)
-       on conflict (name) do update set
-         state = excluded.state,
-         docx = coalesce(excluded.docx, rooms.docx),
-         digest = coalesce(excluded.digest, rooms.digest)`,
-      [name, state, exported?.docx ?? null, exported?.stateDigest ?? null]
-    );
-  },
-
-  async backUp(name, state) {
-    await db.query('update rooms set previous = $2 where name = $1', [name, state]);
-  },
-};
+const connectionString = process.env.COLLAB_POSTGRES_URL;
+if (!connectionString) throw new Error('Set COLLAB_POSTGRES_URL on the server.');
+const pool = new Pool({ connectionString });
+pool.on('error', () => console.warn('Check the PostgreSQL connection.'));
 
 const server = new Server({
   port: 1234,
   async onAuthenticate({ token, documentName }) {
     await verifyDocumentAccess(token, documentName);
   },
-  extensions: [
-    collaborationServerExtension({
-      storage,
-      onEvent: (event) => console.log(JSON.stringify(event)),
-    }),
-  ],
+  extensions: [roomExtension(pool, readInitialDocument)],
+  async onDestroy() {
+    await pool.end();
+  },
 });
 await server.listen();
 ```
 
-Write the state and the export in one statement, as the sample does. If your storage cannot, write the state first.
+The example writes state and export in one statement. An update without a DOCX keeps the previous export and its digest.
 
 ### 4. Connect the client
 
@@ -118,7 +79,7 @@ const { document, modules, session, error } = useHocuspocusCollaboration({
     roomId,
     token,
     identity: { actorId, name },
-    bootstrap: { kind: 'create-or-join', document: bytes },
+    bootstrap: { kind: 'join' },
   },
 });
 ```
@@ -129,7 +90,7 @@ For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/colla
 
 1. Deploy clients of a release that has the extension. A server with the extension refuses clients that send no `collaborationFormat` parameter. If you cannot update all clients first, see [Admit earlier clients during a rollout](/docs/2.x/pro/collaboration#admit-earlier-clients-during-a-rollout).
 1. Add the export and the digest to your room storage.
-1. Write `load`, `save`, and `backUp` as the quickstart shows.
+1. Implement `load`, `save`, and `backUp` as shown in the [storage recipe](/docs/2.x/recipes/collaboration-storage).
 1. Remove your own room code, as the following table lists.
 1. Deploy the server on the same release and collaboration format as before.
 
@@ -159,7 +120,7 @@ A drain cannot protect disconnected clients or guarantee storage after a crash. 
 
 ### Check your storage implementation
 
-Use the [storage check](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/check-storage.ts) with a disposable database. It checks competing owners, conflicting saves, stale writers, room listing, and stored exports after reopening. Run it against each storage implementation you support. Also test failure and restart across your actual server processes.
+For implementations with room holds and listing, use the [storage check](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/check-storage.ts) with a disposable database. It checks competing owners, conflicting saves, stale writers, room listing, and stored exports after reopening. For the single-writer PostgreSQL and S3 examples, run `node scripts/collaboration/storage/probe.mjs postgres s3` from the repository root. Also test failure and restart across your actual server processes.
 
 The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
 

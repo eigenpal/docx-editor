@@ -6,6 +6,19 @@ category: 'Task recipes'
 
 You run the room server and choose the storage. The SDK calls your `CollaborationRoomStorage` through `collaborationServerExtension`. It includes no PostgreSQL or S3 driver. Keep database access on the server. Production use requires an EigenPal Pro License.
 
+## Run the examples
+
+Use the [Hocuspocus storage examples](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#choose-room-storage) to test a server locally. Set one storage option on the server. Keep the client configuration unchanged.
+
+| Example | Server setting | Deployment limit |
+| --- | --- | --- |
+| Files | None | One writer per room |
+| SQLite | `COLLAB_SQLITE_PATH` | One host with local storage and participant recovery |
+| PostgreSQL | `COLLAB_POSTGRES_URL` | One writer per room |
+| S3 with Moto | `COLLAB_S3_BUCKET` and `COLLAB_S3_ENDPOINT` | One writer per room, local emulator |
+
+These settings belong to the example server. The SDK does not read them or move rooms between stores. Use your own storage and authorization in production. Keep database credentials out of browser configuration.
+
 ## Check each installed build
 
 Run this command in each client, server, and background worker installation. Compare the full `COLLABORATION_FORMAT_VERSION` values. Package versions alone cannot show whether two builds can share a room.
@@ -169,6 +182,8 @@ Save the state and export together. An `export` of `null` on save means you must
 The bridge sends `replaces: null` for creation or the previous state's SHA-256 for replacement. Check the actual state bytes because the stored export digest can lag behind edits. Return `false` on conflict. Earlier SDKs omit the condition. Neither path verifies a live owner. Stop and flush earlier writers before switching servers.
 
 ## Evaluate S3 and overlapping servers
+
+The [S3 example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus/server/storage/s3) checks conditional updates and object digests. The automated tests use Moto. Test AWS permissions, failure handling, and retention separately in an isolated bucket.
 
 For S3, keep immutable state and DOCX objects under separate keys. Publish one small record that references both objects and their digest. Use conditional creation and replacement with the ETag from the same read. Give every write a unique revision. An ETag cannot replace the state digest or enforce an expiring room lease.
 

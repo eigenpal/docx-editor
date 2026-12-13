@@ -1,6 +1,6 @@
 # Server-backed DOCX collaboration
 
-This example connects a React editor to a [Hocuspocus collaboration server](https://tiptap.dev/docs/hocuspocus). Remote carets show each person's name and avatar.
+This example connects a React editor to a [Hocuspocus collaboration server](https://tiptap.dev/docs/hocuspocus). Use files, SQLite, PostgreSQL, or S3 for room storage.
 
 The example has two parts:
 
@@ -64,9 +64,74 @@ Keep the editor mounted while the server changes. If the tab uses an older forma
 
 If the server uses an older format, the tab waits and retries. Select **Try again** if the initial connection times out. Check the server log for the participant and server formats. Use the refusal code for application logic.
 
+## Choose room storage
+
+Start the server with one option. The client always uses the same connection settings. The server logs its collaboration format and storage choice.
+
+| Server setting | Use | Limit |
+| --- | --- | --- |
+| None | [Files](server/room-storage.ts) in `server/.data/` | Run one process per room. |
+| `COLLAB_SQLITE_PATH` | [SQLite](server/sqlite-rooms.ts) with participant recovery | Use one host and a local disk. |
+| `COLLAB_POSTGRES_URL` | [PostgreSQL](server/storage/postgres/room-storage.ts) with conditional row updates | Stop the old writer before starting a replacement. |
+| `COLLAB_S3_BUCKET` | [S3](server/storage/s3/index.ts) with conditional manifest updates | Stop the old writer before starting a replacement. |
+
+Changing the setting selects a separate store. It does not copy existing rooms. Keep secrets in server settings. Never use a `VITE_` variable for storage. Use a disposable database or bucket for this demo. The shared demo token does not restrict access by user or tenant. The PostgreSQL and S3 examples bind the room server to `127.0.0.1`.
+
+### Run PostgreSQL locally
+
+After the package build, run these commands from the repository root in a fresh terminal.
+
+```bash
+cd examples/collaboration-hocuspocus
+export POSTGRES_PASSWORD="$(openssl rand -hex 18)"
+docker run --rm -d --name docx-rooms-pg -e POSTGRES_PASSWORD -p 127.0.0.1:5433:5432 postgres:17-alpine
+export COLLAB_POSTGRES_URL="postgresql://postgres:${POSTGRES_PASSWORD}@127.0.0.1:5433/postgres"
+docker exec docx-rooms-pg pg_isready -h 127.0.0.1 -U postgres
+```
+
+Repeat the last command until PostgreSQL reports `accepting connections`. Then run the following commands in the same terminal.
+
+```bash
+bun run init:postgres
+bun run server
+```
+
+The [PostgreSQL recipe](../../docs/site/content/recipes/collaboration-storage.mdx) supplies the table and storage code. Run setup once. Server startup checks the table without changing it. The `previous` column keeps the state before the last format change.
+
+### Run S3 locally with Moto
+
+Use a fresh terminal at the repository root. The local endpoint uses port 5055.
+
+```bash
+cd examples/collaboration-hocuspocus
+docker run --rm -d --name docx-rooms-moto -p 127.0.0.1:5055:5000 motoserver/moto:5.1.17
+export COLLAB_S3_BUCKET=docx-rooms
+export COLLAB_S3_ENDPOINT=http://127.0.0.1:5055
+curl --fail --retry 20 --retry-connrefused --retry-delay 1 "$COLLAB_S3_ENDPOINT"
+bun run init:moto
+bun run server
+```
+
+The local endpoint accepts only `http://127.0.0.1:PORT` and uses test credentials. `init:moto` refuses to create an AWS bucket. To evaluate AWS separately, omit the endpoint. Set `AWS_REGION` and `COLLAB_S3_BUCKET` for a dedicated existing bucket. Use the AWS SDK credential chain. Grant bucket lookup, listing, and object read and write access for `rooms/`. AWS requests and storage can incur charges.
+
+The server checks each object's SHA-256 digest. It updates `rooms/<room>/manifest.json` with the ETag from the same read. The manifest references immutable state, DOCX, and previous state objects. Each state or DOCX can use up to 64 MiB. Old and interrupted uploads remain in the bucket. Keep every referenced object and backup when you plan cleanup.
+
+### Check the example
+
+Start the client in a second terminal. Join the same room from two tabs. Edit from each tab and wait for synchronization. Stop only the room server. Restart it with the same settings, reopen the link, and verify both edits. When you finish, stop the test container with `docker stop docx-rooms-pg` or `docker stop docx-rooms-moto`. This removes the disposable data.
+
+The PostgreSQL and S3 examples support one writer per room. They cannot track disconnected tabs or enforce server ownership. Check for unsent work and finish all saves before you change formats. In your application, authorize room creation separately. Keep an independent record of room IDs. If a known row or manifest disappears, refuse creation and restore it from backup.
+
+Run the automated checks from the repository root. These commands start isolated containers. They use no application credentials or host ports.
+
+```bash
+node scripts/collaboration/storage/probe.mjs postgres
+node scripts/collaboration/storage/probe.mjs s3
+```
+
 ## Test storage and crash recovery
 
-The SDK calls your database code through `CollaborationRoomStorage`. Start with the storage check from this directory.
+Use this separate check for storage with room ownership and listing, such as SQLite. Run it from this directory.
 
 ```bash
 node server/check-storage.ts
@@ -90,15 +155,15 @@ This example tracks one provider per tab. Its random connection ID does not prov
 
 ## Store and export rooms
 
-The server uses `collaborationServerExtension` from `@docx-editor.dev/pro/collaboration` for the room's part: the client format check, the room document preparation, the room generation check, the saved-room check, and storage. `server/room-storage.ts` is the storage that the extension calls.
+The server uses `collaborationServerExtension` from `@docx-editor.dev/pro/collaboration` for the room's part: the client format check, the room document preparation, the room generation check, the saved-room check, and storage. [The server](server/storage/open.ts) selects the storage implementation.
 
 By default, the server stores rooms in `server/.data/`. Each room has a `.ydoc` file with its state, a `.ydoc.docx` export of that state, and a `.ydoc.docx.sha256` file with the SHA-256 of the exported state. The server also keeps a `.room` record for each room it created. Before the extension admits a saved room, it checks the room's format and exports the room to validate its content. A room that fails is refused, and the live room stays unchanged.
 
-The server creates a room only for the tab that starts it. That tab asks for a new room in its authentication envelope; an invite link only joins, and the server refuses a room it does not know. To create the room, the server seeds it from `examples/vite/public/sample.docx` with `createCollaborationState`. The extension stores the room state and its export before anyone syncs, and the storage then writes a `.room` record. Run one server process for each room: two processes that create one room at the same time replace each other's state. When it loads a stored room that has no record, it writes one, so a crash between the two writes leaves no room unprotected. Participants join the seeded room, so no participant uploads the document or receives it back. For more information, see [Seed new rooms on a server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#seed-new-rooms-on-a-server).
+The server creates a room only for the tab that starts it. That tab asks for a new room in its authentication envelope; an invite link only joins, and the server refuses a room it does not know. To create the room, the server seeds it from `examples/vite/public/sample.docx` with `createCollaborationState`. The extension stores the room state and its export before anyone syncs, and the file store writes a `.room` record. The file store also adds missing records when it loads existing state. Run one server process for each room. Participants join the seeded room, so no participant uploads the document or receives it back. For more information, see [Seed new rooms on a server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#seed-new-rooms-on-a-server).
 
 If a room has a record but no state, the server refuses it with `saved-room-unavailable` and does not seed it again. A second seed would replace every edit with the original document. Participants keep their copies while you restore the `.ydoc` file. A document that cannot seed a room, such as one over the seed size limit, is refused with its failure code, such as `baseline-too-large`.
 
-Replace `server/room-storage.ts` when you need database or object storage. Keep the export and its digest together: the digest tells a later server whether the export belongs to the stored state.
+Keep the export and its digest together. The digest tells a later server whether the export belongs to the stored state.
 
 When a saved room is at least twice the size of a fresh build of its content, the extension compacts it with `compactCollaborationState` and stores the new generation in place of the old state, because the server sets `compactOnLoad`. The server replaces each file atomically, so an interrupted write leaves either its previous state or its complete replacement. If compaction throws `CollaborationSchemaError`, the server keeps the stored state unchanged. `beforeHandleMessage` calls `checkCollaborationRoomGeneration`, which refuses a client that still holds the room from before a compaction. That client reports `room-generation-changed` and can rejoin. For more information, see [Compact rooms on a server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#compact-rooms-on-a-server).
 
@@ -110,15 +175,15 @@ For saved rooms and offline work, follow the [collaboration upgrade guide](https
 
 ### Upgrade saved rooms on load
 
-When a server of a later collaboration format loads a room, the extension creates the room again from the stored export, checks the new room against the export, and stores it. It keeps the earlier state as `<room>.ydoc.previous`. The server log names each upgraded room, and each room that it did not upgrade with the reason.
+When a server of a later collaboration format loads a room, the extension creates the room again from the stored export, checks the new room against the export, and stores it. The file store keeps the earlier state as `<room>.ydoc.previous`. The server log names each upgraded room, and each room that it did not upgrade with the reason.
 
 Stop the server of the earlier build before you start the server of the later build. An earlier server that still holds a room stores it later, over the upgraded room.
 
-The server does not upgrade a room that has no export, a room whose export is of another state, or a room whose state is larger than 64 MiB. It refuses that room with `saved-room-unavailable`. Migrate it with the scripts in the next section.
+The server does not upgrade a room that has no export, a room whose export is of another state, or a room whose state is larger than 64 MiB. It refuses that room with `saved-room-unavailable`. For files, use the migration scripts below. For other stores, verify the original state and export before retrying.
 
-### Try an upgrade
+### Try an upgrade with disposable files
 
-A format change comes with a release, so `server/simulate-format-change.ts` lets you watch an upgrade with one release. It rewrites each saved room so that the room names an earlier format. The document in the room does not change. Use it only on rooms that you do not need.
+These scripts always use `server/.data/`, regardless of the storage settings. Use a disposable checkout. `server/simulate-format-change.ts` lets you watch an upgrade with one release. It rewrites each saved room so that the room names an earlier format. The document in the room does not change. Use it only on rooms that you do not need.
 
 1. Start the server and the app, open a room, and type some text.
 1. Close the tab, and stop the server with Ctrl+C. The server stores the room with a current export before it stops.

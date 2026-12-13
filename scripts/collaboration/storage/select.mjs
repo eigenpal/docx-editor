@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 const services = ['postgres', 'mysql', 'redis', 's3'];
 const probes = 'scripts/collaboration/storage/';
+const example = 'examples/collaboration-hocuspocus/';
+const drivers = example + 'server/storage/';
 const sdk = 'packages/pro/src/collaboration/';
 const shared = new Set([
   sdk + 'collaboration-server.ts',
@@ -17,14 +19,23 @@ export function affected(files) {
   const selected = new Set();
   for (const file of files) {
     if (shared.has(file)) return services;
-    const root = [probes, sdk + 'storage/'].find((prefix) => file.startsWith(prefix));
+    if (file === example + 'package.json' || file === probes + 'example.mjs') {
+      selected.add('postgres');
+      selected.add('s3');
+      continue;
+    }
+    const root = [probes, drivers, sdk + 'storage/'].find((prefix) => file.startsWith(prefix));
     if (!root || /\.mdx?$/.test(file)) continue;
     const path = file.slice(root.length);
     // These run in the default unit suite and have no Docker dependencies.
+    if (root === drivers && path.endsWith('.test.ts')) continue;
     if (root === probes && ['select.test.ts', 'recovery.test.ts'].includes(path)) continue;
     const [module] = path.split(/[./]/, 1);
     if (services.includes(module)) selected.add(module);
-    else if (module === 'sql') {
+    else if (root === drivers) {
+      selected.add('postgres');
+      selected.add('s3');
+    } else if (module === 'sql') {
       selected.add('postgres');
       selected.add('mysql');
     } else return services; // A shared helper or an unclassified storage change.
@@ -46,7 +57,8 @@ export function select(names, base, cwd = resolve(import.meta.dirname, '../../..
   // failed diff as an empty diff. Include local changes for the same command in development.
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
   const mergeBase = git('merge-base', 'HEAD', base).trim();
-  const tracked = git('diff', '--name-only', '--no-renames', '-z', mergeBase, '--', probes, sdk);
-  const added = git('ls-files', '--others', '--exclude-standard', '-z', '--', probes, sdk);
+  const paths = [probes, sdk, drivers, example + 'package.json'];
+  const tracked = git('diff', '--name-only', '--no-renames', '-z', mergeBase, '--', ...paths);
+  const added = git('ls-files', '--others', '--exclude-standard', '-z', '--', ...paths);
   return affected((tracked + added).split('\0'));
 }

@@ -1,6 +1,6 @@
 # Plan for collaboration storage adapters
 
-**Status: proposal and storage experiments only.** For application code, use the [storage recipe](../site/content/recipes/collaboration-storage.mdx). The SDK has no built-in database drivers. Keep this work independent of the bridge and format releases.
+The [official example](../../examples/collaboration-hocuspocus/README.md#choose-room-storage) supports files, SQLite, PostgreSQL, and S3. Use the [storage recipe](../site/content/recipes/collaboration-storage.mdx) for application code. The SDK has no built-in database drivers. The shared ownership and recovery work below remains a proposal.
 
 ## Goal and scope
 
@@ -16,10 +16,11 @@ CI selects storage checks from the pull request diff. On a push to `main`, CI co
 | --- | --- |
 | Documentation, unit model, or unrelated code | None |
 | A backend's probe, Compose file, or driver | Only that backend |
+| Shared example storage code, example driver checks, or example dependencies | PostgreSQL and S3 |
 | Shared SQL helper | PostgreSQL and MySQL |
 | Common probe, selector, room storage contract, generation, migration, or recovery logic | All four |
 
-Keep backend files under `scripts/collaboration/storage/<backend>/`. Use `packages/pro/src/collaboration/storage/<backend>/` for future SDK drivers. The selector combines changes and checks both sides of renames. Shared files in either storage directory select every backend by default.
+Keep backend probes under `scripts/collaboration/storage/<backend>/`. Put example drivers under `examples/collaboration-hocuspocus/server/storage/<backend>/`. Use `packages/pro/src/collaboration/storage/<backend>/` for future SDK drivers. The selector combines changes and checks both sides of renames. Shared SDK or probe changes select every backend by default.
 
 Use Node.js 24 and Bun from the repository root. Preview your selection without Docker. The comparison includes committed, staged, unstaged, and untracked files since the merge base.
 
@@ -62,7 +63,9 @@ Each backend must pass these checks.
 
 These experiments test storage operations. Concurrent calls can reach a service sequentially. Discarding a response simulates one outcome of a timeout. It does not interrupt a network connection. A process restart does not simulate power loss or replica failover. Moto stores data in memory, so the probe skips its restart.
 
-The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) runs in the unit suite without Docker. It checks decisions with synthetic receipts. The default probes test storage operations without an SDK or room migration.
+The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) runs in the unit suite without Docker. It checks decisions with synthetic receipts. For PostgreSQL and S3, the [driver check](../../examples/collaboration-hocuspocus/server/storage/check.mjs) also runs the actual example and SDK code. A disposable Node.js 24 container shares the service's isolated network. Bun bundles the workspace sources, so CI can run the check before building packages.
+
+The driver check races two creations and two replacements. It rejects stale saves and unsupported holds. It preserves a previous export and refuses a migration without a matching export. It then verifies the backup, migration, and reopened DOCX. PostgreSQL also reopens the room after a forced restart. Moto tests missing and damaged objects and corrupt manifests. The driver also verifies a completed write after a simulated lost response. These examples require one writer per room. They cannot coordinate overlapping deployments or recover unacknowledged edits after a crash.
 
 ### Test a saved room across two builds
 

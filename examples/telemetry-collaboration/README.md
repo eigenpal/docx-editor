@@ -4,6 +4,10 @@ This example records collaboration status, room size, and editing performance fo
 
 The client integration is in [`src/telemetry.ts`](src/telemetry.ts) and [`src/App.tsx`](src/App.tsx). The server calls `withCollaborationTelemetry` in [`server/server.ts`](server/server.ts).
 
+The server adds `collaborationServerExtension` for format checks and shutdown. It keeps rooms in memory. Restarting it loses the rooms. For persistent rooms, see the [storage examples](../collaboration-hocuspocus/README.md#choose-room-storage).
+
+The editor shows `DocxEditorCollaboration.Status` during reconnects. If the tab needs an update, save a local copy before you reload. If the server needs an update, keep the tab open.
+
 ## Run the example
 
 1. Build the packages. The server runs on Node.js and loads packages from `dist/`:

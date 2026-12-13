@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs, promisify } from 'node:util';
 import { test } from 'node:test';
 
+import { exampleProbe } from './example.mjs';
 import { select } from './select.mjs';
 
 const exec = promisify(execFile);
@@ -72,10 +73,12 @@ async function probe(name, t, smoke) {
   try {
     await start();
     const store = await open(command, t);
+    const reopen = await exampleProbe(name, compose, t);
     await checkStorage(store, name, t, smoke, async () => {
       await compose('kill', '--signal', 'SIGKILL');
       await start();
     });
+    await reopen?.();
   } finally {
     await compose('down', '--volumes');
   }
