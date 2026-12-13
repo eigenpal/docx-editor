@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families with optional parenthesized labels, set intermediate weights, or resize each run from its own size. For emoji, configure emojiFonts() in the editor and use localEmojiFonts() for offline PDF export. Export waits for fonts, and the symbol fallback preserves checkbox widths.',
+      'Choose font families with optional parenthesized labels, set intermediate weights, or resize each run from its own size. For emoji, configure emojiFonts() in the editor and call prepareEmojiFonts() at server startup for PDF export. Export waits for fonts, and the symbol fallback preserves checkbox widths.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {

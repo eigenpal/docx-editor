@@ -56,21 +56,21 @@ The default sources need no network access. A resolver that you supply can make 
 
 ## Save emoji fonts for PDF export
 
-Install `@docx-editor.dev/fonts` and save both fonts during deployment. Add `--check` to verify the fonts and license notices offline.
-
-```sh
-npx -p @docx-editor.dev/fonts docx-editor-fonts mirror ./fonts --emoji-only
-```
-
-Deploy the entire `./fonts` directory, including `EMOJI-NOTICES.txt`. Reuse one resolver across exports. It reads the files on demand without network access.
+Call `prepareEmojiFonts()` once at server startup. It saves both fonts and their notices in a writable directory. It reuses verified files on restart. System fonts and packaged substitutes stay enabled.
 
 ```ts
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
-import { localEmojiFonts } from '@docx-editor.dev/fonts/server/node';
+import { prepareEmojiFonts } from '@docx-editor.dev/fonts/server/node';
 
-const emoji = localEmojiFonts('./fonts');
-const result = await exportPdf(bytes, { fallbackFonts: emoji });
+const emoji = await prepareEmojiFonts('./fonts');
+
+export async function generatePdf(docx: Uint8Array) {
+  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji });
+  return bytes;
+}
 ```
+
+For read-only servers, run `prepareEmojiFonts()` during the build. Deploy the directory with `EMOJI-NOTICES.txt`. Use `localEmojiFonts('./fonts')` from the same module at runtime to prevent downloads.
 
 ## Add Chinese, Japanese, and Korean text
 

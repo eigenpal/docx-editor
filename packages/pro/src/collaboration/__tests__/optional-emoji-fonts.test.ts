@@ -32,7 +32,7 @@ afterEach(() => {
 const loaded = new Set<string>();
 const fetcher = (async (input: RequestInfo | URL) => {
   const file = String(input).split('/').pop()!;
-  const name = String(input).includes('cdn.jsdelivr.net/') ? 'test/emoji' : 'assets';
+  const name = String(input).startsWith('https://cdn.jsdelivr.net/') ? 'test/emoji' : 'assets';
   const bytes = readFileSync(new URL(`../../../../fonts/${name}/${file}`, import.meta.url));
   loaded.add(file);
   return new Response(new Uint8Array(bytes));

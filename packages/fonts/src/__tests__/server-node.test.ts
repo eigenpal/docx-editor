@@ -17,7 +17,12 @@ import { GOOGLE_FONT_CATALOG } from '../google-catalog.generated.ts';
 import { FONT_ASSET_MANIFEST } from '../manifest.generated.ts';
 import { runCli } from '../server/cli.ts';
 import { createFontHandler } from '../server/index.ts';
-import { directoryFontStore, localEmojiFonts, mirrorFonts } from '../server/node.ts';
+import {
+  directoryFontStore,
+  localEmojiFonts,
+  mirrorFonts,
+  prepareEmojiFonts,
+} from '../server/node.ts';
 
 const directories: string[] = [];
 const scratch = (): string => {
@@ -327,9 +332,10 @@ test('mirror emoji once, check offline and reuse verified files across exports',
     );
   }) as typeof fetch;
   const options = { directory, families, fetch: fetcher };
-  const report = await mirrorFonts(options);
-  expect(report.ok).toBe(true);
-  expect(report.downloaded).toHaveLength(2);
+  const local = await prepareEmojiFonts(directory, { fetch: fetcher });
+  const files = readdirSync(directory).filter((file) => file.endsWith('.ttf'));
+  expect(files).toHaveLength(2);
+  await prepareEmojiFonts(directory, { fetch: fetcher });
   const notices = join(directory, 'EMOJI-NOTICES.txt');
   const text = readFileSync(notices, 'utf8');
   expect(text).toContain('Copyright 2013 Google LLC');
@@ -355,13 +361,21 @@ test('mirror emoji once, check offline and reuse verified files across exports',
   expect((await mirrorFonts(options)).present).toBe(2);
   expect((await mirrorFonts({ ...options, check: true })).ok).toBe(true);
   expect(downloads).toBe(2);
-  const local = localEmojiFonts(directory);
   const request = { families, defaultFamily: 'Arial' };
   const first = await local(request);
   expect(first.sources.map((face) => face.request.family)).toEqual(families);
-  for (const key of report.downloaded) rmSync(join(directory, key));
+  for (const key of files) rmSync(join(directory, key));
   const cached = await local(request);
   expect(cached.sources[0]!.bytes).toBe(first.sources[0]!.bytes);
   const empty = await localEmojiFonts(directory)(request);
   expect(empty.failures.map((failure) => failure.status)).toEqual([404, 404]);
+});
+
+test('preparation rejects a damaged download and leaves no unverified font', async () => {
+  const directory = scratch();
+  const fetcher = (async (_input: RequestInfo | URL) => new Response('damaged')) as typeof fetch;
+  await expect(prepareEmojiFonts(directory, { fetch: fetcher })).rejects.toThrow(
+    'Cannot prepare emoji fonts'
+  );
+  expect(readdirSync(directory)).toEqual(['EMOJI-NOTICES.txt']);
 });

@@ -46,8 +46,13 @@ export type EmojiFontsResolver = ((request: FontOriginRequest) => Promise<Defaul
  * @public
  */
 export function emojiFonts(options: EmojiFontsOptions = {}): EmojiFontsResolver {
-  const base =
-    options.source === undefined ? undefined : String(options.source).replace(/\/+$/, '');
+  let base: string | undefined;
+  if (options.source !== undefined) {
+    const source = String(options.source);
+    let end = source.length;
+    while (end > 0 && source[end - 1] === '/') end--;
+    base = source.slice(0, end);
+  }
   const enabled = EMOJI_FACES.filter(
     (face) => !options.families || options.families.includes(face.family)
   );

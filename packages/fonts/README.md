@@ -77,7 +77,7 @@ To host both files yourself, run this command and use `emojiFonts({ source: '/fo
 npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts --emoji-only
 ```
 
-The command includes the license notices. You can [reuse these files for PDF export](https://www.docx-editor.dev/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export).
+The command includes the license notices. For PDF export, [use `prepareEmojiFonts()` from Node.js](https://www.docx-editor.dev/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export).
 
 ## Default family names
 

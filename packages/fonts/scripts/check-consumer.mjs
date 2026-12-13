@@ -192,7 +192,7 @@ console.log('cjs ok');
   // Types: the new entries resolve under Node's own resolution.
   writeFileSync(
     path.join(consumer, 'types.mts'),
-    `import { localEmojiFonts, mirrorFonts, type FontStore, type MirrorReport } from '@docx-editor.dev/fonts/server/node';
+    `import { localEmojiFonts, prepareEmojiFonts, mirrorFonts, type FontStore, type MirrorReport } from '@docx-editor.dev/fonts/server/node';
 import { createFontHandler, type FontHandlerEvent, type FontHandlerOptions } from '@docx-editor.dev/fonts/server';
 const handlerOptions: FontHandlerOptions = { upstream: false, onEvent: (event: FontHandlerEvent) => void event.code };
 const handle: (request: Request) => Promise<Response> = createFontHandler(handlerOptions);
@@ -201,6 +201,7 @@ import { googleFonts, googleFontFiles, type GoogleFontFile, type GoogleFontsSour
 import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 emojiFonts({ source: '/emoji', families: ['Twemoji Mozilla'] });
 localEmojiFonts('store');
+prepareEmojiFonts('store').then(resolve => resolve({ families: [], defaultFamily: 'Arial' }));
 const source: GoogleFontsSource = { baseUrl: '/fonts', url: (file: GoogleFontFile) => file.key };
 googleFonts({ source, onFailure: ({ code, status }) => void [code, status] });
 const store: FontStore = { get: async () => undefined, put: async () => {} };

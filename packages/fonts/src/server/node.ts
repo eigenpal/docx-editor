@@ -357,8 +357,31 @@ export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorRe
 }
 
 /**
+ * Save Twemoji Mozilla, Noto Emoji, and their notices before serving PDF requests.
+ * Reuse the returned resolver across exports. Valid files need no network access.
+ * For a read-only deployment, run this at build time and use localEmojiFonts at runtime.
+ * @throws Error if the directory cannot be prepared or a download fails verification.
+ * @public
+ */
+export async function prepareEmojiFonts(
+  directory: string,
+  options: Pick<MirrorFontsOptions, 'fetch'> = {}
+): Promise<EmojiFontsResolver> {
+  const report = await mirrorFonts({
+    directory,
+    families: EMOJI_FACES.map((face) => face.family),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
+  if (!report.ok) {
+    const details = report.failed.map(({ key, diagnostic }) => `${key}: ${diagnostic}`);
+    throw new Error(`Cannot prepare emoji fonts in ${directory}: ${details.join('; ')}`);
+  }
+  return localEmojiFonts(directory);
+}
+
+/**
  * Load verified emoji files from a mirror without network access. Reuse this resolver across exports.
- * Populate the directory with mirrorFonts and the families Twemoji Mozilla and Noto Emoji.
+ * Populate the directory with prepareEmojiFonts during deployment.
  * @public
  */
 export function localEmojiFonts(directory: string): EmojiFontsResolver {

@@ -139,6 +139,9 @@ export interface MirrorReport {
 }
 
 // @public
+export function prepareEmojiFonts(directory: string, options?: Pick<MirrorFontsOptions, 'fetch'>): Promise<EmojiFontsResolver>;
+
+// @public
 export interface ResolvedFontFace {
     readonly family: string;
     readonly style: 'normal' | 'italic';

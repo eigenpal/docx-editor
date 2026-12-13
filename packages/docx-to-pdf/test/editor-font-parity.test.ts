@@ -108,7 +108,7 @@ async function editorLines(bytes: Uint8Array, own?: object, omitColor = false) {
     fetched.push(file);
     if (omitColor && file === 'TwemojiMozilla.ttf')
       return Promise.resolve(new Response(null, { status: 404 }));
-    const directory = url.includes('cdn.jsdelivr.net/')
+    const directory = url.startsWith('https://cdn.jsdelivr.net/')
       ? new URL('../../fonts/test/emoji/', import.meta.url)
       : fontsDirectory;
     try {
