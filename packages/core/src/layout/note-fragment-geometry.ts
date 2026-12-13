@@ -192,12 +192,10 @@ export function firstBodyContentTopPt(page: PageRecord): number {
  * reference's own line, so the next pass finds the reference — and lays its note whole —
  * on the page the shrunken body pushes it to.
  *
- * A ref inside a body table takes its ROW's band ({@link tableReferenceRowBand}): the row
- * box is in page-content coordinates and the row moves to the next page as one unit, with
- * `blockTop` above it by the header rows that repeat there. The bottom is the lowest legal
- * split that keeps the reference line where the row can continue on the next page below it
- * (`referenceRowCut`), else the row box's bottom. Where the row cannot be proven the band
- * ({@link tableReferenceRowBand} lists the cases), the band is the TABLE fragment's box.
+ * A reference inside a body table uses {@link tableReferenceRowBand}. The top
+ * marks the row or part of the row that can move. `blockTop` includes repeated
+ * headers. The bottom marks a legal break below the reference or the end of
+ * the row. When the geometry is uncertain, use the whole table fragment.
  *
  * `evictable` is false when the geometry cannot support that move: a table ref outside a
  * provably movable row (evicting a whole table for one note is not the conservative
@@ -219,7 +217,7 @@ export interface NoteReferenceLineBand {
    * its note would place fewer than two lines below the reference; otherwise the note splits.
    */
   readonly tableRow?: true;
-  /** The entire row fragment and any headers above it, even when the reference is on its first line. */
+  /** Height of the moving part of the row and any repeated headers. */
   readonly pageEndRow?: { readonly id: string; readonly height: number };
   /**
    * The referencing table row is taller than the content band, so it runs past the bottom

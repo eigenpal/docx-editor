@@ -51,6 +51,7 @@ interface FormOptions {
   footnotes?: string;
   endnotes?: string;
   footnotePage?: 0 | 1;
+  footnoteInContinuation?: boolean;
   numbering?: string;
   balanced?: boolean;
   fixedParagraphSpacing?: boolean;
@@ -73,6 +74,7 @@ export async function checkPeers(
     footnotes,
     endnotes,
     footnotePage = 1,
+    footnoteInContinuation = false,
     numbering,
     balanced,
     fixedParagraphSpacing,
@@ -306,7 +308,7 @@ export async function checkPeers(
       expect(pages[1 - footnotePage]!.footnotes?.notes ?? []).toHaveLength(0);
       expect(pages[footnotePage]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
       const table = pages[footnotePage]!.fragments.find((f) => f.kind === 'table')!;
-      expect(table.rows[0]!.isContinuation).not.toBe(true);
+      expect(table.rows[0]!.isContinuation === true).toBe(footnoteInContinuation);
     }
     if (clippedSpaces) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;

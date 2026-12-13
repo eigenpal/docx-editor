@@ -431,7 +431,9 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
 - A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.
 - In compatibility mode 15, a floating table can contain the only footnote reference on a page. Body lines and paragraph spacing must fit above that footnote.
-- A split table row can move with its footnote when fewer than two note lines fit below the reference. Both row parts and the complete footnote must fit together on the next page.
+- The first row can move with its footnote after an independent paragraph. A split row can move when fewer than two note lines fit below the reference. Both row parts and the complete footnote must fit on the next page.
+- A row that continues on another page can reserve space for a footnote below a nested table. Each cell must allow the break.
+- In a single-cell row below a kept heading, a split paragraph can move with its footnote. An empty paragraph immediately before the reference can move with it.
 - A footnote area draws the separator (`w:separator`). In compatibility modes before 15, or with no compatibility mode, a page that continues footnotes from an earlier page draws the continuation separator (`w:continuationSeparator`) instead. This also applies when a footnote moves whole to the next page.
 - Before mode 15, section endnotes follow the last inline table without an extra line for an empty section mark.
 - The first page that holds endnotes draws the separator, also when the endnotes start on a later page. Each later page of those endnotes draws the continuation separator. When two sections end their endnotes on one page, each section's endnotes keep their own separator.
