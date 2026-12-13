@@ -1,6 +1,7 @@
 // Table-level edges participate in measurement even when tcBorders omits them.
 // Keep authored borders separate: conflict resolution still needs their provenance.
 import {
+  borderExtentPt,
   resolveTableCellBorderGrid,
   type CellBorderBox,
   type TableBorderBox,
@@ -8,7 +9,7 @@ import {
   type ResolvedTableBorderEdge,
   type ResolvedCellBorders,
 } from './table-borders.ts';
-import { borderContentInset, ownTopBandWidthPt, simpleBandWidthPt } from './table-cell-geometry.ts';
+import { borderContentInset, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableCell } from './semantic-table.ts';
 import { buildColumnOwnershipIndexes, ownerAt } from './table-border-ownership.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
@@ -73,7 +74,7 @@ function resolveRowTopBands(
       if (!target) continue;
       for (const segment of resolved[rowIndex]![cellIndex]!.edgeSegments ?? []) {
         if (segment.side !== 'bottom') continue;
-        const width = simpleBandWidthPt(segment.edge);
+        const width = borderExtentPt(segment.edge);
         const end = Math.min(segment.gridEnd, columns);
         for (let column = Math.max(0, segment.gridStart); column < end; column += 1)
           target[column] = Math.max(target[column]!, width);

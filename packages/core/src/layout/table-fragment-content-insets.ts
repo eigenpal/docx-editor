@@ -1,13 +1,9 @@
 // A new fragment has no preceding cell. Do not carry a shared border from the previous page.
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
+import { borderExtentPt } from './table-borders.ts';
 import { withExactOpeningExtension } from './table-exact-terminal-border.ts';
-import {
-  borderContentInset,
-  cellContentInsets,
-  ownTopBandWidthPt,
-  simpleBandWidthPt,
-} from './table-cell-geometry.ts';
+import { borderContentInset, cellContentInsets, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
@@ -152,7 +148,7 @@ export function repeatedHeaderContinuationDeps(
   const reserve = row.cells.reduce(
     (widest, cell) =>
       cell.borders.top.state === 'edge'
-        ? Math.max(widest, simpleBandWidthPt(cell.borders.top))
+        ? Math.max(widest, borderExtentPt(cell.borders.top))
         : widest,
     -1
   );
@@ -201,7 +197,7 @@ export function repeatBoundaryBandPt(
         above.borders.bottom,
         (above.rowTableBorders ?? structure.tableBorders).insideH
       );
-      headerBand = Math.max(headerBand, simpleBandWidthPt(bottom));
+      headerBand = Math.max(headerBand, borderExtentPt(bottom));
     }
     widest = Math.max(
       widest,

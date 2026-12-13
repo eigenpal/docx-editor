@@ -3,7 +3,7 @@ import type {
   TableAnchorFrames,
   TableFloatPosition,
 } from './semantic-table.ts';
-import { contentInsets } from './table-cell-geometry.ts';
+import { contentInsets, simpleRulePt } from './table-cell-geometry.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 
 /**
@@ -76,14 +76,6 @@ export function positionedTableOriginX(
   // leading cell content edge takes the position, and the outer edge may leave the sheet.
   const inset = contentInsets(first.margins, first.contentBorders ?? first.borders).left;
   return origin - inset;
-}
-
-/** The painted width of a simple side rule, else `0`. */
-function simpleRulePt(
-  edge: { readonly state: string; readonly style?: string; readonly widthPt?: number } | undefined
-): number {
-  if (edge?.state !== 'edge' || (edge.style !== 'single' && edge.style !== 'thick')) return 0;
-  return Number.isFinite(edge.widthPt) && edge.widthPt! > 0 ? edge.widthPt! : 0;
 }
 
 /**

@@ -5,6 +5,7 @@
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { canProbeBorderRows } from './table-border-probe.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
+import { borderExtentPt } from './table-borders.ts';
 import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
 import type {
   SemanticTableCell,
@@ -135,7 +136,8 @@ function closingBudget(
   structure: SemanticTableStructure,
   row: SemanticTableRow
 ): TerminalBorderBudget | null {
-  let width = 0;
+  let authoredWidth = 0;
+  let widthPt = 0;
   let closesGrid = false;
   const commonEdge = structure.rows.length === 1 || structure.tableBorders.insideH.state === 'edge';
   for (const cell of row.cells) {
@@ -152,12 +154,13 @@ function closingBudget(
       !Number.isFinite(edge.widthPt) ||
       edge.widthPt <= 0 ||
       edge.widthPt > 12 ||
-      (!commonEdge && width > 0 && edge.widthPt !== width)
+      (!commonEdge && authoredWidth > 0 && edge.widthPt !== authoredWidth)
     )
       return null;
-    width = Math.max(width, edge.widthPt);
+    authoredWidth = edge.widthPt;
+    widthPt = Math.max(widthPt, borderExtentPt(edge));
   }
-  return width > 0 ? { row, widthPt: width, closesGrid } : null;
+  return widthPt > 0 ? { row, widthPt, closesGrid } : null;
 }
 
 /**

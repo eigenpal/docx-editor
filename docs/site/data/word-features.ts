@@ -562,7 +562,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill in both adapters. Diagonal borders display, but you cannot edit or copy them through HTML. Borderless row starts preserve the shared grid, while spaced cells keep separate borders and show table shading between cells.',
+      'Edit cell borders and fill in both adapters. Layout reserves whole twips per stroke and keeps separate borders and shading between spaced cells. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',

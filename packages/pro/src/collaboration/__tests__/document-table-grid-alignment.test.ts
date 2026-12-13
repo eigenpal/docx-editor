@@ -6,6 +6,22 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+test('both editors keep the written stroke and reserve whole twips for each part of a double border', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:top w:val="double" w:sz="7"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:t>Cell</w:t></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>';
+  await checkPeers(source, 15, [['Cell', 'After']], {
+    checkTable(table) {
+      const cell = table.rows[0]!.cells[0]!;
+      expect(cell.borders?.top).toMatchObject({ sizePt: 0.875, widthPt: 2.625 });
+      expect(cell.blocks[0]!.box.y - cell.box.y).toBeCloseTo(2.55, 6);
+    },
+  });
+});
+
 test('both editors clear the widest bottom border after a vertical merge', async () => {
   const paragraph = (text: string) =>
     '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>' +

@@ -20,36 +20,21 @@ export function borderContentInset(
   collapsedHorizontal = false
 ): number {
   if (edge.state !== 'edge') return margin;
-  // A collapsed horizontal rule extends halfway into each incident cell. A compound line
-  // style (`double`, `triple`, the thin-thick styles; ST_Border, ECMA-376 §17.18.2) is a
-  // rule as wide as its whole band, which `widthPt` holds, so it takes the same clearance.
-  // Eighth-point border sizes become integral twips before they reserve space.
-  // Odd eighths otherwise accumulate half a twip per row across a long table.
-  const widthPt = Math.floor(edge.widthPt * 20 + 1e-8) / 20;
+  const widthPt = borderExtentPt(edge);
   // Horizontal padding starts at the middle of a collapsed side rule.
-  // With little/no padding, content must still clear its full painted extent.
   const halfInset =
     shared || (collapsedHorizontal && (edge.style === 'single' || edge.style === 'thick'));
-  return Math.max(
-    margin + widthPt * (halfInset ? 0.5 : 1),
-    borderExtentPt(edge) * (shared ? 0.5 : 1)
-  );
+  // Preserve the painted clearance of a hairline below the two-eighth
+  // minimum for w:sz (CT_Border, ECMA-376 Part 1 §17.3.4). At zero
+  // padding, truncating that clearance would put text into the stroke.
+  const clearance = edge.widthPt < 0.25 ? edge.widthPt : widthPt;
+  return Math.max(margin + widthPt * (halfInset ? 0.5 : 1), clearance * (shared ? 0.5 : 1));
 }
 
-/**
- * Painted width of a collapsed horizontal rule, in points, else `0`.
- *
- * A compound line style (ST_Border, ECMA-376 §17.18.2) reports its whole painted band: for
- * a `double` rule three times its `w:sz` (CT_Border, §17.3.4), for a `triple` rule five
- * times. Eighth-point sizes become whole twips before they reserve space, so the same floor
- * applies here or a long table accumulates half a twip per row.
- */
-export function simpleBandWidthPt(
-  edge: CellBorderBox['top'] | { readonly style: string; readonly widthPt: number } | undefined
-): number {
-  if (!edge) return 0;
-  if ('state' in edge && edge.state !== 'edge') return 0;
-  return Math.floor((edge as { widthPt: number }).widthPt * 20 + 1e-8) / 20;
+/** Width reserved for a simple outer rule when placing its table. */
+export function simpleRulePt(side: TableBorderSide | undefined): number {
+  if (side?.state !== 'edge' || (side.style !== 'single' && side.style !== 'thick')) return 0;
+  return Number.isFinite(side.widthPt) && side.widthPt > 0 ? borderExtentPt(side) : 0;
 }
 
 /**
@@ -94,7 +79,7 @@ export function ownTopBandWidthPt(
   tableSide: TableBorderSide,
   bandPt = 0
 ): number {
-  return Math.max(simpleBandWidthPt(effectiveBorderSide(own, tableSide)), bandPt);
+  return Math.max(borderExtentPt(effectiveBorderSide(own, tableSide)), bandPt);
 }
 
 export function contentInsets(

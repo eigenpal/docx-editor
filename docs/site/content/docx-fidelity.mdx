@@ -304,6 +304,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
 | Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
 | Dotted and dot-dash side borders | With a shared grid, cell margins start at the center of each stroke. Separate cell borders use the full stroke width. |
+| Fractional table borders | Layout rounds each stroke down to whole twips before calculating the space for a double or triple border. The document keeps the original border width. |
 | First-column borders in PDF exports | If a shared border places the first cell margin halfway between twips, text rounds to the next twip. The border keeps its original position. |
 | Cell text in PDF exports | Cell margins round to a grid of 300 units per inch. Left and justified text keeps its paragraph indent from that margin. Fractional halfway positions can round toward a shared cell edge. |
 | Left-aligned AutoFit tables in mode 15 | An exact grid fit can preserve column widths with an indent, a partial frame, or merged cells. Content can still widen a column. |

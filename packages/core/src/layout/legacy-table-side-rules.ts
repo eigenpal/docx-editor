@@ -1,7 +1,7 @@
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import type { SemanticTableCell, SemanticTableRow, TableAlignment } from './semantic-table.ts';
 import type { PreferredWidthType } from './table-widths.ts';
-import type { TableBorderSide } from './table-borders.ts';
+import { borderExtentPt, type TableBorderSide } from './table-borders.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { shareRowFacts } from './table-row-facts.ts';
 import {
@@ -21,7 +21,7 @@ function compoundSideRule(edge: TableBorderSide): boolean {
 /** The width of a simple, visible side rule; else `undefined`. */
 function simpleSideRuleWidth(edge: TableBorderSide): number | undefined {
   return edge.state === 'edge' && simpleSideRule(edge) && edge.widthPt > 0
-    ? edge.widthPt
+    ? borderExtentPt(edge)
     : undefined;
 }
 
