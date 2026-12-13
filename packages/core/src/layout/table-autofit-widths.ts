@@ -902,6 +902,7 @@ function fitAutofitColumns(
       ? undefined
       : columnFit.autofitRefit(structure, content, cellWidths, minimumsNow, {
           depth: view.depth ?? 0,
+          markup: view.markupStructure,
           compatibilityMode: context.compatibilityMode,
         });
   const stretched =

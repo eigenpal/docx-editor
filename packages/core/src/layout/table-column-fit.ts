@@ -1,6 +1,7 @@
 // How a table's columns give way when their cells must fit a smaller total than they ask:
 // for a stated table width, or for the spacing gaps a spaced table takes from its width.
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
+import type { AutofitColumnContent } from './table-autofit-column-content.ts';
 import type { TableBorderBox } from './table-borders.ts';
 import { spacingGapsPt } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -305,6 +306,98 @@ export function visualOrder(widths: readonly number[], reversed: boolean): reado
 }
 
 /**
+ * When every row agrees on the shared edges, absolute w:tcW preferences
+ * (CT_TblWidth, ECMA-376 Part 1, 17.4.71) can state a column indirectly.
+ * A w:gridSpan (CT_DecimalNumber, 17.4.17) states its two outer edges.
+ * Another row may supply the missing interior edges of w:tblGrid
+ * (CT_TblGrid, 17.4.48). A conflicting or unknown edge keeps the usual fit.
+ */
+function widthsFromSharedEdges(
+  rows: readonly SemanticTableRow[],
+  columns: number
+): number[] | undefined {
+  const edges: (number | undefined)[] = [0];
+  for (const row of rows) {
+    let end = 0;
+    for (const cell of row.cells) {
+      const { gridColumn, gridSpan, preferredWidth } = cell;
+      if (preferredWidth.type !== 'dxa' || preferredWidth.value <= 0 || gridColumn !== end)
+        return undefined;
+      end += gridSpan;
+      if (end > columns || gridSpan < 1) return undefined;
+      const right = edges[gridColumn]! + preferredWidth.value;
+      const known = edges[end];
+      if (known !== undefined && Math.abs(known - right) > EPSILON_PT) return undefined;
+      edges[end] = right;
+    }
+    if (end !== columns) return undefined;
+  }
+  const widths: number[] = [];
+  for (let column = 0; column < columns; column++) {
+    const right = edges[column + 1];
+    if (right === undefined || right - edges[column]! < MIN_CELL_PT) return undefined;
+    widths.push(right - edges[column]!);
+  }
+  return widths;
+}
+
+/**
+ * For AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1, 17.4.52,
+ * ST_TblLayoutType, 17.18.87), a column without a single-cell measurement
+ * keeps its initial width as a placeholder. Replace it with the minimum
+ * required by its spans before shrinking to w:tblW (CT_TblWidth, 17.4.63).
+ * Narrower spans reserve space first. A wider span shares any remaining
+ * need in proportion to the space still available in each column.
+ */
+function refitSpanningCells(
+  structure: SemanticTableStructure,
+  content: AutofitColumnContent,
+  cellWidths: readonly number[],
+  minimums: readonly number[],
+  markup: SemanticTableStructure | undefined
+): readonly number[] | undefined {
+  if (
+    structure.tableWidth.type !== 'dxa' ||
+    structure.tableWidth.value <= 0 ||
+    structure.cellSpacingPt !== 0 ||
+    structure.bidiVisual ||
+    !content.spans.length ||
+    cellWidths.every((_, column) => content.preferredWidths[column] !== undefined) ||
+    (markup && !content.markupSpans) ||
+    (markup ?? structure).rows.some((row) => row.revisionKind)
+  )
+    return undefined;
+  const preferred = widthsFromSharedEdges(structure.rows, cellWidths.length);
+  if (!preferred || sum(preferred) <= sum(cellWidths) + EPSILON_PT) return undefined;
+  const floors = minimums.map((width, column) =>
+    content.preferredWidths[column] === undefined ? 0 : width
+  );
+  if (floors.some((width, column) => width > preferred[column]!)) return undefined;
+  // Measure inserted and deleted text (w:ins and w:del, CT_RunTrackChange,
+  // ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14) against the same edges.
+  const spans = content.markupSpans ?? content.spans;
+  for (const { from, count, minimum } of [...spans].sort((a, b) => a.count - b.count)) {
+    const end = from + count;
+    if (end > preferred.length) return undefined;
+    let held = 0;
+    let room = 0;
+    for (let index = from; index < end; index++) {
+      held += floors[index]!;
+      room += preferred[index]! - floors[index]!;
+    }
+    const need = minimum - held;
+    if (need <= 0) continue;
+    if (need > room) return undefined;
+    for (let index = from; index < end; index++) {
+      const floor = floors[index]!;
+      floors[index] = floor + (need / room) * (preferred[index]! - floor);
+    }
+  }
+  const fitted = autofitCellsAboveMinimums(preferred, cellWidths, floors, undefined, spans);
+  return fitted?.every((width) => width >= MIN_CELL_PT) ? fitted : undefined;
+}
+
+/**
  * The refit of an autofit table's stated cell widths above its content minimums
  * (`autofitCellsAboveMinimums`), from the widths its cells and spans state. Measured at the
  * top level and in headers, spaced or not, and nested in mode 15: 3000/3000 twips under a
@@ -312,46 +405,41 @@ export function visualOrder(widths: readonly number[], reversed: boolean): reado
  * nested legacy table, which keeps its cell's room (measured in mode 0).
  */
 export function autofitRefit(
-  structure: {
-    readonly statedColumnWidthsPt?: readonly number[];
-    readonly rows?: readonly {
-      readonly spacingFrame?: SpacingFrameInsets;
-      readonly cells: readonly { readonly gridColumn: number; readonly gridSpan: number }[];
-    }[];
-  },
-  content: {
-    readonly preferredWidths: readonly (number | undefined)[];
-    readonly spans: readonly {
-      readonly from: number;
-      readonly count: number;
-      readonly minimum: number;
-    }[];
-  },
+  structure: SemanticTableStructure,
+  content: AutofitColumnContent,
   cellWidths: readonly number[],
   minimums: readonly number[],
-  nested: { readonly depth: number; readonly compatibilityMode?: number }
+  nested: {
+    readonly depth: number;
+    readonly compatibilityMode?: number;
+    readonly markup?: SemanticTableStructure;
+  }
 ): readonly number[] | undefined {
   if (
     nested.depth > 0 &&
     !hasCompatibilityRule(nested.compatibilityMode, 'autofitRefitsNestedCells')
   )
     return undefined;
+  if (nested.depth === 0) {
+    const spanned = refitSpanningCells(structure, content, cellWidths, minimums, nested.markup);
+    if (spanned) return spanned;
+  }
   const stated = structure.statedColumnWidthsPt;
-  // A column no cell states keeps blocking the refit; stated columns take any span's excess.
+  // A missing preference still blocks the ordinary refit.
   const preferred =
     stated && stated.length === content.preferredWidths.length
       ? content.preferredWidths.map((width, column) =>
           width === undefined ? undefined : stated[column]
         )
       : content.preferredWidths;
-  const frame = spacingFrameParts(structure.rows?.[0]?.spacingFrame);
+  const frame = spacingFrameParts(structure.rows[0]?.spacingFrame);
   return autofitCellsAboveMinimums(
     preferred,
     cellWidths,
     minimums,
     frame,
     content.spans,
-    frame && structure.rows ? rowEdgeColumns(structure.rows, cellWidths.length) : undefined
+    frame ? rowEdgeColumns(structure.rows, cellWidths.length) : undefined
   );
 }
 

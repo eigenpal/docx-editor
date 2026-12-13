@@ -215,3 +215,30 @@ test('both editors split an odd border at the leading grid line', async () => {
     },
   });
 });
+
+test('both editors fit a shared column as text changes in a spanning cell', async () => {
+  const cell = (width: number, span: number, label: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/><w:gridSpan w:val="${span}"/></w:tcPr>` +
+    `<w:p><w:r><w:t>${label}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:w="3600" w:type="dxa"/>' +
+    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr>${cell(1500, 1, 'A')}${cell(2700, 2, 'Title')}</w:tr>` +
+    `<w:tr>${cell(3000, 2, 'C')}${cell(1200, 1, 'D')}</w:tr></w:tbl>`;
+  await checkPeers(source, 15, [['Title']], {
+    measurer: {
+      measure: (text) => text.length * 10,
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const first = table.rows[0]!.cells;
+      const second = table.rows[1]!.cells;
+      expect(table.box.width).toBeCloseTo(180, 5);
+      const left = first[0]!.box.width;
+      const middle = second[0]!.box.width - left;
+      expect(middle).toBeGreaterThan(60);
+      expect(left + first[1]!.box.width).toBeCloseTo(180, 5);
+    },
+  });
+});

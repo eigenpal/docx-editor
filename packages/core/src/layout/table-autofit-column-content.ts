@@ -23,6 +23,8 @@ export interface AutofitColumnContent {
   readonly verticalHolds: SpanRequirement[];
   /** What each cell spanning several columns needs across them. */
   readonly spans: SpanRequirement[];
+  /** A preferred-width fit also reserves space for hidden insertions and deletions. */
+  markupSpans?: readonly SpanRequirement[];
 }
 
 export function emptyColumnContent(): AutofitColumnContent {
@@ -57,7 +59,9 @@ export function mergeMarkupNeeds(
   const { minimumsNow, ifWidened, content } = needs;
   const widened: number[] = [];
   const other = emptyColumnContent();
-  for (const [column, minimum] of measure(widened, other).entries()) {
+  const markupMinimums = measure(widened, other);
+  content.markupSpans = other.spans;
+  for (const [column, minimum] of markupMinimums.entries()) {
     if (!other.measured[column]) continue;
     minimumsNow[column] = Math.max(minimumsNow[column]!, minimum);
     ifWidened[column] = Math.max(ifWidened[column]!, widened[column]!);
