@@ -1,4 +1,5 @@
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { definePopup, useDocxEditor, useFonts, useTableMenuSession } from '@docx-editor.dev/react';
 import { createContext, useContext, useState, type ComponentProps } from 'react';
@@ -103,7 +104,7 @@ const popups: DocxEditorPopups = {
 export function DialogCustomizationDemo() {
   const [status, setStatus] = useState('');
   // One font configuration serves both editors.
-  const fonts = useFonts(packagedFonts(), googleFonts());
+  const fonts = useFonts(packagedFonts(), googleFonts(), emojiFonts());
   return (
     <StatusContext.Provider value={setStatus}>
       <main className="dialog-demo">

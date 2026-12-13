@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import {
   DocxEditor,
@@ -180,7 +181,7 @@ function Controls() {
 export function BulkReviewDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const { document, error } = useDocxSource(fixtureUrl);
   // Font files give the same line and page breaks for every reader.
-  const fonts = useFonts(packagedFonts(), googleFonts());
+  const fonts = useFonts(packagedFonts(), googleFonts(), emojiFonts());
   if (error) return <p role="alert">{error.message}</p>;
   if (!document) return <p>Loading review document…</p>;
   return (

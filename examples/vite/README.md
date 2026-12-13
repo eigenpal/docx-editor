@@ -2,7 +2,7 @@
 
 This Vite and React app shows the editor composition API with custom chrome.
 
-The demo combines `packagedFonts()` with `googleFonts()`. Packaged substitutes load first. A document can cause CDN requests for other declared font families.
+The demo uses packaged substitutes first. It loads other fonts from the Google Fonts catalog and emoji from jsDelivr on demand.
 
 ## Run the example
 
@@ -19,10 +19,10 @@ The default document is `public/sample.docx`. In development, `?fixture=<name>.d
 
 ## Add the editor to Vite
 
-Install the adapter and its engine peer:
+Install the adapter, engine, and font package:
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 Import `@docx-editor.dev/core/styles/editor.css` once in your application entry. Then render the editor:
@@ -30,9 +30,13 @@ Import `@docx-editor.dev/core/styles/editor.css` once in your application entry.
 ```tsx
 import '@docx-editor.dev/core/styles/editor.css';
 import { useRef } from 'react';
-import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
 
 function Editor({ file }: { file: ArrayBuffer }) {
+  const fonts = useFonts(packagedFonts(), googleFonts({ cjk: true }), emojiFonts());
   const editorRef = useRef<DocxEditorRef>(null);
 
   const handleSave = async () => {
@@ -40,13 +44,13 @@ function Editor({ file }: { file: ArrayBuffer }) {
     if (buffer) await fetch('/api/documents/1', { method: 'PUT', body: buffer });
   };
 
-  return <DocxEditor ref={editorRef} document={file} onSave={handleSave} />;
+  return <DocxEditor ref={editorRef} document={file} fonts={fonts} onSave={handleSave} />;
 }
 ```
 
 `document` takes an `ArrayBuffer`, a `Uint8Array`, or an existing `DocumentHandle`. The editor loads embedded fonts without a resolver.
 
-Pass usable font bytes for accurate measurement. Without them, fallback measurement does not guarantee faithful DOCX layout. Use `packagedFonts()` for local substitutes. `googleFonts()` opts your application into CDN requests.
+Include `@docx-editor.dev/fonts/licenses/EMOJI-NOTICES.txt` in your app’s notices. You can also [host both emoji fonts yourself](https://www.docx-editor.dev/docs/2.x/guides/fonts#load-emoji-fonts-on-demand).
 
 ## Build custom chrome
 
