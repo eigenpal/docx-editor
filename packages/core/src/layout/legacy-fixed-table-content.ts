@@ -1,7 +1,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import type { TableBorderBox, TableBorderSide } from './table-borders.ts';
+import type { TableBorderBox } from './table-borders.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { cellSpacingGeometry } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -85,7 +85,13 @@ export function hasUnsupportedRowGeometry(
     allowGridSkips = false,
     placedRows = false,
     sharedGrid = false,
-  }: { allowGridSkips?: boolean; placedRows?: boolean; sharedGrid?: boolean } = {}
+    sharedOrigin = false,
+  }: {
+    allowGridSkips?: boolean;
+    placedRows?: boolean;
+    sharedGrid?: boolean;
+    sharedOrigin?: boolean;
+  } = {}
 ): boolean {
   const tableProperties = table.children.find(
     (child) =>
@@ -106,9 +112,9 @@ export function hasUnsupportedRowGeometry(
       (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
     )
       continue;
-    // Row exceptions are preserved, but the structure reader does not resolve their geometry.
-    // A margin exception is resolved per cell; one stating only top and bottom sides leaves
-    // the leading edge, and so this placement, unchanged.
+    // ECMA-376 Part 1 §17.4.41 w:tblCellMar (CT_TblCellMar) in w:tblPrEx
+    // (§17.4.60, CT_TblPrEx) sets margins for one row. A table with a
+    // shared origin applies those margins inside its grid.
     if (
       node.localName === 'tblPrEx' &&
       node.children.some(
@@ -121,6 +127,11 @@ export function hasUnsupportedRowGeometry(
             child.localName
           ) ||
             (child.localName === 'tblCellMar' &&
+              !(
+                sharedOrigin &&
+                node.namespaceUri === WML_NAMESPACE_URI &&
+                child.namespaceUri === WML_NAMESPACE_URI
+              ) &&
               child.children.some(
                 (side) => side.kind !== 'textValue' && !VERTICAL_SIDES.has(side.localName)
               )))
@@ -266,6 +277,11 @@ export function legacyFixedTableContentOffset(
     return edge?.state === 'edge' ? edge.widthPt : 0;
   };
   const edgeRule = edgeRow && edgeRuleOf(edgeRow);
+  // ECMA-376 Part 1 §§17.4.38, 17.4.66 w:tblBorders (CT_TblBorders) and
+  // w:tcBorders (CT_TcBorders) supply the side rules. An indented absolute
+  // grid can align its text if the margins cover the inner half of each
+  // dotted or double band, including its gap (ST_Border, §17.18.2).
+  const allowBands = placed && leadingAlignment && indentStated && shape.widthType === 'dxa';
   for (const row of rows) {
     const first = visualLeft(row);
     const last = visualRight(row);
@@ -281,25 +297,24 @@ export function legacyFixedTableContentOffset(
     for (const cell of row.cells) {
       if (cell.vMergeContinue) continue;
       const borders = cell.contentBorders ?? cell.borders;
-      // Left and right rules of different widths take the rule only as simple rules (17.4.66
-      // `w:tcBorders`): captured controls cover single rules of 0.5 to 3pt.
-      const simple = (side: TableBorderSide) =>
-        side.state === 'edge' &&
-        ['single', 'thick'].includes(side.style) &&
-        (side.line === undefined || ['single', 'thick'].includes(side.line));
-      if (
+      const differentWidths =
         !(placed && cell.rowTableBorders) &&
         borders.left.state === 'edge' &&
         borders.right.state === 'edge' &&
-        borders.left.widthPt !== borders.right.widthPt &&
-        !(simple(borders.left) && simple(borders.right))
-      )
-        return undefined;
+        borders.left.widthPt !== borders.right.widthPt;
       for (const cellSide of ['left', 'right'] as const) {
         const edge = borders[cellSide];
         const margin = cell.margins[cellSide];
         if (!Number.isFinite(margin) || margin < 0) return undefined;
-        if (edge.state === 'edge' && !['single', 'thick'].includes(edge.style)) return undefined;
+        if (edge.state !== 'edge') continue;
+        if ((edge.style === 'single' || edge.style === 'thick') && (!differentWidths || !edge.line))
+          continue;
+        if (
+          !allowBands ||
+          (edge.style !== 'dotted' && edge.line !== 'double') ||
+          margin < outerBandPt(edge) / 2
+        )
+          return undefined;
       }
     }
   }

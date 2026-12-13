@@ -101,3 +101,21 @@ test('both editors keep labels in the same columns as the bordered row above', a
     },
   });
 });
+
+test('both editors align the first column with a dotted side rule and a double divider', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="4000"/><w:tblInd w:type="dxa" w:w="108"/>' +
+    '<w:tblBorders><w:left w:val="dotted" w:sz="6"/><w:insideV w:val="double" w:sz="4"/></w:tblBorders>' +
+    '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/>' +
+    '<w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:p><w:r><w:t>First</w:t></w:r></w:p></w:tc>' +
+    '<w:tc><w:p><w:r><w:t>Last</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  await checkPeers(source, 14, [['First', 'Last']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(0, 6);
+      expect(table.rows[0]!.cells[0]!.blocks[0]!.box.x).toBeCloseTo(5.4, 6);
+      expect(table.rows[0]!.cells[1]!.blocks[0]!.box.x).toBeCloseTo(105.4, 6);
+    },
+  });
+});

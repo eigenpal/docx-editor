@@ -216,6 +216,18 @@ describe('legacy fixed table content edges', () => {
     const cell = '<w:tcBorders><w:left w:val="single" w:sz="8"/></w:tcBorders>';
     expect(structure(document('', cell)).outerRuleOffsetPt).toBe(structure().outerRuleOffsetPt);
   });
+  test('an absolute grid aligns when the margin covers a dotted or double side rule', () => {
+    for (const style of ['dotted', 'double']) {
+      const rule = `<w:tcBorders><w:left w:val="${style}" w:sz="8"/></w:tcBorders>`;
+      const offset = (twips: number, mode = 14) => {
+        const margin = `<w:tcMar><w:left w:w="${twips}" w:type="dxa"/></w:tcMar>`;
+        return structure(document('', rule + margin, 108, 'dxa'), mode).outerRuleOffsetPt;
+      };
+      expect(offset(108)).toBe(-5.4);
+      expect(offset(4)).toBeUndefined();
+      expect(offset(108, 15)).toBe(style === 'dotted' ? 0.5 : 1.5);
+    }
+  });
   test('a later row with another leading margin keeps the first row origin', () => {
     // 17.4.68 `w:tcMar`: leading-aligned rows share the origin of the first of them.
     const xml = serializeOoxmlPart(document());

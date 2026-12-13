@@ -146,6 +146,28 @@ describe('explicit legacy full-width content alignment', () => {
       ).toBeUndefined();
   });
 
+  test('a full-width cell keeps an automatic grid aligned across row margin exceptions', () => {
+    const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
+    const heading = `<w:tr>${cell(5000, 'Heading', '<w:gridSpan w:val="2"/>')}</w:tr>`;
+    const exception = (width: string) =>
+      row.replace(
+        '<w:tr>',
+        `<w:tr><w:tblPrEx><w:tblCellMar><w:right w:type="dxa" w:w="${width}"/></w:tblCellMar></w:tblPrEx>`
+      );
+    const xml = fixture(automatic, grid, heading + exception('28'));
+    const aligned = read(xml, 14);
+    expect(aligned.legacyContentAlignment).toBe(true);
+    expect(tableOriginX(aligned, 200)).toBeCloseTo(-5.4, 8);
+    expect(aligned.rows[1]!.cells[1]!.margins.right).toBeCloseTo(1.4, 8);
+    expect(read(xml, 15).legacyContentAlignment).toBeUndefined();
+    expect(
+      read(fixture(automatic, grid, heading + exception('invalid'))).legacyContentAlignment
+    ).toBeUndefined();
+    expect(
+      read(fixture(automatic, grid, row + exception('28'))).legacyContentAlignment
+    ).toBeUndefined();
+  });
+
   test('a tracked row exception lays out its current properties, not the earlier ones', () => {
     const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
     const wide = traditionalMargins.replaceAll('w:w="108"', 'w:w="216"');
