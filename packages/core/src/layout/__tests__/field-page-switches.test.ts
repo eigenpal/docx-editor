@@ -39,10 +39,12 @@ const measurer = createFixedMeasurer(6, 14);
 describe('page-field number-format switches', () => {
   test('accepts the numeric formats after any keyword case', () => {
     expect(matchAllowlistedPageField('PAGE \\* Arabic \\* MERGEFORMAT')).toEqual({
+      mergeFormat: true,
       kind: 'PAGE',
       numberFormat: 'decimal',
     });
     expect(matchAllowlistedPageField(' NUMPAGES  \\*  Arabic  \\* MERGEFORMAT ')).toEqual({
+      mergeFormat: true,
       kind: 'NUMPAGES',
       numberFormat: 'decimal',
     });
@@ -68,7 +70,7 @@ describe('page-field number-format switches', () => {
     expect(formatOf('PAGE \\* ARABICDASH')).toBe('numberInDash');
   });
 
-  test('lets the last number format win and keeps MERGEFORMAT and CHARFORMAT inert', () => {
+  test('resolves number formats and result formatting independently', () => {
     const formatOf = (instruction: string) => matchAllowlistedPageField(instruction)?.numberFormat;
     expect(formatOf('PAGE \\* roman \\* ALPHABETIC')).toBe('upperLetter');
     expect(formatOf('PAGE \\* ALPHABETIC \\* roman')).toBe('lowerRoman');
@@ -77,6 +79,7 @@ describe('page-field number-format switches', () => {
     expect(formatOf('PAGE \\* roman \\* CHARFORMAT')).toBe('lowerRoman');
     expect(matchAllowlistedPageField('PAGE \\* CHARFORMAT')).toEqual({ kind: 'PAGE' });
     expect(matchAllowlistedPageField('PAGE \\* MERGEFORMAT \\* MERGEFORMAT')).toEqual({
+      mergeFormat: true,
       kind: 'PAGE',
     });
   });
@@ -88,6 +91,17 @@ describe('page-field number-format switches', () => {
     expect(formatOf('PAGE \\* roman\\* MERGEFORMAT')).toBe('lowerRoman');
     expect(formatOf('PAGE \\* "Roman"')).toBe('upperRoman');
     expect(formatOf('PAGE \\* "MERGEFORMAT" \\* alphabetic')).toBe('lowerLetter');
+  });
+
+  test('the last result formatting switch wins without changing the numeric picture', () => {
+    expect(matchAllowlistedPageField('PAGE \\* CHARFORMAT \\* "mergeformat"')).toEqual({
+      kind: 'PAGE',
+      mergeFormat: true,
+    });
+    expect(matchAllowlistedPageField('PAGE \\# "00" \\* MERGEFORMAT \\* charformat')).toEqual({
+      kind: 'PAGE',
+      picture: '00',
+    });
   });
 
   test('lets a number format outrank a picture that comes first', () => {
@@ -105,6 +119,7 @@ describe('page-field number-format switches', () => {
     });
     // Formatting-only switches after the picture keep it.
     expect(matchAllowlistedPageField('PAGE \\# "000" \\* MERGEFORMAT')).toEqual({
+      mergeFormat: true,
       kind: 'PAGE',
       picture: '000',
     });
@@ -338,6 +353,31 @@ describe('footer page fields with number-format switches', () => {
     text(' | ') +
     complexField('PAGE \\* Ordinal', '2nd') +
     '</w:p>';
+
+  test('a page field without a cached result updates on each sheet and ignores nested or invalid code', () => {
+    const bare = (code: string) =>
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+      `<w:r><w:instrText>${code}</w:instrText></w:r>` +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const empty = '<w:p>' + bare('PAGE \\* roman') + text(' / ') + bare('NUMPAGES') + '</w:p>';
+    const layout = layoutOf(packageOf(threePages, '', empty));
+    expect(layout.pages.map((page) => spansOf(page.footer?.fragments ?? []).join(''))).toEqual([
+      'i / 3',
+      'ii / 3',
+      'iii / 3',
+    ]);
+    const nested =
+      '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText></w:r>' +
+      bare('SECTIONPAGES') +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const invalid = '<w:p>' + text('Label') + nested + bare('PAGE \\* Unknown') + '</w:p>';
+    const ignored = layoutOf(packageOf(threePages, '', invalid));
+    expect(ignored.pages.map((page) => spansOf(page.footer?.fragments ?? []).join(''))).toEqual([
+      'Label',
+      'Label',
+      'Label',
+    ]);
+  });
 
   test('detects the switched fields as live page fields', () => {
     const loaded = readOoxmlPackage(packageOf(threePages, '', footer));

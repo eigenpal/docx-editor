@@ -140,7 +140,7 @@ function splitPageFieldInstruction(raw: string): ParsedPageFieldInstruction | nu
  *
  * The keyword has to match exactly. A `\#` picture and the `\*` number formats
  * (`Arabic`, `roman`, `alphabetic`, `ArabicDash`) only decide how the computed value is
- * rendered; `\* MERGEFORMAT` and `\* CHARFORMAT` are inert. Broader keywords (DATE, TOC,
+ * rendered. `\* MERGEFORMAT` and `\* CHARFORMAT` select its style. Broader keywords (DATE, TOC,
  * INCLUDE*, DDE, …) remain unevaluated here on purpose, and so does every other switch —
  * `\n`, `\* Ordinal`, `\* Upper` and a stray word leave the field inert.
  */
@@ -675,6 +675,27 @@ export function onFldCharSeparate(state: ComplexFieldParseState): AllowlistedPag
   );
 }
 
+/**
+ * A closed w:fldChar field can omit its separator when it has no stored
+ * result (CT_FldChar, ECMA-376 Part 1, 17.16.18). Only recognize a live,
+ * top-level page instruction. A nested operand cannot make its outer
+ * instruction into a page field when its text is removed.
+ */
+export function pageFieldWithoutResult(
+  state: ComplexFieldParseState
+): AllowlistedPageFieldMatch | null {
+  if (
+    state.nesting !== 1 ||
+    state.phase !== 'instruction' ||
+    state.nestingOverflow ||
+    state.inner.length > 0 ||
+    !state.sawLiveInstruction ||
+    state.instructionOverflow
+  )
+    return null;
+  return matchAllowlistedPageField(state.instruction);
+}
+
 export function onFldCharEnd(state: ComplexFieldParseState): void {
   // The end of an operand field: the enclosing level's formula now knows that operand.
   const outer = state.nesting - 1;
@@ -786,6 +807,8 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
     }
 
     if (isFldChar(grand, 'end')) {
+      const match = pageFieldWithoutResult(field);
+      if (match) pendingNotes.push(match.kind);
       onFldCharEnd(field);
       if (field.nesting === 0) {
         if (!paragraphPoisoned) for (const kind of pendingNotes) note(kind);

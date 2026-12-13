@@ -562,6 +562,8 @@ export interface PendingFieldProjection {
    * TIME picture shows day and month names in that run's language (ECMA-376 Part 1, 17.16.4.1).
    */
   instructionProps?: readonly OoxmlProperty[];
+  /** Resolved alongside instructionProps, before the result runs donate their own style. */
+  instructionStyle?: ResolvedRunStyle;
   /** The same for the first `w:delInstrText` run; used only when no live instruction exists. */
   deletedInstructionProps?: readonly OoxmlProperty[];
   /**

@@ -29,7 +29,7 @@ import {
   consumeScanNode,
   createFieldParseState,
   createScanBudget,
-  effectiveFieldInstruction,
+  pageFieldWithoutResult,
   ingestInstrTextBounded,
   isFldChar,
   isInsideFieldResult,
@@ -48,10 +48,10 @@ import {
   nestedPageArming,
 } from './field-nested-page.ts';
 import { modelTextOfRunChild, hyphenDisplayOf, runPropertiesOf } from './field-run-text.ts';
-import { captureInstructionSpecs, formControlMarkerOf } from './field-form.ts';
+import { formControlMarkerOf } from './field-form.ts';
 import {
-  captureSeparatedInstruction,
-  noteInstructionLanguage,
+  captureFieldInstruction,
+  captureInstructionRun,
   synthesizeAtomicField,
 } from './field-synthesis.ts';
 import { isSymbolRunChild, symbolGlyphOf, symbolRunStyle } from './symbol-run.ts';
@@ -554,7 +554,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       }
 
       if (isInstrText(grand)) {
-        if (pending) noteInstructionLanguage(pending, field, grand, props);
+        if (pending) captureInstructionRun(pending, field, grand, props, style);
         ingestInstrTextBounded(field, grand, budget, runDepth + 1);
         continue;
       }
@@ -564,7 +564,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const separateLevel = field.nesting;
         const match = onFldCharSeparate(field);
         if (outermostSeparate && pending) {
-          captureSeparatedInstruction(pending, field, match, displayMode);
+          captureFieldInstruction(pending, field, match, displayMode);
           if (pending.formText) pending.placeholderEnd = offset;
           // Prefer separate-run style until a measurable result run donates one.
           pending.props = props;
@@ -588,13 +588,11 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
 
       if (isFldChar(grand, 'end')) {
         const outermostEnd = field.nesting === 1;
-        // A SYMBOL or FORMCHECKBOX with no `separate` at all (begin/instr/end) still renders
-        // as a field. The machine's buffer is reset by `onFldCharEnd`, so capture BEFORE advancing.
+        // A field with no separator can still supply a value. Read its
+        // instruction before onFldCharEnd clears the buffer.
         if (outermostEnd && pending?.atomic && field.phase === 'instruction') {
-          const effective = effectiveFieldInstruction(field);
-          if (!effective.overflow && !field.nestingOverflow) {
-            captureInstructionSpecs(pending, effective.instruction);
-          }
+          const match = pending.hasNestedField ? null : pageFieldWithoutResult(field);
+          captureFieldInstruction(pending, field, match, displayMode);
         }
         // The end closing the TRACKED inner field appends its live value; an inner result that
         // existed but was entirely suppressed appends nothing (fldSimple parity). Deeper ends

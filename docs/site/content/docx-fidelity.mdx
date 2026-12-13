@@ -187,6 +187,8 @@ See [Pages and sections](#pages-and-sections) for page break and section rules.
 
 <FeatureMatrix category="fields" />
 
+- Page fields can update without a stored result. The number takes its style from the first instruction run with text. `MERGEFORMAT` keeps the saved result style, and `CHARFORMAT` uses the instruction style.
+
 - `LISTNUM` fields count on the counters of their list's numbered paragraphs. The number replaces any saved result.
 - Saved results of fields nested in another field's instruction add no text, breaks, or links.
 - Paragraphs inside a field instruction take no line, show no list marker, and do not advance list numbers. The text before the field and the text after its instruction share one line.

@@ -1098,7 +1098,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields and formulas calculate page numbers and totals in body text, headers, and footers. Single-section documents adjust for wrapping page totals after edits. Unsupported switches and formula terms keep saved results.',
+      'Page fields calculate numbers and totals in body text, headers, and footers. Updated complex fields use instruction formatting unless MERGEFORMAT preserves the saved result style. Unsupported switches and formula terms keep saved results.',
   },
   {
     id: 'fields.toc',
