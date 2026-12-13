@@ -482,7 +482,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/toolbar#create-and-continue-lists',
     notes:
-      'Create numbered lists in decimal, Roman, letter, East Asian, Thai, Hindi, Russian, Vietnamese, and enclosed-digit formats. Custom formats such as 001, 002, 003 show zero-padded numbers, and other custom formats show decimal numbers. Document settings control marker spacing and indents.',
+      'Create numbered lists in decimal, Roman, letter, East Asian, Thai, Hindi, Russian, Vietnamese, and enclosed-digit formats. Custom formats such as 001, 002, 003 show zero-padded numbers, and other custom formats show decimal numbers. Document settings control marker spacing and indents, and the marker language selects English, German, French, or Polish ordinals.',
   },
   {
     id: 'lists.custom-numbering',

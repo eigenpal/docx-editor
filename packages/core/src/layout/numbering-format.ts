@@ -138,9 +138,15 @@ export function formatLowerLetter(value: number): string {
   return formatUpperLetter(value).toLowerCase();
 }
 
-/** `ordinal` (§17.18.59): 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
-export function formatOrdinal(value: number): string {
+/**
+ * ECMA-376 Part 1 §17.9.17, w:numFmt (CT_NumFmt). The ordinal format follows
+ * the run language (ST_NumberFormat §17.18.59, w:lang CT_Language §17.3.2.20).
+ * Use the primary language subtag. Keep English for unrecognized or absent tags.
+ */
+export function formatOrdinal(value: number, language?: string): string {
   const n = clampListValue(value);
+  if (language && /^(?:de|pl)(?:-|$)/i.test(language)) return `${n}.`;
+  if (language && /^fr(?:-|$)/i.test(language)) return n === 1 ? '1er' : `${n}e`;
   const tens = n % 100;
   const ones = n % 10;
   const suffix =
@@ -361,6 +367,16 @@ export function expandLvlText(
   counters: readonly number[],
   formats: readonly (string | LevelNumberFormat)[]
 ): string {
+  return expandMarkerText(lvlText, counters, formats);
+}
+
+/** Format each placeholder of w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11) before measuring the marker. */
+export function expandMarkerText(
+  lvlText: string,
+  counters: readonly number[],
+  formats: readonly (string | LevelNumberFormat)[],
+  language?: string
+): string {
   const source =
     lvlText.length > MAX_LVL_TEXT_LENGTH ? lvlText.slice(0, MAX_LVL_TEXT_LENGTH) : lvlText;
   let out = '';
@@ -377,7 +393,9 @@ export function expandLvlText(
         const piece =
           fmt === 'bullet'
             ? ''
-            : formatNumFmt(fmt, value, typeof entry === 'string' ? undefined : entry.format);
+            : fmt === 'ordinal'
+              ? formatOrdinal(value, language)
+              : formatNumFmt(fmt, value, typeof entry === 'string' ? undefined : entry.format);
         for (const glyph of piece) {
           if (out.length >= MAX_MARKER_TEXT_LENGTH) break;
           out += glyph;

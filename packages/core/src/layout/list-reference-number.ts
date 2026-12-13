@@ -27,7 +27,12 @@ export function listItemReferenceNumber(
   const source = listItemNumberSource(item);
   const composed =
     source !== undefined
-      ? composeFullContextNumber(source, ownLevelOnly, suppressNonDelimiterText)
+      ? composeFullContextNumber(
+          source,
+          ownLevelOnly,
+          suppressNonDelimiterText,
+          item.markerStyle.languageLatin
+        )
       : null;
   const fallback =
     !suppressNonDelimiterText &&

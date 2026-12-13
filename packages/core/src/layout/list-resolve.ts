@@ -17,7 +17,7 @@ import {
   loadListCounters,
   numberLevelsOf,
   saveListCounters,
-  type FullContextNumberSource,
+  ordinalMarkerText,
   type ListCounterSnapshot,
 } from './list-counters.ts';
 import { resolvePictureBullet, type ResolvedPictureBullet } from './numbering-picture-bullet.ts';
@@ -164,19 +164,7 @@ export interface ResolvedListItem {
   readonly cacheToken: string;
 }
 
-/**
- * What composing an item's full-context number needs, keyed on the item object itself.
- *
- * A side channel rather than a `ResolvedListItem` member because the item type is public API
- * and only cross-reference resolution reads this. Entries ride the item maps the memos above
- * reuse by identity, and die with them.
- */
-const listItemNumberSources = new WeakMap<ResolvedListItem, FullContextNumberSource>();
-
-/** The composition inputs captured when `item` was counted, or undefined off this resolver. */
-export function listItemNumberSource(item: ResolvedListItem): FullContextNumberSource | undefined {
-  return listItemNumberSources.get(item);
-}
+export { listItemNumberSource } from './cell-list-marker.ts';
 
 /**
  * The `w:numId` a style numbers with, following `w:basedOn` (§17.9.21 link target).
@@ -368,8 +356,13 @@ function resolveListSequence(
     // where the marker's FAMILY is finally known — keeps measurement and paint on the same
     // string; doing it in the painter would size the marker box for a glyph nobody draws.
     const mapMarker = advanced.level.numFmt === 'bullet' ? mapSymbolBulletText : mapSymbolPuaText;
+    const number = {
+      levels: numberLevelsOf(linked, advanced.numId),
+      ilvl: advanced.ilvl,
+      expandCounters: expandCountersOf(advanced),
+    };
     const markerText = mapMarker(
-      advanced.markerText,
+      ordinalMarkerText(number, authoredMarkerStyle.languageLatin) ?? advanced.markerText,
       authoredMarkerStyle.fontFamily,
       isFontAvailable
     );
@@ -453,11 +446,7 @@ function resolveListSequence(
     withListMarkerSource(item, {
       level: advanced.level.runProperties,
       markerText: advanced.markerText,
-    });
-    listItemNumberSources.set(item, {
-      levels: numberLevelsOf(linked, advanced.numId),
-      ilvl: advanced.ilvl,
-      expandCounters: expandCountersOf(advanced),
+      number,
     });
     map.set(paragraph.id, item);
   }
