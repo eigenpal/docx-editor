@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { W } from './document-peer-support.ts';
 import { checkPeers } from './document-form-peer-support.ts';
 
 test('both editors keep the written stroke and reserve whole twips for each part of a double border', async () => {
@@ -116,6 +117,26 @@ test('both editors align the first column with a dotted side rule and a double d
       expect(table.box.x).toBeCloseTo(0, 6);
       expect(table.rows[0]!.cells[0]!.blocks[0]!.box.x).toBeCloseTo(5.4, 6);
       expect(table.rows[0]!.cells[1]!.blocks[0]!.box.x).toBeCloseTo(105.4, 6);
+    },
+  });
+});
+
+test('both editors place section endnotes directly after the closing table in mode 14', async () => {
+  const source =
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:t>First</w:t><w:endnoteReference w:id="1"/></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl><w:p><w:pPr><w:sectPr/></w:pPr></w:p>' +
+    '<w:p><w:r><w:t>Last</w:t></w:r></w:p><w:sectPr/>';
+  await checkPeers(source, 14, [['First'], ['Last']], {
+    settings: '<w:endnotePr><w:pos w:val="sectEnd"/></w:endnotePr>',
+    endnotes:
+      `<w:endnotes xmlns:w="${W}"><w:endnote w:id="1"><w:p><w:r>` +
+      '<w:endnoteRef/><w:t>Note</w:t></w:r></w:p></w:endnote></w:endnotes>',
+    checkTable(table, page) {
+      expect(page.endnotes?.box.y).toBeCloseTo(
+        page.contentBox.y + table.box.y + table.box.height,
+        5
+      );
     },
   });
 });

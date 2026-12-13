@@ -65,6 +65,7 @@ const MODE_MATRIX = {
   wrappedAnchorsStayBelowTopMargin: 'modern',
   columnOffsetsBesideSquare: 'legacy',
   lineAnchorsBeforeBandPush: 'legacy',
+  sectionEndnotesAfterTable: 'legacy',
   sectionMarkAfterTableKeepsLine: 'modern',
   leadingPageBreakTextKeepsSpaceBefore: 'legacy',
   ownTableKeepsPageTopSpaceBefore: 'legacy',

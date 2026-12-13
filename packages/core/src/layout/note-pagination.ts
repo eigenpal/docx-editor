@@ -28,6 +28,7 @@ import {
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
 import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
+import { endnotePropsFor, sectionEndnoteContext } from './section-endnotes.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
@@ -603,13 +604,6 @@ function footnotePropsFor(
   );
 }
 
-function endnotePropsFor(input: NotesLayoutInput, sectionIndex: number): ResolvedEndnoteProperties {
-  return (
-    input.endnotePropsBySection[sectionIndex] ??
-    input.endnotePropsBySection[0] ??
-    input.documentEndnoteProps
-  );
-}
 function effectiveNoteMarkStyle(
   noteKind: NoteKind,
   styleCascade: StyleCascadeTable | undefined
@@ -2569,6 +2563,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
   const session = optionsWithLists.session as LayoutSession | undefined;
   // The rounds of this walk share it; see `SemanticLayoutOptions.noteRoundContext`.
   const noteRoundContext = {};
+  const endnoteContext = sectionEndnoteContext(allHits, notesInput);
   const search = yield* searchFootnoteReserves({
     session,
     state: (notesMemo?.walk ?? null) as ReserveSearchState | null,
@@ -2598,6 +2593,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
     body: (reserves, blockLimit, follow) =>
       bodySteps({
         ...optionsWithLists,
+        ...endnoteContext,
         noteMarks,
         pageBottomReserves: reserves,
         ...(follow

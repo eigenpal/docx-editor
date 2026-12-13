@@ -90,6 +90,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `wrappedAnchorsStayBelowTopMargin` | `modern` | A wrapping object positioned from its paragraph never starts above the top margin |
 | `columnOffsetsBesideSquare` | `legacy` | Column offsets on an anchor-only line start at the wider passage beside a square that selects the largest side |
 | `lineAnchorsBeforeBandPush` | `legacy` | An object positioned from the first line of a paragraph measures from where that line was before a wrapping band above pushed it down |
+| `sectionEndnotesAfterTable` | `legacy` | Section endnotes follow the final inline table without an extra line for the empty section mark |
 | `sectionMarkAfterTableKeepsLine` | `modern` | An empty closing mark before a continuous section keeps its line and following space after a table. A table anchored to that mark takes the line instead. Direct space above the mark can follow an inline table with a bottom border or final row height. Legacy modes omit the line and both gaps. |
 | `ownTableKeepsPageTopSpaceBefore` | `legacy` | A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area |
 | `columnAlignmentFollowsIndents` | `legacy` | An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph |

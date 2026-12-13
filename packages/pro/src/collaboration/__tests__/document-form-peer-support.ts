@@ -49,6 +49,7 @@ interface FormOptions {
   hyphenate?: boolean;
   footer?: string;
   footnotes?: string;
+  endnotes?: string;
   footnotePage?: 0 | 1;
   numbering?: string;
   balanced?: boolean;
@@ -70,6 +71,7 @@ export async function checkPeers(
     hyphenate,
     footer,
     footnotes,
+    endnotes,
     footnotePage = 1,
     numbering,
     balanced,
@@ -93,6 +95,7 @@ export async function checkPeers(
   if (theme) parts.push('theme');
   if (footer) parts.push('footer');
   if (footnotes) parts.push('footnotes');
+  if (endnotes) parts.push('endnotes');
   if (numbering) parts.push('numbering');
   const source = zipDocument(body, {
     overrides:
@@ -115,6 +118,7 @@ export async function checkPeers(
       ...(footer ? { 'word/footer.xml': footer } : {}),
       ...(numbering ? { 'word/numbering.xml': numbering } : {}),
       ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
+      ...(endnotes ? { 'word/endnotes.xml': endnotes } : {}),
       ...(theme ? { 'word/theme.xml': theme } : {}),
       ...(typeof fontTable === 'string' ? { 'word/fontTable.xml': fontTable } : {}),
       ...(fontTable === true
@@ -185,6 +189,7 @@ export async function checkPeers(
       .pages.map((page) => [
         page.contentBox,
         page.footnotes?.notes.map((note) => [note.noteId, note.fragments.map((f) => f.box)]),
+        page.endnotes?.notes.map((note) => [note.noteId, note.fragments.map((f) => f.box)]),
         page.footer?.fragments.map((f) =>
           f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => [s.text, s.box])) : f.box
         ),

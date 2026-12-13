@@ -307,6 +307,10 @@ export const MODE_RULES = {
     'A wrapping object positioned from its paragraph never starts above the top margin',
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
+  sectionEndnotesAfterTable: legacy(
+    'Section endnotes follow the final inline table without an extra line for the empty section mark',
+    'ECMA-376 Part 1 §17.6.18 sectPr, §17.11.22 pos'
+  ),
   sectionMarkAfterTableKeepsLine: modern(
     'An empty closing mark before a continuous section keeps its line and following space after a table. A table anchored to that mark takes the line instead. Direct space above the mark can follow an inline table with a bottom border or final row height. Legacy modes omit the line and both gaps.',
     'ECMA-376 Part 1 §17.6.18 sectPr'
