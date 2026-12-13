@@ -227,6 +227,7 @@ export interface SideRuleTableShape {
   readonly depth: number;
   readonly bidiVisual: boolean;
   readonly floating: boolean;
+  readonly legacyContentAlignment?: boolean;
   readonly cellSpacingPt: number;
   readonly widthType: PreferredWidthType;
   /** The stated `dxa` table width in points; absent for other width types. */
@@ -607,6 +608,16 @@ function sharedGridLineDecision(
   const { compatibilityMode: mode } = table;
   if (table.cellSpacingPt !== 0) return null;
   if (table.floating) {
+    // A content-aligned w:tblpPr frame (CT_TblPPr, ECMA-376 Part 1
+    // §17.4.57) starts at the outside of a uniform w:tblBorders band
+    // (CT_TblBorders, §17.4.38). Center it on w:tblGrid (CT_TblGrid,
+    // §17.4.48) without subtracting it from the legacy percentage width.
+    if (table.legacyContentAlignment) {
+      const rule = uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
+      return rule === undefined
+        ? null
+        : { legacyMode: true, modernGridWidth: false, outerRuleOffsetPt: rule / 2 };
+    }
     // In mode 15 a w:tblpPr table (CT_TblPPr, ECMA-376 Part 1 §17.4.57)
     // positions the outer edge of its uniform w:tblBorders (CT_TblBorders,
     // §17.4.38). Measure w:tblCellMar (CT_TblCellMar, §17.4.42) from

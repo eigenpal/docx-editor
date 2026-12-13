@@ -2,8 +2,8 @@
 // CONTENT of a top-level percentage-width table with the text margins: the percentage is a
 // share of the text column plus the outer cell margins, and the table's outer grid edges
 // extend past the aligned edge by those margins. This holds for every alignment, indent,
-// layout and direction, whatever the authored grid states. Floating, nested and separated
-// tables, and tables with uneven outer margins, keep the ordinary geometry.
+// layout and direction, whatever the authored grid states. Nested and separated tables
+// keep the ordinary geometry. A floating table also needs a direct placement.
 import {
   readTwipsMeasure,
   WML_NAMESPACE_URI,
@@ -124,7 +124,6 @@ export function legacyTableContentWidth(input: {
   if (
     !hasCompatibilityRule(compatibilityMode, 'legacyPercentTableContentWidth') ||
     input.depth !== 0 ||
-    input.floating ||
     input.cellSpacingPt !== 0 ||
     (input.tableWidth.type !== 'auto' &&
       input.tableWidth.type !== 'nil' &&
@@ -167,6 +166,26 @@ export function legacyTableContentWidth(input: {
   )
     return undefined;
 
+  // ECMA-376 Part 1 §17.4.57, w:tblpPr (CT_TblPPr). With a numeric vertical
+  // offset (ST_SignedTwipsMeasure, §17.18.81), legacy floating tables can
+  // use the same w:tblCellMar (CT_TblCellMar, §17.4.42) reference box.
+  // An absolute horizontal offset leaves an automatic table its own room.
+  // A percentage w:tblW (CT_TblWidth, §17.4.63) still uses the column.
+  const position = input.floating ? child(properties, 'tblpPr') : undefined;
+  if (input.floating) {
+    if (
+      !position ||
+      input.bidiVisual ||
+      input.textBox ||
+      readTwipsMeasure(attr(position, 'tblpY')) === null ||
+      attr(position, 'tblpYSpec') !== undefined
+    )
+      return undefined;
+    const absoluteX =
+      attr(position, 'tblpX') !== undefined && attr(position, 'tblpXSpec') === undefined;
+    if (automatic && (input.tableWidth.type !== 'auto' || absoluteX)) return undefined;
+  }
+
   for (const node of [...input.propertyNodes, properties]) {
     for (const item of node.children) {
       if (item.kind === 'textValue') continue;
@@ -176,7 +195,7 @@ export function legacyTableContentWidth(input: {
       )
         return undefined;
       // Reject ambiguous/unsupported placement rather than treating invalid values as left.
-      if (item.localName === 'tblpPr') return undefined;
+      if (item.localName === 'tblpPr' && item !== position) return undefined;
       if (
         item.localName === 'jc' &&
         !['left', 'start', 'center', 'right', 'end'].includes(attr(item, 'val') ?? '')

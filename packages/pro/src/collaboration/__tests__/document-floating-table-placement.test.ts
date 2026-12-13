@@ -59,6 +59,24 @@ test('both editors place successive full-width floating tables on separate pages
   );
 });
 
+test('both editors use the outside cell margins for a legacy floating percentage table', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpX="201" w:vertAnchor="text" w:tblpY="1"/>' +
+    '<w:tblW w:type="pct" w:w="4500"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="8"/><w:right w:val="single" w:sz="8"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="108"/><w:right w:type="dxa" w:w="108"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="3794"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="5200" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Cell', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(10 - 5.4, 5);
+      expect(table.box.width).toBeCloseTo((200 + 10.8) * 0.9, 5);
+    },
+  });
+});
+
 test('both editors place a floating percentage grid inside its borders', async () => {
   const rules = ['left', 'right', 'insideV']
     .map((side) => `<w:${side} w:val="single" w:sz="24"/>`)

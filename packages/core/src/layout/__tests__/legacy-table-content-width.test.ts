@@ -53,6 +53,26 @@ function read(xml = fixture(), mode: number | undefined = 11, depth = 0, width =
 }
 
 describe('explicit legacy full-width content alignment', () => {
+  test('a percentage float measures from the content margins even at an explicit horizontal offset', () => {
+    const position = '<w:tblpPr w:horzAnchor="page" w:tblpX="1018" w:tblpY="-67"/>';
+    const xml = fixture(position + properties.replace('5000', '4750'));
+    const table = read(xml, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt.reduce((sum, col) => sum + col, 0)).toBeCloseTo(210.8 * 0.95);
+    expect(read(xml, 15).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace('w:tblpY', 'foreign:tblpY')).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace(position, position + position)).legacyContentAlignment).toBeUndefined();
+  });
+
+  test('an automatic float needs a numeric vertical offset and a column-relative width', () => {
+    const auto = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
+    const positioned = (extra = '') => read(fixture(`<w:tblpPr w:tblpY="1" ${extra}/>` + auto));
+    expect(positioned().legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpX="120"').legacyContentAlignment).toBeUndefined();
+    expect(positioned('w:tblpX="120" w:tblpXSpec="center"').legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpYSpec="top"').legacyContentAlignment).toBeUndefined();
+  });
+
   test('removing side borders on selected rows keeps an automatic table on the same grid', () => {
     const pr =
       '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="108"/>' +

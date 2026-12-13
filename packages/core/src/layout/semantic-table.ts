@@ -342,7 +342,7 @@ export interface SemanticTableStructure {
   /** Cell widths before the table width fitted them, when it did (`resolveColumnWidthsPt`). */
   readonly statedColumnWidthsPt?: readonly number[];
   readonly rows: readonly SemanticTableRow[];
-  /** Verified pre-2013 percentage-width inline table; derived, never serialized. */
+  /** Verified legacy table with content-aligned margins. Derived, never serialized. */
   readonly legacyContentAlignment?: true;
   /** A legacy content-aligned table whose outer trailing edge, not its content, meets the
    * trailing text edge: a top-level table in a text box. Derived, never serialized. */
@@ -867,6 +867,7 @@ function readTableRows(
     depth,
     bidiVisual,
     floating: float !== undefined,
+    legacyContentAlignment: legacyWidth !== undefined,
     cellSpacingPt,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),
