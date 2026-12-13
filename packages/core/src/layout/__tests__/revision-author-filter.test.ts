@@ -3,6 +3,7 @@ import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '@docx-editor.dev/
 import { piecesOfParagraph } from '../field-projection.ts';
 import {
   EMPTY_REVISION_AUTHOR_SET,
+  projectedRevisionProperties,
   revisionAuthorFilter,
   type RevisionDisplayMode,
 } from '../revision-projection.ts';
@@ -107,6 +108,21 @@ describe('review author layout filter', () => {
     expect(result.map((piece) => piece.text).join('')).toBe('acceptedoriginal');
     expect(result[0]!.text).toBe('accepted');
     expect(result[0]!.revisions).toBeUndefined();
+  });
+
+  test('the filter copies properties only when needed and keeps their order across changes', () => {
+    const changed = (id: number, author: string) =>
+      run('text', `<w:b/><w:rPrChange w:id="${id}" w:author="${author}"><w:rPr/></w:rPrChange>`);
+    const formatted = pieces(
+      `<w:p>${changed(1, 'Ada')}${changed(2, 'Grace')}${changed(3, 'Ada')}${run('end', '<w:i/>')}</w:p>`,
+      []
+    );
+    const all = formatted.flatMap((piece) => piece.props);
+    expect(projectedRevisionProperties(all, revisionAuthorFilter(['Other']))).toBe(all);
+    const visible = projectedRevisionProperties(all, revisionAuthorFilter(['Ada']));
+    expect(visible.map((p) => p.localName)).toEqual(['b', 'b', 'rPrChange', 'b', 'i']);
+    expect(visible[2]!.attributes?.author).toBe('Grace');
+    expect(all).toHaveLength(7);
   });
 
   test('a hidden formatting change keeps applied formatting without markup', () => {

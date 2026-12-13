@@ -508,21 +508,33 @@ export function projectedRevisionProperties(
   authorFilter?: RevisionAuthorFilter
 ): readonly OoxmlProperty[] {
   if (!authorFilter) return properties;
-  const projected = properties.filter((property) => {
-    if (property.localName !== 'rPrChange' && property.localName !== 'pPrChange') return true;
-    const nodeId =
-      'revisionNodeId' in property && typeof property.revisionNodeId === 'string'
-        ? property.revisionNodeId
-        : '';
-    return revisionIncluded(authorFilter, {
-      kind: 'format',
-      id: property.attributes?.id ?? '',
-      author: property.attributes?.author ?? '',
-      ...(property.attributes?.date === undefined ? {} : { date: property.attributes.date }),
-      nodeId,
-    });
-  });
-  if (projected.length === properties.length) return properties;
+  // w:rPrChange (CT_RPrChange, ECMA-376 Part 1, 17.13.5.31) and
+  // w:pPrChange (CT_PPrChange, Part 1, 17.13.5.29) carry revision details.
+  // Allocate a copy only when the filter removes the first property.
+  let projected: OoxmlProperty[] | undefined;
+  for (let i = 0; i < properties.length; i++) {
+    const property = properties[i]!;
+    if (property.localName === 'rPrChange' || property.localName === 'pPrChange') {
+      const nodeId =
+        'revisionNodeId' in property && typeof property.revisionNodeId === 'string'
+          ? property.revisionNodeId
+          : '';
+      if (
+        !revisionIncluded(authorFilter, {
+          kind: 'format',
+          id: property.attributes?.id ?? '',
+          author: property.attributes?.author ?? '',
+          ...(property.attributes?.date === undefined ? {} : { date: property.attributes.date }),
+          nodeId,
+        })
+      ) {
+        projected ??= properties.slice(0, i);
+        continue;
+      }
+    }
+    projected?.push(property);
+  }
+  if (!projected) return properties;
   carrySymbolRun(properties, projected);
   return projected;
 }
@@ -557,6 +569,7 @@ export function projectPieceAttribution(
   mode: RevisionDisplayMode,
   authorFilter?: RevisionFilter
 ): PieceAttribution | null {
+  if (revisions.length === 0) return { props: projectedRevisionProperties(props, authorFilter) };
   const projected = projectedRevisions(revisions, mode, authorFilter);
   if (projected === null) return null;
   const publishedProps = authorFilter ? projectedRevisionProperties(props, authorFilter) : props;

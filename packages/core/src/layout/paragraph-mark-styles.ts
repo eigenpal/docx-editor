@@ -5,7 +5,7 @@ import { lineBoxStyleOf } from './paragraph-mark-metrics.ts';
 import { markRunPropertiesWithoutCharacterStyle } from './paragraph-mark-run.ts';
 import {
   DEFAULT_RUN_STYLE,
-  resolveRunStyle,
+  resolveLayoutRunStyle,
   type ResolvedRunStyle,
   type ThemeFonts,
 } from './run-style.ts';
@@ -45,16 +45,16 @@ export function paragraphMarkStyles(
   const empty =
     markProps.length === 0
       ? DEFAULT_RUN_STYLE
-      : lineBoxStyleOf(resolveRunStyle(markProps, themeFonts));
+      : lineBoxStyleOf(resolveLayoutRunStyle(markProps, themeFonts));
   const cascade =
     markProps === inheritedRunProperties
       ? empty
       : inheritedRunProperties.length === 0
         ? DEFAULT_RUN_STYLE
-        : resolveRunStyle(inheritedRunProperties, themeFonts);
+        : resolveLayoutRunStyle(inheritedRunProperties, themeFonts);
   const unstyledProps = markRunPropertiesWithoutCharacterStyle(markProps);
   const unstyledMark =
-    unstyledProps === markProps ? empty : resolveRunStyle(unstyledProps, themeFonts);
+    unstyledProps === markProps ? empty : resolveLayoutRunStyle(unstyledProps, themeFonts);
   const lineStart = !hasContent
     ? empty
     : measurer.lineMetrics(unstyledMark).height < measurer.lineMetrics(cascade).height

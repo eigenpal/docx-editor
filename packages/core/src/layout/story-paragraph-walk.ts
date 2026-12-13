@@ -3,6 +3,11 @@ import {
   type OoxmlElement,
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
+import {
+  paragraphContentFlags,
+  FIELD,
+  BOOKMARK,
+} from '../store/package/paragraph-content-flags.ts';
 import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 import { fieldCodeMarkParagraphs } from './field-instruction-paragraphs.ts';
 import { readGridSkip, readGridSpan, readVMerge } from './table-row-properties.ts';
@@ -23,6 +28,8 @@ interface RowParagraphs {
 // latest answer so alternating readers do not discard every unchanged row's walk.
 const rowParagraphs = new WeakMap<OoxmlNode, { plain?: RowParagraphs; merged?: RowParagraphs }>();
 
+const STORY_TABLE_DEPTH = 8;
+const MAX_CACHED_ROW_PARAGRAPHS = 256;
 const NO_COLUMNS: ReadonlySet<number> = new Set();
 
 /**
@@ -39,7 +46,7 @@ const NO_COLUMNS: ReadonlySet<number> = new Set();
  */
 export function walkStoryParagraphs(
   blocks: readonly OoxmlElement[],
-  maxTableDepth = 8,
+  maxTableDepth = STORY_TABLE_DEPTH,
   skipMergedCells = false
 ): OoxmlElement[] {
   const out: OoxmlElement[] = [];
@@ -51,12 +58,38 @@ export function walkStoryParagraphs(
  * The paragraphs `walkStoryParagraphs` collects for one table row, where `remaining` is the
  * table depth still allowed at the row's table (its walk's `maxTableDepth` minus the depth).
  */
-export function storyRowParagraphs(row: OoxmlElement, remaining: number): readonly OoxmlElement[] {
+export function storyRowParagraphs(
+  row: OoxmlElement,
+  remaining = STORY_TABLE_DEPTH
+): readonly OoxmlElement[] {
   const cached = rowParagraphs.get(row)?.plain;
   if (cached?.remaining === remaining && cached.skipped === '0|') return cached.paragraphs;
   const out: OoxmlElement[] = [];
   pushRowParagraphs(row, remaining, NO_COLUMNS, out, false);
   return out;
+}
+
+const referenceRows = new WeakMap<OoxmlElement, readonly OoxmlElement[]>();
+const noReferences: readonly OoxmlElement[] = [];
+
+// REF (ECMA-376 Part 1 §17.16.5.51) needs both fields and w:bookmarkStart
+// (CT_Bookmark, §17.13.6.2). An edit replaces the table but keeps unchanged
+// rows. Skip their plain paragraphs without reinterpreting fields or targets.
+export function referenceParagraphs(block: OoxmlElement): readonly OoxmlElement[] {
+  if (block.kind !== 'table') return block.kind === 'paragraph' ? [block] : noReferences;
+  const result: OoxmlElement[] = [];
+  for (const row of flattenContentControls(block.children)) {
+    if (row.kind !== 'tableRow') continue;
+    let found = referenceRows.get(row);
+    if (!found) {
+      const paragraphs = storyRowParagraphs(row);
+      found = paragraphs.filter((p) => paragraphContentFlags(p) & (FIELD | BOOKMARK));
+      if (found.length <= MAX_CACHED_ROW_PARAGRAPHS)
+        referenceRows.set(row, found.length ? found : noReferences);
+    }
+    for (const paragraph of found) result.push(paragraph);
+  }
+  return result;
 }
 
 function pushStoryParagraphs(
@@ -151,7 +184,7 @@ function pushRowParagraphs(
       skipMergedCells
     );
   }
-  if (out.length - start <= 256)
+  if (out.length - start <= MAX_CACHED_ROW_PARAGRAPHS)
     rowParagraphs.set(row, {
       ...entries,
       [mode]: { remaining, skipped: key, paragraphs: out.slice(start) },

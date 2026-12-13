@@ -22,3 +22,14 @@ export function characterStyleValuesToken(
   tokens.set(values, token);
   return token;
 }
+
+/** Each pass inserts the matching fields in the same query order. */
+export function sameCharacterStyleValues(
+  first: ReadonlyMap<string, string>,
+  second: ReadonlyMap<string, string>
+): boolean {
+  if (first === second) return true;
+  if (first.size !== second.size) return false;
+  for (const [key, text] of first) if (text !== second.get(key)) return false;
+  return true;
+}

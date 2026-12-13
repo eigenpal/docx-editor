@@ -894,9 +894,10 @@ export function resolveParagraphLayoutInputs(
   // Content vs mark: with a styles table, `cascaded.runProperties` is content-only and
   // `markRunProperties` carries direct `w:pPr/w:rPr`. Without styles, there is no style
   // face to inherit — content stays empty and the mark props size empty lines alone.
-  const markOnly = propertiesOf(findRunProperties(pPr && isElement(pPr) ? pPr : undefined));
   const inheritedRunProperties = cascaded ? cascaded.runProperties : [];
-  const markRunProperties = cascaded ? cascaded.markRunProperties : markOnly;
+  const markRunProperties =
+    cascaded?.markRunProperties ??
+    propertiesOf(findRunProperties(pPr && isElement(pPr) ? pPr : undefined));
   const baseIndent = paragraphIndent(props);
   let hanging = 0;
   let firstLine = 0;

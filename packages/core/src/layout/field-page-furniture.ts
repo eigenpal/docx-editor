@@ -33,6 +33,7 @@ import type {
   SemanticLayout,
   StyleSpanRecord,
 } from './semantic-records.ts';
+import { contentControlContextToken } from './content-control-context-token.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { paragraphStartPages } from './paragraph-start-page.ts';
 import { pageRefCalibrationVerdict, pageRefLatched } from './field-pageref-calibration.ts';
@@ -778,6 +779,12 @@ export function carryStrippedPageFieldProjection(
  */
 const finalizedPageMemos = new WeakMap<PageRecord, FinalizedPageMemo[]>();
 
+// A w:endnote (CT_FtnEdn, ECMA-376 Part 1 §17.11.2) can add a page
+// after the body pass. Every edit then sees two NUMPAGES (§17.16.5.42)
+// values. Keep the intermediate page so the note pass finds its finalized
+// memo. It must never serve as a final page when it comes on screen.
+const deferredPageMemos = new WeakMap<PageRecord, FinalizedPageMemo>();
+
 interface FinalizedPageMemo {
   readonly pageCount: number;
   readonly pageRefToken: string;
@@ -854,16 +861,28 @@ export function finalizePageFieldProjection(
       return memo.result;
     }
     const context = pageFieldContextOf(page, pageCount);
+    const offscreen = !provisional && !!(page.header || page.footer) && furnitureWaits(page.index);
+    const pending = offscreen ? deferredPageMemos.get(page) : undefined;
+    const prior =
+      pending?.pageCount === pageCount && pending.pageRefToken === pageRefToken
+        ? pending.result
+        : undefined;
     /** Set when a story keeps its earlier text for now: the page is not final, so not memoized. */
     let later = false;
     const project = (
-      story: HeaderFooterStoryRecord | undefined
+      story: HeaderFooterStoryRecord | undefined,
+      previous: HeaderFooterStoryRecord | undefined
     ): HeaderFooterStoryRecord | undefined => {
       // A provisional pass (a growing prefix of an opening document) keeps the furniture it
       // laid out under its own page context. Projecting it again under each prefix's page
       // count laid every footer of the document out once per prefix, and the opening layout's
       // final pass projects every page under the real count anyway.
       if (!story || provisional) return story;
+      // The next pass measures controls against the projected text. Changing
+      // PAGE or NUMPAGES (ECMA-376 Part 1, 17.16.5.44 and 17.16.5.42) later
+      // can move any w:sdt (CT_SdtRun, §17.5.2.31) in a w:hdr or w:ftr
+      // (CT_HdrFtr, §17.10.4 and §17.10.3), leaving a stale hit target.
+      const canWait = offscreen && (!story.part || !contentControlContextToken(story.part));
       let projector = story.pageFieldProjector;
       let dy = 0;
       if (!projector) {
@@ -878,7 +897,7 @@ export function finalizePageFieldProjection(
           changed = true;
           return done;
         }
-        if (furnitureWaits(page.index)) {
+        if (canWait) {
           later = true;
           return story;
         }
@@ -890,10 +909,10 @@ export function finalizePageFieldProjection(
           changed = true;
           return done;
         }
-        if (furnitureWaits(page.index)) {
+        if (canWait) {
           later = true;
           changed = true;
-          return deferLiveStory(story, projector);
+          return deferLiveStory(story, projector, previous);
         }
       }
       changed = true;
@@ -910,8 +929,14 @@ export function finalizePageFieldProjection(
       strippedStoryProjections.set(placed, { context, projector, dy });
       return placed;
     };
-    const header = project(page.header);
-    const footer = project(page.footer);
+    const header = project(page.header, prior?.header);
+    const footer = project(page.footer, prior?.footer);
+    // A completed story wins. Only reuse a deferred page with identical
+    // stories and the same body field inputs, including PAGEREF (§17.16.5.45).
+    if (later && prior && prior.header === header && prior.footer === footer) {
+      if (prior !== page) changed = true;
+      return prior;
+    }
     // Fast-out: a page assembled with no body page field carries `hasBodyPageFields: false`, so
     // its whole fragment/table walk is skipped. An `undefined` flag (a page built by a path that
     // does not stamp it) still walks, which is safe — over-walking never drops a substitution.
@@ -939,7 +964,8 @@ export function finalizePageFieldProjection(
       ...(footer !== undefined ? { footer } : {}),
       ...(fragments !== page.fragments ? { fragments } : {}),
     };
-    if (!later) rememberFinalized(page, { pageCount: memoCount, pageRefToken, result });
+    if (later) deferredPageMemos.set(page, { pageCount, pageRefToken, result });
+    else rememberFinalized(page, { pageCount: memoCount, pageRefToken, result });
     return result;
   });
 

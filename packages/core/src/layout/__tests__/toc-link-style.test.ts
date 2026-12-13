@@ -286,3 +286,37 @@ test('any run cascader drops the Hyperlink style ids a TOC range carries', () =>
   const outside = tocLinkCascader(cascade, ranges, () => 1)!;
   expect(outside([], [reference('37')])).toEqual(cascade([], [reference('37')]));
 });
+
+test('unrelated typing preserves TOC link metrics and an edited link invalidates them', () => {
+  const cascade = buildStyleCascadeTable(styles.root);
+  const readRanges = (label: string, suffix: string) =>
+    tocLinkRanges(
+      documentOf(
+        `<w:p>${tocBegin()}</w:p><w:p><w:hyperlink w:anchor="_TocA">${run(label)}</w:hyperlink></w:p>` +
+          `<w:p>${tocEnd}</w:p><w:p>${run(suffix)}</w:p>`
+      ),
+      cascade
+    );
+  const first = readRanges('Heading', 'a');
+  expect(first.size).toBe(1);
+  expect(readRanges('Heading', 'ab')).toBe(first);
+  const changed = readRanges('Heading 2', 'ab');
+  expect(changed).not.toBe(first);
+  expect([...changed.values()][0]![0]!.end).toBeGreaterThan([...first.values()][0]![0]!.end);
+});
+
+test('reusing TOC boundaries still detects a link added to a result paragraph', () => {
+  const cascade = buildStyleCascadeTable(styles.root);
+  const make = (content: string) =>
+    documentOf(`<w:p>${tocBegin()}</w:p><w:p>${content}</w:p><w:p>${tocEnd}</w:p>`);
+  const part = make(run('Heading'));
+  const body = part.root.children[0]!;
+  const linked = make(`<w:hyperlink w:anchor="_TocA">${run('Heading')}</w:hyperlink>`).root
+    .children[0]!;
+  if (body.kind !== 'body' || linked.kind !== 'body') throw Error('Missing body');
+  const children = body.children.map((p, i) => (i === 1 ? linked.children[i]! : p));
+  const edited = { ...part, root: { ...part.root, children: [{ ...body, children }] } };
+  expect(tocLinkRanges(part, cascade).size).toBe(0);
+  expect(tocLinkRanges(edited, cascade).size).toBe(1);
+  expect(tocLinkRanges(part, cascade).size).toBe(0);
+});

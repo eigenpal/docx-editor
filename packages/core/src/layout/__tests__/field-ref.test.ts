@@ -233,6 +233,23 @@ describe('resolveStoryRefFields', () => {
     expect(liveAt(part, context, 0, spec('term'))).toBe('Closing Date');
   });
 
+  test('REF finds a nested bookmark through row controls and skips unrelated plain cells', () => {
+    const row = (contents: string) => '<w:tr><w:tc>' + contents + '</w:tc></w:tr>';
+    const target = row('<w:p>' + bookmarked('term', 'Closing Date') + '</w:p>');
+    const nested = row('<w:tbl>' + target + '</w:tbl><w:p/>');
+    const part = document(
+      '<w:tbl>' +
+        row('<w:p/>') +
+        '<w:sdt><w:sdtContent>' +
+        nested +
+        '</w:sdtContent></w:sdt>' +
+        row(refField(' REF term ')) +
+        '</w:tbl>'
+    );
+    const context = contextUnder(TWO_LEVEL_NUMBERING, part);
+    expect(liveAt(part, context, 0, spec('term'))).toBe('Closing Date');
+  });
+
   test('missing bookmark and unnumbered target resolve to null (cached fallback)', () => {
     const part = document(
       `<w:p>${bookmarked('plain', 'no number here')}</w:p>` +

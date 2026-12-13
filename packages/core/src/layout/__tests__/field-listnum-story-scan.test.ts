@@ -49,6 +49,22 @@ describe('the story scan for LISTNUM fields', () => {
     expect(storyHasListNumFields(blocks(plain + cell(splitField)))).toBe(true);
   });
 
+  test('checks the changed row after a field-free scan, including a nested table', () => {
+    const [original] = blocks(cell(plain));
+    const [nested] = blocks(cell(cell(splitField) + plain));
+    if (original?.kind !== 'table' || nested?.kind !== 'table') throw new Error('expected tables');
+    expect(storyHasListNumFields([original])).toBe(false);
+    const changed = {
+      ...original,
+      children: [
+        ...original.children,
+        ...nested.children.filter((child) => child.kind === 'tableRow'),
+      ],
+    };
+    expect(storyHasListNumFields([changed])).toBe(true);
+    expect(storyHasListNumFields([original])).toBe(false);
+  });
+
   test('a simple field counts', () => {
     const simple =
       '<w:p><w:fldSimple w:instr="LISTNUM"><w:r><w:t>1)</w:t></w:r></w:fldSimple></w:p>';

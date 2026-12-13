@@ -171,7 +171,7 @@ export interface ResolvedRunStyle {
     readonly discretionary: boolean;
   };
   /**
-   * `w:vanish` (ECMA-376 §17.3.2.45): the run is hidden text.
+   * `w:vanish` (CT_OnOff, ECMA-376 Part 1, 17.3.2.41): the run is hidden text.
    *
    * Layout does not draw it AND does not paginate it — hidden index or comment text takes no
    * space at all. So this cannot be a paint-time opacity: a hidden run that is still measured
@@ -582,6 +582,38 @@ export function resolveRunStyle(
   if (latinLanguage) style.languageLatin = latinLanguage;
   if (eastAsiaLanguage) style.languageEastAsia = eastAsiaLanguage;
   if (bidiLanguage) style.languageComplex = bidiLanguage;
+  return style;
+}
+
+interface RecentStyle {
+  readonly props: readonly OoxmlProperty[];
+  readonly style: ResolvedRunStyle;
+}
+
+const recentByTheme = new WeakMap<ThemeFonts, RecentStyle[]>();
+
+/**
+ * Consecutive w:r (CT_R, ECMA-376 Part 1, 17.3.2.25) often share all
+ * w:rPr entries (CT_RPr, §17.3.2.28). The reader interns immutable properties.
+ * Check the complete sequence under the same theme, including its order.
+ * Only layout uses this path. Public resolveRunStyle accepts caller-owned lists.
+ */
+export function resolveLayoutRunStyle(
+  props: readonly OoxmlProperty[],
+  themeFonts?: ThemeFonts
+): ResolvedRunStyle {
+  if (!themeFonts || props.length > 64) return resolveRunStyle(props, themeFonts);
+  let recent = recentByTheme.get(themeFonts);
+  if (!recent) recentByTheme.set(themeFonts, (recent = []));
+  for (const entry of recent) {
+    if (entry.props.length !== props.length) continue;
+    let left = props.length;
+    while (left && entry.props[left - 1] === props[left - 1]) left--;
+    if (!left) return entry.style;
+  }
+  const style = resolveRunStyle(props, themeFonts);
+  if (recent.length === 8) recent.shift();
+  recent.push({ props: props.slice(), style });
   return style;
 }
 

@@ -1,3 +1,4 @@
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import type { OoxmlParagraphNode } from '../store/package/ooxml-tree.ts';
 import { parsedFieldScanOf } from '../store/package/field-nodes.ts';
 import { MAX_FIELD_INSTRUCTION_CHARS, MAX_FIELD_NESTING } from './field-instruction.ts';
@@ -18,8 +19,19 @@ export interface FieldProjectionSpans {
   readonly openFieldMarkerIds: ReadonlySet<string>;
 }
 
+const NO_IDS: ReadonlySet<string> = new Set();
+export const NO_FIELDS: FieldProjectionSpans = {
+  atomBeginIds: NO_IDS,
+  editableResultBeginIds: NO_IDS,
+  savedResultBeginIds: NO_IDS,
+  savedResultSimpleIds: NO_IDS,
+  coveredIds: NO_IDS,
+  openFieldMarkerIds: NO_IDS,
+};
+
 /** Prepare the field span indexes used by one paragraph projection. */
 export function fieldProjectionSpansOf(paragraph: OoxmlParagraphNode): FieldProjectionSpans {
+  if (!(paragraphContentFlags(paragraph) & FIELD)) return NO_FIELDS;
   const { spans: fields, openFieldMarkerIds } = parsedFieldScanOf(paragraph, {
     maxNesting: MAX_FIELD_NESTING,
     maxInstructionChars: MAX_FIELD_INSTRUCTION_CHARS,
