@@ -47,3 +47,14 @@ test('a moved box does not match', () => {
   (right[0]!.box as { y: number }).y += 1;
   expect(sameFragments(left, right)).toBe(false);
 });
+
+test('ambiguous JSON values use the serialized comparison', () => {
+  const a = fragments()[0] as ParagraphFragmentRecord;
+  const at = (y: number) => ({ ...a, box: { ...a.box, y } });
+  expect(sameFragments([at(NaN)], [at(Infinity)])).toBe(true);
+  expect(sameFragments([at(NaN)], [at(0)])).toBe(false);
+  expect(sameFragments([at(-0)], [at(0)])).toBe(true);
+  const extra = { ...a, box: { ...a.box, unused: undefined } };
+  expect(sameFragments([a], [extra])).toBe(true);
+  expect(sameFragments([a], [{ ...extra, lines: [] }])).toBe(false);
+});

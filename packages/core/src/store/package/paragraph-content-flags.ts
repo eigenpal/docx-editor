@@ -1,0 +1,79 @@
+import type { OoxmlNode } from './ooxml-tree.ts';
+import { MAX_XML_DEPTH } from './xml-reader.ts';
+
+export const FIELD = 1;
+export const BOOKMARK = 2;
+export const NESTED_PARAGRAPH = 4;
+export const LINK = 8;
+export const DRAWING = 16;
+export const DESCENDANT_ID = 32;
+export const MOVE_START = 64;
+const ALL = FIELD | BOOKMARK | NESTED_PARAGRAPH | LINK | DRAWING | DESCENDANT_ID | MOVE_START;
+const flags = new WeakMap<OoxmlNode, number>();
+
+/**
+ * The field, reference, review and font scans share this negative test on immutable
+ * w:p (CT_P, ECMA-376 Part 1, 17.3.1.22). Include generic and foreign names:
+ * a positive answer always leaves interpretation to the original reader.
+ * On a large or deep subtree give up the shortcut, never truncate a scan.
+ */
+export function paragraphContentFlags(paragraph: OoxmlNode): number {
+  if (paragraph.kind !== 'paragraph') return ALL;
+  const known = flags.get(paragraph);
+  if (known !== undefined) return known;
+  let found = 0;
+  let left = 4096;
+  let hasProperties = false;
+  function visit(node: OoxmlNode, depth: number): void {
+    if (--left < 0 || depth > MAX_XML_DEPTH) {
+      found = ALL;
+      return;
+    }
+    if (node.kind === 'textValue') return;
+    // w:fldChar (CT_FldChar, §17.16.18), w:fldSimple (CT_SimpleField, §17.16.19)
+    if (node.localName === 'fldChar' || node.localName === 'fldSimple') found |= FIELD;
+    else if (node.localName === 'bookmarkStart')
+      found |= BOOKMARK; // CT_Bookmark, §17.13.6.2
+    // w:drawing (CT_Drawing, §17.3.3.9), w:object (CT_Object, §17.3.3.19),
+    // and legacy or alternate representations all require the drawing walk.
+    else if (
+      node.localName === 'drawing' ||
+      node.localName === 'AlternateContent' ||
+      node.localName === 'pict' ||
+      node.localName === 'object'
+    )
+      found |= DRAWING;
+    else if (node.localName === 'hyperlink')
+      found |= LINK; // w:hyperlink, CT_Hyperlink, §17.16.22
+    else if (node.localName === 'p' || node.kind === 'table') found |= NESTED_PARAGRAPH;
+    // A story revision site needs w:id, for example w:ins and w:del
+    // (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14).
+    // Include all namespaces and names. A false positive only costs a full scan.
+    if (!(found & DESCENDANT_ID)) {
+      for (const attr of node.attributes) {
+        if (attr.localName === 'id') {
+          found |= DESCENDANT_ID;
+          break;
+        }
+      }
+    }
+    // The move scan also handles markers without an id. w:moveFromRangeStart
+    // and w:moveToRangeStart use CT_MoveBookmark (Part 1, 17.13.5.24 and 17.13.5.28).
+    if (node.kind === 'moveFromRangeStart' || node.kind === 'moveToRangeStart') found |= MOVE_START;
+    // The numbering scan needs every w:pPr (CT_PPr, §17.3.1.26).
+    if (node.kind === 'paragraphProperties') {
+      if (depth !== 1 || hasProperties) found |= NESTED_PARAGRAPH;
+      hasProperties = true;
+    }
+    for (const child of node.children) {
+      if (found === ALL) break;
+      visit(child, depth + 1);
+    }
+  }
+  for (const child of paragraph.children) {
+    if (found === ALL) break;
+    visit(child, 1);
+  }
+  flags.set(paragraph, found);
+  return found;
+}

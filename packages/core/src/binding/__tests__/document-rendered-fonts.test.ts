@@ -458,6 +458,29 @@ describe('collectRenderedFontFamilies', () => {
     expect(session.renderedFontFamilies()).toEqual(['Calibri']);
   });
 
+  test('editing one cell of a table inside a block control updates its rendered fonts', () => {
+    const row = (value: string) => `<w:tr><w:tc><w:p>${value}</w:p></w:tc></w:tr>`;
+    const session = open(
+      docx({
+        body:
+          '<w:sdt><w:sdtContent><w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+          row('') +
+          row(run('Garamond', 'other')).repeat(36) +
+          '</w:tbl></w:sdtContent></w:sdt>',
+        styles: styles(
+          '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr></w:rPrDefault></w:docDefaults>'
+        ),
+      })
+    );
+    expect(session.renderedFontFamilies()).toEqual(['Garamond']);
+    const [paragraphId] = session.paragraphIds();
+    expect(
+      session.applyTreeOps([{ op: 'insertText', paragraphId: paragraphId!, offset: 0, text: 'Z' }])
+        .committed
+    ).toBe(true);
+    expect([...session.renderedFontFamilies()].sort()).toEqual(['Calibri', 'Garamond']);
+  });
+
   test('hostile names never reach the catalog: they render in the unmatched face', () => {
     const long = 'A'.repeat(500);
     const session = open(

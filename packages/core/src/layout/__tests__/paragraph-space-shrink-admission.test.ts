@@ -1,6 +1,8 @@
 import { spacingOf as spansSpacing } from './shrunk-space.ts';
 import { expect, test } from 'bun:test';
 import { layoutContext, load } from './anchored-drawing-test-fixtures.ts';
+import { spaceShrinkFit } from '../paragraph-space-shrink.ts';
+import { DEFAULT_RUN_STYLE } from '../run-style.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { linesOf, type LineRecord, type TextMeasurer } from '../semantic-records.ts';
@@ -21,6 +23,30 @@ const measurer: TextMeasurer = {
     return { height: 14, baseline: 11 };
   },
 };
+
+test('a resolved face can shrink a space that the preview face could not shrink', () => {
+  // The same style can survive font loading. A 12 pt face has a 3 pt quarter-em floor.
+  const style = { ...DEFAULT_RUN_STYLE, fontSizePt: 12 };
+  const fit = (space: number) => {
+    const width = 10 + space;
+    return spaceShrinkFit(
+      [
+        {
+          text: 'a ',
+          style,
+          range: { paragraphId: 'a', start: 0, end: 2 },
+          box: { x: 0, y: 0, width, height: 14 },
+        },
+      ],
+      { ...measurer, measure: (text) => (text === ' ' ? space : 10) },
+      { text: 'b', style, lineWidth: width, available: width + 9, wordEnds: true },
+      { floor: 'quarterEm', limit: 0.25, cost: 0, hangsMarks: false }
+    );
+  };
+  expect(fit(3)).toBe(false);
+  expect(fit(4)).toBe('inside');
+  expect(fit(3)).toBe(false);
+});
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +

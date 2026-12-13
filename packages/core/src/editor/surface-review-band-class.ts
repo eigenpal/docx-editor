@@ -112,6 +112,20 @@ function decisionOf(key: string): string {
   return at === -1 ? key : key.slice(0, at);
 }
 
+// Typing inside a run changes review offsets or text, but generally keeps
+// the same decision keys. Compare the changed slots only. The sequence
+// must agree exactly so the last occurrence of a duplicate key still wins.
+function sameDecisions(previous: readonly ReviewItem[], next: readonly ReviewItem[]): boolean {
+  if (previous === next) return true;
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i++) {
+    const a = previous[i]!,
+      b = next[i]!;
+    if (a !== b && (a.id !== b.id || a.kind !== b.kind)) return false;
+  }
+  return true;
+}
+
 /**
  * The items the measured bands belong to, by key.
  *
@@ -131,10 +145,25 @@ export function createBandItemLookup(): (
     readonly items: readonly ReviewItem[];
     readonly rects: readonly KeyedBandRect[];
     readonly byKey: ReadonlyMap<string, ReviewItem>;
+    readonly slots: ReadonlyMap<string, number>;
   } | null = null;
   return (items, rects) => {
     if (last && last.items === items && last.rects === rects) return last.byKey;
     const byKey = new Map<string, ReviewItem>();
+    if (
+      last &&
+      rects.length > 0 &&
+      rects.length === last.rects.length &&
+      items.length > rects.length &&
+      rects.every((rect, i) => rect.key === last!.rects[i]!.key) &&
+      sameDecisions(last.items, items)
+    ) {
+      const slots = last.slots;
+      for (const [key, index] of slots) byKey.set(key, items[index]!);
+      last = { items, rects, byKey, slots };
+      return byKey;
+    }
+    const slots = new Map<string, number>();
     if (rects.length > 0) {
       const decisions = new Set<string>();
       for (const rect of rects) decisions.add(decisionOf(rect.key));
@@ -150,13 +179,17 @@ export function createBandItemLookup(): (
         }
         ids.add(parsed.id);
       }
-      for (const item of items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]!;
         if (ids !== null && !ids.has(item.id)) continue;
         const key = reviewItemKey(item);
-        if (decisions.has(key)) byKey.set(key, item);
+        if (decisions.has(key)) {
+          byKey.set(key, item);
+          slots.set(key, i);
+        }
       }
     }
-    last = { items, rects, byKey };
+    last = { items, rects, byKey, slots };
     return byKey;
   };
 }

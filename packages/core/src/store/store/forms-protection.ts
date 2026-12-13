@@ -4,6 +4,7 @@ import {
   readDocumentProtection,
   trackedChangesProtectionRefusal,
 } from '../package/document-protection.ts';
+import { createRecentRootCache } from './recent-root-cache.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { TreeOpRejection } from './tree-op-validate.ts';
 
@@ -92,46 +93,53 @@ function isTrue(value: string | undefined): boolean {
   return value !== '0' && value !== 'false' && value !== 'off';
 }
 
+// Keep only recent revisions. A long undo history can retain many complete roots.
+const unprotectedNodes = createRecentRootCache<ReadonlySet<string>>(4);
+const withoutSectionBreak = new WeakSet<OoxmlNode>();
+
 /**
- * Whether the section owning a node still has form protection on.
- *
- * `w:formProt` is per-section, so a protected document may carry an unprotected section. The
- * owning section is the first `w:sectPr` at or after the node in body order, which is how a
- * section's extent is expressed in the body at all.
+ * Resolve w:formProt (CT_OnOff, ECMA-376 Part 1, 17.6.6) under w:documentProtection
+ * (CT_DocProtect, §17.15.1.29) once for each immutable part. The first following
+ * w:sectPr (CT_SectPr, §17.6.17 and §17.6.18) controls each node. Reverse document
+ * order finds it for every field in one pass. Missing nodes stay protected.
  */
 export function sectionProtectsForms(part: OoxmlPart, nodeId: string): boolean {
-  let seenTarget = false;
-  let answer = true;
-  const walk = (node: OoxmlNode): boolean => {
-    if (node.kind === 'textValue') return false;
-    if (node.id === nodeId) seenTarget = true;
-    if (
-      seenTarget &&
-      node.namespaceUri === WML_NAMESPACE_URI &&
-      node.localName === 'sectPr' &&
-      node.id !== nodeId
-    ) {
-      const formProt = node.children.find(
-        (child) =>
-          child.kind !== 'textValue' &&
-          child.namespaceUri === WML_NAMESPACE_URI &&
-          child.localName === 'formProt'
+  const cached = unprotectedNodes.get(part.root);
+  if (cached) return !cached.has(nodeId);
+  const exempt = new Set<string>();
+  let protectedSection = true;
+  let boundaries = 0;
+  const walk = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    // Remember only the absence of a boundary in an immutable block. Its protection
+    // can change when a later section changes. In an exempt section every descendant
+    // still needs an entry, even in a block we have seen before.
+    const block = node.kind === 'paragraph' || node.kind === 'table' || node.kind === 'tableRow';
+    if (block && protectedSection && withoutSectionBreak.has(node)) return;
+    const before = boundaries;
+    for (let i = node.children.length - 1; i >= 0; i--) walk(node.children[i]!);
+    if (!protectedSection) exempt.add(node.id);
+    if (node.namespaceUri !== WML_NAMESPACE_URI || node.localName !== 'sectPr') {
+      if (block && boundaries === before) withoutSectionBreak.add(node);
+      return;
+    }
+    boundaries++;
+    const flag = node.children.find(
+      (child) =>
+        child.kind !== 'textValue' &&
+        child.namespaceUri === WML_NAMESPACE_URI &&
+        child.localName === 'formProt'
+    );
+    protectedSection =
+      !flag ||
+      flag.kind === 'textValue' ||
+      isTrue(
+        flag.attributes.find(
+          (entry) => entry.localName === 'val' && entry.namespaceUri === WML_NAMESPACE_URI
+        )?.value
       );
-      // No `w:formProt` on the section leaves the document's own protection in force.
-      if (formProt && formProt.kind !== 'textValue') {
-        answer = isTrue(
-          formProt.attributes.find(
-            (entry) => entry.localName === 'val' && entry.namespaceUri === WML_NAMESPACE_URI
-          )?.value
-        );
-      }
-      return true;
-    }
-    for (const child of node.children) {
-      if (walk(child)) return true;
-    }
-    return false;
   };
   walk(part.root);
-  return answer;
+  unprotectedNodes.set(part.root, exempt);
+  return !exempt.has(nodeId);
 }

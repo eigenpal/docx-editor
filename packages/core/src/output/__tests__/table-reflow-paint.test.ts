@@ -246,6 +246,37 @@ describe('moving table cells to new column widths', () => {
     expect(state.container.querySelector('.docx-table-cell')).toBe(firstCell);
   });
 
+  test('a new paragraph box height keeps unchanged text nodes', () => {
+    const state = open(autoTable(rowsOf(3), BORDERS('single')), { scale: 1.5 });
+    const id = cellParagraphId(state.part, 1, 0);
+    const before = cellParagraphs(state.container).get(id)!;
+    const ink = before.querySelector('.layout-run')!;
+    expect(ink).toBeTruthy();
+    const move = (block: BlockFragmentRecord): BlockFragmentRecord => {
+      if (block.kind === 'paragraph')
+        return block.paragraphId === id
+          ? { ...block, box: { ...block.box, height: block.box.height + 0.125 } }
+          : block;
+      return {
+        ...block,
+        rows: block.rows.map((row) => ({
+          ...row,
+          cells: row.cells.map((cell) => ({ ...cell, blocks: cell.blocks.map(move) })),
+        })),
+      };
+    };
+    const height = before.style.height;
+    state.layout = {
+      ...state.layout,
+      pages: state.layout.pages.map((page) => ({ ...page, fragments: page.fragments.map(move) })),
+    };
+    paintSemanticLayout(state.container, state.layout, state.options);
+    expectColdPaint(state);
+    const after = cellParagraphs(state.container).get(id)!;
+    expect(after.style.height).not.toBe(height);
+    expect(after.querySelector('.layout-run')).toBe(ink);
+  });
+
   test('a zoomed paint reuses elements and still matches a cold paint', () => {
     const state = open(autoTable(rowsOf(8), BORDERS('single')), { scale: 1.5 });
     const cells = cellsById(state.container);

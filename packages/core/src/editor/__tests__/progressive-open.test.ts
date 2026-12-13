@@ -632,8 +632,14 @@ describe('a large open laid out in slices', () => {
         offset: text[surface.session.paragraphIds().indexOf(last)]!.length,
       };
       surface.setSelection({ anchor: end, head: end });
+      // Pause in the next prefix. A split at the cut must keep the new
+      // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) on screen without laying
+      // out the rest of the old document on this keystroke.
+      expect(continueProgressiveOpen(surface, 0)).toBe(false);
       surface.splitParagraph();
       surface.type('x');
+      expect(signature(surface.layout())).toHaveLength(laidOut.length + 1);
+      expect(continueProgressiveOpen(surface, 0)).toBe(false);
       surface.splitParagraph();
       surface.type('y');
       expect(progressiveOpenPending(surface)).toBe(true);
@@ -701,21 +707,15 @@ describe('a large open laid out in slices', () => {
     }
   }, 60_000);
 
-  test('a long table after the first slice is hashed a row at a time', () => {
+  test('the surface keys a long table without hashing its rows during open', () => {
     const bytes = longTableDocx();
-    const surface = slicedMount(bytes);
     const recorder = layoutNodeTokenVisitTestRecorder();
+    const surface = slicedMount(bytes);
     try {
-      let most = 0;
-      do recorder.reset();
-      while (
-        !continueProgressiveOpen(surface, 0) &&
-        ((most = Math.max(most, recorder.nodeVisits)), true)
-      );
-      // The table has 600 rows of about a dozen nodes each. Hashed whole, one slice visited
-      // all of them; a row at a time, no slice visits more than a few rows' worth.
-      expect(most).toBeGreaterThan(0);
-      expect(most).toBeLessThan(600);
+      while (!continueProgressiveOpen(surface, 0)) {
+        // Open the full 600-row table in short steps.
+      }
+      expect(recorder.nodeVisits).toBe(0);
       expect(signature(surface.layout())).toEqual(unslicedSignature(bytes));
     } finally {
       recorder.dispose();

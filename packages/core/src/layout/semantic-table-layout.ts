@@ -1,10 +1,10 @@
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { withStoryLineGrid } from './line-grid.ts';
 import { cellEdgeNeighbours, withNestedTableLead } from './cell-edge-neighbours.ts';
 import { listLayoutToken } from './list-marker-reuse.ts';
 import { reuseParagraphAtWidth } from './paragraph-cache-width-reuse.ts';
 import { cellParagraphInputs, cellParagraphBreakInputs } from './cell-paragraph-inputs.ts';
 import { adjustedBreakIndex, paragraphKeeps } from './pagination-keeps.ts';
-import { firstRowContentDeps } from './table-fragment-content-insets.ts';
 import {
   endRowInsets,
   exactOpeningExtensionPt,
@@ -62,13 +62,17 @@ import {
   rowOpeningGapPt,
   cellSpacingGeometry,
   spacedCellBox,
-  closingCellSpacingPt,
   sumCols,
 } from './table-cell-spacing.ts';
 import { cellLineFits, clipsExactCellRow, rowFlowBounds } from './table-cell-paragraph-options.ts';
 import { exclusionLayoutToken } from './drawing-exclusion.ts';
 import { paragraphLayoutKey } from './layout-cache.ts';
 import { cellBreakKeyInputs, cellBreakKeyParts } from './cell-break-key.ts';
+import {
+  singleCellParagraph,
+  rememberSingleCellParagraph,
+  repeatSingleCellParagraph,
+} from './single-cell-paragraph.ts';
 import { rememberCellLine } from './table-row-geometry-reuse.ts';
 import { alignCellLine } from './cell-line-alignment.ts';
 import { inlinePictureClip, withInlinePictureRoom } from './drawing-page-clip.ts';
@@ -124,11 +128,7 @@ import {
   paragraphBarStroke,
   paragraphFillBox,
 } from './paragraph-fragment-borders.ts';
-import {
-  type SemanticTableCell,
-  type SemanticTableRow,
-  type SemanticTableStructure,
-} from './semantic-table.ts';
+import { type SemanticTableCell, type SemanticTableRow } from './semantic-table.ts';
 import type {
   BlockFragmentRecord,
   LineRecord,
@@ -136,7 +136,6 @@ import type {
   ParagraphBottomBorderRecord,
   ParagraphFragmentRecord,
   TableCellFragmentRecord,
-  TableFragmentRecord,
   TableRowFragmentRecord,
 } from './semantic-records.ts';
 import {
@@ -146,9 +145,7 @@ import {
   listMarkerFirstLineMetrics,
   publishListMarker,
 } from './list-marker.ts';
-import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
 import { cellListItem } from './cell-list-marker.ts';
-import { type CellContentInsets } from './table-cell-geometry.ts';
 import { authoredRowMinimumFloorPt } from './table-row-minimum-insets.ts';
 import {
   cellFlowBox,
@@ -156,7 +153,6 @@ import {
   rememberVerticalCellRelayouts,
   waitsForRowHeight,
 } from './table-cell-text-direction.ts';
-import { finalizeTableRows } from './table-fragment-finalize.ts';
 import { cellAnchorFlow, cellAnchorScope } from './cell-anchor-layout.ts';
 import {
   cellBottomWithAnchors,
@@ -269,6 +265,15 @@ function placeCellParagraph(
     borders,
     shading,
   } = layoutInputs;
+  const single =
+    !listItem &&
+    previousSpaceAfter === 0 &&
+    !layoutInputs.contextualSpacing &&
+    singleCellParagraph(options);
+  if (single) {
+    const placed = repeatSingleCellParagraph(paragraph, layoutInputs, originX, top, deps, options);
+    if (placed) return placed;
+  }
   const edgeSpacing = cellAutoSpacing(authoredSpacing, props, {
     firstInCell: options?.firstInCell === true,
     lastInCell: options?.lastInCell === true,
@@ -427,11 +432,13 @@ function placeCellParagraph(
     });
   let reportedKey: string | undefined;
   const breakRemainder = (): readonly PendingLine[] => {
-    const key = (reportedKey = keyFrom(startOffset));
-    if (deps.cache) deps.onCellBreakKey?.(key);
+    // A probe without a cache only needs a key if the w:tc (CT_Tc,
+    // ECMA-376 Part 1, 17.4.65) actually continues. carry() asks for it then.
+    const key = deps.cache ? (reportedKey = keyFrom(startOffset)) : null;
+    if (key !== null) deps.onCellBreakKey?.(key);
     return breakPreparedParagraphLazily(
       deps.cache,
-      deps.cache ? key : null,
+      key,
       () => ({
         compatibilityMode: deps.compatibilityMode,
         paragraph,
@@ -476,7 +483,12 @@ function placeCellParagraph(
         },
       }),
       () =>
-        deps.cache && !rtl && startOffset === 0 && pageZones.length === 0 && !listItem
+        deps.cache &&
+        key !== null &&
+        !rtl &&
+        startOffset === 0 &&
+        pageZones.length === 0 &&
+        !listItem
           ? reuseParagraphAtWidth(deps.cache, paragraph, key, available)
           : undefined
     );
@@ -520,7 +532,8 @@ function placeCellParagraph(
   // Decide the cut before publishing line ids or drawings. A widow retreat must not
   // leave side effects from a line that will actually be placed on the following page.
   const lineTops: number[] = [];
-  const anchorFit = cellAnchorPageFit(paragraph, deps, top, options);
+  const hasDrawings = !!(paragraphContentFlags(paragraph) & DRAWING);
+  const anchorFit = hasDrawings ? cellAnchorPageFit(paragraph, deps, top, options) : null;
   let probeY = y;
   for (let lineIndex = lineStart; lineIndex < lines.length; lineIndex += 1) {
     const pendingLine = lines[lineIndex]!;
@@ -597,15 +610,12 @@ function placeCellParagraph(
     const lineAvailableWidth = Math.max(1, available - (lineIndex === 0 ? firstLineOffset : 0));
     // Spans and inline drawings come from one pen, so they share one origin.
     const penX = originX - (rtl && lineIndex === 0 ? firstLineOffset : 0);
-    const cellClip = inlinePictureClip(
-      deps.inlinePictureRoom,
-      { x: originX, width: cellContentWidth },
-      top,
-      maxBottom
-    );
-    const placedDrawings = pendingLine.drawings.map((drawing) =>
-      Object.freeze({ ...shiftInlineDrawingRecord(drawing, penX, y), paragraphId })
-    );
+    const placedDrawings =
+      pendingLine.drawings.length === 0
+        ? pendingLine.drawings
+        : pendingLine.drawings.map((drawing) =>
+            Object.freeze({ ...shiftInlineDrawingRecord(drawing, penX, y), paragraphId })
+          );
     const content = alignCellLine(
       pendingLine,
       paragraphId,
@@ -620,9 +630,18 @@ function placeCellParagraph(
     const { spans: alignedSpans, offset: alignOffset } = content;
     if (lineIndex === lineStart)
       firstAlignOffset = listMarkerLineOffset(alignOffset, lineAvailableWidth);
-    const alignedDrawings = content.drawings.map((drawing) =>
-      clipInlineDrawingRecordToRegion(drawing, cellClip)
-    );
+    let alignedDrawings = content.drawings;
+    if (alignedDrawings.length) {
+      const cellClip = inlinePictureClip(
+        deps.inlinePictureRoom,
+        { x: originX, width: cellContentWidth },
+        top,
+        maxBottom
+      );
+      alignedDrawings = alignedDrawings.map((drawing) =>
+        clipInlineDrawingRecordToRegion(drawing, cellClip)
+      );
+    }
     const collapsed = collapseHeight || (isLastLine && !!hideTail);
     rawRecords.push({
       id: deps.nextLineId(paragraphId, pendingLine.start, priorLineCount + lineIndex),
@@ -865,17 +884,18 @@ function placeCellParagraph(
     },
   };
 
-  publishCellParagraphAnchors(deps, {
-    paragraph,
-    paragraphId,
-    paragraphBox: anchorParagraphBox(fragment),
-    lines: records,
-    originX,
-    top,
-    maxBottom,
-    cellContentWidth,
-    anchorScope,
-  });
+  if (hasDrawings)
+    publishCellParagraphAnchors(deps, {
+      paragraph,
+      paragraphId,
+      paragraphBox: anchorParagraphBox(fragment),
+      lines: records,
+      originX,
+      top,
+      maxBottom,
+      cellContentWidth,
+      anchorScope,
+    });
 
   if (
     complete &&
@@ -886,8 +906,8 @@ function placeCellParagraph(
     !rtl &&
     !listItem &&
     !anchorDisplacement
-  )
-    rememberCellLine(
+  ) {
+    const movable = rememberCellLine(
       fragment,
       paragraph,
       lines,
@@ -898,6 +918,9 @@ function placeCellParagraph(
       reportedKey,
       { appliedBefore, topExtent, appliedAfter }
     );
+    if (single && movable && reportedKey)
+      rememberSingleCellParagraph(paragraph, fragment, lines, reportedKey, originX);
+  }
   return {
     fragment,
     bottom: placedBottom,
@@ -1404,11 +1427,15 @@ export function layoutRowFragmentBounded(
     let fitted = false;
     let nestedSplitBlocked = false;
     // Pictures paint over the cell margins and crop at the cell box (a btLr cell: its text).
-    const pictureRoom = vertical ? undefined : { left: cellX, right: cellX + cellW };
-    const cellDeps = withInlinePictureRoom(
-      withCellFloatBox(flowDeps, cell.blocks, pictureRoom, rowTop),
-      pictureRoom
-    );
+    // Only a cell with w:drawing (CT_Drawing, §17.3.3.9), an alternative
+    // representation or a nested table needs its own clipping coordinates.
+    let cellDeps = flowDeps;
+    if (cell.blocks.some((block) => paragraphContentFlags(block) & DRAWING)) {
+      const room = vertical ? undefined : { left: cellX, right: cellX + cellW };
+      cellDeps = withInlinePictureRoom(withCellFloatBox(flowDeps, cell.blocks, room, rowTop), room);
+    } else if (flowDeps.cellFloatBox) {
+      cellDeps = withCellFloatBox(flowDeps, cell.blocks, undefined, rowTop);
+    }
     const flowTo = (right: number, relayout = false): ReturnType<typeof flowBlocksInBoxBounded> =>
       flowBlocksInBoxBounded(
         cell.blocks,
@@ -1622,76 +1649,5 @@ export function layoutRowFragmentBounded(
     remainder: complete ? null : remainderCursors,
     fitted: anyFitted || row.cells.every((cell) => cell.vMergeContinue) || clipExact,
     nestedSplitBlocked: anyNestedBlocked,
-  };
-}
-
-/** Lay out every row of a structure (no pagination) and finalize merges/borders. */
-export function layoutTableFragment(
-  structure: SemanticTableStructure,
-  left: number,
-  top: number,
-  fragmentIndex: number,
-  tableId: string,
-  depth: number,
-  deps: TableFlowDeps,
-  isHeaderRepeat: (row: SemanticTableRow) => boolean = () => false
-): { readonly fragment: TableFragmentRecord; readonly bottom: number } {
-  // No merge planning here, deliberately. Planning gives a head a bound it can hand a
-  // remainder back against, and the only lossless answer to that is to place the row again —
-  // which needs a sink the discarded attempt's anchored drawings can be taken back from.
-  // This function publishes straight through the `deps` it is handed and has none, so it
-  // sizes merged heads the way this file did before it planned anything. A caller that wants
-  // the planning has to bring a rollback-able sink with it, as `emitNestedTable` does.
-  const rawRows: TableRowFragmentRecord[] = [];
-  const occurrenceInsets = new Map<
-    TableRowFragmentRecord,
-    ReadonlyMap<string, CellContentInsets>
-  >();
-  let y = top;
-  for (const [index, row] of structure.rows.entries()) {
-    const rowDeps = index === 0 ? firstRowContentDeps(structure, row, deps) : deps;
-    const placed = layoutRowFragment(
-      row,
-      structure.columnWidthsPt,
-      left,
-      y,
-      isHeaderRepeat(row),
-      depth,
-      rowDeps,
-      structure.cellSpacingPt
-    );
-    rawRows.push(placed.record);
-    if (rowDeps.cellContentInsets) occurrenceInsets.set(placed.record, rowDeps.cellContentInsets);
-    y = placed.bottom;
-  }
-  y += closingCellSpacingPt(structure);
-  const rows = finalizeTableRows(
-    rawRows,
-    structure,
-    structure.rows,
-    deps.borderOwnershipBudget,
-    deps.vMergeResolveBudget,
-    undefined,
-    undefined,
-    undefined,
-    occurrenceInsets
-  );
-  const width = sumCols(structure.columnWidthsPt, 0, structure.columnWidthsPt.length);
-  const rowOrdinals = new Map<string, number>();
-  return {
-    fragment: annotateTableFragmentGeometry(
-      {
-        kind: 'table',
-        id: `${tableId}#f${fragmentIndex}`,
-        tableId,
-        fragmentIndex,
-        rows,
-        box: { x: left, y: top, width, height: y - top },
-      },
-      structure.columnWidthsPt,
-      depth,
-      rowOrdinals
-    ),
-    bottom: y,
   };
 }

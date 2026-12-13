@@ -69,6 +69,26 @@ describe('contentControlsIn default-option cache', () => {
     }
   });
 
+  test('a text leaf outside a control keeps the list, but a leaf inside replaces its entry', () => {
+    const part = parseDoc(
+      '<w:p><w:r><w:t>Outside</w:t></w:r>' +
+        '<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Inside</w:t></w:r></w:sdtContent></w:sdt></w:p>'
+    );
+    const paragraphId = storyParagraphs(bodyStoryRoot(part)!)[0]!.id;
+    const controls = contentControlsIn(part.root);
+    expect(controls).toHaveLength(1);
+    const insert = (source: OoxmlPart, offset: number) =>
+      apply(source, { op: 'insertText', paragraphId, offset, text: 'X' });
+    const beside = insert(part, 2);
+    expect(contentControlsIn(beside.root)).toBe(controls);
+    expect(controls).toEqual(contentControlsIn(beside.root, {}));
+    const inside = insert(beside, 10);
+    const next = contentControlsIn(inside.root);
+    expect(next[0]!.node).not.toBe(controls[0]!.node);
+    expect(next).toEqual(contentControlsIn(inside.root, {}));
+    expect(contentControlsIn(part.root)).toBe(controls);
+  });
+
   test('same root returns the cached array on a second default call', () => {
     const part = nestedDoc();
     const first = contentControlsIn(part.root);

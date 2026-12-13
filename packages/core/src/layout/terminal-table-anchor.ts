@@ -13,9 +13,9 @@ import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
-  layoutTableFragment,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
+import { layoutTableFragment, measureTableBottom } from './table-unpaginated-layout.ts';
 import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
@@ -320,16 +320,8 @@ export function placeTerminalTextTables(
       top > contentHeight
     )
       return undefined;
-    const probe = layoutTableFragment(
-      structure,
-      left,
-      top,
-      0,
-      group.tables[index]!.id,
-      0,
-      probeDeps
-    );
-    if (!Number.isFinite(probe.bottom) || probe.bottom > contentHeight + 0.001) return undefined;
+    const probeBottom = measureTableBottom(structure, left, top, probeDeps);
+    if (!Number.isFinite(probeBottom) || probeBottom > contentHeight + 0.001) return undefined;
     // Collision handling is outside this lane. Never introduce overlapping table text.
     if (
       placements.some(
@@ -337,12 +329,12 @@ export function placeTerminalTextTables(
           left < placed.right &&
           left + width > placed.left &&
           top < placed.bottom &&
-          probe.bottom > placed.top
+          probeBottom > placed.top
       )
     )
       return undefined;
-    bottom = Math.max(bottom, probe.bottom);
-    placements.push({ left, top, right: left + width, bottom: probe.bottom });
+    bottom = Math.max(bottom, probeBottom);
+    placements.push({ left, top, right: left + width, bottom: probeBottom });
   }
   const cellBreakKeys: string[][] = [];
   const fragments = structures.map((structure, index) => {

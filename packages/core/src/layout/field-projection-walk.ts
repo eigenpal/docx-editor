@@ -71,7 +71,7 @@ import { captureFieldResultDrawing, emitAtomicFieldResult } from './field-result
 import { legacyCheckboxAccessibleName } from '../store/package/legacy-checkbox-accessibility.ts';
 import { legacyFormFieldDataOf } from '../store/package/field-nodes.ts';
 import { plainRefSpec } from './field-ref-parse.ts';
-import { fieldProjectionSpansOf } from './field-projection-spans.ts';
+import { fieldProjectionSpansOf, NO_FIELDS } from './field-projection-spans.ts';
 import {
   isSimpleFormText,
   markSavedResultPieces,
@@ -95,7 +95,7 @@ import {
   type RevisionAttribution,
 } from './revision-projection.ts';
 import { resolvedFormatChangeOf } from './revision-formatting-projection.ts';
-import { resolveRunStyle, type ResolvedRunStyle } from './run-style.ts';
+import { resolveLayoutRunStyle, type ResolvedRunStyle } from './run-style.ts';
 import { equationAtom } from './equation-piece.ts';
 import { createBidiDirectiveStack } from './bidi-directives.ts';
 import type { SpanLinkRecord } from './semantic-records.ts';
@@ -167,6 +167,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   let revisions: readonly RevisionAttribution[] = NO_REVISIONS;
   const directives = createBidiDirectiveStack(); // `w:dir` and `w:bdo`, held like `revisions`.
 
+  const markupSettings = displayMode === 'all-markup' ? authorFilter?.revisionMarkup : undefined;
   const push = (
     text: string,
     props: readonly OoxmlProperty[],
@@ -185,15 +186,17 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       authorFilter
     );
     if (published === null) return;
-    const markup = projectRevisionMarkup(
-      text,
-      style,
-      projected,
-      displayMode === 'all-markup' ? authorFilter?.revisionMarkup : undefined,
-      markupRevisionOf(published, paragraph, authorFilter)
-    );
-    if (markup.hidden) return recordHiddenMarkup(changeSites, start, end, published);
-    ({ text, style, projected } = markup);
+    if (markupSettings) {
+      const markup = projectRevisionMarkup(
+        text,
+        style,
+        projected,
+        markupSettings,
+        markupRevisionOf(published, paragraph, authorFilter)
+      );
+      if (markup.hidden) return recordHiddenMarkup(changeSites, start, end, published);
+      ({ text, style, projected } = markup);
+    }
     const attributed = withRunFormatSite(
       published,
       extras?.revisionsOverride ? (extras.formatSiteOverride ?? null) : runFormatSite
@@ -245,11 +248,6 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     // The walk has already left any wrapper around this field, so its attribution comes from
     // what was captured on the way in rather than from the live stack.
     //
-    // Which is also why VISIBILITY has to be asked of the captured stack here rather than left
-    // to the emitters: a field wrapped whole in `w:ins`/`w:del` used never to form an atom at
-    // all, so this path could not meet one — until `atomicFieldSpansOf` learned to descend into
-    // revision wrappers. Without this, an inserted page number painted its digits in the
-    // ORIGINAL view, which is the one view that must show the document before that insertion.
     if (!revisionsVisible(pending.resultRevisions, displayMode, authorFilter)) {
       if (deletedRanges && revisionsAreDeletion(pending.resultRevisions)) {
         appendModelRange(deletedRanges, start, end);
@@ -462,7 +460,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
   const processRun = (run: OoxmlNode, runDepth: number): void => {
     if (run.kind !== 'run') return;
     const props = runPropertiesOf(run, inheritedRunProperties, cascadeRuns);
-    const style = resolveRunStyle(props, themeFonts);
+    const style = resolveLayoutRunStyle(props, themeFonts);
     runFormatSite = resolvedFormatChangeOf(
       run.children.find((child) => child.kind === 'runProperties'),
       authorFilter
@@ -491,6 +489,11 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       }
 
       if (grand.kind === 'runProperties') continue;
+      // No field can capture this w:t (CT_Text, ECMA-376 Part 1, 17.3.3.31).
+      if (spans === NO_FIELDS && grand.kind === 'text') {
+        pushRunContent(grand, props, style);
+        continue;
+      }
       // An open list field's markers: its result is this paragraph's ordinary content.
       if (spans.openFieldMarkerIds.has(grand.id)) continue;
 
@@ -915,7 +918,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     if (containerDepth >= MAX_INLINE_CONTAINER_DEPTH) return;
     const unsupported = unsupportedContentOf(child);
     if (unsupported) {
-      const style = resolveRunStyle(inheritedRunProperties, themeFonts);
+      const style = resolveLayoutRunStyle(inheritedRunProperties, themeFonts);
       if (!style.hidden && revisionsVisible(revisions, displayMode, authorFilter))
         push('\uFFFC', inheritedRunProperties, style, true, offset, offset, { unsupported });
       return;
@@ -925,7 +928,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       const start = offset++;
       if (revisionsAreDeletion(revisions) && deletedRanges)
         appendModelRange(deletedRanges, start, offset);
-      const text = resolveRunStyle(inheritedRunProperties, themeFonts);
+      const text = resolveLayoutRunStyle(inheritedRunProperties, themeFonts);
       const display = isOmmlDisplay(child) || soleEquation;
       const { style, extras: atom } = equationAtom(equation, text, display);
       if (!style.hidden && !revisionsVisible(revisions, displayMode, authorFilter))

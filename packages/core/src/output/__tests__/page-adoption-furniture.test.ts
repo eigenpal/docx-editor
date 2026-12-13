@@ -44,7 +44,7 @@ function autoTable(rows: number, cell: (r: number, c: number) => string): string
 }
 
 /** A package whose single section shows `Page N` in its footer. */
-function docxWithPageFooter(body: string): Uint8Array {
+function docxWithPageFooter(body: string, field: 'PAGE' | 'NUMPAGES' = 'PAGE'): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -62,7 +62,7 @@ function docxWithPageFooter(body: string): Uint8Array {
     ),
     'word/footer1.xml': strToU8(
       `<w:ftr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>` +
-        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>'
+        `<w:fldSimple w:instr=" ${field} "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr>` +
@@ -146,6 +146,46 @@ describe('adopting pages whose furniture layout rebuilt', () => {
     expect(container.innerHTML).toBe(coldPaint(after, { scale: 1 }));
     expect(Array.from(container.children).every((sheet, i) => sheet === sheets[i])).toBe(true);
     expect(cells(container).every((cell, i) => cell === painted[i])).toBe(true);
+  });
+
+  test('a changed page count updates every footer inside its existing band', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const mounted = mountPaginatedSurface(container, docxWithPageFooter(runs('One'), 'NUMPAGES'), {
+      scale: 1,
+    });
+    if (!mounted.ok) throw new Error(mounted.reason);
+    const surface = mounted.surface;
+    surfaces.push({ surface, container });
+    const rendered = document.createElement('div');
+    const before = surface.layout();
+    paintSemanticLayout(rendered, before, { scale: 1 });
+    const footer = () => rendered.querySelector<HTMLElement>('[data-docx-hf="footer"]');
+    const band = footer();
+    expect(band?.textContent).toContain('Page 1');
+    const id = surface.session.paragraphIds()[0]!;
+    const position = { paragraphId: id, offset: 0 };
+    surface.setSelection({ anchor: position, head: position });
+    surface.type('many words '.repeat(1200));
+    const after = surface.layout();
+    expect(after.pages.length).toBeGreaterThan(1);
+    paintSemanticLayout(rendered, after, { scale: 1 });
+    expect(footer()).toBe(band);
+    expect(footer()?.textContent).toContain('Page ' + after.pages.length);
+    expect(rendered.innerHTML).toBe(coldPaint(after, { scale: 1 }));
+    paintSemanticLayout(rendered, before, { scale: 1 });
+    expect(footer()).toBe(band);
+    expect(rendered.innerHTML).toBe(coldPaint(before, { scale: 1 }));
+    // A different band box needs the normal replacement.
+    const first = after.pages[0]!;
+    const grown = {
+      ...first.footer!,
+      box: { ...first.footer!.box, height: first.footer!.box.height + 4 },
+    };
+    const resized = { ...after, pages: [{ ...first, footer: grown }, ...after.pages.slice(1)] };
+    paintSemanticLayout(rendered, resized, { scale: 1 });
+    expect(footer()).not.toBe(band);
+    expect(rendered.innerHTML).toBe(coldPaint(resized, { scale: 1 }));
   });
 
   test('a footer whose text changed rebuilds only its footer layer', () => {

@@ -2,6 +2,7 @@ import {
   readPositionedHeaderFrames,
   placePositionedHeaderFrames,
 } from './header-positioned-frames.ts';
+import { storyMeasurement } from './story-measurer.ts';
 import { withFieldResultsProducer } from './field-results-producer.ts';
 import { withHyphenationProducer } from './pass-producer.ts';
 import { characterStyleValuesToken } from './character-style-tokens.ts';
@@ -304,6 +305,7 @@ export function layoutHeaderFooterStory(
   // Likewise for text-anchored story frames, so longer page numbers never move the story text.
   let storyFramesAdmitted: boolean | undefined;
 
+  const measurement = storyMeasurement(measurer);
   const layoutOnce = (ctx: HeaderFooterLayoutPageContext | undefined): HeaderFooterStoryLayout => {
     const effectiveCtx =
       storyNeedsPageFields(needs) ||
@@ -413,7 +415,7 @@ export function layoutHeaderFooterStory(
       projection: import('../store/package/drawing-projection.ts').DrawingProjection
     ) =>
       layoutTextboxStory(projection, {
-        measurer,
+        measurer: measurement.current,
         producer:
           producer +
           token +
@@ -467,7 +469,7 @@ export function layoutHeaderFooterStory(
     const flowBlocks = floatingGeometry ? floatingSplit.flowBlocks : blocks;
     // Only the story's own flow keeps its last paragraph's automatic space after, not a frame.
     const plainDeps = (storyEnd = false) => ({
-      measurer,
+      measurer: measurement.current,
       cache,
       producer:
         producer +

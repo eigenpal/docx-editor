@@ -1,3 +1,4 @@
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 // The anchors a paragraph break synthesizes wrap for from its own text, by wrap kind, and
 // the page-fit bottom of the wrapping anchors each line holds.
 //
@@ -63,7 +64,8 @@ export function paragraphOwnAnchorStarts(options: {
   readonly displayMode: RevisionDisplayMode;
   readonly revisionAuthorFilter: RevisionAuthorFilter | undefined;
 }): ParagraphOwnAnchorStarts {
-  if (!options.drawingLayout) return NO_STARTS;
+  if (!options.drawingLayout || !(paragraphContentFlags(options.paragraph) & DRAWING))
+    return NO_STARTS;
   const topAndBottom = new Set<number>();
   const paragraphFramedTopAndBottom = new Set<number>();
   const wrap = new Set<number>();

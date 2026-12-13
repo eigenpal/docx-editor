@@ -302,3 +302,52 @@ Run `bun scripts/bench/edit-bench.ts --cache-diagnostics --json` to include `cac
 These inspections run in a separate replay after all scenarios finish their timing rounds, so diagnostic allocations cannot disturb later measurements. Replay work counters must match the measured scenario. Inspections do not touch LRU order or hit/miss counts. Key and span text bytes describe logical UTF-16 payload, not retained JS heap: object headers, interning, shared backing storage, property graphs, DOM and WASM resources are excluded. Use the browser heap benchmark for retained heap comparisons; do not add these logical counts to post-GC heap totals.
 
 Internal callers can inspect built-in caches with `paragraphCacheDiagnostics(cache)` and line caches with `paragraphBreakPayload(cache)` from `layout/paragraph-cache-diagnostics.ts`. Custom cache implementations return `undefined`; the public cache interface is unchanged. Inspection walks the cache, so it belongs in an explicit diagnostic action rather than every keystroke or paint. Readers are weakly associated with their owning cache.
+
+## Browser layout and paint benchmark
+
+Build the Vite example in each checkout. Use a different absolute output directory for each build.
+
+```bash
+OUTPUT="$PWD/local/bench-build"
+bun run build:packages
+(cd examples/vite && bun run build --outDir "$OUTPUT")
+```
+
+Run the comparison from the repository root. Set `BEFORE` to the first build directory.
+
+```bash
+node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" --runs 5
+```
+
+The default cases include the 521-page fixture, a floating table, a list pagination case, and a generated table. The generated table has a repeating header and 2,000 data rows. Pass DOCX paths, `generated-table`, or `generated-floating-table` after the options to select cases. Both generated tables use the same rows. The floating table keeps the fixture's text anchor. The script uses local files and blocks external requests. It requires Chrome by default. Use `--channel chromium` for Playwright Chromium or `--channel headless-shell` for its headless shell.
+
+Each build opens a warm-up file. The script alternates the build order and opens each document in a separate browser tab. The JSON report contains all run times and per-document medians in milliseconds. The improvement percentage compares the sums of the medians. The script checks page counts, layout records, visible text positions, and review items across runs. Both builds hide the review rail.
+
+If output differs, the script lists the affected checks in `mismatches` and includes each run's checksums. It finishes the comparison and exits with code 1. Check those cases before you use the totals.
+
+- `--mode editor` measures `editor.load()` in an active editor. It excludes the file read.
+- `--mode page` measures from navigation and includes application startup.
+- Both modes wait for shaped text, visible images, and two consecutive ready frames.
+- The script measures 12 page jumps and 12 zoom changes on documents with multiple pages. Each sample includes synchronous style and layout work. It excludes GPU presentation time.
+- Use `--open-only` to skip page jumps and zoom changes.
+
+### Measure typing in the browser
+
+Select a document with an editable target. Use `--type body` for a body paragraph. Use `--type cell` for a table or `--type field` for a text field.
+
+For a protected form, use `--type field` where the document permits text entry. Add `--tracked` to any target to test tracked edits. The editor must permit tracked changes. The script fixes the revision timestamp for these comparisons.
+
+Use `--type start` for the first body text on page one. Use `--type first-cell` for the first table text on that page. On either generated table, these options select the title and the repeated header, respectively.
+
+```bash
+node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
+  --runs 3 --open-only --type body --tracked e2e/fixtures/typing-perf-521pp.docx
+node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
+  --runs 3 --open-only --type cell --tracked generated-table
+node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
+  --runs 3 --open-only --type start generated-table generated-floating-table
+```
+
+The script places the caret once and sends 36 consecutive text inputs. Each input must update the model, visible text, and caret. The run fails if the editor refuses the target or a check fails. The script compares page counts, layout, visible text, and review items again after the last input. It leaves source files unchanged.
+
+Both timers start at the trusted `beforeinput` event. The `domMs` sample ends at the first DOM mutation callback that sees the expected text. The `frameMs` sample ends after two animation callbacks and a timer. It includes the browser frame interval and does not measure GPU presentation. The report includes every sample and the median of each run's medians.

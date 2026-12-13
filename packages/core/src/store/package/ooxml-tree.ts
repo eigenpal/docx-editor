@@ -1507,17 +1507,6 @@ const SDT_MEMBER_KINDS: Readonly<Record<string, KnownKind>> = {
   sdtContent: 'contentControlContent',
 };
 
-function resolveElementKind(
-  namespaceUri: string,
-  localName: string,
-  parent?: DrawingParentContext
-): KnownKind | 'generic' {
-  const drawingKind = resolveDrawingElementKind(namespaceUri, localName, parent);
-  if (drawingKind !== null) return drawingKind as KnownKind | 'generic';
-  if (namespaceUri === WML_NAMESPACE_URI) return wmlKindFor(localName, parent?.wmlLocalName);
-  return 'generic';
-}
-
 /**
  * `w:ins` / `w:del` / `w:moveFrom` / `w:moveTo` in a CONTENT position, by parent.
  *
@@ -1838,9 +1827,14 @@ export function openElement(
       : isWml
         ? wmlKindFor(name.localName, parentWmlLocalName)
         : 'generic';
-  const drawingKind = resolveElementKind(name.namespaceUri, name.localName, parent);
+  // w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) and its children
+  // need the drawing context. Other WML elements already have their kind.
+  const drawingKind = resolveDrawingElementKind(name.namespaceUri, name.localName, parent) as
+    KnownKind | 'generic' | null;
   const candidateKind =
-    drawingKind !== 'generic' && isDrawingKnownKind(drawingKind) ? drawingKind : wmlKind;
+    drawingKind !== null && drawingKind !== 'generic' && isDrawingKnownKind(drawingKind)
+      ? drawingKind
+      : wmlKind;
   const preserveGoverns = preserveGovernsChildren(candidateKind);
   const retainedChildren = canonicalLegacyChildren(
     element.children,
@@ -1945,18 +1939,27 @@ export function closeElement(opened: OpenedElement, converted: readonly OoxmlNod
     kind === 'generic' && isDrawingKnownKind(candidateKind)
       ? demoteDrawingKindsInSubtree(children, name)
       : children;
-  return {
-    id,
-    kind,
-    namespaceUri: name.namespaceUri,
-    localName: name.localName,
-    ...(name.prefix === undefined ? {} : { prefix: name.prefix }),
-    namespaceBindings: declarations.authored.length
-      ? declarations.authored
-      : EMPTY_NAMESPACE_BINDINGS,
-    attributes,
-    children: finalChildren.length ? finalChildren : EMPTY_NODE_CHILDREN,
-  } as OoxmlElement;
+  // Keep prefix absent on unqualified names. Direct literals avoid an
+  // intermediate object and a spread for every element in the part.
+  const { namespaceUri, localName, prefix } = name;
+  const namespaceBindings = declarations.authored.length
+    ? declarations.authored
+    : EMPTY_NAMESPACE_BINDINGS;
+  const content = finalChildren.length ? finalChildren : EMPTY_NODE_CHILDREN;
+  return (
+    prefix === undefined
+      ? { id, kind, namespaceUri, localName, namespaceBindings, attributes, children: content }
+      : {
+          id,
+          kind,
+          namespaceUri,
+          localName,
+          prefix,
+          namespaceBindings,
+          attributes,
+          children: content,
+        }
+  ) as OoxmlElement;
 }
 
 function convertElement(

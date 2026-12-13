@@ -148,3 +148,33 @@ test('unmarked mixed Hebrew uses LTR run context while selection remains source-
   for (const actual of bands('אבג ABC דהו', 0, 5, false))
     expect(actual).toEqual([{ x: 54, width: 30 }]);
 });
+
+test('many local ranges keep the same rectangles and order as a mixed selection', () => {
+  const doc = layout('אבג דהו זחט', 42, 'יכל מנס עפצ');
+  const order = everyStoryOrder(doc);
+  const ranges = Array.from({ length: 16 }, (_, i) => {
+    const paragraphId = order[i % 2]!;
+    return {
+      key: 'revision-' + (i % 7),
+      from: { paragraphId, offset: i % 8 },
+      to: { paragraphId, offset: (i % 8) + 3 },
+    };
+  });
+  const mixed = keyedRangeRects(
+    doc,
+    [
+      ...ranges,
+      {
+        key: 'comment',
+        from: ranges[0]!.from,
+        to: ranges[1]!.to,
+      },
+    ],
+    undefined,
+    measurer
+  );
+  expect(mixed.delete('comment')).toBe(true);
+  expect(mixed.size).toBe(7);
+  const local = keyedRangeRects(doc, ranges, undefined, measurer);
+  expect([...local]).toEqual([...mixed]);
+});

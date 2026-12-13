@@ -9,7 +9,7 @@ import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
-  contentControlPropertiesOf,
+  controlAccessProperties,
   contentControlsIn,
   lockForbidsEdit,
 } from '../store/package/content-control-nodes.ts';
@@ -132,7 +132,9 @@ function lockedParagraphs(part: OoxmlPart): ReadonlySet<string> {
   if (known) return known;
   const locked = new Set<string>();
   for (const entry of contentControlsIn(part.root)) {
-    if (!lockForbidsEdit(contentControlPropertiesOf(entry.node).lock)) continue;
+    // Use the same private w:lock read as the transaction (CT_Lock,
+    // ECMA-376 Part 1 §17.5.2.23), only for an unchanged w:sdt.
+    if (!lockForbidsEdit(controlAccessProperties(entry.node).lock)) continue;
     const pending: OoxmlNode[] = [entry.node];
     while (pending.length > 0) {
       const node = pending.pop()!;

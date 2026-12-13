@@ -7,8 +7,8 @@
 // back from geometry. Only a block-level prompt, which covers whole paragraphs, still reads its
 // paragraphs from the boxes its fragments touch.
 
+import { documentOrderIndex } from '../layout/document-order.ts';
 import {
-  documentOrder,
   paragraphTextFromLayout,
   type SemanticPosition,
   type SemanticSelection,
@@ -55,8 +55,11 @@ function comparePositions(
   b: SemanticPosition
 ): number {
   if (a.paragraphId === b.paragraphId) return a.offset - b.offset;
-  const order = documentOrder(layout);
-  return order.indexOf(a.paragraphId) - order.indexOf(b.paragraphId);
+  // Extending a selection checks both ends against every w:showingPlcHdr
+  // (CT_OnOff, ECMA-376 Part 1 §17.5.2.39). Preserve the -1 position of a
+  // missing paragraph without scanning the whole story for each comparison.
+  const order = documentOrderIndex(layout);
+  return (order.get(a.paragraphId) ?? -1) - (order.get(b.paragraphId) ?? -1);
 }
 
 /**

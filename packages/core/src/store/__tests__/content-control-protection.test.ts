@@ -14,7 +14,9 @@ import {
   type OoxmlPackage,
   type OoxmlParagraphNode,
 } from '../index.ts';
+import { findNode, replaceNode } from '../package/ooxml-edit.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
+import { sectionProtectsForms } from '../store/forms-protection.ts';
 import { formsProtectionRefusal } from '../store/tree-op-content-controls.ts';
 import type { TreeDocOp, TreeOpRejection } from '../store/tree-op-types.ts';
 
@@ -156,6 +158,57 @@ describe('forms protection inverts what is editable', () => {
     expect(
       refusal(pkg, { op: 'insertText', paragraphId: outside, offset: 0, text: 'x' })
     ).toBeNull();
+  });
+
+  test('each node uses the next section boundary, including after a part replacement', () => {
+    const section = (flag: string) => `<w:p><w:pPr><w:sectPr>${flag}</w:sectPr></w:pPr></w:p>`;
+    const make = (flag: string) =>
+      build(
+        '<w:p/>' +
+          section(flag) +
+          '<w:p/>' +
+          section('') +
+          '<w:p/><w:sectPr><w:formProt w:val="off"/></w:sectPr>',
+        FORMS
+      );
+    const open = make('<w:formProt w:val="0"/>');
+    const locked = make('<w:formProt/>');
+    for (const pkg of [open, locked, open]) {
+      const part = pkg.parts.get(pkg.mainDocumentPart)!;
+      const ids = paragraphIds(pkg);
+      const first = pkg === locked;
+      expect(ids.map((id) => sectionProtectsForms(part, id))).toEqual([
+        first,
+        first,
+        true,
+        true,
+        false,
+      ]);
+      expect(sectionProtectsForms(part, 'unknown')).toBe(true);
+    }
+  });
+
+  test('an unchanged paragraph follows a replaced section break in both directions', () => {
+    const buildSection = (val: string) =>
+      build(
+        `<w:p><w:r><w:t>text</w:t></w:r></w:p>` +
+          `<w:p><w:pPr><w:sectPr><w:formProt w:val="${val}"/></w:sectPr></w:pPr></w:p>`,
+        FORMS
+      );
+    const locked = buildSection('1');
+    const [id, section] = paragraphIds(locked);
+    let part = locked.parts.get(locked.mainDocumentPart)!;
+    const paragraph = findNode(part, id!);
+    expect(sectionProtectsForms(part, id!)).toBe(true);
+    for (const val of ['0', '1', '0']) {
+      const pkg = buildSection(val);
+      const replacement = findNode(pkg.parts.get(pkg.mainDocumentPart)!, section!)!;
+      const next = replaceNode(part, section!, replacement);
+      if (!next.ok) throw new Error('section replacement failed');
+      part = next.part;
+      expect(findNode(part, id!)).toBe(paragraph);
+      expect(sectionProtectsForms(part, id!)).toBe(val === '1');
+    }
   });
 
   test('a section that turns form protection off is editable outside controls', () => {

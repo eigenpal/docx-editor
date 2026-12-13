@@ -9,7 +9,7 @@
 // data properties, so the clone carries the ORIGINAL ids and hits compare by value.
 //
 // Three probes per applied op:
-// 1. The budget-free path FIRST (while the edited spine is still unmemoized), which
+// 1. The budget-free path FIRST (before scanning any changed subtrees), which
 //    runs the same walk over the same memo under an unbounded internal budget — so the
 //    two entry points cannot drift apart — then again warm through the root fast path.
 // 2. Full budget: hits AND the final `budget.visited` / `budget.truncated` must be
@@ -74,10 +74,8 @@ function assertBudgetedScanFresh(
   step: number,
   log: unknown[]
 ): void {
-  // Budget-free first, before anything re-memoizes the edited spine: the root entry is
-  // stale after an edit, so this exercises the warm budget-free WALK (in-walk bulk
-  // reuse and prune bookkeeping), not just the root fast path. It must agree with its
-  // own cold walk, so the two entry points into the shared memo cannot drift apart.
+  // A plain text edit can carry the full scan. Other edits must walk the changed
+  // spine. Both paths must give the same answer as a cold walk.
   const plainJson = JSON.stringify(collectNoteReferences(part));
   const plainColdJson = JSON.stringify(collectNoteReferences(structuredClone(part)));
   if (plainJson !== plainColdJson) {
@@ -230,4 +228,34 @@ describe('memo reuse under a finite maxHits clip', () => {
     expect(memoBudget.truncated).toBe(false);
     expect(coldBudget.truncated).toBe(false);
   });
+});
+
+test('plain typing preserves a complete scan until a reference can move', () => {
+  const store = new TreeDocumentStore(fixturePart());
+  const body = store.part.root.children.find((node) => node.kind === 'body');
+  if (body?.kind !== 'body') throw new Error('Missing body');
+  const plain = body.children[2]!.id;
+  const cited = body.children[0]!.id;
+  expect(collectNoteReferences(store.part).length).toBeGreaterThan(0);
+  const first = collectNoteReferences(store.part);
+  for (const op of [
+    { op: 'insertText', paragraphId: plain, offset: 1, text: 'xy' },
+    { op: 'deleteText', paragraphId: plain, start: 1, end: 2 },
+  ] as const) {
+    expect(
+      store.transact((tx) => {
+        tx.apply(op);
+      }).ok
+    ).toBe(true);
+    expect(collectNoteReferences(store.part)).toBe(first);
+    assertBudgetedScanFresh(store.part, 0, 0, [op]);
+  }
+  const op = { op: 'insertText', paragraphId: cited, offset: 1, text: 'xyz' } as const;
+  expect(
+    store.transact((tx) => {
+      tx.apply(op);
+    }).ok
+  ).toBe(true);
+  expect(collectNoteReferences(store.part)[0]!.atomOffset).toBe(first[0]!.atomOffset + 3);
+  assertBudgetedScanFresh(store.part, 0, 1, [op]);
 });

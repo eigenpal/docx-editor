@@ -390,7 +390,9 @@ export function groupTableRevisions(
   sites: readonly RevisionSite[],
   locations: ReadonlyMap<string, SiteLocation>,
   order: ReadonlyMap<string, number>,
-  segmentOf: (item: ReviewRevisionItem) => string = () => ''
+  runSignatures: ReadonlyMap<string, string>,
+  segmentOf: (item: ReviewRevisionItem) => string = () => '',
+  sortByPosition = false
 ): ReviewRevisionItem[] {
   const grouped = groupAdjacentRunFormatting(
     groupTableFormatting(
@@ -398,7 +400,7 @@ export function groupTableRevisions(
       groupCellColumns(part, groupRowRevisions(part, items, sites, locations), sites),
       sites
     ),
-    sites,
+    runSignatures,
     segmentOf
   );
   // Row markers start in property XML but nested decisions belong at row ends.
@@ -410,7 +412,8 @@ export function groupTableRevisions(
       )
       .map((site) => site.node.id)
   );
-  return rangeIds.size > 0 ||
+  return sortByPosition ||
+    rangeIds.size > 0 ||
     sites.some(
       (site) => site.parent?.localName === 'trPr' && ['ins', 'del'].includes(site.node.localName)
     )

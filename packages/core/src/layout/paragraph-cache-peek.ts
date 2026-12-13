@@ -42,6 +42,10 @@ export function readOnlyBreakCache<T>(
       clear: () => {},
       stats: Object.freeze({ hits: 0, misses: 0, evictions: 0, size: 0 }),
     });
+    // A nested w:tbl (CT_Tbl, ECMA-376 Part 1, 17.4.37) can probe
+    // another table. The existing read-only view is already sufficient.
+    peeks.set(view, peek);
+    views.set(view, view as ParagraphLayoutCache<never>);
     views.set(cache, view as ParagraphLayoutCache<never>);
   }
   return view;

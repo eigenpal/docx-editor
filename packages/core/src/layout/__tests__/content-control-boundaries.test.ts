@@ -121,7 +121,7 @@ describe('block, inline, and nested boundaries', () => {
       level: 'block',
     });
     expect(control.fragments).toHaveLength(1);
-    expect(layout.pages[0]!.contentControls?.[0]?.id).toBe(control.id);
+    expect(layout.pages[0]!.contentControls?.[0]).toBe(control);
   });
 
   test('a bound rich text control publishes the read-only bound state', () => {
@@ -275,6 +275,31 @@ describe('metadata-only invalidation', () => {
     expect(second.controlContextToken).not.toBe(firstToken);
     // Geometry stays identical; only wrapper metadata moved.
     expect(geometryShape(second)).toBe(geometryShape(first));
+  });
+
+  test('filling one placeholder keeps page breaks outside that field and updates its boundaries', () => {
+    const session = createLayoutSession();
+    const options = { measurer, geometry: GEOMETRY };
+    const around = p('stable').repeat(36);
+    const form = (placeholder: boolean) =>
+      load(
+        around +
+          sdt(placeholder ? '<w:showingPlcHdr/>' : '', p(placeholder ? 'Enter text' : 'Ada')) +
+          around
+      );
+    const first = layoutSemanticDocument(form(true), 1, { ...options, session });
+    const filled = form(false);
+    const next = layoutSemanticDocument(filled, 2, { ...options, session });
+    expect(next.controlContextToken).not.toBe(first.controlContextToken);
+    expect(next.contentControls![0]!.placeholder).toBe(false);
+    expect(next.pages).toEqual(layoutSemanticDocument(filled, 2, options).pages);
+    expect(next.pages[0]).toBe(first.pages[0]);
+    expect(next.pages.at(-1)).toBe(first.pages.at(-1));
+    expect(session.stats.placed).toBeLessThan(36);
+    const restored = form(true);
+    const undo = layoutSemanticDocument(restored, 3, { ...options, session });
+    expect(undo.contentControls![0]!.placeholder).toBe(true);
+    expect(undo.pages).toEqual(first.pages);
   });
 
   test('unchanged wrapper metadata can keep page identity across revisions', () => {

@@ -333,9 +333,23 @@ export function headerGroupMoves(body: KeptRowSource, room: number, freshRoom: n
  */
 export function smallestOpening(whole: number, opens: (height: number) => boolean): number {
   if (!(whole > 0) || !opens(whole)) return Math.max(0, whole);
+  // w:keepNext (CT_OnOff, ECMA-376 Part 1, 17.3.1.15) often reaches
+  // a row whose first line fills its entire height. Predict the two search
+  // endpoints with the line-fit tolerance. Probe both before using them.
+  // Monotonicity proves that every skipped midpoint makes the same decision.
+  // Use the same additions as the full search, including their rounding.
+  const steps = 16;
   let low = 0;
   let high = whole;
-  for (let step = 0; step < 16; step += 1) {
+  for (let step = 0; step < steps; step += 1) {
+    const middle = (low + high) / 2;
+    if (middle + 0.001 >= whole) high = middle;
+    else low = middle;
+  }
+  if (low > 0 && !opens(low) && (high === whole || opens(high))) return high;
+  low = 0;
+  high = whole;
+  for (let step = 0; step < steps; step += 1) {
     const middle = (low + high) / 2;
     if (opens(middle)) high = middle;
     else low = middle;

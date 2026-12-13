@@ -232,13 +232,17 @@ export function surfaceExtent(
 ): SurfaceExtent {
   const last = layout.pages[layout.pages.length - 1];
   const height = last ? last.box.y + last.box.height : 0;
-  const widthPages = materialize
-    ? layout.pages.filter((page) => materialize.has(page.index))
-    : layout.pages;
   let width = 0;
-  for (const page of widthPages) width = Math.max(width, page.box.x + page.box.width);
+  let firstWidth: number | undefined;
+  let mixed = false;
+  for (const page of layout.pages) {
+    if (materialize && !materialize.has(page.index)) continue;
+    firstWidth ??= page.box.width;
+    mixed ||= firstWidth !== page.box.width;
+    width = Math.max(width, page.box.x + page.box.width);
+  }
   const pageOffsetX = new Map<number, number>();
-  if (new Set(widthPages.map((page) => page.box.width)).size > 1) {
+  if (mixed) {
     for (const page of layout.pages) {
       pageOffsetX.set(page.index, (width - page.box.width) / 2 - page.box.x);
     }
@@ -260,6 +264,9 @@ export function equalSurfaceExtents(left: SurfaceExtent, right: SurfaceExtent): 
   return true;
 }
 
+// A uniform page width needs no overrides unless the previous paint centered mixed widths.
+const centeredLayers = new WeakSet<HTMLElement>();
+
 /**
  * Place each built page horizontally inside the extent.
  *
@@ -273,6 +280,8 @@ export function applyPageOffsets(
   extent: SurfaceExtent,
   scale: number
 ): void {
+  if (extent.pageOffsetX.size) centeredLayers.add(pagesLayer);
+  else if (!centeredLayers.delete(pagesLayer)) return;
   for (const page of layout.pages) {
     const element = pagesLayer.children.item(page.index) as HTMLElement | null;
     if (element?.dataset.pageIndex !== String(page.index)) continue;

@@ -1,3 +1,4 @@
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { sameResourceSubstrate } from './package-resource-substrate.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { drawingInputsUnchangedByParagraphEdit } from './drawing-paragraph-change.ts';
@@ -570,6 +571,7 @@ function createPartDrawingContextSlot(options: {
   };
 
   const drawingTokenForParagraph = (paragraph: OoxmlNode): string => {
+    if (!(paragraphContentFlags(paragraph) & DRAWING)) return '';
     const cached = drawingTokensByParagraph.get(paragraph);
     if (cached?.resourceEpoch === resourceEpoch) return cached.token;
     const atoms = atomsWithHostedStories(paragraph);

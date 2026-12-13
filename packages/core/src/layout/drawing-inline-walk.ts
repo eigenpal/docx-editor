@@ -1,3 +1,4 @@
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { isLegacyVmlAtom } from '../store/package/legacy-vml-projection.ts';
 import { isRunLevelMcAlternateContent } from '../store/package/drawing-projection.ts';
@@ -32,12 +33,13 @@ export function walkDrawingRunContent(
 const paragraphsWithoutDrawingAtoms = new WeakSet<OoxmlNode>();
 
 /**
- * Whether an earlier walk of this immutable paragraph found no drawing atom. The answer
- * depends on the node alone, so a loop over every block of a story can skip such a paragraph
- * without a walk.
+ * The common scan rules out paragraphs with no possible drawing. A full
+ * drawing walk can also exclude objects in unsupported or hidden containers.
  */
 export function knownWithoutDrawingAtoms(paragraph: OoxmlNode): boolean {
-  return paragraphsWithoutDrawingAtoms.has(paragraph);
+  return (
+    !(paragraphContentFlags(paragraph) & DRAWING) || paragraphsWithoutDrawingAtoms.has(paragraph)
+  );
 }
 
 /** Visit addressable drawing atoms with their transparent-container ancestry. */
@@ -45,7 +47,7 @@ export function walkDrawingAtoms(
   paragraph: Exclude<OoxmlNode, { kind: 'textValue' }>,
   visit: (node: OoxmlNode, containers: readonly OoxmlNode[], run: OoxmlNode) => void
 ): void {
-  if (paragraphsWithoutDrawingAtoms.has(paragraph)) return;
+  if (knownWithoutDrawingAtoms(paragraph)) return;
   let found = false;
   const containers: OoxmlNode[] = [];
   const walk = (child: OoxmlNode, depth: number): void => {

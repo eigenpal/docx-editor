@@ -917,3 +917,33 @@ test('deferred body groups preserve wrapped numeric cells through typing and und
     shifted.dispose();
   }
 });
+
+test('rows without continuations charge the merge budget even when the cell walk can be skipped', async () => {
+  const { layoutRowFragment } = await import('../semantic-table-layout.ts');
+  const { finalizeTableRows } = await import('../table-fragment-finalize.ts');
+  const { bodyLineId } = await import('../body-line-id.ts');
+  const { measurer } = await import('./table-row-keep-fixtures.ts');
+  const part = load(autofit([tokenRow(0), tokenRow(1)]));
+  const structure = readTableStructure(tableNode(part), 310, 0, styleCascade)!;
+  const rows = structure.rows.map(
+    (row, i) =>
+      layoutRowFragment(row, structure.columnWidthsPt, 0, i * 32, false, 0, {
+        measurer,
+        styleCascade,
+        producer: 'unit',
+        nextLineId: bodyLineId,
+        compatibilityMode: 15,
+        displayMode: 'all-markup',
+      }).record
+  );
+  for (const limit of [0, 4, 6, 10]) {
+    const budget = { cellsRemaining: limit };
+    const checked = { cellsRemaining: limit };
+    const work = { cellsVisited: 0, columnLookups: 0, restartsFinalized: 0 };
+    const actual = finalizeTableRows(rows, structure, structure.rows, undefined, budget);
+    const expected = finalizeTableRows(rows, structure, structure.rows, undefined, checked, work);
+    expect(actual).toEqual(expected);
+    expect(budget).toEqual(checked);
+    expect(work.cellsVisited).toBe(Math.min(6, limit));
+  }
+});

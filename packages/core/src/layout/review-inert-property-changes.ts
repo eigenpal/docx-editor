@@ -12,6 +12,7 @@ import {
   runChangeIsInert,
   type PropertyChangeContext,
 } from './revision-property-effect.ts';
+import { repeatedRunChange } from '../store/store/repeated-run-change.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { linkRevisionReplies } from '../store/store/review-reads.ts';
 import { numberingRootOf, stylesPartOf } from '../store/package/ooxml-indexes.ts';
@@ -83,10 +84,20 @@ function paragraphAbove(part: OoxmlPart, id: string): OoxmlElement | null {
   return current ? null : paragraph;
 }
 
+function checksFor(inputs: InertPropertyChangeInputs) {
+  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
+  const checkRun = repeatedRunChange((change, current, paragraph) =>
+    runChangeIsInert(context, change, current, paragraph)
+  );
+  return { context, checkRun };
+}
+
+type Checks = ReturnType<typeof checksFor>;
+
 function siteIsInert(
   part: OoxmlPart,
   id: string,
-  context: PropertyChangeContext,
+  { context, checkRun }: Checks,
   located: ReadonlySet<string>
 ): boolean {
   const change = findNode(part, id);
@@ -105,21 +116,17 @@ function siteIsInert(
   const inert =
     change.localName === 'pPrChange'
       ? current === pPr && paragraphChangeIsInert(context, change, current)
-      : change.localName === 'rPrChange' && runChangeIsInert(context, change, current, pPr);
+      : change.localName === 'rPrChange' && checkRun(change, current, pPr);
   answers.set(change, { context, current, paragraph: pPr, inert });
   return inert;
 }
 
-function isInert(
-  item: ReviewItem,
-  inputs: InertPropertyChangeInputs,
-  context: PropertyChangeContext
-): boolean {
+function isInert(item: ReviewItem, inputs: InertPropertyChangeInputs, checks: Checks): boolean {
   if (!isCandidate(item)) return false;
   const part = inputs.pkg.parts.get(item.ranges[0]!.partName);
   const ids = revisionSiteNodeIdsOf(item);
   const located = new Set(item.ranges.map((range) => range.start.paragraphId));
-  return !!part && ids.length > 0 && ids.every((id) => siteIsInert(part, id, context, located));
+  return !!part && ids.length > 0 && ids.every((id) => siteIsInert(part, id, checks, located));
 }
 
 export function withoutInertPropertyChanges<T extends ReviewItem>(
@@ -127,8 +134,8 @@ export function withoutInertPropertyChanges<T extends ReviewItem>(
   inputs: InertPropertyChangeInputs
 ): readonly T[] {
   if (!items.some(isCandidate)) return items;
-  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
-  const kept = items.filter((item) => !isInert(item, inputs, context));
+  const checks = checksFor(inputs);
+  const kept = items.filter((item) => !isInert(item, inputs, checks));
   // A comment on exactly the hidden change's characters answered that card; relink so it hangs
   // on whatever card now holds those characters, or stands alone.
   return kept.length === items.length ? items : linkRevisionReplies(kept);
@@ -143,6 +150,6 @@ export function inertPropertyChanges(
   inputs: InertPropertyChangeInputs
 ): readonly ReviewRevisionItem[] {
   if (!items.some(isCandidate)) return [];
-  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
-  return items.filter((item) => isInert(item, inputs, context));
+  const checks = checksFor(inputs);
+  return items.filter((item) => isInert(item, inputs, checks));
 }

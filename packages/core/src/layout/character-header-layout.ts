@@ -1,8 +1,13 @@
 // Character-style header values and body pagination settle together in a bounded pass.
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
+import { createLayoutSession, type LayoutSession } from './layout-session.ts';
 import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
 import { stableHash } from '../store/comparators/canonical.ts';
-import { characterStyleFields, type CharacterStyleField } from './field-character-style.ts';
+import {
+  characterStyleFields,
+  mayReferenceStyle,
+  type CharacterStyleField,
+} from './field-character-style.ts';
 import {
   characterStyleIndex,
   characterStylePageValues,
@@ -13,20 +18,26 @@ import { headersWithStyleValues } from './character-header-swap.ts';
 import type { PageFurniture } from './page-furniture-insets.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
-import { characterStyleValuesToken } from './character-style-tokens.ts';
-import type { FieldPageContext } from './field-page-furniture.ts';
+import { characterStyleValuesToken, sameCharacterStyleValues } from './character-style-tokens.ts';
+import { enumerateDocumentSections } from './section-properties.ts';
+import { storyNeedsPageFields, type FieldPageContext } from './field-page-furniture.ts';
 import type { HeaderFooterStoryLayout } from './hf-layout.ts';
 
 const MAX_CHARACTER_HEADER_PASSES = 8;
+interface HeaderValues {
+  values: readonly ReadonlyMap<string, string>[];
+  contexts: readonly FieldPageContext[];
+}
 const sessionSeeds = new WeakMap<
   object,
-  {
+  HeaderValues & {
+    /** The session holds the prior header text. Always refresh the published headers. */
+    needsSwap?: boolean;
+    saved?: LayoutSession;
     index: object;
     cacheToken: string;
     options: SemanticLayoutOptions;
     reserves: readonly number[];
-    values: readonly ReadonlyMap<string, string>[];
-    contexts: readonly FieldPageContext[];
   }
 >();
 const fieldsByPart = new WeakMap<OoxmlPart, readonly CharacterStyleField[]>();
@@ -44,8 +55,25 @@ export function layoutWithCharacterHeaders(
   options: SemanticLayoutOptions,
   run: (options: SemanticLayoutOptions) => SemanticLayout
 ): SemanticLayout {
+  return drainLayoutSteps(
+    layoutWithCharacterHeadersSteps(part, options, function* (opts) {
+      return run(opts);
+    })
+  );
+}
+
+/** Only the pass with the saved header can pause. Live header passes finish together. */
+export function* layoutWithCharacterHeadersSteps(
+  part: OoxmlPart,
+  options: SemanticLayoutOptions,
+  run: (options: SemanticLayoutOptions) => LayoutSteps<SemanticLayout>
+): LayoutSteps<SemanticLayout> {
   const setup = characterHeaderSetup(part, options);
-  if (!setup) return run(options);
+  const { session } = options;
+  if (!setup) {
+    if (session) sessionSeeds.delete(session);
+    return yield* run(options);
+  }
   const { furniture, dynamic, queries, index } = setup;
   const seed = resumableSeed(options, index);
   // Only live projections enter this history. A stale saved result is not a reserve floor.
@@ -106,15 +134,14 @@ export function layoutWithCharacterHeaders(
   const textTokens = new Map<string, string>();
   const tokenOf = (
     values: readonly ReadonlyMap<string, string>[],
-    contexts: readonly FieldPageContext[],
-    includeReserves = true
+    contexts: readonly FieldPageContext[]
   ) =>
     stableHash(
       JSON.stringify(
         values.map((value, page) => [
           characterStyleValuesToken(value, textTokens),
           contexts[page],
-          includeReserves ? (reserves[page] ?? 0) : 0,
+          reserves[page] ?? 0,
         ])
       )
     );
@@ -127,19 +154,24 @@ export function layoutWithCharacterHeaders(
       sheetNumber: page.index + 1,
     }));
   let previousToken = seed?.cacheToken ?? '';
-  let previousValuesToken = seed ? tokenOf(seed.values, seed.contexts, false) : '';
-  let current = run(
-    seed?.index === index ? project(seed.values, seed.contexts, previousToken, true) : options
-  );
+  let lastPass: HeaderValues | undefined = seed;
+  const valuesOf = (layout: SemanticLayout) =>
+    characterStylePageValues(index, layout, [...queries.values()], options.listItems);
+  // STYLEREF (§17.16.5.59) in w:hdr (CT_HdrFtr, ECMA-376 Part 1 §17.10.4)
+  // can change the body inset. After such a change, keep the saved and live
+  // checkpoints separate. Alternating their geometry in one session resets every
+  // w:sectPr (CT_SectPr, §§17.6.17 and 17.6.18) on every edit. Remove the saved pass while
+  // it can pause, so an interrupted run cannot publish partial checkpoints.
+  const prior = session && sessionSeeds.get(session);
+  const saved = prior && !seed ? (prior.saved ?? createLayoutSession()) : undefined;
+  if (session && saved) sessionSeeds.delete(session);
+  let current = seed
+    ? drainLayoutSteps(run(project(seed.values, seed.contexts, previousToken, true)))
+    : yield* run(saved ? { ...options, session: saved } : options);
   const seen = new Set<string>();
   if (previousToken) seen.add(previousToken);
   for (let pass = 0; pass < MAX_CHARACTER_HEADER_PASSES; pass += 1) {
-    const values = characterStylePageValues(
-      index,
-      current,
-      [...queries.values()],
-      options.listItems
-    );
+    const values = valuesOf(current);
     const contexts = contextsOf(current);
     // The first pass showed saved results. When no header changes height under the values it
     // selects, that pass already placed the body the projected passes would place, so only
@@ -147,19 +179,34 @@ export function layoutWithCharacterHeaders(
     // that showed other values, so this also runs when every value is empty.
     if (pass === 0 && !previousToken) {
       const settled = headersWithStyleValues(current, values, contexts, furniture, dynamic);
-      if (settled) return settled;
+      if (settled || values.every((value) => value.size === 0)) {
+        // Live values fit again. Restore the caller's own checkpoints at the saved
+        // height once. The removed seed prevents another private pass.
+        if (saved) return yield* layoutWithCharacterHeadersSteps(part, options, run);
+        return settled ?? current;
+      }
     }
-    if (pass === 0 && !previousToken && values.every((value) => value.size === 0)) return current;
-    const token = tokenOf(values, contexts);
-    const valuesToken = tokenOf(values, contexts, false);
-    // The inset reader raises and consumes the reserve together. Do not
-    // repeat that admitted layout merely to encode the larger reserve in a token.
-    const reservesWereAdmitted = current.pages.every(
-      (_, page) => (admittedReserves[page] ?? 0) === (reserves[page] ?? 0)
-    );
-    if (token === previousToken || (valuesToken === previousValuesToken && reservesWereAdmitted)) {
+    // The inset reader raises and consumes the reserve together. When it
+    // admitted every reserve, compare the live fields directly. This avoids
+    // serializing and hashing every page twice to exclude reserve changes.
+    const previous = lastPass;
+    const settled =
+      previous &&
+      previous.values.length === values.length &&
+      values.every((value, page) => {
+        const before = previous.contexts[page]!;
+        const after = contexts[page]!;
+        return (
+          (admittedReserves[page] ?? 0) === (reserves[page] ?? 0) &&
+          samePageContext(before, after) &&
+          sameCharacterStyleValues(previous.values[page]!, value)
+        );
+      });
+    const token = settled ? previousToken : tokenOf(values, contexts);
+    if (token === previousToken) {
       if (options.session)
         sessionSeeds.set(options.session, {
+          saved: saved ?? prior?.saved,
           index,
           cacheToken: previousToken,
           options,
@@ -172,8 +219,51 @@ export function layoutWithCharacterHeaders(
     if (seen.has(token)) throw new Error('character-style header layout did not converge');
     seen.add(token);
     previousToken = token;
-    previousValuesToken = valuesToken;
-    current = run(project(values, contexts, token));
+    lastPass = { values, contexts };
+    // A w:hdr (CT_HdrFtr, §17.10.4) containing STYLEREF (§17.16.5.59)
+    // can wrap to a different height from the saved result and keep
+    // that height through many edits. Retain only the original projection
+    // under its own token. Publish fresh header text over that layout.
+    if (
+      pass === 0 &&
+      session &&
+      saved &&
+      prior &&
+      token !== prior.cacheToken &&
+      options.styleCascade === prior.options.styleCascade &&
+      options.measurer === prior.options.measurer &&
+      sameProjectedHeights(prior, lastPass, dynamic, queries, part, options) &&
+      tokenOf(prior.values, prior.contexts) === prior.cacheToken
+    ) {
+      const projected = drainLayoutSteps(
+        run(project(prior.values, prior.contexts, prior.cacheToken))
+      );
+      const nextContexts = contextsOf(projected);
+      // If pagination moves a field or its source, restart the usual
+      // projection loop with its own reserves and convergence history.
+      if (
+        nextContexts.length === contexts.length &&
+        nextContexts.every((next, i) => samePageContext(contexts[i]!, next)) &&
+        valuesOf(projected).every((value, i) => sameCharacterStyleValues(values[i]!, value))
+      ) {
+        const changed = headersWithStyleValues(projected, values, contexts, furniture, dynamic);
+        if (changed) {
+          sessionSeeds.set(session, {
+            saved,
+            index,
+            options,
+            needsSwap: true,
+            cacheToken: prior.cacheToken,
+            values: prior.values,
+            contexts: prior.contexts,
+            reserves: [],
+          });
+          return changed;
+        }
+      }
+      reserves.length = 0;
+    }
+    current = drainLayoutSteps(run(project(values, contexts, token)));
   }
   throw new Error('character-style header layout exceeded its pass limit');
 }
@@ -181,7 +271,7 @@ export function layoutWithCharacterHeaders(
 /** The same revision's settled state, when this pass repeats it with identical options. */
 function resumableSeed(options: SemanticLayoutOptions, index: object) {
   const candidate = options.session ? sessionSeeds.get(options.session) : undefined;
-  if (candidate?.index !== index) return undefined;
+  if (candidate?.index !== index || candidate.needsSwap) return undefined;
   const previous = candidate.options;
   const keys = new Set([...Object.keys(previous), ...Object.keys(options)]);
   for (const key of keys) {
@@ -227,25 +317,77 @@ function characterHeaderSetup(part: OoxmlPart, options: SemanticLayoutOptions) {
   return { furniture, dynamic, queries, index };
 }
 
-/**
- * {@link layoutWithCharacterHeaders} over a body run that may pause. A pass that does not repeat
- * a settled revision lays out the saved header results first, and that pass may pause; the
- * passes that settle the projected headers run synchronously. See `layout-steps.ts`.
- */
-export function* layoutWithCharacterHeadersSteps(
+function samePageContext(a: FieldPageContext, b: FieldPageContext): boolean {
+  return (
+    a.pageNumber === b.pageNumber &&
+    a.pageCount === b.pageCount &&
+    a.sectionPageCount === b.sectionPageCount &&
+    a.format === b.format &&
+    a.sheetNumber === b.sheetNumber
+  );
+}
+
+// Check every possible header of every affected page. A section can
+// consult a different variant before it finishes pagination. Bound the
+// extra work. Leave page fields and anchored drawings to normal placement.
+function sameProjectedHeights(
+  before: HeaderValues,
+  after: HeaderValues,
+  dynamic: ReadonlySet<HeaderFooterStoryLayout>,
+  queries: ReadonlyMap<string, CharacterStyleField>,
   part: OoxmlPart,
-  options: SemanticLayoutOptions,
-  run: (options: SemanticLayoutOptions) => LayoutSteps<SemanticLayout>
-): LayoutSteps<SemanticLayout> {
-  const setup = characterHeaderSetup(part, options);
-  if (!setup) return yield* run(options);
-  let first = resumableSeed(options, setup.index) ? undefined : yield* run(options);
-  return layoutWithCharacterHeaders(part, options, (opts) => {
-    if (opts === options && first) {
-      const layout = first;
-      first = undefined;
-      return layout;
+  options: SemanticLayoutOptions
+): boolean {
+  if (before.values.length !== after.values.length) return false;
+  // An even page with w:mirrorMargins (CT_OnOff, §17.15.1.57) or a side
+  // gutter (w:pgMar, CT_PageMar, §17.6.11) may reposition a header table.
+  if (
+    [...dynamic].some((story) => story.positionedContent) &&
+    (options.geometry?.evenPageMargin ||
+      options.pageMarginSettings?.mirrorMargins ||
+      enumerateDocumentSections(part, options.displayMode, options.revisionAuthorFilter).some(
+        (section) => section.properties.margins.gutterTwips
+      ))
+  )
+    return false;
+  for (const story of dynamic) {
+    if (!story.part || story.anchoredDrawings?.length || storyNeedsPageFields(story.pageFieldNeeds))
+      return false;
+  }
+  let remaining = 64;
+  for (let page = 0; page < before.values.length; page++) {
+    const context = after.contexts[page]!;
+    if (!samePageContext(before.contexts[page]!, context)) return false;
+    const from = before.values[page]!,
+      to = after.values[page]!;
+    if (sameCharacterStyleValues(from, to)) continue;
+    remaining -= dynamic.size;
+    if (!from.size || !to.size || remaining < 0) return false;
+    const names: string[] = [];
+    for (const key of new Set([...from.keys(), ...to.keys()])) {
+      if (from.get(key) === to.get(key)) continue;
+      const query = queries.get(key);
+      if (!query) return false;
+      names.push(query.name);
     }
-    return drainLayoutSteps(run(opts));
-  });
+    try {
+      for (const story of dynamic) {
+        // A section may share this page with a different header. Check
+        // every candidate that can refer to any of the changed styles.
+        if (!names.some((name) => mayReferenceStyle(story.part!.root, name))) continue;
+        const left = story.withPageContext({ ...context, characterStyleValues: from });
+        const right = story.withPageContext({ ...context, characterStyleValues: to });
+        if (
+          left.flowHeight !== right.flowHeight ||
+          left.anchoredDrawings?.length ||
+          right.anchoredDrawings?.length
+        )
+          return false;
+      }
+    } catch {
+      // An unused variant might not fit. Actual placement reports any failure.
+      return false;
+    }
+  }
+  return true;
 }

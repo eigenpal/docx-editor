@@ -6,6 +6,7 @@
 // what the cheaper spine rebuild must keep: the same tree, siblings shared by identity, an
 // index equal to a fresh walk, and the old path for a tree with duplicate ids.
 
+import { elementTreeKey } from '../package/subtree-memo-policy.ts';
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { collectNodeIds, findNode, parentNodeOf, removeNode } from '../package/ooxml-edit.ts';
@@ -48,6 +49,35 @@ function expectIndexMatchesTree(part: OoxmlPart): void {
 }
 
 describe('spine rebuild', () => {
+  test('only a text leaf edit preserves element keys on the rebuilt path', () => {
+    const part = load(paragraphs(2));
+    const body = bodyOf(part);
+    if (body.kind !== 'body') throw new Error('body');
+    const paragraphId = body.children[0]!.id;
+    const rootKey = elementTreeKey(part.root);
+    const bodyKey = elementTreeKey(body);
+    const edit = applyTreeOp(part, { op: 'insertText', paragraphId, offset: 4, text: '🪁' });
+    if (!edit.ok) throw new Error(edit.reason);
+    const next = bodyOf(edit.part);
+    if (next.kind !== 'body') throw new Error('body');
+    expect(next).not.toBe(body);
+    expect(elementTreeKey(edit.part.root)).toBe(rootKey);
+    expect(elementTreeKey(next)).toBe(bodyKey);
+    const styled = applyTreeOp(edit.part, {
+      op: 'setRunProperties',
+      paragraphId,
+      start: 0,
+      end: 2,
+      properties: [{ localName: 'i' }],
+    });
+    if (!styled.ok) throw new Error(styled.reason);
+    const updated = bodyOf(styled.part);
+    if (updated.kind !== 'body') throw new Error('body');
+    expect(elementTreeKey(styled.part.root)).not.toBe(rootKey);
+    expect(elementTreeKey(updated)).not.toBe(bodyKey);
+    expect(elementTreeKey(part.root)).toBe(rootKey);
+  });
+
   test('bold on every run keeps the index exact and shares untouched siblings', () => {
     let part = load(paragraphs(300));
     expectIndexMatchesTree(part);

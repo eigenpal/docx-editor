@@ -1,6 +1,6 @@
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { propertiesOfRunContainer } from './field-run-text.ts';
-import { resolveRunStyle } from './run-style.ts';
+import { styleToggleIsOn } from './style-toggles.ts';
 import {
   cascadeParagraphFormatting,
   cascadeRunProperties,
@@ -23,8 +23,7 @@ const LINE_CONTENT = new Set(['t', 'tab', 'ptab', 'sym', 'drawing', 'pict', 'obj
 export function hasShownRunContent(paragraph: OoxmlElement, styles?: StyleCascadeTable): boolean {
   const cached = memos.get(paragraph);
   if (cached && cached.styles === styles) return cached.shown;
-  const pPr = paragraph.children.find((child) => child.kind === 'paragraphProperties');
-  const inherited = styles ? cascadeParagraphFormatting(styles, pPr).runProperties : [];
+  let inherited: ReturnType<typeof cascadeParagraphFormatting>['runProperties'] | undefined;
   let count = 0;
   const visit = (node: OoxmlNode, depth: number): boolean => {
     // Past the bound the answer is "content", which is the answer before this check existed.
@@ -36,7 +35,17 @@ export function hasShownRunContent(paragraph: OoxmlElement, styles?: StyleCascad
       const direct = propertiesOfRunContainer(
         node.children.find((child) => child.kind === 'runProperties')
       );
-      return !resolveRunStyle(cascadeRunProperties(inherited, direct, styles)).hidden;
+      // Only w:vanish (CT_OnOff, ECMA-376 Part 1, 17.3.2.41) hides run
+      // text. Apply the toggle cascade (§17.7.3) once there is text to hide.
+      if (!inherited) {
+        const pPr = paragraph.children.find((child) => child.kind === 'paragraphProperties');
+        inherited = styles ? cascadeParagraphFormatting(styles, pPr).runProperties : [];
+      }
+      const props = cascadeRunProperties(inherited, direct, styles);
+      for (let i = props.length - 1; i >= 0; i--) {
+        if (props[i]!.localName === 'vanish') return !styleToggleIsOn(props[i]!);
+      }
+      return true;
     }
     for (const child of node.children) if (visit(child, depth + 1)) return true;
     return false;

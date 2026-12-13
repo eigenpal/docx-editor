@@ -245,6 +245,21 @@ export function sectionReadCollector(): {
 const readReports = new WeakMap<LayoutSession, ReadReserves>();
 
 /**
+ * A published candidate carries its checkpoints and the space they allowed for
+ * w:footnote (CT_FtnEdn, ECMA-376 Part 1, 17.11.10). An old record on the
+ * destination can otherwise make a changed page look safe to reuse.
+ * Both records are immutable once published.
+ */
+export function copyReserveContext(target: LayoutSession, source: LayoutSession): void {
+  const context = reserveContexts.get(source);
+  if (context) reserveContexts.set(target, context);
+  else reserveContexts.delete(target);
+  const read = readReports.get(source);
+  if (read) readReports.set(target, read);
+  else readReports.delete(target);
+}
+
+/**
  * The reserves the last pass on `session` read on its own pages, once, when it was seeded and
  * read any that differ from its seed; undefined otherwise. The reserve search compares its
  * answer against these, the reserves the pages were actually laid out under.

@@ -114,6 +114,8 @@ function expectSameBits(actual: unknown, expected: unknown, path = '$'): void {
 }
 
 const LINES: readonly [string, readonly string[], { rtl?: boolean; closing?: object }?][] = [
+  ['empty', []],
+  ['empty right-to-left', [], { rtl: true }],
   ['one word', ['Alpha']],
   ['words', ['Alpha ', 'beta ', 'gamma']],
   ['a hanging space', ['Alpha beta ']],

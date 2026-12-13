@@ -58,6 +58,21 @@ describe('accepted subset', () => {
 });
 
 describe('shared attribute records', () => {
+  test('bare start tags and empty elements share the empty record and still require a full terminator', () => {
+    const root = agrees('<a><b/><c></c><d v="1"/></a>')![0] as Extract<
+      XmlNode,
+      { type: 'element' }
+    >;
+    const [empty, pair, named] = root.children as Extract<XmlNode, { type: 'element' }>[];
+    expect(empty!.attributes).toBe(root.attributes);
+    expect(pair!.attributes).toBe(root.attributes);
+    expect(named!.attributes).not.toBe(root.attributes);
+    expect(Object.isFrozen(root.attributes)).toBe(true);
+    expect(Object.getPrototypeOf(root.attributes)).toBeNull();
+    for (const xml of ['<a/', '<a/ >', '<a><b//></a>', '<a><b /</a>'])
+      expect(fastReadXml(xml, BUDGET)).toBeNull();
+  });
+
   test('equal attribute text reads to one frozen record; other text to its own', () => {
     const nodes = agrees('<a><b x="1" y="2"/><c x="1" y="2"/><b x="1"  y="2"/></a>')!;
     const root = nodes[0] as Extract<XmlNode, { type: 'element' }>;

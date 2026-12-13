@@ -25,9 +25,8 @@
 import type { OoxmlElement, OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { framedTokenJoin } from './layout-cache.ts';
-import { sha256FontBytes } from '../store/package/sha256.ts';
 import type { createKeepRangeIndex } from './pagination-keep-index.ts';
-import { extendedFlowKey } from './flow-key-intern.ts';
+import { extendedFlowKey, keepChainDigest } from './flow-key-intern.ts';
 
 /** Extra retries for line retreat; this does not limit keep-chain membership. */
 export const KEEP_BREAK_RETRY_ALLOWANCE = 8;
@@ -846,8 +845,6 @@ export function keepNextFlowKeys(
   }
   if (heads.length === 0) return keys;
   const encoder = new TextEncoder();
-  const digest = (value: string) =>
-    value.length <= 256 ? value : `\0h${sha256FontBytes(encoder.encode(value))}`;
   const lane: string[] = new Array(keys.length + 1);
   lane[keys.length] = '.';
   for (let index = keys.length - 1; index >= 0; index -= 1) {
@@ -858,7 +855,7 @@ export function keepNextFlowKeys(
     const terminal = index + 1 === keys.length ? '.' : '';
     const own = skip ? '-' : `${keys[index]!.length}:${keys[index]}`;
     const next = skip || keep ? `${table && !skip ? '>' : ''}${lane[index + 1]}` : terminal;
-    lane[index] = digest(own + next);
+    lane[index] = keepChainDigest(own + next, encoder);
   }
   const flow = [...keys];
   for (const index of heads) flow[index] = extendedFlowKey(keys[index]!, '~kn~', lane[index + 1]!);

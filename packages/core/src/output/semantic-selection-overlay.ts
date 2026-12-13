@@ -99,8 +99,10 @@ export function paintSelectionOverlay(
   const scale = options.scale;
   // Bands are repainted on every commit while almost all of them stay put. Rebuilding them
   // restyled the layer per keystroke; an unchanged band now keeps its element.
+  // Match duplicates in their original order. Reversing equal bands on each
+  // pass would still detach them and invalidate native selection geometry.
   const available = new Map<string, Element[]>();
-  for (const child of layer.children) {
+  for (let child = layer.lastElementChild; child; child = child.previousElementSibling) {
     const signature = overlaySignatures.get(child);
     if (signature === undefined) continue;
     const list = available.get(signature);
@@ -162,12 +164,23 @@ export function paintSelectionOverlay(
     overlaySignatures.set(element, signature);
     painted.push(element);
   }
-  const children = layer.children;
-  if (
-    children.length === painted.length &&
-    painted.every((element, index) => children[index] === element)
-  ) {
-    return;
+  // Remove old bands before inserting replacements. A change near the
+  // start then leaves every later sibling attached and in place. Keep the
+  // caller's order even when several bands overlap.
+  const keep = new Set<Node>(painted);
+  let cursor = layer.firstChild;
+  for (const element of painted) {
+    while (cursor && !keep.has(cursor)) {
+      const old = cursor;
+      cursor = cursor.nextSibling;
+      old.remove();
+    }
+    if (cursor === element) cursor = cursor.nextSibling;
+    else layer.insertBefore(element, cursor);
   }
-  layer.replaceChildren(...painted);
+  while (cursor) {
+    const old = cursor;
+    cursor = cursor.nextSibling;
+    old.remove();
+  }
 }

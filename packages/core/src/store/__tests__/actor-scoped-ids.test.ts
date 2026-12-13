@@ -242,6 +242,24 @@ describe('solo allocation stays dense', () => {
     expect(nextRevisionId(before)()).toBe('8');
   });
 
+  test('a second tracked edit sees the new maximum and preserves the previous snapshot', () => {
+    const before = revisionPart(
+      '<w:p><w:r><w:t>plain</w:t></w:r></w:p>' +
+        '<w:p><w:ins w:id="12" w:author="Peer"><w:r><w:t>old</w:t></w:r></w:ins></w:p>'
+    );
+    expect(nextRevisionId(before)()).toBe('13');
+    const result = applyTreeOp(before, {
+      op: 'insertText',
+      paragraphId: firstParagraphId(before),
+      offset: 0,
+      text: 'X',
+      revision: ADA,
+    });
+    if (!result.ok) throw new Error(result.reason);
+    expect(nextRevisionId(result.part)()).toBe('14');
+    expect(nextRevisionId(before)()).toBe('13');
+  });
+
   test('a tracked insert without an actor still mints w:id="0" on an empty part', () => {
     const before = revisionPart('<w:p><w:r><w:t>alpha</w:t></w:r></w:p>');
     const result = applyTreeOp(before, {

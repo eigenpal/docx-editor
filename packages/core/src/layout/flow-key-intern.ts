@@ -1,3 +1,5 @@
+import { sha256FontBytes } from '../store/package/sha256.ts';
+
 // One string per extended flow key across passes. The section prepass extends a block's own
 // key with what its neighbours decide (list markers, spacing verdicts, keep chains). Built
 // again each pass, every extended key was a new string, so the pass's "unchanged since last
@@ -47,4 +49,35 @@ export function extendedFlowKey(key: string, tag: string, value: string): string
   if (!byValue) byKey.set(key, (byValue = new Map()));
   byValue.set(value, extended);
   return extended;
+}
+
+// Keep at most one pass of w:keepNext (CT_OnOff, ECMA-376 Part 1 §17.3.1.15)
+// digest inputs. Limit their total length in UTF-16 code units per section.
+const MAX_KEEP_DIGEST_TEXT = 256 * 1024;
+const digests = new WeakMap<FlowKeyIntern, { values: Map<string, string>; length: number }>();
+
+/**
+ * The full input includes the block key and the suffix through all kept
+ * tables and paragraphs. Any change along the chain invalidates its heads.
+ * Reuse only exact matches, with the same SHA-256 result on every miss.
+ */
+export function keepChainDigest(value: string, encoder: TextEncoder): string {
+  if (value.length <= 256) return value;
+  const state = active;
+  if (!state || value.length > MAX_KEEP_DIGEST_TEXT)
+    return `\0h${sha256FontBytes(encoder.encode(value))}`;
+  let current = digests.get(state.current);
+  if (!current) {
+    current = { values: new Map(), length: 0 };
+    digests.set(state.current, current);
+  }
+  const known = current.values.get(value);
+  if (known !== undefined) return known;
+  const prior = state.previous && digests.get(state.previous)?.values.get(value);
+  const digest = prior ?? `\0h${sha256FontBytes(encoder.encode(value))}`;
+  if (current.length + value.length <= MAX_KEEP_DIGEST_TEXT) {
+    current.values.set(value, digest);
+    current.length += value.length;
+  }
+  return digest;
 }

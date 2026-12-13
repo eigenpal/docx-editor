@@ -1,3 +1,5 @@
+import { afterTrackedTextEdit } from './tree-op-tracked-text-scans.ts';
+import { carryNoteReferencesAcrossTextEdit } from '../package/note-references.ts';
 import { mathFormatTarget } from './math-run-format.ts';
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
 import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
@@ -316,6 +318,10 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       // flattened by the insertion path: that path would replace the wrapped cell too.
       const emptied = clearPlaceholder(part, prompt.control.id, options, op.paragraphId);
       if (!emptied) return { ok: false, reason: 'unsupported' };
+      // Read the control without w:showingPlcHdr (CT_OnOff, ECMA-376 Part 1 §17.5.2.39)
+      // before the insert transfers the part index. Its immutable snapshot still shows
+      // which paragraphs emptying the prompt removed.
+      const cleared = findNode(emptied, prompt.control.id);
       const result = applyTreeOp(
         emptied,
         {
@@ -325,8 +331,6 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         },
         options
       );
-      // Emptying the prompt may drop its other paragraphs; the insert's effect must say so.
-      const cleared = findNode(emptied, prompt.control.id);
       if (!result.ok || !cleared) return result;
       return { ...result, effect: withParagraphDiff(result.effect, prompt.control, cleared) };
     }
@@ -470,7 +474,12 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       if (op.revision) {
         const { offset, text, revision } = op;
         const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
-        return edge || applyInsertTracked(part, paragraph, offset, text, revision, options, bias);
+        if (edge) return edge;
+        return afterTrackedTextEdit(
+          part,
+          paragraph,
+          applyInsertTracked(part, paragraph, offset, text, revision, options, bias)
+        );
       }
       return applyInsertContent(
         part,
@@ -557,7 +566,11 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
     case 'deleteText':
       if (op.revision) {
-        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op);
+        return afterTrackedTextEdit(
+          part,
+          paragraph,
+          applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op)
+        );
       }
       return applyDeleteText(part, paragraph, op.start, op.end, options);
     // A field character sharing a run with text moves to a run of its own first.
@@ -779,23 +792,15 @@ function applyInsertContent(
     const owner = findTextParent(paragraph, segment.node.id);
     if (owner?.kind !== 'text' || owner.children.length !== 1) return null;
     const local = offset - segment.start;
-    return finishContentEdit(
-      fromEdit(
-        replaceNode(
-          part,
-          segment.node.id,
-          {
-            ...segment.node,
-            value:
-              segment.node.value.slice(0, local) + text.value + segment.node.value.slice(local),
-          },
-          deferOptions(options, control)
-        ),
-        effect
-      ),
-      control,
-      options
+    const value = segment.node.value.slice(0, local) + text.value + segment.node.value.slice(local);
+    const edited = replaceNode(
+      part,
+      segment.node.id,
+      { ...segment.node, value },
+      deferOptions(options, control)
     );
+    if (edited.ok) carryNoteReferencesAcrossTextEdit(part, paragraph, edited.part);
+    return finishContentEdit(fromEdit(edited, effect), control, options);
   };
 
   let inserted: TreeOpResult;
@@ -1381,6 +1386,8 @@ function applyDeleteText(
     if (!owner) return { ok: false, reason: 'tree-invariant', detail: 'orphan text value' };
     const edited = replaceNode(current, segment.node.id, { ...segment.node, value }, editOptions);
     if (!edited.ok) return fromEdit(edited, effect);
+    if (value.length && current === part)
+      carryNoteReferencesAcrossTextEdit(part, paragraph, edited.part);
     current = edited.part;
     if (value.length === 0) {
       // Publish the source deletion before removing its container. Concurrent formatting

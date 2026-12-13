@@ -1,5 +1,6 @@
 // STYLEREF field recognition (ECMA-376 Part 1, 17.16.5.59). `\l`, `\n`, and `\w` resolve per page;
 // other switches keep their cached result.
+import { fldSimpleInstr, isInstrText } from '../store/package/field-nodes.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import {
   MAX_FIELD_INSTRUCTION_CHARS,
@@ -100,4 +101,47 @@ export function hasNestedCharacterResult(node: OoxmlNode): boolean {
     return false;
   };
   return visit(node, 0);
+}
+
+// A STYLEREF (ECMA-376 Part 1 §17.16.5.59) names its style literally.
+// If even one letter is absent from all instructions in a w:hdr
+// (CT_HdrFtr, §17.10.4), that style cannot change its height. Include
+// deleted and nested codes and every run of a split instruction. This
+// negative test does not depend on the field detector finding every key.
+const instructionCharacters = new WeakMap<OoxmlNode, ReadonlySet<string> | null>();
+
+function characters(root: OoxmlNode): ReadonlySet<string> | null {
+  const seen = new Set<string>();
+  let nodes = MAX_STORY_FIELD_SCAN_NODES;
+  let room = MAX_FIELD_INSTRUCTION_CHARS;
+  const add = (text: string) => {
+    // Only fold ASCII. A Unicode mapping can depend on the surrounding text.
+    room -= text.length;
+    if (room < 0 || /[^\x00-\x7f]/.test(text)) return false;
+    for (const c of text.toLowerCase()) seen.add(c);
+    return true;
+  };
+  const visit = (node: OoxmlNode, depth: number, inCode: boolean): boolean => {
+    if (--nodes < 0 || depth > MAX_STORY_FIELD_SCAN_DEPTH) return false;
+    if (node.kind === 'textValue') return !inCode || add(node.value);
+    // w:fldSimple (CT_SimpleField, §17.16.19) carries its own instruction.
+    const simple = fldSimpleInstr(node);
+    if (simple && !add(simple)) return false;
+    // w:instrText and w:delInstrText (CT_Text, §§17.16.23, 17.16.13).
+    const code = inCode || isInstrText(node);
+    for (const child of node.children) if (!visit(child, depth + 1, code)) return false;
+    return true;
+  };
+  return visit(root, 0, false) ? seen : null;
+}
+
+export function mayReferenceStyle(root: OoxmlNode, lowercaseName: string): boolean {
+  let chars = instructionCharacters.get(root);
+  if (chars === undefined) {
+    chars = characters(root);
+    instructionCharacters.set(root, chars);
+  }
+  if (!chars) return true;
+  for (const c of lowercaseName) if (!chars.has(c)) return false;
+  return true;
 }

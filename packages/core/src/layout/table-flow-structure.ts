@@ -12,6 +12,7 @@ import {
 } from './table-pinned-break.ts';
 import { isInFlowTextTable } from './table-text-float-break.ts';
 import { tableTextFrame } from './framed-table-float.ts';
+import { tableWidthReuseScope } from './table-width-reuse-scope.ts';
 import { withoutFloatingTableZones } from './table-float-overlap.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
@@ -74,11 +75,17 @@ export function withParentTableLayout(
 ): TableFlowDeps {
   if (deps.parentTableFixed || !structure.layoutFixed || !holdsNestedTable(structure)) {
     return deps.parentTableFixed && !structure.layoutFixed
-      ? { ...deps, parentTableFixed: undefined }
+      ? { ...deps, parentTableFixed: undefined, nestedRowScope: undefined }
       : deps;
   }
   let known = fixedParentDeps.get(deps);
-  if (!known) fixedParentDeps.set(deps, (known = { ...deps, parentTableFixed: true }));
+  if (!known) {
+    const nestedRowScope = tableWidthReuseScope(deps);
+    fixedParentDeps.set(
+      deps,
+      (known = { ...deps, parentTableFixed: true, ...(nestedRowScope ? { nestedRowScope } : {}) })
+    );
+  }
   return known;
 }
 const fixedParentDeps = new WeakMap<TableFlowDeps, TableFlowDeps>();

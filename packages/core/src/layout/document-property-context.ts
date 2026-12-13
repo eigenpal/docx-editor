@@ -1,9 +1,18 @@
 // Document-property fields change measured text without changing their paragraph nodes.
 import { withFieldResultsProducer } from './field-results-producer.ts';
-import type { DocumentProperties } from '@docx-editor.dev/core/store';
+import type { DocumentProperties, OoxmlPart } from '@docx-editor.dev/core/store';
 import type { DocumentPropertyKey } from './field-doc-property.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import { producerWithControlContext } from './pass-producer.ts';
+
+import { tocLinkRanges, tocLinkStyleToken } from './toc-link-formatting.ts';
+import { tocCodeRanges } from './field-code-toc.ts';
+
+import {
+  emptyTocPlaceholderParagraphIds,
+  emptyTocSuppressedResultParagraphIds,
+  tocFieldChromeParagraphIds,
+} from './toc-layout.ts';
 
 const FIELD_PROPERTY_SET = {
   title: true,
@@ -41,7 +50,7 @@ function producerWithDocumentProperties(
   return context.token === '' ? base : producerWithControlContext(base, context.token);
 }
 
-/** Compose document-wide field and control inputs before section measurements. */
+/** Compose document-wide field and TOC inputs before section measurements. */
 export function documentProjectionProducer(
   options: Pick<
     SemanticLayoutOptions,
@@ -51,7 +60,6 @@ export function documentProjectionProducer(
     | 'projectionEpoch'
     | 'projectionTokenForParagraph'
   >,
-  controlToken: string,
   tocToken: string
 ): string {
   const shown = options.showFieldCodes ? `${options.producer ?? ''}|field-codes` : options.producer;
@@ -64,8 +72,27 @@ export function documentProjectionProducer(
     options.projectionEpoch !== undefined && options.projectionTokenForParagraph
       ? undefined
       : options.documentProperties;
-  return producerWithControlContext(
-    producerWithControlContext(producerWithDocumentProperties(base, properties), controlToken),
-    tocToken
-  );
+  return producerWithControlContext(producerWithDocumentProperties(base, properties), tocToken);
+}
+
+/** Resolve the field ranges and their matching cache producer together. */
+export function documentProjectionOptions(
+  part: OoxmlPart,
+  options: SemanticLayoutOptions,
+  displayMode: NonNullable<SemanticLayoutOptions['displayMode']>
+): SemanticLayoutOptions {
+  const linkStyleRanges = tocLinkRanges(part, options.styleCascade);
+  return {
+    ...options,
+    fieldCodeRanges: options.showFieldCodes ? tocCodeRanges(part) : undefined,
+    tocLinkStyleRanges: linkStyleRanges,
+    displayMode,
+    producer: documentProjectionProducer(options, tocLinkStyleToken(linkStyleRanges)),
+    tocFieldChromeParagraphIds:
+      options.tocFieldChromeParagraphIds ?? tocFieldChromeParagraphIds(part),
+    emptyTocPlaceholderParagraphIds:
+      options.emptyTocPlaceholderParagraphIds ?? emptyTocPlaceholderParagraphIds(part),
+    emptyTocSuppressedResultParagraphIds:
+      options.emptyTocSuppressedResultParagraphIds ?? emptyTocSuppressedResultParagraphIds(part),
+  };
 }

@@ -558,16 +558,16 @@ export function* paginateTableInFlowSteps(
     let isContinuation = false;
     let fragmentsForRow = resumed ? resume.fragmentsForRow : 0;
     let movedToFreshPage = false;
-    const rowDeps = (): TableFlowDeps => ({
-      ...(terminalDeps ??
-        (repeatedPlan?.bodyRowId === row.id
-          ? repeatedPlan.deps
-          : fragmentRowContentDeps(structure, row, tableDeps, rows, isContinuation))),
-      rowAtPageStart:
+    const rowDeps = (): TableFlowDeps =>
+      rowProbes.placementDeps(
+        terminalDeps ??
+          (repeatedPlan?.bodyRowId === row.id
+            ? repeatedPlan.deps
+            : fragmentRowContentDeps(structure, row, tableDeps, rows, isContinuation)),
         movedToFreshPage ||
-        flow.cursorY <= 0.001 ||
-        (rows.length > 0 && rows.every((placed) => placed.isHeaderRepeat)),
-    });
+          flow.cursorY <= 0.001 ||
+          (rows.length > 0 && rows.every((placed) => placed.isHeaderRepeat))
+      );
     const rules = tableRowRules({
       structure,
       row,

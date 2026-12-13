@@ -1,3 +1,4 @@
+import { NESTED_PARAGRAPH, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 // Paragraph-order indexes shared by interactive review derivation and editor positioning.
 
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
@@ -135,6 +136,7 @@ const nestedParagraphIdsCache = new WeakMap<OoxmlNode, DeepParagraphIds>();
 
 function nestedParagraphIdsOf(paragraph: OoxmlNode, depth: number): readonly string[] {
   if (paragraph.kind === 'textValue') return EMPTY_DEEP_PARAGRAPH_IDS;
+  if (!(paragraphContentFlags(paragraph) & NESTED_PARAGRAPH)) return EMPTY_DEEP_PARAGRAPH_IDS;
   const cached = nestedParagraphIdsCache.get(paragraph);
   if (cached && cached.depth === depth) return cached.ids;
   let nested: string[] | null = null;

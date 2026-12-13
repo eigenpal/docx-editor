@@ -1,4 +1,4 @@
-// Placing a repeated header row once per table width update, then stamping each page.
+// Place a repeated header row once per width or text update, then stamp each page.
 //
 // The width update places the leading header rows again on every continuation page. Each
 // such placement is `layoutRowFragment(source, cols, left, top, true, 0, deps, 0, options)`
@@ -13,7 +13,9 @@
 //   options, compared here by value because the plan builds a new object for each read.
 // - The width update admits only ordinary paragraphs (`ordinaryTableParagraph`): no fields,
 //   note references, drawings, content controls or nested tables. So no page number, note
-//   mark or anchor is read.
+//   mark or anchor is read. A text update can also accept inline w:ins and
+//   w:del (CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.18, 17.13.5.14).
+//   It checks the same restrictions and retains the finalized cell blocks.
 //
 // So a placement for another page, with the same source, top, deps and options, is the
 // first placement with every line id given that page's suffix. Its side effects are replayed
@@ -52,7 +54,7 @@ interface Entry extends RepeatedHeaderPlacement {
   readonly keys: readonly string[];
 }
 
-/** Placements of one width update, by header row index. */
+/** Placements of one table update, by header row index. */
 export interface RepeatedHeaderPlacements {
   /** The record a fresh placement would give, with its side effects replayed; else undefined. */
   take(placement: RepeatedHeaderPlacement): TableRowFragmentRecord | undefined;

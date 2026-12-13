@@ -25,6 +25,7 @@ import {
   insertRefusal,
   storeRefusal,
 } from '../image-byte-command-gates.ts';
+import { findNode, nodeIndexTestRecorder } from '../../store/package/ooxml-edit.ts';
 import { insertImageDryRunCount } from '../../store/store/tree-package-images.ts';
 import {
   COMPOSING_REASON,
@@ -81,6 +82,37 @@ describe('the dry run is cached', () => {
       editor.destroy();
     }
   });
+
+  for (const mode of MODES) {
+    test(`moving the selection in ${mode} keeps the story index after picture previews`, () => {
+      const paragraphs = '<w:p><w:r><w:t>Paragraph text</w:t></w:r></w:p>'.repeat(120);
+      const editor = open(docx([], { paragraphs }));
+      try {
+        expect(editor.setEditingMode(mode).ok).toBe(true);
+        const surface = editor.surface!;
+        const part = surface.session.part();
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        const paragraph = findNode(part, paragraphId);
+        const recorder = nodeIndexTestRecorder();
+        const visits = recorder.completeVisits;
+        const probes = insertImageDryRunCount();
+        for (const offset of [2, 3, 4]) {
+          surface.setSelection({
+            anchor: { paragraphId, offset: 1 },
+            head: { paragraphId, offset },
+          });
+          expect(editor.canExecuteImageCommand(insert).ok).toBe(true);
+          expect(findNode(part, paragraphId)).toBe(paragraph);
+        }
+        expect(insertImageDryRunCount()).toBeGreaterThan(probes);
+        // A scoped probe may index a paragraph. Rebuilding this story visits
+        // over 480 nodes each time the head moves.
+        expect(recorder.completeVisits - visits).toBeLessThan(120);
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
 
   test('state reads stay cheap on a long document', () => {
     const paragraphs = Array.from(

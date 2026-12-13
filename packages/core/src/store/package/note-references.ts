@@ -7,6 +7,7 @@
 // collectors share one budget so hostile parts cannot multiply a per-part cap. Mutation
 // callers MUST treat `budget.truncated` as atomic failure — never apply a partial rewrite.
 
+import { cachedUniqueNode, parentNodeOf } from './ooxml-edit.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
@@ -272,6 +273,39 @@ interface BudgetedNoteScanEntry {
 const budgetedNoteScanMemos = new WeakMap<OoxmlNode, BudgetedNoteScanEntry>();
 const projectedNoteScanMemos = new WeakMap<OoxmlNode, Map<string, BudgetedNoteScanEntry>>();
 const MAX_PROJECTED_NOTE_SCANS_PER_NODE = 8;
+
+/**
+ * After a text edit in one paragraph, references in other paragraphs keep their offsets.
+ * Only reuse a complete unfiltered scan if the changed paragraph still has no
+ * w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
+ * §§17.11.14, 17.11.7) and costs exactly the same number of visits.
+ */
+export function carryNoteReferencesAcrossTextEdit(
+  before: OoxmlPart,
+  paragraph: OoxmlParagraphNode,
+  after: OoxmlPart
+): void {
+  const scan = budgetedNoteScanMemos.get(before.root);
+  if (!scan || scan.depth !== 0 || scan.partName !== after.name) return;
+  const previous = budgetedNoteScanMemos.get(paragraph);
+  if (!previous || previous.hits.length || previous.partName !== after.name) return;
+  const next = cachedUniqueNode(after.root, paragraph.id);
+  if (next?.kind !== 'paragraph') return;
+  // A scan stops at the outermost paragraph, including for nested text boxes.
+  let ancestor = parentNodeOf(after, next.id);
+  for (let depth = 0; ancestor; depth++) {
+    if (depth >= 64 || ancestor.kind === 'paragraph') return;
+    ancestor = parentNodeOf(after, ancestor.id);
+  }
+  const segments = segmentsOf(next);
+  if (
+    segments.length + 1 !== previous.visited ||
+    segments.some((s) => s.node.kind === 'noteReference')
+  )
+    return;
+  budgetedNoteScanMemos.set(next, previous);
+  budgetedNoteScanMemos.set(after.root, scan);
+}
 
 function cacheProjectedNoteScan(node: OoxmlNode, key: string, entry: BudgetedNoteScanEntry): void {
   let cache = projectedNoteScanMemos.get(node);

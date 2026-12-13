@@ -17,6 +17,7 @@ import {
 } from './unsupported-content-flow.ts';
 import { besideFloatWidth } from './legacy-inline-beside-float.ts';
 import { continuationPiecesWithRules } from './paragraph-continuation-pieces.ts';
+import { createParagraphOwnZones } from './paragraph-own-zones.ts';
 import { paragraphOwnAnchorStarts } from './paragraph-own-anchors.ts';
 import {
   cellTabReplayScope,
@@ -123,8 +124,6 @@ import {
   nextPassageAfterX,
   remainingWidthAtX,
   snapXToAvailableInterval,
-  synthesizeParagraphTopAndBottomZones,
-  synthesizeParagraphWrapExclusionZones,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 import type { ScanlineInterval } from './drawing-wrap.ts';
@@ -184,6 +183,8 @@ export { coalesceIdeographicSpans, frozenLine, type PendingLine } from './pendin
 export { pendingLineFlowExtent, pendingLineFlowExtentAtPlacement } from './pending-line.ts';
 
 export { indentTwips, MAX_PARAGRAPH_INDENT_TWIPS, paragraphIndent } from './paragraph-indent.ts';
+
+const emptyExclusionZones: readonly ExclusionZone[] = Object.freeze([]);
 
 /**
  * Measure and break one paragraph into pending lines at `available` width.
@@ -336,7 +337,6 @@ export function breakParagraph(
   // Lines break at characters: spaces are content, and a field result divides at the margin.
   const charactersBreak = breaksAtCharacters(typography);
   let line = emptyPendingLine(startOffset, typography, flow?.spaceShrink);
-  const anchorLineTopByModelStart = new Map<number, number>();
 
   // The break-time wrap synthesis follows the published records (`paragraph-own-anchors.ts`).
   const anchorDisplayMode = flow?.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
@@ -390,37 +390,20 @@ export function breakParagraph(
     pageBreaksIgnored,
   });
 
-  for (const start of wrapAnchorStarts) {
-    const lineStart = anchorLineStartByOffset.get(start);
-    if (lineStart !== undefined) anchorLineTopByModelStart.set(start, lineStart);
-  }
-  // A paragraph-framed band that crosses lines before its anchor line clears them as well.
-  for (const start of flow?.ownBandsFromFirstLine ?? [])
-    if (topAndBottomAnchorStarts.has(start)) anchorLineTopByModelStart.set(start, 0);
-
-  const emptyExclusionZones: readonly ExclusionZone[] = Object.freeze([]);
-  /** The bands of the paragraph's own top-and-bottom anchors whose lines have opened. */
-  const ownTopAndBottomZones = (): readonly ExclusionZone[] =>
-    flow?.inlineDrawingLayout && anchorLineTopByModelStart.size > 0
-      ? synthesizeParagraphTopAndBottomZones({
+  const ownZones =
+    flow?.inlineDrawingLayout && (topAndBottomAnchorStarts.size || wrapAnchorStarts.size)
+      ? createParagraphOwnZones({
           paragraph,
           paragraphId,
+          flow,
           drawingLayout: flow.inlineDrawingLayout,
           contentLeft,
           contentRight,
-          // `positionV relativeFrom="paragraph"` measures from above the spacing before.
-          paragraphStartY:
-            (flow.anchorParagraphStartY ?? flow.paragraphStartY ?? 0) -
-            (flow.paragraphSpaceBefore ?? 0),
-          anchorLineTopByModelStart,
-          anchorCellBox: flow.anchorCellBox,
-          cellAnchorScope: flow.cellAnchorScope,
-          ...(flow.anchorFrameBase ? { frameBase: flow.anchorFrameBase } : {}),
-          ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
-          displayMode: anchorDisplayMode,
-          ...(flow.revisionAuthorFilter ? { revisionAuthorFilter: flow.revisionAuthorFilter } : {}),
+          anchorLineStartByOffset,
+          wrapAnchorStarts,
+          topAndBottomAnchorStarts,
         })
-      : emptyExclusionZones;
+      : undefined;
   const inheritedZones = !sameParagraphAnchorStarts.length
     ? breakSpace.zones(flow?.pageExclusionZones ?? emptyExclusionZones)
     : undefined;
@@ -433,34 +416,9 @@ export function breakParagraph(
       anchorLineStartByOffset,
       flow?.anchorCellBox != null
     );
-    // A story whose text ignores its anchors' wrap (a header before mode 15) carves nothing.
-    const anchorsWrap = flow?.cellAnchorScope?.anchorsWrapText !== false;
-    const synthesizedWrap =
-      anchorsWrap &&
-      flow?.inlineDrawingLayout &&
-      flow.anchorCellBox != null &&
-      anchorLineTopByModelStart.size > 0
-        ? synthesizeParagraphWrapExclusionZones({
-            paragraph,
-            paragraphId,
-            drawingLayout: flow.inlineDrawingLayout,
-            contentLeft,
-            contentRight,
-            paragraphStartY: flow.paragraphStartY ?? 0,
-            anchorLineTopByModelStart,
-            anchorCellBox: flow.anchorCellBox,
-            cellAnchorScope: flow.cellAnchorScope,
-            storyOwn: flow.storyOwnAnchor && { ...flow.storyOwnAnchor, firstLine: !lines.length },
-            ...(flow.layoutTextboxStory ? { layoutTextboxStory: flow.layoutTextboxStory } : {}),
-            displayMode: anchorDisplayMode,
-            ...(flow.revisionAuthorFilter
-              ? { revisionAuthorFilter: flow.revisionAuthorFilter }
-              : {}),
-          })
-        : Object.freeze([]);
-    const synthesized = anchorsWrap ? ownTopAndBottomZones() : emptyExclusionZones;
-    if (!synthesizedWrap.length && !synthesized.length) return breakSpace.zones(pageZones);
-    return breakSpace.zones(Object.freeze([...pageZones, ...synthesizedWrap, ...synthesized]));
+    const own = ownZones?.forLine(!lines.length);
+    if (!own?.length) return breakSpace.zones(pageZones);
+    return breakSpace.zones(pageZones.length ? Object.freeze([...pageZones, ...own]) : own);
   };
 
   // Whether the line being built takes the first-line slot: the first line, or the first
@@ -480,28 +438,13 @@ export function breakParagraph(
   // Closed line heights stay fixed. Accumulate in the same order as a full reduction,
   // without rescanning every previous line for each float or drawing placement.
   let closedLineExtent = 0;
-  const priorLineExtent = (): number => closedLineExtent;
 
-  const currentLineTopY = (): number => (flow?.paragraphStartY ?? 0) + priorLineExtent();
+  const currentLineTopY = (): number => (flow?.paragraphStartY ?? 0) + closedLineExtent;
 
-  const recordTopAndBottomAnchorLineTop = (modelStart: number): void => {
-    if (topAndBottomAnchorStarts.has(modelStart)) {
-      anchorLineTopByModelStart.set(modelStart, priorLineExtent());
-    }
-  };
-  /**
-   * Record the top of each top-and-bottom anchor the probe puts on the line that opens, so the
-   * band moves that line before any text on it is placed beside floats at the old height.
-   */
-  const recordTopAndBottomAnchorsOnOpeningLine = (): void => {
-    for (const start of topAndBottomAnchorStarts) {
-      if (
-        anchorLineStartByOffset.get(start) === line.start &&
-        !anchorLineTopByModelStart.has(start)
-      )
-        anchorLineTopByModelStart.set(start, priorLineExtent());
-    }
-  };
+  const recordTopAndBottomAnchorLineTop = (modelStart: number): void =>
+    ownZones?.record(modelStart, closedLineExtent);
+  const recordTopAndBottomAnchorsOnOpeningLine = (): void =>
+    ownZones?.openLine(line.start, closedLineExtent);
 
   const {
     applyTopAndBottomSkipIfNeeded,
@@ -1685,7 +1628,7 @@ export function breakParagraph(
     flow?.cellAnchorScope?.anchorsWrapText !== false
       ? rebreakForEarlierOwnBands({
           lines,
-          zones: ownTopAndBottomZones(),
+          zones: ownZones?.topAndBottom() ?? emptyExclusionZones,
           starts: ownAnchors.paragraphFramedTopAndBottom,
           flow,
           rebreak: (rebreakFlow) =>

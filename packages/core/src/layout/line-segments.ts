@@ -360,9 +360,16 @@ export function fragmentHolding(
   layout: SemanticLayout,
   paragraphId: string
 ): ParagraphFragmentRecord | null {
+  const known = HOLDING_INDEXES.get(layout)?.named.get(paragraphId);
+  if (known) return known;
   const route = fragmentPageRoute(layout, paragraphId);
   if (route !== undefined) {
-    const page = layout.pages.find((candidate) => candidate.index === route);
+    // A projected view can contain a non-contiguous subset of the pages.
+    const direct = layout.pages[route];
+    const page =
+      direct?.index === route
+        ? direct
+        : layout.pages.find((candidate) => candidate.index === route);
     if (page) {
       const fragments = paragraphFragmentsOnPage(page);
       const named = fragments.find((fragment) => fragment.paragraphId === paragraphId);
@@ -404,6 +411,8 @@ export function fragmentHolding(
  * Layouts are immutable, so identity is the key.
  */
 interface HoldingIndex {
+  /** Pages read for a single caret before the first multi-paragraph selection. */
+  readonly prefetched: PageRecord[];
   /** Pages `0..loadedPages - 1` are in `named`. */
   loadedPages: number;
   readonly named: Map<string, ParagraphFragmentRecord>;
@@ -416,7 +425,7 @@ const HOLDING_INDEXES = new WeakMap<SemanticLayout, HoldingIndex>();
 function holdingIndexOf(layout: SemanticLayout): HoldingIndex {
   let index = HOLDING_INDEXES.get(layout);
   if (!index) {
-    index = { loadedPages: 0, named: new Map(), pages: new WeakMap(), drawn: null };
+    index = { prefetched: [], loadedPages: 0, named: new Map(), pages: new WeakMap(), drawn: null };
     HOLDING_INDEXES.set(layout, index);
   }
   return index;
@@ -427,9 +436,27 @@ function namedFragment(
   index: HoldingIndex,
   paragraphId: string
 ): ParagraphFragmentRecord | undefined {
+  // A caret usually asks for just one w:p (CT_P, ECMA-376 Part 1
+  // §17.3.1.22) before the next edit. Keep its route without indexing
+  // every preceding fragment. Further names share the incremental index.
+  if (index.loadedPages === 0 && !index.prefetched.length) {
+    for (const page of layout.pages) {
+      index.prefetched.push(page);
+      for (const fragment of paragraphFragmentsOnPage(page)) {
+        if (fragment.paragraphId === paragraphId) {
+          index.named.set(paragraphId, fragment);
+          index.pages.set(fragment, page.index);
+          return fragment;
+        }
+      }
+    }
+    return undefined;
+  }
   let found = index.named.get(paragraphId);
   while (!found && index.loadedPages < layout.pages.length) {
-    const page = layout.pages[index.loadedPages++]!;
+    const at = index.loadedPages++;
+    const page = index.prefetched[at] ?? layout.pages[at]!;
+    if (index.loadedPages === index.prefetched.length) index.prefetched.length = 0;
     for (const fragment of paragraphFragmentsOnPage(page)) {
       if (!index.pages.has(fragment)) index.pages.set(fragment, page.index);
       if (!index.named.has(fragment.paragraphId)) index.named.set(fragment.paragraphId, fragment);

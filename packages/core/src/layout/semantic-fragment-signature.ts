@@ -159,49 +159,74 @@ export function sameFragments(
   for (let index = 0; index < left.length; index += 1) {
     const a = left[index]!;
     const b = right[index]!;
-    if (a === b || sameHashedFields(a, b)) continue;
-    if (fragmentSignature(a) !== fragmentSignature(b)) return false;
+    if (a === b) continue;
+    const same = sameHashedFields(a, b);
+    if (same === false || (same === undefined && fragmentSignature(a) !== fragmentSignature(b)))
+      return false;
   }
   return true;
 }
 
 /**
- * True only when both records would serialize to the same signature, decided without
- * serializing: the same hashed fields, each holding the same keys in the same order and the
- * same primitive values. Shared sub-records (styles, spans a paragraph cache handed out again)
- * answer by identity at once. False means "not proved" and the signatures decide, so this can
- * never call two different records equal. Rebuilding the JSON of every line and span of a
- * freshly placed fragment was most of the cost of a convergence test on a long document.
+ * Compare the fields in the same order as fragmentSignature. An edit
+ * to w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) can change a single
+ * span in a large table. Stop at the first definite difference. Use
+ * undefined when only serialization can show whether the records match.
  */
-function sameHashedFields(a: BlockFragmentRecord, b: BlockFragmentRecord): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'table') {
+function sameHashedFields(a: BlockFragmentRecord, b: BlockFragmentRecord): boolean | undefined {
+  if (a.kind === 'table' && b.kind === 'table') {
     if (isOutOfFlowTableFragment(a) !== isOutOfFlowTableFragment(b)) return false;
-    return TABLE_KEYS.every((key) => sameJson(a[key], (b as TableFragmentRecord)[key]));
-  }
-  return PARAGRAPH_KEYS.every((key) => sameJson(a[key], (b as ParagraphFragmentRecord)[key]));
-}
-
-/** `JSON.stringify(a) === JSON.stringify(b)` for plain data, proved without building either. */
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a)) {
-    if (!Array.isArray(b) || a.length !== b.length) return false;
-    for (let index = 0; index < a.length; index += 1) {
-      if (!sameJson(a[index], b[index])) return false;
+    for (const key of TABLE_KEYS) {
+      const same = sameJson(a[key], b[key]);
+      if (same !== true) return same;
     }
     return true;
   }
-  if (Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (a.kind !== 'paragraph' || b.kind !== 'paragraph') return undefined;
+  for (const key of PARAGRAPH_KEYS) {
+    const same = sameJson(a[key], b[key]);
+    if (same !== true) return same;
+  }
+  return true;
+}
+
+// A cell comparison needs the complete recorded blocks, including optional
+// fields that do not participate in a flow checkpoint signature.
+export function sameCellBlocks(
+  a: readonly BlockFragmentRecord[],
+  b: readonly BlockFragmentRecord[]
+): boolean {
+  return sameJson(a, b) ?? JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Plain record data. JSON omits undefined object fields, maps non-finite
+// numbers to null, and preserves array length. Defer ambiguous cases.
+function sameJson(a: unknown, b: unknown): boolean | undefined {
+  if (a === b) return true;
+  if (typeof a === 'string' && typeof b === 'string') return false;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return false;
+  if (Number.isFinite(a) && Number.isFinite(b)) return false;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return undefined;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b)) return undefined;
+    if (a.length !== b.length) return false;
+    for (let index = 0; index < a.length; index += 1) {
+      const same = sameJson(a[index], b[index]);
+      if (same !== true) return same;
+    }
+    return true;
+  }
+  if (Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return undefined;
   const left = a as Record<string, unknown>;
   const right = b as Record<string, unknown>;
   const keys = Object.keys(left);
   const otherKeys = Object.keys(right);
-  if (keys.length !== otherKeys.length) return false;
+  if (keys.length !== otherKeys.length) return undefined;
   for (let index = 0; index < keys.length; index += 1) {
     const key = keys[index]!;
-    if (key !== otherKeys[index] || !sameJson(left[key], right[key])) return false;
+    if (key !== otherKeys[index]) return undefined;
+    const same = sameJson(left[key], right[key]);
+    if (same !== true) return same;
   }
   return true;
 }

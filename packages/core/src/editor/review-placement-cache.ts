@@ -7,12 +7,15 @@ import {
   reviewItemKey,
   type ReviewItem,
 } from '../layout/index.ts';
+import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import { withDisplayedHyphens } from '../store/package/hyphen-text.ts';
+import { replacementPairHalves } from './review-replacement-pairs.ts';
+import type { ReviewRanking } from './review-ranking.ts';
 import { initialsOfAuthor } from './docx-editor-author.ts';
 import { dateOfReviewItem } from './docx-editor-review-commands.ts';
 
 /** What a placement reads besides the item itself. */
-export interface ReviewPlacementInputs {
+interface ReviewPlacementInputs {
   readonly anchorY: number | null;
   readonly pageIndex: number | null;
   /**
@@ -55,17 +58,107 @@ function sameInputs(a: ReviewPlacementInputs, b: ReviewPlacementInputs): boolean
  * which moves only the active card, hands every other card back as the same object instead of
  * building thousands of them again.
  */
-export function reviewItemPlacement(
+function resolvePlacement(
+  slot: WeakMap<ReviewItem, CachedPlacement>,
+  cached: CachedPlacement | undefined,
   item: ReviewItem,
   inputs: ReviewPlacementInputs
 ): ReviewItemPlacement {
-  const slot =
-    inputs.anchorY === null && inputs.pageIndex === null ? unplacedPlacements : placements;
-  const cached = slot.get(item);
   if (cached && sameInputs(cached.inputs, inputs)) return cached.placement;
   const placement = buildPlacement(item, inputs);
   slot.set(item, { inputs, placement });
   return placement;
+}
+
+interface PriorQueue {
+  readonly locked: boolean;
+  readonly keys: ReadonlySet<string>;
+  readonly list: WeakRefOf<readonly ReviewItemPlacement[]>;
+}
+
+function sameKeys(before: ReadonlySet<string>, after: ReadonlySet<string>): boolean {
+  if (before.size !== after.size) return false;
+  for (const key of after) if (!before.has(key)) return false;
+  return true;
+}
+
+/**
+ * One editor and one activation policy. A text edit can replace a queue of
+ * thousands of w:ins and w:del revisions (CT_RunTrackChange, ECMA-376 Part 1
+ * §§17.13.5.18, 17.13.5.14) but change only one item. Try the last card in
+ * each position before the individual caches. Commands and the rail alternate
+ * reads, so keep separate weak references for queues with and without geometry.
+ */
+export function createReviewQueuePlacer(canActivate: (item: ReviewItem) => boolean) {
+  let placed: PriorQueue | undefined;
+  let unplaced: PriorQueue | undefined;
+  return (
+    items: readonly ReviewItem[],
+    ranking: Pick<ReviewRanking, 'anchors' | 'geometries' | 'order'>,
+    activeKeys: ReadonlySet<string>,
+    locked: boolean
+  ): readonly ReviewItemPlacement[] => {
+    if (!items.length) return [];
+    const last = ranking.anchors ? placed : unplaced;
+    const previous =
+      last && last.locked === locked && sameKeys(last.keys, activeKeys)
+        ? last.list.deref()
+        : undefined;
+    const result = placeReviewQueue(items, ranking, activeKeys, locked, canActivate, previous);
+    const next = { locked, keys: activeKeys, list: weakRefOf(result) };
+    if (ranking.anchors) placed = next;
+    else unplaced = next;
+    return result;
+  };
+}
+
+/** A queue read can follow every keystroke. Reuse the item's stable key and
+ * only inspect the halves of an actual replacement (w:del and w:ins,
+ * CT_RunTrackChange, ECMA-376 Part 1 §§17.13.5.14, 17.13.5.18). */
+function placeReviewQueue(
+  items: readonly ReviewItem[],
+  { geometries, order }: Pick<ReviewRanking, 'geometries' | 'order'>,
+  activeKeys: ReadonlySet<string>,
+  locked: boolean,
+  canActivate: (item: ReviewItem) => boolean,
+  previous?: readonly ReviewItemPlacement[]
+): readonly ReviewItemPlacement[] {
+  const result: ReviewItemPlacement[] = [];
+  for (const position of order) {
+    const item = items[position]!;
+    const geometry = geometries[position];
+    const prior = previous?.[result.length];
+    if (
+      prior?.item === item &&
+      prior.anchorY === (geometry?.y ?? null) &&
+      prior.pageIndex === (geometry?.pageIndex ?? null)
+    ) {
+      result.push(prior);
+      continue;
+    }
+    const slot = geometry ? placements : unplacedPlacements;
+    const cached = slot.get(item);
+    const halves = replacementPairHalves(item);
+    const activatable =
+      canActivate(item) &&
+      (!halves || (canActivate(halves.deletion) && canActivate(halves.insertion)));
+    const isActive =
+      activeKeys.size > 0 &&
+      (activeKeys.has(cached?.placement.key ?? reviewItemKey(item)) ||
+        (!!halves &&
+          (activeKeys.has(reviewItemKey(halves.deletion)) ||
+            activeKeys.has(reviewItemKey(halves.insertion)))));
+    result.push(
+      resolvePlacement(slot, cached, item, {
+        anchorY: geometry?.y ?? null,
+        pageIndex: geometry?.pageIndex ?? null,
+        activatable,
+        isActive,
+        locked,
+      })
+    );
+  }
+  return result;
 }
 
 function buildPlacement(item: ReviewItem, inputs: ReviewPlacementInputs): ReviewItemPlacement {

@@ -23,6 +23,8 @@ type FontAliasLookup = (family: string) => string | undefined;
 export type AliasDeclaresScript = (alias: string, script: string) => boolean;
 
 interface HeldAliases {
+  /** The existing order for text that falls back per cluster. */
+  readonly textStack: string;
   readonly aliases: readonly string[];
   readonly declares?: AliasDeclaresScript;
   /**
@@ -54,6 +56,9 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
   if (held.length > 0)
     aliasesByLookup.set(lookup, {
       aliases: Object.freeze(held),
+      textStack:
+        (text && ALIAS_NAME.test(text) ? `"${text}", ` : '') +
+        held.map((alias) => `"${alias}", `).join(''),
       ...(declares ? { declares } : {}),
       ...(text && ALIAS_NAME.test(text) ? { text } : {}),
     });
@@ -72,6 +77,14 @@ export function glyphFallbackStackOf(
 ): string {
   const held = lookup && aliasesByLookup.get(lookup);
   if (!held) return '';
+  // For the usual w:rFonts stack (CT_Fonts, ECMA-376 Part 1, 17.3.2.26)
+  // the run's own face is outside the fallback list. Keep the script-specific
+  // path for complex scripts and exclude a repeated alias there as before.
+  if (
+    (!script || fallsBackPerCluster(script)) &&
+    (after === undefined || !held.aliases.includes(after))
+  )
+    return held.textStack;
   const aliases = held.aliases.filter((alias) => alias !== after);
   const declares = held.declares;
   const declaring =

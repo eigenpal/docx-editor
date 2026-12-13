@@ -13,6 +13,8 @@ import {
   createLayoutSession,
   layoutSemanticDocument,
 } from '../semantic-layout.ts';
+import { createFormattingCellStyles } from '../complex-script-table-context.ts';
+import { walkStoryParagraphs } from '../story-paragraph-walk.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
 import type { PendingLine } from '../paragraph-flow.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -233,4 +235,28 @@ test('inherited and conditional table style sizes count as table style sizes', (
     body: 12,
     table: [10, 11],
   });
+});
+
+test('an unstyled cell supplies empty formatting only if the current view includes its row', () => {
+  const styleOf = createFormattingCellStyles(buildStyleCascadeTable(styles()));
+  for (const sized of [false, true]) {
+    const part = read(`<w:document xmlns:w="${W}"><w:body>
+      <w:tbl>${sized ? '<w:tblPr><w:tblStyle w:val="Sized"/></w:tblPr>' : ''}
+        <w:tr><w:trPr><w:ins w:id="0" w:author="A"/></w:trPr><w:tc><w:p/></w:tc></w:tr>
+        <w:tr><w:trPr><w:del w:id="1" w:author="A"/></w:trPr><w:tc><w:p/></w:tc></w:tr>
+      </w:tbl>
+    </w:body></w:document>`);
+    const body = part.root.children.find((node) => node.kind === 'body')!;
+    const table = body.children.find((node) => node.kind === 'table')!;
+    const [inserted, deleted] = walkStoryParagraphs([table]);
+    expect(styleOf(part, inserted!, 'original')).toBeUndefined();
+    expect(styleOf(part, deleted!, 'proposed')).toBeUndefined();
+    for (const value of [
+      styleOf(part, inserted!, 'proposed'),
+      styleOf(part, deleted!, 'original'),
+    ]) {
+      if (sized) expect(value?.runProperties.some((p) => p.localName === 'sz')).toBe(true);
+      else expect(value).toBe(EMPTY_TABLE_CELL_STYLE_FORMATTING);
+    }
+  }
 });

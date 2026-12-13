@@ -16,6 +16,8 @@ import {
   type ReviewItem,
   type ReviewRevisionItem,
 } from '../store/store/review-items.ts';
+import { repositionTextReviews } from '../store/store/review-text-change.ts';
+import { carryBodyRevisionItems } from '../store/store/review-reads.ts';
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
@@ -453,6 +455,32 @@ export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string):
   );
 }
 
+/** Carry a queue only when its decisions and membership cannot change. */
+export function carriedReviewItems(
+  change: TreeModelChange,
+  cache: LocalReviewPatchCache,
+  items: readonly ReviewItem[],
+  inputs: ReviewPatchInputs
+): readonly ReviewItem[] | null {
+  if (!onlyBodyChanged(change, cache, inputs)) return null;
+  if (change.splitJoin.length)
+    return reviewQueueKeptByStructure(change, items, inputs) ? items : null;
+  if (
+    change.impact !== 'text-local' ||
+    !items.length ||
+    change.dirty.length !== 1 ||
+    change.created.length ||
+    change.deleted.length
+  )
+    return null;
+  const old = cache.pkg.parts.get(inputs.part.name);
+  if (!old) return null;
+  const id = change.dirty[0]!;
+  const moved = repositionTextReviews(old, inputs.part, id, items);
+  if (moved) carryBodyRevisionItems(old, inputs.part, id);
+  return moved;
+}
+
 /**
  * Whether a paragraph split or join leaves the cached queue exactly as it is.
  *
@@ -460,13 +488,11 @@ export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string):
  * or ends in them: every card keeps its paragraphs and offsets. A tracked split writes a
  * paragraph-mark revision into the first paragraph, so it fails this check.
  */
-export function reviewQueueKeptByStructure(
+function reviewQueueKeptByStructure(
   change: TreeModelChange,
-  cache: LocalReviewPatchCache,
   items: readonly ReviewItem[],
   inputs: ReviewPatchInputs
 ): boolean {
-  if (!onlyBodyChanged(change, cache, inputs)) return false;
   if (change.splitJoin.length !== 1) return false;
   const entry = change.splitJoin[0]!;
   let involved: readonly string[];

@@ -1,5 +1,8 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
 import { describe, expect, test } from 'bun:test';
-import { surfaceExtent } from '../surface-pages.ts';
+import { applyPageOffsets, surfaceExtent } from '../surface-pages.ts';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 
 function syntheticLayout(
@@ -77,4 +80,28 @@ describe('surfaceExtent width aggregation', () => {
     expect(surfaceExtent(layout, undefined).width).toBe(widestRight);
     expect(surfaceExtent(layout, new Set([widestIndex])).width).toBe(widestRight);
   });
+});
+
+test('changing visible page widths clears the previous centering on virtual pages', () => {
+  const layer = document.createElement('div');
+  const layout = syntheticLayout([
+    { index: 0, width: 300, x: 2 },
+    { index: 1, width: 400 },
+  ]);
+  const elements = layout.pages.map((page) => {
+    const element = document.createElement('div');
+    element.dataset.pageIndex = String(page.index);
+    element.style.left = `${page.box.x}px`;
+    layer.append(element);
+    return element;
+  });
+  const positions = () => elements.map((element) => element.style.left);
+  const uniform = surfaceExtent(layout, new Set([0]));
+  const mixed = surfaceExtent(layout, new Set([0, 1]));
+  applyPageOffsets(layer, layout, uniform, 1);
+  expect(positions()).toEqual(['2px', '0px']);
+  applyPageOffsets(layer, layout, mixed, 1.5);
+  expect(positions()).toEqual(['75px', '0px']);
+  applyPageOffsets(layer, layout, uniform, 1.5);
+  expect(positions()).toEqual(['3px', '0px']);
 });

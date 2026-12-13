@@ -245,9 +245,21 @@ export function contentControlTabIndex(control: OoxmlElement | null): number | n
   return null;
 }
 
+// w14:checked extends w:sdtPr (CT_SdtPr, ECMA-376 Part 1 §17.5.2.38).
+// A toggle replaces the whole immutable control. Other fields keep their state.
+const widgetStates = new WeakMap<OoxmlElement, boolean>();
+
 /** Whether a checkbox control is checked. A control without a checkbox is not. */
 export function contentControlWidgetChecked(control: OoxmlElement | null): boolean {
   if (!control) return false;
+  const known = widgetStates.get(control);
+  if (known !== undefined) return known;
+  const result = readCheckboxState(control);
+  widgetStates.set(control, result);
+  return result;
+}
+
+function readCheckboxState(control: OoxmlElement): boolean {
   for (const child of control.children) {
     if (child.kind === 'textValue') continue;
     if (

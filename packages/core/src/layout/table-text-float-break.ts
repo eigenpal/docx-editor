@@ -72,7 +72,7 @@ export function openingRowsBottom(
 ): number | undefined {
   const first = structure.rows.findIndex((row) => !row.isHeader);
   if (first < 0) return undefined;
-  const probe = probeTable(table, structure, width, deps);
+  const probe = probeTable(table, structure, width, deps, first);
   const row = structure.rows[first]!;
   const rowDeps = first === 0 ? firstRowContentDeps(structure, row, deps) : deps;
   const placed = probe.rows[first];

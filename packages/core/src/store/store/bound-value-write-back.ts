@@ -24,7 +24,7 @@
 // the local midnight of the day, at the zone offset the store already used (`bound-date-time.ts`).
 
 import {
-  contentControlPropertiesOf,
+  controlAccessProperties,
   contentControlsIn,
   contentControlTextOf,
   isValueBoundKind,
@@ -99,7 +99,7 @@ interface TwoWayControl {
 function twoWayControlsIn(root: OoxmlNode): TwoWayControl[] {
   const found: TwoWayControl[] = [];
   for (const entry of contentControlsIn(root)) {
-    const properties = contentControlPropertiesOf(entry.node);
+    const properties = controlAccessProperties(entry.node);
     if (!properties.dataBinding || !isValueBoundKind(properties.type)) continue;
     found.push({ node: entry.node as OoxmlElement, properties });
   }
@@ -123,7 +123,7 @@ function editedControls(
       if (earlier === control.node) continue;
       const fullDate =
         earlier && earlier.kind === 'contentControl'
-          ? contentControlPropertiesOf(earlier).date?.fullDate
+          ? controlAccessProperties(earlier).date?.fullDate
           : undefined;
       edited.push(fullDate === undefined ? control : { ...control, previousFullDate: fullDate });
     }

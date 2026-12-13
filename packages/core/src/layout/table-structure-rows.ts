@@ -73,6 +73,7 @@ import { rowExceptionAlignment } from './legacy-row-placement.ts';
 import { conditionalTypesFor, type TableLook } from './table-conditional-formats.ts';
 import { cellShading } from './table-cell-shading.ts';
 import { wmlChildNamed as childNamed } from '../store/store/tree-op-table-shared.ts';
+import type { planTableFormatting } from './table-formatting-plan.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
 
 const LAST_GRID_COLUMN = MAX_TABLE_COLUMNS - 1;
@@ -456,26 +457,14 @@ function withMergeHeads(row: SemanticTableRow, columns: readonly number[]): Sema
   return result;
 }
 
-function resolveRow(
-  context: TableRowContext,
+/** Use the authored grid for w:tblLook (CT_TblLook, ECMA-376 Part 1, 17.4.55). */
+function cellConditionsFor(
+  context: Pick<TableRowContext, 'look' | 'lead' | 'headerRows' | 'bodyRows' | 'styleColumns'>,
   plan: TableRowPlan,
-  rowIndex: number,
-  rowConditions: readonly string[],
-  mergedAbove: readonly number[],
-  styleFormattingFor: StyleFormattingFor
-): ResolvedRow {
-  const { tableStyle, look, lead, headerRows, bodyRows, styleColumns } = context;
-  const { displayMode, authorFilter } = context;
-  const rowNode = plan.node;
-  const rowProperties = plan.properties;
-  const isHeader = tableRowIsHeader(tableStyle, rowConditions, rowProperties);
-  const rowTableBorders = rowExceptionBorders(rowNode, context.tableBorders);
-  const rowMargins = rowExceptionMargins(rowNode, context.defaultMargins);
-  let cellIndex = 0;
-  const cells: SemanticTableCell[] = [];
-  const merged: number[] = [];
-  const continues: number[] = [];
-  const cellConditions = plan.starts.map((gridColumn, index) =>
+  rowIndex: number
+) {
+  const { look, lead, headerRows, bodyRows, styleColumns } = context;
+  return plan.starts.map((gridColumn, index) =>
     conditionalTypesFor({
       look,
       rowIndex,
@@ -486,7 +475,48 @@ function resolveRow(
       columnCount: styleColumns,
     })
   );
-  // The style's cell margins hold for the row, so they resolve before any one cell does.
+}
+
+/**
+ * Match w:tblStylePr (CT_TblStylePr, ECMA-376 Part 1 §17.7.6.6) on the
+ * authored grid. Font discovery and caret formatting need the same cell
+ * conditions as resolveRow, without resolving row heights and border grids.
+ */
+export function visitRowCellStyles(
+  grid: ReturnType<typeof planTableFormatting>,
+  rowIndex: number,
+  visit: (cell: OoxmlElement, style: TableCellStyleFormatting) => void
+): void {
+  const plan = grid.plans[rowIndex]!;
+  const conditions = grid.cellStyleMaterial ? cellConditionsFor(grid, plan, rowIndex) : undefined;
+  let index = 0;
+  for (const cell of plan.cells) {
+    if (cell.kind !== 'tableCell') continue;
+    visit(cell, grid.styleFormattingFor(conditions?.[index] ?? []));
+    index += 1;
+  }
+}
+
+function resolveRow(
+  context: TableRowContext,
+  plan: TableRowPlan,
+  rowIndex: number,
+  rowConditions: readonly string[],
+  mergedAbove: readonly number[],
+  styleFormattingFor: StyleFormattingFor
+): ResolvedRow {
+  const { tableStyle } = context;
+  const { displayMode, authorFilter } = context;
+  const rowNode = plan.node;
+  const rowProperties = plan.properties;
+  const isHeader = tableRowIsHeader(tableStyle, rowConditions, rowProperties);
+  const rowTableBorders = rowExceptionBorders(rowNode, context.tableBorders);
+  const rowMargins = rowExceptionMargins(rowNode, context.defaultMargins);
+  let cellIndex = 0;
+  const cells: SemanticTableCell[] = [];
+  const merged: number[] = [];
+  const continues: number[] = [];
+  const cellConditions = cellConditionsFor(context, plan, rowIndex);
   const styleMargins = rowStyleCellMargins(tableStyle, cellConditions);
   const rowCellMargins = mergeMargins(rowMargins, styleMargins);
   for (const cellNode of plan.cells) {

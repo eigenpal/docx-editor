@@ -105,6 +105,29 @@ describe('mintParaId', () => {
 });
 
 describe('normalizeParagraphIdentity', () => {
+  test('mints in document order across nested stories and preserves the untouched suffix', () => {
+    const part = loadDocument(
+      `<w:document xmlns:w="${W}" xmlns:w14="${W14}"><w:body>` +
+        '<w:p><w:r><w:pict><w:txbxContent><w:p/><w:p w14:paraId="00000A12"/></w:txbxContent></w:pict></w:r></w:p>' +
+        '<w:p w14:paraId="00000a12"/><w:p w14:paraId="00000001"/>' +
+        '</w:body></w:document>'
+    );
+    const before = wmlParagraphs(part);
+    expect(before).toHaveLength(5);
+    const used = new Set(['00000A12', '00000001']);
+    const take = (index: number) => {
+      const id = mintParaId(before[index]!.id, used);
+      used.add(id);
+      return id;
+    };
+    const next = normalizeParagraphIdentity(part);
+    const after = wmlParagraphs(next);
+    expect(after.map(paraIdOf)).toEqual([take(0), take(1), '00000A12', take(3), '00000001']);
+    expect(after[2]).toBe(before[2]);
+    expect(after[4]).toBe(before[4]);
+    expect(normalizeParagraphIdentity(next)).toBe(next);
+  });
+
   test('mints for every paragraph shape: body, table cell, demoted-generic', () => {
     const part = loadDocument(
       `<w:document xmlns:w="${W}"><w:body>` +

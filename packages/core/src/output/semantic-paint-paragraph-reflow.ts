@@ -88,7 +88,6 @@ function sameParagraphPaint(
   paint: ParagraphReflowPaint
 ): boolean {
   if (after.borders || after.bottomBorder || after.marker?.picture) return false;
-  if (before.box.height !== after.box.height) return false;
   if (before.lines.length !== after.lines.length) return false;
   if (!sameRecordExcept(before, after, FRAGMENT_GEOMETRY)) return false;
   if ((before.shadingBox === undefined) !== (after.shadingBox === undefined)) return false;
@@ -126,7 +125,7 @@ function sameParagraphPaint(
  *
  * `element` must be the element painted for `before` at the same scale and paint parameters.
  * The paragraph's own box belongs to its container, which places and sizes it after this
- * succeeds; only its height is required to be unchanged.
+ * succeeds. The lines keep their own height.
  * Returns false, without touching the element, when anything painted would differ.
  */
 export function reflowParagraph(
@@ -135,6 +134,11 @@ export function reflowParagraph(
   after: ParagraphFragmentRecord,
   paint: ParagraphReflowPaint
 ): boolean {
+  // A shifted w:tr can change the outer height of a w:p by a rounding
+  // residual (CT_Row and CT_P, ECMA-376 Part 1 §§17.4.78 and 17.3.1.22).
+  // Only the empty TOC hint sizes its text from that height.
+  if (before.box.height !== after.box.height && element.hasAttribute('data-docx-toc-empty'))
+    return false;
   if (!sameParagraphPaint(before, after, paint)) return false;
   const scale = paint.scale;
   // The painted children, in paint order: shading band, list marker, then one per line. The

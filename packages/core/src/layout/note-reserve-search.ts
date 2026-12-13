@@ -51,6 +51,8 @@ export interface ReserveSearchInputs {
  * memo, so a host that puts a dropped pass back puts this back with the layout it describes.
  */
 export interface ReserveSearchState {
+  /** The body whose page breaks and note references produced this record. */
+  readonly body: SemanticLayout;
   readonly record: ReserveWalkRecord;
   readonly inputs: ReserveSearchInputs;
   readonly limit: number;
@@ -466,7 +468,13 @@ export function* searchFootnoteReserves(
   options: ReserveSearchOptions
 ): LayoutSteps<ReserveSearchResult> {
   const { session, part, blocks, state } = options;
-  const previousLayout = previousBodyLayout(session?.previous ?? null);
+  // Compare body passes before note attachment. Publication replaces the displayed
+  // w:footnoteReference and w:endnoteReference marks (CT_FtnEdnRef, ECMA-376 Part 1
+  // §17.11.14 and §17.11.7) and can insert note-only sheets. Neither changes the body
+  // the walk decided. Comparing against those marks restarts every prefix at the first note.
+  const previousLayout = session?.previous
+    ? (state?.body ?? previousBodyLayout(session.previous))
+    : null;
   // Block positions by id, for the rounds' block limits. Built on the first round that needs
   // one: an edit whose probe answers every round lays out no round.
   let blockIndex: Map<string, number> | null = null;
@@ -644,7 +652,7 @@ export function* searchFootnoteReserves(
   if (unchanged && probe && prefix?.complete && reuse) {
     // Keep this pass's inputs: the next pass then compares against these objects by identity
     // instead of comparing every note story again.
-    const state = { ...reuse, inputs: options.inputs };
+    const state = { ...reuse, body: probe.layout, limit: options.limit, inputs: options.inputs };
     return { layout: probe.layout, reserves: probe.used, exhausted: reuse.exhausted, state };
   }
   const walked = yield* walkFootnoteReserves({
@@ -687,6 +695,7 @@ export function* searchFootnoteReserves(
     reserves: walked.reserves,
     exhausted: walked.exhausted,
     state: {
+      body: layout,
       record: walked.record,
       inputs: options.inputs,
       limit: options.limit,

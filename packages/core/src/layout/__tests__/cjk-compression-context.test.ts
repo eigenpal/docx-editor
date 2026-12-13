@@ -44,6 +44,18 @@ function advances(pieces: readonly FieldAwarePiece[]) {
   return pieces.flatMap((piece) => [...piece.text].map(() => 12 + piece.style.characterSpacingPt));
 }
 
+test('unaffected text keeps its runs, and bearing pairs can cross runs', () => {
+  const text = 'Amount in GBP (monthly): 支払額';
+  const pieces = [{ text, start: 0, end: text.length, style: DEFAULT_RUN_STYLE, props: [] }];
+  expect(compressCjkPieces(pieces, policy, measurer)).toBe(pieces);
+  for (const pair of ['「「', '・（', '！！']) {
+    const language = pair === '・（' ? 'ja-JP' : 'zh-CN';
+    const split = advances(compress(pair, 1, language));
+    expect(split).toEqual(advances(compress(pair, 2, language)));
+    expect(split).toContain(6);
+  }
+});
+
 test('issue #792 contract brackets and form spaces keep their natural advances', () => {
   for (const text of [
     '甲方（出租方）：【    】',

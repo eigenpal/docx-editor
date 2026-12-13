@@ -880,8 +880,11 @@ export function tableAnchorAt(
   if (!ctx) return null;
   const table = tableIndex(layout).get(ctx.tableId);
   if (!table) return null;
+  // Both indexes number w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) by first
+  // occurrence. Check every fragment of that row, including a split w:tc
+  // (CT_Tc, §17.4.65), without collecting paragraphs from earlier rows.
   for (const entry of table.placed) {
-    if (entry.isHeaderRepeat) continue;
+    if (entry.isHeaderRepeat || entry.rowIndex !== ctx.rowIndex) continue;
     const found: string[] = [];
     for (const block of entry.cell.blocks) collectParagraphs(block, found, new Set());
     if (!found.includes(paragraphId)) continue;

@@ -13,7 +13,8 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import { applyTreeOp, type TreeDocOp } from '../store/tree-ops.ts';
-import { bodySectionOf } from '../store/tree-op-section-address.ts';
+import { findNode, replaceNode } from '../package/ooxml-edit.ts';
+import { bodySectionOf, isTableNested } from '../store/tree-op-section-address.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -44,6 +45,58 @@ function apply(part: OoxmlPart, op: TreeDocOp): OoxmlPart {
 }
 
 const SIMPLE = '<w:p><w:r><w:t>Hello world</w:t></w:r></w:p>';
+
+// A w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) can itself be nested
+// in a w:tc (CT_Tc, §17.4.65). Check both cold and indexed lookups.
+test('table ancestry agrees for a paragraph, a nested table, and a text value', () => {
+  const cell = (inner: string) => `<w:tbl><w:tr><w:tc>${inner}</w:tc></w:tr></w:tbl>`;
+  const part = load(SIMPLE + cell(cell(SIMPLE) + SIMPLE) + '<w:p/>');
+  const nodes: OoxmlNode[] = [];
+  function visit(node: OoxmlNode): void {
+    nodes.push(node);
+    if (node.kind !== 'textValue') node.children.forEach(visit);
+  }
+  visit(part.root);
+  const answers = () => {
+    const inside = (kind: OoxmlNode['kind']) =>
+      nodes.filter((node) => node.kind === kind).map((node) => isTableNested(part, node.id));
+    return {
+      tables: inside('table'),
+      paragraphs: inside('paragraph'),
+      leaves: inside('textValue'),
+    };
+  };
+  const expected = {
+    tables: [false, true],
+    paragraphs: [false, true, true, false],
+    leaves: [false, false, false],
+  };
+  expect(answers()).toEqual(expected);
+  expect(findNode(part, part.root.id)).toBe(part.root);
+  expect(answers()).toEqual(expected);
+  expect(isTableNested(part, 'missing')).toBe(false);
+});
+
+test('an indexed table lookup skips the contents of preceding paragraphs', () => {
+  const part = load(SIMPLE + SIMPLE);
+  const body = part.root.children[0];
+  if (body?.kind !== 'body') throw Error('Expected body');
+  const first = body.children[0]!;
+  const second = body.children[1]!;
+  let visits = 0;
+  const watched = new Proxy(first, {
+    get(target, key, receiver) {
+      if (key === 'children') visits++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const result = replaceNode(part, first.id, watched);
+  if (!result.ok) throw Error('Invalid test document');
+  expect(findNode(result.part, second.id)).toBe(second);
+  visits = 0;
+  expect(isTableNested(result.part, second.id)).toBe(false);
+  expect(visits).toBe(0);
+});
 
 describe('setSectionMark writes the break on the section that STARTS at the mark', () => {
   const TWO_PARAGRAPHS =

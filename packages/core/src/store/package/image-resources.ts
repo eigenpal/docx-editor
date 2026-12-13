@@ -824,6 +824,7 @@ function rememberDecode(
   if (lengths.size < MAX_REMEMBERED_DECODES) lengths.add(byteLength);
 }
 
+const NON_PICTURE_GRAPHIC = unrenderable(null, 'unknown', 'non-picture-graphic');
 const peeks = new WeakMap<
   ImageResourceLookup,
   (ownerPartName: string, relationshipId: string) => ImageResourceState | undefined
@@ -839,10 +840,14 @@ export function peekImageResource(
   lookup: ImageResourceLookup,
   projection: DrawingProjection
 ): ImageResourceState | undefined {
-  const picture = projection.legacyGraphic
-    ? undefined
-    : (projection.picture ?? projection.groupPicture);
-  const embedded = picture?.embeddedRelationshipId;
+  if (projection.legacyGraphic) return undefined;
+  const picture = projection.picture ?? projection.groupPicture;
+  // a:graphicData (CT_GraphicalObjectData, ECMA-376 Part 1 §20.1.2.2.17)
+  // need not hold a pic:pic (CT_Picture, §20.2.2.5). With no picture
+  // to resolve, the built-in lookup knows the answer immediately. Queuing
+  // a settlement for a shape can lay out its entire table a second time.
+  if (!picture) return peeks.has(lookup) ? NON_PICTURE_GRAPHIC : undefined;
+  const embedded = picture.embeddedRelationshipId;
   return embedded
     ? peekEmbeddedImageResource(lookup, projection.ownerPartName, embedded)
     : undefined;
@@ -1386,9 +1391,7 @@ function createImageResourceCacheInternal(
     ensureActive();
     if (projection.legacyGraphic) return resolveLegacyGraphic(projection);
     const picture = projection.picture ?? projection.groupPicture;
-    if (!picture) {
-      return unrenderable(null, 'unknown', 'non-picture-graphic');
-    }
+    if (!picture) return NON_PICTURE_GRAPHIC;
     // An embedded copy is the picture shown; a link beside it only names the source.
     const embedded = picture.embeddedRelationshipId;
     if (embedded) return resolveEmbedded(projection.ownerPartName, embedded);
@@ -1408,6 +1411,7 @@ function createImageResourceCacheInternal(
       lifetimeAbort.abort();
       invalidateAll();
       validatedBytesRegistry.dispose();
+      peeks.delete(lookup);
       unregisterLookupIfCurrent(pkg, decodePort, limits, lookup);
     },
   });

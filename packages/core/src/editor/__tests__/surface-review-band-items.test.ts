@@ -216,6 +216,22 @@ describe('the items behind the review bands', () => {
     expect(afterBands.has('comment-b')).toBe(false);
   });
 
+  test('repeated bands pick up new text, duplicates, and a change of item kind', () => {
+    const lookup = createBandItemLookup();
+    const repeated = revision('b');
+    const original = [revision('a'), repeated, comment('c'), repeated];
+    const first = lookup(original, [rect('revision-b')]);
+    expect(first.get('revision-b')).toBe(repeated);
+    const edited = [original[0]!, revision('b', 'D'), original[2]!, revision('b', 'E')];
+    expect(lookup(edited, [rect('revision-b', 2)]).get('revision-b')).toBe(edited[3]);
+    const reclassified = [...edited.slice(0, 3), comment('b')];
+    expect(lookup(reclassified, [rect('revision-b', 4)]).get('revision-b')).toBe(edited[1]);
+    const removed = [...reclassified];
+    removed[1] = revision('x');
+    expect(lookup(removed, [rect('revision-b')]).size).toBe(0);
+    expect(first.get('revision-b')).toBe(repeated);
+  });
+
   test('no bands means no walk of the queue', () => {
     let reads = 0;
     const items = new Proxy([revision('a')], {

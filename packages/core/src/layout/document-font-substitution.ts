@@ -123,9 +123,10 @@ export function admittedDocumentSubstitutions(
 }
 
 function wordAttribute(node: OoxmlElement, name: string): string | undefined {
-  return node.attributes.find(
-    (attribute) => attribute.localName === name && attribute.namespaceUri === WML_NAMESPACE_URI
-  )?.value;
+  for (const attribute of node.attributes)
+    if (attribute.localName === name && attribute.namespaceUri === WML_NAMESPACE_URI)
+      return attribute.value;
+  return undefined;
 }
 
 /** Root elements of the WordprocessingML parts that can carry `w:rFonts`. */
@@ -147,9 +148,53 @@ const TEXT_ONLY_ELEMENTS = new Set(['t', 'delText', 'instrText', 'delInstrText']
 /** Bounds the script-default scan. The scanned prefix still yields its defaults. */
 const MAX_SCRIPT_DEFAULT_SCAN_NODES = 2_000_000;
 
+type FontView = Pick<HeadlessDocumentView, 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'>;
+type Package = ReturnType<FontView['currentPackage']>;
+type Styles = ReturnType<FontView['stylesRoot']>;
+type Theme = ReturnType<FontView['documentThemeFonts']>;
+
+// Later page slices request more faces from the same w:rFonts declarations
+// (CT_Fonts, ECMA-376 Part 1, 17.3.2.26). Reuse the package scan, but always
+// build the requested family and face lists for the current slice.
+interface FontInputs {
+  styles: Styles;
+  theme: Theme;
+  defaultFamily: string;
+  alternates: ReturnType<typeof fontTableAlternates>;
+  scripts: ReturnType<typeof scriptDefaults>;
+}
+
+const scans = new WeakMap<FontView, WeakMap<Package, FontInputs>>();
+
+function fontInputs(view: FontView, defaultFamily: string): FontInputs {
+  const pkg = view.currentPackage();
+  const styles = view.stylesRoot();
+  const theme = view.documentThemeFonts();
+  const known = scans.get(view)?.get(pkg);
+  if (
+    known &&
+    known.styles === styles &&
+    known.theme === theme &&
+    known.defaultFamily === defaultFamily
+  )
+    return known;
+  const inputs = {
+    styles,
+    theme,
+    defaultFamily,
+    alternates: fontTableAlternates(pkg),
+    scripts: scriptDefaults(pkg, styles, theme, defaultFamily),
+  };
+  // Keep only this view's latest scan. Do not pin an older package or an undo history.
+  scans.set(view, new WeakMap([[pkg, inputs]]));
+  return inputs;
+}
+
 /** Avoid assigning one global substitute when a whole name needs different script defaults. */
 function scriptDefaults(
-  view: Pick<HeadlessDocumentView, 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'>,
+  pkg: Package,
+  styles: Styles,
+  theme: Theme,
   defaultFamily: string
 ): {
   fallbacks: ReadonlyMap<string, string>;
@@ -158,8 +203,6 @@ function scriptDefaults(
   latinSymbols: ReadonlySet<string>;
   defaults: ReadonlyMap<string, readonly string[]>;
 } {
-  const styles = view.stylesRoot();
-  const theme = view.documentThemeFonts();
   // Use the same format/application profile and authored cascade as layout.
   const authored = styles ? readDocDefaults(styles).run : [];
   const props = [...applicationRunDefaults(styles), ...authored];
@@ -184,7 +227,7 @@ function scriptDefaults(
   const proportionalText = new Set<string>();
   const latinText = new Set<string>();
   const latinSymbols = new Set<string>();
-  const classes = fontTableClasses(view.currentPackage(), proportionalText, latinText);
+  const classes = fontTableClasses(pkg, proportionalText, latinText);
   const classOf = (family: string): FontFamilyClass | undefined =>
     classes.get(family.trim().toLowerCase()) ?? fontFamilyClassFromName(family);
   const latinTarget = (family: string, slotDefault: string): string => {
@@ -198,8 +241,16 @@ function scriptDefaults(
   const needs = new Map<string, Set<string>>();
   /** Targets from the Latin slots alone, for families of a known class. */
   const latinNeeds = new Map<string, Set<string>>();
+  // ECMA-376 Part 1, w:rFonts (CT_Fonts, §17.3.2.26). A repeated name contributes
+  // the same target within a slot. The same name in another slot can be ambiguous.
+  const slots = [
+    ['ascii', latin, new Set<string>()],
+    ['hAnsi', highAnsi, new Set<string>()],
+    ['eastAsia', eastAsia, new Set<string>()],
+    ['cs', complex, new Set<string>()],
+  ] as const;
   let inspected = 0;
-  for (const part of view.currentPackage().parts.values()) {
+  for (const part of pkg.parts.values()) {
     // Only story, style, and numbering parts carry run fonts. Charts, themes, and
     // custom XML never spend the scan budget.
     if (part.root.namespaceUri !== WML_NAMESPACE_URI) continue;
@@ -227,16 +278,12 @@ function scriptDefaults(
           continue;
         }
         if (node.localName === 'rFonts') {
-          for (const [slot, target] of [
-            ['ascii', latin],
-            ['hAnsi', highAnsi],
-            ['eastAsia', eastAsia],
-            ['cs', complex],
-          ] as const) {
-            // The family the slot paints in: a list's first item, or the unmatched face.
-            const family = fontFamilyName(
-              paintedFontFamilyName(wordAttribute(node, slot)) ?? undefined
-            );
+          for (const [slot, target, seen] of slots) {
+            if (!target && !latinText.size) continue;
+            const name = wordAttribute(node, slot);
+            if (!name || seen.has(name)) continue;
+            if (seen.size < MAX_RESOLVER_FAMILIES) seen.add(name);
+            const family = fontFamilyName(paintedFontFamilyName(name) ?? undefined);
             if (!family) continue;
             const key = family.trim().toLowerCase();
             if (latinText.size) latinText.delete(key);
@@ -295,13 +342,12 @@ function scriptDefaults(
 
 /** Request complete table aliases without interpreting punctuation as a list. */
 export function documentFontSubstitutionPlan(
-  view: Pick<HeadlessDocumentView, 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'>,
+  view: FontView,
   families: readonly string[],
   defaults: readonly string[] = [],
   defaultFamily = 'Calibri'
 ): DocumentFontSubstitutionPlan {
-  const alternates = fontTableAlternates(view.currentPackage());
-  const scripts = scriptDefaults(view, defaultFamily);
+  const { alternates, scripts } = fontInputs(view, defaultFamily);
   const targets = families.flatMap((family) => {
     const alternate = alternates.get(family.trim().toLowerCase());
     return alternate ? [alternate] : [];
@@ -345,7 +391,7 @@ export function documentFontSubstitutionPlan(
  * few families, but the document's substitutions still cover every family it uses.
  */
 export function documentFontResolutionRequest(
-  view: Pick<HeadlessDocumentView, 'currentPackage' | 'stylesRoot' | 'documentThemeFonts'>,
+  view: FontView,
   asked: {
     readonly families: readonly string[];
     readonly faces?: readonly FontFaceRequest[];

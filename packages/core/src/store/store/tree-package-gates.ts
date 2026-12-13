@@ -124,7 +124,10 @@ function subtreeHasCommentMarker(
  * MARKERS, not offsets. A `deleteText` that removes every character between a comment's start
  * and end never touches the markers themselves — they occupy no offsets — so the only cheap
  * question worth asking is whether the paragraph (or the block subtree) holds any marker at
- * all. Documents with no comments answer no on the first line and pay nothing.
+ * all. Check the target before searching the whole package for w:comment
+ * (CT_Comment, ECMA-376 Part 1 §17.13.4.2). An unmarked paragraph rules
+ * out w:commentRangeStart and w:commentRangeEnd (CT_MarkupRange, §17.13.4.4
+ * and §17.13.4.3) and w:commentReference (CT_Markup, §17.13.4.5).
  *
  * Fails CLOSED: a paragraph the store cannot find, or a subtree past the budget, runs the reap
  * rather than skipping it. The reap is itself a diff and does nothing when nothing was emptied.
@@ -135,13 +138,12 @@ export function deleteMayEmptyCommentRange(
   op: Extract<TreeDocOp, { op: 'deleteText' | 'deleteBlock' }>,
   seenTargets: Set<string>
 ): boolean {
-  if (!anyComment()) return false;
   const targetId = op.op === 'deleteText' ? op.paragraphId : op.blockId;
-  if (seenTargets.has(targetId)) return true;
+  if (seenTargets.has(targetId)) return anyComment();
   seenTargets.add(targetId);
   const target = findNode(transactionStoryPart(store), targetId);
-  if (!target || target.kind === 'textValue') return true;
-  return subtreeHasCommentMarker(target, 0, { count: 0 });
+  if (!target || target.kind === 'textValue') return anyComment();
+  return subtreeHasCommentMarker(target, 0, { count: 0 }) && anyComment();
 }
 
 export const HEADER_REL_TYPE =

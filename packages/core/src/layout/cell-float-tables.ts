@@ -1,3 +1,4 @@
+import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 // Floating tables inside a table cell: `w:tblpPr` (ECMA-376 Part 1, 17.4.57) on a nested table.
 //
 // A nested table with `w:tblpPr` leaves the cell's flow. The cell is its whole world:
@@ -257,7 +258,7 @@ export function createCellFloats(
     let probeLineId = 0;
     const probeDeps: TableFlowDeps = {
       ...stripAnchorSinksForProbe(flowDeps),
-      cache: undefined,
+      cache: readOnlyBreakCache(flowDeps.cache),
       borderOwnershipBudget: undefined,
       vMergeResolveBudget: undefined,
       onCellBreakKey: undefined,

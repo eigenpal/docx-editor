@@ -363,14 +363,27 @@ export function createDocxEditorE2EHook(getEditor: () => Editor | null): DocxEdi
       return part ? paragraphTextOf(part, paragraphId) : null;
     },
     prepareClipboardBenchmark(startFraction, endFraction) {
-      const currentSurface = surface(getEditor());
-      if (!currentSurface) return null;
+      const editor = getEditor();
+      const currentSurface = surface(editor);
+      if (!editor || !currentSurface) return null;
       const ids = currentSurface.session.paragraphIds();
       if (ids.length === 0) return null;
       const at = (fraction: number) =>
         Math.floor((ids.length - 1) * Math.min(1, Math.max(0, fraction)));
-      const startId = ids[Math.min(at(startFraction), at(endFraction))]!;
-      const endId = ids[Math.max(at(startFraction), at(endFraction))]!;
+      const first = Math.min(at(startFraction), at(endFraction));
+      const last = Math.max(at(startFraction), at(endFraction));
+      const startId = ids[first]!;
+      const endId = ids[last]!;
+      // This fixture selects whole paragraphs. Its plain-text copy keeps insertions and
+      // excludes deletions, while selectedText() includes the struck text in markup view.
+      // ECMA-376 Part 1: w:ins (CT_RunTrackChange, §17.13.5.18), w:del
+      // (CT_RunTrackChange, §17.13.5.14), and w:delText (CT_Text, §17.3.3.7).
+      const paragraphs: string[] = [];
+      for (let index = first; index <= last; index++) {
+        const paragraph = editor.getParagraphText(ids[index]!);
+        if (!paragraph) return null;
+        paragraphs.push(paragraph.acceptedText);
+      }
       currentSurface.setEditingMode('edit');
       currentSurface.setSelection({
         anchor: { paragraphId: startId, offset: 0 },
@@ -380,7 +393,7 @@ export function createDocxEditorE2EHook(getEditor: () => Editor | null): DocxEdi
         },
       });
       return {
-        expectedText: currentSurface.selectedText(),
+        expectedText: paragraphs.join('\n'),
         pageCount: currentSurface.layout().pages.length,
       };
     },

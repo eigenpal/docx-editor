@@ -45,10 +45,17 @@ const allowedElements = new Set([
 const ordinaryParagraphs = new WeakMap<OoxmlNode, boolean>();
 const drawingParagraphs = new WeakMap<OoxmlNode, boolean>();
 const revisionParagraphs = new WeakMap<OoxmlNode, boolean>();
+const numberedRevisions = new WeakMap<OoxmlNode, boolean>();
 const numberingElements = new Set(['numPr', 'numId', 'ilvl']);
 
 function ordinaryParagraph(root: OoxmlNode, numbering: boolean, revisions = false): boolean {
-  const cache = revisions ? revisionParagraphs : numbering ? drawingParagraphs : ordinaryParagraphs;
+  const cache = revisions
+    ? numbering
+      ? numberedRevisions
+      : revisionParagraphs
+    : numbering
+      ? drawingParagraphs
+      : ordinaryParagraphs;
   const known = cache.get(root);
   if (known !== undefined) return known;
   let visited = 0;
@@ -85,6 +92,6 @@ export function ordinaryDrawingParagraph(root: OoxmlNode): boolean {
 }
 
 /** Ordinary cell content with inline insertion and deletion wrappers. */
-export function editableTableParagraph(root: OoxmlNode): boolean {
-  return ordinaryParagraph(root, false, true);
+export function editableTableParagraph(root: OoxmlNode, allowNumbering = false): boolean {
+  return ordinaryParagraph(root, allowNumbering, true);
 }

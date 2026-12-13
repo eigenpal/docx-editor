@@ -1,3 +1,6 @@
+import { WML_NAMESPACE_URI, type OoxmlNode } from '../store/package/ooxml-tree.ts';
+import { paragraphMergeGroupOf } from './story-roots.ts';
+import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
 import { measuringFlowDeps } from './table-probe-deps.ts';
 import {
@@ -41,6 +44,83 @@ function sameProbeDeps(a: TableFlowDeps, b: TableFlowDeps): boolean {
   return true;
 }
 
+// A horizontal w:tr (CT_Row, ECMA-376 Part 1, 17.4.78) can use its probe
+// once, at the same origin. Form fields project their result inside the run:
+// w:fldChar (CT_FldChar, §17.16.18), w:ffData (CT_FFData, §17.16.17) and
+// w:instrText (CT_Text, §17.16.23). They need no anchor publication. Keep
+// their actual text, offsets and properties. Never carry the probe across edits.
+export function inlineCellParagraph(block: OoxmlNode): boolean {
+  if (block.kind !== 'paragraph' || paragraphMergeGroupOf(block) || styleSeparatorMembersOf(block))
+    return false;
+  for (const child of block.children) {
+    if (
+      child.kind === 'paragraphProperties' ||
+      child.kind === 'bookmarkStart' ||
+      child.kind === 'bookmarkEnd' ||
+      // w:proofErr (CT_ProofErr, §17.13.8.1) marks a boundary without a drawing.
+      (child.kind === 'generic' &&
+        child.namespaceUri === WML_NAMESPACE_URI &&
+        child.localName === 'proofErr' &&
+        !child.children.length)
+    )
+      continue;
+    if (child.kind !== 'run') return false;
+    for (const node of child.children) {
+      switch (node.kind) {
+        case 'runProperties':
+        case 'text':
+        case 'tab':
+        case 'hardBreak':
+        case 'fldChar':
+          continue;
+        case 'instrText': {
+          const text = node.children[0]?.value;
+          if (
+            node.children.length !== 1 ||
+            !text ||
+            text.length > 64 ||
+            !/^\s*FORM(?:TEXT|CHECKBOX|DROPDOWN)\s*$/i.test(text)
+          )
+            return false;
+          continue;
+        }
+        case 'generic':
+          if (
+            node.namespaceUri === WML_NAMESPACE_URI &&
+            !node.children.length &&
+            // w:softHyphen (CT_Empty, §17.3.3.29) stays in its measured line.
+            (node.localName === 'lastRenderedPageBreak' ||
+              node.localName === 'noBreakHyphen' ||
+              node.localName === 'softHyphen')
+          )
+            continue;
+          return false;
+        default:
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
+const singlePass = new WeakMap<ReturnType<typeof rowFacts>, boolean>();
+
+function singlePassRow(row: SemanticTableRow): boolean {
+  const facts = rowFacts(row);
+  const known = singlePass.get(facts);
+  if (known !== undefined) return known;
+  const eligible =
+    !row.isHeader &&
+    row.cells.every(
+      (cell) =>
+        !cell.vMergeContinue &&
+        cell.textDirection === 'horizontal' &&
+        cell.blocks.every(inlineCellParagraph)
+    );
+  singlePass.set(facts, eligible);
+  return eligible;
+}
+
 /** Keep only the latest ordinary row probe until its placement, without retaining prior rows. */
 export function createRowProbeReuse(
   cols: readonly number[],
@@ -68,11 +148,24 @@ export function createRowProbeReuse(
       facts.ordinary && !row.cells.some((c) => c.blocks.some((b) => deps.listItems?.has(b.id)))
     );
   };
+  // A w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) can be checked several times
+  // before placement. Share only the latest immutable inputs of this table.
+  // In particular, preserve explicit false where no page position was supplied.
+  let latest: { source: TableFlowDeps; placed: TableFlowDeps } | undefined;
   const reuse = {
+    placementDeps(source: TableFlowDeps, rowAtPageStart: boolean): TableFlowDeps {
+      if (source.rowAtPageStart === rowAtPageStart) return source;
+      if (latest?.source === source && latest.placed.rowAtPageStart === rowAtPageStart)
+        return latest.placed;
+      const placed = { ...source, rowAtPageStart };
+      latest = { source, placed };
+      return placed;
+    },
     measure(row: SemanticTableRow, left: number, top: number, deps: TableFlowDeps): number {
       probe = undefined;
       const zones = !!deps.pageExclusionZones?.().length;
-      if (zones || !ordinary(row, deps)) {
+      const reusable = !zones && ordinary(row, deps);
+      if (!reusable && (zones || !singlePassRow(row))) {
         return measureRowHeight(
           row,
           cols,
@@ -85,7 +178,7 @@ export function createRowProbeReuse(
         );
       }
       // An unchanged row at its old top: the exact probe result, rebuilt for the new widths.
-      const before = cellSpacingPt === 0 ? previous?.get(row.id) : undefined;
+      const before = reusable && cellSpacingPt === 0 ? previous?.get(row.id) : undefined;
       const reused = before ? placementFromPrevious(row, before, cols, left, top, deps) : null;
       // Keep the real origin: translating a zero-origin probe changes floating-point geometry.
       const result =
@@ -101,7 +194,7 @@ export function createRowProbeReuse(
           cellSpacingPt
         );
       // A row rebuilt at a new top is remembered there, so the next pass can move it in place.
-      if (cellSpacingPt === 0 && (!reused || previousRowRecord(before!).box.y !== top))
+      if (reusable && cellSpacingPt === 0 && (!reused || previousRowRecord(before!).box.y !== top))
         rememberRowPlacement(row, result, top, deps);
       if (result.remainder === null) probe = { row, result, deps, left, top };
       return result.record.box.height;
@@ -143,27 +236,35 @@ export function createRowProbeReuse(
       deps.pageExclusionZones?.().length
     )
       return null;
-    if (!sameProbeDeps(deps, known.deps)) return null;
-    // A prior finalized row already carries the same paragraph-local line ids. Keep its
-    // records when no id changes; remapping must still call nextLineId for every line.
-    let cells: (typeof known.result.record.cells)[number][] | undefined;
-    for (let cellIndex = 0; cellIndex < known.result.record.cells.length; cellIndex++) {
-      const cell = known.result.record.cells[cellIndex]!;
-      let blocks: (typeof cell.blocks)[number][] | undefined;
-      for (let blockIndex = 0; blockIndex < cell.blocks.length; blockIndex++) {
-        const block = cell.blocks[blockIndex]!;
-        if (block.kind !== 'paragraph') throw new Error('Ordinary row probe contains a table');
-        let lines: (typeof block.lines)[number][] | undefined;
-        for (let index = 0; index < block.lines.length; index++) {
-          const line = block.lines[index]!;
-          const id = deps.nextLineId(line.range.paragraphId, line.range.start, index);
-          if (id !== line.id) (lines ??= block.lines.slice())[index] = { ...line, id };
-        }
-        if (lines) (blocks ??= cell.blocks.slice())[blockIndex] = withLines(block, lines);
-      }
-      if (blocks) (cells ??= known.result.record.cells.slice())[cellIndex] = { ...cell, blocks };
-    }
-    return cells ? { ...known.result, record: { ...known.result.record, cells } } : known.result;
+    // Only the placement flag differs in the derived inputs. Probe comparison
+    // treats its omitted and false values alike, as in sameProbeValue.
+    if (latest?.source === known.deps && latest.placed === deps) {
+      if (!!deps.rowAtPageStart !== !!known.deps.rowAtPageStart) return null;
+    } else if (!sameProbeDeps(deps, known.deps)) return null;
+    return stampRowProbe(known.result, deps);
   }
   return reuse;
+}
+
+export function stampRowProbe(result: Placement, deps: TableFlowDeps): Placement {
+  // A prior finalized row already carries the same paragraph-local line ids. Keep its
+  // records when no id changes; remapping must still call nextLineId for every line.
+  let cells: (typeof result.record.cells)[number][] | undefined;
+  for (let cellIndex = 0; cellIndex < result.record.cells.length; cellIndex++) {
+    const cell = result.record.cells[cellIndex]!;
+    let blocks: (typeof cell.blocks)[number][] | undefined;
+    for (let blockIndex = 0; blockIndex < cell.blocks.length; blockIndex++) {
+      const block = cell.blocks[blockIndex]!;
+      if (block.kind !== 'paragraph') throw new Error('Ordinary row probe contains a table');
+      let lines: (typeof block.lines)[number][] | undefined;
+      for (let index = 0; index < block.lines.length; index++) {
+        const line = block.lines[index]!;
+        const id = deps.nextLineId(line.range.paragraphId, line.range.start, index);
+        if (id !== line.id) (lines ??= block.lines.slice())[index] = { ...line, id };
+      }
+      if (lines) (blocks ??= cell.blocks.slice())[blockIndex] = withLines(block, lines);
+    }
+    if (blocks) (cells ??= result.record.cells.slice())[cellIndex] = { ...cell, blocks };
+  }
+  return cells ? { ...result, record: { ...result.record, cells } } : result;
 }

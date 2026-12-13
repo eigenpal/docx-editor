@@ -46,11 +46,9 @@
 // marker sits outside that paragraph contributes the start paragraph's tail only — the cap
 // that keeps a hostile range from inflating layout keys and painted spans.
 //
-// Every per-paragraph scan is memoized on the immutable paragraph node and every per-block
-// aggregate on the block node, so an incremental pass pays pointer lookups for unchanged
-// content. `resolveStoryRefFields` returns null for the common no-REF story, which costs
-// callers nothing downstream.
+// Memoize reference scans on immutable paragraphs and blocks.
 
+import * as flags from '../store/package/paragraph-content-flags.ts';
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
 import {
   restoredResultToken,
@@ -128,8 +126,8 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 import { cacheProjection } from './bounded-projection-cache.ts';
-import { storyRowParagraphs } from './story-paragraph-walk.ts';
-import { walkStoryParagraphs, type ResolvedListItem } from './list-resolve.ts';
+import { referenceParagraphs, storyRowParagraphs } from './story-paragraph-walk.ts';
+import type { ResolvedListItem } from './list-resolve.ts';
 import { listNumValuesOf } from './list-resolve-listnum.ts';
 import { bookmarkPageParagraph, followingParagraphs } from './bookmark-break-target.ts';
 
@@ -269,6 +267,8 @@ const paragraphRefScans = new WeakMap<OoxmlElement, ParagraphRefScan>();
  * leave one stale. An anchor the scan misses paints its cache (`liveValueOf` answers null).
  */
 function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
+  if (!(flags.paragraphContentFlags(paragraph) & (flags.FIELD | flags.BOOKMARK)))
+    return EMPTY_REF_SCAN;
   const memo = paragraphRefScans.get(paragraph);
   if (memo) return memo;
   let fields: ScannedRefField[] | null = null;
@@ -471,7 +471,7 @@ function scanBlockRefs(block: OoxmlElement): BlockRefScan {
   if (cached) return cached;
   let fieldsByParagraph: Map<string, readonly ScannedRefField[]> | null = null;
   let bookmarkOwners: Map<string, OoxmlElement> | null = null;
-  for (const paragraph of walkStoryParagraphs([block])) {
+  for (const paragraph of referenceParagraphs(block)) {
     const scan = scanParagraphRefs(paragraph);
     if (scan.fields.length > 0) (fieldsByParagraph ??= new Map()).set(paragraph.id, scan.fields);
     for (const name of scan.bookmarks) {
@@ -965,7 +965,7 @@ export function refTokenForTableBlock(table: OoxmlElement, context: RefFieldCont
     let known = refRowTokens.get(row);
     if (known?.scope !== scope) {
       const tokens: string[] = [];
-      for (const paragraph of storyRowParagraphs(row, REF_TABLE_DEPTH)) {
+      for (const paragraph of storyRowParagraphs(row)) {
         const token = context.tokenForParagraph(paragraph.id);
         if (token) tokens.push(token);
       }
@@ -977,8 +977,6 @@ export function refTokenForTableBlock(table: OoxmlElement, context: RefFieldCont
   return segments.join(';');
 }
 
-/** The table depth `walkStoryParagraphs` allows a top-level table. */
-const REF_TABLE_DEPTH = 8;
 const MAX_REF_ROW_TOKEN_LENGTH = 1 << 18;
 const refRowTokens = new WeakMap<OoxmlNode, { readonly scope: object; readonly token: string }>();
 const refRowScopes = new WeakMap<RefFieldContext, object>();

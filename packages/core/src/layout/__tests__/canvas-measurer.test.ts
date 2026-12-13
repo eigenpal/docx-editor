@@ -17,6 +17,7 @@ import {
 } from '../index.ts';
 // Not re-exported from the lane index: an internal detail of the fallback stack, and the
 // notice's detector imports it from the module for the same reason.
+import { refreshMeasuredFaces } from '../measured-face-refresh-port.ts';
 import { METRIC_COMPATIBLE_FALLBACK_FAMILIES } from '../canvas-measurer.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -569,6 +570,73 @@ describe('METRIC_COMPATIBLE_FALLBACK_FAMILIES', () => {
       // The twin must precede nothing that would win first except the declared face.
       expect(stack.indexOf(twin)).toBeLessThan(stack.length - 1);
     }
+  });
+});
+
+describe('host font samples', () => {
+  // Mimic a host serving a separate face for a small Unicode range.
+  function probe() {
+    const calls: string[] = [];
+    const loaded = new Set<string>();
+    const measurer = tryCreateCanvasMeasurer({
+      context: {
+        font: '',
+        measureText(text) {
+          calls.push(text);
+          const extra = [...text].some((char) => loaded.has(char)) ? 5 : 0;
+          return { width: text.length * 6 + extra };
+        },
+      },
+    })!;
+    return { calls, loaded, measurer };
+  }
+
+  test('a Latin label and a checkbox do not probe unrelated scripts', () => {
+    const { calls, measurer } = probe();
+    measurer.lineMetrics(DEFAULT_RUN_STYLE);
+    measurer.measure('Entry ☐', DEFAULT_RUN_STYLE);
+    expect(calls.some((text) => /[漢中אЖ]/u.test(text))).toBe(false);
+    calls.length = 0;
+    expect(refreshMeasuredFaces(measurer)).toBe(false);
+    expect(calls).toHaveLength(2);
+    expect(calls).toContain('☐');
+  });
+
+  test.each(['☐', '–', 'ł', '𐍈', '\uf09e'])(
+    'refreshes a late face for %s after a change of script',
+    (char) => {
+      const { loaded, measurer } = probe();
+      const text = 'Ω' + char;
+      const before = measurer.measure(text, DEFAULT_RUN_STYLE);
+      loaded.add(char);
+      measurer.measure('字', DEFAULT_RUN_STYLE);
+      expect(measurer.measure(text, DEFAULT_RUN_STYLE)).toBe(before);
+      expect(refreshMeasuredFaces(measurer)).toBe(true);
+      expect(measurer.measure(text, DEFAULT_RUN_STYLE)).toBeGreaterThan(before);
+      expect(refreshMeasuredFaces(measurer)).toBe(false);
+    }
+  );
+
+  test('one face with many glyphs keeps bounded samples and a mixed-script check', () => {
+    const { calls, loaded, measurer } = probe();
+    const glyphs = Array.from({ length: 800 }, (_, i) => String.fromCodePoint(0x5100 + i)).join('');
+    measurer.measure(glyphs, DEFAULT_RUN_STYLE);
+    calls.length = 0;
+    expect(refreshMeasuredFaces(measurer)).toBe(false);
+    expect(calls.length).toBeLessThanOrEqual(18);
+    expect(calls.some((text) => text.includes('中'))).toBe(true);
+    loaded.add(glyphs[0]!);
+    expect(refreshMeasuredFaces(measurer)).toBe(true);
+  });
+
+  test('overflow drops the caches on a face load and starts a new set of samples', () => {
+    const { measurer } = probe();
+    for (let i = 0; i < 513; i++) {
+      measurer.measure('A', { ...DEFAULT_RUN_STYLE, fontFamily: 'Family ' + i });
+    }
+    expect(refreshMeasuredFaces(measurer)).toBe(true);
+    measurer.measure('A', DEFAULT_RUN_STYLE);
+    expect(refreshMeasuredFaces(measurer)).toBe(false);
   });
 });
 

@@ -1,3 +1,4 @@
+import { createSubtreeAggregateMemo } from '../package/subtree-memo-policy.ts';
 import { createTableReadCache } from './table-read-cache.ts';
 // Selected-cell border and fill TreeDocOps (table-editing task 6).
 //
@@ -241,14 +242,19 @@ function readVMergeKind(cellProperties: OoxmlElement | undefined): 'none' | 'res
   return wmlAttributeValue(vMerge, 'val') === 'restart' ? 'restart' : 'continue';
 }
 
-function buildRowGridSlots(
-  row: OoxmlTableRowNode
-): readonly { startCol: number; span: number; vMergeKind: 'none' | 'restart' | 'continue' }[] {
+// w:gridBefore (CT_DecimalNumber, ECMA-376 Part 1 §17.4.15),
+// w:gridSpan (CT_DecimalNumber, §17.4.17) and w:vMerge (CT_VMerge,
+// §17.4.84) describe one row. Its table position and merge owners do not.
+type GridSlot = { startCol: number; span: number; vMergeKind: 'none' | 'restart' | 'continue' };
+const rowSlots = createSubtreeAggregateMemo<readonly GridSlot[]>();
+
+function buildRowGridSlots(row: OoxmlTableRowNode): readonly GridSlot[] {
+  const known = rowSlots.get(row);
+  if (known) return known;
   const trPr = wmlChildNamed(row, 'trPr');
   const gridBefore = readGridSkip(trPr, 'gridBefore');
   let cursor = gridBefore;
-  const slots: { startCol: number; span: number; vMergeKind: 'none' | 'restart' | 'continue' }[] =
-    [];
+  const slots: GridSlot[] = [];
   for (const child of row.children) {
     if (child.kind !== 'tableCell') continue;
     const tcPr = wmlChildNamed(child, 'tcPr');
@@ -257,6 +263,7 @@ function buildRowGridSlots(
     slots.push({ startCol, span, vMergeKind: readVMergeKind(tcPr) });
     cursor = startCol + span;
   }
+  rowSlots.set(row, slots, slots.length);
   return slots;
 }
 
@@ -416,6 +423,8 @@ function readPlacedCellIndex(
     index: { placed, byId, byRow, intervalAtRow, visualMembersByOwnerId: frozenMembers },
   };
 }
+
+const validChains = new WeakSet<PlacedCellIndex>();
 
 export function validateVMergeChains(index: PlacedCellIndex): boolean {
   const openChains = new Map<string, number>();
@@ -658,7 +667,11 @@ export function validateCellSelection(
   );
   if (budgetRejection) return { ok: false, reason: budgetRejection };
 
-  if (!validateVMergeChains(index)) return { ok: false, reason: 'tree-invariant' };
+  // Several toolbar commands check the same immutable placement.
+  if (!validChains.has(index)) {
+    if (!validateVMergeChains(index)) return { ok: false, reason: 'tree-invariant' };
+    validChains.add(index);
+  }
 
   resetTestPhysicalGridSlotScanCount();
   resetTestVisualOwnerCounters();

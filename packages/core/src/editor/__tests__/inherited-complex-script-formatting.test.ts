@@ -298,6 +298,31 @@ for (const conditional of [false, true]) {
   }
 }
 
+test('typing keeps the last-column style after a spanning cell and a cell control', () => {
+  const styles =
+    '<w:style w:type="table" w:styleId="TableStyle">' +
+    '<w:tblStylePr w:type="lastCol"><w:rPr><w:cs/></w:rPr></w:tblStylePr></w:style>';
+  const body =
+    '<w:tbl><w:tblPr><w:tblStyle w:val="TableStyle"/><w:tblLook w:lastColumn="1"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' +
+    p(textRun('aa')) +
+    '</w:tc>' +
+    '<w:sdt><w:sdtPr/><w:sdtContent><w:tc>' +
+    p(textRun('bb')) +
+    '</w:tc></w:sdtContent></w:sdt></w:tr></w:tbl>';
+  withEditor(body, styles, (editor) => {
+    const surface = editor.surface!;
+    for (const [index, paragraph] of paragraphNodes(editor).slice(0, 2).entries()) {
+      const pos = { paragraphId: paragraph.id, offset: 2 };
+      surface.setSelection({ anchor: pos, head: pos });
+      surface.setRunProperty('b');
+      surface.type('x');
+      expect(authoredRunProperties(editor)[index]!.at(-1)!.includes('bCs')).toBe(index === 1);
+    }
+  });
+});
+
 test('table inheritance respects a direct false override', () => {
   const styles = '<w:style w:type="table" w:styleId="TableStyle"><w:rPr><w:rtl/></w:rPr></w:style>';
   withEditor(

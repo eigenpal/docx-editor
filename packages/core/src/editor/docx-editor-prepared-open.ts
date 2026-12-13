@@ -12,11 +12,9 @@ import {
 } from '../binding/tree-session.ts';
 import { readOoxmlPackageSteps } from '../store/package/ooxml-package.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
-import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { nodeIndexSteps } from '../store/package/ooxml-edit.ts';
 import { contentLockPolicyOf } from '../store/store/content-lock-policy.ts';
 import { bodyBlocksOf, glyphFontWarmCalls } from './resolver-glyph-font-families.ts';
-import { warmLayoutNodeDigests } from '../layout/layout-cache.ts';
 import { setOpeningIndicatorHost, type OpeningIndicatorHost } from './surface-opening-indicator.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import type { OpeningFontScan } from './opening-font-scan.ts';
@@ -24,8 +22,6 @@ import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.t
 
 /** About how long one font warm-up step runs, in milliseconds. */
 const FONT_WARM_STEP_MS = 40;
-/** Body blocks digested per warm-up call, between deadline checks. */
-const DIGEST_BATCH = 16;
 
 /** What font resolution reads from a session, whether prepared or mounted. */
 export type FontSession = Pick<
@@ -182,13 +178,8 @@ export function openingIndicatorChrome(current: () => object | null) {
 type Step = () => void | Promise<unknown> | Step;
 
 /**
- * The prepare steps after the parse, each in a task of its own: scan the body blocks the mount
- * lays out for font families about {@link FONT_WARM_STEP_MS} at a time, start the font work, digest the
- * body for layout keys the same way (a table row by row), then build the reads the mount
- * would otherwise build in its own task (the node index, the review items). The last step
- * returns the font work for the mount to wait on. A long document's scan, hashing, and reads
- * took seconds in one task. Stops when `current()` no longer holds, because a newer open
- * replaced this one.
+ * Scan fonts for the first blocks in short tasks. Start the font work, then build
+ * the node index and review items while fonts load. Stop when a newer open replaces this one.
  */
 export function openSteps(
   session: TreeDocxSessionView,
@@ -196,14 +187,6 @@ export function openSteps(
   startFonts: () => void | Promise<unknown>
 ): Step {
   const blocks = bodyBlocksOf(session);
-  // A table's rows come before the table, so its own digest only joins theirs. Only the blocks
-  // the mount lays out: the later ones are hashed by the background passes that lay them out,
-  // which pause between table rows, so the first page does not wait for the whole document.
-  const digests: OoxmlNode[] = [];
-  for (const block of blocks.slice(0, PROGRESSIVE_OPEN_FIRST_BLOCKS)) {
-    if (block.kind === 'table') for (const row of block.children) digests.push(row);
-    digests.push(block);
-  }
   // Font work for the blocks the mount lays out, in calls a deadline can fall between. The
   // later blocks are read by the opening slices, before the pass that lays them out
   // (`opening-font-scan.ts`), so the first page does not wait for the scan of the whole body.
@@ -214,7 +197,6 @@ export function openSteps(
     Math.min(blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS)
   );
   let scanned = 0;
-  let digested = 0;
   let fontsStarted = false;
   let fonts: void | Promise<unknown> = undefined;
   const indexStep = nodeIndexSteps(session.part().root);
@@ -237,13 +219,6 @@ export function openSteps(
       if (scanned < fontCalls.length) return step;
       fontsStarted = true;
       fonts = startFonts();
-      return step;
-    }
-    if (digested < digests.length) {
-      while (digested < digests.length && performance.now() < deadline) {
-        warmLayoutNodeDigests(digests.slice(digested, digested + DIGEST_BATCH));
-        digested += DIGEST_BATCH;
-      }
       return step;
     }
     const read = reads[0];

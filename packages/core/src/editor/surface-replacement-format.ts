@@ -20,6 +20,8 @@ import {
   type OoxmlPart,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
+import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
+import { validateOoxmlPartDelta } from '../store/package/ooxml-tree.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { ACCEPTED_RUN_PROPERTIES, ADDITIVE_RUN_PROPERTIES } from '../store/store/tree-op-types.ts';
 
@@ -128,12 +130,22 @@ function givenProperties(input: ReplacementFormatInput): readonly SurfacePropert
   }
   if (input.ops.every((op) => 'paragraphId' in op && op.paragraphId === from.paragraphId)) {
     let after: OoxmlPart = part;
-    for (const op of input.ops) {
-      const applied = applyTreeOp(after, op);
-      if (!applied.ok) return null;
-      after = applied.part;
+    try {
+      for (const op of input.ops) {
+        // Preview the w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28) on the inserted
+        // w:r (CT_R, §17.3.2.25). The editor starts with a validated story. Check
+        // each preview against the last valid tree, as the store does at commit.
+        // A delete and insert would otherwise scan even unrelated tables twice.
+        const applied = applyTreeOp(after, op, { deferValidation: true });
+        if (!applied.ok || !validateOoxmlPartDelta(after, applied.part).ok) return null;
+        after = applied.part;
+      }
+      return read(after, landing.paragraphId, landing.offset + 1);
+    } finally {
+      // The preview borrowed the story index. Returning to the published root
+      // keeps its node lookups warm and preserves every ID the preview reserved.
+      if (after.root !== part.root) carryIndexToHistoryRoot(after.root, part.root);
     }
-    return read(after, landing.paragraphId, landing.offset + 1);
   }
   if (landing.paragraphId !== from.paragraphId || landing.offset !== from.offset) return null;
   if (from.offset > 0) return read(part, from.paragraphId, from.offset);

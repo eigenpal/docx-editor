@@ -1,7 +1,7 @@
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { selectionRects } from '../layout/selection-rects.ts';
 import type { TextMeasurer } from '../layout/semantic-records.ts';
-import { tocParagraphRanges } from './surface-toc-ranges.ts';
+import { rangesForToc } from './surface-toc-ranges.ts';
 // TOC hover geometry for both authored content controls and plain complex fields.
 import { contentControlsInLayout } from '../layout/semantic-interaction.ts';
 import type { DetectedToc } from '../store/package/toc-detect.ts';
@@ -22,7 +22,7 @@ export function tocBoundaryForLayout(
   const existing = toc.contentControlId
     ? contentControlsInLayout(currentLayout).find((control) => control.id === toc.contentControlId)
     : undefined;
-  const ranges = tocParagraphRanges(part).filter((range) => range.toc.id === toc.id);
+  const ranges = rangesForToc(part, toc.id);
   const partial = ranges.some((range) => range.start > 0 || range.end < range.length);
   if (existing && !partial) return { tocId: toc.id, boundary: existing, additional: false };
 
