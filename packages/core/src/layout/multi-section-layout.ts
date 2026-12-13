@@ -1,8 +1,7 @@
 import { sectionProgress } from './section-progress.ts';
 import { pageCountToken, withFurniturePageCount } from './furniture-page-count.ts';
 import { characterHeaderPageToken } from './character-header-pages.ts';
-// Per-section incremental layout for multi-section documents.
-//
+import { sectionBlockSlice } from './section-prepass-inputs.ts';
 // A single LayoutSession cannot resume across section boundaries: each section has its own
 // geometry and furniture, so a checkpoint from another geometry is not sound. Instead the
 // orchestrator keeps one child session per section, keyed by section structure (bounds,
@@ -517,7 +516,9 @@ export function* layoutMultiSectionDocumentSteps(
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
     const section = sections[sectionIndex]!;
     let trailingHostFloats = hosted[sectionIndex]!;
-    let slice = blocks.slice(
+    let slice = sectionBlockSlice(
+      multi?.sections[sectionIndex],
+      blocks,
       section.blockStart + (sectionIndex > 0 ? hosted[sectionIndex - 1]! : 0),
       section.blockEndExclusive + trailingHostFloats
     );
@@ -578,8 +579,7 @@ export function* layoutMultiSectionDocumentSteps(
       previousGeometry !== null &&
       samePageSize(previousGeometry, geometry);
 
-    // Empty nextPage/even/odd: lay out zero blocks so the section still flushes one blank
-    // page under its own geometry and furniture, as a trailing section break does.
+    // Other empty sections still need one blank page with their geometry and furniture.
     const sectionSession = multi?.sections[sectionIndex];
 
     // A multi-column section that ends in a continuous section break balances its columns

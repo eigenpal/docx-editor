@@ -7,7 +7,19 @@ import {
   LARGE_SUBTREE_ANSWER,
 } from '../store/package/subtree-memo-policy.ts';
 
+// A prepared block holds a break key. Only content keys can travel between
+// caches. Each identity cache (and each clear) gets its own empty token. The
+// memo can hold this token without keeping the cache or any of its nodes alive.
+const keyScopes = new WeakMap<object, object>();
+export function resetPreparedKeyScope(cache: object): void {
+  keyScopes.set(cache, {});
+}
+export function preparedKeyScope(cache: object | undefined): object | undefined {
+  return cache && keyScopes.get(cache);
+}
+
 export interface PreparedBlockMemo {
+  readonly keyScope?: object;
   readonly contentWidth: number;
   readonly frameMode: 'off' | 'body' | 'page';
   /**

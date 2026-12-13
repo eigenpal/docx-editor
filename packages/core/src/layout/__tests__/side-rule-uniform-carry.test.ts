@@ -83,8 +83,12 @@ test('side-rule copies reuse the uniform rule without reading side borders again
     { ...narrow, columnWidthsPt: WIDE },
     [100, 100]
   );
-  // Only the per-cell shared-line test reads the sides; the uniform rule is already known.
-  expect(sideReads).toBe(2 * 6 * 2);
+  // Read the left and right edges once per cell for both paint and insets.
+  // The uniform rule is already known. Compare with the two separate passes.
+  const cellCount = widened.rows.reduce((count, row) => count + row.cells.length, 0);
+  expect(sideReads).toBe(2 * cellCount);
+  const painted = withCentredSideRulePaint(widened.rows, true);
+  expect(back.rows).toEqual(withLegacyTableSideRules(painted, true));
   expect(back).toEqual(withSharedGridLineSideRules(rows(1), narrow));
 });
 

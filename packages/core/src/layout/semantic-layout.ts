@@ -2,6 +2,7 @@ import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { placeSharedFrameContent, type UnanchoredFrameTables } from './framed-table-flow.ts';
 import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
+import { tableOpeningPage } from './table-opening-page.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { resolveBodyRefFields } from './style-separator-ref.ts';
@@ -20,8 +21,6 @@ import { createLinePlacement } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
 import { continuedPageZones, continuedWrapFlags } from './continued-page-zones.ts';
 import { retainedFurnitureWrap } from './furniture-drawing-exclusion.ts';
-import { tocLinkRanges, tocLinkStyleToken } from './toc-link-formatting.ts';
-import { tocCodeRanges } from './field-code-toc.ts';
 import { tocIdsToken, type TocIdSets } from './toc-id-sets.ts';
 import { createLiveExclusionZones } from './live-exclusion-zones.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
@@ -170,11 +169,6 @@ import { bodyLineId } from './body-line-id.ts';
 import { fragmentAnchorFrame, paragraphAnchorPublishers } from './anchor-frame-lines.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { drawingTokenForTableBlockMemo, withDrawingSourceOrder } from './inline-drawing-source.ts';
-import {
-  emptyTocPlaceholderParagraphIds,
-  emptyTocSuppressedResultParagraphIds,
-  tocFieldChromeParagraphIds,
-} from './toc-layout.ts';
 import { furnitureLayoutContext, remapPage } from './hf-layout.ts';
 import type { BodyPageFieldContext } from './field-page-furniture.ts';
 import { createSectionPageFurniture } from './section-page-furniture.ts';
@@ -212,7 +206,7 @@ import {
   pageNoteFit,
 } from './note-area-fit.ts';
 import { passProducerOf } from './pass-producer.ts';
-import { documentProjectionProducer } from './document-property-context.ts';
+import { documentProjectionOptions } from './document-property-context.ts';
 
 import {
   DEFAULT_PAGE_GEOMETRY,
@@ -235,10 +229,10 @@ import {
   publishListMarker,
 } from './list-marker.ts';
 import { FlowCheckpointOwner, flowCheckpointsMatch } from './flow-checkpoint.ts';
+import { sessionLayoutOptions } from './session-layout-options.ts';
 import { sectionReserveResume } from './note-reserve-resume.ts';
 import {
   convergedCheckpoints,
-  createLayoutSession,
   nextParityDependent,
   type FlowCheckpoint,
 } from './layout-session.ts';
@@ -254,7 +248,7 @@ import {
   withFieldScope,
   type LayoutSteps,
 } from './layout-steps.ts';
-import { preparedBlocks } from './prepared-block-memo.ts';
+import { preparedBlocks, preparedKeyScope } from './prepared-block-memo.ts';
 import { tableTopLeads } from './cell-edge-neighbours.ts';
 import { tableOpening } from './table-opening.ts';
 import type { BlockLayoutResult } from './column-balance-layout.ts';
@@ -293,10 +287,7 @@ export function layoutSemanticDocumentSteps(
   revision: number,
   options: SemanticLayoutOptions
 ): LayoutSteps<SemanticLayout> {
-  // The footnote search lays the body out several times; a private session lets each round
-  // reuse the last one's work, as a cold open with a session does.
-  const opts =
-    options.notes && !options.session ? { ...options, session: createLayoutSession() } : options;
+  const opts = sessionLayoutOptions(options);
   return stepsInFieldScope(options, layoutInModeSteps(part, revision, opts));
 }
 
@@ -317,25 +308,13 @@ function* layoutInModeSteps(
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
   const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
-  // Wrapper-only metadata (alias/tag/lock/…) lives outside flattened paragraph nodes. Fold a
-  // fingerprint into the producer so incremental identity reuse cannot keep stale boundaries.
+  // Publish w:sdtPr (CT_SdtPr, ECMA-376 Part 1 §17.5.2.38) over the finished pages.
+  // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
+  // the changed content needs new line breaks. TOC visibility has its own flow keys.
   const controlToken = contentControlContextToken(part);
-  const linkStyleRanges = tocLinkRanges(part, options.styleCascade);
-  const optionsWithControlContext: SemanticLayoutOptions = {
-    ...options,
-    fieldCodeRanges: options.showFieldCodes ? tocCodeRanges(part) : undefined,
-    tocLinkStyleRanges: linkStyleRanges,
-    displayMode,
-    producer: documentProjectionProducer(options, controlToken, tocLinkStyleToken(linkStyleRanges)),
-    tocFieldChromeParagraphIds:
-      options.tocFieldChromeParagraphIds ?? tocFieldChromeParagraphIds(part),
-    emptyTocPlaceholderParagraphIds:
-      options.emptyTocPlaceholderParagraphIds ?? emptyTocPlaceholderParagraphIds(part),
-    emptyTocSuppressedResultParagraphIds:
-      options.emptyTocSuppressedResultParagraphIds ?? emptyTocSuppressedResultParagraphIds(part),
-  };
+  const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
-  const drawingOptions = withDrawingSourceOrder(optionsWithControlContext, part);
+  const drawingOptions = withDrawingSourceOrder(projection, part);
   const optionsWithLists = options.session
     ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
     : withResolvedListItems(drawingOptions, allBlocks);
@@ -445,6 +424,7 @@ function* layoutBlocksPass(
   options: BlockLayoutOptions
 ): LayoutSteps<BlockLayoutResult> {
   const geometry = options.geometry;
+  const keyScope = preparedKeyScope(options.cache);
   const keyFor = options.cache?.keyFor?.bind(options.cache) ?? paragraphLayoutKey;
   const contentWidthForReflow = geometry.width - geometry.margin.left - geometry.margin.right;
   const columns = resolveSectionColumns(
@@ -637,12 +617,12 @@ function* layoutBlocksPass(
     continuedZones
   );
   const liveZones = createLiveExclusionZones(options, columns, contentWidthForReflow, bodies);
-  const previousPassZones = createPreviousPassZones({
-    byPage: options.drawingExclusionZonesByPage,
-    hostZones: continuedZones,
+  const previousPassZones = createPreviousPassZones(
+    options,
+    continuedZones,
     furnitureHoldsTables,
-    furnitureZones: (index) => furnitureZonesFor(index, options.yieldHiddenFurnitureZones),
-  });
+    furnitureZonesFor
+  );
   const pageExclusionZones = (): readonly ExclusionZone[] =>
     liveZones.zones(pages, pendingAnchoredDrawings, previousPassZones(pages.length));
 
@@ -781,6 +761,7 @@ function* layoutBlocksPass(
     const memo = preparedBlocks.get(block);
     if (
       memo &&
+      memo.keyScope === keyScope &&
       memo.contentWidth === availableWidth &&
       memo.frameMode === frameMode &&
       memo.marksPageBreak === marksPageBreak &&
@@ -909,6 +890,7 @@ function* layoutBlocksPass(
       };
     }
     preparedBlocks.set(block, {
+      keyScope,
       contentWidth: availableWidth,
       frameMode,
       marksPageBreak,
@@ -947,6 +929,7 @@ function* layoutBlocksPass(
     `|${options.paragraphLineUnitPt ?? '-'}|${options.sectionMarkCollapses === true ? 'c' : 'p'}`;
   const prepassMemo = session?.prepass as SectionPrepass | null | undefined;
   const prepassInputs = {
+    keyScope,
     framePolicy,
     drawingEpoch,
     projectionEpoch,
@@ -967,8 +950,9 @@ function* layoutBlocksPass(
   const prepassInputsValid = prepassNonListInputsValid && prepassMemo.listItems === listItems;
   const prepassValid =
     prepassInputsValid &&
-    prepassMemo.bodies.length === bodies.length &&
-    prepassMemo.bodies.every((block, index) => block === bodies[index]);
+    (prepassMemo.bodies === bodies ||
+      (prepassMemo.bodies.length === bodies.length &&
+        prepassMemo.bodies.every((block, index) => block === bodies[index])));
   const prepass: SectionPrepass = prepassValid ? prepassMemo : buildSectionPrepass();
   function buildSectionPrepass(): SectionPrepass {
     // Frame admission can vary during wrap probes without moving resource epochs.
@@ -1025,14 +1009,10 @@ function* layoutBlocksPass(
     });
 
     return {
-      framePolicy,
+      ...prepassInputs,
       positioned,
       bodies,
-      producer,
-      contentWidth,
-      styleCascade,
       listItems,
-      numberingIndex: options.numberingIndex,
       drawingEpoch: drawingEpoch ?? '',
       projectionEpoch: projectionEpoch ?? '',
       prepared,
@@ -1055,8 +1035,6 @@ function* layoutBlocksPass(
               options.compatibilityMode
             ),
       ...flowFolds,
-      tocToken,
-      refToken: refFields?.valuesToken ?? '',
       terminalTextTables,
     };
   }
@@ -1371,9 +1349,9 @@ function* layoutBlocksPass(
       lineCounter += 1;
       return bodyLineId(paragraphId, start, lineIndex, occurrence);
     },
-    // SECTION-LOCAL page index: the occurrence only disambiguates the same header row
-    // across this section's own pages, and an absolute index went stale on any remap.
+    // A repeated header keeps its section-local occurrence when a section moves.
     pageOccurrenceKey: () => String(pages.length),
+    tableProbeFrame: () => `${pages.length}:${flowColumnIndex}:${contentHeight()}`,
     styleCascade,
     // The document's first paragraph keeps its end mark (`cellHidesEndMark`).
     documentFirstParagraphId:
@@ -1450,6 +1428,9 @@ function* layoutBlocksPass(
     inputsEqual: prepassInputsValid,
     rowInputsEqual: autofitInputsEqual,
     eligible: tablePagesKept,
+    flowKeys,
+    canRestore: !pageBottomReserves?.size && previous === session?.previous,
+    startPageParity,
     firstChanged,
     commonSuffix,
     deps: tableDeps,
@@ -1458,6 +1439,8 @@ function* layoutBlocksPass(
     lineCounterStart,
   });
   if (tableUpdate) {
+    if (session && previous?.pages.length !== tableUpdate.pages.length)
+      reserveResume.publish(session, tableUpdate.pages.length);
     publishRetainedKeys();
     return { ...tableUpdate, overflowShellAt };
   }
@@ -1781,10 +1764,12 @@ function* layoutBlocksPass(
       followingKeepOpening: (room) =>
         next === undefined ? undefined : keepChains.opening(next, room),
       ...(resume ? { resume } : {}),
-      pageStartState: () => ({
-        lineCounter,
-        breakKeys: keyBase + collectingCellBreakKeys.keys().length,
-      }),
+      pageStartState: () =>
+        pendingAnchoredDrawings.length ||
+        deferredAnchoredDrawings.length ||
+        anchorPageDeferCounts.size
+          ? undefined
+          : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
     const result = yield* paginateTableInFlowSteps(table, flow);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
@@ -1895,6 +1880,7 @@ function* layoutBlocksPass(
   );
   let converged = false;
   let convergedAt = prepared.length;
+  let replacedOpening = false;
   /** Whole pages the convergence tail moved by; reused checkpoints shift with it. */
   let convergedPageDelta = 0;
   let reportedPages = 0;
@@ -1909,15 +1895,9 @@ function* layoutBlocksPass(
     // The flow as it stands BEFORE this block: what a later pass resumes from.
     checkpoints[index] = restart?.checkpointAt(index, checkpointNow) ?? checkpointNow();
 
-    // CONVERGENCE. Once inside the unchanged tail, if the IN-PAGE flow returns to exactly
-    // the state the previous pass was in at this same paragraph — cursor, pending fragments
-    // (compared structurally), anchor state — everything after lays out identically, and the
-    // rest of the previous layout is reused: verbatim when the completed page count also
-    // matches, remapped whole sheets over when it does not.
-    //
-    // Tested at EVERY paragraph of the unchanged tail, not just its first: an edit puts the
-    // flow out of step for the rest of the page it lands on, and the state only comes back
-    // into line once the page it disturbed has been completed.
+    // Check for convergence at every unchanged block. A text edit can change the
+    // open page until it flushes. A table that spans the page can also close it
+    // with a fresh paragraph prefix when that prefix keeps its geometry.
     if (resumable && commonSuffix > 0 && index >= prepared.length - commonSuffix) {
       const mark = session.checkpoints[index + (session.keys.length - prepared.length)];
       if (mark) reserveResume.followShift(pages.length - mark.pageCount); // A seeded notes pass.
@@ -1941,7 +1921,20 @@ function* layoutBlocksPass(
           hasExclusionZones:
             (options.drawingExclusionZonesByPage?.size ?? 0) > 0 || liveZones.sawLiveZones,
         });
-        if (shiftable && flowCheckpointsMatch(mark, checkpoints[index]!)) {
+        const at = checkpoints[index]!;
+        const matches = shiftable && flowCheckpointsMatch(mark, at);
+        const opening =
+          !matches &&
+          shiftable &&
+          !delta &&
+          entry.kind === 'table' &&
+          tablePagesKept &&
+          previous === session.previous &&
+          prepassInputsValid &&
+          !liveZones.sawLiveZones
+            ? tableOpeningPage(prepassMemo, prepass, index, session, at)
+            : undefined;
+        if (matches || opening) {
           if (shiftedTail) reserveResume.adoptShiftedTail(shiftedTail);
           const tail =
             delta === 0
@@ -1951,8 +1944,12 @@ function* layoutBlocksPass(
                   .map((page, offset) =>
                     remapPage(page, pages.length + offset, pageBox(pages.length + offset).y)
                   );
+          if (opening) {
+            tail[0] = opening;
+            replacedOpening = true;
+          }
           pages.push(...tail);
-          reusedPages += tail.length;
+          reusedPages += tail.length - (opening ? 1 : 0);
           converged = true;
           convergedAt = index;
           convergedPageDelta = delta;
@@ -2790,10 +2787,7 @@ function* layoutBlocksPass(
   }
   if (!converged) publishParagraphFrames('', cursorY);
 
-  // A TERMINAL checkpoint, describing the flow after the last paragraph. Without it,
-  // appending a paragraph gives `firstChanged === paragraphCount` — "resume after the end" —
-  // for which nothing was stored, so the most ordinary edit there is, typing at the bottom of
-  // a document and pressing Enter, re-placed everything.
+  // A terminal checkpoint lets a new final paragraph resume after the old last block.
   if (!converged) {
     checkpoints[prepared.length] = checkpointNow();
   }
@@ -2857,6 +2851,8 @@ function* layoutBlocksPass(
           pageDelta: convergedPageDelta,
         })
       : checkpoints;
+    // A table edit can resume here. Keep the prefix we just published.
+    if (replacedOpening) session.checkpoints[convergedAt] = checkpoints[convergedAt]!;
     session.keys = flowKeys;
     reserveResume.publish(session, pages.length);
     session.producer = producer;

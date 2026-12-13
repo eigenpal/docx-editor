@@ -201,20 +201,20 @@ export function rememberCellLine(
   deps: TableFlowDeps,
   key: string | undefined,
   vertical: CellLineVertical
-): void {
+): boolean {
   if (
     key === undefined ||
     !deps.cache ||
     !lines.length ||
     (lines.length !== 1 && !numericWidthProofOf(lines))
   )
-    return;
+    return false;
   if (
     fragment.lines.length !== lines.length ||
     !fragment.lines.every((line, index) => placedFrom(line, lines[index]!))
   )
-    return;
-  if (!onlyMovableFields(fragment)) return;
+    return false;
+  if (!onlyMovableFields(fragment)) return false;
   // The first move after a full layout reads this very fragment; its keys never change.
   movableBlocks.add(fragment);
   cellLines.set(fragment.range, {
@@ -230,6 +230,27 @@ export function rememberCellLine(
     revisionAuthorFilter: identityOf(deps.revisionAuthorFilter),
     vertical,
   });
+  return true;
+}
+
+/** A complete line whose paragraph and measurement inputs have not changed. */
+export function matchingCellLine(
+  block: ParagraphFragmentRecord,
+  paragraph: OoxmlElement,
+  inputs: ParagraphLayoutInputs,
+  deps: TableFlowDeps
+): CellLine | undefined {
+  const known = cellLines.get(block.range);
+  return known &&
+    known.paragraph === paragraph &&
+    known.inputs === inputs &&
+    known.measurer === identityOf(deps.measurer) &&
+    known.styleCascade === identityOf(deps.styleCascade) &&
+    known.compatibilityMode === deps.compatibilityMode &&
+    known.displayMode === deps.displayMode &&
+    known.revisionAuthorFilter === identityOf(deps.revisionAuthorFilter)
+    ? known
+    : undefined;
 }
 
 /** `line` was placed whole from `pending`: no merge remap, no collapse, no placement ties. */

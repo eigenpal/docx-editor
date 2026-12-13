@@ -121,7 +121,9 @@ import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { createReviewOrderIndex } from './surface-review-order.ts';
 import { litReviewKeys } from './review-replacement-pairs.ts';
 import { bodyBlockCountOf, bodyBlockLimitAfter, bodyBlocksOf } from '../layout/body-block-limit.ts';
-import { snapshotLayoutSession } from '../layout/layout-session-snapshot.ts';
+import { replaceStoryMeasurer } from '../layout/story-measurer.ts';
+import { createSessionBreakCache } from '../layout/layout-cache.ts';
+import { snapshotLayoutSession, snapshotBodyPrefix } from '../layout/layout-session-snapshot.ts';
 import { furnitureLaterSteps } from './surface-furniture-later.ts';
 import {
   createContentControlWidgetSessions,
@@ -200,7 +202,6 @@ import { syncActiveFieldShading } from './surface-field-shading.ts';
 import {
   createLayoutScheduler,
   createLayoutSession,
-  createParagraphLayoutCache,
   cellSelectionRects,
   remapCellSelection,
   emptyTocPlaceholderParagraphIds,
@@ -515,16 +516,13 @@ export function mountPaginatedSurface(
   let formattingOutsideToc = false;
   // The glyphs a serif Korean face lacks fall back to serif faces, in paint and measurement.
   const serifHangulFace = fontTableSerifHangulFace(session.currentPackage());
-  // Measures at one scale for every zoom level (`MEASUREMENT_SCALE`), so zoom never re-lays out.
-  // Re-created when its inputs move (a new font alias, fonts that finished loading), never on
-  // zoom: its width caches hold what the faces measured when it was made.
+  // Measure at MEASUREMENT_SCALE. Only a font or alias change resets the width caches.
   const defaultMeasurer = () =>
     options.measurer ? null : browserDefaultMeasurer(container, options.fontAlias, serifHangulFace);
   let defaults = defaultMeasurer();
   const faceUsage = createFontFaceUsage();
   let measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
-  // Incremental layout machinery — without these every keystroke re-lays out the document.
-  const layoutCache = createParagraphLayoutCache<never>();
+  const layoutCache = createSessionBreakCache<never>(collaborationSession ? 'shared' : 'local');
   let layoutSession = createLayoutSession();
   // Counts the times a face that the host page loaded changed what the measurer measures.
   let hostFaceEpoch = 0;
@@ -1184,8 +1182,8 @@ export function mountPaginatedSurface(
     },
   };
 
-  /** Finishes a paused opening prefix pass, and drops the opening; see `startOpeningSlices`. */
-  let finishOpeningPass = (): void => undefined;
+  /** Release a paused opening before another layout uses its session. */
+  let finishOpeningPass = (_intent?: 'replace'): void => undefined;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
   const stablePositions = createStablePositions(session);
@@ -1860,7 +1858,7 @@ export function mountPaginatedSurface(
     // layout after the first comes through here rather than through `layoutOnce`.
     run: (scope: LayoutScope) => {
       const began = now();
-      finishOpeningPass();
+      finishOpeningPass('replace');
       deferredLayout.abandon();
       // An edit during an opening lays out the prefix so far; the opening slices go on after it.
       const steps = furnitureLaterSteps(
@@ -3780,8 +3778,9 @@ export function mountPaginatedSurface(
     // range, not its start: testing only the start dropped the band for a comment spanning
     // pages 1–5 the moment page 1 scrolled away. `keyedRangeRects` clips to the visible pages
     // anyway; this is only a pre-filter, and a false keep costs one range's measurement.
-    const onScreen = pages ? rangesOnPages(currentLayout, pages) : () => true;
-    const ranges = bandRanges(visibleReviewItems(), onScreen);
+    const items = visibleReviewItems();
+    const onScreen = pages && items.length ? rangesOnPages(currentLayout, pages) : () => true;
+    const ranges = bandRanges(items, onScreen);
     const byKey = keyedRangeRectsWithTextboxes(currentLayout, ranges, pages, measurer);
     const rects: (OverlayRect & { key: string })[] = [];
     for (const [key, found] of byKey) for (const rect of found) rects.push({ ...rect, key });
@@ -6238,8 +6237,11 @@ export function mountPaginatedSurface(
     (next) => {
       options = { ...options, ...next };
       if (!options.measurer && !defaults) defaults = defaultMeasurer();
-      measurer = faceUsage.wrap(options.measurer ?? defaults!.measurer);
-      producer = producerIdentity();
+      const wrapped = faceUsage.wrap(options.measurer ?? defaults!.measurer);
+      const identity = producerIdentity();
+      if (producer === identity) replaceStoryMeasurer(measurer, wrapped);
+      measurer = wrapped;
+      producer = identity;
     },
     remeasure
   );
@@ -6265,24 +6267,24 @@ export function mountPaginatedSurface(
       pages: () => pagesLayer,
       now,
       destroyed: () => destroyed,
+      snapshot: () => snapshotBodyPrefix(layoutSession),
       limit: () => openingBlockLimit,
       setLimit: (limit) => (openingBlockLimit = limit),
       bodyBlockCount: () => bodyBlockCountOf(layoutSession),
       bodyBlock: (index) => bodyBlocksOf(layoutSession)?.[index],
       publish: (layout) => publishLayout(layout as SemanticLayout),
       inputPending: () => hasPendingBrowserInput(false),
-      ...(runtimeOptions.openingFonts
-        ? {
-            fontsAhead: runtimeOptions.openingFonts.ahead,
-            fontsWaiting: runtimeOptions.openingFonts.waiting,
-            fontsDone: runtimeOptions.openingFonts.done,
-          }
-        : {}),
+      fontsAhead: runtimeOptions.openingFonts?.ahead,
+      fontsWaiting: runtimeOptions.openingFonts?.waiting,
+      fontsDone: runtimeOptions.openingFonts?.done,
       busy: () => deferredLayout.pending(),
       finishBusy: () => deferredLayout.finish(),
       composing: () => selectionSync.isComposing(),
       prefixPass: (limit) =>
-        layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit),
+        furnitureLaterSteps(
+          layoutDocumentSteps(session.packageRevision(), undefined, undefined, limit),
+          materializedSet
+        ),
       finish: fieldScope.wrap(() => {
         // Cleared first: an edit since the last prefix can have added blocks past it.
         openingBlockLimit = null;

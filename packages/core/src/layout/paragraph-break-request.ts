@@ -1,3 +1,4 @@
+import { repeatedParagraphLines } from './paragraph-repeat.ts';
 import { storePendingLines } from './paragraph-break-cache-store.ts';
 import { paragraphAlignment } from './paragraph-alignment.ts';
 import { centersLineRuns } from './run-vertical-alignment.ts';
@@ -230,6 +231,13 @@ export function breakPreparedParagraphLazily(
   const reused = reuse?.();
   if (reused) return reused;
   const request = prepare();
+  if (cache && cacheKey !== null) {
+    const repeated = repeatedParagraphLines(cache, cacheKey, request);
+    if (repeated) {
+      cache.set(cacheKey, repeated);
+      return repeated;
+    }
+  }
   if (measuredParagraphs) measuredParagraphs.push(request.paragraphId);
   const lines = breakPreparedParagraph({ ...request, cache: undefined, cacheKey: null });
   // Preserve the breaker's snapshot ownership and single lookup on a cache miss. The caller

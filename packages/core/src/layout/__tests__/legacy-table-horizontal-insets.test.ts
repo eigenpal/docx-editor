@@ -8,7 +8,7 @@ import {
   type SemanticTableStructure,
 } from '../semantic-table.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
-import { layoutTableFragment } from '../semantic-table-layout.ts';
+import { layoutTableFragment } from '../table-unpaginated-layout.ts';
 import type { ParagraphFragmentRecord, TableFragmentRecord } from '../semantic-records.ts';
 
 const edge = (

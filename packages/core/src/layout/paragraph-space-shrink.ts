@@ -161,11 +161,13 @@ function lendingCapacity(
   return keepsBalancedSpaces && space > 0 && isBalancedSpace(span) ? 0 : space;
 }
 
-/** Space floors by face style and kind; one style serves every span and line that uses it. */
-const spaceFloors = new WeakMap<
-  ResolvedRunStyle,
-  Partial<Record<SpaceShrinkFloor, { value: number | undefined; noRoom: boolean }>>
->();
+// A w:jc line (CT_Jc, ECMA-376 Part 1 §17.3.1.13) must use the active
+// font metrics. A preview and a resolved face can share the exact same run
+// style, but have different space widths and different limits on compression.
+type SpaceFloors = Partial<
+  Record<SpaceShrinkFloor, { value: number | undefined; noRoom: boolean }>
+>;
+const spaceFloors = new WeakMap<TextMeasurer, WeakMap<ResolvedRunStyle, SpaceFloors>>();
 
 /**
  * The narrowest a space of `style` may become, and whether it is at least the face's plain
@@ -177,8 +179,10 @@ function spaceFloor(
   measurer: TextMeasurer,
   kind: SpaceShrinkFloor
 ): { value: number | undefined; noRoom: boolean } {
-  let byKind = spaceFloors.get(style);
-  if (!byKind) spaceFloors.set(style, (byKind = {}));
+  let byStyle = spaceFloors.get(measurer);
+  if (!byStyle) spaceFloors.set(measurer, (byStyle = new WeakMap()));
+  let byKind = byStyle.get(style);
+  if (!byKind) byStyle.set(style, (byKind = {}));
   let known = byKind[kind];
   if (!known) {
     const value =

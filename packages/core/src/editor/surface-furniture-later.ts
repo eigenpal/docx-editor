@@ -25,6 +25,10 @@ const PAGES_PER_STEP = 100;
 /**
  * `steps`, leaving the headers and footers of pages away from `visible` to steps of their own
  * at the end. With nothing on screen, `steps` as they are.
+ *
+ * On a progressive open, a note can change NUMPAGES (ECMA-376 Part 1 §17.16.5.42)
+ * again before a prefix ends. Complete offscreen w:hdr and w:ftr (CT_HdrFtr,
+ * §§17.10.4 and 17.10.3) in batches after the notes, before publishing the prefix.
  */
 export function* furnitureLaterSteps(
   steps: LayoutSteps<SemanticLayout>,

@@ -1064,8 +1064,7 @@ export interface SemanticLayout {
   /**
    * Fingerprint of wrapper-only control metadata (alias, tag, lock, type, placeholder, binding).
    *
-   * Folded into the layout producer / session context so a metadata-only edit invalidates
-   * reuse paths that would otherwise return previous pages by identity with stale boundaries.
+   * Publication refreshes the boundaries of retained pages after a metadata-only edit.
    */
   readonly controlContextToken?: string;
   /** Body section breaks in document order, each named by the section that FOLLOWS it. */

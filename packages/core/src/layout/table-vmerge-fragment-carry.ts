@@ -1,3 +1,4 @@
+import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 // Carry bounded merged text between physical row groups without changing the tree.
 // The carried record keeps the authored head row and cell identity on every page.
 //
@@ -337,12 +338,12 @@ export function createVMergeFragmentCarry(
   const activeAt = (index: number): Group[] =>
     (atRow.get(index) ?? []).filter((group) => group.active);
 
-  /** Dependencies for a measuring layout: no caches, sinks, or budgets, and its own line ids. */
+  /** Dependencies for a measuring layout: no writes, sinks, or budgets, and its own line ids. */
   function probeDepsFor(linePrefix: string): TableFlowDeps {
     let lineId = 0;
     return {
       ...stripAnchorSinksForProbe(deps),
-      cache: undefined,
+      cache: readOnlyBreakCache(deps.cache),
       borderOwnershipBudget: undefined,
       vMergeResolveBudget: undefined,
       onCellBreakKey: undefined,

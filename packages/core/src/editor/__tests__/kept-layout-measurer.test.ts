@@ -23,7 +23,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
 /** Three pages of body paragraphs and a header with a PAGE field (ECMA-376 Part 1 §17.16.5.44). */
-function documentWithHeader(pageHeight = 15840): Uint8Array {
+function documentWithHeader(pageHeight = 15840, field = 'PAGE'): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -37,7 +37,7 @@ function documentWithHeader(pageHeight = 15840): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/></Relationships>`
     ),
     'word/header1.xml': strToU8(
-      `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Sheet </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`
+      `<w:hdr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Sheet </w:t></w:r><w:fldSimple w:instr="${field}"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${'<w:p><w:r><w:t>Body text</w:t></w:r></w:p>'.repeat(120)}` +
@@ -65,10 +65,59 @@ function releasable(): { readonly measurer: TextMeasurer; release(): void; used(
   };
 }
 
-test('headers measure with the new measurer after an update that keeps the layout', () => {
+// PAGE (§17.16.5.44) updates a new page. NUMPAGES (§17.16.5.42) also
+// updates w:fldSimple (CT_SimpleField, §17.16.19) on retained header pages.
+test.each(['PAGE', 'NUMPAGES'])(
+  '%s measures with the new measurer after an update that keeps the layout',
+  (field) => {
+    const container = document.createElement('div');
+    const first = releasable();
+    const result = mountPaginatedSurface(container, documentWithHeader(15840, field), {
+      scale: 1,
+      measurer: first.measurer,
+      producer: 'shaped:one',
+    });
+    if (!result.ok) throw new Error(result.reason);
+    const { surface } = result;
+    try {
+      const layout = surface.layout();
+      updateSurfaceMeasurement(surface, {
+        measurer: releasable().measurer,
+        producer: 'shaped:one',
+        fontAlias: undefined,
+        defaultFontFamily: undefined,
+      });
+      first.release();
+      expect(surface.layout()).toBe(layout);
+
+      // An edit after the update is an incremental pass: the earlier pages stay.
+      const paragraphId = surface.session.paragraphIds()[100]!;
+      surface.setSelection({
+        anchor: { paragraphId, offset: 4 },
+        head: { paragraphId, offset: 4 },
+      });
+      surface.type('x');
+      surface.flushPendingInput();
+      expect(surface.state().perf.fullPasses).toBe(1);
+      expect(surface.layout().pages[0]).toBe(layout.pages[0]);
+
+      // A page break adds a sheet, whose header shows another page number and lays out again.
+      const pages = layout.pages.length;
+      surface.insertPageBreak();
+      surface.flushPendingInput();
+      expect(surface.layout().pages.length).toBe(pages + 1);
+      expect(first.used()).toBe(0);
+    } finally {
+      surface.destroy();
+    }
+  }
+);
+
+test('a new producer can return to a measurer that a retained header used before', () => {
   const container = document.createElement('div');
   const first = releasable();
-  const result = mountPaginatedSurface(container, documentWithHeader(), {
+  const second = releasable();
+  const result = mountPaginatedSurface(container, documentWithHeader(15840, 'NUMPAGES'), {
     scale: 1,
     measurer: first.measurer,
     producer: 'shaped:one',
@@ -76,33 +125,25 @@ test('headers measure with the new measurer after an update that keeps the layou
   if (!result.ok) throw new Error(result.reason);
   const { surface } = result;
   try {
-    const layout = surface.layout();
+    const defaults = { fontAlias: undefined, defaultFontFamily: undefined };
     updateSurfaceMeasurement(surface, {
-      measurer: releasable().measurer,
+      ...defaults,
+      measurer: second.measurer,
       producer: 'shaped:one',
-      fontAlias: undefined,
-      defaultFontFamily: undefined,
     });
-    first.release();
-    expect(surface.layout()).toBe(layout);
-
-    // An edit after the update is an incremental pass: the earlier pages stay.
-    const paragraphId = surface.session.paragraphIds()[100]!;
-    surface.setSelection({
-      anchor: { paragraphId, offset: 4 },
-      head: { paragraphId, offset: 4 },
+    updateSurfaceMeasurement(surface, {
+      ...defaults,
+      measurer: first.measurer,
+      producer: 'shaped:two',
     });
-    surface.type('x');
-    surface.flushPendingInput();
-    expect(surface.state().perf.fullPasses).toBe(1);
-    expect(surface.layout().pages[0]).toBe(layout.pages[0]);
-
-    // A page break adds a sheet, whose header shows another page number and lays out again.
-    const pages = layout.pages.length;
+    second.release();
+    const pages = surface.layout().pages.length;
+    const point = { paragraphId: surface.session.paragraphIds()[100]!, offset: 4 };
+    surface.setSelection({ anchor: point, head: point });
     surface.insertPageBreak();
     surface.flushPendingInput();
     expect(surface.layout().pages.length).toBe(pages + 1);
-    expect(first.used()).toBe(0);
+    expect(second.used()).toBe(0);
   } finally {
     surface.destroy();
   }

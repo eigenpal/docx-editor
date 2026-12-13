@@ -12,6 +12,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
 import { createFixedMeasurer } from '../../layout/fixed-measurer.ts';
+import { writeOoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { openDocumentForExport } from '../export-session.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -394,6 +395,54 @@ test('a resource that settles at once is not timed out by a slow layout pass', a
   try {
     await expect(opened.session.layout()).resolves.toBeDefined();
     expect(slowed).toBe(true);
+  } finally {
+    opened.session.dispose();
+  }
+});
+
+test('export waits for a picture bullet in a document without drawings', async () => {
+  const source = pkg(
+    '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
+      '<w:r><w:t>Item</w:t></w:r></w:p>',
+    undefined,
+    {
+      contentTypes:
+        '<Default Extension="png" ContentType="image/png"/>' +
+        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>',
+      relationships: `<Relationship Id="n" Type="${R}/numbering" Target="numbering.xml"/>`,
+      entries: {
+        'word/numbering.xml': strToU8(
+          `<w:numbering xmlns:w="${W}" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="${R}">` +
+            '<w:numPicBullet w:numPicBulletId="0"><w:pict><v:shape style="width:9pt;height:9pt">' +
+            '<v:imagedata r:id="img"/></v:shape></w:pict></w:numPicBullet>' +
+            '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/>' +
+            '<w:lvlText w:val="•"/><w:lvlPicBulletId w:val="0"/></w:lvl></w:abstractNum>' +
+            '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>'
+        ),
+        'word/_rels/numbering.xml.rels': strToU8(
+          `<Relationships xmlns="${REL}"><Relationship Id="img" Type="${R}/image" Target="bullet.png"/></Relationships>`
+        ),
+        'word/bullet.png': Uint8Array.from(
+          atob(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+          ),
+          (c) => c.charCodeAt(0)
+        ),
+      },
+    }
+  );
+  const opened = openDocumentForExport(writeOoxmlPackage(source), {
+    imageDecodePort: {
+      decode: async () => ({ pixelWidth: 1, pixelHeight: 1, dpiX: 96, dpiY: 96 }),
+    },
+  });
+  expect(opened.ok).toBe(true);
+  if (!opened.ok) return;
+  try {
+    const layout = await opened.session.layout();
+    const block = layout.pages[0]!.fragments[0]!;
+    expect(block.kind).toBe('paragraph');
+    if (block.kind === 'paragraph') expect(block.marker?.picture?.resource.kind).toBe('ready');
   } finally {
     opened.session.dispose();
   }

@@ -11,7 +11,7 @@ import {
   layoutSemanticDocument,
   type SemanticLayout,
 } from '../index.ts';
-import type { LayoutSession } from '../layout-session.ts';
+import { replaceLayoutSession, type LayoutSession } from '../layout-session.ts';
 import { takeMovedSeedReserves } from '../note-reserves.ts';
 import { takeReadReserves, withReadReserves } from '../note-reserve-resume.ts';
 
@@ -79,6 +79,25 @@ function lay(
 }
 
 describe('a section pass whose reserves moved', () => {
+  test('adopting a measured pass replaces the reserves that belong to its checkpoints', () => {
+    const part = partOf(filler(120, 'p') + sectPr);
+    const target = createLayoutSession();
+    const candidate = createLayoutSession();
+    const next = new Map([[12, 28]]);
+    lay(part, new Map(), candidate);
+    replaceLayoutSession(target, candidate);
+    const resumed = lay(part, next, target);
+    expect(signature(resumed)).toEqual(signature(lay(part, next)));
+    const reusedPages = target.stats.reusedPages;
+
+    // The target now has its own reserve record. Adopting the candidate
+    // again must replace it, even when all the paragraph keys still match.
+    replaceLayoutSession(target, candidate);
+    const second = lay(part, next, target);
+    expect(signature(second)).toEqual(signature(lay(part, next)));
+    expect(reusedPages).toBeGreaterThanOrEqual(11);
+  });
+
   test('resumes before the first page whose reserve moved, and matches a fresh pass', () => {
     const part = partOf(filler(120, 'p') + sectPr);
     const session = createLayoutSession();

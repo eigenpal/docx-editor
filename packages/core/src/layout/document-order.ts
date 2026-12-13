@@ -5,7 +5,7 @@
 // and a paragraph missing from this order compares as before every other one, which would put
 // a selection anchored in it at the top of the document.
 
-import { logicalLineSegments } from './line-segments.ts';
+import { fragmentParagraphs, logicalLineSegments } from './line-segments.ts';
 import { noteAreaSeparators } from './note-area-boxes.ts';
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { BlockFragmentRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
@@ -44,6 +44,16 @@ function pageOrder(page: PageRecord): readonly string[] {
   const seen = new Set<string>();
   const order: string[] = [];
   for (const fragment of paragraphFragmentsOf(page)) {
+    // A single w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) needs only its id.
+    // A synthetic unsupported block can have no line segments. Leave it and
+    // merged paragraphs to the logical line walk.
+    if (!fragment.lines[0]?.spans[0]?.unsupported && fragmentParagraphs(fragment).length === 1) {
+      if (!seen.has(fragment.paragraphId)) {
+        seen.add(fragment.paragraphId);
+        order.push(fragment.paragraphId);
+      }
+      continue;
+    }
     // From the LINES, not the fragment. A merged fragment is named after one paragraph and
     // carries several, and a paragraph missing from this order compares as before every
     // other one — which would put a selection anchored in it at the top of the document.

@@ -28,13 +28,8 @@ import {
   type PositionedTableAnchorSignal,
   type TableVerticalAnchorFrames,
 } from './table-float-position.ts';
-import {
-  createTableBorderOwnershipBudget,
-  createTableVMergeResolveBudget,
-  layoutTableFragment,
-  type TableFlowDeps,
-} from './semantic-table-layout.ts';
-import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
+import type { TableFlowDeps } from './table-flow-deps.ts';
+import { probeTableHeight } from './table-unpaginated-layout.ts';
 import {
   readTableStructure,
   type SemanticTableStructure,
@@ -46,7 +41,6 @@ import { openingRowsBottom } from './table-text-float-break.ts';
 import {
   noOverlapShift,
   tableRefusesOverlap,
-  withoutFloatingTableZones,
   type NoOverlapObstacle,
 } from './table-float-overlap.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -189,7 +183,12 @@ const NO_SHIFT: { readonly dx: number; readonly dy: number; readonly band?: NoOv
 const bandMemos = new WeakMap<TableFlowDeps, WeakMap<OoxmlElement, Map<number, number>>>();
 
 /** Admission keeps long text tables on the existing row-pagination path. */
-export function floatingTableBand(table: OoxmlElement, width: number, deps: TableFlowDeps): number {
+export function floatingTableBand(
+  table: OoxmlElement,
+  width: number,
+  deps: TableFlowDeps,
+  stopAfter?: number
+): number {
   let widths: Map<number, number> | undefined;
   if (!deps.inlineDrawingLayout) {
     let tables = bandMemos.get(deps);
@@ -206,9 +205,11 @@ export function floatingTableBand(table: OoxmlElement, width: number, deps: Tabl
   if (structure.float.ySpec) return Infinity;
   const band =
     Math.max(0, structure.float.yPt) +
-    probeTableHeight(structure, table.id, deps) +
+    probeTableHeight(structure, deps, stopAfter) +
     (structure.float.distances?.bottom ?? 0);
-  widths?.set(width, band);
+  // A capped probe only proves that the rows overflow. Placement and
+  // overlap checks must still get the full band.
+  if (Number.isFinite(band)) widths?.set(width, band);
   return band;
 }
 
@@ -330,7 +331,11 @@ export function admitsAtAnchor(
   // Only rows taller than a page take row pagination: a table that a page holds stays whole
   // although its `w:tblpY` pushes it past the bottom margin.
   const float = structure?.float;
-  const band = floatingTableBand(table, flow.width, deps) - (float?.distances?.bottom ?? 0);
+  // Each w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) can only increase the bottom.
+  // A text-anchored w:tblpPr (CT_TblPPr, §17.4.57) already needs pagination
+  // once the rows alone exceed the page. Leave the offset and gap out of the cap.
+  const band =
+    floatingTableBand(table, flow.width, deps, flow.bottom) - (float?.distances?.bottom ?? 0);
   const height = band - Math.max(0, float?.yPt ?? 0);
   if (height > flow.bottom) return false;
   // An exact w:framePr (CT_FramePr, ECMA-376 Part 1 §17.3.1.11) fixes
@@ -429,22 +434,6 @@ function breaksAtPageBottom(
   return opening !== undefined && opening <= flow.bottom + 0.001;
 }
 
-function probeTableHeight(
-  structure: SemanticTableStructure,
-  tableId: string,
-  deps: TableFlowDeps
-): number {
-  let line = 0;
-  // Measured as placed: a floating table's cells never wrap around another floating table.
-  return layoutTableFragment(structure, 0, 0, 0, tableId, 0, {
-    ...stripAnchorSinksForProbe(withoutFloatingTableZones(deps)),
-    onCellBreakKey: undefined,
-    borderOwnershipBudget: createTableBorderOwnershipBudget(),
-    vMergeResolveBudget: createTableVMergeResolveBudget(),
-    nextLineId: () => `floating-table-probe-${line++}`,
-  }).bottom;
-}
-
 /**
  * Room an anchor needs when its table lands on body lines already placed on the anchor's page:
  * a page- or margin-framed table, or a text-anchored one raised above its anchor.
@@ -508,7 +497,7 @@ function coveredLinesAnchorBand(
   // An offset top does not depend on the table height: skip the probe when no line reaches it.
   const inkBottom = lineBoxes.reduce((bottom, box) => Math.max(bottom, box.y + box.height), 0);
   if (!float.ySpec && inkBottom <= topOf(0) - distances.top) return 0;
-  const height = probeTableHeight(structure, anchor.table.id, deps);
+  const height = probeTableHeight(structure, deps);
   const top = topOf(height);
   const bandTop = top - distances.top;
   const bandBottom = top + height + distances.bottom;

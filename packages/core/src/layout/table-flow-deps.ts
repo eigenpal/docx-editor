@@ -59,6 +59,8 @@ export interface TableFlowDeps {
   ) => string;
   /** Stable visual occurrence for repeated header rows on the current page. */
   readonly pageOccurrenceKey?: () => string;
+  /** The page and column that fix the drawing frame during a body pass. */
+  readonly tableProbeFrame?: () => string;
   readonly styleCascade?: StyleCascadeTable;
   /** Body tables' lead paragraphs by first row id, and the row being placed's cell edges. */
   readonly tableTopLeads?: ReadonlyMap<string, import('./cell-edge-neighbours.ts').EdgeNeighbour>;
@@ -88,6 +90,8 @@ export interface TableFlowDeps {
   readonly noteStory?: true;
   /** The cell content belongs to a fixed-layout table (`nestedAutofitStructure`). */
   readonly parentTableFixed?: true | undefined;
+  /** Section inputs validated for nested rows of a fixed parent. */
+  readonly nestedRowScope?: string;
   /**
    * Turns a typed `w:hyperlink` into the sanitized record its spans carry. A link in a
    * table cell is an ordinary link; without this it would paint its text and be dead.

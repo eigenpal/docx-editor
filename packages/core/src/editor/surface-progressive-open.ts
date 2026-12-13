@@ -9,8 +9,6 @@ import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
-import { warmLayoutNodeDigests } from '../layout/layout-cache.ts';
-import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { showOpeningIndicator } from './surface-opening-indicator.ts';
 
 /** Body blocks a sliced opening lays out at mount, before its first yield. */
@@ -116,25 +114,6 @@ export function nextPrefixLimit(
   return next;
 }
 
-/**
- * The tables among body blocks `from` to `to`, rows first: a table's own digest then only joins
- * its rows'. Hashed before the prefix pass that lays them out, in slices.
- */
-function tableNodesBetween(
-  from: number,
-  to: number,
-  blockAt: (index: number) => unknown
-): OoxmlNode[] {
-  const nodes: OoxmlNode[] = [];
-  for (let index = from; index < to; index += 1) {
-    const block = blockAt(index) as OoxmlNode | undefined;
-    if (block?.kind !== 'table') continue;
-    for (const row of block.children) nodes.push(row);
-    nodes.push(block);
-  }
-  return nodes;
-}
-
 const blockWeights = new WeakMap<object, number>();
 
 /** A body block's text length, the measure a prefix step is sized by. */
@@ -160,6 +139,8 @@ export interface OpeningSlicesHost {
   /** The body block limit of the opening, or null once a full layout ran. */
   limit(): number | null;
   setLimit(limit: number): void;
+  /** Restore the last completed prefix and its block boundary. */
+  snapshot(): () => void;
   bodyBlockCount(): number | undefined;
   /** A prefix layout to `limit` body blocks, as steps that may pause inside a long table. */
   prefixPass(limit: number): LayoutSteps<unknown>;
@@ -202,27 +183,31 @@ export interface OpeningSlicesHost {
  * rows of a long table instead of laying it out in one task. Marks `container` while it runs,
  * so the loading overlay steps aside, and shows the loading indicator below the laid-out pages.
  *
- * Answers `finishPaused`, which finishes a paused prefix pass at once: any other layout of the
- * same session must call it first, because the paused pass holds that session mid-flow. And
- * `stop`, which a destroyed surface calls to drop its opening state.
+ * Before another layout uses the session, call `finishPaused`. A replacement
+ * can discard work after the last complete prefix. A reader that needs the
+ * result finishes that work. A destroyed surface drops it with `stop`.
  */
 export function startOpeningSlices(
   surface: object,
   container: () => HTMLElement,
   host: OpeningSlicesHost,
   firstGrowth: number
-): { finishPaused(): void; stop(): void } {
+): { finishPaused(intent?: 'replace'): void; stop(): void } {
   let growth = firstGrowth;
   let publishedAt = host.now();
   let pass: LayoutSteps<unknown> | null = null;
-  /** The next limit, chosen before its tables are hashed; see `tableNodesBetween`. */
   let nextLimit: number | null = null;
-  let hashQueue: readonly OoxmlNode[] = [];
-  let hashed = 0;
-  const finishPaused = (): void => {
+  let rollback: (() => void) | null = null;
+  const finishPaused = (intent?: 'replace'): void => {
     const paused = pass;
+    if (!paused) return;
     pass = null;
-    if (paused) drainLayoutSteps(paused);
+    // A keystroke edits the current w:body (CT_Body, ECMA-376 Part 1
+    // §17.2.2). Only a completed prefix can reach publish(). Restore
+    // its cut so a key does not finish the next pages of the old revision.
+    if (intent === 'replace' && rollback) rollback();
+    else drainLayoutSteps(paused);
+    rollback = null;
   };
   const step = (budgetMs: number, force = false): boolean => {
     if (!force && host.composing()) return false;
@@ -249,17 +234,8 @@ export function startOpeningSlices(
             total === undefined
               ? limit + growth
               : nextPrefixLimit(limit, total, (index) => host.bodyBlock(index));
-          hashQueue = tableNodesBetween(limit, nextLimit, (index) => host.bodyBlock(index));
-          hashed = 0;
         }
-        // A table's key hashes its whole content at once; one row at a time here, it fits in
-        // a slice, and the pass then reads the digests it needs from the memo.
-        // At least one row per slice, so a slice always makes progress.
-        for (let rows = 0; hashed < hashQueue.length; rows += 1) {
-          if (rows > 0 && (host.now() >= deadline || host.inputPending())) return false;
-          warmLayoutNodeDigests([hashQueue[hashed++]!]);
-        }
-        // An edit during the hashing can have moved the cut past the limit chosen before it.
+        // An edit during font discovery can move the cut past the chosen limit.
         if (nextLimit <= host.limit()!) {
           nextLimit = null;
           continue;
@@ -270,15 +246,23 @@ export function startOpeningSlices(
         const count = host.bodyBlockCount();
         const next = count !== undefined && nextLimit >= count ? null : host.bodyBlock(nextLimit);
         if (host.fontsAhead && !host.fontsAhead(next, timeUp, force)) return false;
+        const restore = host.snapshot();
+        rollback = () => {
+          host.setLimit(limit);
+          restore();
+        };
         host.setLimit(nextLimit);
         pass = host.prefixPass(nextLimit);
         nextLimit = null;
       }
-      let result: IteratorResult<unknown, unknown>;
-      do result = pass.next();
-      while (!result.done && host.now() < deadline && !host.inputPending());
+      let result: ReturnType<typeof pass.next>;
+      do {
+        result = pass.next();
+        if (!result.done && result.value?.restorable === false) rollback = null;
+      } while (!result.done && host.now() < deadline && !host.inputPending());
       if (!result.done) return false;
       pass = null;
+      rollback = null;
       const waiting = pendingReveals.get(surface);
       const reached = waiting?.covers(result.value) === true;
       if (
@@ -317,11 +301,10 @@ export function startOpeningSlices(
     stopped = true;
     steps.delete(surface);
     waits.delete(surface);
-    // The surface keeps `finishPaused` for its lifetime: drop what it closes over, or the last
-    // table rows hashed and a paused pass keep old revisions of the document alive.
+    // Release the paused pass, which keeps the old revision alive.
     pass = null;
+    rollback = null;
     nextLimit = null;
-    hashQueue = [];
     for (const type of inputs) target.removeEventListener(type, dropReveal, true);
     container().removeAttribute('data-docx-opening-preview');
     if (!host.busy()) container().removeAttribute('data-docx-layout-pending');

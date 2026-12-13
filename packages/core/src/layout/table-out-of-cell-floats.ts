@@ -27,9 +27,9 @@ import type { TableFragmentRecord } from './semantic-records.ts';
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
-  layoutTableFragment,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
+import { layoutTableFragment } from './table-unpaginated-layout.ts';
 
 const EPSILON = 0.001;
 

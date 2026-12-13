@@ -386,13 +386,30 @@ export function keyedRangeRects(
 ): Map<string, SelectionRect[]> {
   const found = new Map<string, SelectionRect[]>();
   if (ranges.length === 0) return found;
+  // Dense tracked text has hundreds of independent ranges per page. A
+  // single-paragraph range can only overlap that paragraph's segments.
+  // Keep range order within each bucket, including duplicates. Cross-block
+  // ranges still use document order and the original iteration order.
+  const local = ranges.length >= 8 && ranges.every((r) => r.from.paragraphId === r.to.paragraphId);
+  const byParagraph = new Map<string, KeyedRange[]>();
+  if (local) {
+    for (const range of ranges) {
+      const id = range.from.paragraphId;
+      const bucket = byParagraph.get(id);
+      if (bucket) bucket.push(range);
+      else byParagraph.set(id, [range]);
+    }
+  }
+  const order = documentOrderIndex(layout);
   for (const page of layout.pages) {
     if (pages && !pages.has(page.index)) continue;
     for (const fragment of paragraphFragmentsOf(page)) {
       for (const line of fragment.lines) {
-        for (const segment of lineSegments(line))
-          for (const range of ranges) {
-            const overlap = segmentOverlap(layout, segment, range.from, range.to);
+        for (const segment of lineSegments(line)) {
+          const candidates = local ? byParagraph.get(segment.paragraphId) : ranges;
+          if (!candidates) continue;
+          for (const range of candidates) {
+            const overlap = segmentOverlap(layout, segment, range.from, range.to, order);
             if (!overlap) continue;
             const rects = found.get(range.key) ?? [];
             for (const band of rangeBandsWithinLine(
@@ -416,6 +433,7 @@ export function keyedRangeRects(
               found.set(range.key, rects);
             }
           }
+        }
       }
     }
   }

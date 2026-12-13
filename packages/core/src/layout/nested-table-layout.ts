@@ -1,3 +1,4 @@
+import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 import { firstRowContentDeps } from './table-fragment-content-insets.ts';
 import { autofitContextOf } from './table-autofit-widths.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
@@ -92,7 +93,7 @@ export function emitNestedTable(
   const tableDeps = tableTerminalDeps(structure, deps, storyTable ? 'story' : 'cell');
   const probeDeps: TableFlowDeps = {
     ...stripAnchorSinksForProbe(tableDeps),
-    cache: undefined,
+    cache: readOnlyBreakCache(tableDeps.cache),
     borderOwnershipBudget: undefined,
     vMergeResolveBudget: undefined,
     onCellBreakKey: undefined,

@@ -277,6 +277,8 @@ export interface SemanticLayoutOptions {
 export type BlockLayoutOptions = ColumnBalanceBlockLayoutOptions<SemanticLayoutOptions> & {
   readonly disabledParagraphFrameIds?: ReadonlySet<string>;
   readonly paragraphFrameFallbackRound?: number;
+  /** Range of pages read, including tentative breaks, in a partial notes pass. */
+  readonly priorZoneReads?: { first: number; last: number };
   /** Set by the one retry of `layoutBlocksWithGeometry`: blocking unsupported furniture zones yield. */
   readonly yieldHiddenFurnitureZones?: boolean;
 };

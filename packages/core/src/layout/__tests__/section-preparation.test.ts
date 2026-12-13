@@ -14,8 +14,28 @@ import {
 } from '../index.ts';
 import type { SectionPrepass, SemanticLayoutOptions } from '../semantic-layout.ts';
 import { prepareSectionBlocks, sameSectionParagraphOrder } from '../section-preparation.ts';
+import { sectionBlockSlice } from '../section-prepass-inputs.ts';
 
 describe('section preparation reuses immutable inputs', () => {
+  test('only an unchanged section keeps its frame checks after an earlier insertion', () => {
+    const doc = store();
+    const session = createLayoutSession();
+    layoutSemanticDocument(doc.part, 1, { session, measurer: createFixedMeasurer(6, 14) });
+    const { bodies } = session.prepass as SectionPrepass;
+    const first = bodies[0]!;
+    const last = bodies.at(-1)!;
+    const shifted = [last, ...bodies, first];
+    const end = shifted.length - 1;
+    expect(sectionBlockSlice(session, shifted, 1, end)).toBe(bodies);
+    expect(sectionBlockSlice(session, shifted, 0, end)).toEqual([last, ...bodies]);
+    const changed = { ...first };
+    shifted[1] = changed;
+    expect(sectionBlockSlice(session, shifted, 1, end)[0]).toBe(changed);
+    shifted[1] = last;
+    shifted[end - 1] = first;
+    expect(sectionBlockSlice(session, shifted, 1, end)).toEqual(shifted.slice(1, end));
+  });
+
   test('one replacement prepares one block, even in a large section', () => {
     const bodies = Array.from({ length: 10_000 }, (_, id) => ({ id }));
     const prepared = bodies.map((body) => ({ body }));

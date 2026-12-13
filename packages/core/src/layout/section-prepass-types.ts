@@ -66,6 +66,8 @@ export type PreparedBlock =
  * input it derives from is unchanged. Stored through the session's opaque `prepass` slot.
  */
 export interface SectionPrepass {
+  /** Ownership of the prepared break keys. */
+  readonly keyScope?: object;
   /** Anchor membership and break eligibility derived from the prepared section blocks. */
   readonly positioned: PositionedTableFlowPolicy;
   /** Frame admission depends on column policy and probe-disabled paragraph IDs. */

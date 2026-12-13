@@ -706,7 +706,11 @@ export function openDocumentForExport(
         assertActive();
         continue;
       }
-      if (!layoutHasPendingImages(layout)) {
+      // w:lvlPicBulletId (CT_DecimalNumber, ECMA-376 Part 1 §17.9.9) can
+      // reference a w:numPicBullet (CT_NumPicBullet, §17.9.20). A marker
+      // is not a drawing. Wait for the bundle even when no drawing needs
+      // another pass, so a pending marker cannot reach a PDF or print.
+      if (state.drawingBundle.pendingResourceCount() === 0 && !layoutHasPendingImages(layout)) {
         const restartedBeforePublish = restartOnRevisionDrift();
         if (restartedBeforePublish) return restartedBeforePublish;
         if (!reuseAcrossRevisions) {

@@ -68,7 +68,7 @@ function sharesSideRuleGridLine(
   return true;
 }
 
-type SideRuleFlag = 'centeredSideRules' | 'centeredSidePaint';
+type SideRuleFlag = 'centeredSideRules' | 'centeredSidePaint' | 'both';
 
 // One variant per immutable source row. A mode change replaces the entry instead of
 // retaining every flag combination or an earlier table revision. Weak values also prevent
@@ -89,6 +89,10 @@ function mapCells(
   simpleSidesOnly = false,
   unequalSides = false
 ): readonly SemanticTableRow[] {
+  const flags =
+    flag === 'both'
+      ? ({ centeredSidePaint: true, centeredSideRules: true } as const)
+      : { [flag]: true as const };
   const mapped = rows.map((row) => {
     const cached = mappedSideRuleRows.get(row);
     if (
@@ -104,9 +108,7 @@ function mapCells(
       carryUniformRow(row, {
         ...row,
         cells: row.cells.map((cell) =>
-          sharesSideRuleGridLine(cell, simpleSidesOnly, unequalSides)
-            ? { ...cell, [flag]: true as const }
-            : cell
+          sharesSideRuleGridLine(cell, simpleSidesOnly, unequalSides) ? { ...cell, ...flags } : cell
         ),
       })
     );
@@ -913,19 +915,22 @@ export function withSharedGridLineSideRules(
   const decision = sharedGridLineDecision(rows, table);
   if (!decision) return { rows };
   const { legacyMode, modernGridWidth, outerRuleOffsetPt, unequalSides = false } = decision;
-  const painted = withCentredSideRulePaint(rows, !legacyMode, unequalSides);
+  // When the same w:tcBorders sides (CT_TcBorders, ECMA-376 Part 1 §17.4.66)
+  // govern the inset and the stroke, set both on one copy. A second mapping
+  // depended on a weak intermediate row that could disappear between edits.
+  const both = table.widthType === 'dxa' || modernGridWidth;
+  const painted = both ? rows : withCentredSideRulePaint(rows, !legacyMode, unequalSides);
   // A legacy automatic-width AutoFit table whose side rules all share one simple width sizes
   // and fills its columns from the margins alone where they clear half a rule (17.4.52,
   // 17.4.63): captured controls at 0.5 to 3pt single and thick rules, with 0 to 10pt margins,
   // with and without `w:gridBefore`, in modes 12 and 14.
   const legacyAutoFit =
     legacyMode && table.widthType === 'auto' && !table.layoutFixed && sideRulesShareOneWidth(rows);
-  const shared =
-    table.widthType === 'dxa' || modernGridWidth
-      ? withLegacyTableSideRules(painted, !legacyMode, unequalSides)
-      : legacyAutoFit
-        ? withLegacyTableSideRules(painted, true, unequalSides)
-        : painted;
+  const shared = both
+    ? mapCells(rows, 'both', !legacyMode, unequalSides)
+    : legacyAutoFit
+      ? withLegacyTableSideRules(painted, true, unequalSides)
+      : painted;
   // A legacy, nested or one-rule percentage table keeps the shared lines at any widths; a
   // mode-15 absolute or automatic width can lose them as it widens, so it does not hold.
   const holds =

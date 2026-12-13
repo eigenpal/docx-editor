@@ -98,6 +98,7 @@ test('the read-only view answers from the cache and changes nothing in it', () =
   const before = cache.stats;
   const view = readOnlyBreakCache(cache)!;
   expect(view).toBe(readOnlyBreakCache(cache)!);
+  expect(readOnlyBreakCache(view)).toBe(view);
   expect(view.get('a')).toBe('A');
   expect(view.get('missing')).toBeUndefined();
   view.set('c', 'C');
