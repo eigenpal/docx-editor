@@ -93,7 +93,7 @@ Install `@docx-editor.dev/fonts` and save both fonts during deployment. Add `--c
 npx -p @docx-editor.dev/fonts docx-editor-fonts mirror ./fonts --emoji-only
 ```
 
-Reuse one resolver across exports. It reads the local files on demand and never contacts a CDN.
+Deploy the entire `./fonts` directory, including `EMOJI-NOTICES.txt`. Reuse one resolver across exports. It reads the files on demand without network access.
 
 ```ts
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';

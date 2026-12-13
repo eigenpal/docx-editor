@@ -40,7 +40,7 @@ The package ships Caladea 1.002, which keeps the advance widths and line height 
 
 ## Fallback faces
 
-A document can name a font that no source supplies, or use a character that its font lacks. `packagedFonts()` then serves a fallback face, and PDF export from `@docx-editor.dev/docx-to-pdf` uses the same face. The editor and the exported PDF therefore break lines at the same places.
+The editor uses fallback fonts for missing families or characters. Configure the same optional fonts for PDF export to keep line breaks consistent.
 
 | Text | Fallback face |
 | --- | --- |
@@ -63,7 +63,7 @@ A document can name a font that no source supplies, or use a character that its 
 
 ## Load emoji fonts on demand
 
-Add `emojiFonts()` to load Twemoji Mozilla and Noto Emoji from jsDelivr as needed. Keep `licenses/EMOJI-NOTICES.txt` with your app.
+`packagedFonts()` excludes Twemoji Mozilla and Noto Emoji. Add `emojiFonts()` to load them from jsDelivr as needed. Include `@docx-editor.dev/fonts/licenses/EMOJI-NOTICES.txt` in your app’s notices.
 
 ```ts
 import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
