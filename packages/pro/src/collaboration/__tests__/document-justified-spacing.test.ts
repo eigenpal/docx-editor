@@ -326,6 +326,32 @@ test('both editors keep a pair of left tabs with its label past the right indent
   });
 });
 
+test('both editors resize a wrapped blank line when a peer deletes the final space', async () => {
+  const contents = new Set<string>();
+  const body =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="4700"/></w:tabs>' +
+    '<w:spacing w:line="240" w:lineRule="auto"/>' +
+    '<w:rPr><w:sz w:val="44"/></w:rPr></w:pPr>' +
+    '<w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:tab/></w:r>' +
+    '<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve"> Tail</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+    '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(body, 15, [['Tail']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(_table, page) {
+      const first = page.fragments[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing opening paragraph');
+      expect(first.lines).toHaveLength(2);
+      const line = first.lines[0]!;
+      const blank = line.spans.map((span) => span.text).join('');
+      contents.add(blank);
+      expect(line.box.height).toBeCloseTo(blank === '\t ' ? 14 : (14 * 16) / 11, 5);
+    },
+  });
+  expect([...contents]).toEqual(['\t ', '\t']);
+});
+
 test('both editors preserve column break spacing above a continuous section during edits', async () => {
   const page =
     '<w:type w:val="continuous"/><w:pgSz w:w="10000" w:h="8000"/>' +

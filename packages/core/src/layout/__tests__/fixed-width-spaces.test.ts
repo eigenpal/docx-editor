@@ -523,6 +523,23 @@ describe('lines of only spaces', () => {
   /** A paragraph mark of 22 pt: twice the height of the 11 pt runs. */
   const bigMark = '<w:rPr><w:sz w:val="44"/></w:rPr>';
 
+  test('a wrapped blank line uses its final space or tab, even across run sizes', () => {
+    const stop = '<w:tabs><w:tab w:val="left" w:pos="2300"/></w:tabs>';
+    const large = '<w:sz w:val="32"/>';
+    const tab = `<w:r><w:rPr>${large}</w:rPr><w:tab/></w:r>`;
+    const wrapped = (lead: string) => {
+      const lines = rows(paragraph(lead + run('Tail'), stop + bigMark));
+      expect(lines).toHaveLength(2);
+      expect(lines[0]!.text).toMatch(/^[ \t]+$/);
+      expect(lines[1]!.text).toBe('Tail');
+      return lines[0]!.height;
+    };
+    expect(wrapped(tab)).toBeCloseTo((12 * 16) / 11, 3);
+    expect(wrapped(tab + run(' '))).toBeCloseTo(12, 3);
+    expect(wrapped(run(' '.repeat(5), large) + run(' '.repeat(12)))).toBeCloseTo(12, 3);
+    expect(rows(paragraph(tab, stop + bigMark))[0]!.height).toBeCloseTo(24, 3);
+  });
+
   test('a line of only spaces that does not end its paragraph takes the height of its spaces', () => {
     const lines = rows(paragraph(run(' '.repeat(25)) + run('x'), bigMark));
     expect(lines.map((line) => line.text.trim())).toEqual(['', 'x']);

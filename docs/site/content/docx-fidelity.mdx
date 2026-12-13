@@ -107,6 +107,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
 - A custom left tab stop can sit between the right indent and the margin. In mode 15, an earlier stop on the next line can take a tab with its word. In [legacy mode](#compatibility-mode-differences), tabs at or beyond the right indent stay in place and text can extend past the margin.
 - In mode 15, two left tabs can wrap together when only the first stop fits past the right indent.
+- When a blank line wraps before the paragraph ends, its last space or tab sets the line height.
 - When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).

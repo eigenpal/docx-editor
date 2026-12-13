@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For different font heights, the tallest run sets extra spacing above single spacing unless a grid controls it.',
+      'Choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
   },
   {
     id: 'paragraphs.pagination',
