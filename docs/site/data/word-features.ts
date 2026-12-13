@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set tab stops, alignment, and leaders in the Paragraph dialog. Imported stops can position text or list items inside the margin. The editor preserves bar tabs but cannot display or edit them.',
+      'Set tab stops, alignment, and leaders in the Paragraph dialog. Imported stops can position text or list items inside the margin and keep left tabs with wrapped words. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',

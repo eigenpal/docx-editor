@@ -85,6 +85,25 @@ describe('a tab whose next stop is a custom left stop past the margin, from mode
       expect(lines(run('Text') + tab, stops([alignment, 9000]))).toEqual(['Text\t']);
   });
 
+  test('a left tab moves with a word that fits at an earlier stop on the next line', () => {
+    const props = stops(2000, 3000, 7600) + '<w:ind w:right="1000"/>';
+    const prefix = 'A'.repeat(30);
+    expect(lines(run(prefix) + tab + run('Long'), props)).toEqual([prefix, '\tLong']);
+    expect(lines(run(prefix) + tab + run('Fit'), props)).toEqual([prefix + '\tFit']);
+    expect(lines(run(prefix) + tab + run('Long'), props, 14)).toEqual([prefix + '\tLong']);
+  });
+
+  test('two left tabs wrap together if only one stop fits past the indent', () => {
+    const props = (last: number) => stops(2000, 3000, 7600, last) + '<w:ind w:right="1000"/>';
+    const prefix = 'A'.repeat(30);
+    for (const pair of [tab + tab, '<w:r><w:tab/><w:tab/></w:r>']) {
+      const content = run(prefix) + pair + run('A');
+      expect(lines(content, props(8500))).toEqual([prefix, '\t\tA']);
+      expect(lines(content, props(7800))).toEqual([prefix + '\t\tA']);
+      expect(lines(content, props(8500), 14)).toEqual([prefix + '\t\tA']);
+    }
+  });
+
   test('a stop between a positive right indent and the margin keeps the tab', () => {
     const indent = '<w:ind w:right="1000"/>';
     expect(lines(run('Text') + tab, stops(7600) + indent)).toEqual(['Text\t']);

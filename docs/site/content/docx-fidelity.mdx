@@ -93,7 +93,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - A line that starts in the margin can use a negative tab stop for text or a list marker.
 - A zero default tab interval disables automatic tab stops for text and list markers. Custom tab stops still apply. Each tab stays editable, even when it has no width.
 - A positional tab can center or right-align the first text in a paragraph. You can use a second positional tab for a page number.
-- Center, right, and decimal tabs count the width of inline pictures. Floating pictures can affect text wrapping, but their anchors take no space on the line.
+- Center, right, and decimal tabs count the width of inline pictures. A floating picture affects tab alignment only where it limits the space on the line. Its anchor takes no space.
 - A tab can wrap after a full-width picture. A zero-width tab moves to the next line when preceding spaces fill the line.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
@@ -105,7 +105,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - In [legacy mode](#compatibility-mode-differences), a center, right, or decimal stop at or past the right indent keeps its position. Its text runs past the margin without a wrap.
 - In left-to-right text, text at a center, right, or decimal stop before the margin can pass the right indent. A later tab that starts the next line has no width there. The text after that tab starts at the line start and wraps at the indent.
 - In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
-- A custom left tab stop can sit between the right indent and the margin. In mode 15, the tab stays on its line, but the next word can wrap, even in table cells. In [legacy mode](#compatibility-mode-differences), tabs at or beyond the right indent stay in place and text can extend past the margin.
+- A custom left tab stop can sit between the right indent and the margin. In mode 15, an earlier stop on the next line can take a tab with its word. In [legacy mode](#compatibility-mode-differences), tabs at or beyond the right indent stay in place and text can extend past the margin.
+- In mode 15, two left tabs can wrap together when only the first stop fits past the right indent.
 - When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).

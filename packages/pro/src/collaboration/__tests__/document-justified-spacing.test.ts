@@ -301,3 +301,27 @@ test('both editors fit a label with a nonbreaking space in a separate run', asyn
     },
   });
 });
+
+test('both editors keep a pair of left tabs with its label past the right indent', async () => {
+  const paragraph =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/>' +
+    '<w:tab w:val="left" w:pos="2160"/><w:tab w:val="left" w:pos="4620"/>' +
+    '<w:tab w:val="left" w:pos="4900"/></w:tabs><w:ind w:right="600"/><w:jc w:val="both"/></w:pPr>' +
+    '<w:r><w:t>Opening line with several words</w:t><w:tab/><w:tab/><w:t>Tail</w:t></w:r></w:p>';
+  const body =
+    paragraph +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+    '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(body, 15, [['Tail']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(_table, page) {
+      const first = page.fragments[0]!;
+      if (first.kind !== 'paragraph') throw Error('Missing opening paragraph');
+      expect(first.lines).toHaveLength(2);
+      const last = first.lines[1]!.spans;
+      expect(last.map((span) => span.text).join('')).toBe('\t\tTail');
+      expect(last.at(-1)!.box.x - last[0]!.box.x).toBeCloseTo(108, 6);
+    },
+  });
+});
