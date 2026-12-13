@@ -74,7 +74,7 @@ npm install @docx-editor.dev/pro yjs y-webrtc
 npm install @docx-editor.dev/pro yjs @hocuspocus/provider
 ```
 
-For a Hocuspocus room server, add `collaborationServerExtension` to the server's `extensions`. It refuses clients of another collaboration format, stores rooms through your storage, and upgrades saved rooms when it loads them. See [Run a room server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#run-a-room-server).
+For a Hocuspocus room server, add `collaborationServerExtension` to the server's `extensions`. Supply your own `CollaborationRoomStorage`. The [packaged storage recipe](./docs/collaboration-storage.md) covers PostgreSQL, S3, and bridge detection. See [Run a room server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#run-a-room-server) for the full contract.
 
 Start with the [real-time collaboration quickstart](https://www.docx-editor.dev/docs/2.x/collaboration). Use the [collaboration reference](https://www.docx-editor.dev/docs/2.x/pro/collaboration) for room lifecycles, presence, recovery, and limits.
 
@@ -154,6 +154,8 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
 | [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
+
+For a Hocuspocus server, [store collaboration rooms](https://www.docx-editor.dev/docs/2.x/recipes/collaboration-storage) with `CollaborationRoomStorage`. Check the installed format and bridge support before deployment.
 
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).
 
