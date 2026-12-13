@@ -1,3 +1,4 @@
+import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
 import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
 import { rowMoveDecision } from './revision-moved-row-decision.ts';
@@ -176,7 +177,8 @@ const subtreeSitesCache = new WeakMap<OoxmlNode, readonly RevisionSite[]>();
 function collectRevisionSitesIn(
   part: OoxmlPart,
   scopeRootId?: string,
-  retainAcrossReads = true
+  retainAcrossReads = true,
+  presenceOnly = false
 ): RevisionSite[] {
   const sites: RevisionSite[] = [];
   const visit = (
@@ -186,6 +188,7 @@ function collectRevisionSitesIn(
     nesting: number
   ): void => {
     if (node.kind === 'textValue') return;
+    if (presenceOnly && sites.length) return;
     // Paragraphs, tables, and rows own the parents needed to classify their revision sites.
     // A row's structural markers sit inside its properties or cells, so an unchanged row
     // need not rescan those children after another row changes. Zero nesting makes its
@@ -195,12 +198,22 @@ function collectRevisionSitesIn(
       node.kind === 'table' ||
       (node.kind === 'tableRow' && nesting === 0)
     ) {
+      // Non-style sites require w:id below. Move ranges have an independent
+      // scan after this walk, even for an unaddressed marker.
+      if (
+        node.kind === 'paragraph' &&
+        retainAcrossReads &&
+        part.root.localName !== 'styles' &&
+        !(paragraphContentFlags(node) & DESCENDANT_ID)
+      )
+        return;
       const cached = retainAcrossReads ? subtreeSitesCache.get(node) : undefined;
       if (cached) {
         // A plain loop, not a spread: spreading is bounded by the engine's argument-count
         // limit, and one adversarial table can legally hold more tracked markers than that
         // — the first walk would succeed and every cache hit after it would throw.
-        for (const site of cached) sites.push(site);
+        if (presenceOnly && cached.length) sites.push(cached[0]!);
+        else for (const site of cached) sites.push(site);
         return;
       }
       const before = sites.length;
@@ -208,6 +221,7 @@ function collectRevisionSitesIn(
       // wherever that node sits. Nothing is lost: a content revision cannot enclose a
       // paragraph, so a content site's depth inside its paragraph IS its depth.
       for (const child of node.children) visit(child, node, parent, 0);
+      if (presenceOnly && sites.length) return; // Never publish a partial subtree.
       const own = sites.slice(before);
       if (retainAcrossReads) subtreeSitesCache.set(node, own);
       return;
@@ -304,6 +318,7 @@ function collectRevisionSitesIn(
   const root = scopeRootId === undefined ? part.root : findNode(part, scopeRootId);
   if (root !== null) {
     visit(root, null, null, 0);
+    if (presenceOnly && sites.length) return sites;
     for (const range of ordinaryMoveRanges(root))
       sites.push({
         node: range.start,
@@ -319,6 +334,10 @@ function collectRevisionSitesIn(
       sites.push(...lockedRowMoveSites(root));
   }
   return sites;
+}
+
+export function hasRevisionSite(part: OoxmlPart): boolean {
+  return collectRevisionSitesIn(part, undefined, true, true).length !== 0;
 }
 
 /** Every revision-bearing element in the part. */

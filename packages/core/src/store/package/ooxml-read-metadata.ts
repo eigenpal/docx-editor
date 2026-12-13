@@ -59,10 +59,11 @@ export class OoxmlReadMetadata {
     Object.freeze(attributes);
     this.attributes.set(key, attributes);
     this.keyBytes += bytes;
-    for (const [oldest] of this.attributes) {
-      if (this.attributes.size <= MAX_ENTRIES && this.keyBytes <= MAX_KEY_BYTES) break;
+    if (this.attributes.size <= MAX_ENTRIES && this.keyBytes <= MAX_KEY_BYTES) return attributes;
+    for (const oldest of this.attributes.keys()) {
       this.attributes.delete(oldest);
       this.keyBytes -= oldest.length * 2;
+      if (this.attributes.size <= MAX_ENTRIES && this.keyBytes <= MAX_KEY_BYTES) break;
     }
     return attributes;
   }

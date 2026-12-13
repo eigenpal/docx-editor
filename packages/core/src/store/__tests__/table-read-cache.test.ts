@@ -65,6 +65,8 @@ test('one topology revision stays cached across an immutable structural edit and
   expect(next.ok).toBe(true);
   if (!next.ok) return;
   expect(next.topology.rows.length).toBe(1);
+  if (!first.ok) throw Error(first.reason);
+  expect(next.topology.rows[0]).toBe(first.topology.rows[0]);
   expect(readEditableTableTopology(edited.part.root, table.id)).toBe(next);
   findNode(part, table.id);
   const undone = readEditableTableTopology(part.root, table.id);
@@ -130,4 +132,29 @@ test('cached topology preserves the column limit', () => {
     detail: 'maxColumns',
   });
   expect(readEditableTableTopology(part.root, table.id).ok).toBe(true);
+});
+
+test('a reused row still costs every descendant in the traversal budget', () => {
+  const { table } = fixture();
+  const pending = [...table.children];
+  let size = 1;
+  while (pending.length) {
+    const node = pending.pop()!;
+    size++;
+    if (node.kind !== 'textValue') for (const child of node.children) pending.push(child);
+  }
+  const at = (maxTraversalNodes: number) =>
+    readEditableTableTopology(table, table.id, { ...limits, maxTraversalNodes });
+  expect(at(size).ok).toBe(true);
+  for (let max = 1; max < size; max++)
+    expect(at(max)).toMatchObject({ ok: false, reason: 'resource-limit', detail: 'traversal' });
+  expect(at(size).ok).toBe(true);
+
+  // A different table id can match a descendant of a previously checked row.
+  const row = table.children.find((child) => child.kind === 'tableRow')!;
+  const adopted = { ...table, id: row.children.find((child) => child.kind === 'tableCell')!.id };
+  expect(readEditableTableTopology(adopted, adopted.id)).toMatchObject({
+    ok: false,
+    reason: 'duplicate-node-id',
+  });
 });

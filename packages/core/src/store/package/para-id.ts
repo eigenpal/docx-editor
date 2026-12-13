@@ -264,18 +264,6 @@ function isWmlParagraphElement(node: OoxmlNode): node is OoxmlElement {
   );
 }
 
-/** Document-order WML `<w:p>` elements at any depth — typed AND demoted-generic (a demoted `w:p` is still a paragraph in the file), including paragraphs nested in table cells, SDTs and textbox content. */
-function collectWmlParagraphs(root: OoxmlElement): OoxmlElement[] {
-  const paragraphs: OoxmlElement[] = [];
-  const visit = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (isWmlParagraphElement(node)) paragraphs.push(node);
-    for (const child of node.children) visit(child);
-  };
-  visit(root);
-  return paragraphs;
-}
-
 function isIdentityAttribute(attribute: OoxmlAttribute): boolean {
   return (
     attribute.namespaceUri === W14_NAMESPACE_URI &&
@@ -285,9 +273,22 @@ function isIdentityAttribute(attribute: OoxmlAttribute): boolean {
 
 /** Every prefix that ANY binding in the tree ties to a URI other than w14 — a prefix in this set can be shadowed at some paragraph's depth (`xmlns:w14="urn:evil"` mid-tree) and is unusable for minting. */
 export function conflictingW14Prefixes(root: OoxmlElement): ReadonlySet<string> {
+  return scanParagraphIdentity(root);
+}
+
+/**
+ * Visit every element, including generic wrappers. A nested w:p (CT_P,
+ * ECMA-376 Part 1 §17.3.1.22) contributes an identity even in a text box.
+ * Collect the namespace conflicts in the same document-order walk.
+ */
+function scanParagraphIdentity(
+  root: OoxmlElement,
+  visitParagraph?: (paragraph: OoxmlElement) => void
+): ReadonlySet<string> {
   const conflicting = new Set<string>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
+    if (visitParagraph && isWmlParagraphElement(node)) visitParagraph(node);
     for (const binding of node.namespaceBindings) {
       if (binding.namespaceUri !== W14_NAMESPACE_URI) conflicting.add(binding.prefix);
     }
@@ -334,7 +335,6 @@ function freezeElement(element: OoxmlElement): OoxmlElement {
  * must never become unopenable over an identity enhancement.
  */
 export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
-  const paragraphs = collectWmlParagraphs(part.root);
   // Collision universe: PARAGRAPH ids only — MS-DOCX scopes uniqueness to paragraphs,
   // so a paraId planted on some other element (attacker noise) neither blocks a mint
   // nor gets deduplicated. The split path's `usedParaIds` walks the whole tree and is
@@ -342,7 +342,7 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
   const seen = new Set<string>();
   const toMint: OoxmlElement[] = [];
   let keptAny = false;
-  for (const paragraph of paragraphs) {
+  const conflicting = scanParagraphIdentity(part.root, (paragraph) => {
     const value = paraIdOf(paragraph);
     const canonical = value !== null && isValidParaId(value) ? value.toUpperCase() : null;
     if (canonical !== null && !seen.has(canonical)) {
@@ -351,46 +351,45 @@ export function normalizeParagraphIdentity(part: OoxmlPart): OoxmlPart {
     } else {
       toMint.push(paragraph);
     }
-  }
+  });
 
   const rootPrefix = w14RootPrefix(part.root);
-  // The byte-stability early return: nothing to mint, and kept ids (if any) already
-  // have a root binding. Deliberately does NOT scan for shadowed subtrees — a fully
-  // identified DOCX document must re-serialize byte-identical, and the split path
-  // resolves its own in-scope prefix per paragraph anyway.
+  // Preserve the bytes of fully identified parts, even under local prefix overrides.
   if (toMint.length === 0 && !(keptAny && rootPrefix === null)) return part;
 
   // A root prefix that some descendant rebinds to another URI is unusable: minting
   // under it fails validation for every paragraph inside the shadow, and the fail-open
   // below would then strip identity from the WHOLE document. Mint under a fresh alias
   // (outside the conflicting set → valid at every depth) instead.
-  const conflicting = conflictingW14Prefixes(part.root);
   const prefix =
     rootPrefix !== null && !conflicting.has(rootPrefix) ? rootPrefix : chooseW14Prefix(conflicting);
   const needsRootBinding = !part.root.namespaceBindings.some(
     (binding) => binding.prefix === prefix && binding.namespaceUri === W14_NAMESPACE_URI
   );
-  const attributesByNodeId = new Map<string, readonly OoxmlAttribute[]>();
-  for (const paragraph of toMint) {
-    const minted = mintParaId(paragraph.id, seen);
-    seen.add(minted);
-    attributesByNodeId.set(paragraph.id, [
-      ...mintedParagraphIdentityAttributes(prefix, minted),
-      ...paragraph.attributes.filter((attribute) => !isIdentityAttribute(attribute)),
-    ]);
-  }
-
+  // Rebuild in the same order as the scan. Only the next missing paragraph
+  // can need an id here. Its descendants follow it even in a nested story.
+  let nextMint = 0;
   const rebuild = (node: OoxmlNode): OoxmlNode => {
-    if (node.kind === 'textValue') return node;
+    if (node.kind === 'textValue' || nextMint === toMint.length) return node;
+    let attributes: readonly OoxmlAttribute[] | undefined;
+    if (node === toMint[nextMint]) {
+      nextMint++;
+      const minted = mintParaId(node.id, seen);
+      seen.add(minted);
+      attributes = [
+        ...mintedParagraphIdentityAttributes(prefix, minted),
+        ...node.attributes.filter((attribute) => !isIdentityAttribute(attribute)),
+      ];
+    }
     let children: OoxmlNode[] | null = null;
-    node.children.forEach((child, index) => {
+    for (let index = 0; index < node.children.length && nextMint < toMint.length; index++) {
+      const child = node.children[index]!;
       const next = rebuild(child);
       if (next !== child) {
-        children ??= [...node.children];
+        children ??= node.children.slice();
         children[index] = next;
       }
-    });
-    const attributes = attributesByNodeId.get(node.id);
+    }
     if (!attributes && !children) return node;
     return freezeElement({
       ...node,

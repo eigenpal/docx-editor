@@ -83,6 +83,24 @@ function projectionOf(pkg: OoxmlPackage) {
   return projection;
 }
 
+test('a graphic without a picture needs no pending image or decoder', async () => {
+  const pkg = packageWith(PNG_1X1);
+  const decodePort = countingPort();
+  const lookup = createOwnedImageResourceLookup(pkg, { decodePort });
+  const shape = { ...projectionOf(pkg), picture: null };
+  try {
+    const state = peekImageResource(lookup, shape);
+    expect(state).toEqual(await lookup.resolveForProjection(shape));
+    expect(state).toMatchObject({ kind: 'unrenderable', reason: 'non-picture-graphic' });
+    expect(decodePort.calls).toBe(0);
+    // A host-supplied lookup still chooses its own answer.
+    expect(peekImageResource({ ...lookup }, shape)).toBeUndefined();
+  } finally {
+    lookup.dispose();
+  }
+  expect(peekImageResource(lookup, shape)).toBeUndefined();
+});
+
 describe('decoded pictures across packages', () => {
   test('the header decoder settles a first raster only after size and MIME checks', () => {
     const pkg = packageWith(PNG_1X1);

@@ -186,29 +186,43 @@ interface BlockStories {
 }
 
 /**
- * Stories per paragraph or table node. Such a block's stories depend only on its own subtree,
+ * Stories per paragraph, row, or table. Such a block's stories depend only on its own subtree,
  * its depth, the namespaces in scope and the part name. An edit replaces only the nodes it
  * touches, so a walk of an edited part re-walks only the edited blocks.
  */
 const blockStoriesCache = new WeakMap<OoxmlElement, BlockStories>();
 
-/** A paragraph resets the walk context; a table outside any paragraph never had any. */
+/**
+ * A paragraph resets the walk context. A w:tr (CT_Row, ECMA-376 Part 1 §17.4.78)
+ * outside a paragraph has no enclosing run context, like w:tbl (CT_Tbl, §17.4.37).
+ * A cell edit replaces its table, but leaves all the other rows intact.
+ */
 function isContextFreeBlock(frame: WalkFrame): boolean {
   return (
     frame.node.kind === 'paragraph' ||
-    (frame.node.kind === 'table' && frame.paragraphId === null && !frame.hiddenRun)
+    ((frame.node.kind === 'table' || frame.node.kind === 'tableRow') &&
+      frame.paragraphId === null &&
+      !frame.hiddenRun)
   );
 }
 
-function sameScope(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+function sameScope(
+  a: ReadonlyMap<string, string>,
+  b: ReadonlyMap<string, string>,
+  budget: WalkBudget
+): boolean {
+  if (budget.equalScopes?.[0] === a && budget.equalScopes[1] === b) return true;
   if (a === b) return true;
   if (a.size !== b.size) return false;
   for (const [prefix, uri] of a) if (b.get(prefix) !== uri) return false;
+  budget.equalScopes = [a, b];
   return true;
 }
 
 interface WalkBudget {
   visited: number;
+  /** Adjacent blocks inherit the same immutable bindings. Keep one pair for this walk. */
+  equalScopes?: readonly [ReadonlyMap<string, string>, ReadonlyMap<string, string>];
 }
 
 /** Walk from `start`. False when the element budget ran out. */
@@ -315,11 +329,13 @@ function blockStories(
     cached &&
     cached.partName === part.name &&
     cached.depth === frame.depth &&
-    sameScope(cached.namespaceScope, frame.namespaceScope)
+    // A row can straddle the walk limit. Visit that row to keep exactly
+    // the stories that a cold scan would see before reaching the limit.
+    cached.visited <= MAX_PART_SCAN_ELEMENTS - budget.visited &&
+    sameScope(cached.namespaceScope, frame.namespaceScope, budget)
   ) {
     // The budget counts what a fresh walk would visit, so the memo never lengthens a scan.
     budget.visited += cached.visited;
-    if (budget.visited > MAX_PART_SCAN_ELEMENTS) return false;
     for (const story of cached.stories) stories.push(story);
     return true;
   }

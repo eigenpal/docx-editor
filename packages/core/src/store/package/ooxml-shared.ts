@@ -98,7 +98,21 @@ export function splitQNameShared(authoredName: string): ExpandedName {
 }
 
 /** Attribute lists shorter than this find duplicates by a scan instead of a set. */
-const SCANNED_ATTRIBUTES = 8;
+export const SCANNED_ATTRIBUTES = 8;
+
+/** Compare expanded names in a short, already visited prefix of an attribute list. */
+export function hasEarlierAttribute(
+  attributes: readonly { readonly namespaceUri: string; readonly localName: string }[],
+  count: number,
+  namespaceUri: string,
+  localName: string
+): boolean {
+  for (let i = 0; i < count; i++) {
+    const earlier = attributes[i]!;
+    if (earlier.localName === localName && earlier.namespaceUri === namespaceUri) return true;
+  }
+  return false;
+}
 
 /**
  * Throw when `attributes` already holds the expanded name. Most lists are short, and a scan
@@ -112,10 +126,8 @@ export function rejectDuplicateAttribute(
   state: { seen: Set<string> | undefined }
 ): void {
   if (attributes.length < SCANNED_ATTRIBUTES) {
-    for (const earlier of attributes) {
-      if (earlier.localName === localName && earlier.namespaceUri === namespaceUri)
-        throw new TreeReadError('duplicate-expanded-attribute');
-    }
+    if (hasEarlierAttribute(attributes, attributes.length, namespaceUri, localName))
+      throw new TreeReadError('duplicate-expanded-attribute');
     return;
   }
   if (!state.seen) {

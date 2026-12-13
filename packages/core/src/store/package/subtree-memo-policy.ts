@@ -9,7 +9,7 @@
 // `WIDE_SUBTREE_CHILDREN - 1` of them, with no deeper walk. Its parent has a grandchild
 // element, so the parent keeps its entry and an untouched subtree still answers in one read.
 
-import type { OoxmlNode } from './ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
 /** A node with this many children keeps its entry even when they are all leaves. */
 export const WIDE_SUBTREE_CHILDREN = 16;
@@ -82,4 +82,55 @@ export function createSubtreeAggregateMemo<V>(): {
       pruneAt = Math.max(64, latest.size * 2);
     },
   };
+}
+
+/**
+ * Even a small w:body (CT_Body, ECMA-376 Part 1, 17.2.2) can contain a large
+ * w:tbl (CT_Tbl, §17.4.37). Reach its row memos through the body and through
+ * a block w:sdt (CT_SdtBlock, §17.5.2.29) and w:sdtContent (CT_SdtContentBlock,
+ * §17.5.2.34). An edit in one cell then leaves the other rows' fonts intact.
+ * Deeper content uses each caller's iterative scan.
+ */
+export function composeFontSubtrees(
+  node: Exclude<OoxmlNode, { kind: 'textValue' }>,
+  depth: number
+): boolean {
+  return (
+    depth < 32 &&
+    (node.children.length >= WIDE_SUBTREE_CHILDREN ||
+      node.kind === 'body' ||
+      node.kind === 'contentControl' ||
+      node.kind === 'contentControlContent')
+  );
+}
+
+/**
+ * A text edit inside w:t (CT_Text, ECMA-376 Part 1, 17.3.3.31) can leave
+ * every element, id, attribute and child position intact. Reuse only facts
+ * computed from those, never text, offsets or references to rebuilt nodes.
+ * A separate object keeps a long typing session from retaining the first root.
+ */
+const elementKeys = new WeakMap<OoxmlElement, object>();
+
+export function elementTreeKey(root: OoxmlElement): object {
+  let key = elementKeys.get(root);
+  if (!key) elementKeys.set(root, (key = {}));
+  return key;
+}
+
+/** The unique-id rebuild replaces exactly one leaf. Ancestors run from parent to root. */
+export function carryElementTreeKeys(
+  path: readonly OoxmlNode[],
+  rebuilt: readonly OoxmlElement[],
+  replacement: OoxmlNode | null
+): void {
+  const leaf = path[path.length - 1]!;
+  if (leaf.kind !== 'textValue' || replacement?.kind !== 'textValue' || leaf.id !== replacement.id)
+    return;
+  for (let i = 0; i < rebuilt.length; i++) {
+    const previous = path[path.length - 2 - i]!;
+    if (previous.kind === 'textValue') continue;
+    const key = elementKeys.get(previous);
+    if (key) elementKeys.set(rebuilt[i]!, key);
+  }
 }

@@ -1,3 +1,5 @@
+import { carryElementTreeKeys } from './subtree-memo-policy.ts';
+import { carryControlsAcrossTextEdit } from './content-control-nodes.ts';
 import type { FieldResultsMode } from './field-result-mode.ts';
 import { bindConflictingPrefixes } from './edit-namespace-scope.ts';
 import { renewReassignedIds } from './reassigned-node-ids.ts';
@@ -10,9 +12,7 @@ import { renewReassignedIds } from './reassigned-node-ids.ts';
 // that would break an invariant returns its issues and NO part, so a caller cannot
 // half-apply one.
 //
-// These exist for `DocumentStore` transactions to call; nothing else should reach for them.
-// The store composes one or more primitives per `DocOp` and publishes a single revision, so
-// atomicity at this layer is what makes atomicity at that layer possible.
+// `DocumentStore` composes primitives per `DocOp` and publishes one revision.
 //
 // Identity follows `OOXML_NODE_IDENTITY_RULES`:
 //   - untouched subtrees are STRUCTURALLY SHARED, so their ids survive by construction;
@@ -415,9 +415,7 @@ export function parentNodeOf(part: OoxmlPart, nodeId: string): OoxmlElement | nu
 }
 
 function withChildren(element: OoxmlElement, children: readonly OoxmlNode[]): OoxmlElement {
-  // Spread preserves kind, identity, namespace, prefix, bindings and attributes; only the
-  // child list differs. Casting is confined here because the typed unions constrain child
-  // types per kind and the invariant validator re-checks the result.
+  // Preserve all element metadata. The invariant validator checks the new children.
   return Object.freeze({ ...element, children }) as OoxmlElement;
 }
 
@@ -636,6 +634,8 @@ function rebuildSpine(
     rebuilt.push(current);
   }
   const root = current as OoxmlElement;
+  carryElementTreeKeys(path, rebuilt, replacement);
+  carryControlsAcrossTextEdit(path, replacement, root);
   stealSpinePatchedIndex(part.root, root, rebuilt, path[path.length - 1]!, replacement);
   return Object.freeze({ ...part, root });
 }

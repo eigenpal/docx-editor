@@ -6,6 +6,8 @@
 // reader applies. Fields an op does not touch fall back to what the document effectively
 // uses today, which is exactly what the merged write will leave in place.
 
+import { cachedUniqueNode, parentNodeOf } from '../package/ooxml-edit.ts';
+import { MAX_XML_DEPTH } from '../package/xml-reader.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { paragraphPropertiesNodeOf } from './tree-op-nodes.ts';
@@ -67,6 +69,22 @@ export function allSectionNodes(part: OoxmlPart): OoxmlNode[] {
 
 /** Whether a node sits inside a `w:tbl` — where a section mark must not be minted. */
 export function isTableNested(part: OoxmlPart, nodeId: string): boolean {
+  // The picture command asks on every selection change. Only ancestors
+  // can put the target inside w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37).
+  // Keep the first-match walk for cold indexes and duplicate identifiers.
+  const target = cachedUniqueNode(part.root, nodeId);
+  if (target !== undefined) {
+    if (!target || target.kind === 'textValue') return false;
+    let current: OoxmlNode = target;
+    for (let depth = 0; depth <= MAX_XML_DEPTH; depth++) {
+      if (current === part.root) return false;
+      const parent = parentNodeOf(part, current.id);
+      if (!parent) break;
+      if (parent.kind === 'table') return true;
+      current = parent;
+    }
+  }
+
   let nested = false;
   let found = false;
   const walk = (node: OoxmlNode, inTable: boolean): void => {
