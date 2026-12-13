@@ -60,6 +60,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 - If a missing font name ends with the word `Display`, layout can use the loaded base family. Embedded faces and named alternatives take priority. Line breaks can still change.
 - A substitute font can match character widths but have a different line height. The editor uses recorded line heights for selected missing fonts. Font metrics you supply take priority.
+- PDF export rounds compressed and expanded glyph widths to the print grid. Character positions keep the requested scale and spacing.
 - PDF export measures small capitals at their printed size and preserves the original text. The editor can use the font's own small capitals, so line breaks can differ.
 - When fonts have different line heights, the tallest text run sets the extra space for multiple line spacing. The line still fits the highest ascent and deepest descent.
 - Superscripts and subscripts keep the line height of the original font size. An explicit `w:position` can increase automatic and minimum line heights. Exact line spacing keeps its height.

@@ -8,6 +8,7 @@ declare module 'fontkit' {
     readonly underlinePosition: number;
     readonly underlineThickness: number;
     readonly unitsPerEm: number;
+    readonly 'OS/2'?: { readonly xAvgCharWidth?: number };
     readonly ascent: number;
     readonly descent: number;
     readonly lineGap: number;

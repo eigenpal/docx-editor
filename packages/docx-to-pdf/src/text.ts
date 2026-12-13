@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch, missingClusters, penOrigins } from './glyph-batch.ts';
+import { createGlyphBatch, missingClusters, paintedGlyphScale, penOrigins } from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -207,6 +207,7 @@ export class TextWriter {
     const points = reducedHalfPoints(style.fontSizePt, factor) / 2;
     const size = paintedSize(points);
     const horizontal = style.horizontalScalePercent / 100;
+    const paintedScale = paintedGlyphScale(face.font, size, style.horizontalScalePercent);
     const scale = factor / shaped.fixedPointScale;
     const gridOffset = paragraphGridOffsetX(visit);
     const x = absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + gridOffset;
@@ -271,7 +272,7 @@ export class TextWriter {
         only.id,
         composedPairOr(shaped.run.text.slice(cluster.textStart, cluster.textEnd))
       );
-      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(horizontal)} 0 0 1 `;
+      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(paintedScale)} 0 0 1 `;
       const suffix = ` ${n(gy)} Tm <${encoded}> Tj\nET`;
       if (repeat) {
         const pageX = visit.page.box.x;
@@ -310,7 +311,7 @@ export class TextWriter {
     const advances =
       ordered && exactAdvancesX?.length === shaped.run.glyphs.length ? exactAdvancesX : undefined;
     let pen = 0;
-    const batch = createGlyphBatch(out, horizontal);
+    const batch = createGlyphBatch(out, paintedScale);
     // The color glyphs of a COLR face are not written as text: a PDF font has no color
     // glyph, and the line's `ActualText` already carries the characters. Their palette
     // layers are filled after the text object, in place. The face's monochrome glyphs are
@@ -436,10 +437,10 @@ export class TextWriter {
             let advance = 0;
             for (let j = cluster.glyphStart; j < cluster.glyphEnd; j++)
               advance += shaped.run.glyphs[j]!.advanceX * scale;
-            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize;
+            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize * paintedScale;
             const stretch =
               carrierWidth > 0 && advance > 0
-                ? Math.min(10_000, Math.max(1, (100 * advance) / carrierWidth))
+                ? Math.min(10_000, Math.max(1, (100 * advance * horizontal) / carrierWidth))
                 : 100;
             batch.flush();
             out.push(`/${host.name} ${n(activeSize)} Tf 3 Tr ${n(stretch)} Tz`);
@@ -542,7 +543,7 @@ export class TextWriter {
       // synthetic skew, height and stroke the text object applies. The stroke is set in the
       // scaled space, so its width is divided back out.
       const matrix = [
-        glyph.scale * horizontal,
+        glyph.scale * paintedScale,
         0,
         glyph.skew * glyph.scale * glyph.vertical,
         glyph.scale * glyph.vertical,
@@ -583,7 +584,7 @@ export class TextWriter {
       for (const placement of placements) this.pendingOutlines.push(placement);
     }
     for (const { layers, x: gx, y: gy, scale: glyphScale } of colorGlyphs) {
-      out.push(`q ${n(glyphScale * horizontal)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
+      out.push(`q ${n(glyphScale * paintedScale)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
       for (const layer of layers) {
         // A translucent palette layer keeps its alpha through a graphics state.
         const alpha = layer.alpha < 1 ? this.alphaState(page, layer.alpha) : null;
