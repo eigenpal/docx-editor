@@ -41,6 +41,7 @@ const MODE_MATRIX = {
   isolatedHeaderKeepsWhole: 'legacy',
   justifiedSpaceShrink: 'modern',
   keepNextGivesTailLines: 'modern',
+  legacyFramePassage: 'legacy',
   legacyPercentTableContentWidth: 'legacy',
   legacySharedGridLineSideRules: 'legacy',
   legacySpacedFrameRuleCenters: 'legacy',

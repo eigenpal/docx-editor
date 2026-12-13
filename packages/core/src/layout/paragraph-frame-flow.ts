@@ -1,4 +1,5 @@
 import { shiftInlineDrawingRecord, clipInlineDrawingRecordToRegion } from './drawing-layout.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { alignDropCap } from './paragraph-drop-cap.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
 import { framedTokenJoin } from './layout-cache.ts';
@@ -152,6 +153,27 @@ interface FramePlacement {
 export class ParagraphFrameFlow {
   private pending: PendingParagraphFrames | undefined;
 
+  private readonly minPassage: number;
+
+  constructor(compatibilityMode?: number) {
+    // w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11) and w:wrap
+    // (ST_Wrap, 17.18.104) allow text in the remaining space. The minimum
+    // is a layout convention. Older modes require an inch, later ones a quarter.
+    this.minPassage = hasCompatibilityRule(compatibilityMode, 'legacyFramePassage') ? 72 : 18;
+  }
+
+  private passage(frame: ParagraphFrame) {
+    if (frame.dropCapLines || frame.wrap === 'none' || frame.wrap === 'notBeside') return;
+    // For wrapping beside w:framePr, nonzero x and y (ST_SignedTwipsMeasure,
+    // 17.18.81) count from one twip before the origin. Text-relative y
+    // starts at zero. Alignment overrides the numeric offset.
+    return {
+      minWidth: this.minPassage,
+      dx: frame.x ? -1 / 20 : 0,
+      dy: frame.y && !frame.yAlign && frame.verticalAnchor !== 'text' ? -1 / 20 : 0,
+    };
+  }
+
   checkpoint(): PendingParagraphFrames | undefined {
     return this.pending;
   }
@@ -275,6 +297,7 @@ export class ParagraphFrameFlow {
       added.push(
         paragraphFrameZone({
           box: { ...paragraphFrameOrigin(frame, origins, size), ...size },
+          passage: this.passage(frame),
           wrap: frame.wrap,
           hSpace: frame.hSpace,
           vSpace: frame.vSpace,
@@ -403,8 +426,10 @@ export class ParagraphFrameFlow {
       };
       if (item.frame.heightRule === 'exact')
         anchorPictures?.(item.sourceIndex, fragment, positionedFrame.box);
-      if (item.frame.heightRule !== 'exact') return { ...fragment, positionedFrame };
-      return clipFrameParagraph(fragment, positionedFrame);
+      const placed = { ...fragment, positionedFrame, framePassage: this.passage(item.frame) };
+      return item.frame.heightRule === 'exact'
+        ? clipFrameParagraph(placed, positionedFrame)
+        : placed;
     });
   }
 }

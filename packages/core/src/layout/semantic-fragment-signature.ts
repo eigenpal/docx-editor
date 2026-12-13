@@ -42,6 +42,7 @@ const PARAGRAPH_FIELDS = {
   clipToBox: 'hashed',
   anchorDisplacement: 'hashed',
   outOfFlow: 'hashed',
+  framePassage: 'hashed',
   positionedFrame: 'hashed',
   range: 'hashed',
   // A paragraph-property change that layout does not read moves no geometry. Without this

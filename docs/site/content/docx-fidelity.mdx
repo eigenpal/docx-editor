@@ -291,6 +291,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Body frames support numeric and relative positions, fixed or column width, and `auto`, `atLeast`, and `exact` heights. Exact heights clip content.
 - In sections with multiple columns, fixed-width frames can wrap text in each column they cover. Both anchors must use the page, with `around` or `auto` wrapping. Other frames use column flow.
 - Adjacent paragraphs with identical resolved `w:framePr` share one frame.
+- Text beside body frames needs 72 points of space in legacy mode and 18 points in modern mode. The editor checks the remaining space after frame padding and other objects.
 - When a fixed-width text frame moves with its anchor, the anchor text wraps around it on the destination page.
 - Tables and paragraphs in a shared frame follow document order, even without a separate body paragraph. A table with its own position stays separate.
 - PDF export rounds text positions in a shared frame to the same grid. The frame edges keep their original positions.

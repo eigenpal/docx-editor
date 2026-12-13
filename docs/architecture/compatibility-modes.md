@@ -60,6 +60,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `breakAfterInitialHyphen` | `modern` | A hyphen-minus after a space can end a line before a Latin letter. Column widths use the same rule. |
 | `balancedSpaceShrink` | `modern` | With `w:balanceSingleByteDoubleByteWidth`, a space at the balanced width keeps it when a justified or distributed line shrinks its spaces |
 | `keepNextGivesTailLines` | `modern` | When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page |
+| `legacyFramePassage` | `legacy` | Text beside a body frame needs a passage at least one inch wide |
 | `legacyPercentTableContentWidth` | `legacy` | A percent-width table resolves against the legacy content width |
 | `legacySharedGridLineSideRules` | `legacy` | Side rules center on shared grid lines, in left-to-right, right-to-left, and nested tables |
 | `legacySpacedFrameRuleCenters` | `legacy` | A spaced table aligns the centers of its outer frame rules; later modes align their outer edges |

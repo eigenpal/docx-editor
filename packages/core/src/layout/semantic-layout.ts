@@ -1140,7 +1140,7 @@ function* layoutBlocksPass(
   const terminalTextTableIds = new Set<string>();
   // A continuous section resumes below earlier content. Keep the previous paragraph's
   // space after and suppress space before only at a page top.
-  const paragraphFrames = new ParagraphFrameFlow();
+  const paragraphFrames = new ParagraphFrameFlow(options.compatibilityMode);
   let cursorY = flowStartY;
   // A continuous section can open its column region below content already on the sheet.
   let columnRegionTop = flowStartY;

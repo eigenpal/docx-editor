@@ -151,6 +151,11 @@ export const MODE_RULES = {
     'When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page',
     'ECMA-376 Part 1 §17.3.1.15 keepNext'
   ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1, 17.15.3.4) selects the mode.
+  legacyFramePassage: legacy(
+    'Text beside a body frame needs a passage at least one inch wide',
+    'ECMA-376 Part 1 §17.3.1.11 framePr'
+  ),
   legacyPercentTableContentWidth: legacy(
     'A top-level percent-width table resolves its width against the legacy content width',
     'ECMA-376 Part 1 §17.4.63 tblW'

@@ -3186,6 +3186,12 @@ export interface ParagraphFragmentRecord {
     readonly clipToBox?: true;
     readonly emptyParagraphStyle?: ResolvedRunStyle;
     readonly fragmentIndex: number;
+    // @internal
+    readonly framePassage?: {
+        readonly dx: number;
+        readonly dy: number;
+        readonly minWidth: number;
+    };
     // (undocumented)
     readonly id: string;
     readonly indent: ParagraphIndent;

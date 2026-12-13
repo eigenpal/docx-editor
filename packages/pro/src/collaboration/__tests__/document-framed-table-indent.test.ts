@@ -112,3 +112,24 @@ test('both editors keep a trailing mark before the first text on the next page',
     },
   });
 });
+
+test('both editors clear a narrow passage beside a moving frame', async () => {
+  const paragraph = (label: string, properties = '') =>
+    `<w:p><w:pPr>${properties}<w:spacing w:line="240" w:lineRule="exact" w:before="0" w:after="0"/></w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>' +
+    `<w:tc>${paragraph('Lead')}</w:tc></w:tr></w:tbl>` +
+    paragraph(
+      'Frame',
+      '<w:framePr w:w="3400" w:h="800" w:hRule="exact" w:x="0" w:y="0" w:vAnchor="text" w:wrap="around"/>'
+    ) +
+    paragraph('Next') +
+    '<w:sectPr><w:pgSz w:w="5200" w:h="5000"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Lead', 'Frame', 'Next']], {
+    checkTable(table, page) {
+      const after = page.fragments.at(-1)!;
+      if (after.kind !== 'paragraph') throw new Error('Missing anchor');
+      expect(after.lines[0]!.box.y).toBeCloseTo(table.box.y + table.box.height + 40, 4);
+    },
+  });
+});
