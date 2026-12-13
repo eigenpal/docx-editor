@@ -3,7 +3,22 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import type { LayoutBox, SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import {
+  mapSymbolPuaText,
+  type LayoutBox,
+  type SemanticSpanVisit,
+} from '@docx-editor.dev/core/layout';
+
+/**
+ * A w:lvlText glyph (CT_LevelText, ECMA-376 Part 1, 17.9.11) can keep its
+ * private code in the embedded font. Copy the Unicode character from the
+ * font mapping, followed by a space only for a painted w:suff gap
+ * (CT_LevelSuffix, 17.9.28).
+ */
+export function markerLogicalText(text: string, family: string | null, gap: boolean): string {
+  const label = mapSymbolPuaText(text, family);
+  return gap ? label + ' ' : label;
+}
 
 /**
  * The revisions a list number shows. The number belongs to the paragraph mark, so it shows the

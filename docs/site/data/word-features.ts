@@ -470,7 +470,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/toolbar#create-and-continue-lists',
     notes:
-      'Create bulleted lists, continue nearby lists across plain paragraphs, and change levels with Tab or the indent controls. Switching between bullets and numbers preserves item indents, and list changes support tracked changes. Symbol and Wingdings bullets use Unicode fallbacks without the font.',
+      'Create and continue lists, change levels, and switch list types with tracked changes. Bullets take bold and italic formatting from the list level. Known symbol bullets copy as Unicode in PDF exports.',
   },
   {
     id: 'lists.numbered',

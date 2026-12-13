@@ -37,12 +37,13 @@ const numbering = (pPr: (ilvl: number) => string): string =>
 const NUMBERING = numbering(
   (ilvl) => `<w:pPr><w:ind w:left="${360 + 720 * ilvl}" w:hanging="360"/></w:pPr>`
 );
-const item = (text: string, ilvl: number) =>
-  `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr></w:pPr>` +
+const item = (text: string, ilvl: number, mark = '') =>
+  `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="1"/></w:numPr>${mark}</w:pPr>` +
   `<w:r><w:t>${text}</w:t></w:r></w:p>`;
 
 interface Placement {
   readonly marker: string | null;
+  readonly italic: boolean | null;
   readonly markerX: number | null;
   readonly textX: number | null;
 }
@@ -54,6 +55,7 @@ function placementsOf(editor: Editor): Placement[] {
         ? [
             {
               marker: fragment.marker?.text ?? null,
+              italic: fragment.marker?.style.italic ?? null,
               markerX: fragment.marker?.box.x ?? null,
               textX: fragment.lines[0]?.box.x ?? null,
             },
@@ -91,7 +93,7 @@ async function pairedEditors(numberingXml = NUMBERING, styledFirst = false, styl
   const peers = await harness.pair(
     zipDocument(
       (styledSecond ? item('bravo', 0) + first : first + item('bravo', 0)) +
-        item('charlie', 3) +
+        item('charlie', 3, '<w:rPr><w:i/></w:rPr>') +
         item('delta', 0),
       {
         overrides:
@@ -153,7 +155,9 @@ const positions = (placements: readonly Placement[]) =>
 
 test('two peers switching different items at once keep both in place', async () => {
   const { alice, bob, converged, pause, resume } = await pairedEditors();
-  const before = positions(converged());
+  const initial = converged();
+  expect(initial[2]!.italic).toBe(true);
+  const before = positions(initial);
 
   pause();
   caret(alice, 1);
@@ -164,6 +168,7 @@ test('two peers switching different items at once keep both in place', async () 
   const switched = converged();
   expect(markers(switched)).toEqual(['1)', BULLET, BULLET, '2)']);
   expect(positions(switched)).toEqual(before);
+  expect(switched[2]!.italic).toBe(false);
 
   alice.surface!.undo();
   expect(markers(converged())).toEqual(['1)', '2)', BULLET, '3)']);
