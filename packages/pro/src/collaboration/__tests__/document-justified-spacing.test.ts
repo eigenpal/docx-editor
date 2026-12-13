@@ -325,3 +325,26 @@ test('both editors keep a pair of left tabs with its label past the right indent
     },
   });
 });
+
+test('both editors preserve column break spacing above a continuous section during edits', async () => {
+  const page =
+    '<w:type w:val="continuous"/><w:pgSz w:w="10000" w:h="8000"/>' +
+    '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/>';
+  const body =
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:sectPr>${page}</w:sectPr></w:pPr><w:r><w:t>Start</w:t></w:r></w:p>` +
+    '<w:p><w:pPr><w:spacing w:before="120" w:after="0"/></w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' +
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:sectPr>${page}<w:cols w:num="3"/></w:sectPr></w:pPr></w:p>` +
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:t>After</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(body, 15, [['After']], {
+    checkTable(_, sheet) {
+      const [top, first, second] = sheet.fragments;
+      if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+        throw Error('Expected both sides of the break');
+      expect(first.paragraphId).toBe(second.paragraphId);
+      expect(second.lines[0]!.box.y).toBeCloseTo(top!.box.y + top!.box.height + 6, 5);
+      expect(sheet.fragments[4]!.box.y).toBeCloseTo(second.box.y + second.box.height, 5);
+    },
+  });
+});
