@@ -221,6 +221,43 @@ test('mode 15 positions the outer edges of uniform floating table borders', () =
   }
 });
 
+test.each([false, true])(
+  'floating tables keep the outside borders on the grid across missing dividers (fixed=%s)',
+  (fixed) => {
+    const extra =
+      '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="left" w:tblpY="1"/>';
+    const cell = (edges = '', merge = '') =>
+      `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/>${merge}<w:tcBorders>${edges}</w:tcBorders></w:tcPr><w:p><w:r><w:t>Label</w:t></w:r></w:p></w:tc>`;
+    const hideLeft = '<w:left w:val="nil"/>';
+    const hideRight = '<w:right w:val="nil"/>';
+    const first = `<w:tr>${cell(hideRight)}${cell(hideLeft)}</w:tr>`;
+    const rows = first + `<w:tr>${cell()}${cell()}</w:tr>`;
+    const shape = { extra, fixed, cols: [1440, 1440], sz: 4, rows };
+    const { table, part } = source(shape);
+    const grid = read(table, 15);
+    expect(grid.outerRuleOffsetPt).toBe(0.25);
+    expect(grid.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
+    const placed = layout(part, 15).pages[0]!.fragments.find((f) => f.kind === 'table')!;
+    expect(placed.box.x).toBeCloseTo(0.25, 6);
+    expect(placed.rows[0]!.cells[1]!.box.x).toBeCloseTo(placed.rows[1]!.cells[1]!.box.x, 6);
+    const merged =
+      first +
+      `<w:tr>${cell('', '<w:vMerge w:val="restart"/>')}${cell()}</w:tr>` +
+      `<w:tr>${cell(hideLeft, '<w:vMerge/>')}${cell()}</w:tr>`;
+    expect(read(source({ ...shape, rows: merged }).table, 15).outerRuleOffsetPt).toBe(0.25);
+    for (const override of [
+      { widthType: 'pct' },
+      { widthType: 'auto' },
+      { outerSz: 8 },
+      { rows: first + `<w:tr>${cell(hideLeft)}${cell()}</w:tr>` },
+      { rows: first + `<w:tr>${cell()}${cell(hideRight)}</w:tr>` },
+      { rows: first + `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell()}</w:tr>` },
+    ]) {
+      expect(read(source({ ...shape, ...override }).table, 15).outerRuleOffsetPt).toBeUndefined();
+    }
+  }
+);
+
 test('automatic floating tables align equal side borders with the grid', () => {
   const aligned = '<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="right" w:vertAnchor="text"/>';
   const offset = '<w:tblpPr w:horzAnchor="margin" w:tblpX="21" w:vertAnchor="text"/>';

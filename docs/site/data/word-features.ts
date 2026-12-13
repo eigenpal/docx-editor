@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables can follow their text anchors and keep the full vertical offset from the paragraph top. Frame alignment and side borders affect placement, including tables with automatic widths. You cannot edit floating-table positions from the interface.',
+      'Tables can follow their text anchors and keep the full vertical offset from the paragraph top. Equal side borders can position fixed-width tables even when some rows hide interior dividers. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',

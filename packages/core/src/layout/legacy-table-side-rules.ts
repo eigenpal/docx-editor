@@ -190,6 +190,38 @@ function firstOuterRulePt(
 }
 
 /**
+ * In a floating table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) with a
+ * dxa width (w:tblW, CT_TblWidth, §17.4.63), w:tcBorders (CT_TcBorders,
+ * §17.4.66) can hide an interior divider without moving the outer w:tblBorders
+ * (CT_TblBorders, §17.4.38). Both sides must reach every row of w:tblGrid
+ * (CT_TblGrid, §17.4.48). A w:vMerge continuation (CT_VMerge, §17.4.84)
+ * keeps the outer rule of the cell that starts the merge.
+ */
+function continuousOuterRuleWidth(
+  rows: readonly SemanticTableRow[],
+  columns: number
+): number | undefined {
+  if (columns < 2) return undefined;
+  const width = firstOuterRulePt(rows, 'left', columns);
+  if (!width) return undefined;
+  for (const row of rows) {
+    const first = row.cells[0];
+    const last = row.cells.at(-1);
+    if (
+      first?.gridColumn !== 0 ||
+      !last ||
+      last.gridColumn + last.gridSpan !== columns ||
+      (!first.vMergeContinue &&
+        simpleSideRuleWidth((first.contentBorders ?? first.borders).left) !== width) ||
+      (!last.vMergeContinue &&
+        simpleSideRuleWidth((last.contentBorders ?? last.borders).right) !== width)
+    )
+      return undefined;
+  }
+  return sideRulesShareOneWidth(rows) ? width : undefined;
+}
+
+/**
  * Whether every outer side rule is simple or absent: the left rule of each cell that starts at
  * grid column 0 and the right rule of each cell that ends at the last column. A vertical merge
  * continuation shows the rules of its merge start, so it is skipped, as in the sibling scans.
@@ -634,10 +666,12 @@ function sharedGridLineDecision(
     // ECMA-376 Part 1, 17.4.63, w:tblW (CT_TblWidth). Use the same
     // uniform border that reduced the percentage grid (w:tblGrid,
     // CT_TblGrid, 17.4.48) when placing the floating frame.
+    const columns = table.columnWidthsPt.length;
     const rule =
       table.widthType === 'pct'
         ? modernPercentRulePt(rows, table)
-        : uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
+        : (uniformSimpleSideRuleWidth(rows, columns) ??
+          (table.widthType === 'dxa' ? continuousOuterRuleWidth(rows, columns) : undefined));
     if (rule === undefined) return null;
     // For automatic w:tblW (CT_TblWidth, §17.4.63), a single column
     // needs an aligned frame (w:tblpPr, CT_TblPPr, §17.4.57). It has

@@ -165,6 +165,28 @@ test('both editors align an automatic grid with the outside of its right border'
   });
 });
 
+test('both editors keep the grid of a floating table when a row hides its divider', async () => {
+  const cell = (label: string, hidden?: string) => {
+    const rule = hidden ? `<w:tcBorders><w:${hidden} w:val="nil"/></w:tcBorders>` : '';
+    return `<w:tc><w:tcPr>${rule}</w:tcPr>${paragraph(label)}</w:tc>`;
+  };
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="left" w:vertAnchor="text" w:tblpY="1"/>' +
+    '<w:tblW w:type="dxa" w:w="3600"/><w:tblBorders><w:left w:val="single" w:sz="4"/>' +
+    '<w:right w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>' +
+    '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid>' +
+    `<w:tr>${cell('First', 'right')}${cell('Second', 'left')}</w:tr>` +
+    `<w:tr>${cell('Left')}${cell('Right')}</w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['First', 'Second', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(0.25, 5);
+      for (const row of table.rows) expect(row.cells[1]!.box.x).toBeCloseTo(90.25, 5);
+    },
+  });
+});
+
 test('both editors place a floating percentage grid inside its borders', async () => {
   const rules = ['left', 'right', 'insideV']
     .map((side) => `<w:${side} w:val="single" w:sz="24"/>`)
