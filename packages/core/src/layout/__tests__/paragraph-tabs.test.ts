@@ -70,7 +70,7 @@ describe('paragraphTabStops sanitises authored stops', () => {
     expect(cascadedTabStops([number, properties('clear')]).stops).toEqual([]);
   });
 
-  test('reads left/center/right/decimal and drops hostile values', () => {
+  test('reads signed stops in order and bounds their distance from the margin', () => {
     const part = load(
       `<w:p><w:pPr><w:tabs>` +
         `<w:tab w:val="left" w:pos="720"/>` +
@@ -79,6 +79,7 @@ describe('paragraphTabStops sanitises authored stops', () => {
         `<w:tab w:val="decimal" w:pos="3600"/>` +
         `<w:tab w:val="bar" w:pos="4000"/>` +
         `<w:tab w:val="left" w:pos="not-a-number"/>` +
+        `<w:tab w:val="right" w:pos="-999999999"/>` +
         `<w:tab w:val="left" w:pos="-100"/>` +
         `<w:tab w:val="left" w:pos="999999999"/>` +
         `</w:tabs></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
@@ -86,12 +87,17 @@ describe('paragraphTabStops sanitises authored stops', () => {
     const pPr = part.root.children[0]!.children[0]!.children[0]!;
     const tabs = paragraphTabStops(pPr);
     expect(tabs.stops.map((s) => [s.alignment, s.positionPt])).toEqual([
+      ['right', -31680 / 20],
+      ['left', -5],
       ['left', 36],
       ['center', 72],
       ['right', 144],
       ['decimal', 180],
       ['left', 31680 / 20], // clamped ceiling
     ]);
+    expect(nextTabDestination(tabs, -10, 200).positionPt).toBe(-5);
+    expect(nextTabDestination(tabs, -5, 200).positionPt).toBe(36);
+    expect(nextTabDestination(tabs, 0, 200).positionPt).toBe(36);
   });
 
   test('caps stop count', () => {

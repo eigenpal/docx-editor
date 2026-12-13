@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. Positional tabs can align text at the start of a paragraph. The editor preserves bar tabs but cannot display or edit them.',
+      'Set tab stops, alignment, and leaders in the Paragraph dialog. Imported stops can position text or list items inside the margin. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',
