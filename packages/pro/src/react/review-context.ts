@@ -124,6 +124,8 @@ export interface ReviewRailValue extends Omit<ReviewCardRailValue, 'review'> {
    * exists precisely for the items those filters hide, so it matches against everything.
    */
   readonly allItems: readonly ReviewItemView[];
+  /** The synchronous activation under the same replacement pairing as allItems. */
+  readonly unfilteredActivatedKey: string | null;
   /** Comment items by id, so a card can render its replies without walking the list. */
   readonly byId: ReadonlyMap<string, ReviewItemView>;
   /**
@@ -292,6 +294,7 @@ export const INERT_RAIL: ReviewRailValue = {
     ready: false,
   },
   allItems: [],
+  unfilteredActivatedKey: null,
   authorSlots: new Map(),
   authorInfo: new Map(),
   draftAuthor: null,

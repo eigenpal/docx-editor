@@ -655,7 +655,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Square wrapping respects text distances, quarter turns, and cell margins, including in header and footer tables. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
+      'You can drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Square wrapping respects text distances, quarter turns, and cell margins, including in header and footer tables. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
   },
   {
     id: 'images.bmp-webp',
@@ -1002,7 +1002,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Use the review pane to review text, formatting, and supported table suggestions with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
+      'Review text, formatting, and supported table suggestions in the pane or balloons with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {

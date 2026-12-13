@@ -251,8 +251,26 @@ export async function checkChangeBalloons(
   expect(markers.every((marker) => marker.dataset.kind === 'comment')).toBe(true);
   await change(() => editor.exec({ type: 'toggleReviewPane' }));
 
-  // A caret move into the change opens nothing.
+  // A departing dialog must not consume the next dialog's focus request.
   const paragraphs = editor.surface!.session.paragraphIds();
+  const beginning = { paragraphId: paragraphs[0]!, offset: 0 };
+  await change(() => editor.surface!.setSelection({ anchor: beginning, head: beginning }));
+  for (const [direction, kind] of [
+    ['next', 'insert'],
+    ['next', 'replace'],
+    ['previous', 'insert'],
+  ] as const) {
+    await change(() => editor.exec({ type: 'navigateReviewChange', direction }));
+    expect(q(container, '[data-testid="review-balloon-card"]')?.dataset.kind).toBe(kind);
+    expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+  }
+  const escape = (init: KeyboardEventInit = {}) =>
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+  await change(() => document.activeElement?.dispatchEvent(escape()));
+  expect(balloon(container) === null).toBe(true);
+  expect(document.activeElement?.closest('.docx-paginated-surface')).not.toBeNull();
+
+  // A caret move into the change opens nothing.
   const kept = { paragraphId: paragraphs[1]!, offset: 6 };
   await change(() => editor.surface!.setSelection({ anchor: kept, head: kept }));
   expect(balloon(container)).toBeNull();
@@ -267,8 +285,6 @@ export async function checkChangeBalloons(
   expect(q(open, '[data-testid="review-summary"] ins')?.textContent).toBe('added');
 
   // Escape from outside this editor, or one that ends an IME composition, leaves it open.
-  const escape = (init: KeyboardEventInit = {}) =>
-    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
   await change(() => document.body.dispatchEvent(escape()));
   expect(balloon(container)).not.toBeNull();
   const page = q(container, '.docx-paginated-surface')!;
@@ -338,6 +354,14 @@ export async function checkChangeBalloons(
   expect(q(open, '[data-testid="review-summary"]')?.textContent).toContain('Replaced');
   expect(q(open, '[data-testid="review-summary"] del')?.textContent).toBe('old');
   expect(q(open, '[data-testid="review-summary"] ins')?.textContent).toBe('new');
+
+  // Next Change returns to the only remaining change. Keep the click-opened
+  // balloon and its unsent reply when the keyboard takes over.
+  await change(() => typeInto(line(), 'Unsent reply'));
+  await change(() => editor.exec({ type: 'navigateReviewChange', direction: 'next' }));
+  expect(line().value).toBe('Unsent reply');
+  expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+  await change(() => typeInto(line(), ''));
 
   // A click elsewhere in the page closes it.
   await change(() => press(q(container, '.docx-paginated-surface')!));
@@ -423,13 +447,21 @@ export async function checkStructuralCaret(
 export async function checkRevealReopensBalloon(
   container: HTMLElement,
   editor: DocxEditorInstance,
-  change: Change
+  change: Change,
+  beforeFrame: Change
 ): Promise<void> {
   const page = q(container, '.docx-paginated-surface')!;
   const escape = () =>
     page.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     );
+  // The next painted frame must not steal focus after the reader presses Escape.
+  await change(() => editor.focus());
+  await beforeFrame(() => editor.exec({ type: 'navigateReviewChange', direction: 'next' }));
+  expect(balloon(container) === null).toBe(true);
+  await change(escape);
+  expect(balloon(container) === null).toBe(true);
+  expect(page.contains(document.activeElement)).toBe(true);
   await change(() => editor.exec({ type: 'navigateReviewChange', direction: 'next' }));
   expect(balloon(container)).not.toBeNull();
   // Keyboard access: the balloon takes the focus, so Tab reaches Accept and Reject, and a
