@@ -4,7 +4,14 @@
 // module without importing it back — the two would otherwise form a cycle, and this is the
 // half both of them need.
 
-import { findNode, parentNodeOf, type OoxmlEditResult } from '../package/ooxml-edit.ts';
+import { isCanonicalPrimitiveCaptureActive } from '../package/canonical-primitive-capture.ts';
+import type { Segment } from './tree-op-segments.ts';
+import {
+  cachedUniqueNode,
+  findNode,
+  parentNodeOf,
+  type OoxmlEditResult,
+} from '../package/ooxml-edit.ts';
 import {
   isInlineRunContainer,
   MAX_INLINE_CONTAINER_DEPTH,
@@ -757,4 +764,78 @@ export function paragraphContainingNode(
     current = parent;
   }
   return null;
+}
+
+// Two adjacent w:p (CT_P, §17.3.1.22) are the only matches when
+// ids are unique. Preserve the by-id rewrite on malformed input.
+export function joinableSiblings(
+  part: OoxmlPart,
+  children: readonly OoxmlNode[],
+  firstId: string,
+  secondId: string
+) {
+  const unique = cachedUniqueNode(part.root, firstId);
+  const index = unique
+    ? children.indexOf(unique)
+    : children.findIndex((child) => child.id === firstId);
+  if (index < 0 || children[index + 1]?.id !== secondId) return null;
+  if (!unique && children.findIndex((child) => child.id === secondId) !== index + 1) return null;
+  return {
+    first: children[index]!,
+    replaceBy(merged: OoxmlNode) {
+      if (!unique)
+        return children.flatMap((child) =>
+          child.id === firstId ? [merged] : child.id === secondId ? [] : [child]
+        );
+      const result = children.slice();
+      result.splice(index, 2, merged);
+      return result;
+    },
+  };
+}
+
+// Deleting all of a w:p (CT_P, §17.3.1.22) sweeps the emptied w:r
+// (CT_R, §17.3.2.25) and any emptied w:ins / w:del (CT_RunTrackChange,
+// §17.13.5.18, §17.13.5.14). Prove the deletion consumes every run child
+// in order, leaving only w:pPr (CT_PPr, §17.3.1.26). A collaboration
+// journal still needs each source-text deletion before its owner goes.
+export function clearedRunChildren(
+  part: OoxmlPart,
+  paragraph: OoxmlParagraphNode,
+  segments: readonly Segment[],
+  end: number
+): readonly OoxmlNode[] | null {
+  if (
+    segments.at(-1)?.end !== end ||
+    isCanonicalPrimitiveCaptureActive() ||
+    cachedUniqueNode(part.root, paragraph.id) !== paragraph
+  )
+    return null;
+  let next = 0;
+  function clearedRun(run: OoxmlNode): boolean {
+    if (run.kind !== 'run') return false;
+    for (const child of run.children) {
+      if (child.kind === 'runProperties') continue;
+      const segment = segments[next++];
+      if (!segment || segment.removeNodeIds || segment.start === segment.end) return false;
+      // w:t and w:delText (CT_Text, §17.3.3.31, §17.3.3.7) own a single
+      // leaf. w:tab (CT_Empty, §17.3.3.32) and w:br (CT_Br, §17.3.3.1)
+      // are their own model units.
+      if (child.kind === 'text' || child.kind === 'deletedText') {
+        if (child.children.length !== 1 || child.children[0] !== segment.node) return false;
+      } else if ((child.kind !== 'tab' && child.kind !== 'hardBreak') || child !== segment.node) {
+        return false;
+      }
+    }
+    return true;
+  }
+  const props =
+    paragraph.children[0]?.kind === 'paragraphProperties' ? paragraph.children[0] : null;
+  for (const node of paragraph.children) {
+    if (node === props) continue;
+    if (node.kind === 'revisionInsert' || node.kind === 'revisionDelete') {
+      if (!node.children.every(clearedRun)) return null;
+    } else if (!clearedRun(node)) return null;
+  }
+  return next === segments.length ? (props ? [props] : []) : null;
 }

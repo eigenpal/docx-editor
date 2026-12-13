@@ -6,6 +6,8 @@ import { reviewCardText, textUnder } from './review-text.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { collectRevisionSites } from './tree-op-revisions.ts';
 import {
+  carryReviewEndpoints,
+  indexReviewEndpoints,
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
   type ReviewItem,
@@ -140,7 +142,11 @@ export function repositionTextReviews(
 
   let insertion = span[0].kind === 'revisionInsert';
   let result: ReviewItem[] | undefined;
-  for (let i = 0; i < items.length; i++) {
+  const index = indexReviewEndpoints(items);
+  const slots = index ? (index.endpoints.get(id) ?? []) : undefined;
+  const count = slots?.length ?? items.length;
+  for (let at = 0; at < count; at++) {
+    const i = slots ? slots[at]! : at;
     const item = items[i]!;
     if (item.kind !== 'revision') {
       if (item.range?.start.paragraphId === id || item.range?.end.paragraphId === id) return null;
@@ -180,5 +186,7 @@ export function repositionTextReviews(
     result ??= items.slice();
     result[i] = registerRevisionSiteNodeIds({ ...item, ranges, text }, sites);
   }
-  return insertion || rowMarker !== undefined ? null : (result ?? items);
+  if (insertion || rowMarker !== undefined) return null;
+  if (index && result) carryReviewEndpoints(result, index);
+  return result ?? items;
 }

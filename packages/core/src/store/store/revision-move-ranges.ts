@@ -213,8 +213,11 @@ export function planOrdinaryMoves(
     own.push(range);
     byName.set(range.name, own);
   }
-  const siteIds = new Set(sites.map((site) => site.node.id));
+  // Only moves that take other records with them need a site index
+  // (w:moveFrom, w:moveTo, CT_RunTrackChange, §§17.13.5.22, 17.13.5.25).
+  let siteIds: ReadonlySet<string> | undefined;
   const selectDescendants = (node: OoxmlNode, dependencies: string[]): void => {
+    siteIds ??= new Set(sites.map((site) => site.node.id));
     if (siteIds.has(node.id)) {
       selected.add(node.id);
       dependencies.push(node.id);

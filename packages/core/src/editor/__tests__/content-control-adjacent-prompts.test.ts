@@ -58,7 +58,7 @@ function mount() {
     editor.destroy();
     container.remove();
   });
-  return editor;
+  return { editor, container };
 }
 
 /** Each control's tag and text, in document order, with the placeholder written as `·`. */
@@ -79,7 +79,7 @@ describe('adjacent one-character prompts', () => {
       ['D1:prompt', 'D2:prompt', 'D3:prompt', 'D4:X'],
     ];
     expected.forEach((want, index) => {
-      const editor = mount();
+      const { editor } = mount();
       const surface = editor.surface!;
       const point = { paragraphId: surface.session.paragraphIds()[0]!, offset: 5 + index };
       surface.setSelection({ anchor: point, head: point });
@@ -96,7 +96,7 @@ describe('adjacent one-character prompts', () => {
       [1, ['D1:prompt', 'D2:Ann', 'D3:prompt', 'D4:prompt']],
       [3, ['D1:prompt', 'D2:prompt', 'D3:prompt', 'D4:Ann']],
     ] as const) {
-      const editor = mount();
+      const { editor } = mount();
       const surface = editor.surface!;
       const paragraphId = surface.session.paragraphIds()[0]!;
       surface.setSelection({
@@ -153,11 +153,11 @@ describe('adjacent one-character prompts', () => {
   });
 
   test('the arrow keys select each prompt in turn', () => {
-    const editor = mount();
+    const { editor, container } = mount();
     const surface = editor.surface!;
     const paragraphId = surface.session.paragraphIds()[0]!;
     surface.setSelection({ anchor: { paragraphId, offset: 4 }, head: { paragraphId, offset: 4 } });
-    const pages = document.querySelector('.docx-pages')!;
+    const pages = container.querySelector('.docx-pages')!;
     const press = (key: string): string => {
       pages.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       const { anchor, head } = surface.state().selection;
@@ -171,7 +171,7 @@ describe('adjacent one-character prompts', () => {
   });
 
   test('Tab and Shift+Tab walk the prompts one by one, and change nothing', () => {
-    const editor = mount();
+    const { editor } = mount();
     const surface = editor.surface!;
     const paragraphId = surface.session.paragraphIds()[0]!;
     const before = serializeOoxmlPart(
@@ -204,14 +204,14 @@ describe('adjacent one-character prompts', () => {
 
   test('typed values with Tab between them fill the prompts in turn, keys queued or not', () => {
     for (const queued of [true, false]) {
-      const editor = mount();
+      const { editor, container } = mount();
       const surface = editor.surface!;
       const paragraphId = surface.session.paragraphIds()[0]!;
       surface.setSelection({
         anchor: { paragraphId, offset: 5 },
         head: { paragraphId, offset: 6 },
       });
-      const pages = document.querySelector('.docx-pages')!;
+      const pages = container.querySelector('.docx-pages')!;
       const tab = () =>
         pages.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })

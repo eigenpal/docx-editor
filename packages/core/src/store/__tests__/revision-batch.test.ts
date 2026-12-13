@@ -7,6 +7,7 @@ import {
   reviewItemKey,
 } from '../index.ts';
 import { planRevisionBatch } from '../store/revision-batch.ts';
+import { revisionSiteNodeIdsOf } from '../store/review-items.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
@@ -23,6 +24,57 @@ function load(body: string) {
   return read.part;
 }
 for (const action of ['accept', 'reject'] as const) {
+  test(`${action}: one run formatting decision includes all its sites and counts the whole queue`, () => {
+    // w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31).
+    const styled = (id: number) =>
+      `<w:r><w:rPr><w:b/><w:rPrChange w:id="${id}" w:author="Jo"><w:rPr/></w:rPrChange></w:rPr><w:t>A</w:t></w:r>`;
+    const part = load(
+      Array.from({ length: 72 }, (_, i) => `<w:p>${ins(i + 100)}</w:p>`).join('') +
+        '<w:p>' +
+        styled(1) +
+        styled(2) +
+        '</w:p>' +
+        unsupported
+    );
+    const items = revisionItemsOf(part);
+    const item = items.find((entry) => entry.formattingKind === 'rPrChange')!;
+    const key = reviewItemKey(item);
+    const ids = revisionSiteNodeIdsOf(item);
+    expect(ids).toHaveLength(2);
+    const plan = planRevisionBatch(part, action, [key], undefined, {
+      explicit: true,
+      countRemaining: false,
+    });
+    expect(plan.result.remaining).toBe(items.length - 1);
+    expect(plan.result.skipped).toEqual([]);
+    expect(plan.result.resolved.map((entry) => entry.key)).toEqual([key]);
+    expect(plan.ops).toEqual([
+      {
+        op: action === 'accept' ? 'acceptAllRevisions' : 'rejectAllRevisions',
+        siteNodeIds: ids,
+      },
+    ]);
+    expect(planRevisionBatch(part, action, [key], undefined, { explicit: true })).toEqual(plan);
+  });
+
+  test(`${action}: a filtered batch leaves each other author's insertion pending`, () => {
+    const body = Array.from(
+      { length: 240 },
+      (_, i) => `<w:p>${ins(i, i % 2 ? 'Grace' : 'Ada')}</w:p>`
+    ).join('');
+    const part = load(body);
+    const items = revisionItemsOf(part);
+    const keys = (author: string) =>
+      items.filter((item) => item.author === author).map(reviewItemKey);
+    const plan = planRevisionBatch(part, action, keys('Ada'));
+    expect(plan.result.resolved.map((entry) => entry.key)).toEqual(keys('Ada'));
+    expect(plan.result.skipped).toEqual([]);
+    expect(plan.result.remaining).toBe(120);
+    expect(plan.ops).toHaveLength(1);
+    const applied = applyTreeOp(part, plan.ops[0]!);
+    if (!applied.ok) throw new Error(applied.reason);
+    expect(revisionItemsOf(applied.part).map(reviewItemKey)).toEqual(keys('Grace'));
+  });
   test(`${action}: selected sites, duplicate and stale keys, and unsupported records`, () => {
     const part = load(`<w:p>${ins(1)}</w:p><w:p>${ins(1, 'Grace')}</w:p>${unsupported}`);
     const key = reviewItemKey(revisionItemsOf(part)[0]!);

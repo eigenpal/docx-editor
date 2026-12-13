@@ -4,8 +4,17 @@ import { WML_NAMESPACE_URI, type OoxmlElement } from '../package/ooxml-tree.ts';
 import { readTwipsMeasure } from '../units.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
-export function changedLanguages(site: RevisionSite): string[] {
-  if (!site.propertyChange || !site.parent) return [];
+type FormattingSite = Pick<RevisionSite, 'node' | 'parent'>;
+
+export function formattingDetails(site: FormattingSite) {
+  return {
+    formattingLanguages: changedLanguages(site),
+    formattingChanges: changedFormatting(site),
+  };
+}
+
+function changedLanguages(site: FormattingSite): string[] {
+  if (!site.parent) return [];
   // The three w:lang attributes share one property (CT_Language,
   // ECMA-376 Part 1 §17.3.2.20).
   const language = (properties: OoxmlElement | undefined) => {
@@ -85,8 +94,8 @@ function propertyMask(properties: OoxmlElement | undefined): number {
   return mask;
 }
 
-export function changedFormatting(site: RevisionSite): ReviewFormattingChange[] {
-  if (!site.propertyChange || !site.parent) return [];
+function changedFormatting(site: FormattingSite): ReviewFormattingChange[] {
+  if (!site.parent) return [];
   const old = site.node.children.find(
     (child) =>
       child.kind !== 'textValue' &&

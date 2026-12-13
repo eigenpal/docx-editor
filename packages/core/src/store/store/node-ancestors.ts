@@ -1,6 +1,7 @@
 // The ancestors of a few nodes, for walks that only act near them.
 
 import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { partIndexes } from '../package/ooxml-index-storage.ts';
 import type { OoxmlPart } from '../package/ooxml-tree.ts';
 
 /**
@@ -19,4 +20,19 @@ export function ancestorIdsOf(part: OoxmlPart, ids: Iterable<string>): ReadonlyS
   }
   ancestors.add(part.root.id);
   return ancestors;
+}
+
+/**
+ * Prune a walk only when every id names one node in the existing index.
+ * With a target every few runs, visiting the tree once costs less than
+ * constructing most of it again as a set of ancestor ids.
+ */
+export function pathsToSparseTargets(
+  part: OoxmlPart,
+  targets: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  owners?: ReadonlyMap<string, unknown>
+): ReadonlySet<string> | undefined {
+  const index = partIndexes.get(part.root);
+  if (!index?.uniqueIds || (targets.size + (owners?.size ?? 0)) * 16 >= index.nodes.size) return;
+  return ancestorIdsOf(part, owners ? [...targets.keys(), ...owners.keys()] : targets.keys());
 }

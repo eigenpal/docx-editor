@@ -1,7 +1,7 @@
 // The revision queue of a story edited without touching anything the queue reads.
 
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
-import { reviewItemsAfterNewRun } from './review-block-patch.ts';
+import { reviewItemsAfterBlockEdit } from './review-block-patch.ts';
 import type { ReviewRevisionItem } from './review-items.ts';
 import { locatedSitesIfKnown, locateSites, type SiteLocation } from './review-site-locations.ts';
 import { collectRevisionSites, type RevisionSite } from './tree-op-revisions.ts';
@@ -125,7 +125,7 @@ function sameSite(
 }
 
 /**
- * Recompute the affected blocks for a new run. Otherwise reuse the previous
+ * Recompute the affected blocks for a new run, split, or join. Otherwise reuse the previous
  * queue if the edit cannot have changed it. Undefined requests a full derivation.
  *
  * Holds when only body paragraphs changed, each replaced by one with the same id and the same
@@ -145,7 +145,7 @@ export function reusedRevisionItems(
   const previousItems = itemsOf(previousRoot);
   if (!previousItems) return undefined;
   const previousPart = { ...part, root: previousRoot } as OoxmlPart;
-  const patched = reviewItemsAfterNewRun(previousPart, part, previousItems, derive);
+  const patched = reviewItemsAfterBlockEdit(previousPart, part, previousItems, derive);
   if (patched) return patched;
   const before = locatedSitesIfKnown(previousPart);
   if (!before) return undefined;

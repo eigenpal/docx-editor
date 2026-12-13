@@ -161,8 +161,10 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
   // The reads that decide a toggle skip the spans a format write does not change: generated
   // TOC text, and a span that holds no model text. An absolute position tab (`w:ptab`,
   // §17.3.3.23) is such a span: it takes no offset, so no write over a range reaches its run.
-  const readOnlySpan = (range: SourceRange): boolean =>
-    range.end <= range.start || tocHoldsSpan(storyPart(), range);
+  const readOnlySpan = () => {
+    const part = storyPart();
+    return (range: SourceRange): boolean => range.end <= range.start || tocHoldsSpan(part, range);
+  };
   // Paragraph formats skip the paragraphs that hold generated TOC field text (§17.16.5.68):
   // `applyOutsideToc` drops their `w:pPr` (`CT_PPr`, §17.3.1.26) writes. The toolbar's
   // paragraph values skip the same paragraphs, by the same predicate.
@@ -636,7 +638,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           : deps.paragraphOrder(),
         deps.defaultFontFamily?.() ?? null,
         read.caretSpan,
-        readOnlySpan,
+        readOnlySpan(),
         readOnlyParagraph
       ),
       // The mark's face first, so an armed format still answers over it.
@@ -726,7 +728,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
             cells,
             value,
             deps.paragraphOrder(),
-            readOnlySpan
+            readOnlySpan()
           )
         : pendingPropertyState(read.markFace ?? null, localName, value) === true;
       // A pending entry answers for the toggle state ahead of the document — pressing Bold

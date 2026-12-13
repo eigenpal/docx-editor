@@ -4,6 +4,7 @@
 // imports only its types: the segments module passes in the offset index it already built.
 
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
+import { CONTROL, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { isFieldChrome } from '../package/field-nodes.ts';
 import { inlineContainersOf, isContentControlNode, refusesTypedContent } from './tree-op-nodes.ts';
 import type { InsertionSite, ParagraphOffsetIndex } from './tree-op-segments.ts';
@@ -77,6 +78,7 @@ const holdsControl = new WeakMap<OoxmlParagraphNode, boolean>();
 
 /** Whether any content control sits inside the paragraph. Paragraph nodes are immutable. */
 export function holdsContentControl(paragraph: OoxmlParagraphNode): boolean {
+  if (!(paragraphContentFlags(paragraph) & CONTROL)) return false;
   let held = holdsControl.get(paragraph);
   if (held === undefined) {
     const walk = (node: OoxmlNode): boolean =>

@@ -371,8 +371,16 @@ export function planRangeDeletion(
    */
   replacement = false
 ): RangeDeletionPlan {
-  const textOf = (paragraphId: string): string =>
-    rewritten.get(paragraphId) ?? paragraphTextFromLayout(layout, paragraphId);
+  // The control check, visible range and last painted offset all read
+  // the same w:p (CT_P, §17.3.1.22) from this one layout.
+  const textById = from.paragraphId === to.paragraphId ? null : new Map<string, string>();
+  const textOf = (paragraphId: string): string => {
+    const known = rewritten.get(paragraphId) ?? textById?.get(paragraphId);
+    if (known !== undefined) return known;
+    const text = paragraphTextFromLayout(layout, paragraphId);
+    textById?.set(paragraphId, text);
+    return text;
+  };
   // A replacement unwraps each `contentLocked` control whose whole content it holds, then
   // replaces the range as plain text (`locked-control-replacement.ts`).
   if (replacement && !removal && !tracked) {
@@ -686,7 +694,15 @@ export function planRangeDeletion(
     if (!ids) removedUnder.set(host.id, (ids = hiddenMarkRemovedIds(host.children, view)));
     return ids;
   };
-  const eventualParagraphsUnder = (host: OoxmlElement): string[] => {
+  // Keep the post-removal order of w:p (CT_P, §17.3.1.22) once
+  // per host. A long selection checks each neighbouring pair.
+  const sequences = new Map<
+    OoxmlElement,
+    { ids: string[]; positions: Map<string, number> | undefined }
+  >();
+  const eventualParagraphsUnder = (host: OoxmlElement) => {
+    const known = sequences.get(host);
+    if (known) return known;
     const ids: string[] = [];
     const visit = (nodes: readonly OoxmlNode[]): void => {
       for (const child of nodes) {
@@ -707,7 +723,14 @@ export function planRangeDeletion(
       }
     };
     visit(host.children);
-    return ids;
+    const positions = lastIndex - firstIndex > 1 ? new Map<string, number>() : undefined;
+    if (positions) {
+      // Match indexOf even for a repeated id.
+      for (let i = ids.length - 1; i >= 0; i--) positions.set(ids[i]!, i);
+    }
+    const sequence = { ids, positions };
+    sequences.set(host, sequence);
+    return sequence;
   };
 
   // The paragraphs a join from `before` to `after` must absorb on the way — none when they
@@ -715,11 +738,11 @@ export function planRangeDeletion(
   const bridgeBetween = (before: string, after: string): string[] | null => {
     const host = eventualHost(before);
     if (!host || eventualHost(after) !== host) return null;
-    const sequence = eventualParagraphsUnder(host);
-    const start = sequence.indexOf(before);
-    const end = sequence.indexOf(after);
+    const { ids, positions } = eventualParagraphsUnder(host);
+    const start = positions ? (positions.get(before) ?? -1) : ids.indexOf(before);
+    const end = positions ? (positions.get(after) ?? -1) : ids.indexOf(after);
     if (start === -1 || end <= start) return null;
-    const between = sequence.slice(start + 1, end);
+    const between = ids.slice(start + 1, end);
     if (between.length === 0) return between;
     const removed = hiddenUnder(host);
     return between.every((id) => removed.has(id)) ? between : null;

@@ -4,11 +4,7 @@ import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import { paragraphTextOf } from './tree-op-apply.ts';
 import { deepParagraphOrderOfPart } from './review-paragraph-order.ts';
 import { enforcesFormsProtection } from './forms-protection.ts';
-import {
-  contentControlBindingRefusal,
-  contentControlLockRefusal,
-  formsProtectionRefusal,
-} from './tree-op-content-controls.ts';
+import { contentControlEditRefusal, formsProtectionRefusal } from './tree-op-content-controls.ts';
 import { textFormFieldForEdit } from './text-form-fields.ts';
 import { protectedTextFormEditRefusal } from './tree-op-field-results.ts';
 import type { TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
@@ -39,10 +35,7 @@ export function formsProtectionCommandRefusal(
   if (!enforcesFormsProtection(settings)) return null;
   const refusal = (op: TreeDocOp, current = part) =>
     formsProtectionRefusal(current, settings, op, command.fieldId) ??
-    (restylePassesContentLock(op, command.contentLockPolicy)
-      ? null
-      : contentControlLockRefusal(current, op)) ??
-    contentControlBindingRefusal(current, op);
+    contentControlEditRefusal(current, op, restylePassesContentLock(op, command.contentLockPolicy));
   if (command.intent === 'document') return 'locked';
   let { anchor: from, head: to } = command.selection;
   const order = deepParagraphOrderOfPart(part);

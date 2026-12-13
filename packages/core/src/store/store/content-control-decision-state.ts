@@ -47,8 +47,13 @@ function shownText(node: OoxmlNode): string {
   return node.children.map(shownText).join('');
 }
 
-/** The stateful controls around the decided changes, found by climbing the parent index. */
-function controlsAround(before: OoxmlPart, decidedIds: Iterable<string>): readonly string[] {
+/** Locate enclosing w:sdt before the edit transfers the parent index.
+ * CT_SdtBlock, CT_SdtRow, CT_SdtRun, CT_SdtCell, ECMA-376 Part 1
+ * §§17.5.2.29, 17.5.2.30, 17.5.2.31, 17.5.2.32. */
+export function decidedControls(
+  before: OoxmlPart,
+  decidedIds: Iterable<string>
+): readonly string[] {
   const ids = new Set<string>();
   for (const id of decidedIds) {
     for (let parent = parentNodeOf(before, id); parent; parent = parentNodeOf(before, parent.id))
@@ -159,17 +164,16 @@ function withoutFullDate(sdtPr: OoxmlElement): OoxmlElement {
 }
 
 /**
- * After a decision on the changes `decidedIds` names, set each stateful control around them
- * from the text the decision left. Returns `after` itself when nothing needed it.
+ * Set each surviving control's w:sdtPr (CT_SdtPr, §17.5.2.38)
+ * from the text the decision left.
  */
 export function syncDecidedControlStates(
-  before: OoxmlPart,
-  decidedIds: Iterable<string>,
+  controls: readonly string[],
   after: OoxmlPart,
   options?: EditOptions
 ): OoxmlPart {
   let current = after;
-  for (const controlId of controlsAround(before, decidedIds)) {
+  for (const controlId of controls) {
     const control = findNode(current, controlId);
     if (!control || control.kind !== 'contentControl') continue;
     const edits = stateEdits(control);

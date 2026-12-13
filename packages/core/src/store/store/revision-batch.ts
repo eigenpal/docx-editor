@@ -4,11 +4,7 @@ import {
   guardKeepsRevisions,
   holdsGuardedControls,
 } from './revision-content-lock.ts';
-import {
-  boundTableAlignments,
-  bundledTableHistories,
-  unboundTableHistories,
-} from './revision-table-unbound-history.ts';
+import { bundledTableHistories, tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { deferredTableGridSites } from './revision-table-grid-history.ts';
 import { planOrdinaryMoves } from './revision-move-ranges.ts';
 import {
@@ -20,14 +16,14 @@ import {
   revisionAttribute,
   tableMergeDependencies,
 } from './revision-table-plan.ts';
-import { ancestorIdsOf } from './node-ancestors.ts';
+import { ancestorIdsOf, pathsToSparseTargets } from './node-ancestors.ts';
 import { paragraphMergeSources } from './revision-paragraph-merge.ts';
 import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
 import { emptiedMovedRows, movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
-import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
+import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { revisionItemsOf } from './review-reads.ts';
 import { reviewItemKey, revisionSiteNodeIdsOf, type ReviewRevisionItem } from './review-items.ts';
@@ -154,6 +150,52 @@ export function planRevisionBatch(
   return rest;
 }
 
+/**
+ * An explicit decision on w:rPrChange (CT_RPrChange, §17.13.5.31)
+ * in a direct body run has no enclosing change, table, or control.
+ * Require every site in the card, and exclude other records in the
+ * properties a rejection replaces. Keep the usual planning and guards.
+ */
+function isolatedRunDecision(
+  part: OoxmlPart,
+  key: string,
+  items: readonly ReviewRevisionItem[],
+  sites: RevisionSite[]
+) {
+  const item = items.find((entry) => reviewItemKey(entry) === key);
+  if (!item || item.readOnly || item.formattingKind !== 'rPrChange') return;
+  const ids = new Set(revisionSiteNodeIdsOf(item));
+  if (!ids.size) return;
+  const own = sites.filter((site) => ids.has(site.node.id));
+  if (own.length !== ids.size) return;
+  for (const { node, parent, propertyChange, refused } of own) {
+    if (
+      refused ||
+      !propertyChange ||
+      node.localName !== 'rPrChange' ||
+      parent?.kind !== 'runProperties' ||
+      cachedUniqueNode(part.root, node.id) !== node
+    )
+      return;
+    for (const child of parent.children)
+      if (child !== node && (child.children.length || revisionAttribute(child, 'id') !== undefined))
+        return;
+    // w:r, w:p and w:body (CT_R, CT_P, CT_Body, §§17.3.2.25, 17.3.1.22, 17.2.2).
+    const run = parentNodeOf(part, parent.id);
+    if (run?.kind !== 'run') return;
+    const paragraph = parentNodeOf(part, run.id);
+    if (paragraph?.kind !== 'paragraph') return;
+    const body = parentNodeOf(part, paragraph.id);
+    if (body?.kind !== 'body' || parentNodeOf(part, body.id) !== part.root) return;
+  }
+  for (const other of items) {
+    if (other === item) continue;
+    if (reviewItemKey(other) === key) return;
+    for (const id of revisionSiteNodeIdsOf(other)) if (ids.has(id)) return;
+  }
+  return { items: [item], sites: own };
+}
+
 function planRevisionBatchOnce(
   part: OoxmlPart,
   action: 'accept' | 'reject',
@@ -163,12 +205,25 @@ function planRevisionBatchOnce(
 ): ReturnType<typeof planRevisionBatch> & { partial?: readonly string[] } {
   const root = scopeRoot ?? part.root;
   const scopedPart = root.kind === 'textValue' ? part : { ...part, root };
-  const items = revisionItemsOf(scopedPart);
-  const allSites = keys === undefined ? collectRevisionSites(scopedPart) : [];
-  const auxiliaryIds = [
-    ...unboundTableHistories(scopedPart, allSites),
-    ...allSites.filter((site) => site.node.localName === 'numberingChange').map((s) => s.node.id),
-  ];
+  const queue = revisionItemsOf(scopedPart);
+  const records = keys && (!keys.length || !queue.length) ? [] : collectRevisionSites(scopedPart);
+  const isolated =
+    options?.explicit && keys?.length === 1 && !scopeRoot && queue.length >= 64
+      ? isolatedRunDecision(scopedPart, keys[0]!, queue, records)
+      : undefined;
+  const items = isolated?.items ?? queue;
+  const sites = isolated?.sites ?? records;
+  const {
+    histories,
+    unboundHistories,
+    boundAlignments: alignments,
+  } = tableHistoryDecisions(scopedPart, sites);
+  const auxiliaryIds = keys
+    ? []
+    : [
+        ...unboundHistories,
+        ...sites.filter((site) => site.node.localName === 'numberingChange').map((s) => s.node.id),
+      ];
   const cleanup: TreeDocOp[] = auxiliaryIds.length
     ? [
         {
@@ -195,7 +250,6 @@ function planRevisionBatchOnce(
     const item = byKey.get(key);
     if (item) for (const id of revisionSiteNodeIdsOf(item)) selectedSites.add(id);
   }
-  const sites = collectRevisionSites(scopedPart);
   const movePlan = planOrdinaryMoves(root, sites, selectedSites, action);
   for (const id of movePlan.selected) selectedSites.add(id);
   // A named move resolves both of its halves together, and so does a vertical cell merge with
@@ -222,12 +276,13 @@ function planRevisionBatchOnce(
   // names, so it never removes another author's cell; otherwise the width resolves alone.
   // A table alignment entry stays pending when a decision removes the cell that held part of
   // its history: the rest of the entry keeps the alignment's rows (see `keepAlignmentRows`).
-  const alignments = boundTableAlignments(scopedPart, sites);
   const alignmentEntries = new Set(
-    items
-      .map(revisionSiteNodeIdsOf)
-      .filter((ids) => ids.some((id) => alignments.has(id)))
-      .flat()
+    alignments.size
+      ? items
+          .map(revisionSiteNodeIdsOf)
+          .filter((ids) => ids.some((id) => alignments.has(id)))
+          .flat()
+      : []
   );
   const named = new Set(selectedSites);
   const namedAuthors = new Set([...named].map(authorOf));
@@ -249,7 +304,7 @@ function planRevisionBatchOnce(
     // A tracked row move: its moved paragraph marks decide with its text.
     ...movedRowGroups(root, sites).filter((group) => !group.some((id) => arrived.has(id))),
     ...widthPairs,
-    ...bundledTableHistories(scopedPart, sites),
+    ...bundledTableHistories(histories, sites),
   ];
   if (options?.explicit) {
     // A pair can reach part of another change, which then resolves whole: repeat until the
@@ -371,7 +426,7 @@ function planRevisionBatchOnce(
         }
       }
     }
-    if (selectedSites.has(site.node.id) && tableRevisionContentTarget(part, site, action)) {
+    if (selectedSites.has(site.node.id)) {
       const target = tableRevisionContentTarget(part, site, action);
       if (target && !site.refused) {
         owners.set(target.id, index);
@@ -382,11 +437,7 @@ function planRevisionBatchOnce(
   // Accepting a row move removes its moved-away rows whole, with another author's row
   // insertion (`w:trPr/w:ins`, 17.13.5.17) and the changes inside them.
   if (action === 'accept')
-    for (const [rowId, marks] of emptiedMovedRows(
-      part,
-      sites.filter((site) => selectedSites.has(site.node.id)),
-      action
-    )) {
+    for (const [rowId, marks] of emptiedMovedRows(part, selectedTableSites, action)) {
       const owner = indices.get(marks[0]!);
       if (owner !== undefined) removeRoot(rowId, owner);
     }
@@ -433,10 +484,16 @@ function planRevisionBatchOnce(
     keptAlone(ancestor) &&
     !keptAlone(own);
   // A subtree holding no site and no owner joins nothing, so the walk keeps to their ancestors.
-  const reached = ancestorIdsOf(scopedPart, [...indices.keys(), ...owners.keys()]);
-  const visit = (node: OoxmlNode, ancestor?: number): void => {
-    if (!reached.has(node.id)) return;
+  const reached = pathsToSparseTargets(scopedPart, indices, owners);
+  // The walk already sees every ancestor of every site. Remember which
+  // sites can be inside a removal for an explicit decision. When a
+  // removal is refused, this set stays conservative. Adding a removal
+  // always repeats this walk before the next decision.
+  const insideCandidate = new Set<string>();
+  const visit = (node: OoxmlNode, ancestor?: number, inside = false): void => {
+    if (reached && !reached.has(node.id)) return;
     const site = indices.get(node.id);
+    if (inside && site !== undefined) insideCandidate.add(node.id);
     const owner = owners.get(node.id);
     if (site !== undefined && owner !== undefined) join(owner, site);
     const own = site ?? owner;
@@ -451,7 +508,12 @@ function planRevisionBatchOnce(
       (own !== undefined && ancestor !== undefined && lockSeparates(ancestor, own));
     if (own !== undefined && ancestor !== undefined && !independent) join(ancestor, own);
     const next = own ?? ancestor;
-    if (node.kind !== 'textValue') for (const child of node.children) visit(child, next);
+    if (node.kind !== 'textValue') {
+      const below =
+        inside ||
+        (options?.explicit === true && removedRoots.size > 0 && removedRoots.has(node.id));
+      for (const child of node.children) visit(child, next, below);
+    }
   };
   visit(root);
   for (const range of namedMoves) {
@@ -471,12 +533,19 @@ function planRevisionBatchOnce(
   const groups = new Map<number, typeof sites>();
   const buildGroups = (): void => {
     groups.clear();
-    for (const [index, site] of sites.entries()) {
+    // Only selected sites and removal owners use a group's decision.
+    // Include all their peers, even those outside the filter. An
+    // unselected peer can still prevent the whole decision.
+    const include = (index: number): void => {
       const id = find(index);
-      const group = groups.get(id) ?? [];
-      group.push(site);
-      groups.set(id, group);
+      if (!groups.has(id)) groups.set(id, []);
+    };
+    for (const siteId of selectedSites) {
+      const index = indices.get(siteId);
+      if (index !== undefined) include(index);
     }
+    for (const index of rootOwners.values()) include(index);
+    for (const [index, site] of sites.entries()) groups.get(find(index))?.push(site);
   };
   buildGroups();
   const isContentWrapper = (node: OoxmlNode) =>
@@ -488,15 +557,21 @@ function planRevisionBatchOnce(
   // markers beside that content do not keep it.
   const sweptEmpty = (node: OoxmlNode | null): boolean => {
     if (!node || node.kind === 'textValue' || !isContentWrapper(node)) return false;
-    const content = node.children.filter(
-      (child) => child.kind !== 'textValue' && !isInertMarker(child)
-    );
-    return content.length > 0 && content.every((child) => removedRoots.has(child.id));
+    let hasContent = false;
+    for (const child of node.children) {
+      if (child.kind === 'textValue' || isInertMarker(child)) continue;
+      if (!removedRoots.has(child.id)) return false;
+      hasContent = true;
+    }
+    return hasContent;
   };
   // A change inside removed content, or emptied by it, goes with it in an explicit decision, so
   // it does not leave the group incomplete.
   const removedBySelection = (id: string): boolean => {
     if (!options?.explicit || !removedRoots.size) return false;
+    const index = indices.get(id);
+    if (!scopeRoot && index !== undefined && !insideCandidate.has(id))
+      return sweptEmpty(sites[index]!.node);
     for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id))
       if (removedRoots.has(node.id)) return true;
     return sweptEmpty(findNode(part, id));
@@ -563,12 +638,16 @@ function planRevisionBatchOnce(
         );
         if (blocking) {
           reasons.set(id, 'incomplete-group');
-          details.set(id, blockingStructure(blocking));
+          // Only a selected change can report a skip detail.
+          if (touched) details.set(id, blockingStructure(blocking));
         }
       }
     }
   };
-  // What an unselected site in a deciding group is to the decision, for telemetry and hosts.
+  // Filtered w:ins and w:del (CT_RunTrackChange, ECMA-376 Part 1
+  // §§17.13.5.18, 17.13.5.14) can enclose selected changes. The selection
+  // is fixed before groups settle. Walk its ancestors once per plan.
+  let selectedAncestors: ReadonlySet<string> | undefined;
   const blockingStructure = (site: RevisionSite): RevisionBatchSkipDetail => {
     if (paired.has(site.node.id)) return 'paired-change';
     for (let node = parentNodeOf(part, site.node.id); node; node = parentNodeOf(part, node.id)) {
@@ -576,12 +655,9 @@ function planRevisionBatchOnce(
       if (owners.has(node.id)) return 'replaced-properties';
     }
     if (sweptEmpty(site.node)) return 'emptied-change';
-    const encloses = [...selectedSites].some((id) => {
-      for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id))
-        if (node.id === site.node.id) return true;
-      return false;
-    });
-    return encloses ? 'enclosing-change' : 'grouped-change';
+    // The blocking site is unselected, so it cannot match itself.
+    selectedAncestors ??= ancestorIdsOf(part, selectedSites);
+    return selectedAncestors.has(site.node.id) ? 'enclosing-change' : 'grouped-change';
   };
   const markReadOnly = (): void => {
     for (const item of items) {
@@ -717,16 +793,18 @@ function planRevisionBatchOnce(
       removedRoots.delete(root);
       rootOwners.delete(root);
     }
-  const swept = options?.explicit
-    ? items.filter((item) => {
-        if (selected.has(reviewItemKey(item))) return false;
-        const ids = revisionSiteNodeIdsOf(item);
-        return ids.length > 0 && ids.every(removedBySelection);
-      })
-    : [];
+  const swept =
+    options?.explicit && removedRoots.size
+      ? items.filter((item) => {
+          if (selected.has(reviewItemKey(item))) return false;
+          const ids = revisionSiteNodeIdsOf(item);
+          return ids.length > 0 && ids.every(removedBySelection);
+        })
+      : [];
   // Changes the decision removes only in part, for the caller to decide whole. A table row or
   // cell the selection removes counts even when the part it removes keeps the group pending.
   const insideRemoval = (id: string): boolean => {
+    if (!removedTables.size) return removedBySelection(id);
     for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id))
       if (removedTables.has(node.id)) return true;
     return removedBySelection(id);
@@ -736,19 +814,21 @@ function planRevisionBatchOnce(
     const index = indices.get(id);
     return index !== undefined && TABLE_HISTORY_NAMES.has(sites[index]!.node.localName);
   };
-  const partial = options?.explicit
-    ? items.filter((item) => {
-        if (selected.has(reviewItemKey(item))) return false;
-        const ids = revisionSiteNodeIdsOf(item);
-        const outside = ids.filter((id) => !insideRemoval(id));
-        return (
-          outside.length < ids.length &&
-          outside.length > 0 &&
-          outside.every(formattingOnly) &&
-          !ids.some((id) => alignmentEntries.has(id))
-        );
-      })
-    : [];
+  const partial =
+    options?.explicit && (removedTables.size || removedRoots.size)
+      ? items.filter((item) => {
+          if (selected.has(reviewItemKey(item))) return false;
+          const ids = revisionSiteNodeIdsOf(item);
+          if (ids.length < 2) return false;
+          const outside = ids.filter((id) => !insideRemoval(id));
+          return (
+            outside.length < ids.length &&
+            outside.length > 0 &&
+            outside.every(formattingOnly) &&
+            !ids.some((id) => alignmentEntries.has(id))
+          );
+        })
+      : [];
   for (const item of swept)
     resolved.push({
       key: reviewItemKey(item),
@@ -757,7 +837,7 @@ function planRevisionBatchOnce(
       revisionKind: item.revisionKind,
       ...(item.formattingKind ? { formattingKind: item.formattingKind } : {}),
     });
-  let remaining = items.length - resolved.length;
+  let remaining = queue.length - resolved.length;
   // Removing a row can make two formerly separated formatting groups adjacent.
   // Partial outcomes must count the resulting queue, not subtract from the old one.
   if (remaining > 0 && siteNodeIds.length && options?.countRemaining !== false) {

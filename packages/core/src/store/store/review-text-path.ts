@@ -45,7 +45,11 @@ export function plainRun(node: OoxmlNode): boolean {
 }
 
 /** Both roots have the same direct path to one edited paragraph. */
-export function reviewTextPath(before: OoxmlPart, after: OoxmlPart) {
+export function reviewTextPath(
+  before: OoxmlPart,
+  after: OoxmlPart,
+  formattingDecision?: (old: OoxmlElement, next: OoxmlElement) => boolean
+) {
   const body = changedChild(before.root, after.root);
   if (!body || body[0].kind !== 'body') return null;
   let pair = changedChild(body[0], body[1]);
@@ -77,7 +81,11 @@ export function reviewTextPath(before: OoxmlPart, after: OoxmlPart) {
   const [old, next] = pair;
   if (old.kind !== 'paragraph' || next.kind !== 'paragraph') return null;
   const flags = paragraphContentFlags(old) | paragraphContentFlags(next);
-  if (flags & (MOVE_START | FIELD | DRAWING)) return null;
+  // Only a proved decision on the properties of direct text runs can
+  // leave w:fldChar (CT_FldChar, §17.16.18) and w:drawing (CT_Drawing,
+  // §17.3.3.9) in place. Keep the stricter test for all text edits.
+  const formatting = block === old && formattingDecision?.(old, next) === true;
+  if (!formatting && flags & (MOVE_START | FIELD | DRAWING)) return null;
   // The saved properties in w:pPrChange (CT_PPrChange, §17.13.5.29) also
   // set the conservative nesting flag. Check for an actual nested paragraph.
   if (flags & NESTED_PARAGRAPH && (paragraphNestsParagraphs(old) || paragraphNestsParagraphs(next)))
@@ -86,5 +94,5 @@ export function reviewTextPath(before: OoxmlPart, after: OoxmlPart) {
   // depend on w:moveFrom/w:moveTo marks (CT_TrackChange, §§17.13.5.21, 17.13.5.26).
   const moves = paragraphsWithOrdinaryMoves(before.root);
   if (moves === 'everywhere' || moves.has(old.id) || movedMarkOf(old)) return null;
-  return { old, next, block, rowMarker };
+  return { old, next, block, rowMarker, formatting };
 }

@@ -9,7 +9,7 @@ import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
-import { applyTreeOp } from '../store/store/tree-ops.ts';
+import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
 import {
   insertImageRefusal,
   type InsertImageInput,
@@ -158,22 +158,15 @@ export function createImageOps(deps: {
     const key = JSON.stringify([ops, at, bias ?? '', author ?? '', currentFieldResultsMode()]);
     if (lastRangeDryRun?.part === part && lastRangeDryRun.key === key)
       return lastRangeDryRun.result;
-    let working = part;
-    let result: string | null = null;
-    for (const op of ops) {
-      const applied = applyTreeOp(working, op, { deferValidation: true });
-      if (!applied.ok) {
-        result = applied.reason;
-        break;
-      }
-      working = applied.part;
-    }
-    result ??= insertImageRefusal(working, {
-      paragraphId: at.paragraphId,
-      offset: at.offset,
-      ...(bias ? { bias } : {}),
-      ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
-    });
+    const { part: working, refusal } = previewRangeDeletion(part, ops);
+    const result =
+      refusal ??
+      insertImageRefusal(working, {
+        paragraphId: at.paragraphId,
+        offset: at.offset,
+        ...(bias ? { bias } : {}),
+        ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
+      });
     // The w:drawing probe (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) returns
     // the index to the temporary story. Restore the selected text's entries
     // before the next command or selection query reads the published story.

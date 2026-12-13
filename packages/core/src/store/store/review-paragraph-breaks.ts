@@ -1,6 +1,7 @@
 // Review treats adjacent text and paragraph marks as one insertion/deletion, even when
 // the file gives each site a separate revision id. Keep every site for atomic resolution.
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { NESTED_PARAGRAPH, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
@@ -15,6 +16,7 @@ const paragraphBelowCache = new WeakMap<OoxmlNode, boolean>();
 /** Whether a paragraph sits strictly below `node`, as in a text box inside a paragraph. */
 function holdsParagraphBelow(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & NESTED_PARAGRAPH)) return false;
   const cached = paragraphBelowCache.get(node);
   if (cached !== undefined) return cached;
   const result = node.children.some(

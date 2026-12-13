@@ -51,8 +51,7 @@ import {
   validateSetContentControlValue,
 } from './tree-op-validate-controls.ts';
 import {
-  contentControlBindingRefusal,
-  contentControlLockRefusal,
+  contentControlEditRefusal,
   isWritableContentControlMetadata,
 } from './tree-op-content-controls.ts';
 import {
@@ -319,16 +318,12 @@ export function validateTreeOp(
   // not their look lets it past the content half of the lock. Neither op it covers removes a
   // control, so the removal half has nothing to ask; `w:dataBinding` still refuses below.
   const restylePasses = restylePassesContentLock(op, policy);
-  if (op.op !== 'deleteBlock' && !restylePasses) {
-    const lockRefusal = contentControlLockRefusal(part, op);
-    if (lockRefusal) return lockRefusal;
-  }
-
-  // A binding is the same shape of refusal from the other direction: not "you may not change
-  // this" but "this engine cannot change it without desyncing the part it mirrors". Checked here
-  // so every content mutation meets it, not only the value write that names the control.
-  const bindingRefusal = contentControlBindingRefusal(part, op);
-  if (bindingRefusal) return bindingRefusal;
+  const controlRefusal = contentControlEditRefusal(
+    part,
+    op,
+    op.op === 'deleteBlock' || restylePasses
+  );
+  if (controlRefusal) return controlRefusal;
   if (isDrawingTreeDocOp(op)) return null;
 
   if (

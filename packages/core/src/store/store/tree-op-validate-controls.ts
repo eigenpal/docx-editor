@@ -11,7 +11,8 @@ import {
 } from '../package/content-control-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import { canTrackContentControl } from './tracked-content-control-insert.ts';
-import { findNode } from '../package/ooxml-edit.ts';
+import { cachedUniqueNode, findNode } from '../package/ooxml-edit.ts';
+import { holdsContentControl } from './tree-op-restricted-edge.ts';
 import {
   enclosingContentControls,
   INSERTABLE_CONTENT_CONTROL_TYPES,
@@ -82,6 +83,11 @@ export function contentControlAtCaret(
   end: number,
   bias?: TextInsertionBias
 ): ReturnType<typeof findContentControl> {
+  // Without an inline w:sdt (CT_SdtRun, §17.5.2.31), every run in
+  // this w:p (CT_P, §17.3.1.22) has the paragraph's enclosing controls.
+  if (cachedUniqueNode(part.root, paragraph.id) === paragraph && !holdsContentControl(paragraph)) {
+    return innermostContentControlAround(part, paragraph.id);
+  }
   const segments = segmentsOf(paragraph);
   const overlapping = segments.filter((segment) => segment.start < end && segment.end > start);
   if (overlapping.length > 0) {
@@ -163,6 +169,16 @@ export function rangeTouchesContentRestriction(
   end: number,
   { bias, restyle = false, struckWhole }: ContentEditCheck = {}
 ): TreeOpRejection | null {
+  // Only rule out controls by checking both directions. The ancestry
+  // check includes block, row and cell w:sdt (CT_SdtBlock, CT_SdtRow,
+  // CT_SdtCell, §§17.5.2.29, 17.5.2.30, 17.5.2.32). The subtree check also
+  // recognizes generic w:sdt and has no control enumeration limit.
+  if (
+    cachedUniqueNode(part.root, paragraph.id) === paragraph &&
+    !holdsContentControl(paragraph) &&
+    !innermostContentControlAround(part, paragraph.id)
+  )
+    return null;
   // The landing resolver moved this insert out of where the run rule below would put it, so
   // validate the place it actually lands.
   if (
