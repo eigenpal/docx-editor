@@ -52,6 +52,7 @@ interface FormOptions {
   footnotePage?: 0 | 1;
   numbering?: string;
   balanced?: boolean;
+  fixedParagraphSpacing?: boolean;
   keepWholeTables?: boolean;
   reference?: boolean;
 }
@@ -72,6 +73,7 @@ export async function checkPeers(
     footnotePage = 1,
     numbering,
     balanced,
+    fixedParagraphSpacing,
     keepWholeTables,
     reference,
     checkbox,
@@ -131,6 +133,7 @@ export async function checkPeers(
         (hyphenate ? '<w:autoHyphenation/>' : '') +
         '<w:compat>' +
         (balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : '') +
+        (fixedParagraphSpacing ? '<w:doNotUseHTMLParagraphAutoSpacing/>' : '') +
         (keepWholeTables ? '<w:doNotBreakWrappedTables/>' : '') +
         (mode === 11 ? '<w:splitPgBreakAndParaMark/>' : '') +
         `<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,

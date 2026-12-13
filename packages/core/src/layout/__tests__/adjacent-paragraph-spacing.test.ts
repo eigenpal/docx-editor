@@ -194,6 +194,20 @@ describe('body paragraphs', () => {
     expect(bodyPitch(mixed, FLAG)).toBeCloseTo(LINE + 24, 6);
   });
 
+  test('only the first paragraph suppresses spacing next to its same-style neighbor', () => {
+    const first = paragraph('One', 'w:after="200"', '<w:contextualSpacing/>');
+    for (const before of [60, 240]) {
+      const body =
+        first + paragraph('Two', `w:before="${before}"`, '<w:contextualSpacing w:val="0"/>');
+      // Fixed gaps add. The second gap survives even when the first is larger.
+      expect(bodyPitch(body, FLAG)).toBeCloseTo(LINE + before / 20, 6);
+      expect(bodyPitch(body)).toBeCloseTo(LINE + Math.max(0, before / 20 - 10), 6);
+      const table = `<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl>`;
+      const [a, b] = cellParagraphs(layout(table, FLAG));
+      expect(firstLineY(b!) - firstLineY(a!)).toBeCloseTo(LINE + before / 20, 6);
+    }
+  });
+
   test('before-spacing is still dropped at the top of a page the paragraph moved to', () => {
     // 12 + LINE + 12 leaves about 13pt on a 50pt page: not enough for 12pt before and a line.
     const result = layout(TWO, FLAG, 50);

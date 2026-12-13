@@ -8,13 +8,17 @@ import type { TextMeasurer } from '@docx-editor.dev/core/layout';
 import { createFixedMeasurer } from '../../../../core/src/layout/fixed-measurer.ts';
 import { checkPeers } from './document-form-peer-support.ts';
 
-function justifiedCell(width: number, runs: string): string {
+function formCell(width: number, paragraphs: string): string {
   return (
     `<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${width}"/><w:tblLayout w:type="fixed"/>` +
     '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
     `</w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc>` +
-    `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p></w:tc></w:tr></w:tbl>`
+    `${paragraphs}</w:tc></w:tr></w:tbl>`
   );
+}
+
+function justifiedCell(width: number, runs: string): string {
+  return formCell(width, `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p>`);
 }
 
 const form =
@@ -228,6 +232,46 @@ test('both editors preserve zero-width tabs during edits and after reopening', a
       expect(tabs[0]!.range.end).toBe(tabs[1]!.range.start);
       const label = spans[0]!;
       expect(spans.at(-1)!.box.x).toBeCloseTo(label.box.x + label.box.width, 5);
+    },
+  });
+});
+
+test('both editors keep the second fixed gap when only the first paragraph suppresses spacing', async () => {
+  const body =
+    formCell(
+      4000,
+      '<w:p><w:pPr><w:spacing w:after="100"/><w:contextualSpacing/></w:pPr><w:r><w:t>Entry</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:spacing w:before="60"/></w:pPr><w:r><w:t>Label</w:t></w:r></w:p>'
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Entry', 'Label']], {
+    fixedParagraphSpacing: true,
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(table) {
+      const [a, b] = table.rows[0]!.cells[0]!.blocks;
+      if (a?.kind !== 'paragraph' || b?.kind !== 'paragraph') throw Error('Missing paragraphs');
+      const first = a.lines[0]!.box;
+      expect(b.lines[0]!.box.y - first.y - first.height).toBeCloseTo(3, 6);
+    },
+  });
+});
+
+test('both editors place the custom tab before wrapping text at the cell margin', async () => {
+  const body =
+    formCell(
+      4000,
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="3800"/></w:tabs><w:ind w:right="400"/></w:pPr>' +
+        '<w:r><w:t>Entry</w:t><w:tab/><w:t xml:space="preserve"> Next</w:t></w:r></w:p>'
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Entry']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(table) {
+      const p = table.rows[0]!.cells[0]!.blocks[0];
+      if (p?.kind !== 'paragraph') throw Error('Missing paragraph');
+      expect(p.lines).toHaveLength(2);
+      const first = p.lines[0]!.spans;
+      const tab = first.find((s) => s.text === '\t')!;
+      expect(tab.box.x + tab.box.width - first[0]!.box.x).toBeCloseTo(190, 5);
+      expect(p.lines[1]!.spans.map((s) => s.text).join('')).toBe('Next');
     },
   });
 });

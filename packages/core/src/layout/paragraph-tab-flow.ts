@@ -150,7 +150,12 @@ export function tabClosesLine(
   // removes the advance, but a trailing w:tab (CT_Empty, §17.3.3.32) still
   // needs a line position. A full line moves it to the next line.
   if (lineFull && tabs.defaultIntervalPt === 0 && next.positionPt === currentX) return true;
-  if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
+  // ECMA-376 Part 1 §17.3.1.12 w:ind (CT_Ind) can end a line before the
+  // cell margin. A w:tab (CT_Empty, §17.3.3.32) can still reach a custom
+  // w:tab (CT_TabStop, §17.3.1.37) up to that margin in modern layout.
+  const withinMargin = opensPast !== undefined && !tabStopPastPen(next.positionPt, opensPast);
+  const pastCell = scope?.inTableCell === true && pastEdge && !withinMargin;
+  if ((lineFull || pastCell) && contentFollows) return true;
   if (
     contentFollows &&
     !edgeStopKeepsTabs &&

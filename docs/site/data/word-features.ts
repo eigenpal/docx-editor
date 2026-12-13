@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing. PDF export rounds baselines separately, and contextual spacing removes gaps between adjacent paragraphs with the same style. For different font heights, the tallest run sets extra spacing above single spacing unless a grid controls it.',
+      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For different font heights, the tallest run sets extra spacing above single spacing unless a grid controls it.',
   },
   {
     id: 'paragraphs.pagination',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. A zero default interval keeps only custom stops, including those that align text at the right edge. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
+      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. A zero default interval keeps only custom stops, including stops between the right indent and the cell margin. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
   },
   {
     id: 'paragraphs.frames',
