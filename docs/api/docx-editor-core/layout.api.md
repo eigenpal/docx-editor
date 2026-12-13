@@ -5353,6 +5353,8 @@ export interface TableFragmentRecord {
     // (undocumented)
     readonly kind: 'table';
     readonly nestingDepth: number;
+    // @internal
+    readonly positioned?: true;
     // (undocumented)
     readonly rows: readonly TableRowFragmentRecord[];
     readonly tableId: string;

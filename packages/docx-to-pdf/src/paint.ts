@@ -98,6 +98,34 @@ function rotatedCellMatrix(
   return `0 1 -1 0 ${n(left - top + height)} ${n(height - top - cell.height - left)} cm`;
 }
 
+/**
+ * A floating w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) has its own text flow
+ * under w:tblpPr (CT_TblPPr, §17.4.57). A w:framePr (CT_FramePr,
+ * §17.3.1.11) can group paragraphs and tables. Keep these groups together
+ * after the page's main text. A w:dropCap (ST_DropCap, §17.18.20)
+ * stays with its opening text.
+ */
+function* pageTextOrder(
+  lines: Iterable<SemanticSpanVisit[]>,
+  positioned: ReadonlySet<BlockFragmentRecord>
+): IterableIterator<SemanticSpanVisit[]> {
+  let pending: SemanticSpanVisit[][] | undefined;
+  for (const group of lines) {
+    const first = group[0]!;
+    if (first.story === 'body' && positioned.has(first.paragraph)) {
+      (pending ??= []).push(group);
+      continue;
+    }
+    // An inline text box has its own buffer. Its host still belongs to the body.
+    if (pending && first.rootStory !== 'body') {
+      yield* pending;
+      pending = undefined;
+    }
+    yield group;
+  }
+  if (pending) yield* pending;
+}
+
 function decorations(
   blocks: readonly BlockFragmentRecord[],
   x: number,
@@ -447,24 +475,27 @@ export async function paint(
   // Text in a vertical cell is laid out upright and turned when painted, so it too is
   // collected, per page and cell, and emitted under `rotatedCellMatrix` after the loop.
   const rotatedCellOf = new Map<BlockFragmentRecord, TableCellFragmentRecord>();
-  const markRotated = (blocks: readonly BlockFragmentRecord[], cell?: TableCellFragmentRecord) => {
+  const positionedText = new Set<BlockFragmentRecord>();
+  const indexCells = (
+    blocks: readonly BlockFragmentRecord[],
+    cell?: TableCellFragmentRecord,
+    positioned = false
+  ) => {
     for (const block of blocks) {
       work.tick();
       if (block.kind === 'paragraph') {
         if (cell) rotatedCellOf.set(block, cell);
+        const frame = block.positionedFrame;
+        if (positioned || (frame && !frame.dropCapLines)) positionedText.add(block);
         continue;
       }
+      const inFloat = positioned || (block.nestingDepth === 0 && !!block.positioned);
       for (const row of block.rows)
         for (const inner of row.cells)
-          markRotated(inner.blocks, cell ?? (inner.textDirection ? inner : undefined));
+          indexCells(inner.blocks, cell ?? (inner.textDirection ? inner : undefined), inFloat);
     }
   };
-  forEachSemanticStory(layout, (root) => markRotated(root.host.fragments));
-  // Text-box stories hold turned cells too: a box's own story and each group member's.
-  forEachSemanticDrawing(layout, ({ drawing }) => {
-    if (drawing.textboxStory) markRotated(drawing.textboxStory.fragments);
-    for (const member of drawing.groupTextboxStories ?? []) markRotated(member.story.fragments);
-  });
+  forEachStoryBlocks(indexCells);
   const rotatedBuffers = new Map<
     string,
     {
@@ -557,7 +588,8 @@ export async function paint(
   // current line needs the sound mark mapping. Keep its first visit for borders.
   let count = 0;
   for (const lines of pageGroups.values()) {
-    for (const group of lines.values()) {
+    const groups = lines.values();
+    for (const group of positionedText.size ? pageTextOrder(groups, positionedText) : groups) {
       if (group.length > 1) group.sort((a, b) => a.absoluteBox.x - b.absoluteBox.x);
       logicalText = !group.some((v) => (v.span.style.shaping?.level ?? 0) % 2 === 1);
       const composed =

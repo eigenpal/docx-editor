@@ -695,14 +695,12 @@ export interface ListMarkerPictureRecord {
 }
 
 /**
- * The part of one table that sits on one page.
- *
- * A table that crosses a page boundary produces one fragment per page it spans, which is
- * what lets it checkpoint like a paragraph: the flow loop places whole fragments, and
- * resuming after a table needs no knowledge of its interior.
+ * One fragment per page lets layout resume after a table without reopening its rows.
  */
 export interface TableFragmentRecord {
   readonly kind: 'table';
+  /** @internal The table has a separate position, even when rows continue in page flow. */
+  readonly positioned?: true;
   /** Source and positioning inputs needed to reconstruct wrapping on an incremental pass. */
   readonly floatingWrap?: {
     readonly anchorId: string;

@@ -56,6 +56,68 @@ function textRegions(stream: string) {
   }));
 }
 
+const label = (text: string) => `<w:p>${run(text)}</w:p>`;
+const table = (contents: string, position = '') =>
+  `<w:tbl><w:tblPr>${position}<w:tblW w:type="dxa" w:w="2600"/></w:tblPr>` +
+  '<w:tblGrid><w:gridCol w:w="2600"/></w:tblGrid>' +
+  `<w:tr><w:tc>${contents}</w:tc></w:tr></w:tbl>`;
+
+async function copiedText(input: Uint8Array) {
+  const result = await exportPdf(input, { useSystemFonts: false });
+  return textRegions(await pageStream(result.bytes))
+    .map((region) => region.text)
+    .join('');
+}
+
+test.each(['text', 'margin'])('copy the body before a table anchored to %s', async (anchor) => {
+  const position = `<w:tblpPr w:vertAnchor="${anchor}" w:tblpX="5000" w:tblpY="100"/>`;
+  const bytes = docx(
+    label('Start') +
+      table(label('Side') + table(label('Nested')) + '<w:p/>', position) +
+      label('Middle') +
+      table(label('Inline')) +
+      label('End')
+  );
+  expect(await copiedText(bytes)).toBe('StartMiddleInlineEndSideNested');
+});
+
+test('copy a table in a shared cell frame after the body', async () => {
+  const frame =
+    '<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="5000" w:y="2000"/>';
+  const framed = (text: string) => `<w:p><w:pPr>${frame}</w:pPr>${run(text)}</w:p>`;
+  const bytes = docx(
+    framed('Title') + table(framed('Left') + framed('Right')) + framed('Note') + label('Body')
+  );
+  expect(await copiedText(bytes)).toBe('BodyTitleLeftRightNote');
+});
+
+test('a drop cap stays with its opening text when copying the page', async () => {
+  const cap =
+    '<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="3"/></w:pPr>' +
+    run('S', '<w:sz w:val="88"/>') +
+    '</w:p>';
+  const aside = table(
+    label('Note'),
+    '<w:tblpPr w:vertAnchor="page" w:tblpX="7500" w:tblpY="2000"/>'
+  );
+  expect(await copiedText(docx(aside + cap + label('tart here')))).toBe('Start hereNote');
+});
+
+test('copy separate floating tables in order on their own page', async () => {
+  const aside = (text: string, y: number) =>
+    table(label(text), `<w:tblpPr w:vertAnchor="margin" w:tblpX="5000" w:tblpY="${y}"/>`);
+  const bytes = docx(
+    aside('First', 100) +
+      label('One') +
+      aside('Second', 1800) +
+      label('Two') +
+      '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+      aside('Third', 100) +
+      label('Next')
+  );
+  expect(await copiedText(bytes)).toBe('OneTwoFirstSecondNextThird');
+});
+
 // Extractors give a region's ActualText characters to its glyphs in order. A character with
 // no glyph of its own would move every later character onto the next glyph.
 test('each ActualText region has one character per painted glyph', async () => {

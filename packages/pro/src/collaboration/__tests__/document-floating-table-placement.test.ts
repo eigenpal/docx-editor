@@ -24,7 +24,12 @@ test.each(['page', 'text'])(
       (anchor === 'page' ? mark + floating : floating + mark) +
       paragraph('After', 280) +
       '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
-    await checkPeers(form, 15, [['Label', 'Cell', 'After']], { pictures: 'above' });
+    await checkPeers(form, 15, [['Label', 'Cell', 'After']], {
+      pictures: 'above',
+      checkTable(table) {
+        expect(table.positioned).toBe(true);
+      },
+    });
   }
 );
 

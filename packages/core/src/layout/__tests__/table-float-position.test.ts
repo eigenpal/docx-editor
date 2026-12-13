@@ -99,6 +99,30 @@ function paragraphNamed(layout: SemanticLayout, text: string): ParagraphFragment
 describe('w:tblpPr is read off the table', () => {
   test('an absent w:tblpPr leaves the table unfloated', () => {
     expect(structureOf(floatingTable('')).float).toBeUndefined();
+    expect(firstTable(floatingTable('')).positioned).toBeUndefined();
+  });
+
+  test('each continued fragment keeps its own table positioning after a change', () => {
+    const rows =
+      '<w:tblGrid><w:gridCol w:w="2880"/></w:tblGrid>' +
+      `<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="2400"/></w:trPr>${cell()}</w:tr>`.repeat(7);
+    const session = createLayoutSession();
+    for (const [version, positioned] of [true, false, true].entries()) {
+      const position = positioned ? '<w:tblpPr w:vertAnchor="text"/>' : '';
+      const layout = layoutSemanticDocument(
+        documentOf(floatingTable(position, rows) + '<w:p/>'),
+        version,
+        {
+          measurer: createFixedMeasurer(),
+          session,
+        }
+      );
+      const parts = layout.pages
+        .flatMap((page) => page.fragments)
+        .filter((part) => part.kind === 'table');
+      expect(parts.length).toBeGreaterThan(1);
+      for (const part of parts) expect(part.positioned).toBe(positioned || undefined);
+    }
   });
 
   test('horizontal and margin offsets remove the one-twip storage bias', () => {
