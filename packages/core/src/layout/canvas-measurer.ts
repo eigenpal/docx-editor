@@ -169,10 +169,14 @@ const LINE_BOX_REFERENCE_PX = 1024;
  * private-use range, so a face that covers only one of them still moves the answer.
  */
 const FACE_PRINT_PX = 64;
+const LATIN_PRINT = 'AVA To Wa fi 0123 .,\u00E9';
 const FACE_PRINT_SAMPLE =
-  'AVA To Wa fi 0123 .,\u00E9\u03A9\u0416\u05D0\u0639\u0915\u0E01\u3042\u4E2D\uD55C\uF021\uF0A1';
-/** The most faces one measurer keeps a print of. Beyond it, any face load drops the caches. */
+  LATIN_PRINT + '\u03A9\u0416\u05D0\u0639\u0915\u0E01\u3042\u4E2D\uD55C\uF021\uF0A1';
+
+/** Above this many samples a face load invalidates every cached measurement. */
 const MAX_FACE_PRINTS = 512;
+// Cover short runs without letting one font consume the whole probe budget.
+const MAX_SINGLE_GLYPHS = 16;
 
 interface BoundedLruCache<K, V> {
   get(key: K): V | undefined;
@@ -453,35 +457,63 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
   // from the faces it has at that moment. A face that the page loads later (a host
   // `@font-face` rule that the first use of the family starts to fetch) changes the answer,
   // and the cached values then describe the fallback face. `refresh` finds that.
-  const facePrints = new Map<string, string>();
+  const facePrints = new Map<string, Map<string, string>>();
+  let printCount = 0;
   let facesBeyondPrints = false;
-  const printOf = (face: string): string => {
+  const printOf = (face: string, sample: string): string => {
     ctx.font = face;
     if ('fontKerning' in ctx) ctx.fontKerning = 'normal';
-    const metrics = ctx.measureText(FACE_PRINT_SAMPLE);
+    const metrics = ctx.measureText(sample);
     return `${metrics.width}|${metrics.fontBoundingBoxAscent}|${metrics.fontBoundingBoxDescent}`;
   };
-  /** Before a cache miss measures: it sets the context font. */
-  const noteFace = (style: ResolvedRunStyle): void => {
-    const face = fontOf(style, '', FACE_PRINT_PX);
-    if (facePrints.has(face)) return;
-    if (facePrints.size >= MAX_FACE_PRINTS) facesBeyondPrints = true;
-    else facePrints.set(face, printOf(face));
+  // Take the sample before the caller sets its font and kerning for the real measurement.
+  const addPrint = (face: string, prints: Map<string, string>, sample: string) => {
+    if (printCount === MAX_FACE_PRINTS) {
+      facesBeyondPrints = true;
+      return;
+    }
+    prints.set(sample, printOf(face, sample));
+    printCount++;
   };
-  const refresh = (): boolean => {
-    let moved = facesBeyondPrints;
-    if (!moved) {
-      for (const [face, print] of facePrints) {
-        if (printOf(face) === print) continue;
-        moved = true;
-        break;
+  // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) selects faces by script.
+  // The mixed sample can load many fallback faces just to measure a checkbox.
+  // Probe the non-ASCII characters in use, including a w:sym (CT_Sym, §17.3.3.30).
+  // A face with many distinct characters also gets the mixed sample. Keep the
+  // earlier probes until refresh because a host face can load between runs.
+  const noteFace = (style: ResolvedRunStyle, text = ''): void => {
+    if (facesBeyondPrints) return;
+    const face = fontOf(style, text, FACE_PRINT_PX);
+    let prints = facePrints.get(face);
+    if (!prints) {
+      prints = new Map();
+      facePrints.set(face, prints);
+      addPrint(face, prints, LATIN_PRINT);
+    }
+    if (!text || prints.has(FACE_PRINT_SAMPLE) || !/[\u0080-\uffff]/.test(text)) return;
+    for (const char of text) {
+      if (char.charCodeAt(0) < 128 || prints.has(char)) continue;
+      // The Latin sample occupies the first entry.
+      const sample = prints.size > MAX_SINGLE_GLYPHS ? FACE_PRINT_SAMPLE : char;
+      addPrint(face, prints, sample);
+      if (facesBeyondPrints || sample === FACE_PRINT_SAMPLE) return;
+    }
+  };
+  const faceChanged = (): boolean => {
+    if (facesBeyondPrints) return true;
+    for (const [face, prints] of facePrints) {
+      for (const [sample, print] of prints) {
+        if (printOf(face, sample) !== print) return true;
       }
     }
-    if (!moved) return false;
+    return false;
+  };
+  const refresh = (): boolean => {
+    if (!faceChanged()) return false;
     widthCache.clear();
     metricsCache.clear();
     familyProbes.clear();
     facePrints.clear();
+    printCount = 0;
     facesBeyondPrints = false;
     return true;
   };
@@ -498,7 +530,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       const key = `${font}\0${kerns}\0${text}`;
       const cached = widthCache.get(key);
       if (cached !== undefined) return scaled(cached, text, style);
-      noteFace(style);
+      noteFace(style, text);
       ctx.font = font;
       if ('fontKerning' in ctx) ctx.fontKerning = kerns ? 'normal' : 'none';
       const width = ctx.measureText(text).width;

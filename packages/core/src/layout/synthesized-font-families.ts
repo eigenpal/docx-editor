@@ -1,4 +1,5 @@
-import { createFontFamilyTreeCache, fontScanChildren } from './font-family-tree-cache.ts';
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
+import { createFontFamilyTreeCache } from './font-family-tree-cache.ts';
 // Font needs synthesized by layout, shared by editor and export resolution.
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import {
@@ -29,17 +30,18 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
   return node.attributes.find((attribute) => attribute.localName === localName)?.value;
 }
 
-const scanSymbolFields = createFontFamilyTreeCache((node, context: { key: string }) => {
-  const families: string[] = [];
-  if (node.namespaceUri === WML_NAMESPACE_URI) {
-    if (node.localName === 'fldSimple') {
-      const font = parseSymbolInstruction(attributeValue(node, 'instr') ?? '')?.font;
-      if (font) families.push(font);
-    }
-    if (node.localName === 'p')
-      for (const font of complexSymbolFieldFonts(node)) families.push(font);
+// w:fldSimple (CT_SimpleField, ECMA-376 Part 1, 17.16.19) names a font in
+// its instruction. Complex fields use w:fldChar (CT_FldChar, §17.16.18) within a paragraph.
+const scanSymbolFields = createFontFamilyTreeCache((node) => {
+  if (node.namespaceUri !== WML_NAMESPACE_URI) return;
+  if (node.localName === 'fldSimple') {
+    const font = parseSymbolInstruction(attributeValue(node, 'instr') ?? '')?.font;
+    if (font) return { families: [font] };
   }
-  return { families, children: fontScanChildren(node, context) };
+  if (node.localName === 'p') {
+    if (!(paragraphContentFlags(node) & FIELD)) return { children: [] };
+    return { families: complexSymbolFieldFonts(node) };
+  }
 });
 
 /** Valid SYMBOL field faces over body, furniture, notes, tables, and text boxes. */

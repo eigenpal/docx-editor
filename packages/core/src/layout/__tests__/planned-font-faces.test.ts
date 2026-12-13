@@ -87,3 +87,25 @@ test('a face of a family the request does not name stays out', () => {
     { family: 'Calibri', weight: 400, style: 'italic' },
   ]);
 });
+
+test('additional font requests reuse the same declarations until the package changes', () => {
+  const first = view('Foo Sans', 'Arial');
+  const other = view('Foo Sans', 'Georgia');
+  let current = first;
+  const theme = first.documentThemeFonts();
+  const source = {
+    currentPackage: () => current.currentPackage(),
+    stylesRoot: () => current.stylesRoot(),
+    documentThemeFonts: () => theme,
+  };
+  const plan = (family: string) =>
+    documentFontResolutionRequest(source, { families: [family] }).plan;
+  const before = plan('Foo Sans');
+  const after = plan('Other');
+  expect(after.fallbacks).toBe(before.fallbacks);
+  expect(after.families).not.toContain('Foo Sans');
+  current = other;
+  const changed = plan('Foo Sans');
+  expect(changed.fallbacks).not.toBe(before.fallbacks);
+  expect(changed.alternates.get('foo sans')).toBe('Georgia');
+});

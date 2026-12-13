@@ -4,7 +4,7 @@ import {
 } from '../east-asian-font-families.ts';
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
-import { createFontFamilyTreeCache, fontScanChildren } from '../font-family-tree-cache.ts';
+import { createFontFamilyTreeCache } from '../font-family-tree-cache.ts';
 
 function root(body: string) {
   const parsed = readOoxmlPart(
@@ -17,11 +17,10 @@ function root(body: string) {
 
 test('editing one paragraph does not inspect thousands of unchanged font subtrees', () => {
   let inspected = 0;
-  const scan = createFontFamilyTreeCache((node, context: { key: string }) => {
+  const scan = createFontFamilyTreeCache((node) => {
     inspected++;
     return {
       families: node.kind === 'paragraph' ? ['Calibri'] : [],
-      children: fontScanChildren(node, context),
     };
   });
   const original = root('<w:p><w:r><w:t>text</w:t></w:r></w:p>'.repeat(3000));
@@ -41,7 +40,6 @@ test('editing one paragraph does not inspect thousands of unchanged font subtree
 test('changed font context invalidates discovery on otherwise unchanged nodes', () => {
   const scan = createFontFamilyTreeCache((node, context: { key: string }) => ({
     families: node.kind === 'paragraph' ? [context.key] : [],
-    children: fontScanChildren(node, context),
   }));
   const document = root('<w:p/>');
   expect(scan([document], { key: 'Chinese Body' })).toEqual(['Chinese Body']);
@@ -51,10 +49,10 @@ test('changed font context invalidates discovery on otherwise unchanged nodes', 
 
 test('small subtrees keep no entry but still answer after an edit elsewhere', () => {
   let inspected = 0;
-  const scan = createFontFamilyTreeCache((node, context: { key: string }) => {
+  const scan = createFontFamilyTreeCache((node) => {
     inspected++;
     const font = node.localName === 'rFonts' ? node.attributes[0]?.value : undefined;
-    return { families: font ? [font] : [], children: fontScanChildren(node, context) };
+    return { families: font ? [font] : [] };
   });
   // Run properties hold only leaves, so the scan keeps no entry for them; the paragraph
   // above them keeps one.
@@ -82,4 +80,36 @@ test('one-shot font discovery keeps the live order across stories and nested cel
   const live = createEastAsianLanguageFontScanner()(roots, null, theme);
   expect(live).toEqual(['Last', 'Nested', 'Cell', 'First']);
   expect(eastAsianLanguageFontFamilies(roots, null, theme)).toEqual(live);
+});
+
+test('font discovery uses the table header style across row and cell controls', () => {
+  const style = readOoxmlPart(
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:style w:type="table" w:styleId="Labels">' +
+      '<w:rPr><w:rFonts w:eastAsia="BodyFace"/></w:rPr>' +
+      '<w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:eastAsia="HeaderFace"/></w:rPr></w:tblStylePr>' +
+      '</w:style></w:styles>',
+    { name: '/word/styles.xml', contentType: 'application/xml' }
+  );
+  if (!style.ok) throw new Error('Invalid style');
+  const wrap = (value: string) => `<w:sdt><w:sdtContent>${value}</w:sdtContent></w:sdt>`;
+  const cell = '<w:tc><w:p><w:r><w:t>東京</w:t></w:r></w:p></w:tc>';
+  const body = root(
+    '<w:tbl><w:tblPr><w:tblStyle w:val="Labels"/><w:tblLook w:firstRow="1"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+      wrap('<w:tr><w:trPr><w:tblHeader/></w:trPr>' + wrap(cell) + '</w:tr>') +
+      '<w:tr>' +
+      cell +
+      '</w:tr></w:tbl>'
+  );
+  const table = body.children[0]!;
+  if (table.kind !== 'table') throw new Error('Missing table');
+  const theme = { major: null, minor: null };
+  const scan = createEastAsianLanguageFontScanner();
+  expect(scan.warmTableRows(table, 1, 2, style.part.root, theme)).toBe(2);
+  expect(scan([body], style.part.root, theme)).toEqual(['BodyFace', 'HeaderFace']);
+  expect(eastAsianLanguageFontFamilies([body], style.part.root, theme)).toEqual([
+    'BodyFace',
+    'HeaderFace',
+  ]);
 });

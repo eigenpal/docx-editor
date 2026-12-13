@@ -3,8 +3,16 @@ import type { FormattingRevisionAuthorFilter } from '../store/store/formattable-
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
-import { readTableStructure } from './semantic-table.ts';
-import type { StyleCascadeTable, TableCellStyleFormatting } from './style-cascade.ts';
+import { healedRow } from '../store/store/tree-op-table-heal.ts';
+import { wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
+import { planTableFormatting, tableStyleOfProperties } from './table-formatting-plan.ts';
+import { planTableRow, visitRowCellStyles, withTableRowReuseFor } from './table-structure-rows.ts';
+import {
+  EMPTY_TABLE_CELL_STYLE_FORMATTING,
+  tableStyleAffectsCells,
+  type StyleCascadeTable,
+  type TableCellStyleFormatting,
+} from './style-cascade.ts';
 
 const filters = new WeakMap<FormattingRevisionAuthorFilter, RevisionAuthorFilter>();
 let filterId = 0;
@@ -60,12 +68,32 @@ export function createFormattingCellStyles(cascade: StyleCascadeTable) {
       indexed.mode !== mode ||
       indexed.filter !== viewFilter
     ) {
-      const cells = new Map<string, TableCellStyleFormatting>();
-      // Width does not select conditional styles. No measuring or pagination occurs here.
-      const structure = readTableStructure(owner, 1, 0, cascade, mode, viewFilter);
-      for (const row of structure?.rows ?? []) {
-        for (const cell of row.cells) cells.set(cell.id, cell.styleFormatting);
+      // When w:tblStyle (CT_String, ECMA-376 Part 1 §17.4.62) supplies no
+      // cell formatting, only the visibility of this w:tr (CT_Row, §17.4.78)
+      // matters. Keep empty cell formatting distinct from an omitted row:
+      // the default paragraph style can yield inside an unstyled cell.
+      const row = parentNodeOf(part, cellId);
+      if (
+        row?.kind === 'tableRow' &&
+        parentNodeOf(part, row.id) === table &&
+        !tableStyleAffectsCells(tableStyleOfProperties(wmlChildNamed(table, 'tblPr'), cascade))
+      ) {
+        const plan = withTableRowReuseFor(table.children.length, () =>
+          planTableRow(healedRow(row), mode, viewFilter)
+        );
+        return plan ? EMPTY_TABLE_CELL_STYLE_FORMATTING : undefined;
       }
+      const cells = new Map<string, TableCellStyleFormatting>();
+      // w:cs and w:rtl (CT_OnOff, ECMA-376 Part 1 §17.3.2.7 and §17.3.2.30)
+      // inherit cell formatting. A caret query must not displace the border
+      // grid of the previous edit by laying out the table at a dummy width.
+      const grid = withTableRowReuseFor(table.children.length, () =>
+        planTableFormatting(table, cascade, mode, viewFilter)
+      );
+      const add = (cell: OoxmlNode, style: TableCellStyleFormatting) => {
+        cells.set(cell.id, style);
+      };
+      for (let row = 0; row < grid.plans.length; row++) visitRowCellStyles(grid, row, add);
       indexed = { table, mode, filter: viewFilter, cells };
       tables.set(key, indexed);
     }

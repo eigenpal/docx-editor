@@ -312,6 +312,11 @@ function compressionSlices(
   return slices;
 }
 
+// Every mark that can start a pair in OPENING or RIGHT_BEARING is in
+// these ranges. Test before joining runs or segmenting graphemes. Pairs
+// can still cross a w:r boundary (CT_R, ECMA-376 Part 1 §17.3.2.25).
+const possibleBearing = /[\u3000-\u303f\u30fb\uff00-\uff60]/u;
+
 export function compressCjkPieces(
   pieces: readonly FieldAwarePiece[],
   policy: CjkParagraphTypography,
@@ -320,10 +325,13 @@ export function compressCjkPieces(
 ): readonly FieldAwarePiece[] {
   const punctuation =
     policy.settings?.punctuationKerning !== false && policy.settings?.sourceEastAsianFont === true;
-  if (!punctuation) return pieces;
+  // w:noPunctuationKerning (CT_OnOff, §17.15.1.60) and w:kern
+  // (CT_HpsMeasure, §17.3.2.19) still control every candidate pair.
+  if (!punctuation || !pieces.some((piece) => possibleBearing.test(piece.text))) return pieces;
+  const slices = compressionSlices(pieces, punctuation, measurer, advances);
+  if (!slices.size) return pieces;
   const result: FieldAwarePiece[] = [];
   const derived = new WeakMap<ResolvedRunStyle, Map<number, ResolvedRunStyle>>();
-  const slices = compressionSlices(pieces, punctuation, measurer, advances);
   for (const piece of pieces) {
     const compressedSlices = slices.get(piece);
     if (!compressedSlices) {

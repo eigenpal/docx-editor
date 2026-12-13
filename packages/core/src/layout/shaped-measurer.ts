@@ -254,12 +254,18 @@ export function createShapedMeasurer(
   // Style objects live inside cached broken lines, so one resolution per style OBJECT
   // amortizes the family/weight lookup across every probe of the runs that share it. A
   // style that no font resolves for keeps that answer too.
+  // A line commonly asks for the metrics and advance of the same face.
+  let latestStyle: ResolvedRunStyle | undefined;
+  let latestEntry: StyleEntry;
   const entryOf = (style: ResolvedRunStyle): StyleEntry => {
+    if (style === latestStyle) return latestEntry;
     let entry = entriesByStyle.get(style);
     if (!entry) {
       entry = { font: resolveFont(style) };
       entriesByStyle.set(style, entry);
     }
+    latestStyle = style;
+    latestEntry = entry;
     return entry;
   };
   const resolveFontCached = (style: ResolvedRunStyle): ResolvedFont | null => entryOf(style).font;

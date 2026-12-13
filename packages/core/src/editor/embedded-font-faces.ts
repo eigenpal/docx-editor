@@ -32,6 +32,7 @@ import {
   TEXT_GLYPH_FALLBACK_FAMILY,
   TEXT_GLYPH_FALLBACK_RANGE,
 } from '../layout/font-fallback-rules.ts';
+import { browserFaceFactory, markAdmittedFace, noteDetachedFace } from './detached-font-face.ts';
 import { materializeCollectionFace } from './font-collection-face.ts';
 
 /** The slice of `FontFace` this module needs; injectable for tests. */
@@ -50,7 +51,8 @@ export interface EmbeddedFontFaceEnvironment {
   readonly createFontFace?: (
     family: string,
     bytes: Uint8Array,
-    descriptors: FaceDescriptors
+    descriptors: FaceDescriptors,
+    source?: FontSource
   ) => FontFaceLike;
 }
 
@@ -162,16 +164,13 @@ const isRegular = (face: FontSourceSubstitution['from']): boolean =>
 export function fontFaceEnvironmentOf(doc?: Document | null): EmbeddedFontFaceEnvironment {
   const target =
     doc ?? (typeof globalThis.document !== 'undefined' ? globalThis.document : undefined);
-  const fontSet = (target as { fonts?: FontFaceSetLike } | undefined)?.fonts;
+  const fontSet = target?.fonts;
   const FontFaceCtor = (target?.defaultView as (Window & typeof globalThis) | null | undefined)
     ?.FontFace;
   if (!fontSet || typeof FontFaceCtor !== 'function') return {};
   return {
     fontSet,
-    createFontFace: (family, bytes, descriptors) =>
-      // A copy, not the admitted view: FontFace snapshots its source, but slicing keeps
-      // the engine's buffers from ever being aliased by browser internals.
-      new FontFaceCtor(family, bytes.slice().buffer, descriptors) as unknown as FontFaceLike,
+    createFontFace: browserFaceFactory(fontSet, FontFaceCtor),
   };
 }
 
@@ -254,7 +253,7 @@ export async function registerEmbeddedFontFaces(
         weight: weightDescriptor(as.weight, browserBytes),
         style: as.style,
       };
-      const fontFace = createFontFace(alias, browserBytes, descriptors);
+      const fontFace = createFontFace(alias, browserBytes, descriptors, face);
       await fontFace.load();
       fontSet.add(fontFace);
       added.push({ set: fontSet, face: fontFace });
@@ -287,7 +286,7 @@ export async function registerEmbeddedFontFaces(
     for (const { source, descriptors } of faces) {
       try {
         const ranged: FaceDescriptors = { ...descriptors, unicodeRange: TEXT_GLYPH_FALLBACK_RANGE };
-        const fontFace = createFontFace!(textAlias, browserBytesOf(source), ranged);
+        const fontFace = createFontFace!(textAlias, browserBytesOf(source), ranged, source);
         await fontFace.load();
         fontSet!.add(fontFace);
         added.push({ set: fontSet!, face: fontFace });
@@ -333,7 +332,7 @@ export async function registerEmbeddedFontFaces(
               style: face.style,
               unicodeRange: PLACEHOLDER_RANGE,
             };
-            const placeholder = createFontFace!(alias, browserBytesOf(holder), descriptors);
+            const placeholder = createFontFace!(alias, browserBytesOf(holder), descriptors, holder);
             await placeholder.load();
             fontSet!.add(placeholder);
             added.push({ set: fontSet!, face: placeholder });
@@ -419,7 +418,7 @@ export async function registerEmbeddedFontFaces(
       shownIn.add(target.fontSet);
       for (const { alias, source, descriptors } of accepted) {
         try {
-          const face = target.createFontFace(alias, browserBytesOf(source), descriptors);
+          const face = target.createFontFace(alias, browserBytesOf(source), descriptors, source);
           // Added before it loads: a set renders a face as soon as its bytes parse, and text
           // already painted under the alias re-renders then.
           target.fontSet.add(face);
@@ -435,7 +434,7 @@ export async function registerEmbeddedFontFaces(
       disposed = true;
       for (const { set, face } of added) {
         try {
-          set.delete(face);
+          if (set.delete(face)) noteDetachedFace(face);
         } catch {
           /* removing from a torn-down set is not an error */
         }
@@ -536,17 +535,19 @@ export function admittedFontSources(
     const resolved = snapshot.resolve(source.request);
     if (resolved instanceof FontResolutionError || resolved.id !== source.id) continue;
     const { id, hash, faceIndex } = resolved;
-    admitted.push({
-      request: source.request,
-      id,
-      // Read when a face is registered: the owned copy is handed out fresh then, and nothing
-      // keeps a second copy of every font for the document's lifetime.
-      get bytes() {
-        return resolved.bytes;
-      },
-      hash,
-      faceIndex,
-    });
+    admitted.push(
+      markAdmittedFace({
+        request: source.request,
+        id,
+        // Read when a face is registered: the owned copy is handed out fresh then, and nothing
+        // keeps a second copy of every font for the document's lifetime.
+        get bytes() {
+          return resolved.bytes;
+        },
+        hash,
+        faceIndex,
+      })
+    );
   }
   return admitted;
 }
