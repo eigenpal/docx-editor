@@ -1,13 +1,13 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties } from 'react';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import { useTranslation } from '../i18n';
 import { useDocxEditor } from './context';
 import { useNavigationViewportElement } from './navigation/navigation-layout';
-import { useEditorState } from './useEditorState';
+import { useEditorState, useMirroredState } from './useEditorState';
 import { useChromeDark, useChromeScopeClassName } from './color-mode-context';
-import { useViewportOverlayHost } from './viewport-context';
+import { useBeforePaintEffect, useViewportOverlayHost } from './viewport-context';
 import { hostWindowOf } from '@docx-editor.dev/core/editor';
 
 const HIDE_DELAY_MS = 600;
@@ -59,18 +59,19 @@ export function DocxEditorPageNumber({ className, style }: DocxEditorPageNumberP
   const { t } = useTranslation();
   const translate = useContext(PageNumberTranslationContext);
   const [current, setCurrent] = useState(1);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useMirroredState(false);
 
-  useEffect(() => {
+  // Joining paragraphs can remove a page on every key when w:pPr (ECMA-376
+  // CT_PPr §17.3.1.26) sets w:pageBreakBefore (§17.3.1.23, CT_OnOff §17.17.4,
+  // ST_OnOff §22.9.2.7). Clamp the last scroll reading before commit.
+  // Reading getCurrentPage here would finish any pending layout pass.
+  if (total > 1 && current > total) setCurrent(total);
+
+  useBeforePaintEffect(() => {
     setVisible(false);
     if (!editor || !viewport || total <= 1) return undefined;
     // The viewport's own window: a hidden opener throttles its timers.
     const win = hostWindowOf(viewport);
-    // No read here: `getCurrentPage` would finish a pending layout pass, and a new page total
-    // often arrives while one is pending, for example when a collaboration room installs its
-    // document. The label keeps the page the last scroll read, within the new total, and the
-    // chip stays hidden until a scroll reads the page in view again.
-    setCurrent((page) => Math.min(page, total));
     let hideTimer: number | null = null;
     const onScroll = () => {
       setCurrent(editor.getCurrentPage('viewport'));
@@ -83,7 +84,7 @@ export function DocxEditorPageNumber({ className, style }: DocxEditorPageNumberP
       viewport.removeEventListener('scroll', onScroll);
       if (hideTimer !== null) win.clearTimeout(hideTimer);
     };
-  }, [editor, total, viewport]);
+  }, [editor, total, viewport, setVisible]);
 
   if (total <= 1) return null;
   // The viewport scoped everything inside it; its parent may not be scoped.

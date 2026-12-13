@@ -42,12 +42,16 @@ import {
 import type { DrawingPositionInput } from '@docx-editor.dev/core/editor';
 import { useTranslation } from '../../i18n';
 import { useDocxEditor } from '../context';
+import { useMirroredState } from '../useEditorState';
 import { guardToolbarMousedown } from '../toolbar/ToolbarButton';
 import { useImageFilePaste } from './useImageFilePaste';
 
 const HANDLES: readonly ImageResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const AUTO_SCROLL_EDGE_PX = 40;
 const AUTO_SCROLL_MAX_PT = 12;
+
+type Origin = ReturnType<typeof overlayHostOrigin>;
+const sameOrigin = (a: Origin, b: Origin) => a.left === b.left && a.top === b.top;
 
 interface PreviewState {
   readonly session: ImageInteractionSession;
@@ -120,10 +124,7 @@ export function ImageSelectionOverlay({
   // engine event firing. Held in state and measured in the observer (and once per
   // selection), never per render: `overlayHostOrigin` reads offsetLeft/offsetTop, which
   // forces layout, and preview renders arrive at pointermove frequency during a drag.
-  const [origin, setOrigin] = useState<{ readonly left: number; readonly top: number }>({
-    left: 0,
-    top: 0,
-  });
+  const [origin, setOrigin] = useMirroredState<Origin>({ left: 0, top: 0 }, sameOrigin);
   const previewRef = useRef<PreviewState | null>(null);
   previewRef.current = preview;
   const pointerStartRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
@@ -173,11 +174,14 @@ export function ImageSelectionOverlay({
   }, [containerRef, editor, target?.id]);
 
   const refreshOrigin = useCallback(() => {
-    setOrigin((previous) => {
-      const next = overlayHostOrigin(containerRef.current);
-      return next.left === previous.left && next.top === previous.top ? previous : next;
-    });
-  }, [containerRef]);
+    // A held arrow can change the drawing on every key without moving the surface.
+    // Skip equal origins before dispatch. ECMA-376 w:drawing (CT_Drawing §17.3.3.9):
+    // wp:inline (CT_Inline §20.4.2.8) and wp:anchor (CT_Anchor §20.4.2.3) use
+    // wp:extent (CT_PositiveSize2D §20.4.2.7, ST_PositiveCoordinate §20.1.10.42).
+    // Floating offsets use wp:positionH (CT_PosH §20.4.2.10), wp:positionV (CT_PosV
+    // §20.4.2.11) and wp:posOffset (§20.4.2.12, ST_PositionOffset §20.4.3.3).
+    setOrigin(overlayHostOrigin(containerRef.current));
+  }, [containerRef, setOrigin]);
 
   useEffect(() => {
     if (!editor) {

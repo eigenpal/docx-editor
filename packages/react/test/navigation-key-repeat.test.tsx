@@ -1,13 +1,14 @@
 import './dom-setup.ts';
 
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { act, cleanup, render } from '@testing-library/react';
-import { flushSync } from 'react-dom';
+import { repeatKey } from './repeat-key';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import { DocxEditorToolbar } from '../src/editor/toolbar';
+import { DocxEditorPageNumber } from '../src/editor/DocxEditorPageNumber';
 import { docx } from './context-menu-support';
 
 afterEach(cleanup);
@@ -30,10 +31,11 @@ async function mount(body: string) {
       <DocxEditorViewport>
         <DocxEditorContent />
       </DocxEditorViewport>
+      <DocxEditorPageNumber />
     </DocxEditorRoot>
   );
   await act(async () => {});
-  return { surface: instance!.surface!, view };
+  return { editor: instance!, surface: instance!.surface!, view };
 }
 
 const repeats = 90;
@@ -44,46 +46,43 @@ for (const across of [false, true]) {
       ? '<w:p/>'.repeat(repeats + 1)
       : `<w:p><w:r><w:t>${'a'.repeat(repeats)}</w:t></w:r></w:p>`;
     const { surface, view } = await mount(body);
-    const pages = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
     const ids = surface.session.paragraphIds();
-    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    const saved = env.IS_REACT_ACT_ENVIRONMENT;
-    const scheduling = Object.getOwnPropertyDescriptor(navigator, 'scheduling');
-    const errors = spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      // act drains default-priority work between keys and hides the failure. Flush
-      // discrete input and microtasks only, as when another key is already waiting.
-      env.IS_REACT_ACT_ENVIRONMENT = false;
-      if (across)
-        Object.defineProperty(navigator, 'scheduling', {
-          value: { isInputPending: () => true },
-          configurable: true,
-        });
-      for (let i = 0; i < repeats; i++) {
-        flushSync(() =>
-          pages.dispatchEvent(
-            new KeyboardEvent('keydown', {
-              key: 'ArrowRight',
-              bubbles: true,
-              cancelable: true,
-              repeat: i > 0,
-            })
-          )
-        );
-        await Promise.resolve();
-        flushSync(() => {});
-      }
-      expect(errors.mock.calls.map((args) => String(args[0]))).toEqual([]);
-      expect(surface.state().selection.head).toMatchObject({
-        paragraphId: ids[across ? repeats : 0],
-        offset: across ? 0 : repeats,
-      });
-    } finally {
-      errors.mockRestore();
-      env.IS_REACT_ACT_ENVIRONMENT = saved;
-      if (scheduling) Object.defineProperty(navigator, 'scheduling', scheduling);
-      else Reflect.deleteProperty(navigator, 'scheduling');
+    await repeatKey(view.container, 'ArrowRight', repeats, { inputPending: across });
+    expect(surface.state().selection.head).toMatchObject({
+      paragraphId: ids[across ? repeats : 0],
+      offset: across ? 0 : repeats,
+    });
+  });
+}
+
+// Each paragraph starts a page (ECMA-376 w:pPr CT_PPr §17.3.1.26,
+// w:pageBreakBefore CT_OnOff §17.3.1.23). Each join removes one page.
+for (const key of ['Delete', 'Backspace']) {
+  test(`holding ${key} keeps the page indicator in range as the page count falls`, async () => {
+    const { editor, surface, view } = await mount(
+      '<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>'.repeat(100)
+    );
+    const indicator = view.container.querySelector('.docx-editor__page-number')!;
+    const viewport = view.getByTestId('docx-editor-scroll');
+    const fromEnd = key === 'Backspace';
+    if (fromEnd) {
+      const point = { paragraphId: surface.session.paragraphIds().at(-1)!, offset: 0 };
+      await act(async () => surface.setSelection({ anchor: point, head: point }));
+      Object.defineProperty(viewport, 'clientHeight', { value: 300, configurable: true });
+      const { box } = editor.getPageGeometry().at(-1)!;
+      viewport.scrollTop = box.y + box.height / 2 - viewport.clientHeight / 2;
+      act(() => viewport.dispatchEvent(new Event('scroll')));
+      expect(indicator.getAttribute('data-visible')).toBe('true');
     }
+    expect(indicator.textContent).toBe(fromEnd ? '100 of 100' : '1 of 100');
+    await repeatKey(view.container, key, repeats);
+    expect(surface.layout().pages).toHaveLength(10);
+    expect(indicator.textContent).toBe(fromEnd ? '10 of 10' : '1 of 10');
+    expect(indicator.getAttribute('data-visible')).toBe('false');
+    viewport.scrollTop = 0;
+    act(() => viewport.dispatchEvent(new Event('scroll')));
+    expect(indicator.getAttribute('data-visible')).toBe('true');
+    expect(indicator.textContent).toBe('1 of 10');
   });
 }
 
