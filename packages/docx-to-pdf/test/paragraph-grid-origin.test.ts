@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test';
 import { COMPAT_SETTING_URI } from '../../core/src/layout/compatibility/compatibility-profile.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
-import { glyphPositions } from './glyph-positions.ts';
+import { baselineYPositions, glyphPositions } from './glyph-positions.ts';
 import { paragraphGridOffsetX } from '../src/paragraph-grid-origin.ts';
 
 const GRID = 0.24;
@@ -213,4 +213,40 @@ test('painting a justified line reads its direction once per line, including aft
 
   const reflowed = { ...visit.line, spans: visit.line.spans.slice(1) };
   expect(paragraphGridOffsetX({ ...visit, line: reflowed })).toBeCloseTo(snap(64.8), 9);
+});
+
+async function positionedCell(offsets: string, tablePosition = '') {
+  const pos = '<w:framePr w:hAnchor="page" w:vAnchor="page" ' + offsets + '/>';
+  const cells = (cell('A') + cell('B')).replaceAll('<w:p>', '<w:p><w:pPr>' + pos + '</w:pPr>');
+  const body = cellTable(cells, tablePosition) + '<w:p/>' + SECTION;
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  return {
+    xs: await glyphPositions(result.bytes.slice()),
+    ys: await baselineYPositions(result.bytes),
+  };
+}
+
+test('a shared frame rounds positive text offsets from one twip on both axes', async () => {
+  // At 1443 twips, 72.15 pt rounds to 72.24 but 72.10 pt rounds to 72.
+  const { xs, ys } = await positionedCell('w:x="1443" w:y="1443"');
+  expect(xs).toEqual([72, 216]);
+  expect(ys).toHaveLength(2);
+  for (const y of ys) expect(y).toBeCloseTo(708.48, 4);
+});
+
+test('direct table positioning takes precedence over cell frames', async () => {
+  const { xs, ys } = await positionedCell(
+    'w:x="1443" w:y="1443"',
+    '<w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="1444" w:tblpY="1444"/>'
+  );
+  expect(xs[0]).toBeCloseTo(72.24, 4);
+  expect(ys[0]).toBeCloseTo(708.24, 4);
+});
+
+test('a frame alignment ignores the offset on the same axis', async () => {
+  const align = 'w:xAlign="center" w:yAlign="center"';
+  expect(await positionedCell(align + ' w:x="1443" w:y="1443"')).toEqual(
+    await positionedCell(align)
+  );
 });

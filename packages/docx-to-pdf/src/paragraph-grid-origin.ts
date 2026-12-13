@@ -17,6 +17,7 @@ type CellEdges = WeakMap<ParagraphFragmentRecord, number | 'leading-half-twip'>;
 interface CellGrid {
   readonly edges: CellEdges;
   readonly labelGaps: WeakMap<StyleSpanRecord, number>;
+  readonly framed: WeakSet<ParagraphFragmentRecord>;
 }
 const cellGrids = new WeakMap<StoryDrawingHost, CellGrid>();
 
@@ -106,10 +107,12 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
   const known = cellGrids.get(host);
   if (known) return known;
   const edges: CellEdges = new WeakMap();
+  const framed = new WeakSet<ParagraphFragmentRecord>();
   const labelGaps: CellGrid['labelGaps'] = new WeakMap();
   const tables: TableFragmentRecord[] = host.fragments.filter((block) => block.kind === 'table');
   while (tables.length) {
     const table = tables.pop()!;
+    const inFrame = table.positioned && table.floatingWrap?.float.fromTextFrame;
     for (const row of table.rows) {
       for (const [index, cell] of row.cells.entries()) {
         const previous = row.cells[index - 1];
@@ -125,16 +128,37 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
           cell.gridColumn === 0 &&
           halfWidthTwips - Math.floor(halfWidthTwips) === 0.5;
         for (const block of cell.blocks) {
-          if (block.kind === 'table') tables.push(block);
-          else if (shared) edges.set(block, cell.box.x);
+          if (block.kind === 'table') {
+            tables.push(block);
+            continue;
+          }
+          if (inFrame) framed.add(block);
+          if (shared) edges.set(block, cell.box.x);
           else if (leadingHalfTwip) edges.set(block, 'leading-half-twip');
         }
       }
     }
   }
-  const grid = { edges, labelGaps };
+  const grid = { edges, labelGaps, framed };
   cellGrids.set(host, grid);
   return grid;
+}
+
+/**
+ * For w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11), alignment
+ * overrides the x or y offset (ST_SignedTwipsMeasure, 17.18.81).
+ * For PDF text only, count positive offsets from one twip before rounding.
+ * Text-relative Y starts at zero. Keep frame edges and wrapping unchanged.
+ */
+export function frameGridInset(visit: SemanticSpanVisit, axis: 'x' | 'y'): number {
+  if (visit.story !== 'body' || visit.textboxDepth) return 0;
+  const { paragraph } = visit;
+  const frame = paragraph.props.find((prop) => prop.localName === 'framePr')?.attributes;
+  if (!frame || !(Number(frame[axis]) > 0) || frame[axis + 'Align'] !== undefined) return 0;
+  if (axis === 'y' && (frame.vAnchor ?? 'text') === 'text') return 0;
+  return paragraph.positionedFrame || sharedCellGrid(visit.root.host).framed.has(paragraph)
+    ? 1 / 20
+    : 0;
 }
 
 /**
@@ -161,7 +185,7 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
       ? textStartX(visit.line, alignment === 'both')
       : visit.paragraph.box.x);
   const origin = textGridOrigin(visit, textX);
-  const units = origin / PDF_PAINT_GRID_PT;
+  const units = (origin - frameGridInset(visit, 'x')) / PDF_PAINT_GRID_PT;
   const snapped = snapToGrid(units);
   // ECMA-376 Part 1 §17.4.42 w:tblCellMar (CT_TblCellMar) and §17.4.68
   // w:tcMar (CT_TcMar) place text inward from the cell edge. On a grid-aligned

@@ -28,7 +28,7 @@ import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
 import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
-import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
+import { frameGridInset, paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
@@ -121,7 +121,7 @@ export class TextWriter {
     const { line, paragraph } = visit;
     const known = this.lineBaselines.get(line);
     if (known && known.top === top && known.paragraph === paragraph) return known.units;
-    const units = paintedBaselineUnits(top, line, face, paragraph);
+    const units = paintedBaselineUnits(top - frameGridInset(visit, 'y'), line, face, paragraph);
     this.lineBaselines.set(line, { top, paragraph, units });
     return units;
   }
