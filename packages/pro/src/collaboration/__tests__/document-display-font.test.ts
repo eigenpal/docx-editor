@@ -110,3 +110,30 @@ test('both editors preserve balanced spaces next to a ballot box during label ed
     },
   });
 });
+
+test('both editors keep the extra spacing of a mixed-font line after edits', async () => {
+  const run = (family: string, text: string) =>
+    `<w:r><w:rPr><w:rFonts w:ascii="${family}"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/></w:pPr>' +
+    run('Tall', 'Label') +
+    run('Deep', 'Value') +
+    '</w:p>' +
+    '<w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Label', 'Value']], {
+    measurer: {
+      measure: (text) => text.length * 5,
+      lineMetrics: (style) =>
+        style.fontFamily === 'Deep' ? { height: 11, baseline: 6 } : { height: 12, baseline: 10 },
+    },
+    checkTable(table) {
+      const [first, next] = table.rows[0]!.cells[0]!.blocks;
+      if (first?.kind !== 'paragraph' || next?.kind !== 'paragraph')
+        throw Error('Missing cell text');
+      expect(first.lines[0]!.box.height).toBe(21);
+      expect(first.lines[0]!.trailingSpacing).toBe(6);
+      expect(next.lines[0]!.box.y - first.lines[0]!.box.y).toBe(21);
+    },
+  });
+});
