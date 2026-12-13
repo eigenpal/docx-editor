@@ -32,7 +32,16 @@ interface FormOptions {
   decimal?: boolean;
   checkbox?: boolean;
   pictures?:
-    'edge' | 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
+    | 'edge'
+    | 'frame'
+    | 'square'
+    | 'cell'
+    | 'cellMargin'
+    | 'cellPage'
+    | 'above'
+    | 'cellTop'
+    | 'rule'
+    | 'beside';
   fontTable?: boolean | string;
   theme?: string;
   styles?: string;
@@ -346,6 +355,13 @@ export async function checkPeers(
       );
       expect(images).toHaveLength(1);
       expect(images[0]!.x).toBeCloseTo((pages[0]!.contentBox.width - 100) / 2, 2);
+    } else if (pictures === 'cellPage') {
+      expect(pages[0]!.anchoredDrawings ?? []).toHaveLength(0);
+      expect(pages[1]!.anchoredDrawings).toHaveLength(1);
+      const picture = pages[1]!.anchoredDrawings![0]!;
+      expect(picture.y).toBeCloseTo(8, 2);
+      const after = pages[1]!.fragments.find((f) => f.kind === 'paragraph');
+      expect(after?.box.y).toBeGreaterThanOrEqual(picture.y + picture.height);
     } else if (pictures === 'cellTop') {
       const paragraphs = blocks(pages[0]!).flatMap((f) => (f.kind === 'paragraph' ? f.lines : []));
       const span = (label: string) =>

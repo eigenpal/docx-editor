@@ -1168,6 +1168,7 @@ function flowBlocksInBoxBounded(
   return {
     blocks: fragments,
     bottom: cellBottomWithAnchors(
+      top,
       floats?.bottom(y) ?? y,
       blocks,
       fragments,

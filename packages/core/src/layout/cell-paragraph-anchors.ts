@@ -41,6 +41,7 @@ import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { BlockFragmentRecord, LayoutBox, LineRecord } from './semantic-records.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
+import type { CellParagraphPlacementOptions } from './table-cell-paragraph-options.ts';
 
 /** Publish (or defer to the row) the anchored objects of one placed cell paragraph. */
 export function publishCellParagraphAnchors(
@@ -99,16 +100,15 @@ export function publishCellParagraphAnchors(
 }
 
 /**
- * A wrapping object its paragraph or line positions, and how far below that frame's top its
- * top sits. `start` is its model offset in the paragraph; `revisions` decide whether a display
- * mode shows it.
+ * A cell object and its offset from the paragraph, line, or content margin.
+ * `start` is its model offset in the paragraph. The display mode filters its revisions.
  */
 interface ParagraphAnchorEntry {
   readonly atomId: string;
   readonly projection: DrawingProjection;
   readonly start: number;
   readonly revisions: readonly RevisionAttribution[];
-  readonly frame: 'paragraph' | 'line';
+  readonly frame: 'paragraph' | 'line' | 'margin';
   readonly offset: number;
   /** The object wraps text, so it claims room in its cell; others only align with it. */
   readonly wraps: boolean;
@@ -117,6 +117,17 @@ interface ParagraphAnchorEntry {
 /** A {@link ParagraphAnchorEntry} with how far below its frame's top the object ends. */
 interface ParagraphAnchorReach extends ParagraphAnchorEntry {
   readonly reach: number;
+}
+
+/** Page fit, row growth, and vertical alignment measure the same object from the same origin. */
+function anchorBottomAt(
+  anchor: ParagraphAnchorReach,
+  cellTop: number,
+  paragraphTop: number,
+  lineTop: number
+): number {
+  if (anchor.frame === 'margin') return cellTop + anchor.reach;
+  return (anchor.frame === 'line' ? lineTop : paragraphTop) + anchor.reach;
 }
 
 /**
@@ -155,10 +166,21 @@ function paragraphAnchorEntries(
   for (const atom of atoms) {
     const projection = atom.projection;
     const vertical = projection.position?.vertical;
+    // In a w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65), a wp:anchor (CT_Anchor,
+    // §20.4.2.3) with wp:wrapSquare (CT_WrapSquare, §20.4.2.17) can have a
+    // wp:posOffset (ST_PositionOffset, §§20.4.2.12 and 20.4.3.3) from the
+    // content margin. Aligned pictures use fixedCellSquares instead.
+    const marginOffset =
+      vertical?.relativeFrom === 'margin' &&
+      vertical.offsetEmu !== null &&
+      vertical.offsetEmu >= 0 &&
+      projection.wrap === 'square';
     if (
       projection.hidden ||
       projection.anchor?.simplePos ||
-      (vertical?.relativeFrom !== 'paragraph' && vertical?.relativeFrom !== 'line') ||
+      (vertical?.relativeFrom !== 'paragraph' &&
+        vertical?.relativeFrom !== 'line' &&
+        !marginOffset) ||
       vertical.align !== null
     )
       continue;
@@ -215,7 +237,8 @@ function paragraphAnchorBottom(
   },
   deps: TableFlowDeps,
   scope: CellAnchorScope,
-  wrappingOnly = true
+  cellTop: number,
+  wrappingOnly: boolean
 ): number | undefined {
   if (!deps.inlineDrawingLayout) return undefined;
   // A paragraph moved below its own lifted object keeps that object where it was.
@@ -226,7 +249,7 @@ function paragraphAnchorBottom(
       (candidate) => anchor.start >= candidate.range.start && anchor.start < candidate.range.end
     );
     if (!line) continue;
-    const bottom = (anchor.frame === 'line' ? line.box.y : paragraphTop) + anchor.reach;
+    const bottom = anchorBottomAt(anchor, cellTop, paragraphTop, line.box.y);
     if (lowest === undefined || bottom > lowest) lowest = bottom;
   }
   return lowest;
@@ -262,13 +285,13 @@ function visibleInCellReaches(
  * cell is placed yet on a row at the page top. In legacy modes (`wrappedAnchorsEndOnSheet`) the
  * line stays and the crossing goes to `onCellAnchorCrossing`, so the row-start probe moves the
  * row whole. An exact row has no page bottom here: it clips its content instead. Frames are
- * those publishing uses: the paragraph top, or the top of the line.
+ * those publishing uses: the cell content top, the paragraph top, or the line top.
  */
 export function cellAnchorPageFit(
   paragraph: OoxmlElement,
   deps: TableFlowDeps,
   top: number,
-  options: { readonly inTableCell?: boolean; readonly aloneOnPage?: boolean } | undefined
+  options: CellParagraphPlacementOptions | undefined
 ): ((line: AnchorLineRange, lineTop: number, placed: number) => boolean) | null {
   const maxBottom = deps.cellPageBottom;
   if (options?.inTableCell !== true || maxBottom === undefined || !Number.isFinite(maxBottom))
@@ -284,12 +307,15 @@ export function cellAnchorPageFit(
   if (!modern && !reports) return null;
   const anchors = visibleInCellReaches(paragraph, deps, cellAnchorScope(true, deps, paragraph.id));
   if (anchors.length === 0) return null;
+  // The margin base of wp:positionV (CT_PosV, §20.4.2.11; ST_RelFromV,
+  // §20.4.3.5) excludes the height of earlier paragraphs in the same cell.
+  const cellTop = top - (options.contentAbove ?? 0);
   return (line, lineTop, placed) => {
     const crosses = anchors.some(
       (anchor) =>
         anchor.start >= line.start &&
         anchor.start < line.end &&
-        (anchor.frame === 'line' ? lineTop : top) + anchor.reach > maxBottom + BOTTOM_TOLERANCE
+        anchorBottomAt(anchor, cellTop, top, lineTop) > maxBottom + BOTTOM_TOLERANCE
     );
     if (!crosses) return false;
     if (reports) deps.onCellAnchorCrossing!();
@@ -348,6 +374,7 @@ export function fixedCellSquares(
  * in it. Story boxes that reuse cell flow (headers, footers, text boxes) keep their bottom.
  */
 export function cellBottomWithAnchors(
+  contentTop: number,
   bottom: number,
   blocks: readonly OoxmlElement[],
   fragments: readonly BlockFragmentRecord[],
@@ -371,21 +398,21 @@ export function cellBottomWithAnchors(
       )
         bottom = Math.max(bottom, zone.verticalBand.y + zone.verticalBand.height);
     }
-  return Math.max(bottom, lowestAnchorBottom(blocks, fragments, deps, true));
+  return Math.max(bottom, lowestAnchorBottom(blocks, fragments, deps, contentTop, true));
 }
 
 /**
- * The lowest bottom edge of the objects a cell's paragraphs position from their paragraph or
- * line and lay out in the cell, whether or not they wrap, or `-Infinity` when there is none.
+ * The lowest bottom edge of the cell's offset objects, or `-Infinity` when there is none.
  * It reads the same entries, reach and display-mode filter as {@link cellBottomWithAnchors},
  * so alignment and row height measure each object the same way.
  */
 export function cellAnchorsAlignedBottom(
+  contentTop: number,
   blocks: readonly OoxmlElement[],
   fragments: readonly BlockFragmentRecord[],
   deps: TableFlowDeps
 ): number {
-  return lowestAnchorBottom(blocks, fragments, deps, false);
+  return lowestAnchorBottom(blocks, fragments, deps, contentTop, false);
 }
 
 /** Block id to paragraph, per immutable block list: a cell asks once per fragment. */
@@ -405,6 +432,7 @@ function lowestAnchorBottom(
   blocks: readonly OoxmlElement[],
   fragments: readonly BlockFragmentRecord[],
   deps: TableFlowDeps,
+  cellTop: number,
   wrappingOnly: boolean
 ): number {
   let lowest = Number.NEGATIVE_INFINITY;
@@ -419,7 +447,14 @@ function lowestAnchorBottom(
       : paragraphAnchorEntries(paragraph, drawingLayout);
     if (entries.length === 0) continue;
     const scope = cellAnchorScope(true, deps, fragment.paragraphId);
-    const anchorBottom = paragraphAnchorBottom(paragraph, fragment, deps, scope, wrappingOnly);
+    const anchorBottom = paragraphAnchorBottom(
+      paragraph,
+      fragment,
+      deps,
+      scope,
+      cellTop,
+      wrappingOnly
+    );
     if (anchorBottom !== undefined && anchorBottom > lowest) lowest = anchorBottom;
   }
   return lowest;

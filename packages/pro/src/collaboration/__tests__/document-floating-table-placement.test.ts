@@ -10,6 +10,31 @@ const paragraph = (text: string, height = 240) =>
   `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr>` +
   `<w:r><w:t>${text}</w:t></w:r></w:p>`;
 
+test('both editors move a picture with the cell line that cannot fit on the page', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace('relativeFrom="paragraph"', 'relativeFrom="margin"')
+    .replace('>12700<', '>101600<');
+  const source =
+    paragraph('Lead', 2400) +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    paragraph('Above') +
+    paragraph('Anchor').replace('</w:p>', square + '</w:p>') +
+    '</w:tc></w:tr></w:tbl>' +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(
+    source,
+    15,
+    [
+      ['Lead', 'Above'],
+      ['Anchor', 'After'],
+    ],
+    { pictures: 'cellPage' }
+  );
+});
+
 test.each(['page', 'text'])(
   'both editors keep the picture above the mark of a %s-anchored table',
   async (anchor) => {
