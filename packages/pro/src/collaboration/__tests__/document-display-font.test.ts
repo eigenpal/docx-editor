@@ -4,8 +4,10 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   sha256FontBytes,
+  SYMBOL_STAND_IN_FAMILY,
   type FontSource,
   type TableFragmentRecord,
 } from '@docx-editor.dev/core/layout';
@@ -204,6 +206,40 @@ test('both editors keep a standalone footnote mark separate from its editable la
       expect(mark?.text).toBe('1');
       expect(mark?.noteNav).toBeUndefined();
       expect(label?.box.x).toBeGreaterThan(mark!.box.x);
+    },
+  });
+});
+
+test('both editors position a label after a symbol drawn by a fallback face', async () => {
+  const limited = new Uint8Array(
+    readFileSync(
+      new URL(
+        '../../../../core/src/layout/__tests__/fixtures/fonts/sound-mark-spacing.ttf',
+        import.meta.url
+      )
+    )
+  );
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p>' +
+    '<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:sym w:font="Webdings" w:char="F063"/></w:r>' +
+    '<w:r><w:t>Label</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(body, 15, [['Label']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [
+        source('Body', regularFaceBytes()),
+        source('Webdings', limited),
+        source(SYMBOL_STAND_IN_FAMILY, regularFaceBytes()),
+      ],
+      defaultFont: { family: 'Body', sizeHalfPoints: 24 },
+    },
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (first.kind !== 'paragraph') throw Error('Expected the label');
+      const [symbol, label] = first.lines[0]!.spans;
+      expect(symbol?.text).toBe('□');
+      expect(label!.box.x - symbol!.box.x).toBeCloseTo(12, 5);
     },
   });
 });

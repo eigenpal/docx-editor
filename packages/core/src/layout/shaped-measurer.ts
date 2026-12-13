@@ -62,6 +62,7 @@ import {
   substitutesOnlyMissingGlyphs,
   type FixedPointRoundingMode,
   type NormalizationPolicy,
+  type ShapedRun,
   type TextShaper,
   type VersionedShapingLibrary,
 } from './shaped-run.ts';
@@ -472,7 +473,8 @@ export function createShapedMeasurer(
             return unshapedWidth(text, style, syntheticBold);
           }
           const shaped = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-          if (needsHostAdvances(shaped)) return unshapedWidth(text, style, syntheticBold);
+          if (needsFallbackAdvances(shaped, style))
+            return unshapedWidth(text, style, syntheticBold);
           for (const glyph of shaped.glyphs) total += glyph.advanceX;
           // A face without bold widens each inked glyph when it draws the bold itself.
           if (syntheticBold)
@@ -553,7 +555,7 @@ export function createShapedMeasurer(
         )
           return unshapedAdvances(text, style, syntheticBold);
         const run = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-        if (needsHostAdvances(run)) return unshapedAdvances(text, style, syntheticBold);
+        if (needsFallbackAdvances(run, style)) return unshapedAdvances(text, style, syntheticBold);
         const advances =
           shapedCaretAdvances(
             text,
@@ -649,6 +651,20 @@ export function createShapedMeasurer(
     },
   };
   return withAuthoredCjkGapMetric(measurer, automaticTextSpacingGap!);
+}
+
+/**
+ * A w:sym (CT_Sym, ECMA-376 Part 1, 17.3.3.30) addresses its own face.
+ * A symbol byte in w:t (CT_Text, 17.3.3.31) uses w:rFonts (CT_Fonts, 17.3.2.26).
+ * If another face draws the Unicode equivalent, use the named face's advance
+ * for both wrapping and caret positions, as we do when that face is absent.
+ */
+function needsFallbackAdvances(run: ShapedRun, style: ResolvedRunStyle): boolean {
+  return (
+    needsHostAdvances(run) ||
+    (run.fontSpans.some((span) => span.fallbackIndex !== null) &&
+      everyCharacterIsFaceByte(run.text, style.fontFamily))
+  );
 }
 
 /** Whether a symbol-encoded family names a face byte for each character of the text. */

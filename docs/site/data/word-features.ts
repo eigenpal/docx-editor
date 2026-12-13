@@ -330,7 +330,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert and delete symbols as single characters. Missing legacy symbols keep the placeholder width when available, but require the original font for display. You cannot find symbols or edit their formatting.',
+      'Insert and delete symbols as single characters. Fallback symbols keep their original width when known, and unmapped symbols can require the original font. You cannot find symbols or edit their formatting.',
   },
 
   // --- Paragraphs & styles ---------------------------------------------

@@ -450,7 +450,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
 - A missing legacy symbol keeps the font's placeholder width when available. Nearby characters can still use fallback fonts. PDF export reports the missing glyph and leaves it blank in best-effort mode.
-- Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
+- When a fallback font draws a matching Unicode symbol, text and caret positions use the original symbol width. A symbol without a matching glyph can still require the original font.
 - Symbol bullets and `w:sym` characters map Greek letters, math signs, arrows, and the dash to Unicode. Extension pieces and the euro sign keep their private-use codes. The PDF export leaves Symbol characters in the Latin-1 range, such as `±` and `°`, unpainted when the font is missing.
 - Justified lines can narrow spaces to fit a word and its closing punctuation. This includes ellipses split across runs. A run boundary before a tab or line break keeps the same word fit.
 - The last character stays on the line if only its added spacing crosses the margin. The caret stops at the margin. Spacing between characters stays unchanged.
