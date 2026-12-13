@@ -34,8 +34,18 @@ function hexColor(color: string | null | undefined): string {
   return color && HEX.test(color) ? color : '000000';
 }
 
+// All keys describe detached elements in a single host document. An edit may
+// move or restyle a mounted border without changing any subsequent clones.
+const overlays = new WeakMap<Document, Map<string, HTMLDivElement>>();
+const strokeTemplates = new WeakMap<Document, Map<string, HTMLDivElement>>();
+
 /** Selection-inert overlay shell for layout-owned stroke records. */
 function createTableBorderOverlay(document: Document, className: string): HTMLDivElement {
+  // Only the three fixed class names in paintPublishedStrokes enter this map.
+  let templates = overlays.get(document);
+  if (!templates) overlays.set(document, (templates = new Map()));
+  const known = templates.get(className);
+  if (known) return known.cloneNode(false) as HTMLDivElement;
   const overlay = document.createElement('div');
   overlay.className = className;
   overlay.setAttribute('aria-hidden', 'true');
@@ -48,7 +58,10 @@ function createTableBorderOverlay(document: Document, className: string): HTMLDi
   overlay.style.overflow = 'visible';
   overlay.style.pointerEvents = 'none';
   overlay.style.boxSizing = 'border-box';
-  return overlay;
+  // The next row's background must not cover this cell's shared horizontal rule.
+  overlay.style.zIndex = '1';
+  templates.set(className, overlay);
+  return overlay.cloneNode(false) as HTMLDivElement;
 }
 
 function applyCssEdge(
@@ -72,10 +85,25 @@ function appendStroke(
   scale: number,
   className: string
 ): HTMLElement {
+  // w:tcBorders (CT_TcBorders, ECMA-376 Part 1, §17.4.66). An ordinary
+  // stroke depends on its scaled rectangle, role, side, line style and color.
+  // A pattern can also depend on an arbitrary sequence of dashes and gaps.
+  const color = hexColor(stroke.color);
+  let templates: Map<string, HTMLDivElement> | undefined;
+  let key = '';
+  if (!stroke.hatch && !stroke.dashPt) {
+    templates = strokeTemplates.get(document);
+    if (!templates) strokeTemplates.set(document, (templates = new Map()));
+    key =
+      `${className}:${stroke.role}:${stroke.side}:${stroke.cssStyle}:${color}:` +
+      `${stroke.x * scale}:${stroke.y * scale}:${stroke.width * scale}:${stroke.height * scale}`;
+    const known = templates.get(key);
+    if (known) return host.appendChild(known.cloneNode(false) as HTMLDivElement);
+  }
   const seg = document.createElement('div');
   seg.className = className;
-  seg.dataset.edge = stroke.side;
-  seg.dataset.stroke = stroke.role;
+  seg.setAttribute('data-edge', stroke.side);
+  seg.setAttribute('data-stroke', stroke.role);
   seg.style.position = 'absolute';
   seg.style.left = `${stroke.x * scale}px`;
   seg.style.top = `${stroke.y * scale}px`;
@@ -83,9 +111,8 @@ function appendStroke(
   seg.style.height = `${stroke.height * scale}px`;
   seg.style.pointerEvents = 'none';
   const vertical = stroke.side === 'left' || stroke.side === 'right';
-  if (stroke.hatch) applyHatchBackground(seg, hexColor(stroke.color), scale);
-  else if (stroke.dashPt)
-    applyDashBackground(seg, hexColor(stroke.color), stroke.dashPt, vertical, scale);
+  if (stroke.hatch) applyHatchBackground(seg, color, scale);
+  else if (stroke.dashPt) applyDashBackground(seg, color, stroke.dashPt, vertical, scale);
   else {
     // A solid stroke is a one-sided CSS border too, not a filled box. The browser snaps both
     // edges of a box to device pixels, so a thin filled box at a fractional position paints
@@ -94,19 +121,12 @@ function appendStroke(
     const horizontal = stroke.side === 'top' || stroke.side === 'bottom';
     seg.style.boxSizing = 'border-box';
     seg.style[horizontal ? 'borderTop' : 'borderLeft'] =
-      `${(horizontal ? stroke.height : stroke.width) * scale}px ${stroke.cssStyle} #${hexColor(stroke.color)}`;
+      `${(horizontal ? stroke.height : stroke.width) * scale}px ${stroke.cssStyle} #${color}`;
   }
-  host.append(seg);
-  return seg;
-}
-
-/** One pass over published strokes — O(n) role lookup per stroke during paint. */
-function strokeRoleIndex(strokes: readonly TableBorderStrokeRecord[]): Set<string> {
-  const roles = new Set<string>();
-  for (const stroke of strokes) {
-    roles.add(`${stroke.side}\0${stroke.role}`);
-  }
-  return roles;
+  if (!templates) return host.appendChild(seg);
+  if (templates.size >= 384) templates.clear();
+  templates.set(key, seg);
+  return host.appendChild(seg.cloneNode(false) as HTMLDivElement);
 }
 
 function paintPublishedStrokes(
@@ -115,48 +135,43 @@ function paintPublishedStrokes(
   strokes: readonly TableBorderStrokeRecord[],
   scale: number
 ): HTMLElement[] {
-  const roles = strokeRoleIndex(strokes);
-  const hasMiddleOnSide = (side: TableBorderStrokeRecord['side']): boolean =>
-    roles.has(`${side}\0middle`);
-
-  const doubleHost = createTableBorderOverlay(document, 'docx-table-border-double');
-  const tripleHost = createTableBorderOverlay(document, 'docx-table-border-triple');
-  const edgeHost = createTableBorderOverlay(document, 'docx-table-border-edge');
-  // A shared horizontal band runs DOWNWARD out of the cell that owns it, into the row below.
-  // Painted cells are positioned siblings, so without a z-index the next row's `w:shd`
-  // background would cover the rule it is supposed to sit under.
-  for (const host of [doubleHost, tripleHost, edgeHost]) host.style.zIndex = '1';
-  let hasDouble = false;
-  let hasTriple = false;
-  let hasEdge = false;
+  // w:tcBorders (CT_TcBorders, ECMA-376 Part 1, 17.4.66). A common
+  // single rule needs only one overlay. Create each host on first use,
+  // then append them in paint order regardless of stroke order.
+  let middle: Set<TableBorderStrokeRecord['side']> | undefined;
+  for (const stroke of strokes)
+    if (stroke.role === 'middle') (middle ??= new Set()).add(stroke.side);
+  let doubleHost: HTMLElement | undefined;
+  let tripleHost: HTMLElement | undefined;
+  let edgeHost: HTMLElement | undefined;
   const painted: HTMLElement[] = [];
 
   for (const stroke of strokes) {
     if (stroke.role === 'edge') {
-      hasEdge = true;
+      edgeHost ??= createTableBorderOverlay(document, 'docx-table-border-edge');
       painted.push(
         appendStroke(document, edgeHost, stroke, scale, 'docx-table-border-edge-stroke')
       );
       continue;
     }
-    if (hasMiddleOnSide(stroke.side)) {
-      hasTriple = true;
+    if (middle?.has(stroke.side)) {
+      tripleHost ??= createTableBorderOverlay(document, 'docx-table-border-triple');
       painted.push(
         appendStroke(document, tripleHost, stroke, scale, 'docx-table-border-triple-stroke')
       );
       continue;
     }
     if (stroke.role === 'outer' || stroke.role === 'inner') {
-      hasDouble = true;
+      doubleHost ??= createTableBorderOverlay(document, 'docx-table-border-double');
       painted.push(
         appendStroke(document, doubleHost, stroke, scale, 'docx-table-border-double-stroke')
       );
     }
   }
 
-  if (hasDouble) element.append(doubleHost);
-  if (hasTriple) element.append(tripleHost);
-  if (hasEdge) element.append(edgeHost);
+  if (doubleHost) element.append(doubleHost);
+  if (tripleHost) element.append(tripleHost);
+  if (edgeHost) element.append(edgeHost);
   return painted;
 }
 
@@ -173,15 +188,18 @@ export function applyCellBorders(
   borders: ResolvedCellBorders | undefined,
   scale: number
 ): HTMLElement[] | undefined {
+  if (!borders) return;
   paintCellDiagonals(document, element, borders, scale);
-  const publishedSides = new Set((borders?.strokes ?? []).map((stroke) => stroke.side));
+  const publishedSides =
+    borders.strokes?.length && new Set(borders.strokes.map((stroke) => stroke.side));
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const published = publishedSides && publishedSides.has(side);
+    if (!published && !borders[side]) continue;
     const cssSide = `${side[0]!.toUpperCase()}${side.slice(1)}` as TableBorderSide;
-    applyCssEdge(element, cssSide, borders?.[side], scale);
+    applyCssEdge(element, cssSide, borders[side], scale);
     // Convenience edge metadata must not add a second inward stroke beneath the
     // authoritative layout rectangle (including centered and partial edges).
-    if (publishedSides.has(side))
-      element.style[`border${cssSide}Style` as 'borderTopStyle'] = 'none';
+    if (published) element.style[`border${cssSide}Style` as 'borderTopStyle'] = 'none';
   }
   if (borders?.strokes && borders.strokes.length > 0) {
     return paintPublishedStrokes(document, element, borders.strokes, scale);

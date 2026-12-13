@@ -8,6 +8,8 @@ import type {
   PageRecord,
 } from '@docx-editor.dev/core/layout';
 import type { PaintOptions } from './semantic-paint.ts';
+import { CHANGE_BARS_CLASS } from './semantic-paint-change-bars.ts';
+import { sameDataWithin } from './semantic-paint-record-equality.ts';
 
 /**
  * Height of the control label tab, in SCREEN pixels: `.docx-content-control-label` is 14px of
@@ -37,6 +39,34 @@ const WIDGET_TYPES = new Set<ContentControlMappedType>([
   'buildingBlockGallery',
 ]);
 
+/** Hover lives on the actual nodes, so a pointer move never replaces its own target. */
+export function contentControlChromeKey(chrome: PaintOptions['contentControlChrome']): string {
+  if (!chrome) return '';
+  const sorted = (ids?: ReadonlySet<string>) => (ids?.size ? [...ids].sort() : []);
+  return JSON.stringify([
+    !!chrome.showAll,
+    !!chrome.readOnly,
+    sorted(chrome.activeIds),
+    sorted(chrome.checkedIds),
+    sorted(chrome.tocControlIds),
+    sorted(chrome.suppressedIds),
+    chrome.additionalBoundaries,
+  ]);
+}
+
+// A w:sdt (CT_SdtBlock, ECMA-376 Part 1 §17.5.2.29 or CT_SdtRun, §17.5.2.31)
+// carries a separate boundary over the sheet. A caret entering the control changes
+// its visibility without changing the text, the widget, or the browser selection.
+const paintedControls = new WeakMap<
+  HTMLElement,
+  {
+    readonly control: ContentControlBoundaryRecord;
+    readonly isToc: boolean;
+    readonly readOnly: boolean;
+    readonly checked: boolean;
+  }
+>();
+
 /**
  * Paint on-demand content-control boundary furniture onto a page sheet.
  *
@@ -51,7 +81,8 @@ export function paintContentControlChrome(
   options: {
     readonly scale: number;
     readonly contentControlChrome?: PaintOptions['contentControlChrome'];
-  }
+  },
+  reconcile = false
 ): void {
   const chrome = options.contentControlChrome;
   const suppressed = chrome?.suppressedIds;
@@ -66,30 +97,55 @@ export function paintContentControlChrome(
         !pageControls.some((control) => control.id === candidate.id)
     ),
   ];
-  if (controls.length === 0) return;
+  const previous = reconcile
+    ? Array.from(pageElement.querySelectorAll<HTMLElement>(':scope > .docx-content-control-chrome'))
+    : [];
+  const last = pageElement.lastElementChild;
+  const bars = reconcile && last?.classList.contains(CHANGE_BARS_CLASS) ? last : null;
+  const readOnly = chrome?.readOnly === true;
   const showAll = chrome?.showAll === true;
   const activeIds = chrome?.activeIds;
   const hoverIds = chrome?.hoverIds;
   const tocControlIds = chrome?.tocControlIds;
+  let index = 0;
   for (const control of controls) {
     const isToc = tocControlIds?.has(control.id) === true;
     const active = !isToc && activeIds?.has(control.id) === true;
     const hovered = hoverIds?.has(control.id) === true;
-    pageElement.append(
-      paintContentControlBoundary(
-        document,
-        page,
-        control,
-        options.scale,
-        active,
-        hovered,
-        showAll || active || (isToc && hovered),
-        chrome?.checkedIds?.has(control.id),
-        isToc,
-        chrome?.readOnly === true
-      )
+    const visible = showAll || active || (isToc && hovered);
+    const checked = chrome?.checkedIds?.has(control.id) === true;
+    const old = previous[index++];
+    const prior = old && paintedControls.get(old);
+    if (
+      old &&
+      prior &&
+      prior.isToc === isToc &&
+      prior.checked === checked &&
+      prior.readOnly === readOnly &&
+      (prior.control === control || sameDataWithin(prior.control, control, 128))
+    ) {
+      old.toggleAttribute('data-active', active);
+      old.toggleAttribute('data-hover', hovered);
+      old.toggleAttribute('data-boundary-visible', visible);
+      continue;
+    }
+    const element = paintContentControlBoundary(
+      document,
+      page,
+      control,
+      options.scale,
+      active,
+      hovered,
+      visible,
+      checked,
+      isToc,
+      readOnly
     );
+    paintedControls.set(element, { control, isToc, checked, readOnly });
+    if (old) old.replaceWith(element);
+    else pageElement.insertBefore(element, bars);
   }
+  for (; index < previous.length; index++) previous[index]!.remove();
 }
 
 /**

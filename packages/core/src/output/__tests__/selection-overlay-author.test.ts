@@ -124,3 +124,35 @@ describe('a repaint keeps unchanged rectangles', () => {
     expect(layer.children[0]).not.toBe(first!);
   });
 });
+
+test('changing one band leaves identical overlapping bands attached in the same order', () => {
+  const band = { ...RECT, className: 'docx-comment-band' };
+  const selected = { ...RECT, className: 'docx-comment-band--active' };
+  const layer = paint([band, selected, band]);
+  const [first, second, third] = [...layer.children];
+  const observer = new MutationObserver(() => {});
+  observer.observe(layer, { childList: true });
+  paintSelectionOverlay(layer, LAYOUT, [band, selected, band], { scale: 1 });
+  expect(observer.takeRecords()).toHaveLength(0);
+  paintSelectionOverlay(layer, LAYOUT, [band, { ...selected, y: 9 }, band], { scale: 1 });
+  const removed = observer.takeRecords().flatMap((change) => Array.from(change.removedNodes));
+  observer.disconnect();
+  expect(removed).toHaveLength(1);
+  expect(removed[0]).toBe(second!);
+  expect(layer.firstElementChild).toBe(first!);
+  expect(layer.lastElementChild).toBe(third!);
+});
+
+test('an overlay can reorder, insert, then clear bands', () => {
+  const bands = [1, 2, 3].map((x) => ({ ...RECT, x }));
+  const layer = paint(bands);
+  const [a, b, c] = [...layer.children];
+  paintSelectionOverlay(layer, LAYOUT, [bands[2]!, { ...RECT, x: 4 }, bands[0]!, bands[1]!], {
+    scale: 1,
+  });
+  expect(layer.children[0]).toBe(c!);
+  expect(layer.children[2]).toBe(a!);
+  expect(layer.children[3]).toBe(b!);
+  paintSelectionOverlay(layer, LAYOUT, [], { scale: 1 });
+  expect(layer.childNodes).toHaveLength(0);
+});

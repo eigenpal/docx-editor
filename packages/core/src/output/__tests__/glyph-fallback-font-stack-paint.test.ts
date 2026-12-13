@@ -7,6 +7,7 @@ import { layoutSemanticDocument } from '@docx-editor.dev/core/layout';
 import { withGlyphFallbackAliases } from '../../layout/glyph-fallback-aliases.ts';
 import type { TextMeasurer } from '../../layout/semantic-records.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
+import { textRunBox } from '../semantic-paint-run-face.ts';
 import { paintedFontFamily } from '../semantic-paint-font-family.ts';
 import { DEFAULT_RUN_STYLE } from '../../layout/run-style.ts';
 
@@ -159,4 +160,36 @@ test('a qualified family paints as a single quoted name', () => {
   ]) {
     expect(paint(bad)).toBeNull();
   }
+});
+
+test('repeated run boxes keep their own face, text, highlight, and source position', () => {
+  const style = { ...DEFAULT_RUN_STYLE, fontFamily: 'Brand Sans' };
+  let alias = 'first-font';
+  const ctx = { scale: 2, fontAlias: () => alias };
+  const first = textRunBox(
+    document,
+    { ...style, color: '112233', highlight: 'yellow' },
+    ctx,
+    'X',
+    12,
+    2
+  );
+  first.dataset.start = '5';
+  first.textContent = 'X';
+  const second = textRunBox(document, style, ctx, 'Y', 12, 2);
+  expect(second).not.toBe(first);
+  expect(second.style.height).toBe('24px');
+  expect(second.style.lineHeight).toBe('20px');
+  expect(second.style.fontFamily).toContain('first-font');
+  expect(second.style.color).toBe('');
+  expect(second.style.backgroundColor).toBe('');
+  expect(second.textContent).toBe('');
+  expect(second.dataset.start).toBeUndefined();
+  expect(second.dataset.highlight).toBeUndefined();
+  alias = 'other-font';
+  const third = textRunBox(document, style, ctx, 'X', 12, 2);
+  expect(third.style.fontFamily).toContain('other-font');
+  expect(third.style.fontFamily).not.toContain('first-font');
+  expect(first.dataset.highlight).toBe('yellow');
+  expect(first.style.fontFamily).toContain('first-font');
 });

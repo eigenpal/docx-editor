@@ -1,6 +1,6 @@
 // Which parts of a painted page moved between two layout passes, for page adoption.
 //
-// A page whose record changed only in its body blocks, or only in its header or footer, keeps
+// A page whose record changed only in its body blocks, header, footer or controls keeps
 // its sheet: paint rebuilds the part that moved and leaves everything else in place. The
 // test is written against the record's own keys rather than a hand-listed set, so a field
 // added to `PageRecord` later disables adoption (a slower repaint) instead of silently
@@ -61,6 +61,7 @@ export interface ChangedPageParts {
   readonly blocks: boolean;
   /** The header or footer story, present on both records. */
   readonly furniture: boolean;
+  readonly controls: boolean;
 }
 
 /**
@@ -72,6 +73,7 @@ export function changedPageParts(previous: PageRecord, next: PageRecord): Change
   if (previous === next) return null;
   let blocks = false;
   let furniture = false;
+  let controls = false;
   const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
   for (const key of keys) {
     // Paint never reads the page-field source: the header, footer and body field records that
@@ -83,6 +85,10 @@ export function changedPageParts(previous: PageRecord, next: PageRecord): Change
       blocks ||= a !== b;
       continue;
     }
+    if (key === 'contentControls') {
+      controls = a !== b;
+      continue;
+    }
     if (samePageValue(a, b)) continue;
     if ((key === 'header' || key === 'footer') && a && b) {
       furniture = true;
@@ -90,5 +96,5 @@ export function changedPageParts(previous: PageRecord, next: PageRecord): Change
     }
     return null;
   }
-  return { blocks, furniture };
+  return { blocks, furniture, controls };
 }
