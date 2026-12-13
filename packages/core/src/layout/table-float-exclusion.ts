@@ -3,6 +3,7 @@ import { autofitContextOf, type TableAutofitContext } from './table-autofit-widt
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { hardBreakKind } from '../store/package/hard-break.ts';
 import { paragraphBreaksBefore } from './paragraph-style.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import { framedTokenJoin } from './layout-cache.ts';
 import {
@@ -325,7 +326,25 @@ export function admitsAtAnchor(
   // although its `w:tblpY` pushes it past the bottom margin.
   const float = structure?.float;
   const band = floatingTableBand(table, flow.width, deps) - (float?.distances?.bottom ?? 0);
-  if (band - Math.max(0, float?.yPt ?? 0) > flow.bottom) return false;
+  const height = band - Math.max(0, float?.yPt ?? 0);
+  if (height > flow.bottom) return false;
+  // An exact w:framePr (CT_FramePr, ECMA-376 Part 1 §17.3.1.11) fixes
+  // the frame's height (w:hRule, ST_HeightRule, §17.18.37, and w:h,
+  // ST_TwipsMeasure, §22.9.2.14). The bottom margin need not split a
+  // table that fits the frame when the whole frame fits on this page.
+  const frame = tableTextFrame(table);
+  const { page, margin } = flow.verticalFrames;
+  if (
+    frame?.heightRule === 'exact' &&
+    frame.height !== undefined &&
+    float?.vertAnchor === 'text' &&
+    cellsTop !== undefined &&
+    // Preserve room already reserved for notes and other page content.
+    flow.bottom + 0.001 >= margin.top + margin.height &&
+    height <= frame.height + 0.001 &&
+    cellsTop + frame.height <= page.top + page.height + 0.001
+  )
+    return true;
   return (
     band <= flow.bottom - flowTop(flow) ||
     !flow.allowBreak ||
