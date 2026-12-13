@@ -250,3 +250,23 @@ test('both editors position a label after a symbol drawn by a fallback face', as
     },
   });
 });
+
+test('both editors center the editable text after a leading positional tab', async () => {
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:ptab w:alignment="center" w:relativeTo="margin" w:leader="none"/></w:r>' +
+    '<w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(body, 15, [['Title']], {
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (first.kind !== 'paragraph') throw new Error('Missing cell paragraph');
+      const [tab, title, ...rest] = first.lines[0]!.spans;
+      expect(tab!.range.start).toBe(0);
+      expect(tab!.range.end).toBe(0);
+      const last = rest.at(-1) ?? title!;
+      expect((title!.box.x + last.box.x + last.box.width) / 2).toBeCloseTo(
+        first.box.x + first.box.width / 2
+      );
+    },
+  });
+});
