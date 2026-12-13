@@ -154,3 +154,28 @@ test('both editors center the outside edges of a percentage table with unequal b
     },
   });
 });
+
+test('both editors center a fixed floating grid with a thin divider', async () => {
+  const paragraph = (label: string) => `<w:p><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    paragraph('Before') +
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center" w:tblpY="20"/>' +
+    '<w:tblW w:type="dxa" w:w="2400"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="16"/><w:right w:val="single" w:sz="16"/>' +
+    '<w:insideV w:val="single" w:sz="4"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Left')}</w:tc><w:tc>${paragraph('Right')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  for (const mode of [14, 15]) {
+    await checkPeers(source, mode, [['Before', 'Left', 'Right', 'After']], {
+      checkTable(table) {
+        expect(table.box.x).toBeCloseTo(60, 6);
+        const [left, right] = table.rows[0]!.cells;
+        expect(left!.blocks[0]!.box.x).toBeCloseTo(61, 6);
+        expect(right!.blocks[0]!.box.x).toBeCloseTo(120.25, 6);
+      },
+    });
+  }
+});

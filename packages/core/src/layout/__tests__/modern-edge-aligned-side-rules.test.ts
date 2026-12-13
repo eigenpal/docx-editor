@@ -245,15 +245,24 @@ test.each([false, true])(
       `<w:tr>${cell('', '<w:vMerge w:val="restart"/>')}${cell()}</w:tr>` +
       `<w:tr>${cell(hideLeft, '<w:vMerge/>')}${cell()}</w:tr>`;
     expect(read(source({ ...shape, rows: merged }).table, 15).outerRuleOffsetPt).toBe(0.25);
+    for (const widthType of ['pct', 'auto']) {
+      expect(read(source({ ...shape, widthType }).table, 15).outerRuleOffsetPt).toBeUndefined();
+    }
+    // A fixed frame keeps its opening side widths even where the next row
+    // skips a column or hides a side. AutoFit needs continuous equal rules.
     for (const override of [
-      { widthType: 'pct' },
-      { widthType: 'auto' },
       { outerSz: 8 },
       { rows: first + `<w:tr>${cell(hideLeft)}${cell()}</w:tr>` },
       { rows: first + `<w:tr>${cell()}${cell(hideRight)}</w:tr>` },
       { rows: first + `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell()}</w:tr>` },
     ]) {
-      expect(read(source({ ...shape, ...override }).table, 15).outerRuleOffsetPt).toBeUndefined();
+      const { table, part } = source({ ...shape, ...override });
+      const half = 'outerSz' in override ? 0.5 : 0.25;
+      expect(read(table, 15).outerRuleOffsetPt).toBe(fixed ? half : undefined);
+      if (fixed) {
+        const frame = layout(part, 15).pages[0]!.fragments.find((f) => f.kind === 'table')!;
+        expect(frame.box.x).toBeCloseTo(half, 6);
+      }
     }
   }
 );

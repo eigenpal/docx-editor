@@ -1,5 +1,6 @@
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import type { SemanticTableCell, SemanticTableRow, TableAlignment } from './semantic-table.ts';
+import type { TableFloatXSpec } from './table-float-properties.ts';
 import type { PreferredWidthType } from './table-widths.ts';
 import { borderExtentPt, type TableBorderSide } from './table-borders.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
@@ -260,8 +261,8 @@ export interface SideRuleTableShape {
   readonly depth: number;
   readonly bidiVisual: boolean;
   readonly floating: boolean;
-  /** The frame has horizontal alignment from w:tblpXSpec. */
-  readonly frameAligned?: boolean;
+  /** Horizontal alignment from w:tblpXSpec, absent for numeric offsets. */
+  readonly frameAlignment?: TableFloatXSpec;
   readonly legacyContentAlignment?: boolean;
   readonly cellSpacingPt: number;
   readonly widthType: PreferredWidthType;
@@ -579,6 +580,39 @@ function modernMixedLeadPt(
   return fits || table.layoutFixed ? lead : undefined;
 }
 
+// A fixed w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1, 17.4.52)
+// with absolute w:tblW (CT_TblWidth, 17.4.63) keeps its w:tblGrid
+// (CT_TblGrid, 17.4.48) when the inside dividers change width.
+// Equal opening w:tblBorders (CT_TblBorders, 17.4.38) or w:tcBorders
+// (CT_TcBorders, 17.4.66) locate the outside of the frame. Older
+// layouts align the content instead, except for a centered w:tblpPr
+// (CT_TblPPr, 17.4.57) with w:tblpXSpec (ST_XAlign, 22.9.2.18).
+function fixedFrameRulePt(
+  rows: readonly SemanticTableRow[],
+  table: SideRuleTableShape
+): number | undefined {
+  if (
+    !table.layoutFixed ||
+    table.widthType !== 'dxa' ||
+    !table.frameAlignment ||
+    table.depth !== 0 ||
+    table.bidiVisual
+  )
+    return undefined;
+  const { compatibilityMode: mode } = table;
+  const centered =
+    table.frameAlignment === 'center' &&
+    hasCompatibilityRule(mode, 'legacySharedGridLineSideRules');
+  if (!centered && !hasCompatibilityRule(mode, 'modernGridLineSideRules')) return undefined;
+  const columns = table.columnWidthsPt.length;
+  const left = firstOuterRulePt(rows, 'left', columns);
+  return left > 0 &&
+    left === firstOuterRulePt(rows, 'right', columns) &&
+    outerSideRulesSimple(rows, columns)
+    ? left
+    : undefined;
+}
+
 /**
  * Admit simple collapsed side rules to the shared-grid-line geometry.
  *
@@ -614,6 +648,16 @@ function sharedGridLineDecision(
   const { compatibilityMode: mode } = table;
   if (table.cellSpacingPt !== 0) return null;
   if (table.floating) {
+    const fixedRule = fixedFrameRulePt(rows, table);
+    if (fixedRule !== undefined) {
+      const modern = hasCompatibilityRule(mode, 'modernGridLineSideRules');
+      return {
+        legacyMode: !modern,
+        modernGridWidth: modern,
+        outerRuleOffsetPt: fixedRule / 2,
+        unequalSides: true,
+      };
+    }
     // A content-aligned w:tblpPr frame (CT_TblPPr, ECMA-376 Part 1
     // §17.4.57) starts at the outside of a uniform w:tblBorders band
     // (CT_TblBorders, §17.4.38). Center it on w:tblGrid (CT_TblGrid,
@@ -651,7 +695,7 @@ function sharedGridLineDecision(
     // below the measured half-point lower bound.
     if (
       table.widthType === 'auto' &&
-      (rule < 0.5 || (!table.frameAligned && table.columnWidthsPt.length === 1))
+      (rule < 0.5 || (!table.frameAlignment && table.columnWidthsPt.length === 1))
     )
       return null;
     return { legacyMode: false, modernGridWidth: true, outerRuleOffsetPt: rule / 2 };

@@ -139,3 +139,36 @@ test('legacy right alignment moves the table right by its table cell margin', ()
   }
   expect(positionedTableOriginX(rightAligned(108), frames, 15)).toBe(396);
 });
+
+test('fixed frames share the grid across unequal dividers only for outer-edge alignment', () => {
+  const read = (spec: string, mode: number | undefined, right = 16) => {
+    const xml =
+      `<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" ${spec}/>` +
+      '<w:tblW w:type="dxa" w:w="4000"/><w:tblLayout w:type="fixed"/>' +
+      '<w:tblBorders><w:left w:val="single" w:sz="16"/>' +
+      `<w:right w:val="single" w:sz="${right}"/>` +
+      '<w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>';
+    const parsed = readOoxmlPart(
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${xml}</w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'application/xml' }
+    );
+    if (!parsed.ok) throw new Error(parsed.reason);
+    const body = parsed.part.root.children.find((n) => n.kind === 'body') as OoxmlElement;
+    return readTableStructure(body.children[0]!, 468, 0, undefined, 'proposed', undefined, mode)!;
+  };
+  for (const mode of [undefined, 12, 14, 15]) {
+    const centered = read('w:tblpXSpec="center"', mode);
+    expect(positionedTableOriginX(centered, frames, mode)).toBeCloseTo(206, 6);
+    expect(centered.columnWidthsPt).toEqual([100, 100]);
+    for (const cell of centered.rows[0]!.cells) {
+      expect(cell.centeredSideRules).toBe(true);
+      expect(cell.centeredSidePaint).toBe(true);
+    }
+    expect(read('w:tblpXSpec="center"', mode, 8).outerRuleOffsetPt).toBeUndefined();
+  }
+  expect(read('w:tblpXSpec="right"', 14).outerRuleOffsetPt).toBeUndefined();
+  expect(read('w:tblpX="100"', 15).outerRuleOffsetPt).toBeUndefined();
+  expect(positionedTableOriginX(read('w:tblpXSpec="right"', 15), frames, 15)).toBeCloseTo(339, 6);
+});
