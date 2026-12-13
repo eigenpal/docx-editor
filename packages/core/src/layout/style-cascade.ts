@@ -1,5 +1,6 @@
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { applicationParagraphDefaults } from './application-paragraph-defaults.ts';
+import { linkedNormalStyle } from './linked-template-style.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDistributedSpacing } from './distributed-spacing.ts';
 import { themeCacheMaterial } from './theme-cache-material.ts';
@@ -138,7 +139,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * unless it is the last line of its paragraph.
    */
   readonly pageBreakLinesStretch?: true;
-  /** Legacy: a justified line stretches a span-final U+00A0. */ readonly noBreakSpacesStretch?: true;
+  /** Legacy justification can stretch a U+00A0 at a run boundary. */ readonly noBreakSpacesStretch?: true;
   /** `w:splitPgBreakAndParaMark` in a legacy mode: the mark after a page break takes a line. @internal */
   readonly pageBreakMarkOnNextPage?: true;
   /** Explicit compatibility opt-in to the unmodified ISO table style hierarchy. */
@@ -540,13 +541,14 @@ export function buildStyleCascadeTable(
   };
   let defaultCharacterStyleId: string | null = null;
   let defaultTableStyleId: string | null = null;
+  const normal = linkedNormalStyle(settingsRoot, ligaturesEnabled);
   const definitions: (StyleDefinition & { isDefault: boolean })[] = [];
   let counted = 0;
   for (const child of stylesRoot.children) {
     if (!isElement(child) || child.localName !== 'style') continue;
     if (counted >= MAX_STYLE_DEFINITIONS) break;
     counted += 1;
-    const definition = readStyleDefinition(child);
+    const definition = readStyleDefinition(child, normal);
     if (!definition) continue;
     const { isDefault, ...style } = definition;
     // Last duplicate wins.

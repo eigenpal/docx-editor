@@ -99,6 +99,10 @@ export function closeTableFragmentRows(input: TableFragmentClose): {
   const fragment = annotateTableFragmentGeometry(
     {
       kind: 'table',
+      // w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) or a shared
+      // w:framePr (CT_FramePr, §17.3.1.11) positions a table separately.
+      // Keep that distinction on pages that need no wrapping data.
+      ...(structure.float ? { positioned: true as const } : {}),
       ...(input.outOfFlow ? { outOfFlow: true as const } : {}),
       id: `${input.tableId}#f${input.fragmentIndex}`,
       tableId: input.tableId,

@@ -53,6 +53,58 @@ function read(xml = fixture(), mode: number | undefined = 11, depth = 0, width =
 }
 
 describe('explicit legacy full-width content alignment', () => {
+  test('a percentage float measures from the content margins even at an explicit horizontal offset', () => {
+    const position = '<w:tblpPr w:horzAnchor="page" w:tblpX="1018" w:tblpY="-67"/>';
+    const xml = fixture(position + properties.replace('5000', '4750'));
+    const table = read(xml, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt.reduce((sum, col) => sum + col, 0)).toBeCloseTo(210.8 * 0.95);
+    expect(read(xml, 15).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace('w:tblpY', 'foreign:tblpY')).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace(position, position + position)).legacyContentAlignment).toBeUndefined();
+  });
+
+  test('an automatic float needs a numeric vertical offset and a column-relative width', () => {
+    const auto = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
+    const positioned = (extra = '') => read(fixture(`<w:tblpPr w:tblpY="1" ${extra}/>` + auto));
+    expect(positioned().legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpX="120"').legacyContentAlignment).toBeUndefined();
+    expect(positioned('w:tblpX="120" w:tblpXSpec="center"').legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpYSpec="top"').legacyContentAlignment).toBeUndefined();
+  });
+
+  test('removing side borders on selected rows keeps an automatic table on the same grid', () => {
+    const pr =
+      '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="108"/>' +
+      '<w:tblBorders><w:left w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders>';
+    const cells = row
+      .replace('w:type="pct" w:w="1000"', 'w:type="dxa" w:w="910"')
+      .replace('w:type="pct" w:w="3500"', 'w:type="dxa" w:w="3306"');
+    const withRule = (xml: string) => {
+      const exception = `<w:tblPrEx><w:tblBorders>${xml}</w:tblBorders></w:tblPrEx>`;
+      return fixture(pr, grid, cells + cells.replace('<w:tr>', '<w:tr>' + exception));
+    };
+    const plain = read(fixture(pr, grid, cells + cells), 14);
+    const cleared = withRule(
+      '<w:top w:val="single" w:sz="12"/><w:start w:val="nil"/><w:end w:val="none"/>' +
+        '<w:insideV w:val="none"/>'
+    );
+    const table = read(cleared, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt).toEqual(plain.columnWidthsPt);
+    expect(tableOriginX(table, 200)).toBeCloseTo(0, 6);
+    expect(read(cleared, 15).legacyContentAlignment).toBeUndefined();
+    for (const other of [
+      '<w:start w:val="single" w:sz="16"/>',
+      '<w:insideV w:val="single" w:sz="16"/>',
+      '<w:left/>',
+      '<foreign:left w:val="nil"/>',
+      '<w:left foreign:val="none"/>',
+    ]) {
+      expect(read(withRule(other), 14).legacyContentAlignment).toBeUndefined();
+    }
+  });
+
   test('table-level geometry survives copied row margins and borders in an automatic table', () => {
     const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
     const borders = '<w:tblBorders><w:left w:val="single" w:sz="4"/></w:tblBorders>';

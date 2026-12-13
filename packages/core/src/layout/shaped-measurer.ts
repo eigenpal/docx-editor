@@ -11,7 +11,7 @@ import { runLigatureFeatureKey } from './run-ligatures.ts';
 import { fontMapsCodePoint } from './sfnt-cmap-coverage.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from './shaped-line-metrics.ts';
 import { withSymbolFaceMetrics } from './symbol-face-metrics.ts';
-import { isSymbolEncodedFamily, symbolFaceByteOf } from './symbol-encoding.ts';
+import { isSymbolEncodedFamily, needsHostAdvances, symbolFaceByteOf } from './symbol-encoding.ts';
 import {
   countAsciiSpaces,
   fallbackCaretAdvances,
@@ -466,9 +466,7 @@ export function createShapedMeasurer(
             return unshapedWidth(text, style, syntheticBold);
           }
           const shaped = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-          // Missing-glyph advances do not describe the browser's fallback ink.
-          if (shaped.glyphs.some((glyph) => glyph.id === 0))
-            return unshapedWidth(text, style, syntheticBold);
+          if (needsHostAdvances(shaped)) return unshapedWidth(text, style, syntheticBold);
           for (const glyph of shaped.glyphs) total += glyph.advanceX;
           // A face without bold widens each inked glyph when it draws the bold itself.
           if (syntheticBold)
@@ -549,8 +547,7 @@ export function createShapedMeasurer(
         )
           return unshapedAdvances(text, style, syntheticBold);
         const run = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-        if (run.glyphs.some((glyph) => glyph.id === 0))
-          return unshapedAdvances(text, style, syntheticBold);
+        if (needsHostAdvances(run)) return unshapedAdvances(text, style, syntheticBold);
         const advances =
           shapedCaretAdvances(
             text,

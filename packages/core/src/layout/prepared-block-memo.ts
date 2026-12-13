@@ -9,7 +9,7 @@ import {
 
 export interface PreparedBlockMemo {
   readonly contentWidth: number;
-  readonly frameEnabled: boolean;
+  readonly frameMode: 'off' | 'body' | 'page';
   /**
    * Whether the section that follows opens a new page, so a bare section mark drops its borders
    * and shading. A mark before a continuous section keeps them; the section type can change

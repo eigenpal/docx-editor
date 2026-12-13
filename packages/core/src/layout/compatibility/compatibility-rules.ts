@@ -98,6 +98,10 @@ export const MODE_RULES = {
     'A floating table with a numeric offset or a left, inside, right, or outside alignment positions its cell content, not its outer edge',
     'ECMA-376 Part 1 §17.4.57 tblpPr'
   ),
+  floatingTableTrailingSpace: modern(
+    'A left-aligned table with equal outer margins and no opening side rules leaves trailing space in its positioning frame',
+    'ECMA-376 Part 1 §17.4.57 tblpPr'
+  ),
   floatingTableIndentFrame: legacy(
     'A floating table that is not right-to-left sits its table indent inside its positioning frame: w:tblpPr places the frame, which is the indent wider than the table, and text wraps around the frame',
     'ECMA-376 Part 1 §17.4.50 tblInd'
@@ -133,6 +137,11 @@ export const MODE_RULES = {
   justifiedSpaceShrink: modern(
     'Justified lines may shrink spaces to fit one more word',
     'ECMA-376 Part 1 §17.3.1.13 jc'
+  ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1 §17.15.3.4) selects the mode.
+  breakAfterInitialHyphen: modern(
+    'A hyphen-minus after a space can end a line before a Latin letter',
+    'ECMA-376 Part 1 §17.3.3.31 t'
   ),
   balancedSpaceShrink: modern(
     'With balanced single-byte and double-byte widths, a space at the balanced width keeps it when justified and distributed lines shrink their spaces',
@@ -243,7 +252,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.1 br'
   ),
   noBreakSpacesStretch: legacy(
-    'On justified lines, nonbreaking spaces stretch at span ends and before question marks, exclamation marks, colons, or semicolons. Modern modes keep its advance',
+    'Justification can stretch nonbreaking spaces at run boundaries and before punctuation. A single nonbreaking space between letters keeps its width',
     'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
   repeatBoundaryUsesHeaderRule: legacy(
@@ -299,7 +308,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
   sectionMarkAfterTableKeepsLine: modern(
-    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after after a table, unless the table floats relative to that mark. Its space before is not applied. In legacy modes it takes no room there either',
+    'An empty closing mark before a continuous section keeps its line and following space after a table. A table anchored to that mark takes the line instead. Direct space above the mark can follow an inline table with a bottom border or final row height. Legacy modes omit the line and both gaps.',
     'ECMA-376 Part 1 §17.6.18 sectPr'
   ),
   leadingPageBreakTextKeepsSpaceBefore: legacy(

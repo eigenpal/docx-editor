@@ -54,6 +54,12 @@ export function resolveParagraphAnchorPosition(
     anchorCharacterX: options.contentLeft,
     columnBox: lineBox,
     cellBox: layoutInCell ? options.cellBox! : null,
+    // For wp:positionH (CT_PosH, ECMA-376 Part 1 §20.4.2.10,
+    // ST_RelFromH, §20.4.3.4), the margin and column use the text area.
+    // The page uses the full cell. Keep the same frames as the painted object.
+    ...(options.inTableCell && options.cellBox
+      ? { cellContentBox: { ...options.cellBox, x: options.contentLeft, width: contentWidth } }
+      : {}),
     layoutInCell,
     ownerPartName: options.ownerPartName,
     storyKind: 'body',

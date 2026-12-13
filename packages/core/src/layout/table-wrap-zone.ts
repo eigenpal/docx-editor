@@ -60,20 +60,20 @@ export function leavesNoPassage(
 }
 
 /**
- * Whether a text-anchored table rises above its anchor: an offset more negative than the one
- * twip of storage bias that an authored `w:tblpY="0"` carries, and no vertical alignment.
+ * A negative w:tblpY (ST_SignedTwipsMeasure, ECMA-376 Part 1 §17.18.81)
+ * raises a text-anchored table (w:tblpPr, CT_TblPPr, §17.4.57).
  */
 export function raisedAboveText(float: TableFloatPosition): boolean {
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < -0.051;
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < 0;
 }
 
 /**
- * Whether the band of a text-anchored table rises above its anchor top: the offset less the
- * `w:topFromText` distance is more negative than the one twip of storage bias.
+ * The band reaches above the anchor when w:topFromText (ST_TwipsMeasure,
+ * ECMA-376 Part 1 §22.9.2.14) exceeds the signed vertical offset.
  */
 export function bandRisesAboveText(float: TableFloatPosition): boolean {
   const top = float.distances?.top ?? 0;
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt - top < -0.051;
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < top;
 }
 
 /** The text column a floating table wraps, and how its zone reaches earlier lines. */

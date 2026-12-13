@@ -97,6 +97,39 @@ function lineEndX(result: SemanticLayout) {
   return last.box.x + last.box.width;
 }
 
+describe('a fixed last row leaves space for its closing border', () => {
+  const exact = '<w:trPr><w:trHeight w:hRule="exact" w:val="500"/></w:trPr>';
+  const plain = paragraph(text('Value'));
+  const row = (content: string) => `<w:tr>${exact}<w:tc>${content}</w:tc></w:tr>`;
+  for (const [name, first, last] of [
+    ['picture', `<w:p>${smallInline}</w:p>`, plain],
+    ['frame', plain, paragraph(text('Label'), '<w:pPr><w:framePr w:w="1400"/></w:pPr>')],
+    [
+      'control',
+      plain,
+      `<w:p><w:sdt><w:sdtContent>${run(text('Answer'))}</w:sdtContent></w:sdt></w:p>`,
+    ],
+  ] as const) {
+    test(`a ${name} in the table does not move the next paragraph up`, () => {
+      const result = layout(
+        '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+          '<w:tblBorders><w:bottom w:val="single" w:sz="12"/></w:tblBorders></w:tblPr>' +
+          '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+          row(first) +
+          row(last) +
+          '</w:tbl>' +
+          paragraph(text('After')),
+        true
+      );
+      const [table, after] = result.pages[0]!.fragments;
+      if (table?.kind !== 'table' || after?.kind !== 'paragraph') throw new Error('Missing block');
+      expect(table.rows[1]!.box.height).toBeCloseTo(26.5, 6);
+      expect(after.box.y - table.box.y).toBeCloseTo(51.5, 6);
+      if (name === 'picture') expect(cellParagraph(result).lines[0]!.drawings).toHaveLength(1);
+    });
+  }
+});
+
 describe('manual page breaks inside table cells', () => {
   test('leading, repeated, interior, and trailing breaks retain offsets without adding lines', () => {
     const control = cellParagraph(layout(table(paragraph(text('AlphaBeta')))));

@@ -11,6 +11,11 @@ const wordPiece = (piece: FieldAwarePiece): boolean =>
   isSpaceShrinkWordPiece(piece) || isFormFieldPlaceholder(piece);
 const wordText = (piece: FieldAwarePiece): string => placeholderMeasureText(piece, piece.text);
 
+// A justified word (w:jc, CT_Jc, ECMA-376 Part 1 §17.3.1.13) can end at a
+// wrapping w:br (CT_Br, §17.3.3.1) or w:tab (CT_Empty, §17.3.3.32).
+// A w:r boundary (CT_R, §17.3.2.25) before that character keeps the same fit.
+const endsWord = (ch: string | undefined): boolean => ch === ' ' || ch === '\n' || ch === '\t';
+
 // A w:r boundary (CT_R, ECMA-376 Part 1 §17.3.2.25) can separate punctuation from its word.
 // For justified w:jc (CT_Jc, §17.3.1.13), fit both with the same space budget.
 export function continuesShrinkWord(
@@ -18,11 +23,15 @@ export function continuesShrinkWord(
   left: string,
   right: string
 ): boolean {
+  if (decision === 'continues') return true;
+  if (decision !== 'kinsoku') return false;
+  // w:kinsoku (CT_OnOff, ECMA-376 Part 1 §17.3.1.16) can keep an
+  // ellipsis or a period from starting a line. A dotted ending can
+  // span several w:r elements (CT_R, §17.3.2.25). Count its entire
+  // width when fitting justified text (w:jc, CT_Jc, §17.3.1.13).
   return (
-    decision === 'continues' ||
-    (decision === 'kinsoku' &&
-      /^[,.;:!?]/u.test(right) &&
-      /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]$/u.test(left))
+    (/^[,.;:!?…]/u.test(right) && /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]$/u.test(left)) ||
+    (/^[.…]/u.test(right) && /[.…]$/u.test(left))
   );
 }
 
@@ -76,7 +85,7 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
       });
       if (space >= 0) {
         // A tab or a text-wrapping break ends the line's last word as a space does.
-        tail = [' ', '\t', '\n'].includes(text[space]!) ? 0 : undefined;
+        tail = endsWord(text[space]) ? 0 : undefined;
         break;
       }
       const following = pieces[index + 1];
@@ -84,7 +93,7 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
         tail = 0;
         break;
       }
-      if (wordPiece(following) && wordText(following).startsWith(' ')) {
+      if (wordPiece(following) && endsWord(wordText(following)[0])) {
         tail = 0;
         break;
       }

@@ -1,0 +1,74 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { checkPeers } from './document-form-peer-support.ts';
+
+test('both editors move a full-width heading and its anchor together after a table', async () => {
+  const paragraph = (text: string, frame = '') =>
+    `<w:p><w:pPr>${frame}<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const frame = '<w:framePr w:w="4000" w:x="0" w:y="0" w:vAnchor="text" w:wrap="around"/>';
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${paragraph('Lead')}</w:tc></w:tr></w:tbl>` +
+    paragraph('Heading', frame) +
+    paragraph('Subtitle', frame) +
+    paragraph('Anchor') +
+    paragraph('Tail') +
+    '<w:sectPr><w:pgSz w:w="4800" w:h="3800"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
+  await checkPeers(source, 15, [['Lead'], ['Heading', 'Subtitle', 'Anchor', 'Tail']]);
+});
+
+test('both editors keep the last row inside the fixed frame at the page edge', async () => {
+  const frame =
+    '<w:framePr w:hRule="exact" w:h="1280" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:x="0" w:y="500"/>';
+  const paragraph = (text: string, height = 240, position = '') =>
+    `<w:p><w:pPr>${position}<w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const table = (rows: string) =>
+    '<w:tbl><w:tblPr><w:tblW w:w="5200" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="5200"/></w:tblGrid>' +
+    rows +
+    '</w:tbl>';
+  const row = (text: string) =>
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="620"/></w:trPr>' +
+    `<w:tc>${paragraph(text, 240, frame)}</w:tc></w:tr>`;
+  const source =
+    paragraph('Lead', 2200) +
+    table(row('First') + row('Last')) +
+    table(`<w:tr><w:tc>${paragraph('Anchor')}</w:tc></w:tr>`) +
+    paragraph('After', 120) +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4400"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
+  await checkPeers(source, 15, [['Lead', 'First', 'Last', 'Anchor']], {
+    checkTable(placed) {
+      expect(placed.rows).toHaveLength(2);
+      expect(placed.box.y + placed.box.height).toBeCloseTo(197, 5);
+    },
+  });
+});
+
+test('both editors keep a table indent inside a shared text frame', async () => {
+  const frame =
+    '<w:framePr w:hAnchor="page" w:vAnchor="page" w:wrap="around" w:x="900" w:y="1200"/>';
+  const paragraph = (text: string) =>
+    `<w:p><w:pPr>${frame}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const cell = (text: string) => `<w:tc>${paragraph(text)}</w:tc>`;
+  const source =
+    paragraph('Before') +
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="2400"/><w:tblInd w:type="dxa" w:w="180"/>' +
+    '<w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr>${cell('Left')}${cell('Right')}</w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Before', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.height).toBeCloseTo(12, 5);
+      expect(table.box.y).toBeCloseTo(42, 5);
+      expect(table.box.x).toBeCloseTo(24, 5);
+      expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(84, 5);
+    },
+  });
+});

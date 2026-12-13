@@ -1,3 +1,4 @@
+import { isFontFamilyName } from '../store/package/font-family-name.ts';
 import { fontFamilyStack } from './glyph-fallback-aliases.ts';
 import { usesInstalledFamilies } from './installed-font-policy.ts';
 import { layoutShapingScriptOf } from './layout-run-shape.ts';
@@ -264,14 +265,6 @@ function createBoundedLruCache<K, V>(capacity: number): BoundedLruCache<K, V> {
 }
 
 /**
- * The same shape `semantic-paint.ts` enforces at the CSS sink (`FONT_NAME`).
- *
- * Kept in sync by value rather than import: layout must not depend on the output lane, and
- * the paint module re-validates at its own sink either way.
- */
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
-
-/**
  * The canvas text-metrics surface the editor injects.
  *
  * Structural subset of `CanvasRenderingContext2D` — declared here so the layout lane stays
@@ -441,9 +434,10 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     // shorthand, so a name that could close the string is refused rather than escaped.
     // The alias is engine-minted, never file-derived, and is validated on the same rule
     // so one code path cannot become the hole the other closed.
-    const declared = style.fontFamily && FONT_NAME.test(style.fontFamily) ? style.fontFamily : null;
+    const declared =
+      style.fontFamily && isFontFamilyName(style.fontFamily) ? style.fontFamily : null;
     const aliased = declared ? fontAlias?.(declared) : undefined;
-    const alias = aliased && FONT_NAME.test(aliased) ? aliased : null;
+    const alias = aliased && isFontFamilyName(aliased) ? aliased : null;
     const stack = fallbackStackForFamily(declared, fallbackFamily, options.serifHangulFace);
     // The same list as paint, with the glyph fallback faces behind the alias.
     const family = declared

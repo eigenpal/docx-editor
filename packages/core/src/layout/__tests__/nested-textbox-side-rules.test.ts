@@ -17,10 +17,13 @@ interface Shape {
   /** Both grid columns, in twips; 0 drops the grid and the cell widths. */
   readonly col?: number;
   readonly text?: string;
+  readonly openRow?: 'first' | 'last';
+  readonly insideWidth?: number;
 }
 function tableXml(shape: Shape = {}) {
   const { margin = 5.4, type = 'pct' } = shape;
-  const rule = (side: string) => `<w:${side} w:val="single" w:sz="24"/>`;
+  const rule = (side: string) =>
+    `<w:${side} w:val="single" w:sz="${side === 'insideV' ? (shape.insideWidth ?? 24) : 24}"/>`;
   const borders = `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
     .map(rule)
     .join('')}</w:tblBorders>`;
@@ -28,6 +31,9 @@ function tableXml(shape: Shape = {}) {
   const cell = (text: string) =>
     `<w:tc>${col ? `<w:tcPr><w:tcW w:w="${col}" w:type="dxa"/></w:tcPr>` : ''}` +
     `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const openCell =
+    '<w:tc><w:tcPr><w:tcBorders><w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc>';
+  const openRow = `<w:tr>${openCell}${openCell}</w:tr>`;
   return (
     `<w:tbl><w:tblPr>${shape.bidi ? '<w:bidiVisual/>' : ''}` +
     `<w:tblW w:w="${shape.width ?? '5000'}" w:type="${type}"/>` +
@@ -35,7 +41,10 @@ function tableXml(shape: Shape = {}) {
     `${borders}<w:tblCellMar><w:left w:w="${margin * 20}" w:type="dxa"/>` +
     `<w:right w:w="${margin * 20}" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
     `${col ? `<w:tblGrid><w:gridCol w:w="${col}"/><w:gridCol w:w="${col}"/></w:tblGrid>` : ''}` +
-    `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr></w:tbl>`
+    (shape.openRow === 'first' ? openRow : '') +
+    `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr>` +
+    (shape.openRow === 'last' ? openRow : '') +
+    '</w:tbl>'
   );
 }
 function parse(xml: string) {
@@ -82,6 +91,33 @@ test('a nested table with one rule width shares its grid lines in every mode', (
       mode === 15 ? -1.5 : 0
     );
     expect(nested({ width: '2500', jc: 'left', bidi: true }).outerRuleOffsetPt).toBe(-1.5);
+  }
+});
+
+test('a nested grid uses the aligned edge of the first row when another row omits borders', () => {
+  const shape = { type: 'auto', width: '0', fixed: true, openRow: 'last' } as const;
+  const nested = (overrides: Shape = {}, mode = 15) =>
+    read({ ...shape, ...overrides }, mode, { depth: 1 });
+  const table = nested();
+  expect(table.outerRuleOffsetPt).toBe(1.5);
+  expect(table.rows[0]!.cells[0]!.centeredSidePaint).toBe(true);
+  expect(table.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+  expect(table.rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+  expect(nested({ jc: 'right' }).outerRuleOffsetPt).toBe(-1.5);
+  expect(nested({ jc: 'center' }).outerRuleOffsetPt).toBeUndefined();
+  expect(nested({ openRow: 'first' }).outerRuleOffsetPt ?? 0).toBe(0);
+  expect(nested({}, 14).outerRuleOffsetPt).toBeUndefined();
+  expect(nested({ bidi: true }).outerRuleOffsetPt).toBeUndefined();
+  expect(nested({ type: 'pct', width: '2500' }).outerRuleOffsetPt).toBeUndefined();
+});
+
+test('different inner and outer rules share the nested grid with the cell margins', () => {
+  const shape = { type: 'dxa', width: '2880', insideWidth: 6 };
+  const table = read(shape, 15, { depth: 1 });
+  expect(table.outerRuleOffsetPt).toBe(1.5);
+  for (const cell of table.rows[0]!.cells) {
+    expect(cell.centeredSidePaint).toBe(true);
+    expect(cell.centeredSideRules).toBe(true);
   }
 });
 

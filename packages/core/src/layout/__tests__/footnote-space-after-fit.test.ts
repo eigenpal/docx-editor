@@ -300,3 +300,52 @@ for (const mode of [15, 14]) {
     expect(pageOf(result.pages, 'Heading')).toBe(mode === 15 ? 1 : 0);
   });
 }
+
+describe('a footnote cited only by a floating table', () => {
+  const table = (cite: boolean) =>
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="2100" w:tblpY="1"/>' +
+    '<w:tblW w:w="1800" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>' +
+    '<w:tr><w:tc>' +
+    p('<w:t>Cell</w:t>' + (cite ? '<w:footnoteReference w:id="1"/>' : '')) +
+    '</w:tc></w:tr></w:tbl>';
+  const before = (room: number, cite = true) =>
+    table(cite) + p('<w:t>Anchor</w:t>') + p('<w:t>Spacer</w:t>', 0, AREA_TOP - LINE - room);
+  const closing = '<w:t>Closing</w:t>';
+  const doubled = p(closing).replace(
+    'w:line="240" w:lineRule="exact"',
+    'w:line="480" w:lineRule="auto"'
+  );
+  const tail = p('<w:t>Tail</w:t>');
+
+  for (const [name, paragraph, need] of [
+    ['line spacing', doubled, 24],
+    ['space after', p(closing, 10), 22],
+  ] as const) {
+    test(`the last line must fit its ${name} above the note`, () => {
+      const pages = layout(before(need - 1) + paragraph + tail).pages;
+      expect(pages[0]!.footnotes?.notes.map((n) => n.noteId)).toEqual([1]);
+      expect(pageOf(pages, 'Closing')).toBe(1);
+      expect(pageOf(layout(before(need) + paragraph + tail).pages, 'Closing')).toBe(0);
+      expect(pageOf(layout(before(need - 1, false) + paragraph + tail).pages, 'Closing')).toBe(0);
+      expect(pageOf(layout(before(need - 1) + paragraph + tail, 14).pages, 'Closing')).toBe(0);
+    });
+  }
+
+  test('a retained session drops the citation when its table no longer cites the note', () => {
+    const session = createLayoutSession();
+    for (const [revision, cite] of [true, false, true].entries()) {
+      const doc = load(before(20, cite) + doubled + tail);
+      const current = layoutSemanticDocument(doc.part, revision + 1, doc.options(session));
+      const fresh = layoutSemanticDocument(doc.part, revision + 1, doc.options());
+      expect(current.pages).toEqual(fresh.pages);
+      expect(pageOf(current.pages, 'Closing')).toBe(cite ? 1 : 0);
+    }
+  });
+
+  test('a kept heading moves with a paragraph whose space after crosses the note', () => {
+    const body = before(LINE + 20) + p('<w:t>Heading</w:t>', 0, LINE, true) + p(closing, 10) + tail;
+    const pages = layout(body).pages;
+    expect(pageOf(pages, 'Heading')).toBe(1);
+    expect(pageOf(pages, 'Closing')).toBe(1);
+  });
+});

@@ -40,6 +40,10 @@ export interface TabCloseOptions {
   /**
    * A legacy mode outside a table cell: a custom stop at the pen counts as a stop past it, so
    * text aligned on a stop at the edge keeps its trailing tabs on its line.
+   * An inline w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) with wp:inline
+   * (CT_Inline, §20.4.2.8) occupies one position at its own width. It does not
+   * align text to w:tab (CT_TabStop, §17.3.1.37). A w:tab character (CT_Empty,
+   * §17.3.3.32) directly after the drawing still needs a stop ahead of the pen.
    */
   readonly edgeStopKeepsTabs: boolean;
   /** Left-to-right, not positional, and no exclusion zone cuts the line short of the right edge. */
@@ -48,6 +52,8 @@ export interface TabCloseOptions {
   readonly lineFull: boolean;
   /** Content that takes room follows the tab. */
   readonly contentFollows: boolean;
+  /** Pen on a fresh line if another ordinary tab follows. */
+  readonly pairStart?: number | undefined;
   /**
    * The line has no bound: a legacy mode, after a stop at or past the right indent that keeps
    * its position (an aligned stop, see `alignedStopBound`, or a custom left stop past the margin).
@@ -59,6 +65,36 @@ export interface TabCloseOptions {
    * line.
    */
   readonly opensPast?: number | undefined;
+}
+
+/**
+ * Adjacent w:tab characters (CT_Empty, ECMA-376 Part 1 §17.3.3.32) can span
+ * runs. At a right edge, reserve the final pair for the text that follows.
+ * Each earlier tab can still use a center stop on its own line.
+ */
+export function tabPairStart(
+  pieces: readonly Piece[],
+  index: number,
+  boundary: number,
+  start: number
+): number | undefined {
+  const text = pieces[index]!.text;
+  if (boundary < text.length) return text[boundary] === '\t' ? start : undefined;
+  const next = pieces[index + 1];
+  return next?.text.startsWith('\t') && !next.positionalTab ? start : undefined;
+}
+
+/**
+ * For a center stop followed by a right stop at the edge, passing the center
+ * leaves only one stop for two tabs. Start both on the next line if the same
+ * pair of stops is available there. ECMA-376 Part 1 §17.3.1.38 w:tabs (CT_Tabs),
+ * §17.3.1.37 w:tab (CT_TabStop), §17.18.84 ST_TabJc.
+ */
+function canReplayPair(tabs: ResolvedTabStops, start: number, edge: number): boolean {
+  const first = nextTabDestination(tabs, start, Infinity);
+  if (first.alignment !== 'center' || first.leader) return false;
+  const second = nextTabDestination(tabs, first.positionPt, Infinity);
+  return second.alignment === 'right' && second.positionPt === edge;
 }
 
 /**
@@ -110,7 +146,26 @@ export function tabClosesLine(
   if (unbounded && tabStopPastPen(currentX, rightEdge)) return false;
   const next = nextTabDestination(tabs, currentX, Number.POSITIVE_INFINITY);
   const pastEdge = next.alignment === 'left' && tabStopPastPen(next.positionPt, rightEdge);
-  if ((lineFull || (scope?.inTableCell === true && pastEdge)) && contentFollows) return true;
+  // A zero w:defaultTabStop (CT_TwipsMeasure, ECMA-376 Part 1 §17.15.1.25)
+  // removes the advance, but a trailing w:tab (CT_Empty, §17.3.3.32) still
+  // needs a line position. A full line moves it to the next line.
+  if (lineFull && tabs.defaultIntervalPt === 0 && next.positionPt === currentX) return true;
+  // ECMA-376 Part 1 §17.3.1.12 w:ind (CT_Ind) can end a line before the
+  // cell margin. A w:tab (CT_Empty, §17.3.3.32) can still reach a custom
+  // w:tab (CT_TabStop, §17.3.1.37) up to that margin in modern layout.
+  const withinMargin = opensPast !== undefined && !tabStopPastPen(next.positionPt, opensPast);
+  const pastCell = scope?.inTableCell === true && pastEdge && !withinMargin;
+  if ((lineFull || pastCell) && contentFollows) return true;
+  if (
+    contentFollows &&
+    !edgeStopKeepsTabs &&
+    options.pairStart !== undefined &&
+    next.alignment === 'right' &&
+    !next.leader &&
+    Math.abs(next.positionPt - rightEdge) <= TAB_PEN_TOLERANCE_PT &&
+    canReplayPair(tabs, options.pairStart, next.positionPt)
+  )
+    return true;
   if (!pastEdge) return false;
   // `next` is a custom stop here, or a default stop, which opens the next line below anyway.
   if (opensPast !== undefined && tabStopPastPen(next.positionPt, opensPast)) return true;

@@ -1045,7 +1045,10 @@ function prefixWidth(span: StyleSpanRecord, utf16: number, measurer: TextMeasure
           styleForFontSlot(span.style, span.fontSlot),
           measurer
         );
-  const width = span.lineEndWhitespace ? Math.min(measured, span.box.width) : measured;
+  // w:spacing (CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35)
+  // can leave part of the final gap outside the line. Stop at its edge.
+  const endGap = span.style.characterSpacingPt > 0 && utf16 === span.text.length;
+  const width = span.lineEndWhitespace || endGap ? Math.min(measured, span.box.width) : measured;
   widths.set(utf16, width);
   return width;
 }

@@ -29,9 +29,23 @@ export function resolveParagraphFrame(
   measurer: TextMeasurer,
   styles: StyleCascadeTable | undefined,
   drawings?: InlineDrawingLayoutContext,
-  compatibilityMode?: number
+  compatibilityMode?: number,
+  pageOnly = false
 ): ParagraphFrame | undefined {
   const ordinary = readParagraphFrame(inputs.props);
+  // In w:cols (CT_Columns, ECMA-376 Part 1 §17.6.4), a fixed-width
+  // w:framePr (CT_FramePr, §17.3.1.11) with both anchors on the page
+  // (ST_HAnchor §17.18.35, ST_VAnchor §17.18.100) has one rectangle
+  // independent of the column that contains its anchor paragraph.
+  if (
+    pageOnly &&
+    (!ordinary ||
+      ordinary.autoWidth ||
+      ordinary.horizontalAnchor !== 'page' ||
+      ordinary.verticalAnchor !== 'page' ||
+      (ordinary.wrap !== 'around' && ordinary.wrap !== 'auto'))
+  )
+    return undefined;
   if (ordinary) {
     let pictureAnchor = false;
     const exact = !ordinary.autoWidth && ordinary.heightRule === 'exact';

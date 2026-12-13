@@ -11,7 +11,7 @@
 // same one, or one document wraps at different places in each.
 
 import { LOCALIZED_EAST_ASIAN_FAMILIES } from '../store/package/default-font-faces.ts';
-import type { FontRequest } from './font-resource.ts';
+import type { FontRequest, FontSubstitution } from './font-resource.ts';
 import {
   FONT_SUBSTITUTIONS,
   fontSubstitutionFor,
@@ -355,6 +355,37 @@ const SYMBOL_STAND_IN_LINE_BOX: FallbackLineBox = Object.freeze({
   heightEm: 2509 / 2048,
   baselineEm: 2059 / 2048,
 });
+
+const BALLOT_BOX_METRICS = Object.freeze({
+  codePoints: Object.freeze([0x2610, 0x2611, 0x2612]),
+  unitsPerEm: 1000,
+  nativeAdvance: 821,
+  advance: Math.round((1764 / 2048) * 1000),
+});
+
+/**
+ * ECMA-376 Part 1 §17.8.2 leaves substitution for w:rFonts (CT_Fonts,
+ * §17.3.2.26) to the consumer. The first symbol face gives all three
+ * ballot boxes in w:t (CT_Text, §17.3.3.31) the same 1764/2048 em.
+ * Preserve that advance on its coverage fallback. A direct request for
+ * the substitute keeps its own widths, as does a different font revision.
+ * @internal
+ */
+export function standInCheckboxMetrics(substitution: FontSubstitution | null):
+  | {
+      readonly codePoints: readonly number[];
+      readonly unitsPerEm: number;
+      readonly nativeAdvance: number;
+      readonly advance: number;
+    }
+  | undefined {
+  return substitution?.match === 'coverage' &&
+    substitution.lineMetrics &&
+    substitution.requested.family === GLYPH_FALLBACK_FAMILIES[0] &&
+    substitution.resolved.family === SYMBOL_STAND_IN_FAMILY
+    ? BALLOT_BOX_METRICS
+    : undefined;
+}
 
 /**
  * The line box that a stand-in keeps for the missing family `canonical` (see

@@ -1,5 +1,7 @@
 // The list marker of a paragraph inside a table cell takes the table style's run formatting.
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
+import { ordinalMarkerText, type FullContextNumberSource } from './list-counters.ts';
+import { framedTokenJoin } from './layout-cache.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { markerMeasureToken } from './list-marker-measure-key.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
@@ -14,6 +16,7 @@ import {
 } from './style-cascade.ts';
 
 interface MarkerSource {
+  readonly number: FullContextNumberSource;
   /** The level's own `w:rPr` (17.9.6). */
   readonly level: readonly OoxmlProperty[];
   /** The marker text before symbol mapping, which picks a bullet's face. */
@@ -26,6 +29,11 @@ const markerSources = new WeakMap<ResolvedListItem, MarkerSource>();
 /** Record the numbering level run properties and raw marker text of a resolved item. */
 export function withListMarkerSource(item: ResolvedListItem, source: MarkerSource): void {
   markerSources.set(item, source);
+}
+
+/** The same counter snapshot supplies the cell marker and any reference to its number. */
+export function listItemNumberSource(item: ResolvedListItem): FullContextNumberSource | undefined {
+  return markerSources.get(item)?.number;
 }
 
 const cellItems = new WeakMap<
@@ -75,13 +83,22 @@ export function cellListItem(
     return item;
   }
   const complex = markerComplexStyleFor(item.numFmt, markerStyle, cascaded.paragraphProperties);
+  const markerText =
+    markerStyle.languageLatin === item.markerStyle.languageLatin
+      ? item.markerText
+      : (ordinalMarkerText(source.number, markerStyle.languageLatin) ?? item.markerText);
   const result = {
     ...item,
     markerStyle,
-    cacheToken: [item.cacheToken, markerMeasureToken(markerStyle)]
-      .concat(complex ? [markerMeasureToken(complex)] : [])
-      .join('|'),
+    markerText,
+    cacheToken: framedTokenJoin([
+      item.cacheToken,
+      markerText,
+      markerMeasureToken(markerStyle),
+      complex ? markerMeasureToken(complex) : '',
+    ]),
   };
+  withListMarkerSource(result, source);
   rememberMarkerComplexStyle(result, complex);
   if (!byStyle) cellItems.set(item, (byStyle = new WeakMap()));
   byStyle.set(cellStyle, result);

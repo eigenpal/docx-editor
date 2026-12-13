@@ -21,6 +21,7 @@ import {
   orderFallbackFacesForCluster,
 } from './color-font-tables.ts';
 import { TEXT_GLYPH_FALLBACK_FAMILY, takesTextGlyphFallbackFirst } from './font-fallback-rules.ts';
+import { hasSymbolPua, needsHostAdvances } from './symbol-encoding.ts';
 import { fallsBackPerCluster } from './font-script-support.ts';
 
 /** Keep fragmented fallback work bounded independently of the original shaping limit. */
@@ -190,10 +191,11 @@ export function shapeClusterGlyphFallback(
             }
           }) ?? null);
       selected.set(key, found ?? null);
-      // A missing cluster that no face draws leaves the run uncovered; an emoji cluster that
-      // no color face draws keeps the primary face's glyph.
+      // A private symbol byte in w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31)
+      // belongs to one face. Keep its missing glyph and advance, so a later
+      // covered cluster can still take its fallback. It stays reportable.
       if (found) font = found;
-      else if (missing) return null;
+      else if (missing && !(text.length === 1 && hasSymbolPua(text))) return null;
     }
     sequenceStart =
       font !== input.environment.font && hasColorGlyphTables(font) ? cluster.textStart : -1;
@@ -202,6 +204,7 @@ export function shapeClusterGlyphFallback(
       previous.end = cluster.textEnd;
     else groups.push({ start: cluster.textStart, end: cluster.textEnd, font });
   }
+  if (groups.length === 1 && groups[0]!.font === input.environment.font) return null;
   const glyphs: ShapedGlyph[] = [],
     clusters: ShapedCluster[] = [],
     fontSpans: ShapedFontSpan[] = [],
@@ -216,7 +219,12 @@ export function shapeClusterGlyphFallback(
     lineGap = 0;
   for (const group of input.environment.direction === 'rtl' ? groups.reverse() : groups) {
     const run = shape(group.font, input.text.slice(group.start, group.end));
-    if (run.glyphs.some((glyph) => glyph.id === 0)) return null;
+    if (
+      group.font === input.environment.font
+        ? needsHostAdvances(run)
+        : run.glyphs.some((glyph) => glyph.id === 0)
+    )
+      return null;
     const first = glyphs.length,
       fontSpan = fontSpans.length;
     for (const glyph of run.glyphs)

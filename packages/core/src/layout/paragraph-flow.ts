@@ -26,6 +26,7 @@ import {
   tabBehindPen,
   tabLineClose,
   tabOpensLineEdge,
+  tabPairStart,
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
@@ -334,7 +335,7 @@ export function breakParagraph(
   let segmentRight = 0;
   // Lines break at characters: spaces are content, and a field result divides at the margin.
   const charactersBreak = breaksAtCharacters(typography);
-  let line: PendingLine = emptyPendingLine(startOffset, typography);
+  let line = emptyPendingLine(startOffset, typography, flow?.spaceShrink);
   const anchorLineTopByModelStart = new Map<number, number>();
 
   // The break-time wrap synthesis follows the published records (`paragraph-own-anchors.ts`).
@@ -862,7 +863,7 @@ export function breakParagraph(
     commitBreakClearance();
     if (empty && (wrapAnchorStarts.size > 0 || topAndBottomAnchorStarts.size > 0))
       clearEmptyParagraph(paragraphId, naturalHeight);
-    else if (empty && firstLine) clearBlockedEmptyLine();
+    else if (firstLine && (empty || line.manualBreakAfter)) clearBlockedEmptyLine();
     // Mark wrap advances after merging, using the shape paint receives.
     coalesceIdeographicSpans(line);
     markPendingLineWrapAdvances(line);
@@ -880,7 +881,7 @@ export function breakParagraph(
     pictureRunBand = undefined;
     underlinedObjectDescent = 0;
     loweredRunHeight = 0;
-    line = emptyPendingLine(line.end, typography);
+    line = emptyPendingLine(line.end, typography, flow?.spaceShrink);
     recordTopAndBottomAnchorsOnOpeningLine();
     applyTopAndBottomSkipIfNeeded();
   };
@@ -1150,14 +1151,18 @@ export function breakParagraph(
           (activeExclusionZones().length === 0 ||
             lineOrigin() + lineAvailable() >= contentOriginX + rightEdge - 0.5);
         const penBefore = lineOrigin() + line.width;
+        const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         // Read before `closeLine` resets the line (`TabContext.reopenedPastIndent`).
         const close = tabLineClose(tabStops, penBefore, rightEdge, {
           scope: replayScope,
           edgeStopKeepsTabs:
-            flow?.edgeStopKeepsTrailingTabs === true && flow?.cellAnchorScope?.inTableCell !== true,
+            flow?.edgeStopKeepsTrailingTabs === true &&
+            flow?.cellAnchorScope?.inTableCell !== true &&
+            line.drawings.at(-1)?.start !== spanRange.start - 1,
           plain: plainTab,
           lineFull: line.width >= lineAvailable(),
           contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+          pairStart: tabPairStart(pieces, pieceIndex, boundary, fresh.x),
           behindPen: tabBehindPen(piece, penBefore, indentLeft, rightEdge, flow, paragraphRtl),
           unbounded: segmentRight === Number.POSITIVE_INFINITY,
           opensPast: tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
@@ -1191,7 +1196,6 @@ export function breakParagraph(
         const stopXAtPen = () => (paragraphRtl ? leading + lineOffset() + line.width : penX());
         let placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         const chopsWord = canChopAfterTabs() && tabAllowsWordChop(piece);
-        const fresh = { x: contentOriginX + indentLeft, room: available - borders.trailing };
         const pen = { x: penX(), stopX: stopXAtPen(), room: lineAvailable() - line.width };
         if (
           plainTab &&
@@ -1290,6 +1294,7 @@ export function breakParagraph(
         (endSpaces.takesRoom && line.width + width <= lineAvailable() + 0.001);
       const clipsWordEnd = !layoutOwned && piece.measureText === undefined && !keepsEnd;
       const naturalWidth = width;
+      const ends = paragraphFinal(pieceIndex, boundary);
       const measureFace = (text: string) =>
         measurer.measure(displayText(text, faceStyle), faceStyle);
       // Against the line the word lands on: it may move before it is placed.
@@ -1300,12 +1305,11 @@ export function breakParagraph(
               naturalWidth,
               lineAvailable() - line.width - automaticGap(),
               measureFace,
-              OVERFLOW_TOLERANCE_PT
+              ends ? faceStyle.characterSpacingPt : 0
             )
           : undefined;
       let clippedWordEnd = clipWordEndAtPen();
       width = clippedWordEnd?.width ?? width;
-      const ends = paragraphFinal(pieceIndex, boundary);
       const hangsAtLineEnd = (text = candidate, textWidth = width) =>
         lineEndMarksMayHang(typography, line.spans, measurer) &&
         canHangCjkPunctuation(text, piece, lineAvailable() - line.width, textWidth, measurer, {
@@ -1506,9 +1510,9 @@ export function breakParagraph(
         if (!ensurePlacementWidth(fitWidth)) continue;
       } else if (borrowsSpace) {
         line.borrowedSpace = true;
-        if (flow?.spaceShrink?.everyAlignment) {
+        if (flow?.spaceShrink) {
           const start = opensWord ? line.spans.length : wordStartSpan;
-          const gained = compressLineSpaces(line, start, measurer, flow.spaceShrink.floor!);
+          const gained = compressLineSpaces(line, start, measurer, flow.spaceShrink);
           if (!opensWord) wordStartWidth += gained;
         }
         // Only this admission may compress the paragraph's last line when it is aligned.

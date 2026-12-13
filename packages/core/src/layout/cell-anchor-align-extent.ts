@@ -6,7 +6,9 @@
 // (`wp:positionV` §20.4.2.11, `ST_RelFromV` §20.4.3.5) extends the aligned box down to its
 // bottom edge, whether or not it wraps text. An object above the text does not extend the box
 // upward, and one laid out against the page, or aligned rather than offset, does not count.
-// The objects are measured as row height measures them (`cell-paragraph-anchors.ts`).
+// A square-wrapped picture (wp:wrapSquare, CT_WrapSquare, §20.4.2.17) with an offset
+// from the cell margin also extends the box. Measure from the cell content top so
+// w:vAlign (CT_VerticalJc, §17.4.83) does not center the text below the picture.
 
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import { cellAnchorsAlignedBottom } from './cell-paragraph-anchors.ts';
@@ -18,13 +20,14 @@ import type { TableFlowDeps } from './semantic-table-layout.ts';
  * cell lays out. A `btLr` cell lays its text along the row, so its objects do not extend it.
  */
 export function cellAlignedContentBottom(
+  contentTop: number,
   contentBottom: number,
   cell: { readonly blocks: readonly OoxmlElement[]; readonly textDirection: string },
   blocks: readonly BlockFragmentRecord[],
   deps: TableFlowDeps
 ): number {
   if (cell.textDirection !== 'horizontal') return contentBottom;
-  return Math.max(contentBottom, cellAnchorsAlignedBottom(cell.blocks, blocks, deps));
+  return Math.max(contentBottom, cellAnchorsAlignedBottom(contentTop, cell.blocks, blocks, deps));
 }
 
 /** The height a centred or bottom-aligned cell aligns, from `contentTop`. */
@@ -38,6 +41,12 @@ export function cellAlignedContentHeight(
   deps: TableFlowDeps
 ): number {
   return (
-    cellAlignedContentBottom(entry.contentBottom, entry.cell, entry.blocks, deps) - entry.contentTop
+    cellAlignedContentBottom(
+      entry.contentTop,
+      entry.contentBottom,
+      entry.cell,
+      entry.blocks,
+      deps
+    ) - entry.contentTop
   );
 }

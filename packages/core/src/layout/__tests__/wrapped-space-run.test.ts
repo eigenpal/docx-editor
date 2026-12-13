@@ -127,6 +127,18 @@ describe('justified lines ending in clipped space runs', () => {
     const b = lines[0]!.spans.find((span) => span.text === 'B')!;
     return spanOffsetX(b, b.range.end, measurer);
   };
+  test('fits the last word before all the trailing spaces, including those inside the measure', () => {
+    for (const content of [run('A B      CD'), run('A B') + run('    ', true) + run('  CD')]) {
+      const lines = layout(content, 55, justified);
+      expect(texts(lines)).toEqual(['A B      ', 'CD']);
+      const word = lines[0]!.spans.find((span) => span.text.startsWith('B'))!;
+      expect(spanOffsetX(word, word.range.start + 1, measurer)).toBe(55);
+      const last = lines[0]!.spans.at(-1)!;
+      expect(spanOffsetX(last, last.range.end, measurer)).toBe(55);
+      expect(lines[1]!.spans[0]!.box.x).toBe(0);
+    }
+  });
+
   test('stretches the line the same way with one or two hanging space runs', () => {
     const one = layout(run('A B') + run(' ', true) + run('CD'), 35, justified);
     const two = layout(run('A B') + run(' ', true) + run(' ') + run('CD'), 35, justified);

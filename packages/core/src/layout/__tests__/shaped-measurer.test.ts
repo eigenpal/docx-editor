@@ -661,6 +661,44 @@ test('missing glyph boxes use host fallback measurement instead of .notdef advan
   expect(m.measure(missing, style())).toBe(fallback.measure(missing, style()));
 });
 
+test('a missing symbol byte uses the face advance for text and caret placement', () => {
+  const base = createHarfBuzzTextShaper();
+  const symbol = '\uf071';
+  let faceWidth = 0;
+  const m = createShapedMeasurer({
+    shaper: {
+      shape(input) {
+        const run = base.shape(input);
+        if (input.text === symbol && run.glyphs[0]?.id === 0) {
+          faceWidth = run.glyphs[0].advanceX / input.environment.fixedPointScale;
+        }
+        return run;
+      },
+    },
+    resolveFont: () => font,
+    fallback,
+    shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+    unicodeDataVersion: '15.1',
+  });
+  try {
+    const width = m.measure(symbol, style());
+    expect(faceWidth).toBeGreaterThan(0);
+    expect(faceWidth).not.toBe(fallback.measure(symbol, style()));
+    expect(width).toBeCloseTo(faceWidth, 5);
+    const text = 'A' + symbol + 'B';
+    const advances = m.caretAdvances!(text, style())!;
+    expect(advances[2]! - advances[1]!).toBeCloseTo(width, 5);
+    expect(advances[3]).toBeCloseTo(m.measure(text, style()), 5);
+    for (const other of ['\u0378', '\uefff', '\uf100']) {
+      const mixed = symbol + other;
+      expect(m.measure(mixed, style())).toBe(fallback.measure(mixed, style()));
+      expect(m.caretAdvances!(mixed, style())?.at(-1)).toBe(fallback.measure(mixed, style()));
+    }
+  } finally {
+    base.dispose();
+  }
+});
+
 test.each([false, true])(
   'direction cache cannot collide with authored text (reverse=%s)',
   (reverse) => {

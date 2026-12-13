@@ -3,7 +3,8 @@
 //
 // - A space whose neighbour on either side is an East Asian character (Hangul, a CJK ideograph,
 //   kana) drawn in a face that holds East Asian glyphs takes the balanced width. A space
-//   between Latin letters or digits keeps its own advance.
+//   beside a ballot box follows the same rule, including when another face draws the box.
+//   A space between Latin letters or digits keeps its own advance.
 // - Every space in a run of two or more spaces takes the balanced width, whatever its
 //   neighbours.
 // - The balanced width is half the font size when the run's East Asian face holds East Asian
@@ -161,14 +162,19 @@ function plainText(piece: FieldAwarePiece): boolean {
   );
 }
 
-/** Whether `character` of `piece` is East Asian text drawn in an East Asian face. */
-function eastAsianNeighbour(
+/** Whether a character makes its neighboring space take the balanced width. */
+function balancesAdjacentSpace(
   piece: FieldAwarePiece | undefined,
   character: string | undefined,
   measurer: TextMeasurer
 ): boolean {
   const cp = character?.codePointAt(0);
-  if (!piece || cp === undefined || !isCjk(cp)) return false;
+  if (!piece || cp === undefined) return false;
+  // With w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+  // §17.15.3.3), the three ballot boxes in w:t (CT_Text, §17.3.3.31)
+  // balance the adjacent space even when a fallback draws the box.
+  if (cp >= 0x2610 && cp <= 0x2612) return true;
+  if (!isCjk(cp)) return false;
   if (!measurer.faceCovers) return true;
   return measurer.faceCovers(character!, styleForFontSlot(piece.style, piece.fontSlot)) !== false;
 }
@@ -253,8 +259,12 @@ function collectSpaceRuns(
     if (
       length > 0 &&
       (length > 1 ||
-        eastAsianNeighbour(previous.piece, previous.character, measurer) ||
-        eastAsianNeighbour(piece, character, measurer))
+        // w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+        // §17.15.3.3) also widens the space at a decimal page field boundary.
+        previous.piece?.resolvedPageNumber ||
+        piece?.resolvedPageNumber ||
+        balancesAdjacentSpace(previous.piece, previous.character, measurer) ||
+        balancesAdjacentSpace(piece, character, measurer))
     )
       for (const part of run) {
         const style = widenedStyle(pieces[part.at]!.style, pieces[part.at]!.fontSlot, measurer);

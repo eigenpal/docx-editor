@@ -257,6 +257,7 @@ export function finalizeTableRows(
               const drawingDeps = anchorDeps ?? terminalDeps;
               if (drawingDeps)
                 contentBottom = cellAlignedContentBottom(
+                  contentTop,
                   contentBottom,
                   authored,
                   blocks,

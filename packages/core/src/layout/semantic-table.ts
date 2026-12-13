@@ -9,6 +9,7 @@ import {
 import { tableHasHidableRevisions } from './table-revision-markup.ts';
 import { mirroredAlignment, tableAlignmentOf, tableIndentNode } from './table-alignment.ts';
 import {
+  autoGridFramePt,
   autoWidthOuterRulePt,
   modernPercentRulePt,
   withSharedGridLineSideRules,
@@ -32,6 +33,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
@@ -248,7 +250,7 @@ export interface SemanticTableCell {
   /**
    * The rules that set the content insets, when they differ from `contentBorders`. On a
    * collapsed interior edge the cell on the right clears only its own left rule, not the
-   * winning rule that paints there.
+   * winning rule that paints there. Cells ending at the table bottom share its widest rule.
    */
   readonly insetBorders?: CellBorderBox;
   /**
@@ -340,7 +342,7 @@ export interface SemanticTableStructure {
   /** Cell widths before the table width fitted them, when it did (`resolveColumnWidthsPt`). */
   readonly statedColumnWidthsPt?: readonly number[];
   readonly rows: readonly SemanticTableRow[];
-  /** Verified pre-2013 percentage-width inline table; derived, never serialized. */
+  /** Verified legacy table with content-aligned margins. Derived, never serialized. */
   readonly legacyContentAlignment?: true;
   /** A legacy content-aligned table whose outer trailing edge, not its content, meets the
    * trailing text edge: a top-level table in a text box. Derived, never serialized. */
@@ -742,7 +744,22 @@ function readTableRows(
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
   const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
-  const float = depth === 0 ? authoredFloat : undefined;
+  let float = depth === 0 ? authoredFloat : undefined;
+  // A numeric text frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11)
+  // sets the local margin. Apply w:tblInd (CT_TblWidth, §17.4.50) inside it
+  // for leading w:jc (CT_JcTable, §17.4.28). A real w:tblpPr (CT_TblPPr,
+  // §17.4.57) positions the table directly. Legacy modes already add the indent.
+  if (
+    float &&
+    !float.xSpec &&
+    readIndentPt !== 0 &&
+    alignment === 'left' &&
+    !bidiVisual &&
+    !hasFrameRule(compatibilityMode) &&
+    tableTextFrame(table)
+  ) {
+    float = { ...float, xPt: float.xPt + readIndentPt };
+  }
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??
@@ -788,9 +805,30 @@ function readTableRows(
     collapsed
   );
   const statedOut: { widths?: readonly number[] } = {};
+  const framePt =
+    tableWidth.type === 'auto' &&
+    !layoutFixed &&
+    !hasOmittedRows &&
+    !float &&
+    !textBox &&
+    !bidiVisual &&
+    depth === 0 &&
+    cellSpacingPt === 0 &&
+    alignment === 'left' &&
+    hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
+      ? autoGridFramePt(contentRows, columnCount)
+      : undefined;
   const resolveColumns = (width: PreferredWidth): readonly number[] =>
     resolveColumnWidthsPt({
       statedOut,
+      fitPercentGrid:
+        depth === 0 &&
+        !bidiVisual &&
+        !textBox &&
+        cellSpacingPt === 0 &&
+        hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules'),
+      autoGridFit:
+        framePt === undefined ? undefined : { framePt, containerWidthPt: contentWidthPt },
       gridCols,
       claims: placement.claims,
       columnCount,
@@ -811,8 +849,13 @@ function readTableRows(
   let columnWidthsPt = resolveColumns(placement.tableWidth);
   // A mode-15 percentage table whose rules share its grid lines takes its share less the rule.
   const percentRulePt = modernPercentRulePt(contentRows, {
-    ...{ compatibilityMode, depth, cellSpacingPt, widthType: tableWidth.type },
-    ...{ floating: float !== undefined, columnCount: columnWidthsPt.length },
+    compatibilityMode,
+    depth,
+    bidiVisual,
+    cellSpacingPt,
+    widthType: tableWidth.type,
+    floating: float !== undefined,
+    columnCount: columnWidthsPt.length,
   });
   const structureWidth =
     percentRulePt === undefined
@@ -824,6 +867,8 @@ function readTableRows(
     depth,
     bidiVisual,
     floating: float !== undefined,
+    legacyContentAlignment: legacyWidth !== undefined,
+    frameAligned: float?.xSpec !== undefined,
     cellSpacingPt,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),

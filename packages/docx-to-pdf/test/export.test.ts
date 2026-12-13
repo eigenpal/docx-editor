@@ -172,3 +172,22 @@ test('strict fidelity refuses missing glyphs after optional font execution rejec
     )
   ).toBe(true);
 });
+
+test('an uncovered symbol byte still reports an error when the adjacent box has a fallback', async () => {
+  const bytes = docx(paragraph('X\uf071YZ☒'));
+  const options = { useSystemFonts: false };
+  await expect(exportPdf(bytes, { ...options, fidelityPolicy: 'strict' })).rejects.toBeInstanceOf(
+    PdfFidelityError
+  );
+  const result = await exportPdf(bytes, { ...options, fidelityPolicy: 'best-effort' });
+  const failures = result.diagnostics.filter((entry) => entry.code === 'missing-glyph');
+  expect(failures).toHaveLength(1);
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const text = await (await pdf.getPage(1)).getTextContent();
+    const content = text.items.flatMap((item) => ('str' in item ? [item.str] : [])).join('');
+    expect(content.replaceAll(' ', '')).toBe('XYZ☒');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

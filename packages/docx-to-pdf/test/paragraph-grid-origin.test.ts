@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { COMPAT_SETTING_URI } from '../../core/src/layout/compatibility/compatibility-profile.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
 import { glyphPositions } from './glyph-positions.ts';
@@ -27,6 +28,124 @@ test('a left-aligned paragraph starts on the device grid', async () => {
   const xs = await glyphPositions(result.bytes);
   expect(xs.length).toBeGreaterThan(0);
   expect(onGrid(xs[0]!)).toBe(true);
+});
+
+test('body text keeps the authored indent from the rounded margin', async () => {
+  const section = SECTION.replace('w:left="1276"', 'w:left="1280"');
+  const line = (indent: string, alignment: string) =>
+    `<w:p><w:pPr><w:ind ${indent}/><w:jc w:val="${alignment}"/></w:pPr>` +
+    '<w:r><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p>';
+  const body =
+    line('w:left="160"', 'both') +
+    line('w:firstLine="160"', 'left') +
+    line('w:left="-100"', 'left');
+  const result = await exportPdf(docx(body + section), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  // The 64 pt margin rounds to 64.08. The indent stays at 8 or -5 pt.
+  const xs = await glyphPositions(result.bytes);
+  expect(xs.map((x) => Number(x.toFixed(4)))).toEqual([72.08, 72.08, 72.08, 64.08, 59.08, 59.08]);
+});
+
+function cell(text: string, properties = '', indent = ''): string {
+  const paragraph = indent ? `<w:pPr><w:ind ${indent}/></w:pPr>` : '';
+  return (
+    `<w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/>${properties}</w:tcPr>` +
+    `<w:p>${paragraph}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`
+  );
+}
+
+function cellTable(cells: string, borders = ''): string {
+  return (
+    '<w:tbl><w:tblPr><w:tblW w:w="5760" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    borders +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="108"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>' +
+    `<w:tr>${cells}</w:tr></w:tbl>`
+  );
+}
+
+async function cellPositions(cells: string, margin = 720): Promise<number[]> {
+  const section = SECTION.replace('w:left="1276"', `w:left="${margin}"`);
+  const result = await exportPdf(docx(cellTable(cells) + section), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  return glyphPositions(result.bytes);
+}
+
+test('left and first-line indents keep their distance from the rounded cell margin', async () => {
+  const cells = cell('A', '', 'w:left="160"') + cell('B', '', 'w:firstLine="160"');
+  const xs = await cellPositions(cells);
+  expect(xs[0]).toBeCloseTo(41.28 + 8, 4);
+  expect(xs[1]).toBeCloseTo(185.28 + 8, 4);
+  const shifted = await cellPositions(cells, 721);
+  expect(shifted[0]).toBeCloseTo(41.52 + 8, 4);
+  expect(shifted[1]).toBeCloseTo(185.52 + 8, 4);
+});
+
+test('a hanging indent can start before the rounded cell margin', async () => {
+  const xs = await cellPositions(cell('A', '', 'w:left="120" w:hanging="220"') + cell('B'));
+  expect(xs[0]).toBeCloseTo(41.28 - 5, 4);
+  expect(xs[1]).toBeCloseTo(185.28, 4);
+});
+
+test('fractional half units in adjacent cells round toward the cell edge', async () => {
+  const xs = await cellPositions(cell('AB') + cell('C'));
+  expect(xs).toHaveLength(3);
+  // The margins start at 36 and 180 pt. Both insets are 22.5 device units.
+  expect(xs[0]).toBeCloseTo(41.28, 4);
+  expect(xs[2]).toBeCloseTo(185.28, 4);
+  const shifted = await cellPositions(cell('AB') + cell('C'), 721);
+  expect(shifted[0]).toBeCloseTo(41.52, 4);
+  expect(shifted[1]! - shifted[0]!).toBeCloseTo(xs[1]! - xs[0]!, 4);
+});
+
+test('the first cell rounds a half-twip side rule before the device grid', async () => {
+  const borders =
+    '<w:tblBorders><w:left w:val="single" w:sz="2"/><w:right w:val="single" w:sz="2"/><w:insideV w:val="single" w:sz="2"/></w:tblBorders>';
+  const inset = '<w:tcMar><w:left w:type="dxa" w:w="57"/></w:tcMar>';
+  const table = cellTable(cell('A', inset) + cell('B', inset), borders);
+  const source = docx(table + SECTION.replace('w:left="1276"', 'w:left="720"'), {
+    'word/settings.xml':
+      '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`,
+    'word/_rels/document.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+  });
+  const result = await exportPdf(source, { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  const xs = await glyphPositions(result.bytes);
+  // The half stroke and inset put the first margin at 38.975 pt.
+  // It rounds to 39 pt, then to the next device unit.
+  expect(xs[0]).toBeCloseTo(39.12, 4);
+  expect(xs[1]).toBeCloseTo(182.88, 4);
+});
+
+test('whole-point ties and cell boundaries between twips retain ordinary rounding', async () => {
+  const whole = await cellPositions(cell('A') + cell('B'), 432);
+  expect(whole[0]).toBeCloseTo(27.12, 4);
+  const rule = (side: string, size: number) =>
+    `<w:tcBorders><w:${side} w:val="single" w:sz="${size}"/></w:tcBorders>`;
+  const narrow = await cellPositions(cell('A', rule('right', 6)) + cell('B'));
+  expect(narrow[0]).toBeCloseTo(41.28, 4);
+  expect(narrow[1]).toBeCloseTo(185.52, 4);
+  const regular = await cellPositions(cell('A') + cell('B', rule('left', 4)));
+  expect(regular[1]).toBeCloseTo(185.28, 4);
+});
+
+test('body text at the same fractional position still rounds forward', async () => {
+  const section = SECTION.replace('w:left="1276"', 'w:left="828"');
+  const result = await exportPdf(docx(`<w:p><w:r><w:t>A</w:t></w:r></w:p>${section}`), {
+    useSystemFonts: false,
+  });
+  expect((await glyphPositions(result.bytes))[0]).toBeCloseTo(41.52, 4);
+});
+
+test('a cell margin that starts off the grid keeps ordinary rounding', async () => {
+  const margin = '<w:tcMar><w:left w:type="dxa" w:w="107"/></w:tcMar>';
+  // The extra twip before the table cancels the missing twip inside each cell.
+  const xs = await cellPositions(cell('A', margin) + cell('B', margin), 721);
+  expect(xs[0]).toBeCloseTo(41.52, 4);
+  expect(xs[1]).toBeCloseTo(185.52, 4);
 });
 
 test('a centered paragraph is not itself rounded onto the grid', async () => {
@@ -71,4 +190,27 @@ test('a justified right-to-left line snaps from its text, not its hanging space'
   expect(paragraphGridOffsetX(visit(rtl.slice(0, 2), 63.8))).toBeCloseTo(snap(63.8), 9);
   const ltr = [span('word ', 60.62, 30, {}), span(' ', 90.62, 3, {})];
   expect(paragraphGridOffsetX(visit(ltr, 60.62))).toBeCloseTo(snap(60.62), 9);
+});
+
+test('painting a justified line reads its direction once per line, including after reflow', () => {
+  let reads = 0;
+  const style = {
+    get shaping() {
+      reads++;
+      return undefined;
+    },
+  };
+  const spans = Array.from({ length: 64 }, (_, i) => ({ style, box: { x: 63.8 + i }, text: 'a' }));
+  const visit = {
+    paragraph: { alignment: 'both', box: { x: 63.8 } },
+    storyOrigin: { x: 0, y: 0 },
+    line: { contentX: 63.8, spans },
+  } as unknown as Parameters<typeof paragraphGridOffsetX>[0];
+  const snap = (x: number) => Math.round(x / GRID) * GRID - x;
+  for (const span of visit.line.spans)
+    expect(paragraphGridOffsetX({ ...visit, span })).toBeCloseTo(snap(63.8), 9);
+  expect(reads).toBeLessThanOrEqual(spans.length);
+
+  const reflowed = { ...visit.line, spans: visit.line.spans.slice(1) };
+  expect(paragraphGridOffsetX({ ...visit, line: reflowed })).toBeCloseTo(snap(64.8), 9);
 });

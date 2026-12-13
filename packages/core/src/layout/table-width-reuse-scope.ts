@@ -47,7 +47,7 @@ export function registerTableWidthReuseScope(
     deps.displayMode,
     identity(deps.revisionAuthorFilter),
     deps.revisionAuthorFilter?.cacheKey,
-    deps.anchorsWrapText,
+    deps.headerFooterAnchorsWrapText,
     deps.tableNestingOffset,
     deps.textBoxStory,
   ];

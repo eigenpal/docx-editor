@@ -2,6 +2,8 @@ import { shiftInlineDrawingRecord, clipInlineDrawingRecordToRegion } from './dra
 import { alignDropCap } from './paragraph-drop-cap.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
 import { framedTokenJoin } from './layout-cache.ts';
+import type { ExclusionZone } from './drawing-exclusion.ts';
+import { paragraphFrameZone } from './paragraph-frame-exclusion.ts';
 import {
   paragraphFrameOrigin,
   positionParagraphFrame,
@@ -124,6 +126,28 @@ export function samePendingParagraphFrames(
   return left === right || (left?.length === right?.length && left?.signature === right?.signature);
 }
 
+// w:hRule on w:framePr (CT_FramePr, ECMA-376 Part 1 §17.3.1.11;
+// ST_HeightRule, §17.18.37) applies to the whole group of adjacent paragraphs.
+function frameHeight(frame: ParagraphFrame, content: number): number {
+  if (frame.heightRule === 'exact') return frame.height!;
+  return frame.heightRule === 'atLeast' ? Math.max(content, frame.height ?? 0) : content;
+}
+
+type AnchorPictures = (
+  index: number,
+  paragraph: ParagraphFragmentRecord,
+  box: ParagraphFragmentRecord['box']
+) => void;
+
+/** The page and column can change between measuring the anchor and placing the frame. */
+interface FramePlacement {
+  origins: (y: number, top?: number) => ParagraphFrameOrigins;
+  columnIndex: () => number;
+  onPageParityRead: () => void;
+  anchorPictures: AnchorPictures;
+  publishFragment: (fragment: ParagraphFragmentRecord) => void;
+}
+
 /** Local frame paragraphs wait for the actual page and origin of their next regular paragraph. */
 export class ParagraphFrameFlow {
   private pending: PendingParagraphFrames | undefined;
@@ -188,6 +212,85 @@ export class ParagraphFrameFlow {
     };
   }
 
+  placement(at: FramePlacement) {
+    return {
+      anchorZones: (zones: readonly ExclusionZone[], id: string, y: number, top: number) =>
+        this.pending
+          ? this.anchorZones(zones, at.origins(y, top), id, at.columnIndex(), at.onPageParityRead)
+          : zones,
+      publishParagraphFrames: (
+        id: string,
+        y: number,
+        lines: readonly LineRecord[] = [],
+        top?: number
+      ) => {
+        if (!this.pending) return;
+        for (const fragment of this.publish(
+          at.origins(y, top),
+          id,
+          at.columnIndex(),
+          lines,
+          at.onPageParityRead,
+          at.anchorPictures
+        ))
+          at.publishFragment(fragment);
+      },
+    };
+  }
+
+  /**
+   * A text-relative w:framePr (CT_FramePr, §17.3.1.11; ST_VAnchor, §17.18.100)
+   * travels with its anchor. The previous pass can have its exclusion on a different
+   * page. Measure the anchor with the frame here too, or the two pages can alternate.
+   */
+  private anchorZones(
+    existing: readonly ExclusionZone[],
+    origins: ParagraphFrameOrigins,
+    anchorId: string,
+    columnIndex: number,
+    onPageParityRead: () => void
+  ): readonly ExclusionZone[] {
+    const known = new Set(existing.map((zone) => zone.drawingNodeId));
+    const added: ExclusionZone[] = [];
+    let content = 0;
+    for (let node = this.pending; node; node = node.previous) {
+      const { frame, groupId, sourceOrder, fragment } = node.item;
+      content = Math.max(content, fragment.box.y + fragment.box.height);
+      if (node.previous?.item.groupId === groupId) continue;
+      const height = frameHeight(frame, content);
+      content = 0;
+      // Drop caps and fitted widths need the final lines. A picture can have
+      // its own paint layer and no text exclusion (w:wrap, ST_Wrap, §17.18.104).
+      if (
+        frame.verticalAnchor !== 'text' ||
+        frame.dropCapLines ||
+        frame.autoWidth ||
+        (frame.wrap === 'none' &&
+          !fragment.lines.some((line) => line.spans.some((span) => span.text.trim()))) ||
+        known.has(`frame:${groupId}`)
+      )
+        continue;
+      if (frame.xAlign === 'inside' || frame.xAlign === 'outside') onPageParityRead();
+      const size = { width: frame.width, height };
+      added.push(
+        paragraphFrameZone({
+          box: { ...paragraphFrameOrigin(frame, origins, size), ...size },
+          wrap: frame.wrap,
+          hSpace: frame.hSpace,
+          vSpace: frame.vSpace,
+          groupId,
+          sourceOrder,
+          anchorId,
+          pageFramed: false,
+          columnIndex,
+          left: origins.text.x,
+          width: origins.text.width,
+        })
+      );
+    }
+    return added.length ? [...existing, ...added.reverse()] : existing;
+  }
+
   /** Reserve the cap's full occupied line band before placing its anchor paragraph. */
   requiredAnchorBand(
     lines: readonly { readonly height: number; readonly exclusionSkipBefore?: number }[]
@@ -209,11 +312,7 @@ export class ParagraphFrameFlow {
     columnIndex: number,
     anchorLines: readonly LineRecord[] = [],
     onPageParityRead?: () => void,
-    anchorPictures?: (
-      index: number,
-      paragraph: ParagraphFragmentRecord,
-      box: ParagraphFragmentRecord['box']
-    ) => void
+    anchorPictures?: AnchorPictures
   ): ParagraphFragmentRecord[] {
     if (!this.pending) return [];
     const pending = new Array<PendingParagraphFrame>(this.pending.length);
@@ -271,12 +370,7 @@ export class ParagraphFrameFlow {
     }
     const groups = new Map<string, { x: number; y: number; width: number; height: number }>();
     for (const [groupId, group] of localGroups) {
-      group.height =
-        group.frame.heightRule === 'exact'
-          ? group.frame.height!
-          : group.frame.heightRule === 'atLeast'
-            ? Math.max(group.contentHeight, group.frame.height ?? 0)
-            : group.contentHeight;
+      group.height = frameHeight(group.frame, group.contentHeight);
       const origin = paragraphFrameOrigin(group.frame, origins, group);
       groups.set(groupId, { ...origin, width: group.width, height: group.height });
     }
@@ -310,23 +404,30 @@ export class ParagraphFrameFlow {
       if (item.frame.heightRule === 'exact')
         anchorPictures?.(item.sourceIndex, fragment, positionedFrame.box);
       if (item.frame.heightRule !== 'exact') return { ...fragment, positionedFrame };
-      // Every paragraph clips to the shared frame, including ink outside its line box.
-      return {
-        ...fragment,
-        clipToBox: true,
-        box: positionedFrame.box,
-        positionedFrame,
-        lines: fragment.lines.map((line) =>
-          line.drawings?.length
-            ? {
-                ...line,
-                drawings: line.drawings.map((drawing) =>
-                  clipInlineDrawingRecordToRegion(drawing, positionedFrame.box)
-                ),
-              }
-            : line
-        ),
-      };
+      return clipFrameParagraph(fragment, positionedFrame);
     });
   }
+}
+
+/** Clip to the final frame rectangle, including after the frame receives a table. */
+export function clipFrameParagraph(
+  fragment: ParagraphFragmentRecord,
+  positionedFrame: NonNullable<ParagraphFragmentRecord['positionedFrame']>
+): ParagraphFragmentRecord {
+  return {
+    ...fragment,
+    clipToBox: true,
+    box: positionedFrame.box,
+    positionedFrame,
+    lines: fragment.lines.map((line) =>
+      line.drawings?.length
+        ? {
+            ...line,
+            drawings: line.drawings.map((drawing) =>
+              clipInlineDrawingRecordToRegion(drawing, positionedFrame.box)
+            ),
+          }
+        : line
+    ),
+  };
 }

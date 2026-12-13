@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'Export PDF on Node.js with a configured menu.exporters.pdf handler and the EigenPal Pro License. PDF conversion supports review markup and checks system fonts before packaged substitutes. Missing handlers show a setup error.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Missing handlers show a setup error. Exports preserve list gaps, cell symbols, indents, borders, small capitals, substitute line heights, fonts, review markup, and table reading order.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
@@ -136,7 +136,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Matching Latin runs can retain kerning before punctuation.',
+      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Latin runs can retain kerning before punctuation, and spacing after the last character can stop at the margin.',
   },
   {
     id: 'text.input-method',
@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families, sizes, and intermediate weights, or resize each run from its own size. Missing proportional Latin fonts can use the document default. Exact wrapping requires font files, and export waits for fonts to load.',
+      'Choose font families with optional parenthesized labels, set intermediate weights, or resize each run from its own size. Missing fonts can use document defaults, a base family, the theme for Latin symbols, or East Asian fallbacks. Export waits for fonts, and the symbol fallback preserves checkbox widths.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -307,7 +307,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Hidden text occupies no space and remains in the saved document. A character style can hide a paragraph mark and its content without leaving a blank line. The editor has no option to show hidden text.',
+      'Hidden text and hidden paragraph marks take no space and remain in the saved document. A style separator can keep the first paragraph’s indent across lines. The editor has no option to show hidden text.',
   },
   {
     id: 'text.math',
@@ -330,7 +330,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert and delete symbols as single characters. Symbols without a Unicode equivalent require their original font, and Find does not match symbols. You cannot edit existing symbol formatting.',
+      'Insert and delete symbols as single characters. Missing legacy symbols keep the placeholder width when available, but require the original font for display. You cannot find symbols or edit their formatting.',
   },
 
   // --- Paragraphs & styles ---------------------------------------------
@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justified lines can fit punctuation across runs and keep natural final-line spacing. Distributed paragraphs stretch spaces and characters, and compatibility settings affect spacing near tabs, breaks, objects, and East Asian text.',
+      'Center mixed sizes vertically across wrapped lines without including the extra font gap, or distribute spaces and characters. Justification accounts for split words before tabs and breaks, punctuation, nonbreaking spaces, hyphenated numbers, leading decimals, and final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
   },
   {
     id: 'paragraphs.east-asian-typography',
@@ -354,7 +354,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Document and paragraph settings control word wrapping, spacing between scripts, balanced space widths, punctuation compression, and line-end punctuation. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
+      'Settings control wrapping, punctuation compression, and spacing between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {
@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set paragraph spacing and single, multiple, exact, or minimum line spacing. Contextual spacing removes gaps between adjacent paragraphs with the same style. Fonts, text width scaling, document grids, and compatibility settings affect spacing and page breaks.',
+      'Set paragraph spacing and choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For different font heights, the tallest run sets extra spacing above single spacing unless a grid controls it.',
   },
   {
     id: 'paragraphs.pagination',
@@ -389,7 +389,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. Widow control and keep-lines settings apply at the start of a continuous section. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. Continuous sections honor widow and keep-lines settings, and kept groups clear floating tables. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -411,7 +411,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply document paragraph styles, including custom styles with numbering and indents, and Enter applies the following style. The style list shows quick styles first and hides hidden and semi-hidden styles that the selection does not use. You cannot define styles through the editor controls.',
+      'Apply existing styles with numbering and indents, and press Enter for the following style. You cannot define styles through the editor controls. Template updates support the built-in Normal style when the file names no template.',
   },
   {
     id: 'paragraphs.borders',
@@ -422,7 +422,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit paragraph shading in the editor, and paragraph borders through the editing API. The editor has no border controls. Wave borders display as approximations.',
+      'Edit shading in the editor and borders through the editing API. PDF export accounts for paragraph borders and their gaps when placing text. Wave borders display as approximations.',
   },
   {
     id: 'paragraphs.tabs',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set and clear tab stops in the Paragraph dialog, including stops inherited from styles. Existing alignment tabs and dot, hyphen, or underscore leaders display. Bar tabs remain saved but do not display and cannot be edited.',
+      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. A zero default interval keeps only custom stops, including stops between the right indent and the cell margin. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
   },
   {
     id: 'paragraphs.frames',
@@ -444,7 +444,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Single-column sections support text frames, tables in frames, and single-line left-to-right drop caps. Fixed-size frames support some anchored pictures. Unsupported frames use paragraph flow, exact heights can clip text, and you cannot create, move, or resize frames.',
+      'Single columns support indented tables in shared frames, some anchored pictures, and single-line left-to-right drop caps. Fixed-width frames support columns and move with text anchors, and fixed frames can extend tables into the bottom margin. Frames are read-only, exact heights can clip content, and unsupported frames use paragraph flow.',
   },
   {
     id: 'paragraphs.hyphenation',
@@ -455,7 +455,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs. Without patterns, words break only at optional hyphens.',
+      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs, including in footnotes and endnotes. Without patterns, words break only at optional hyphens.',
     docsLink: '/docs/2.x/pro/hyphenation',
   },
 
@@ -482,7 +482,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/toolbar#create-and-continue-lists',
     notes:
-      'Create numbered lists in decimal, Roman, letter, East Asian, Thai, Hindi, Russian, Vietnamese, and enclosed-digit formats. Custom formats such as 001, 002, 003 show zero-padded numbers, and other custom formats show decimal numbers. Document settings control marker spacing and indents.',
+      'Create numbered lists in decimal, Roman, letter, East Asian, Thai, Hindi, Russian, Vietnamese, and enclosed-digit formats. Custom formats such as 001, 002, 003 show zero-padded numbers, and other custom formats show decimal numbers. Document settings control marker spacing and indents, and the marker language selects English, German, French, or Polish ordinals.',
   },
   {
     id: 'lists.custom-numbering',
@@ -493,7 +493,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. Numbering follows the document style rules.',
+      'Apply styles with custom numbering definitions. Numbering follows the document style rules. PDF export preserves gaps after left-to-right list markers when you copy text.',
   },
   {
     id: 'lists.continuation',
@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Compatibility settings affect column proportions, borders, indents, alignment, cell spacing, and hidden cell marks. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Automatic widths ignore a positive end indent on a blank paragraph without a list marker. Compatibility settings affect merged cells, fitted and overhanging percentage tables, indents, border gaps, and dotted or dot-dash borders. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -562,7 +562,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you edit cell borders and fill. Diagonal borders display, but you cannot edit or copy them through HTML. With cell spacing, outer borders frame the table, each cell draws its own borders, and table shading fills the gaps.',
+      'Edit cell borders and fill in both adapters. Layout reserves whole twips per stroke and keeps separate borders and shading between spaced cells. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',
@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Use the table context menu to split rows across pages and repeat header rows. Saved page breaks in cells leave room for the closing border. Merged cells and row heights affect page breaks, and oversized rows can extend beyond the page.',
+      'Use the table context menu to split rows across pages and repeat header rows. Rows with collapsed borders reserve the widest closing border, even after vertical merges. Overlapping merges can continue across pages and share a taller last row unless its height is fixed.',
   },
   {
     id: 'tables.nested',
@@ -595,7 +595,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit and resize nested tables without changing their outer tables. Header rows and merged cells affect where nested tables split across pages. Fixed tables with absolute widths can extend past their cells.',
+      'Edit and resize nested tables without changing their outer tables. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
   },
   {
     id: 'tables.conditional-formatting',
@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. Framed headings can stay above split tables, and empty section marks can anchor tables without adding a line. You cannot edit floating-table positions from the interface.',
+      'Tables can follow their text anchors and keep the full vertical offset from the paragraph top. Equal side borders can position fixed-width tables even when some rows hide interior dividers. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',
@@ -654,7 +654,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows wrap distances, quarter turns, and positions, including paragraph offsets for square wrapping in cells. In older files, a square image can shift nearby pictures to the wider text area.',
+      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Square wrapping respects text distances, quarter turns, and cell margins, including in header and footer tables. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
   },
   {
     id: 'images.bmp-webp',
@@ -749,7 +749,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported legacy VML pictures, simple shapes, and annotation groups display without changing their saved source. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
+      'Legacy VML pictures, simple shapes, and annotation groups preserve their source, including alignment for fixed-width picture rules. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
   },
   {
     id: 'images.crop',
@@ -876,7 +876,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set page size, orientation, and margins per section or document. Insert, delete, or retype next-page and continuous section breaks. Odd-page and even-page breaks display, but you cannot insert them.',
+      'Set page size, orientation, and margins, and edit next-page or continuous section breaks. A section break can keep spacing after a table with a bottom border or a specified final row height. You can display odd-page and even-page breaks but cannot insert them.',
   },
   {
     id: 'layout.headers-footers',
@@ -911,7 +911,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert, edit, delete, or convert notes, select words, update fields, and select across notes of one kind. Notes continue across pages according to their placement and paragraph settings. Automation cannot create notes, and notes in headers and footers are unsupported.',
+      'Insert, edit, delete, or convert notes, select words, update fields, and select across notes of one kind. Notes can continue across pages, move with short table rows, or reserve space below floating tables. Automation cannot create notes, and notes in headers and footers are unsupported.',
     docsLink: '/docs/2.x/guides/footnotes-and-endnotes',
   },
   {
@@ -966,7 +966,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Supported sections align body text at the center or bottom, or distribute space between paragraphs. Pages with multiple sections, columns, notes, or floating content stay top-aligned. Justified pages with tables also stay top-aligned.',
+      'Sections can center text, align it to the bottom, or distribute paragraphs vertically on pages without tables. Centering ignores a leading page break when the paragraph continues. Pages with multiple sections, columns, notes, or floating content stay top-aligned.',
   },
   {
     id: 'layout.background',
@@ -1204,7 +1204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Unsupported formats and fields with complex results remain preserved without filling. Disabled fields, viewing mode, and suggesting mode restrict changes.',
+      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank text fields, and checkbox instructions can end with a space and underscores. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
   },
 
   // --- Document structure & content controls ---------------------------------

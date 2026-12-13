@@ -154,7 +154,8 @@ export function anchorLineStartsByModelOffset(input: {
       const keepsEnd = joinedEnd || breaksAtCharacters(input.typography ?? DEFAULT_CJK_TYPOGRAPHY);
       if (!probePieceLayoutOwned && piece.measureText === undefined && !keepsEnd) {
         const remaining = probeLineAvail() - probeWidth - gap();
-        width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
+        const finalSpacing = paragraphFinal(pieceIndex, boundary) ? style.characterSpacingPt : 0;
+        width = clipWordEnd(candidate, width, remaining, measure, finalSpacing)?.width ?? width;
         if (
           probeWidth > 0 &&
           !isFormFieldPlaceholder(piece) &&

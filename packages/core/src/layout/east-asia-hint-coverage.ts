@@ -15,8 +15,8 @@ import type { TextMeasurer } from './text-measurer.ts';
 const ANY_HINT_SCOPE = { chineseLanguage: true, chineseFace: true } as const;
 
 /**
- * Split hinted East Asian pieces so that each character the East Asian face cannot draw takes
- * the Latin slot. Pieces are returned as they are when the measurer cannot answer coverage.
+ * Move uncovered hinted text to the Latin slot, except symbols with a competing Latin glyph.
+ * Keep the original pieces when the measurer cannot answer coverage.
  */
 export function returnUncoveredHintedText(
   pieces: FieldAwarePiece[],
@@ -71,7 +71,16 @@ function uncoveredRanges(
     const character = piece.text.slice(from, to);
     if (
       isEastAsiaHinted(codePoint, ANY_HINT_SCOPE) &&
-      measurer.faceCovers!(character, style) === false
+      measurer.faceCovers!(character, style) === false &&
+      // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) assigns Miscellaneous
+      // Symbols to the East Asian slot under w:hint (ST_Hint, §17.18.41).
+      // Keep that slot for glyph fallback when the Latin face would draw its
+      // own symbol. If both lack it, keep the ordinary fallback advance.
+      !(
+        codePoint >= 0x2600 &&
+        codePoint <= 0x26ff &&
+        measurer.faceCovers!(character, piece.style) === true
+      )
     ) {
       const previous = ranges.at(-1);
       if (previous && previous.to === from) previous.to = to;

@@ -269,6 +269,11 @@ export function positionedTableFlow(
       for (const zone of zones) {
         const band = zone.verticalBand;
         if (zone.sourceKind !== 'table') continue;
+        // A page-positioned w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57)
+        // can enter immediate placement beside another object. Its own square
+        // wrap zone from the previous pass constrains the following lines,
+        // not the cursor that places their table.
+        if (zone.input.mode === 'square' && zone.drawingNodeId === `table:${tableId}`) continue;
         if (zone.pageFramedBand !== true && (zone.anchorParagraphId !== tableId || ordinary))
           continue;
         if (band.y <= start + 0.001 && band.y + band.height > start) start = band.y + band.height;

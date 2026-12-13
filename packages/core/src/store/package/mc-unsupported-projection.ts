@@ -43,6 +43,7 @@ export function unsupportedMcChoiceGeometry(
       legacyGraphic: undefined,
       textArt: undefined,
       horizontalRule: undefined,
+      pictureRuleAlign: undefined,
       diagnostics: chart
         ? projection.diagnostics
         : Object.freeze([

@@ -85,12 +85,11 @@ export function emitNestedTable(
   // A continuation exists only because the table already split, so it is never atomic.
   const keepsWhole = !continuation && structure.rows.some((row) => row.isHeader);
   let probeLineId = 0;
-  // A header or footer table closes an exact last row with its bottom rule below the authored
-  // height, as a body table does (`tableTerminalDeps`). Its story flows without a page bound,
-  // so the rule always has room. A table in a cell keeps the rule inside its row.
+  // Header and footer tables use the body rule. The same reader places
+  // nested tables, which only reserve a closing grid border.
   const storyTable =
     deps.tableNestingOffset === 1 && depth === 1 && !Number.isFinite(maxBottom) && !continuation;
-  const tableDeps = storyTable ? tableTerminalDeps(structure, deps) : deps;
+  const tableDeps = tableTerminalDeps(structure, deps, storyTable ? 'story' : 'cell');
   const probeDeps: TableFlowDeps = {
     ...stripAnchorSinksForProbe(tableDeps),
     cache: undefined,

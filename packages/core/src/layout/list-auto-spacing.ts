@@ -1,4 +1,5 @@
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
+import { collapsingSpaceAfter } from './adjacent-paragraph-spacing.ts';
 import { flowNeighbourStyle } from './contextual-paragraph-spacing.ts';
 import { paragraphSpacing, type ParagraphSpacing } from './paragraph-style.ts';
 import { resolveParagraphLayoutInputs, type StyleCascadeTable } from './style-cascade.ts';
@@ -98,12 +99,14 @@ export function resolveListAutoSpacing<T extends SpacingBlock>(
   return resolved.map((block, index) => {
     const input = blocks[index]!;
     if (block.kind !== 'paragraph' || input.kind !== 'paragraph') return block;
-    const removed = contextualAfterAbove(blocks, index, styles);
+    // ECMA-376 Part 1 §17.3.1.9 w:contextualSpacing (CT_OnOff) suppresses
+    // the preceding w:spacing (CT_Spacing, §17.3.1.33) for the same style.
+    // With additive gaps under w:doNotUseHTMLParagraphAutoSpacing (CT_OnOff,
+    // Part 4 §14.8.3.15), its removal leaves the next gap intact.
+    const removed = collapsingSpaceAfter(contextualAfterAbove(blocks, index, styles), styles);
     // A list or contextual paragraph was resolved again above; any other keeps its raw value.
     const resolvedAbove = block !== input || !!input.listItem || input.contextualSpacing;
     const own = resolvedAbove ? block.spacing.before : (input.rawSpacing ?? input.spacing).before;
-    // The space before still collapses against the space after that contextual spacing
-    // removed above, so it keeps only what exceeds that space after.
     const before = Math.max(0, own - removed);
     if (before === block.spacing.before) return block;
     return {

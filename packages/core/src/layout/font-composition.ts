@@ -1,3 +1,4 @@
+import { isFontFamilyName } from '../store/package/font-family-name.ts';
 import { supportedFontFamilies } from './supported-font-families.ts';
 // Font configuration composition — the ONE documented way the three font origins
 // (explicit app bytes, embedded document faces, substitute packages) become a single
@@ -234,13 +235,6 @@ export function composeFontConfiguration(
   });
 }
 
-/**
- * The same family-name bound `document-catalog.ts` and the paint sink enforce: kept in
- * sync by value because each module re-validates at its own boundary. Every name this
- * module emits can end up in a CSS `font-family` declaration.
- */
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
-
 /** A configuration in either public spelling — full or fragment-with-defaults. */
 export type FontCatalogConfiguration = FontConfiguration | FontConfigurationBase;
 
@@ -250,5 +244,5 @@ export type FontCatalogConfiguration = FontConfiguration | FontConfigurationBase
  */
 export function configuredDefaultFontFamily(configuration?: FontCatalogConfiguration): string {
   const family = configuration?.defaultFont?.family;
-  return family !== undefined && FONT_NAME.test(family) ? family : DEFAULT_FONT.family;
+  return family !== undefined && isFontFamilyName(family) ? family : DEFAULT_FONT.family;
 }

@@ -1,0 +1,103 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { checkPeers } from './document-form-peer-support.ts';
+
+test('both editors keep the written stroke and reserve whole twips for each part of a double border', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:top w:val="double" w:sz="7"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:t>Cell</w:t></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>';
+  await checkPeers(source, 15, [['Cell', 'After']], {
+    checkTable(table) {
+      const cell = table.rows[0]!.cells[0]!;
+      expect(cell.borders?.top).toMatchObject({ sizePt: 0.875, widthPt: 2.625 });
+      expect(cell.blocks[0]!.box.y - cell.box.y).toBeCloseTo(2.55, 6);
+    },
+  });
+});
+
+test('both editors clear the widest bottom border after a vertical merge', async () => {
+  const paragraph = (text: string) =>
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>' +
+    `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const row = (merge: string, text: string) =>
+    `<w:tr><w:tc><w:tcPr>${merge}</w:tcPr>${paragraph('')}</w:tc><w:tc>${paragraph(text)}</w:tc></w:tr>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    row('<w:vMerge w:val="restart"/>', 'First') +
+    row('<w:vMerge/>', 'Second') +
+    '<w:tr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="24"/></w:tcBorders></w:tcPr>' +
+    `${paragraph('Short')}</w:tc><w:tc>${paragraph('Tall')}${paragraph('Last')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After');
+  await checkPeers(source, 15, [['First', 'Second', 'Short', 'Tall', 'Last', 'After']], {
+    checkTable(table) {
+      const row = table.rows[2]!;
+      expect(row.box.height).toBeCloseTo(27);
+      expect(table.box.height).toBeCloseTo(51);
+      expect(row.cells[0]!.borders?.bottom?.widthPt).toBe(3);
+      expect(row.cells[1]!.borders?.bottom).toBeUndefined();
+    },
+  });
+});
+
+test('both editors keep an inset title and a bordered row on the same grid', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblInd w:type="dxa" w:w="-60"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="360"/><w:gridCol w:w="1440"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' +
+    '<w:tc><w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>' +
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
+    '<w:left w:val="single" w:sz="12"/><w:right w:val="single" w:sz="12"/>' +
+    '</w:tcBorders></w:tcPr><w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  await checkPeers(source, 15, [['Title', 'Details']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(-3);
+      expect(table.rows[0]!.cells[0]!.box.x).toBeCloseTo(15);
+      expect(table.rows[1]!.cells[0]!.box.x).toBeCloseTo(-3);
+    },
+  });
+});
+
+test('both editors keep labels in the same columns as the bordered row above', async () => {
+  const rules = ['left', 'right', 'insideV']
+    .map((side) => `<w:${side} w:val="single" w:sz="8"/>`)
+    .join('');
+  const cell = (label?: string) => {
+    const sides = label
+      ? '<w:tcBorders><w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders>'
+      : '';
+    return (
+      `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="1800"/>${sides}</w:tcPr>` +
+      `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>${label ?? ''}</w:t></w:r></w:p></w:tc>`
+    );
+  };
+  const inner =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/>' +
+    `<w:tblBorders>${rules}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid>' +
+    `<w:tr>${cell()}${cell()}</w:tr><w:tr>${cell('First')}${cell('Last')}</w:tr></w:tbl>`;
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p/>${inner}<w:p/></w:tc></w:tr></w:tbl>` +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['First', 'Last']], {
+    checkTable(table) {
+      const [before, nested] = table.rows[0]!.cells[0]!.blocks;
+      if (nested?.kind !== 'table') throw new Error('Missing nested table');
+      expect(nested.box.x).toBeCloseTo(before!.box.x + 0.5, 5);
+      for (const [index, label] of nested.rows[1]!.cells.entries()) {
+        const above = nested.rows[0]!.cells[index]!;
+        expect(label.box.x).toBeCloseTo(above.box.x, 5);
+        expect(label.box.width).toBeCloseTo(above.box.width, 5);
+      }
+    },
+  });
+});

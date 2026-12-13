@@ -178,17 +178,27 @@ describe('where the rule does not hold', () => {
     }
   });
 
+  function cellLines(mode: number, props: string, content: string) {
+    const paragraph = `<w:p><w:pPr>${props}</w:pPr>${content}</w:p>`;
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
+      `<w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl><w:p/>`;
+    return linesOf(layOut(table, mode))
+      .map((line) => line.spans.map((span) => span.text).join(''))
+      .filter((text) => text !== '');
+  }
+
+  test('a custom stop inside the cell margin keeps the tab past the right indent', () => {
+    const props = stops(3640) + '<w:ind w:right="400"/>';
+    const text = run('Text') + tab + run(' Next');
+    expect(cellLines(15, props, text)).toEqual(['Text\t ', 'Next']);
+    expect(cellLines(14, props, text)).toEqual(['Text', '\t Next']);
+    expect(cellLines(15, stops(3640), text)).toEqual(['Text\t ', 'Next']);
+  });
+
   test('in a table cell a stop past the cell edge opens the next line from mode 15 on', () => {
-    const cell = (mode: number) => {
-      const paragraph = `<w:p><w:pPr>${stops(9000)}</w:pPr>${run('Text') + tab}</w:p>`;
-      const table =
-        '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
-        '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
-        `<w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl><w:p/>`;
-      return linesOf(layOut(table, mode))
-        .map((line) => line.spans.map((span) => span.text).join(''))
-        .filter((text) => text !== '');
-    };
+    const cell = (mode: number) => cellLines(mode, stops(9000), run('Text') + tab);
     expect(cell(15)).toEqual(['Text', '\t']);
     expect(cell(14)).toEqual(['Text\t']);
   });

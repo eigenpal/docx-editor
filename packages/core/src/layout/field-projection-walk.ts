@@ -296,9 +296,11 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       ...(refFields ? { refFields } : {}),
     });
     if (synthesis) {
-      const extras = carried();
-      // A body page-field / PAGEREF placeholder rides the same field-atom marker its finalize
-      // pass reads.
+      // Only the piece needs the resolved page number for spacing. Keep its
+      // public field marker separate from placeholders for final pagination.
+      const extras = synthesis.resolvedPageNumber
+        ? { ...carried(), resolvedPageNumber: true as const }
+        : carried();
       const withPageField =
         synthesis.pageField || synthesis.pageRefField
           ? {

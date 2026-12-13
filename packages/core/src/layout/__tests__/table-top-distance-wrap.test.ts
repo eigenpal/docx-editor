@@ -21,7 +21,7 @@ const p = (text: string) =>
 /** `count` one-letter words: 39 fit a line of the 468 pt column, fewer beside the table. */
 const words = (letter: string, count: number) => `${letter} `.repeat(count).trimEnd();
 /** A 150 pt wide, 80 pt tall table at the left margin, 7.1 pt and 14.2 pt from the text. */
-const table = (top: number, y = 1) =>
+const table = (top: number, y = 0) =>
   '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="142" w:rightFromText="284" ' +
   `w:topFromText="${top}" w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="${y}"/>` +
   '<w:tblOverlap w:val="never"/><w:tblW w:w="3000" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
@@ -58,9 +58,9 @@ const at = (letter: string, top: number, beside: readonly boolean[]) =>
   beside.map((wraps, index) => `${letter}@${wraps ? 164.2 : 0},${top + index * 12}`);
 
 test('a top distance above the anchor wraps the earlier lines it crosses', () => {
-  // The lead takes two full lines, so the anchor and the table start at 24 pt (the one-twip offset
-  // is storage bias). The 28.35 pt band reaches both lines; beside the table the lead takes three,
-  // and the anchor moves to 36 pt.
+  // The lead takes two full lines, so the anchor and the table start at 24 pt.
+  // The 28.35 pt band reaches both lines. The lead needs three lines
+  // beside the table, so the anchor moves to 36 pt.
   const result = placed(
     layoutSemanticDocument(part(p(words('a', 70)) + table(567) + p(words('b', 20))), 0, options)
   );
@@ -80,7 +80,7 @@ test('an earlier line above the band keeps the full width', () => {
 test('a band that starts below the anchor top leaves the earlier lines alone', () => {
   const result = placed(
     layoutSemanticDocument(
-      part(p(words('a', 70)) + table(567, 601) + p(words('b', 20))),
+      part(p(words('a', 70)) + table(567, 600) + p(words('b', 20))),
       0,
       options
     )
@@ -95,12 +95,12 @@ test('a table raised by a negative offset wraps the earlier lines beside it too'
   // meet the band, and beside it the lead takes four.
   const result = placed(
     layoutSemanticDocument(
-      part(p(words('a', 110)) + table(0, -601) + p(words('b', 20))),
+      part(p(words('a', 110)) + table(0, -600) + p(words('b', 20))),
       0,
       options
     )
   );
-  expect(result.table).toBe(5.9);
+  expect(result.table).toBe(6);
   expect(result.lines).toEqual([...at('a', 0, [true, true, true, true]), ...at('b', 48, [true])]);
 });
 

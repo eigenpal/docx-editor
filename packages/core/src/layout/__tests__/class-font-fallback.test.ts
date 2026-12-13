@@ -28,6 +28,14 @@ function documentWith(
   slots = `w:ascii="${family}" w:hAnsi="${family}"`,
   defaultFamily = 'Calibri'
 ) {
+  return documentWithRuns(
+    `<w:r><w:rPr><w:rFonts ${slots}/></w:rPr><w:t>Text</w:t></w:r>`,
+    tableEntry,
+    defaultFamily
+  );
+}
+
+function documentWithRuns(runs: string, tableEntry: string, defaultFamily: string) {
   const opened = openHeadlessDocument(
     zipSync({
       '[Content_Types].xml': strToU8(
@@ -40,7 +48,7 @@ function documentWith(
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="f" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/></Relationships>'
       ),
       'word/document.xml': strToU8(
-        `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:rPr><w:rFonts ${slots}/></w:rPr><w:t>Text</w:t></w:r></w:p></w:body></w:document>`
+        `<w:document xmlns:w="${W}"><w:body><w:p>${runs}</w:p></w:body></w:document>`
       ),
       'word/fontTable.xml': strToU8(`<w:fonts xmlns:w="${W}">${tableEntry}</w:fonts>`),
       'word/styles.xml': strToU8(
@@ -116,6 +124,16 @@ test('the name and the font table state a family class', () => {
 
 test('a missing serif family falls back to the serif face, not the sans-serif default', () => {
   expect(fallbackOf('Lexington Serif')).toBe('Liberation Serif');
+});
+
+test('a qualified family uses its own entry even when the base family has a different class', () => {
+  const entry = (name: string, kind: string) =>
+    `<w:font w:name="${name}"><w:family w:val="${kind}"/></w:font>`;
+  const family = 'Orchard (A3)';
+  const expected = fallbackOf('Control', entry('Control', 'roman'));
+  expect(expected).toBeDefined();
+  expect(fallbackOf(family, entry('Orchard', 'modern') + entry(family, 'roman'))).toBe(expected);
+  expect(fallbackOf(family, entry(family, 'modern'))).not.toBe(expected);
 });
 
 test('the font table class decides a family whose name states none', () => {
@@ -508,4 +526,152 @@ test('the Latin default precedes only the built-in generic text fallback', async
   const unspecified = documentWith(family, undefined, undefined, 'Document Face');
   const neutral = documentFontSubstitutionPlan(unspecified, [family]);
   expect(neutral.preferDocumentDefault?.has('unlisted')).toBe(false);
+});
+
+test('a missing display face prefers the supplied base family and reports different widths', async () => {
+  const family = 'Example DISPLAY';
+  const document = documentWith(family);
+  const plan = documentFontSubstitutionPlan(document, [family]);
+  const base = FACES.map(([w, s]) => source('Example', w, s));
+  const generic = await standInFontResolver(async (names) =>
+    [...names].flatMap((name) => FACES.map(([w, s]) => source(name, w, s)))
+  )({ families: [family], defaultFamily: 'Text Face' });
+  for (const host of [[], generic.substitutions]) {
+    const fonts = applyDocumentFontSubstitutions(
+      composeFontConfiguration({
+        sources: [...base, ...generic.sources],
+        substitutions: host,
+      }),
+      plan
+    );
+    const replacements = fonts.substitutions?.filter((s) => s.from.family === family);
+    expect(replacements).toHaveLength(4);
+    for (const sub of replacements!) {
+      expect(sub.to).toEqual({ ...sub.from, family: 'Example' });
+      expect(sub.match).toBe('coverage');
+    }
+    const snapshot = { resolve: () => ({}) } as never;
+    expect(admittedDocumentSubstitutions(fonts, plan, snapshot, host).has('example display')).toBe(
+      true
+    );
+  }
+});
+
+test('direct faces, named alternatives, and explicit host mappings precede display fallback', () => {
+  const family = 'Example Display';
+  const document = documentWith(family);
+  const regular = source(family, 400, 'normal');
+  const base = source('Example', 400, 'normal');
+  const custom = source('Chosen', 400, 'normal');
+  const explicit = { from: regular.request, to: custom.request };
+  const mapped = (
+    sources: FontSource[],
+    substitutions: FontSourceSubstitution[] = [],
+    view = document
+  ) =>
+    applyDocumentFontSubstitutions(
+      composeFontConfiguration({ sources, substitutions }),
+      documentFontSubstitutionPlan(view, [family])
+    ).substitutions?.find(
+      (s) => s.from.family === family && s.from.weight === 400 && s.from.style === 'normal'
+    );
+  expect(mapped([base, regular])).toBeUndefined();
+  expect(mapped([base, custom], [explicit])).toEqual(explicit);
+  const alternate = documentWith(
+    family,
+    '<w:font w:name="Example Display"><w:altName w:val="Chosen"/></w:font>'
+  );
+  expect(mapped([base, custom], [], alternate)?.to).toEqual(custom.request);
+  expect(mapped([base])?.to).toEqual(base.request);
+  expect(mapped([custom])).toBeUndefined();
+});
+
+test('display fallback respects an unavailable face and requires a complete suffix', () => {
+  const base = source('Example', 400, 'normal');
+  const fonts = composeFontConfiguration({ sources: [base] });
+  const resolve = (family: string) => {
+    const from = { family, weight: 400, style: 'normal' as const };
+    const plan = documentFontSubstitutionPlan(documentWith(family), [family]);
+    const replacements = applyDocumentFontSubstitutions(fonts, plan, plan.fallbacks, [
+      from,
+    ]).substitutions;
+    expect(
+      replacements?.some(
+        (s) => s.from.family === family && s.from.weight === 400 && s.from.style === 'normal'
+      )
+    ).not.toBe(true);
+    return replacements?.find((s) => s.from.family === family && s.from.weight === 700)?.to;
+  };
+  expect(resolve('Example Display')).toEqual(base.request);
+  expect(resolve('Example Display Text')).toBeUndefined();
+  expect(resolve('ExampleDisplay')).toBeUndefined();
+});
+
+const symbolFamily = 'Example Symbols';
+const latinSymbol = (code: string) =>
+  `<w:r><w:sym w:font="${symbolFamily}" w:char="${code}"/></w:r>`;
+
+function symbolPlan(runs: string, charset = '00', theme: string | null = 'Theme Text') {
+  const doc = documentWithRuns(
+    runs,
+    `<w:font w:name="${symbolFamily}"><w:charset w:val="${charset}"/></w:font>`,
+    'Body Text'
+  );
+  return documentFontSubstitutionPlan(
+    {
+      currentPackage: () => doc.currentPackage(),
+      stylesRoot: () => doc.stylesRoot(),
+      documentThemeFonts: () => ({ ...doc.documentThemeFonts(), minor: theme }),
+    },
+    [symbolFamily]
+  );
+}
+
+test('printable symbols in an unavailable Latin family use the minor theme face', async () => {
+  const plan = symbolPlan(latinSymbol('003D') + latinSymbol('0027'));
+  const theme = FACES.map(([w, s]) => source('Theme Text', w, s));
+  const generic = await standInFontResolver(async (names) =>
+    [...names].flatMap((name) => FACES.map(([w, s]) => source(name, w, s)))
+  )({ families: [symbolFamily], defaultFamily: 'Body Text' });
+  const resolve = (mapped: readonly FontSourceSubstitution[], extras: readonly FontSource[] = []) =>
+    applyDocumentFontSubstitutions(
+      composeFontConfiguration({
+        sources: [...theme, ...generic.sources, ...extras],
+        substitutions: mapped,
+      }),
+      plan
+    ).substitutions?.filter((sub) => sub.from.family === symbolFamily) ?? [];
+  for (const mapping of [[], generic.substitutions]) {
+    const result = resolve(mapping);
+    expect(result).toHaveLength(4);
+    for (const sub of result) {
+      expect(sub.to).toEqual({ ...sub.from, family: 'Theme Text' });
+      expect(sub.lineMetrics).toBeUndefined();
+    }
+  }
+  const explicit = generic.substitutions.map((row) => ({ ...row }));
+  expect(resolve(explicit)).toEqual(explicit);
+  expect(
+    resolve(
+      [],
+      FACES.map(([w, s]) => source(symbolFamily, w, s))
+    )
+  ).toEqual([]);
+});
+
+test('mixed codes, symbol character sets and ordinary runs keep the existing face selection', () => {
+  const symbol = latinSymbol('003D');
+  const ordinary = `<w:r><w:rPr><w:rFonts w:ascii="${symbolFamily}"/></w:rPr><w:t>A</w:t></w:r>`;
+  for (const plan of [
+    symbolPlan(symbol, '02'),
+    symbolPlan(symbol, '00', null),
+    symbolPlan(symbol + latinSymbol('F024')),
+    symbolPlan(latinSymbol('F024') + symbol),
+    symbolPlan(symbol + latinSymbol('007F')),
+    symbolPlan(latinSymbol('000A') + symbol),
+    symbolPlan(latinSymbol('0041Z') + symbol),
+    symbolPlan(ordinary + symbol),
+  ]) {
+    expect(plan.fallbacks.get(symbolFamily.toLowerCase())).not.toBe('Theme Text');
+  }
 });

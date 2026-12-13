@@ -3,8 +3,38 @@ import type {
   TableAnchorFrames,
   TableFloatPosition,
 } from './semantic-table.ts';
-import { contentInsets } from './table-cell-geometry.ts';
+import { contentInsets, simpleRulePt } from './table-cell-geometry.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+
+/**
+ * ECMA-376 Part 1 §17.4.57, w:tblpPr (CT_TblPPr). The horizontal anchor
+ * (ST_XAlign, §22.9.2.18) positions the frame. The table's own w:jc
+ * (CT_JcTable, §17.4.28) aligns its grid inside that frame.
+ *
+ * With left alignment, equal outer w:tcMar margins (CT_TcMar, §17.4.68)
+ * and no opening w:tcBorders side rules (CT_TcBorders, §17.4.66),
+ * measured right and center positions put 15 twips after the grid.
+ * Include this space only in placement. It never widens the columns.
+ */
+function trailingFrameSpacePt(structure: SemanticTableStructure, mode?: number): number {
+  const spec = structure.float?.xSpec;
+  if (
+    (spec !== 'center' && spec !== 'right' && spec !== 'outside') ||
+    structure.alignment !== 'left' ||
+    structure.bidiVisual ||
+    structure.cellSpacingPt !== 0 ||
+    structure.outerRuleOffsetPt ||
+    !hasCompatibilityRule(mode, 'floatingTableTrailingSpace')
+  )
+    return 0;
+  const cells = structure.rows[0]?.cells;
+  const first = cells?.[0];
+  const last = cells?.at(-1);
+  if (!first || !last || first.margins.left !== last.margins.right) return 0;
+  const left = (first.contentBorders ?? first.borders).left;
+  const right = (last.contentBorders ?? last.borders).right;
+  return left.state === 'edge' || right.state === 'edge' ? 0 : 15 / 20;
+}
 
 /**
  * Where a table's left edge sits, floated or not.
@@ -26,7 +56,8 @@ export function positionedTableOriginX(
   const width = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
   // w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) positions the outside
   // of the frame. Its grid starts half a side rule inside that frame.
-  const origin = tableFloatOriginX(float, width, frames, structure.outerRuleOffsetPt);
+  const frameWidth = width + trailingFrameSpacePt(structure, compatibilityMode);
+  const origin = tableFloatOriginX(float, frameWidth, frames, structure.outerRuleOffsetPt);
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||
@@ -45,14 +76,6 @@ export function positionedTableOriginX(
   // leading cell content edge takes the position, and the outer edge may leave the sheet.
   const inset = contentInsets(first.margins, first.contentBorders ?? first.borders).left;
   return origin - inset;
-}
-
-/** The painted width of a simple side rule, else `0`. */
-function simpleRulePt(
-  edge: { readonly state: string; readonly style?: string; readonly widthPt?: number } | undefined
-): number {
-  if (edge?.state !== 'edge' || (edge.style !== 'single' && edge.style !== 'thick')) return 0;
-  return Number.isFinite(edge.widthPt) && edge.widthPt! > 0 ? edge.widthPt! : 0;
 }
 
 /**

@@ -7,6 +7,7 @@
 // mode 15 the table follows its anchor into the balanced column.
 
 import type { PageRecord } from './semantic-records.ts';
+import { raisedAboveText } from './table-wrap-zone.ts';
 
 /**
  * The unpushed anchor top of each raised text-anchored table on `page`: the table's top less
@@ -19,7 +20,7 @@ export function raisedFloatAnchors(
   for (const fragment of page?.fragments ?? []) {
     if (fragment.kind !== 'table' || !fragment.floatingWrap) continue;
     const float = fragment.floatingWrap.float;
-    if (float.vertAnchor !== 'text' || float.ySpec || float.yPt >= -0.051) continue;
+    if (!raisedAboveText(float)) continue;
     anchors ??= new Map();
     if (!anchors.has(fragment.tableId)) anchors.set(fragment.tableId, fragment.box.y - float.yPt);
   }

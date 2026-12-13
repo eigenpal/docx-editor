@@ -21,6 +21,7 @@ import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import type { DocumentLinkProjectors } from './document-link-projector.ts';
 import { layoutHeaderFooterStory } from './hf-layout.ts';
 import { enumerateDocumentSectionsBounded, sectionLineGridPt } from './section-properties.ts';
+import { withHyphenationProducer } from './pass-producer.ts';
 import type { NotesLayoutInput } from './note-pagination.ts';
 import {
   bodySectionNode,
@@ -137,6 +138,7 @@ export function createDocumentNotesInput(
     : undefined;
 
   const noteParts = [footnotesPart, endnotesPart];
+  const styleCascade = options.styleCascade?.();
   return {
     footnotesPart,
     endnotesPart,
@@ -148,9 +150,12 @@ export function createDocumentNotesInput(
     documentFootnoteProps,
     documentEndnoteProps,
     measurer: options.measurer,
-    producer: options.producer,
+    // w:autoHyphenation (CT_OnOff, ECMA-376 Part 1 §17.15.1.10) applies to
+    // w:footnote and w:endnote (CT_FtnEdn, §17.11.10 and §17.11.2).
+    // Rebuild cached note lines and their page reservations when patterns arrive.
+    producer: withHyphenationProducer(options.producer, styleCascade),
     cache: options.cache,
-    styleCascade: options.styleCascade?.(),
+    styleCascade,
     numberingIndex: options.numberingIndex?.(),
     lineGridPitchBySection: enumeration.sections.map((section) =>
       sectionLineGridPt(section.properties)

@@ -18,6 +18,7 @@ import type { LayoutBox } from './semantic-records.ts';
 
 const EPSILON = 0.5;
 const TOUCH = 0.01;
+const ONE_TWIP_PT = 1 / 20;
 
 /** Whether a line at `top` crosses `band`; a line that only touches it stays. */
 function crosses(top: number, height: number, band: LayoutBox): boolean {
@@ -142,6 +143,7 @@ export function ownTableStaysForAnchor(
   at: {
     /** The column being filled in a multi-column section. */
     readonly column: number | undefined;
+    readonly keepWhole: boolean;
     /** How far the raised tables of `anchorId` pushed the earlier lines on this page. */
     readonly pushed: number;
     readonly positionedTables: readonly PositionedTableAnchor[];
@@ -153,6 +155,19 @@ export function ownTableStaysForAnchor(
   return zones.some((zone) => {
     if (zone.sourceKind !== 'table' || zone.anchorParagraphId !== anchorId) return false;
     if (!zone.pageFramedBand) {
+      // w:doNotBreakWrappedTables (CT_OnOff, ECMA-376 Part 4 §14.8.3.10)
+      // keeps a w:tblpPr table (CT_TblPPr, Part 1 §17.4.57) on one page.
+      // When earlier content moves its anchor below the previous table top,
+      // that old band no longer proves the table pushed its own anchor out.
+      // An authored w:tblpY of zero puts the table one twip above the anchor.
+      if (
+        at.keepWhole &&
+        !zone.reachesEarlierLines &&
+        !zone.wrapsEarlierLines &&
+        !zone.continuedTablePart &&
+        at.cursorY - at.pushed > zone.y + ONE_TWIP_PT + TOUCH
+      )
+        return false;
       const overrun = at.cursorY + at.extent - at.bottom;
       return (at.column === undefined || zone.columnIndex === at.column) && overrun <= at.pushed;
     }

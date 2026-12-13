@@ -7,7 +7,7 @@ import {
   isFormFieldPlaceholder,
   whiteSpaceTextOf,
 } from './fixed-width-spaces.ts';
-import { withoutLineEndWhitespace } from './trailing-spaces.ts';
+import { withoutLineEndWhitespace, withoutTrailingSpaces } from './trailing-spaces.ts';
 import { measuredWidth } from './optional-hyphen-joining.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { FontSlot } from './script-itemization.ts';
@@ -91,21 +91,30 @@ export function wordInkWidth(text: string, measure: (text: string) => number): n
   return ink.length === 0 || ink.length === text.length ? undefined : measure(ink);
 }
 
-/** Price only the ink when a word fits but its trailing separator crosses the margin. */
+/**
+ * Keep the last word when only its trailing spaces or final gap cross the margin.
+ * w:spacing (CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35) adds space
+ * before the next character. After the last visible glyph, only the unused part
+ * of a positive gap can fall outside the line. Keep all interior advances.
+ */
 export function clipWordEnd(
   text: string,
   width: number,
   remaining: number,
   measure: (text: string) => number,
-  tolerance: number
+  finalSpacing: number
 ): ClippedWordEnd | undefined {
-  if (width <= remaining + tolerance) return undefined;
+  if (width <= remaining + OVERFLOW_TOLERANCE_PT) return undefined;
   // U+3000 participates in kinsoku groups; leave those authored groups to the CJK breaker.
   // A zero-width space after a space hangs with it.
   const length = withoutLineEndWhitespace(text).length;
-  if (length === 0 || length === text.length) return undefined;
-  const visibleWidth = measure(text.slice(0, length));
-  if (visibleWidth > remaining + tolerance) return undefined;
+  if (length === 0 || (length === text.length && finalSpacing <= 0)) return undefined;
+  const visibleWidth = length === text.length ? width : measure(text.slice(0, length));
+  if (visibleWidth > remaining + OVERFLOW_TOLERANCE_PT) {
+    if (remaining <= 0 || visibleWidth - finalSpacing > remaining + OVERFLOW_TOLERANCE_PT)
+      return undefined;
+    return { length, visibleWidth: remaining, width: remaining };
+  }
   return { length, visibleWidth, width: Math.max(visibleWidth, remaining) };
 }
 
@@ -115,7 +124,7 @@ export function appendWordEnd(
   span: StyleSpanRecord,
   clipped: ClippedWordEnd | undefined
 ): void {
-  if (!clipped) {
+  if (!clipped || clipped.length === span.text.length) {
     spans.push(span);
     return;
   }
@@ -139,6 +148,44 @@ export function appendWordEnd(
       lineEndWhitespace: true,
     }
   );
+}
+
+/**
+ * Justification (w:jc, CT_Jc, ECMA-376 Part 1 §17.3.1.13, ST_Jc §17.18.44)
+ * moved the last word to the right edge. Keep all its trailing U+0020 positions
+ * in w:t (CT_Text, §17.3.3.31) at that edge, including the word's own space.
+ * Count back from the end because justification can split earlier text spans.
+ */
+export function clipJustifiedSpaces(
+  spans: readonly StyleSpanRecord[],
+  tailCount: number,
+  edge: number
+): readonly StyleSpanRecord[] {
+  const index = spans.length - tailCount - 1;
+  const word = spans[index];
+  if (!word || tailCount <= 0) return spans;
+  const result = spans.slice(0, index);
+  const length = withoutTrailingSpaces(word.text).length;
+  if (
+    length &&
+    length < word.text.length &&
+    word.range.end - word.range.start === word.text.length &&
+    !word.projected
+  ) {
+    const width = Math.max(0, edge - word.box.x);
+    const fitted = { ...word, box: { ...word.box, width } };
+    appendWordEnd(result, fitted, { length, width, visibleWidth: width });
+  } else result.push(word);
+  for (let i = index + 1; i < spans.length; i++) {
+    const span = spans[i]!;
+    if (span.box.width && !isLineEndSpaceSpan(span)) return spans;
+    result.push({
+      ...span,
+      box: { ...span.box, x: edge, width: 0 },
+      ...(span.text.endsWith(' ') ? { lineEndWhitespace: true } : {}),
+    });
+  }
+  return result;
 }
 
 /**

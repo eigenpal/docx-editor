@@ -67,13 +67,13 @@ const EARLIER = p('C1') + p('C2') + p('C3') + p('C4') + BREAK + p('B1') + p('B2'
 test('a page-wide raised table in the second column moves the lines it covers in both', () => {
   const layout = placed(lay(filled(EARLIER + table() + p('B3'))));
   // The table rises 4.35 pt above where B3 stood (32.7); C3, C4 and B2 move below it.
-  expect(layout).toEqual(expect.arrayContaining(['T@-1,28.3', 'B2@288,39.2', 'B3@288,50.1']));
-  expect(layout).toEqual(expect.arrayContaining(['C2@0,10.9', 'C3@0,39.2', 'C4@0,50.1']));
+  expect(layout).toEqual(expect.arrayContaining(['T@-1,28.4', 'B2@288,39.3', 'B3@288,50.2']));
+  expect(layout).toEqual(expect.arrayContaining(['C2@0,10.9', 'C3@0,39.3', 'C4@0,50.2']));
 });
 
 test('a raised table as wide as the second column leaves the first column alone', () => {
   const layout = placed(lay(filled(EARLIER + table(5040, 'text') + p('B3'))));
-  expect(layout).toEqual(expect.arrayContaining(['T@288,28.3', 'B2@288,39.2', 'B3@288,50.1']));
+  expect(layout).toEqual(expect.arrayContaining(['T@288,28.4', 'B2@288,39.3', 'B3@288,50.2']));
   expect(layout).toEqual(expect.arrayContaining(['C3@0,21.8', 'C4@0,32.7']));
 });
 
@@ -83,18 +83,18 @@ test('since mode 15 a raised table follows its anchor into the balanced column',
   // A3 opens the second column, so the table rises above the page top of the region, and the
   // first lines of both columns move below it.
   expect(placed(lay(SHORT, 15))).toEqual([
-    'A1@0,6.5',
-    'A2@0,17.4',
-    'T@0,-4.4',
-    'A3@288,6.5',
-    'A4@288,17.4',
+    'A1@0,6.6',
+    'A2@0,17.5',
+    'T@0,-4.3',
+    'A3@288,6.6',
+    'A4@288,17.5',
   ]);
 });
 
 test('before mode 15 a raised table keeps its place from the unbalanced columns', () => {
-  // Unbalanced, A3 follows A2 at 21.8, so the table stands at 17.4. Balanced, A3 opens the
+  // Unbalanced, A3 follows A2 at 21.8, so the table stands at 17.45. Balanced, A3 opens the
   // second column, and A2 and A4 move below the table.
-  const expected = ['A1@0,0.0', 'A2@0,28.3', 'T@-1,17.4', 'A3@288,0.0', 'A4@288,28.3'];
+  const expected = ['A1@0,0.0', 'A2@0,28.4', 'T@-1,17.5', 'A3@288,0.0', 'A4@288,28.4'];
   expect(placed(lay(SHORT))).toEqual(expected);
   expect(placed(lay(SHORT, 14))).toEqual(expected);
   expect(placed(lay(SHORT, 12))).toEqual(expected);

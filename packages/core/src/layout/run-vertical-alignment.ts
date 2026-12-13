@@ -27,7 +27,11 @@ export function lineMarkerDrop(line: LineMarkerDrop): LineMarkerDrop {
   return line.markerDrop ? { markerDrop: line.markerDrop } : {};
 }
 
-/** Whether the paragraph centers the runs of each line (`w:textAlignment` `center`). */
+/**
+ * Whether the resolved paragraph properties center characters on each line
+ * (w:textAlignment, CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39).
+ * @internal
+ */
 export function centersLineRuns(props: readonly OoxmlProperty[]): boolean {
   let center = false;
   for (const property of props)

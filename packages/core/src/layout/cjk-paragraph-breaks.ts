@@ -173,11 +173,10 @@ export function cjkParagraphBreaks(
 ): CjkParagraphBreaks | null {
   const joinsNoBreakSpaces = policy.settings?.noBreakSpaceJoinsSpaces === true;
   if (!usesEastAsianParagraphBreaks(pieces, policy) && !hasLegacyHyphenText(pieces, policy)) {
-    // A run that opens with a dash needs the text before it; any other paragraph without
-    // East Asian text has no paragraph-wide analysis.
+    // Use paragraph text only when a break depends on a neighboring run or space.
     const holdsMarks = policy.settings?.spaceBreaksBeforeClosingMark !== true;
     const cuts =
-      paragraphWordCuts(pieces, undefined, joinsNoBreakSpaces) ??
+      paragraphWordCuts(pieces, undefined, policy.settings) ??
       (holdsMarks ? null : looseMarkWordCuts());
     return cuts ? paragraphWordBreaks(cuts, holdsMarks) : null;
   }
@@ -189,7 +188,7 @@ export function cjkParagraphBreaks(
     [0, 'opens'],
     [text.length, 'opens'],
   ]);
-  const latinCuts = new Set(wordBoundaries(text, false));
+  const latinCuts = new Set(wordBoundaries(text, false, policy.settings?.breakAfterInitialHyphen));
   // A space beside a no-break space is no opportunity (`no-break-space-joins.ts`).
   const joins = joinsNoBreakSpaces ? pieceJoins(pieces) : null;
   // Numeric expressions and full-width alphabetic words are units, even when

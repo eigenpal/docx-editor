@@ -21,6 +21,7 @@
 // fidelity is lost and there is nothing for a fidelity notice to report. Detection asks
 // about the face measurement will really use, never about the declared name alone.
 
+import { isFontFamilyName } from '../store/package/font-family-name.ts';
 import { METRIC_COMPATIBLE_FALLBACK_FAMILIES } from '../layout/canvas-measurer.ts';
 
 /** Measures a fixed sample under one CSS font shorthand; width in px. */
@@ -31,15 +32,9 @@ export type FontProbeMeasure = (font: string) => number;
 const SAMPLE = 'The quick brown fox 0123 — {}#@\uF021\uF041\uF061\uF0A1\uF0E1\uE700\uE710';
 const GENERIC_BASELINES = ['monospace', 'serif'] as const;
 
-/**
- * The same family-name shape every other font sink enforces. Re-validated here because a
- * probe builds a CSS shorthand out of a file-derived name.
- */
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
-
 /** Whether a probe tests `family`. A probe reports any other name as resolved. */
 export function probeableFontName(family: string): boolean {
-  return FONT_NAME.test(family);
+  return isFontFamilyName(family);
 }
 
 /**

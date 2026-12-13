@@ -206,6 +206,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     columnEdges: 'represented',
     rows: 'represented',
     box: 'layout-only',
+    positioned: 'layout-only',
     floatingWrap: 'layout-only',
     floatFrameIndentPt: 'layout-only',
   } satisfies Record<keyof TableFragmentRecord, MarkdownFieldPolicy>,

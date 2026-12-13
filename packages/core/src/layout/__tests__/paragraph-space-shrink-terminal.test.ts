@@ -91,6 +91,24 @@ test('a last word split across styled runs, or followed by blank runs, still fit
   }
 });
 
+test('a dotted ending keeps its space budget across changes of run style', () => {
+  const word = 'c……..';
+  for (const parts of [[word], ['c', '……', '..'], ['c', '…', '….', '.'], ['c…', '…', '.', '.']]) {
+    const xml = ['aa bb ', ...parts]
+      .map(
+        (text, index) =>
+          `<w:r><w:rPr>${index === 2 ? '<w:b/>' : ''}<w:lang w:eastAsia="zh-CN"/></w:rPr>` +
+          `<w:t xml:space="preserve">${text}</w:t></w:r>`
+      )
+      .join('');
+    const fitted = modern(paragraph(xml, 96));
+    expect(content(fitted)).toEqual(['aa bb ' + word]);
+    expect(wordEnd(fitted, '.')).toBeCloseTo(96, 6);
+    expect(content(modern(paragraph(xml, 95)))).toEqual(['aa bb', word]);
+    expect(content(layout(paragraph(xml, 96), 14))).toEqual(['aa bb', word]);
+  }
+});
+
 test('a page field after or as the last word keeps the wrap', () => {
   const ref = (result: string) =>
     `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">` +
@@ -121,6 +139,37 @@ test('no-break spaces are neither slots nor word ends for the last word', () => 
     expect(content(result)).toEqual([...expected]);
     expect(compressed(result)).toBe(false);
   }
+});
+
+test('spaces clipped at the margin keep their full count when the final word fits', () => {
+  const label = 'a a a a a';
+  const blank = ' '.repeat(20);
+  // Six glyphs and 24 spaces fit exactly when each space gives up one point.
+  for (const text of ['b', '.']) {
+    for (const parts of [[label + blank + text], [label, blank, text]]) {
+      const result = modern(paragraph(runs(parts), 132));
+      expect(content(result)).toEqual([label + blank + text]);
+      expect(wordEnd(result, text)).toBeCloseTo(132, 6);
+      const spans = linesOf(result)[0]!.spans;
+      expect(spans.every((span) => !span.lineEndWhitespace)).toBe(true);
+      expect(spacingOf(spans)).toEqual(spans.map((span) => (span.text.endsWith(' ') ? -1 : 0)));
+      const paragraphId = spans[0]!.range.paragraphId;
+      for (let i = 0; i <= blank.length; i++) {
+        const caret = caretAt(result, { paragraphId, offset: label.length + i }, measurer);
+        expect(caret!.x - spans[0]!.box.x).toBeCloseTo(62 + 3 * i, 6);
+      }
+    }
+  }
+});
+
+test('a final word wraps when the spaces at their minimum width leave too little room', () => {
+  const label = 'a a a a a';
+  const blank = ' '.repeat(20);
+  const result = modern(paragraph(runs([label, blank, 'b']), 131));
+  expect(content(result)).toEqual([label, 'b']);
+  const first = linesOf(result)[0]!.spans;
+  expect(first.map((s) => s.text).join('')).toBe(label + blank);
+  expect(first.at(-1)!.lineEndWhitespace).toBe(true);
 });
 
 test('the space floor and the expansion preference still decide for the last word', () => {

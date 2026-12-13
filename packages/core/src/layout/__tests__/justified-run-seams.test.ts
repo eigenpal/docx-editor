@@ -19,16 +19,55 @@ const measurer: TextMeasurer = {
 };
 const prefix = 'aa '.repeat(10);
 type Run = string | { text: string; props: string };
-function layout(runs: readonly Run[], width = 255, mode = 15) {
+function layout(runs: readonly Run[], width = 255, mode = 15, metrics = measurer) {
   return layoutSemanticDocument(
     loadBody(
       `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs.map((run) => `<w:r>${typeof run === 'string' ? '' : `<w:rPr>${run.props}</w:rPr>`}<w:t xml:space="preserve">${typeof run === 'string' ? run : run.text}</w:t></w:r>`).join('')}</w:p>` +
         `<w:sectPr><w:pgSz w:w="${(width + 50) * 20}" w:h="6000"/><w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>`
     ),
     1,
-    { measurer, compatibilityMode: mode }
+    { measurer: metrics, compatibilityMode: mode }
   );
 }
+
+// A, B, and C each take 10 pt. Their two spaces take 4 and 8 pt before justification.
+function mixedSpaces(width: number, mode: number) {
+  const result = layout(
+    ['A B', { text: ' ', props: '<w:spacing w:val="80"/>' }, 'C next'],
+    width,
+    mode,
+    {
+      ...measurer,
+      measure: (text, style) =>
+        measurer.measure(text, style) + text.length * style.characterSpacingPt,
+    }
+  );
+  const [first, last] = linesOf(result);
+  expect(
+    first!.spans
+      .map((s) => s.text)
+      .join('')
+      .trimEnd()
+  ).toBe('A B C');
+  expect(last!.spans.map((s) => s.text).join('')).toBe('next');
+  const at = (word: string) => first!.spans.find((span) => span.text.startsWith(word))!.box.x;
+  const end = at('C') + 10;
+  expect(end).toBeCloseTo(width, 6);
+  return [at('B') - at('A') - 10, at('C') - at('B') - 10];
+}
+
+test('a justified line first increases each space in proportion to its advance', () => {
+  expect(mixedSpaces(45, 15)).toEqual([5, 10]);
+  expect(mixedSpaces(48, 15)).toEqual([6, 12]);
+});
+
+test('the spaces share the rest equally after growing by half their width', () => {
+  expect(mixedSpaces(54, 15)).toEqual([9, 15]);
+});
+
+test('legacy justification adds equal widths to differently sized spaces', () => {
+  expect(mixedSpaces(54, 14)).toEqual([10, 14]);
+});
 const text = (result: ReturnType<typeof layout>) =>
   linesOf(result).map((line) =>
     line.spans

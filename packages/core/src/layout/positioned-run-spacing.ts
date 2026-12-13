@@ -1,48 +1,67 @@
-// Auto multiple line spacing on a line that holds raised or lowered (`w:position`) text, or a list
-// marker whose face rises above the text.
+// Automatic spacing for mixed fonts, raised or lowered runs, and list markers.
 
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { isHeightlessSpan, lineBandText } from './pending-line.ts';
 import { lineBoxMetrics } from './run-text-effect-extent.ts';
-import type { ResolvedRunStyle } from './run-style.ts';
-import { styleForFontSlot, type FontSlot } from './script-itemization.ts';
+import { styleForFontSlot } from './script-itemization.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 
 /**
- * Apply an auto multiple to a line whose text is moved by `w:position`.
+ * ECMA-376 Part 1 §17.3.1.33, w:spacing (CT_Spacing) and §17.18.48
+ * (ST_LineSpacingRule). For different single-line heights, measured layouts
+ * use the tallest run to set extra spacing. The line still holds the full
+ * ascent and descent, even when different runs supply them. Equal-height
+ * runs retain their shared baseline-aligned band.
  *
- * The multiple scales the line's text band as it would stand without the authored offsets,
- * and the offsets add their height unscaled: 12pt text with a 14pt run raised 4.5pt at 1.5
- * spacing grows by half of the 14pt line, not by half of the raised line. Lines without
- * positioned text, grid lines, other rules and multiples up to single keep `spaced` as is.
+ * A positioned run uses its unshifted metrics for the multiple. Its authored
+ * offset adds height once (w:position, CT_SignedHpsMeasure, §17.3.2.24).
  */
-export function withPositionedRunSpacing(
-  spaced: { readonly height: number; readonly baseline: number; readonly trailing?: number },
+function withTextRunSpacing(
+  spaced: ReturnType<typeof applyLineSpacing>,
   spacing: ParagraphLineSpacing,
   naturalHeight: number,
-  spans: readonly (Pick<StyleSpanRecord, 'noteSeparator' | 'fieldAtom'> & {
-    readonly text: string;
-    readonly style: ResolvedRunStyle;
-    readonly fontSlot?: FontSlot;
-  })[],
+  spans: readonly StyleSpanRecord[],
   measurer: Pick<TextMeasurer, 'lineMetrics'>
 ): { readonly height: number; readonly baseline: number; readonly trailing?: number } {
   if (spacing.rule !== 'auto' || spacing.gridPitch !== undefined || spacing.value <= 240) {
     return spaced;
   }
   const visible = spans.filter((span) => span.text && !isHeightlessSpan(span));
-  if (!visible.some((span) => span.style.baselineShiftPt)) return spaced;
+  const positioned = visible.some((span) => span.style.baselineShiftPt);
+  // Most lines have a single run that already fills the box. Use the measured
+  // span heights to skip a second metrics pass on those lines.
+  if (
+    !positioned &&
+    (visible.length < 2 ||
+      visible.some(
+        (span) =>
+          span.box.height >= naturalHeight - 0.001 ||
+          span.style.verticalAlign !== 'baseline' ||
+          span.text === '\n'
+      ))
+  )
+    return spaced;
+  let tallest = 0;
+  let shortest = Infinity;
   let ascent = 0;
   let descent = 0;
   for (const span of visible) {
-    const unshifted = { ...span.style, baselineShiftPt: 0 };
+    const unshifted = positioned ? { ...span.style, baselineShiftPt: 0 } : span.style;
     const metrics = lineBoxMetrics(
       measurer,
       styleForFontSlot(unshifted, span.fontSlot),
       lineBandText(span, span.text)
     );
+    tallest = Math.max(tallest, metrics.height);
+    shortest = Math.min(shortest, metrics.height);
     ascent = Math.max(ascent, metrics.baseline);
     descent = Math.max(descent, metrics.height - metrics.baseline);
+  }
+  if (!positioned) {
+    // A picture, border, or list marker can enlarge the box independently.
+    if (tallest - shortest <= 0.001 || Math.abs(ascent + descent - naturalHeight) > 0.001)
+      return spaced;
+    return withUnscaledRise(spaced, spacing, naturalHeight - tallest);
   }
   const band = Math.min(naturalHeight, ascent + descent);
   if (!(band > 0)) return spaced;
@@ -90,7 +109,7 @@ function withUnscaledRise(
 }
 
 /**
- * {@link applyLineSpacing} for a laid-out line, with {@link withPositionedRunSpacing} applied,
+ * {@link applyLineSpacing} for a laid-out line, with {@link withTextRunSpacing} applied,
  * or else the list marker's `unscaledRise`. A caller passes no rise for a line without text:
  * the marker is then the line's only band, and the multiple scales all of it.
  */
@@ -98,13 +117,13 @@ export function spacedLine(
   spacing: ParagraphLineSpacing,
   naturalHeight: number,
   naturalBaseline: number,
-  spans: Parameters<typeof withPositionedRunSpacing>[3],
+  spans: readonly StyleSpanRecord[],
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
   options: { readonly unscaledRise?: number } = {}
 ): ReturnType<typeof applyLineSpacing> {
   const spaced = applyLineSpacing(spacing, naturalHeight, naturalBaseline);
-  const positioned = withPositionedRunSpacing(spaced, spacing, naturalHeight, spans, measurer);
+  const adjusted = withTextRunSpacing(spaced, spacing, naturalHeight, spans, measurer);
   // A positioned line's band already leaves the marker out of the multiple.
-  if (positioned !== spaced) return positioned;
+  if (adjusted !== spaced) return adjusted;
   return withUnscaledRise(spaced, spacing, options.unscaledRise ?? 0);
 }

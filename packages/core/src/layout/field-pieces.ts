@@ -239,6 +239,8 @@ export interface FieldAwarePiece {
   readonly changeSites?: readonly RevisionAttribution[];
   /** Present when this piece is a field's displayed result; literal or projected. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Decimal page value from a header or footer with known pagination. */
+  readonly resolvedPageNumber?: true;
   /**
    * This zero-width piece marks an ADVANCE field (ECMA-376 Part 1, 17.16.5.2). Line layout
    * moves the text after it on its line; see `advance-field-flow.ts`.
@@ -354,6 +356,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.equation ? { equation: extras.equation } : {}),
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
+    ...(extras?.resolvedPageNumber ? { resolvedPageNumber: true as const } : {}),
     ...(extras?.fieldAtom ? { fieldAtom: extras.fieldAtom } : {}),
     ...(extras?.advance ? { advance: extras.advance } : {}),
   };
@@ -468,6 +471,8 @@ export interface PieceEmitExtras {
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
   /** Marks this piece as a field's displayed result, for the shading drawn under one. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Decimal page value from a header or footer with known pagination. */
+  readonly resolvedPageNumber?: true;
   /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
   readonly advance?: AdvanceFieldSpec;
 }

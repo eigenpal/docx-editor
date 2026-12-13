@@ -420,6 +420,9 @@ export function cellSelectionText(layout: SemanticLayout, selection: CellSelecti
 // @public
 export type CellVerticalAlign = 'top' | 'center' | 'bottom';
 
+// @internal
+export function centersLineRuns(props: readonly OoxmlProperty[]): boolean;
+
 // @public
 export const CJK_FALLBACK_FAMILY = "Noto Sans CJK JP";
 
@@ -438,6 +441,8 @@ export interface CjkTypographySettings {
     // @internal
     readonly balancedWidths?: true;
     readonly before: Readonly<Record<string, string>>;
+    // @internal
+    readonly breakAfterInitialHyphen?: true;
     readonly compression: 'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
     // @internal
     readonly eastAsianSpacing?: false;
@@ -4958,6 +4963,14 @@ export function spansInCells(layout: SemanticLayout, cellIds: readonly string[])
 export function spansInSelection(layout: SemanticLayout, selection: SemanticSelection,
 order: readonly string[]): StyleSpanRecord[];
 
+// @internal
+export function standInCheckboxMetrics(substitution: FontSubstitution | null): {
+    readonly advance: number;
+    readonly codePoints: readonly number[];
+    readonly nativeAdvance: number;
+    readonly unitsPerEm: number;
+} | undefined;
+
 // @public
 export function standInFontResolver(read: FallbackFaceReader): FallbackFontResolver;
 
@@ -5341,6 +5354,8 @@ export interface TableFragmentRecord {
     // (undocumented)
     readonly kind: 'table';
     readonly nestingDepth: number;
+    // @internal
+    readonly positioned?: true;
     // (undocumented)
     readonly rows: readonly TableRowFragmentRecord[];
     readonly tableId: string;

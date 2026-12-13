@@ -72,7 +72,7 @@ export type TableBorderSide =
       readonly color: string | null;
       /**
        * Painted band in points: `w:sz` (eighths of a point), or the whole band of `line`.
-       * Every layout dimension reads this width: content insets, row bands, table origin.
+       * Layout reserves whole twips through borderExtentPt.
        */
       readonly widthPt: number;
       /**
@@ -968,14 +968,22 @@ export function resolveTableCellBorderGrid(
 }
 
 /**
- * The painted band of an edge in points, else `0`. A compound line style reports its whole
- * band, the width every layout dimension reads.
+ * Space reserved for a table or cell border (w:tblBorders, CT_TblBorders,
+ * ECMA-376 Part 1 §17.4.38 and w:tcBorders, CT_TcBorders, §17.4.66).
+ * Layout truncates w:sz (CT_Border, §17.3.4, ST_EighthPointMeasure,
+ * §17.18.23) to whole twips before building a compound band (ST_Border,
+ * §17.18.2). Conflict resolution and paint retain the authored stroke.
  */
 export function borderExtentPt(
   edge: ResolvedTableBorderEdge | TableBorderSide | undefined
 ): number {
   if (!edge || ('state' in edge && edge.state !== 'edge')) return 0;
-  return edge.widthPt;
+  const stroke = edge.sizePt ?? edge.widthPt;
+  const reserved = Math.floor(stroke * 20 + 1e-8) / 20;
+  if (reserved === stroke) return edge.widthPt;
+  return edge.line && edge.sizePt !== undefined
+    ? borderStrokeWidthPt(edge.line, reserved)
+    : reserved;
 }
 
 export const EMPTY_TABLE_BORDER_BOX = EMPTY_TABLE_BORDERS;

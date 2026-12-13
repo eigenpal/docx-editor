@@ -57,3 +57,16 @@ test('a tab before the mark and a plain word after a space still break', () => {
   expect(minimum('Total\t:')).toBeLessThan(minimum('Total :'));
   expect(minimum('Total next')).toBe(minimum('Total'));
 });
+
+test('numbers starting with a period wrap as a unit across run boundaries', () => {
+  for (const text of [
+    '13.34.130, .136',
+    '13.34.130, |.136',
+    '13.34.130, .|136',
+    '13.34.130, |.|136',
+  ]) {
+    expect(minimum(text)).toBe(minimum('13.34.130,'));
+    expect(linesAt(text, minimum(text))).toEqual(['13.34.130, ', '.136']);
+  }
+  expect(minimum('Total |.')).toBeGreaterThan(minimum('Total'));
+});

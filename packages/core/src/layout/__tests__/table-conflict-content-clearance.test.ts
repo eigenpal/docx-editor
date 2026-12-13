@@ -31,6 +31,16 @@ function layout(rows: string, rtl = false, spacing = 0, tableBorders = '') {
   return result.pages[0]!.fragments.find((f) => f.kind === 'table')!;
 }
 
+test('odd eighths reserve whole twips per stroke and retain the authored double border', () => {
+  const table = layout(`<w:tr>${cell(border('top', 7, 'double'))}${cell(border('top', 7))}</w:tr>`);
+  const [first, second] = table.rows[0]!.cells;
+  expect(first!.borders?.top).toMatchObject({ line: 'double', sizePt: 0.875, widthPt: 2.625 });
+  expect(second!.borders?.top?.widthPt).toBe(0.875);
+  expect(borderExtentPt(first!.borders?.top)).toBeCloseTo(3 * 0.85, 6);
+  expect(first!.blocks[0]!.box.y - first!.box.y).toBeCloseTo(2.55, 6);
+  expect(second!.blocks[0]!.box.y - second!.box.y).toBeCloseTo(2.55, 6);
+});
+
 for (const rtl of [false, true])
   for (const [a, b] of [
     [4, 48],

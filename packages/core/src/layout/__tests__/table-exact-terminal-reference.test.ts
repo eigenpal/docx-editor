@@ -36,14 +36,19 @@ for (const [name, options] of [
     if (!structure) throw new Error('The table is missing');
     const original = deps();
     const actual = tableTerminalDeps(structure, original);
-    expect(actual.exactTerminalBorder?.widthPt).toBe(options.width ?? 1.5);
+    // Five eighths paint at 0.625pt. The final row reserves 12 whole twips.
+    const reserved = options.width === 0.625 ? 0.6 : (options.width ?? 1.5);
+    expect(actual.exactTerminalBorder?.widthPt).toBe(reserved);
     const result = layoutSemanticDocument(part, 0, { measurer: original.measurer });
     const tables = result.pages.flatMap((page) =>
       page.fragments.filter((fragment) => fragment.kind === 'table')
     );
     expect(tables).toHaveLength(1);
     const last = tables[0]!.rows.at(-1)!;
-    expect(last.box.height).toBeCloseTo(19.85 + (options.width ?? 1.5), 6);
+    expect(last.box.height).toBeCloseTo(19.85 + reserved, 6);
+    if (options.width !== undefined) {
+      expect(last.cells[0]!.borders?.bottom?.widthPt).toBe(options.width);
+    }
     if (options.terminalMerge) {
       const head = tables[0]!.rows[1]!.cells[0]!;
       expect(head.rowSpan).toBe(2);

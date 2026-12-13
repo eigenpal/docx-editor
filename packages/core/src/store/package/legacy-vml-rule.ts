@@ -4,7 +4,16 @@
 // sits on. A standard rule is shaded as a groove: its fill colour above, a light band below.
 // A rule with no shading is one solid bar.
 
-import { color, named, OFFICE, off, attribute as a, points, styleOf } from './legacy-vml-values.ts';
+import {
+  color,
+  named,
+  VML,
+  OFFICE,
+  off,
+  attribute as a,
+  points,
+  styleOf,
+} from './legacy-vml-values.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
 
 /** The rule a layout widens to its line. */
@@ -19,6 +28,24 @@ export interface HorizontalRuleProjection {
   readonly widthPt?: number;
   /** Where a bar shorter than its line sits on it. */
   readonly align: 'left' | 'center' | 'right';
+}
+
+/**
+ * ECMA-376 Part 4 §19.1.2.19, v:shape (CT_Shape): o:hr (ST_TrueFalse,
+ * §20.1.2.5) marks a rule. For an embedded v:imagedata (CT_ImageData,
+ * §19.1.2.11) with no percentage width, o:hralign (ST_HrAlign, §19.2.3.16)
+ * aligns the saved picture within its line. Keep percentage sizing separate.
+ */
+export function pictureRuleAlign(
+  root: OoxmlElement
+): HorizontalRuleProjection['align'] | undefined {
+  if (!named(root, VML, 'shape')) return undefined;
+  const flag = a(root, 'hr', OFFICE)?.trim();
+  if (flag !== 't' && flag !== 'true') return undefined;
+  const percent = a(root, 'hrpct', OFFICE)?.trim();
+  if (percent !== undefined && Number(percent) !== 0) return undefined;
+  const align = a(root, 'hralign', OFFICE)?.trim() ?? 'left';
+  return align === 'left' || align === 'right' || align === 'center' ? align : undefined;
 }
 
 /** The light lower band of a shaded rule. */

@@ -497,7 +497,7 @@ export function layoutHeaderFooterStory(
         : {}),
       ...(tableZones.length > 0 ? { pageExclusionZones: () => exclusionZones } : {}),
     });
-    // Before mode 15, header and footer anchors wrap text; cells read it via `anchorsWrapText`.
+    // Table cells wrap in all modes. Other header and footer paragraphs wrap from mode 15.
     const anchorsWrapText = hasCompatibilityRule(
       inputs?.compatibilityMode,
       'headerFooterAnchorsWrapText'
@@ -508,7 +508,7 @@ export function layoutHeaderFooterStory(
     const drawingDeps = (collectAnchoredDrawings: typeof collect, storyEnd = false) => ({
       ...plainDeps(storyEnd),
       hostedStory,
-      anchorsWrapText,
+      headerFooterAnchorsWrapText: anchorsWrapText,
       inlineDrawingLayout,
       anchorFrameBase,
       pageContentClip: () => storyPageClip(anchorFrameBase(), effectiveCtx?.storyTop),

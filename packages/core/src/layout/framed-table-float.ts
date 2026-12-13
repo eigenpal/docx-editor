@@ -7,11 +7,18 @@
 // (`w:tblpPr`, CT_TblPPr, §17.4.57) with the frame's anchors, offsets, and text distances.
 import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
 import type { OoxmlGenericExtensionAttribute } from '../store/package/ooxml-tree.ts';
+import { readParagraphFrame, type ParagraphFrame } from './paragraph-frame.ts';
 
 /** Bounds the cell scan; a larger table keeps its authored flow. */
 const MAX_FRAMED_CELL_PARAGRAPHS = 2000;
 
 const floated = new WeakMap<OoxmlElement, OoxmlElement>();
+const frames = new WeakMap<OoxmlElement, ParagraphFrame>();
+
+/** Only a position derived from the cell paragraphs can share their surrounding frame. */
+export function tableTextFrame(table: OoxmlElement): ParagraphFrame | undefined {
+  return frames.get(table);
+}
 
 const isW = (node: OoxmlElement, localName: string): boolean =>
   node.namespaceUri === WML_NAMESPACE_URI && node.localName === localName;
@@ -80,11 +87,13 @@ function floatAttributes(frame: Map<string, string>): [string, string][] | undef
   const xAlign = frame.get('xAlign');
   const yAlign = frame.get('yAlign');
   if (yAlign === 'inline') return undefined;
-  // A table offset carries a one-twip storage bias that a frame offset does not.
+  // A text-relative Y offset has the same origin in w:framePr (CT_FramePr,
+  // ECMA-376 Part 1 §17.3.1.11) and w:tblpPr (CT_TblPPr, §17.4.57).
   const offset = (name: 'tblpX' | 'tblpY', raw: string | undefined): boolean => {
     if (raw === undefined) return true;
     if (!SIGNED_TWIPS.test(raw)) return false;
-    result.push([name, String(Number(raw) + 1)]);
+    const origin = name === 'tblpY' && vertAnchor === 'text' ? 0 : 1;
+    result.push([name, String(Number(raw) + origin)]);
     return true;
   };
   if (xAlign !== undefined) {
@@ -117,7 +126,7 @@ export function framedTableAsFloat(table: OoxmlElement): OoxmlElement {
   if (properties && !childElement(properties, 'tblpPr')) {
     const frame = sharedCellFrame(table);
     const attributes = frame && floatAttributes(frame);
-    if (attributes) {
+    if (frame && attributes) {
       const position: OoxmlElement = {
         kind: 'generic',
         id: `${properties.id}#framed-tblpPr`,
@@ -142,6 +151,10 @@ export function framedTableAsFloat(table: OoxmlElement): OoxmlElement {
             : child
         ),
       } as OoxmlElement;
+      const shared = readParagraphFrame([
+        { localName: 'framePr', attributes: Object.fromEntries(frame) },
+      ]);
+      if (shared) frames.set(result, shared);
     }
   }
   floated.set(table, result);

@@ -2,8 +2,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import { projectDrawingsInPart } from '../../store/package/drawing-projection.ts';
-import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
-import { widenedRule } from '../horizontal-rule.ts';
+import { readOoxmlPart, RELATIONSHIPS_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import { measureInlineDrawing, type InlineDrawingLayoutInput } from '../drawing-layout.ts';
+import { widenedRule, withRuleWidths } from '../horizontal-rule.ts';
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
@@ -76,5 +77,47 @@ describe('horizontal rules', () => {
     // Centred: a 100pt bar in a 400pt line, and the whole of a 60pt line.
     expect([Math.min(...xs(400)), Math.max(...xs(400))]).toEqual([150, 250]);
     expect([Math.min(...xs(60)), Math.max(...xs(60))]).toEqual([0, 60]);
+  });
+});
+
+describe('picture rules', () => {
+  function image(attrs: string) {
+    const [projection] = project(
+      `<v:shape type="#_x0000_t75" style="width:100pt;height:8pt" ${attrs}>` +
+        `<v:imagedata xmlns:r="${RELATIONSHIPS_NAMESPACE_URI}" r:id="rId2"/></v:shape>`
+    );
+    expect(projection?.picture?.embeddedRelationshipId).toBe('rId2');
+    return {
+      drawingNodeId: 'd',
+      ownerPartName: '',
+      projection: projection!,
+      resource: {},
+    } as unknown as InlineDrawingLayoutInput;
+  }
+
+  test('the image keeps its extent and uses the free width for alignment', () => {
+    for (const [align, left] of [
+      ['left', 0],
+      ['center', 150],
+      ['right', 300],
+    ] as const) {
+      const input = image(`o:hr="t" o:hrpct="0" o:hralign="${align}"`);
+      const [piece] = withRuleWidths([{ inlineDrawing: input }], 400);
+      const p = piece!.inlineDrawing.projection;
+      expect(p.picture).toBe(input.projection.picture);
+      expect(p.vectorShape).toBeFalsy();
+      const measure = measureInlineDrawing(p);
+      expect(measure.width).toBe(100);
+      expect(measure.height).toBe(8);
+      expect(measure.totalWidth).toBe(400);
+      expect(measure.effectL).toBe(left);
+      expect(measureInlineDrawing(widenedRule(input, 80).projection).totalWidth).toBe(100);
+    }
+  });
+  test('alignment alone leaves an ordinary image unchanged', () => {
+    for (const flag of ['', 'o:hr="f"', 'o:hr="bogus"', 'o:hr="t" o:hrpct="500"']) {
+      const input = image(`${flag} o:hralign="center"`);
+      expect(widenedRule(input, 400)).toBe(input);
+    }
   });
 });

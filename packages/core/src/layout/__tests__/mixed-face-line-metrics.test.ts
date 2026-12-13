@@ -64,3 +64,47 @@ test('fallback glyph metrics reach layout and survive a carried-word recomputati
   expect(lines.map((line) => line.box.height)).toEqual([12, 20]);
   expect(lines.map((line) => line.baseline)).toEqual([10, 14]);
 });
+
+const differentHeights: TextMeasurer = {
+  measure: (text) => text.length * 5,
+  lineMetrics: (style) =>
+    style.fontFamily === 'Deep' ? { height: 11, baseline: 6 } : { height: 12, baseline: 10 },
+};
+
+for (const [first, second] of [
+  ['Tall', 'Deep'],
+  ['Deep', 'Tall'],
+] as const) {
+  test(`the tallest run sets the extra spacing with ${first} before ${second}`, () => {
+    const runs = run(first, 'A ') + run(second, 'g');
+    const line = layout(
+      runs,
+      '<w:spacing w:line="360" w:lineRule="auto"/>',
+      100,
+      differentHeights
+    )[0]!;
+    // The combined ascent and descent need 15 pt. Half of the tallest run adds 6 pt.
+    expect(line.baseline).toBe(10);
+    expect(line.box.height).toBe(21);
+    expect(line.trailingSpacing).toBe(6);
+  });
+}
+
+test('a carried word has its own line height and extra spacing', () => {
+  const runs = run('Tall', 'aa xx') + run('Deep', 'yy');
+  const lines = layout(runs, '<w:spacing w:line="480" w:lineRule="auto"/>', 30, differentHeights);
+  expect(lines.map((line) => line.box.height)).toEqual([24, 27]);
+  expect(lines.map((line) => line.trailingSpacing)).toEqual([12, 12]);
+});
+
+test('a space in a different face contributes no extra spacing', () => {
+  const runs = run('Tall', 'A') + run('Deep', ' ') + run('Tall', 'B');
+  const line = layout(
+    runs,
+    '<w:spacing w:line="360" w:lineRule="auto"/>',
+    100,
+    differentHeights
+  )[0]!;
+  expect(line.box.height).toBe(18);
+  expect(line.trailingSpacing).toBe(6);
+});

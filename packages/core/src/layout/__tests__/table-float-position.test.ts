@@ -13,6 +13,7 @@ import {
   type OoxmlPart,
 } from '../../store/package/ooxml-tree.ts';
 import { readTableStructure, tableFloatOriginX } from '../semantic-table.ts';
+import { positionedTableOriginX } from '../table-origin.ts';
 import {
   bodyTableVerticalAnchorFrames,
   isOutOfFlowTableFragment,
@@ -98,11 +99,52 @@ function paragraphNamed(layout: SemanticLayout, text: string): ParagraphFragment
 describe('w:tblpPr is read off the table', () => {
   test('an absent w:tblpPr leaves the table unfloated', () => {
     expect(structureOf(floatingTable('')).float).toBeUndefined();
+    expect(firstTable(floatingTable('')).positioned).toBeUndefined();
   });
 
-  test('numeric offsets remove the one-twip storage bias', () => {
+  test('each continued fragment keeps its own table positioning after a change', () => {
+    const rows =
+      '<w:tblGrid><w:gridCol w:w="2880"/></w:tblGrid>' +
+      `<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="2400"/></w:trPr>${cell()}</w:tr>`.repeat(7);
+    const session = createLayoutSession();
+    for (const [version, positioned] of [true, false, true].entries()) {
+      const position = positioned ? '<w:tblpPr w:vertAnchor="text"/>' : '';
+      const layout = layoutSemanticDocument(
+        documentOf(floatingTable(position, rows) + '<w:p/>'),
+        version,
+        {
+          measurer: createFixedMeasurer(),
+          session,
+        }
+      );
+      const parts = layout.pages
+        .flatMap((page) => page.fragments)
+        .filter((part) => part.kind === 'table');
+      expect(parts.length).toBeGreaterThan(1);
+      for (const part of parts) expect(part.positioned).toBe(positioned || undefined);
+    }
+  });
+
+  test('horizontal and margin offsets remove the one-twip storage bias', () => {
     const float = structureOf(floatingTable('<w:tblpPr w:tblpX="720" w:tblpY="200"/>')).float;
     expect(float).toEqual({ horzAnchor: 'text', vertAnchor: 'margin', xPt: 35.95, yPt: 9.95 });
+  });
+
+  test('the text anchor keeps every signed vertical twip without changing horizontal placement', () => {
+    for (const offset of [-200, -1, 0, 1, 2, 600]) {
+      const xml = floatingTable(`<w:tblpPr w:vertAnchor="text" w:tblpX="1" w:tblpY="${offset}"/>`);
+      const position = structureOf(xml).float!;
+      expect(position.xPt).toBe(0);
+      expect(position.yPt).toBe(offset / 20);
+    }
+    const aligned = floatingTable(
+      '<w:tblpPr w:vertAnchor="text" w:tblpY="200" w:tblpYSpec="top"/>'
+    );
+    expect(structureOf(aligned).float?.yPt).toBe(0);
+    for (const anchor of ['page', 'margin']) {
+      const xml = floatingTable(`<w:tblpPr w:vertAnchor="${anchor}" w:tblpY="2"/>`);
+      expect(structureOf(xml).float?.yPt).toBe(0.05);
+    }
   });
 
   test('encoded zero positions differ from absent or malformed offsets; clearances are unbiased', () => {
@@ -141,6 +183,36 @@ describe('w:tblpPr is read off the table', () => {
 });
 
 describe('tableFloatOriginX places the table against its anchor', () => {
+  test('a modern left-aligned grid leaves a small space at the end of its positioning frame', () => {
+    function placed(spec: string, extra = '', mode = 15) {
+      const xml = floatingTable(`<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="${spec}"/>${extra}`);
+      const table = readTableStructure(
+        tableNode(xml),
+        CONTENT_WIDTH_PT,
+        0,
+        undefined,
+        'all-markup',
+        undefined,
+        mode
+      )!;
+      expect(table.columnWidthsPt).toEqual([72, 72]);
+      return positionedTableOriginX(table, FRAMES, mode);
+    }
+    expect(placed('center')).toBeCloseTo((324 - 0.75) / 2, 5);
+    expect(placed('right')).toBeCloseTo(324 - 0.75, 5);
+    expect(placed('outside')).toBeCloseTo(324 - 0.75, 5);
+    expect(placed('left')).toBe(0);
+    expect(placed('center', '', 14)).toBe(162);
+    expect(placed('center', '<w:jc w:val="center"/>')).toBe(162);
+    expect(placed('right', '<w:jc w:val="right"/>')).toBe(324);
+    expect(
+      placed('center', '<w:tblBorders><w:right w:val="single" w:sz="8"/></w:tblBorders>')
+    ).toBe(162);
+    expect(placed('center', '<w:tblCellMar><w:right w:w="216" w:type="dxa"/></w:tblCellMar>')).toBe(
+      162
+    );
+  });
+
   const originOf = (tblpPr: string) => {
     const structure = structureOf(floatingTable(tblpPr));
     return tableFloatOriginX(structure.float!, TABLE_WIDTH_PT, FRAMES);
@@ -234,7 +306,7 @@ describe('a floated table lays out at its anchored position', () => {
     const floated = firstTable(
       paragraph + floatingTable('<w:tblpPr w:vertAnchor="text" w:tblpY="201"/>')
     ).box.y;
-    expect(floated - inFlow).toBeCloseTo(10, 3);
+    expect(floated - inFlow).toBeCloseTo(201 / 20, 5);
   });
 
   test('an omitted vertical anchor measures tblpY from the top margin', () => {

@@ -1,0 +1,165 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import {
+  sha256FontBytes,
+  type FontSource,
+  type TableFragmentRecord,
+} from '@docx-editor.dev/core/layout';
+import {
+  boldFaceBytes,
+  regularFaceBytes,
+} from '../../../../core/src/layout/__tests__/fixtures/layout-shaping.ts';
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import { checkPeers } from './document-form-peer-support.ts';
+
+function source(family: string, bytes: Uint8Array): FontSource {
+  return {
+    request: { family, weight: 400, style: 'normal' },
+    bytes,
+    id: family,
+    hash: sha256FontBytes(bytes),
+    faceIndex: 0,
+  };
+}
+
+function checkMatchingWidths(table: TableFragmentRecord): void {
+  const widths = table.rows[0]!.cells[0]!.blocks.slice(0, 3).map((block) => {
+    if (block.kind !== 'paragraph') throw Error('Expected paragraph');
+    return block.lines[0]!.spans[0]!.box.width;
+  });
+  expect(widths[0]).toBeCloseTo(widths[1]!, 5);
+  expect(widths[0]).not.toBeCloseTo(widths[2]!, 5);
+}
+
+test('two editors keep a missing display face aligned with its base family', async () => {
+  const label = (family: string, text = 'Waves') =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    label('Example Display') +
+    label('Example') +
+    label('Body') +
+    label('Example Display', 'Edit') +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Edit']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [source('Example', regularFaceBytes()), source('Body', boldFaceBytes())],
+      defaultFont: { family: 'Body', sizeHalfPoints: 24 },
+    },
+    checkTable: checkMatchingWidths,
+  });
+});
+
+test('both editors use the minor theme font for printable codes from a missing Latin symbol face', async () => {
+  const letter = (face: string) =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr><w:t>W</w:t></w:r></w:p>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:sym w:font="Example Symbols" w:char="0057"/></w:r></w:p>' +
+    letter('Theme Text') +
+    letter('Body') +
+    '<w:p><w:r><w:t>Edit</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Edit']], {
+    fontTable: `<w:fonts xmlns:w="${WML_NAMESPACE_URI}"><w:font w:name="Example Symbols"><w:charset w:val="00"/></w:font></w:fonts>`,
+    theme:
+      '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Plain">' +
+      '<a:majorFont><a:latin typeface="Body"/></a:majorFont><a:minorFont><a:latin typeface="Theme Text"/></a:minorFont>' +
+      '</a:fontScheme></a:themeElements></a:theme>',
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [source('Theme Text', regularFaceBytes()), source('Body', boldFaceBytes())],
+      defaultFont: { family: 'Body', sizeHalfPoints: 24 },
+    },
+    checkTable: checkMatchingWidths,
+  });
+});
+
+test('both editors preserve balanced spaces next to a ballot box during label edits', async () => {
+  const run = (text: string) =>
+    `<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p>${run('☐')}${run(' ')}${run('Option')}</w:p>` +
+    `<w:p>${run('Label')}${run(' ')}${run('☒')}</w:p>` +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Label']], {
+    balanced: true,
+    measurer: {
+      measure: (text, style) =>
+        [...text].reduce((width, c) => width + (c === ' ' ? 3 : 8) + style.characterSpacingPt, 0),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+      faceCovers: (text) => text !== '☐' && text !== '☒',
+    },
+    checkTable(table) {
+      const cell = table.rows[0]!.cells[0]!;
+      const gaps = cell.blocks.flatMap((block) =>
+        block.kind === 'paragraph'
+          ? block.lines.flatMap((line) =>
+              line.spans.filter((span) => span.text === ' ').map((span) => span.box.width)
+            )
+          : []
+      );
+      expect(gaps).toEqual([6, 6]);
+    },
+  });
+});
+
+test('both editors keep the extra spacing of a mixed-font line after edits', async () => {
+  const run = (family: string, text: string) =>
+    `<w:r><w:rPr><w:rFonts w:ascii="${family}"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/></w:pPr>' +
+    run('Tall', 'Label') +
+    run('Deep', 'Value') +
+    '</w:p>' +
+    '<w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Label', 'Value']], {
+    measurer: {
+      measure: (text) => text.length * 5,
+      lineMetrics: (style) =>
+        style.fontFamily === 'Deep' ? { height: 11, baseline: 6 } : { height: 12, baseline: 10 },
+    },
+    checkTable(table) {
+      const [first, next] = table.rows[0]!.cells[0]!.blocks;
+      if (first?.kind !== 'paragraph' || next?.kind !== 'paragraph')
+        throw Error('Missing cell text');
+      expect(first.lines[0]!.box.height).toBe(21);
+      expect(first.lines[0]!.trailingSpacing).toBe(6);
+      expect(next.lines[0]!.box.y - first.lines[0]!.box.y).toBe(21);
+    },
+  });
+});
+
+test('both editors distinguish a qualified family from its base during edits and after reopening', async () => {
+  const label = (family: string, text = 'Waves') =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const qualified = 'Orchard (A3)';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    label(qualified) +
+    label('Control') +
+    label('Orchard') +
+    label(qualified, 'Edit') +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Edit']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [
+        source(qualified, regularFaceBytes()),
+        source('Control', regularFaceBytes()),
+        source('Orchard', boldFaceBytes()),
+      ],
+      defaultFont: { family: 'Orchard', sizeHalfPoints: 24 },
+    },
+    checkTable: checkMatchingWidths,
+  });
+});

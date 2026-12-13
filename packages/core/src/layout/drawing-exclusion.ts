@@ -116,10 +116,9 @@ export function exclusionZoneIdentity(zone: ExclusionZone): string {
 export interface ExclusionZone {
   /** Objects outside body drawing flow publish their exclusion directly instead of synthesizing it. */
   readonly sourceKind?: 'table' | 'frame' | 'furniture';
-  /**
-   * Placed by an earlier section on the sheet a `continuous` section continues on. Its anchor
-   * is not in the continued section, so the zone reaches every line and column there.
-   */
+  /** Body table whose visible fragment cites a footnote on this page. */
+  readonly footnoteTableId?: string;
+  /** An earlier section on a shared sheet reaches every line and column here. */
   readonly earlierSection?: boolean;
   /**
    * The header or footer object a `furniture` zone comes from. Node ids are unique only within
@@ -176,7 +175,7 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
-  /** A cell paragraph's own square resolved at its saved positive vertical offset. */
+  /** A square that the cell paragraph mark must clear when no space remains beside it. */
   readonly cellPlaced?: true;
   /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
   readonly cellSpan?: { readonly left: number; readonly right: number };
@@ -448,15 +447,17 @@ export function localizeExclusionZones(
   );
 }
 
-/** Keep only zones whose anchor paragraph is at or before `paragraphOrder` in document order. */
+/** Keep earlier zones and the fixed squares of the paragraph’s own cell. */
 export function filterExclusionZonesForParagraphOrder(
   zones: readonly ExclusionZone[],
   paragraphOrder: number,
-  orderOfParagraph: (paragraphId: string) => number | undefined
+  orderOfParagraph: (paragraphId: string) => number | undefined,
+  fixedSquares?: ReadonlySet<ExclusionZone>
 ): readonly ExclusionZone[] {
   return Object.freeze(
     zones.filter((zone) => {
-      if (zone.sourceKind === 'furniture' || zone.earlierSection) return true;
+      if (zone.sourceKind === 'furniture' || zone.earlierSection || fixedSquares?.has(zone))
+        return true;
       const anchorOrder = orderOfParagraph(zone.anchorParagraphId);
       if (anchorOrder === undefined) return zone.sourceOrder <= paragraphOrder;
       return anchorOrder <= paragraphOrder;
@@ -520,21 +521,31 @@ export function synthesizeParagraphWrapExclusionZones(options: {
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
     // ECMA-376 Part 1, w:tc (CT_Tc, §17.4.65), wp:anchor (CT_Anchor, §20.4.2.3),
-    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). A positive wp:posOffset
-    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) in paragraph-relative wp:positionV
-    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5) starts at the paragraph top.
-    // The line holding the anchor can be much lower. Its offset must not move the wrap band.
+    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). Measure wp:posOffset
+    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) from the wp:positionV base
+    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5), even for a zero offset.
+    // The margin starts at the cell content top. Neither base follows the anchor line.
     const vertical = projection.position?.vertical;
-    const cellOffset =
+    const offset =
       options.cellAnchorScope?.inTableCell &&
       projection.wrap === 'square' &&
       !projection.anchor?.simplePos &&
-      vertical?.relativeFrom === 'paragraph' &&
+      (vertical?.relativeFrom === 'paragraph' || vertical?.relativeFrom === 'margin') &&
       vertical.align == null &&
       vertical.offsetEmu != null &&
-      vertical.offsetEmu > 0
+      vertical.offsetEmu >= 0
         ? emuToPointsSafe(vertical.offsetEmu)
         : null;
+    const cellOffset =
+      offset !== null && vertical?.relativeFrom === 'margin'
+        ? offset - (options.cellAnchorScope?.contentAbove ?? 0)
+        : offset;
+    // In w:hdr and w:ftr (CT_HdrFtr, ECMA-376 Part 1, §§17.10.4 and 17.10.3),
+    // a zero paragraph offset leaves the empty cell mark at the anchor. Text still wraps.
+    const keepMark =
+      options.cellAnchorScope?.headerFooterCell &&
+      vertical?.relativeFrom === 'paragraph' &&
+      offset === 0;
     const anchorY = options.frameBase
       ? resolved.y
       : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));
@@ -569,7 +580,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
-        ...(cellOffset !== null ? { cellPlaced: true as const } : {}),
+        ...(cellOffset !== null && !keepMark ? { cellPlaced: true as const } : {}),
         ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );
@@ -785,7 +796,7 @@ export function exclusionLayoutToken(
       );
       return [
         exclusionZoneIdentity(zone),
-        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}`,
+        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}`,
         String(zone.sourceOrder),
         String(zone.columnIndex),
         zone.y.toFixed(3),

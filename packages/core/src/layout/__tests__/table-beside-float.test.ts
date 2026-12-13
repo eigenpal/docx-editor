@@ -59,7 +59,7 @@ for (const anchoredAtTable of [false, true]) {
       ['right', 150],
     ] as const) {
       const { floating, inFlow, last } = render(body(inline(50, jc)));
-      expect(floating.box.y).toBeCloseTo(12, 1);
+      expect(floating.box.y).toBeCloseTo(12.05, 5);
       expect(inFlow.box.x).toBeCloseTo(x, 6);
       expect(inFlow.box.y).toBe(anchoredAtTable ? 12 : 24);
       // The text after the table wraps beside the float.

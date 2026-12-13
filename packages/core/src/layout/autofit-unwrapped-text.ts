@@ -142,6 +142,9 @@ export function nextAutofitTabStop(tabs: ResolvedTabStops, at: number): number {
   for (const stop of tabs.stops)
     if (!stop.numberingOnly && stop.positionPt > at + 1e-6) return stop.positionPt;
   const interval = tabs.defaultIntervalPt;
+  // A zero w:defaultTabStop (CT_TwipsMeasure, ECMA-376 Part 1 §17.15.1.25)
+  // leaves no automatic advance after the last custom stop.
+  if (interval === 0) return at;
   return (Math.floor(at / interval + 1e-6) + 1) * interval;
 }
 

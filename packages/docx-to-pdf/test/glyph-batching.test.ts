@@ -64,3 +64,61 @@ test('an adjustment past the writer range breaks the batch instead of failing th
     await pdf.loadingTask.destroy();
   }
 });
+
+test('an interior tab narrower than a space separates words without moving the following glyph', async () => {
+  const body =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="130"/></w:tabs></w:pPr>' +
+    '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>1</w:t><w:tab/><w:t>2</w:t></w:r></w:p>';
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  const positions = await glyphPositions(result.bytes);
+  const ink = await glyphPositions(result.bytes, true);
+  expect(ink).toHaveLength(2);
+  expect(ink[1]! - ink[0]!).toBeCloseTo(6.5, 2);
+  expect(positions).toHaveLength(3);
+  expect(positions[1]!).toBeGreaterThan(ink[0]!);
+  expect(positions[1]!).toBeLessThan(ink[1]!);
+});
+
+test('tabs at line edges introduce no space glyphs', async () => {
+  const body = '<w:p><w:r><w:tab/><w:t>A</w:t><w:tab/></w:r></w:p>';
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  expect(await glyphPositions(result.bytes)).toHaveLength(1);
+});
+
+function twoCells(mark: string, label: string, width = 260) {
+  const cell = (what: string, size: number, span: number) =>
+    `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${size}"/><w:gridSpan w:val="${span}"/></w:tcPr>` +
+    '<w:p><w:r><w:rPr><w:sz w:val="24"/></w:rPr>' +
+    `<w:t xml:space="preserve">${what}</w:t></w:r></w:p></w:tc>`;
+  return (
+    `<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${width + 2160}"/><w:tblLayout w:type="fixed"/>` +
+    '<w:tblCellMar><w:left w:w="20" w:type="dxa"/><w:right w:w="20" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="${width / 2}"/><w:gridCol w:w="${width / 2}"/><w:gridCol w:w="2160"/></w:tblGrid>` +
+    `<w:tr>${cell(mark, width, 2)}${cell(label, 2160, 1)}</w:tr></w:tbl>`
+  );
+}
+
+test('a standalone box and the next cell label copy separately across a narrow gap', async () => {
+  const result = await exportPdf(docx(twoCells('☐', 'A')), { useSystemFonts: false });
+  const ink = await glyphPositions(result.bytes, true);
+  expect(ink).toHaveLength(2);
+  expect(ink[1]! - ink[0]!).toBeCloseTo(13, 0);
+  const positions = await glyphPositions(result.bytes);
+  expect(positions).toHaveLength(3);
+  expect(positions[1]!).toBeGreaterThan(ink[0]!);
+  expect(positions[1]!).toBeLessThan(ink[1]!);
+});
+
+test.each([
+  ['X', 'A', 260],
+  ['☐', ' A', 260],
+  ['☐', 'A', 800],
+  ['☐', '', 260],
+] as const)(
+  'cell text "%s" and "%s" at width %d need no additional spaces',
+  async (mark, label, width) => {
+    const result = await exportPdf(docx(twoCells(mark, label, width)), { useSystemFonts: false });
+    expect(await glyphPositions(result.bytes)).toHaveLength(mark.length + label.length);
+  }
+);

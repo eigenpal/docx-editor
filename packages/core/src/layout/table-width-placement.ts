@@ -17,17 +17,12 @@ import {
   type LegacyTableContentWidth,
 } from './legacy-table-content-width.ts';
 import type { SemanticTableRow, TableAlignment } from './semantic-table.ts';
-import type { TableBorderBox, TableBorderSide } from './table-borders.ts';
+import type { TableBorderBox } from './table-borders.ts';
+import { simpleRulePt } from './table-cell-geometry.ts';
 import { outerBandPt } from './table-spacing-band.ts';
 import type { CellWidthClaim, PreferredWidth } from './table-widths.ts';
 
-/** The painted width of a simple outer side rule; other rules have no captured geometry. */
-function simpleRulePt(side: TableBorderSide): number {
-  if (side.state !== 'edge' || (side.style !== 'single' && side.style !== 'thick')) return 0;
-  return Number.isFinite(side.widthPt) && side.widthPt > 0 ? side.widthPt : 0;
-}
-
-/** The painted widths of a table's two visual outer side rules, where they are simple. */
+/** Space reserved for the two visual outer side rules, where they are simple. */
 function outerSideRulesPt(
   borders: TableBorderBox,
   rows: readonly SemanticTableRow[],

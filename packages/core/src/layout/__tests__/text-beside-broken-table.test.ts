@@ -22,7 +22,7 @@ const p = (text: string) =>
 /** A 150 pt wide table of 120 pt rows at the left margin; two rows do not fit the 228 pt page. */
 const table = (rows = 2) =>
   '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
-  'w:horzAnchor="margin" w:tblpY="1"/><w:tblOverlap w:val="never"/><w:tblW w:w="3000" ' +
+  'w:horzAnchor="margin" w:tblpY="0"/><w:tblOverlap w:val="never"/><w:tblW w:w="3000" ' +
   'w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/>' +
   '</w:tblGrid>' +
   Array.from(

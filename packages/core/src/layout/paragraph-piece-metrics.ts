@@ -13,7 +13,7 @@ import type { EquationSpanRecord } from './equation-layout.ts';
 import { canChopPiece } from './layout-owned-piece.ts';
 import { displayText, runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
-import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
+import { isFormFieldPlaceholder, placeholderMeasureText } from './fixed-width-spaces.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -134,6 +134,14 @@ export interface TabWordBreaks {
   joinedAt(piece: Piece, offset: number): boolean;
 }
 
+// A w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) aligns a FORMTEXT
+// result (§17.16.5.22) between w:fldChar delimiters (CT_FldChar, §17.16.18).
+// Use the same placeholder advances as line layout. Measuring the literal
+// en spaces can move the tab too far right and wrap the field by itself.
+function tabMeasureText(piece: Piece, text: string, style: ResolvedRunStyle): string {
+  return displayText(placeholderMeasureText(piece, text), style);
+}
+
 /** The word right after a tab: its width, and whether every piece of it may be chopped. */
 export interface WordAfterTab {
   readonly width: number;
@@ -200,7 +208,7 @@ export function measureWordAfterTab(
     const slice = piece.text.slice(from, to);
     const visible = pageBreaksIgnored ? slice.replaceAll(PAGE_BREAK_CHAR, '') : slice;
     if (visible) {
-      width += measurer.measure(displayText(visible, style), style);
+      width += measurer.measure(tabMeasureText(piece, visible, style), style);
       if (!canChopPiece(piece)) choppable = false;
     }
     if (ended) return result();
@@ -249,7 +257,7 @@ export function measureTabSegmentOnLine(
     if (isOptionalHyphenPiece(piece)) return null;
     if (piece.text === PAGE_BREAK_CHAR && pageBreaksIgnored) continue;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
-    const measure = (text: string) => measurer.measure(displayText(text, style), style);
+    const measure = (text: string) => measurer.measure(tabMeasureText(piece, text, style), style);
     let consumed = index === pieceIndex ? offsetInPiece : 0;
     for (const boundary of breaks.boundaries(piece)) {
       if (boundary <= consumed) continue;
@@ -379,7 +387,7 @@ export function measureFollowingTabSegment(
       return pageBreaksIgnored ? slice.replaceAll(PAGE_BREAK_CHAR, '') : slice;
     };
     const measure = (end: number) =>
-      end > from ? measurer.measure(displayText(visibleSlice(end), style), style) : 0;
+      end > from ? measurer.measure(tabMeasureText(piece, visibleSlice(end), style), style) : 0;
     const segmentWidth = measure(to);
     if (!sawDecimal) {
       const dot = piece.text.indexOf('.', from);
@@ -408,7 +416,7 @@ export function measureFollowingTabSegment(
         width +
         (ink.length === to - from
           ? segmentWidth
-          : measurer.measure(displayText(ink, style), style));
+          : measurer.measure(tabMeasureText(piece, ink, style), style));
     width += segmentWidth;
     if (to < piece.text.length) {
       endsAtTab = piece.text[to] === '\t';

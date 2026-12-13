@@ -37,8 +37,8 @@
 // recreating the same shape there: it must not continue a split row, a body row of this
 // fragment must precede it (a row under only header rows reopens the next page the same
 // way), that row must not keep with it, and the page's blocks must stack in one column. The
-// last row of a table that ends the page (`endsPage`) must also not be the head of a split
-// row, which only the next page shows ({@link rowContinuesOn}).
+// last row can already be split. The next page shows how much of it remains
+// ({@link continuedRow}).
 
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { fragmentOwnsPosition, lineSegments, segmentOwnsAtomOffset } from './line-segments.ts';
@@ -76,7 +76,7 @@ export interface TableReferenceRowBand {
   readonly evictable: boolean;
   /**
    * The row is the last row of a table that ends the page's flow, so it may be the head of
-   * a split row. The eviction guard reads the next page to decide ({@link rowContinuesOn}).
+   * a split row. The eviction guard reads the next page to decide ({@link continuedRow}).
    */
   readonly endsPage: boolean;
   /** The referencing row fragment. */
@@ -162,8 +162,8 @@ export function stacksInOneColumn(page: PageRecord): boolean {
 
 /**
  * Whether `row` is the last row of a table that ends the page's flow. Such a row may be the
- * head of a row split onto the next page. Moving a split head moves the whole row, and at
- * its destination the rest of the row still fills the band below the reference.
+ * head of a row split onto the next page. Moving the head must leave room for the rest
+ * of the row and the footnote.
  */
 function endsPageFlow(
   page: PageRecord,
@@ -182,32 +182,25 @@ function endsPageFlow(
 }
 
 /**
- * Whether `page` opens with the rest of the row `rowId`, split from the page before. Without
- * a next page, a row that ends the page cannot be proven whole, so it counts as continuing.
+ * First body row when the next page opens with a split row's remaining content.
+ * Without a page the continuation is unknown. A known page that starts elsewhere
+ * returns null. The reserve cache also uses this record to track changes in height.
  */
-export function rowContinuesOn(page: PageRecord | undefined, rowId: string): boolean {
-  const opening = continuedRowId(page);
-  return opening === null || opening === rowId;
-}
-
-/**
- * The id of the split row whose rest opens `page`: its first in-flow block is a table
- * continuation whose first body row continues a row. `''` when the page opens otherwise,
- * `null` without a page.
- */
-export function continuedRowId(page: PageRecord | undefined): string | null {
-  if (!page) return null;
+export function continuedRow(
+  page: PageRecord | undefined
+): TableRowFragmentRecord | null | undefined {
+  if (!page) return undefined;
   for (const fragment of page.fragments) {
     if (isOutOfFlowFragment(fragment)) continue;
     if (fragment.kind === 'paragraph' && fragment.positionedFrame) continue;
-    if (fragment.kind !== 'table') return '';
-    // A carried head row continues a merge, not a split row: its head row is complete.
+    if (fragment.kind !== 'table') return null;
+    // A carried head row continues a merge, not a split row.
     const first = fragment.rows.find(
       (candidate) => !candidate.isHeaderRepeat && !isCarriedHeadRow(candidate)
     );
-    return first?.isContinuation === true ? first.id : '';
+    return first?.isContinuation === true ? first : null;
   }
-  return '';
+  return null;
 }
 
 function owningCell(row: TableRowFragmentRecord, ref: NoteRefSite): TableCellFragmentRecord | null {

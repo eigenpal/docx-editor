@@ -17,10 +17,9 @@ import {
   depthBelowGlyphs,
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
+  standInCheckboxMetrics,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
-  TAB_LEADER_GLYPH,
-  tabLeaderPattern,
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
@@ -28,6 +27,7 @@ import {
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
+import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
 import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
@@ -67,6 +67,10 @@ const HIGHLIGHT_NAME =
 function reducedHalfPoints(fontSizePt: number, factor: number): number {
   const authored = Math.max(1, Math.round(fontSizePt * 2));
   return factor === 1 ? authored : Math.max(1, Math.round(authored * factor));
+}
+
+function paintedSize(points: number): number {
+  return roundedCoordinate(Math.max(1, Math.round(points / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT);
 }
 
 /**
@@ -126,7 +130,7 @@ export class TextWriter {
     visit: SemanticSpanVisit,
     page: PDFPage,
     marker = false,
-    repeat?: { at?: (absoluteX: number) => string },
+    repeat?: RepeatedGlyph,
     target?: string[]
   ): string {
     const { span, line, storyOrigin, absoluteBox } = visit;
@@ -138,11 +142,32 @@ export class TextWriter {
     const checkbox = legacyCheckboxOperators(visit, pageHeight(page));
     if (checkbox !== undefined) return checkbox;
     if (/^[\t\n\r\f]+$/.test(span.text)) {
-      if (span.tabLeader) return this.leader(visit, page);
+      if (span.tabLeader)
+        return tabLeaderOperators(visit, pageHeight(page), this.work, (part, repeated) =>
+          this.paint(part, page, false, repeated)
+        );
       // An underlined tab draws its rule across the tab: paint it as a space of the tab's
       // width, which places no ink of its own and keeps the run's underline metrics.
       if (span.text === '\t' && (span.style.underline || span.revisions?.length))
         return this.paint({ ...visit, span: { ...span, text: ' ' } }, page, marker);
+      // ECMA-376 Part 1 §17.3.3.32 w:tab (CT_Empty) advances to the next
+      // stop, even if the gap is narrower than a space. Give a short
+      // interior tab a blank glyph so copying the line keeps words apart.
+      // The next span still starts at its own absolute position.
+      if (
+        span.text === '\t' &&
+        !marker &&
+        absoluteBox.width > 0 &&
+        absoluteBox.width < span.style.fontSizePt &&
+        line.spans.length > 2 &&
+        span !== line.spans[0] &&
+        span !== line.spans.at(-1)
+      ) {
+        const style = { ...span.style, strike: false, doubleStrike: false };
+        return this.paint({ ...visit, span: { ...span, text: ' ', style } }, page, marker, {
+          padding: true,
+        });
+      }
       return '';
     }
     const report = (code: string, message: string): string => {
@@ -150,6 +175,10 @@ export class TextWriter {
       return '';
     };
     const shaped = this.session.shapeLaidOutText(span);
+    // A subset can cover the leader without covering the optional space.
+    // An unfilled end then stays empty, including in strict export.
+    if (repeat?.padding && (!shaped?.run.glyphs.length || shaped.run.glyphs.some((g) => !g.id)))
+      return '';
     // Name the font. Nearly every unshaped span is text in a family the document neither
     // embeds nor the bundle carries, and the reader's fix is to supply that family.
     const style = styleForFontSlot(span.style, span.fontSlot);
@@ -171,16 +200,12 @@ export class TextWriter {
     const face = this.embeddedFace(shaped.font, visit, page);
     if (!face) return '';
     const factor = glyphSizeFactorOf(style);
-    // The drawn size goes on the same 0.24pt device grid as baselines
-    // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
-    // 21 at 21.12. Eleven measured base sizes from 8pt to 24pt agree, and so do their
-    // superscripts once `glyphSizeFactorOf` reduces in half points: 11pt reduces to 7pt and
-    // draws at 6.96. Paint only — the shaped advances keep the size layout used, which is the
-    // same reduced size, so the run that follows a script still starts where it is painted.
-    const size = roundedCoordinate(
-      Math.max(1, Math.round(reducedHalfPoints(style.fontSizePt, factor) / 2 / PDF_PAINT_GRID_PT)) *
-        PDF_PAINT_GRID_PT
-    );
+    // ECMA-376 Part 1, 17.3.2.38, w:sz (CT_HpsMeasure), uses half points.
+    // Round each drawn size once on the device grid. For w:smallCaps
+    // (CT_OnOff, Part 1, 17.3.2.33) a 9pt run draws at 9.12pt, but a 7pt
+    // capital draws at 6.96pt. The grid does not change shaped advances.
+    const points = reducedHalfPoints(style.fontSizePt, factor) / 2;
+    const size = paintedSize(points);
     const horizontal = style.horizontalScalePercent / 100;
     const scale = factor / shaped.fixedPointScale;
     const gridOffset = paragraphGridOffsetX(visit);
@@ -333,20 +358,24 @@ export class TextWriter {
     let stroked = false;
     let activeSize = size;
     let activeFace = face;
-    let activeIdentity = shaped.font.identity;
+    let activeIdentity = shaped.font;
     for (const cluster of ordered
       ? clusters
       : [...clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
       const identity = shaped.fonts?.[cluster.fontSpan];
-      if (identity && identity.identity !== activeIdentity) {
+      if (identity && identity !== activeIdentity) {
         const clusterFace = this.embeddedFace(identity, visit, page);
         if (!clusterFace) return '';
-        activeFace = clusterFace;
-        activeIdentity = identity.identity;
-        batch.flush();
-        if (!activeFace.colorLayers) {
-          out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
-          selected = { face: activeFace, size: activeSize };
+        activeIdentity = identity;
+        // Two requests for the same bytes can carry different selection
+        // metrics. Switch only when the resolved PDF resource changes.
+        if (clusterFace !== activeFace) {
+          activeFace = clusterFace;
+          batch.flush();
+          if (!activeFace.colorLayers) {
+            out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
+            selected = { face: activeFace, size: activeSize };
+          }
         }
       }
       const text = shaped.run.text.slice(cluster.textStart, cluster.textEnd);
@@ -360,7 +389,10 @@ export class TextWriter {
       for (let i = cluster.glyphStart; i < cluster.glyphEnd; i++) {
         this.work.tick();
         const glyph = shaped.run.glyphs[i]!;
-        const glyphSize = size * (glyph.drawScale ?? 1);
+        const glyphSize =
+          glyph.drawScale === undefined || glyph.drawScale === 1
+            ? size
+            : paintedSize(points * glyph.drawScale);
         if (glyphSize !== activeSize) {
           batch.flush();
           if (!activeFace.colorLayers) {
@@ -916,9 +948,16 @@ export class TextWriter {
       this.work.report(code, message, visit.page.index);
       return undefined;
     };
-    // A variable face embeds one static instance per request weight.
-    const instanceKey = `${font.identity}@${font.request.weight}`;
-    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : font.identity);
+    // The same bytes can serve a direct w:rFonts request (CT_Fonts,
+    // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
+    // Only the shaped run knows which box it used.
+    const box = font.substitution?.lineMetrics;
+    const variant = standInCheckboxMetrics(font.substitution) ? ':boxes' : '';
+    const key = box
+      ? `${font.identity}:${box.baselineEm}:${box.heightEm}${variant}`
+      : font.identity;
+    const instanceKey = `${key}@${font.request.weight}`;
+    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : key);
     try {
       if (this.refused.has(font.identity))
         return report('font-embedding', this.refused.get(font.identity)!);
@@ -926,9 +965,9 @@ export class TextWriter {
         const admitted = this.session.admittedFontFace(font.request);
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
-        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1);
+        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, font.substitution);
         if (face.variable) this.variableFaces.add(font.identity);
-        this.faces.set(face.variable ? instanceKey : font.identity, face);
+        this.faces.set(face.variable ? instanceKey : key, face);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Font embedding refused';
@@ -936,57 +975,5 @@ export class TextWriter {
       return report('font-embedding', reason);
     }
     return face;
-  }
-  private leader(visit: SemanticSpanVisit, page: PDFPage): string {
-    const glyph = TAB_LEADER_GLYPH.get(visit.span.tabLeader!);
-    if (!glyph || visit.absoluteBox.width <= 0) return '';
-    const advance = visit.span.tabLeaderAdvancePt;
-    if (!advance || advance <= 0) {
-      this.work.report(
-        'tab-leader-metrics',
-        'Tab leader has no measured advance',
-        visit.page.index
-      );
-      return '';
-    }
-    const x = visit.absoluteBox.x - visit.page.box.x;
-    const pattern = tabLeaderPattern(
-      visit.textboxDepth ? visit.span.box.x : x,
-      visit.absoluteBox.width,
-      advance
-    );
-    const y =
-      pageHeight(page) -
-      (visit.storyOrigin.y + visit.line.box.y - visit.page.box.y) -
-      visit.line.box.height;
-    const out = [
-      `q ${n(x)} ${n(y)} ${n(visit.absoluteBox.width)} ${n(visit.line.box.height)} re W n`,
-    ];
-    // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) repeats the same leader
-    // character. Its shape, font, and baseline stay fixed across the tab.
-    const absoluteBox = { ...visit.absoluteBox, width: advance };
-    const glyphVisit = {
-      ...visit,
-      absoluteBox,
-      span: {
-        ...visit.span,
-        text: glyph,
-        tabLeader: undefined,
-        style: {
-          ...visit.span.style,
-          characterSpacingPt: 0,
-          underline: null,
-          bold: visit.span.tabLeader === 'heavy' || visit.span.style.bold,
-        },
-      },
-    };
-    const repeat: { at?: (absoluteX: number) => string } = {};
-    for (let i = 0; i < pattern.count; i++) {
-      this.work.tick();
-      absoluteBox.x = visit.absoluteBox.x + pattern.offsetPt + i * advance;
-      out.push(repeat.at ? repeat.at(absoluteBox.x) : this.paint(glyphVisit, page, false, repeat));
-    }
-    out.push('Q');
-    return out.join('\n');
   }
 }

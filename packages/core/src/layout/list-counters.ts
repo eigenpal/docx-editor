@@ -10,7 +10,7 @@ import {
   type NumberingIndex,
   type NumberingLevel,
 } from './numbering-index.ts';
-import { expandLvlText, type LevelNumberFormat } from './numbering-format.ts';
+import { expandLvlText, expandMarkerText, type LevelNumberFormat } from './numbering-format.ts';
 import type { ListNumLevel } from './field-listnum.ts';
 
 /**
@@ -431,6 +431,26 @@ export interface FullContextNumberSource {
   readonly expandCounters: readonly number[];
 }
 
+/**
+ * Only the resolved marker knows its language. Reuse the counter snapshot so changing
+ * the suffix never advances a list twice or alters literal text such as "1st".
+ */
+export function ordinalMarkerText(
+  source: FullContextNumberSource,
+  language: string | undefined
+): string | null {
+  const level = source.levels[source.ilvl];
+  if (
+    !level ||
+    level.vanish ||
+    level.isLgl ||
+    !source.levels.some((l) => l?.numFmt === 'ordinal')
+  ) {
+    return null;
+  }
+  return composeFullContextNumber(source, true, false, language);
+}
+
 const numberLevelsByIndex = new WeakMap<
   NumberingIndex,
   Map<string, readonly (NumberingLevel | null)[]>
@@ -478,7 +498,8 @@ export function numberLevelsOf(
 export function composeFullContextNumber(
   source: FullContextNumberSource,
   ownLevelOnly = false,
-  suppressNonDelimiterText = false
+  suppressNonDelimiterText = false,
+  language?: string
 ): string | null {
   const { ilvl, expandCounters } = source;
   if (ilvl < 0 || ilvl > 8) return null;
@@ -517,7 +538,12 @@ export function composeFullContextNumber(
     const template = suppressNonDelimiterText
       ? suppressNonDelimiterLvlText(level.lvlText)
       : level.lvlText;
-    out += expandLvlText(template, expandCounters, legalEffectiveFormats(formats, level.isLgl));
+    out += expandMarkerText(
+      template,
+      expandCounters,
+      legalEffectiveFormats(formats, level.isLgl),
+      language
+    );
   }
   return out.length > 0 ? out : null;
 }

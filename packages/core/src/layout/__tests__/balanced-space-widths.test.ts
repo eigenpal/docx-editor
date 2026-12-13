@@ -123,6 +123,24 @@ function spaceAdvances(result: ReturnType<typeof layout>): number[] {
 }
 
 describe('which spaces take the balanced width', () => {
+  test.each(['☐', '☑', '☒'])(
+    'a space beside %s balances even when a fallback draws the box',
+    (mark) => {
+      const measure: TextMeasurer = { ...measurer, faceCovers: (text) => text !== mark };
+      const width = (runs: Run[], balanced = true, mode = 15) =>
+        linesOf(layout(runs, { measure, balanced, mode }))[0]!.spans.reduce(
+          (sum, span) => sum + span.box.width,
+          0
+        );
+      const runs = ['A ', { text: mark, font: LATIN_ONLY }, ' Label B'];
+      // Eight characters and three spaces. Only the two beside the box widen.
+      expect(width(runs)).toBe(80 + 5.5 + 5.5 + 4);
+      expect(width(runs, false)).toBe(80 + 3 * 4);
+      expect(width(['A ', mark, ' B'], true, 11)).toBe(30 + 2 * 5.5);
+      expect(width(['A ', '★', ' B'])).toBe(30 + 2 * 4);
+    }
+  );
+
   test('a space beside Hangul takes half the font size; one between Latin words keeps its own', () => {
     const text = '가가 나나 ab cd 다다 12 34 라라';
     // 가가|나나, 나나|ab, ab|cd, cd|다다, 다다|12, 12|34, 34|라라.

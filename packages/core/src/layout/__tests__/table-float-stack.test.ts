@@ -56,7 +56,7 @@ test('three adjacent tables with the same position stack into one', () => {
     lay(lines(20) + table('R', 1) + table('S', 2) + table('U', 2) + p('Anchor'))
   );
   // 20 lines end at 240pt; the offset puts the first row about 1.9pt below; rows are 30pt.
-  expect(stacked).toEqual(['0:R1@241.8', '0:S1@271.9', '0:S2@301.9', '0:U1@331.9', '0:U2@361.9']);
+  expect(stacked).toEqual(['0:R1@241.9', '0:S1@271.9', '0:S2@301.9', '0:U1@331.9', '0:U2@361.9']);
 });
 
 test('a stacked table that breaks across pages takes the table above it into the flow', () => {
@@ -69,12 +69,12 @@ test('a stacked table that breaks across pages takes the table above it into the
 
 test('tables with different positions keep their own places', () => {
   const beside = rows(lay(lines(20) + table('R', 1) + table('S', 2, AT(3000)) + p('Anchor')));
-  expect(beside).toEqual(['0:R1@241.8', '0:S1@241.8', '0:S2@271.9']);
+  expect(beside).toEqual(['0:R1@241.9', '0:S1@241.9', '0:S2@271.9']);
 });
 
 test('a paragraph between two tables keeps them apart', () => {
   const apart = rows(lay(lines(20) + table('R', 1) + p('Between') + table('S', 1) + p('Anchor')));
-  expect(apart).toEqual(['0:R1@241.8', '0:S1@253.8']);
+  expect(apart).toEqual(['0:R1@241.9', '0:S1@253.9']);
 });
 
 test('margin-positioned and aligned tables stack too', () => {
@@ -104,7 +104,7 @@ test('a stack of raised tables moves the earlier lines it covers below the whole
   expect(tops[1]! - tops[0]!).toBeCloseTo(30, 0);
   // The lines it covers start below the last row, and none stays under the stack.
   const moved = layout.pages[0]!.fragments.filter(
-    (fragment) => fragment.kind === 'paragraph' && fragment.box.y >= tops[0]! - 12
+    (fragment) => fragment.kind === 'paragraph' && fragment.box.y + fragment.box.height > tops[0]!
   ).map((fragment) => fragment.box.y);
   expect(Math.min(...moved)).toBeCloseTo(tops[2]! + 30, 0);
 });

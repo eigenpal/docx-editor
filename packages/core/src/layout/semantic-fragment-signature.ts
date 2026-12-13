@@ -105,6 +105,7 @@ const PARAGRAPH_FIELDS = {
  */
 const TABLE_FIELDS = {
   kind: 'covered',
+  positioned: 'hashed',
   floatingWrap: 'hashed',
   id: 'hashed',
   tableId: 'hashed',

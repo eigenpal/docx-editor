@@ -37,6 +37,28 @@ const paragraphs = (layout: ReturnType<typeof layoutSemanticDocument>) =>
     .flatMap((page) => page.fragments)
     .filter((block): block is ParagraphFragmentRecord => block.kind === 'paragraph');
 
+test('a text frame keeps its anchor clear when the available page height changes', () => {
+  for (const position of ['w:w="4000"', 'w:w="3991"', 'w:w="1200" w:wrap="none"']) {
+    const part = source(`w:y="0" ${position}`, 20, 2);
+    const session = createLayoutSession();
+    const cache = createParagraphLayoutCache();
+    for (const [revision, reserve] of [0, 130, 110, 100, 0].entries()) {
+      const settings = { ...options, pageBottomReserves: new Map([[0, reserve]]) };
+      const layout = layoutSemanticDocument(part, revision, { ...settings, session, cache });
+      expect(layout.pages).toEqual(layoutSemanticDocument(part, revision, settings).pages);
+      const [, first, second, anchor] = paragraphs(layout);
+      const frame = first!.positionedFrame!;
+      expect(frame.box.height).toBe(40);
+      expect(second!.positionedFrame!.groupId).toBe(frame.groupId);
+      expect(frame.anchorId).toBe(anchor!.paragraphId);
+      // Both 20 pt lines of the anchor fit beside the page reserve only at 100 pt or less.
+      expect(frame.box.y).toBe(reserve > 100 ? 0 : 20);
+      expect(anchor!.lines[0]!.box.y).toBe(frame.box.y + frame.box.height);
+      expect(layout.pages[reserve > 100 ? 1 : 0]!.fragments).toContain(first!);
+    }
+  }
+});
+
 test('unplaceable blocking frame groups fall back without overlapping or dropping their anchors', () => {
   for (const [attributes, height, members] of [
     ['w:y="0" w:w="1600" w:wrap="none"', 400, 1],
