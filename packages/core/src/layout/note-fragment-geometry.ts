@@ -6,11 +6,14 @@ import type {
   BlockFragmentRecord,
   PageRecord,
   ParagraphFragmentRecord,
+  TableFragmentRecord,
 } from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { paragraphKeeps } from './pagination-keeps.ts';
 import { tableReferenceRowBand } from './note-table-reference-band.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+
+type NoteRefPosition = { readonly paragraphId: string; readonly atomOffset: number };
 
 /** Translate one paragraph fragment (and every box inside it) by `dy`. */
 export function shiftParagraphFragment(
@@ -109,12 +112,69 @@ export function fragmentFlowBottom(fragments: readonly BlockFragmentRecord[]): n
  * A reference line does not get this allowance: its note must start below the line's
  * full box ({@link noteReferenceLineBandPt}), which both note passes enforce per reference.
  */
-export function bodyFitBottomPt(page: PageRecord): number {
+export function bodyFitBottomPt(
+  page: PageRecord,
+  compatibilityMode?: number,
+  refsOf?: (page: PageRecord) => readonly NoteRefPosition[]
+): number {
   let bottom = 0;
+  const mark =
+    refsOf && hasCompatibilityRule(compatibilityMode, 'floatingTableNoteSeparator')
+      ? markBelowFloatingTable(page, refsOf, compatibilityMode)
+      : undefined;
   for (const fragment of page.fragments) {
+    if (fragment === mark) continue;
     bottom = Math.max(bottom, fragmentFitBottomPt(fragment));
   }
   return bottom;
+}
+
+/**
+ * Legacy layout can push an empty w:sectPr paragraph (CT_SectPr, ECMA-376
+ * Part 1, 17.6.18) directly below a floating w:tblpPr (CT_TblPPr, 17.4.57).
+ * It keeps its caret but needs no extra line above the footnotes. Content,
+ * list markers, borders and shading still occupy their full space.
+ */
+function markBelowFloatingTable(
+  page: PageRecord,
+  refsOf: (page: PageRecord) => readonly NoteRefPosition[],
+  compatibilityMode?: number
+): ParagraphFragmentRecord | undefined {
+  const mark = page.fragments.at(-1);
+  if (
+    mark?.kind !== 'paragraph' ||
+    mark.outOfFlow ||
+    !mark.paragraphEnd ||
+    mark.fragmentIndex !== 0 ||
+    mark.lines.length !== 1 ||
+    mark.marker ||
+    mark.borders?.length ||
+    mark.shading ||
+    mark.bottomBorder ||
+    mark.lines[0]!.spans.length ||
+    mark.lines[0]!.drawings?.length ||
+    !mark.props.some((prop) => prop.localName === 'sectPr')
+  )
+    return undefined;
+  for (const ref of refsOf(page)) {
+    const band = noteReferenceLineBandPt(page, ref, compatibilityMode);
+    if (band.floatingBorderPt !== undefined && Math.abs(band.bottom - mark.box.y) < 0.001)
+      return mark;
+  }
+  return undefined;
+}
+
+/**
+ * A rule can meet a floating table's closing w:bottom border (CT_Border,
+ * ECMA-376 Part 1, 17.4.3). Only count the depth common to every cell.
+ */
+function floatingBorderDepth(table: TableFragmentRecord): number | undefined {
+  if (!table.floatingWrap || !isOutOfFlowFragment(table)) return undefined;
+  const row = table.rows.at(-1);
+  if (!row?.cells.length || row.hasContinuation) return undefined;
+  let depth = row.box.height;
+  for (const cell of row.cells) depth = Math.min(depth, cell.borders?.bottom?.widthPt ?? 0);
+  return depth;
 }
 
 /**
@@ -225,6 +285,8 @@ export interface NoteReferenceLineBand {
    * does not set it.
    */
   readonly rowOverflowsPage?: true;
+  /** Shared bottom border of a floating table, including an unruled edge of zero. */
+  readonly floatingBorderPt?: number;
 }
 
 /**
@@ -240,7 +302,7 @@ const referenceLineBandMemos = [false, true].map(
 
 export function noteReferenceLineBandPt(
   page: PageRecord,
-  ref: { readonly paragraphId: string; readonly atomOffset: number },
+  ref: NoteRefPosition,
   compatibilityMode?: number
 ): NoteReferenceLineBand {
   const memos =
@@ -267,7 +329,7 @@ export function noteReferenceLineBandPt(
  */
 export function anyOrphanPairBand(
   page: PageRecord,
-  refs: readonly { readonly paragraphId: string; readonly atomOffset: number }[],
+  refs: readonly NoteRefPosition[],
   compatibilityMode?: number
 ): boolean {
   for (const ref of refs) {
@@ -279,7 +341,7 @@ export function anyOrphanPairBand(
 
 function computeReferenceLineBand(
   page: PageRecord,
-  ref: { readonly paragraphId: string; readonly atomOffset: number },
+  ref: NoteRefPosition,
   compatibilityMode: number | undefined
 ): NoteReferenceLineBand {
   let top = 0;
@@ -290,6 +352,7 @@ function computeReferenceLineBand(
   let tableRow = false;
   let pageEndRow: NoteReferenceLineBand['pageEndRow'];
   let rowTallerThanPage = false;
+  let floatingBorderPt: number | undefined;
   for (const block of page.fragments) {
     if (block.kind === 'paragraph') {
       if (!fragmentOwnsPosition(block, ref.paragraphId, ref.atomOffset)) continue;
@@ -310,6 +373,7 @@ function computeReferenceLineBand(
         tableRow = false;
         pageEndRow = undefined;
         rowTallerThanPage = false;
+        floatingBorderPt = undefined;
         preserveOrphanLine =
           evictable &&
           line?.index === 1 &&
@@ -333,6 +397,7 @@ function computeReferenceLineBand(
       evictable = band.evictable;
       preserveOrphanLine = false;
       tableRow = row !== 'table';
+      floatingBorderPt = floatingBorderDepth(block);
       pageEndRow =
         row !== 'table' && row.endsPage
           ? { id: row.row.id, height: row.row.box.y + row.row.box.height - row.blockTop }
@@ -355,13 +420,14 @@ function computeReferenceLineBand(
     ...(tableRow ? { tableRow: true } : {}),
     ...(pageEndRow ? { pageEndRow } : {}),
     ...(rowTallerThanPage ? { rowOverflowsPage: true } : {}),
+    ...(floatingBorderPt !== undefined ? { floatingBorderPt } : {}),
   };
 }
 
 /** The owning line's band inside a fragment already known to own the ref, or null. */
 function referenceLineBand(
   fragment: ParagraphFragmentRecord,
-  ref: { readonly paragraphId: string; readonly atomOffset: number }
+  ref: NoteRefPosition
 ): { readonly top: number; readonly bottom: number; readonly index: number } | null {
   for (const [index, line] of fragment.lines.entries()) {
     for (const segment of lineSegments(line)) {

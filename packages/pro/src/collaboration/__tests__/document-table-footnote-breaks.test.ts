@@ -62,3 +62,16 @@ test('the reference moves within a row after a kept heading in both editors', as
     footnoteInContinuation: true,
   });
 });
+
+test('both editors keep a note below a floating table and above the next section', async () => {
+  const floating =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:vertAnchor="page" w:tblpX="0" w:tblpY="800"/>' +
+    '<w:tblW w:w="7000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="7000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="2200"/></w:trPr><w:tc>' +
+    paragraph('Cited', reference) +
+    '</w:tc></w:tr></w:tbl>';
+  const end =
+    '<w:p><w:pPr><w:spacing w:line="280" w:lineRule="exact"/>' + section + '</w:pPr></w:p>';
+  const body = floating + paragraph('Anchor') + end + paragraph('Next') + section;
+  await checkPeers(body, 14, [['Cited', 'Anchor'], ['Next']], { footnotes, footnotePage: 0 });
+});

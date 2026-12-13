@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import type { FontSource } from '../../contracts/editor.ts';
 import { TEXT_GLYPH_FALLBACK_RANGE } from '../../layout/font-fallback-rules.ts';
 import { fontFamilyStack, withGlyphFallbackAliases } from '../../layout/glyph-fallback-aliases.ts';
+import { DEFAULT_RUN_STYLE } from '../../layout/run-style.ts';
 import {
   registerEmbeddedFontFaces,
   type FontFaceLike,
@@ -121,17 +122,30 @@ describe('registerEmbeddedFontFaces', () => {
         undefined,
         registration.arabicUprightAlias
       );
-      const stack = (script: string, italic: boolean, bold: boolean) =>
-        fontFamilyStack(lookup, alias, 'Example', 'serif', script, { italic, bold });
+      const stack = (script: string, italic: boolean, bold: boolean, text = 'سلام عليكم') =>
+        fontFamilyStack(
+          lookup,
+          alias,
+          'Example',
+          'serif',
+          {
+            ...DEFAULT_RUN_STYLE,
+            italic,
+            bold,
+            shaping: { script, direction: 'rtl', level: 1, baseLevel: 1 },
+          },
+          text
+        );
       const name = `${alias}-upright`;
       const peers = env.added.filter((face) => face.family === name);
       expect(peers.map((face) => face.descriptors)).toEqual(
         fail ? [] : [{ weight: '700', style: 'normal' }]
       );
       expect(stack('Arab', true, true)).toStartWith(
-        fail ? `"${alias}", "Other"` : `"${alias}", "${name}", "Other"`
+        fail ? `"${alias}", "Other"` : `"${name}", "${alias}", "Other"`
       );
       expect(stack('Latn', true, true)).not.toContain(name);
+      expect(stack('Arab', true, true, ' 12 ')).not.toContain(name);
       expect(stack('Arab', true, false)).not.toContain(name);
       expect(stack('Arab', false, true)).not.toContain(name);
       registration.dispose();

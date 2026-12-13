@@ -49,6 +49,7 @@ const MODE_MATRIX = {
   modernGridLineSideRules: 'modern',
   noteContinuationKeepsSeparator: 'modern',
   noteTableCellKeeps: 'modern',
+  floatingTableNoteSeparator: 'legacy',
   oversizedRowKeepGroupReleases: 'legacy',
   positionedTableBreaksAtMargin: 'modern',
   omittedRepeatEndsPage: 'modern',

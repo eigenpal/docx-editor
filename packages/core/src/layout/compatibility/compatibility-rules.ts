@@ -196,6 +196,10 @@ export const MODE_RULES = {
     'Note reference bands in table rows honor cell widow control and keep-lines cuts',
     'ECMA-376 Part 1 §17.11 Footnotes and Endnotes'
   ),
+  floatingTableNoteSeparator: legacy(
+    'A floating table can share the blank space above its footnote rule with a closing section mark',
+    'ECMA-376 Part 1 §17.4.57 tblpPr and §17.11.23 separator'
+  ),
   openingColumnBreakTakesNoLine: legacy(
     'A column break that opens a paragraph leaves no line in the column it ends',
     'ECMA-376 Part 1 §17.3.3.1 br'

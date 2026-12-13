@@ -57,6 +57,7 @@ import {
 import {
   layoutNoteCached,
   noteSeparatorAreaBox,
+  noteSeparatorClearancePt,
   MAX_NOTES_LAID_OUT,
   type NoteStoryLayoutCache,
   type NoteLayoutFallbackReason,
@@ -959,7 +960,9 @@ function buildFootnoteArea(
 
   const noticeHeight = options?.continuationNotice?.flowHeight ?? 0;
   const paragraphSplitAllowed = paragraphNoteSplitsAllowed(page);
-  const textBottom = bodyFitBottomPt(page);
+  const atBottom = placement === 'pageBottom';
+  const refsOf = atBottom ? () => pageRefs : undefined;
+  const textBottom = bodyFitBottomPt(page, input.compatibilityMode, refsOf);
   const slackBudget = Math.max(0, page.contentBox.height - textBottom - separator.flowHeight);
   const columnBudget = noteColumnBudgetPt(page.contentBox.height, separator.flowHeight);
   const availableForNotes = Math.max(
@@ -1099,17 +1102,12 @@ function buildFootnoteArea(
       overRow = true;
       continue;
     }
+    const border = atBottom ? band?.floatingBorderPt : undefined;
+    const clearance = noteSeparatorClearancePt(separator, border, input.compatibilityMode);
+    const floor = Math.max(MIN_FOOTNOTE_BODY_BAND_PT, band?.bottom ?? 0);
+    const roomBelow = page.contentBox.height - floor - clearance - noticeHeight;
     const refBudget = band
-      ? Math.min(
-          availableForNotes,
-          Math.max(
-            0,
-            page.contentBox.height -
-              Math.max(MIN_FOOTNOTE_BODY_BAND_PT, band.bottom) -
-              separator.flowHeight -
-              noticeHeight
-          )
-        )
+      ? Math.min(availableForNotes, Math.max(0, roomBelow))
       : availableForNotes;
     const cap = options?.reserveBandOf ? refBudget : Math.min(refBudget, placedBudget);
     const room = Math.max(0, cap - stackHeight);
@@ -2204,7 +2202,7 @@ function computeFootnoteReservesWithPolicy(
   for (const page of layout.pages.slice(range?.from ?? 0, end)) {
     const needed = reserves.get(page.index) ?? 0;
     if (needed <= 0) continue;
-    const used = bodyFitBottomPt(page);
+    const used = bodyFitBottomPt(page, input.compatibilityMode, pageBottomRefsOf);
     if (used + needed > page.contentBox.height + 0.5) {
       stable = false;
       break;

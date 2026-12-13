@@ -40,7 +40,7 @@ function checkMatchingWidths(table: TableFragmentRecord): void {
 
 test('two editors keep Arabic advances when the italic face lacks the script', async () => {
   const family = 'Example';
-  const label = (italic: boolean, text = 'المثال') =>
+  const label = (italic: boolean, text = 'سلام عليكم') =>
     `<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${family}" w:cs="${family}"/><w:bCs/>` +
     `${italic ? '<w:iCs/>' : ''}<w:rtl/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const body =
