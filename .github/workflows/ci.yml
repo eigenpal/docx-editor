@@ -160,7 +160,9 @@ jobs:
         if: "matrix.check == 'typecheck'"
         timeout-minutes: 8
         env:
-          STORAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A PR checkout is a merge commit. Its first parent is the actual
+          # base used for this run, even if main advanced after the event.
+          STORAGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: node scripts/collaboration/storage/probe.mjs --changed "$STORAGE_BASE"
       # Informational: never fails the lane. The step summary says when no report was made.
       - name: Office.js editing report (informational)

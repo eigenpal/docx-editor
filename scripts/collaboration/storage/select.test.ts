@@ -72,30 +72,42 @@ test('explicit runs deduplicate services and reject invalid selections', () => {
   expect(select([], '0'.repeat(40))).toEqual(all);
 });
 
-test('Git selection includes both sides of renames, deletions and local additions', () => {
+function repository() {
   const root = mkdtempSync(join(tmpdir(), 'storage-diff-'));
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.email=test@example.com',
+        '-c',
+        'user.name=Test',
+        '-c',
+        'commit.gpgSign=false',
+        ...args,
+      ],
+      { cwd: root }
+    );
   const put = (file: string) => {
     const path = join(root, probes, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, file);
   };
+  git('init', '-q', '-b', 'main');
+  const commit = () => {
+    git('add', '.');
+    git('commit', '-qm', 'fixture');
+  };
+  return { root, git, put, commit };
+}
+
+test('Git selection includes both sides of renames, deletions and local additions', () => {
+  const { root, git, put, commit } = repository();
   try {
-    git('init', '-q');
     put('s3/one.mjs');
     put('postgres/two.mjs');
     mkdirSync(join(root, probes, 'mysql'));
-    git('add', '.');
-    git(
-      '-c',
-      'user.email=test@example.com',
-      '-c',
-      'user.name=Test',
-      'commit',
-      '-qm',
-      'base',
-      '--no-gpg-sign'
-    );
+    commit();
     expect(select([], 'HEAD', root)).toEqual([]);
     git('mv', probes + 's3/one.mjs', probes + 'mysql/one.mjs');
     expect(select([], 'HEAD', root)).toEqual(['mysql', 's3']);
@@ -103,6 +115,25 @@ test('Git selection includes both sides of renames, deletions and local addition
     expect(select([], 'HEAD', root)).toEqual(['postgres', 'mysql', 's3']);
     put('redis/new file.mjs');
     expect(select([], 'HEAD', root)).toEqual(all);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a PR merge excludes storage changes made only on the base branch', () => {
+  const { root, git, put, commit } = repository();
+  try {
+    put('probe.mjs');
+    commit();
+    git('checkout', '-qb', 'topic');
+    put('s3/index.mjs');
+    commit();
+    git('checkout', '-q', 'main');
+    put('sql.mjs');
+    commit();
+    git('merge', '-q', '--no-edit', 'topic');
+    expect(select([], 'HEAD^1', root)).toEqual(['s3']);
+    expect(select([], 'HEAD^1~1', root)).toEqual(['postgres', 'mysql', 's3']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -119,6 +150,6 @@ test('CI runs the selector once with a PR or push base', () => {
   expect(steps[0].if).toBe("matrix.check == 'typecheck'");
   expect(steps[0].run).toContain('probe.mjs --changed "$STORAGE_BASE"');
   expect(steps[0].env?.STORAGE_BASE).toContain(
-    'github.event.pull_request.base.sha || github.event.before'
+    "github.event_name == 'pull_request' && 'HEAD^1' || github.event.before"
   );
 });
