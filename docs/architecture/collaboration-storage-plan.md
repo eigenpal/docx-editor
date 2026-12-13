@@ -4,7 +4,7 @@
 
 ## Goal and scope
 
-A team supplies a database connection or bucket, authenticates participants, and routes a room to one owner. The SDK handles storage conflicts, export validation, backups, and recovery coordination. Existing client integrations and custom storage must continue to work.
+In the proposed design, you supply storage, authenticate participants, and route each room to one owner. The SDK handles storage conflicts, export validation, backups, and recovery coordination. Existing clients and custom storage must continue to work.
 
 The first implementation target is PostgreSQL. Evaluate S3 separately. Follow with MySQL and Redis under the same contract. Do not promise automatic recovery solely because a database supports conditional writes.
 
@@ -17,29 +17,44 @@ bun test ./scripts/collaboration/storage/recovery.test.ts
 node scripts/collaboration/storage/probe.mjs
 ```
 
-The [Docker probe](../../scripts/collaboration/storage/probe.mjs) creates a unique Compose project and uses only synthetic records. It publishes no ports and uses no application credentials. The [Compose file](../../scripts/collaboration/storage/compose.yaml) isolates the containers on an internal network. Never reuse this test configuration for a deployment. The runner removes its containers and volumes in a `finally` block. After an abrupt termination, identify the specific project with `docker compose ls` before cleaning up its volumes.
+The [Docker probe](../../scripts/collaboration/storage/probe.mjs) creates a unique Compose project and uses only synthetic records. The [Compose file](../../scripts/collaboration/storage/compose.yaml) disables external networking for each container. The probe uses local commands inside the containers. It publishes no ports and needs no application credentials. Never reuse this test configuration for a deployment.
+
+The probe sends `SIGKILL` to each disposable database and restarts the same container. It removes its containers and volumes on success or failure. If you interrupt the runner, match its printed project name with `docker compose ls --all`. To remove only that project, replace `room-probe-uuid` with the exact name you verified.
+
+```sh
+docker compose -p room-probe-uuid -f scripts/collaboration/storage/compose.yaml down --volumes
+```
 
 | Backend | Primitive under test | Remaining evidence |
 | --- | --- | --- |
-| PostgreSQL 17 | Conditional insert and update with `RETURNING` | Driver transactions, lease expiry, real state sizes, and failover |
-| MySQL 8.4 | Conditional insert and update with affected row counts | Driver flags, binary comparisons, deadlocks, and failover |
+| PostgreSQL 17 | Conditional writes, expired holds, and reacquisition by the same server | Driver transactions, expiry during lock contention, real state sizes, and failover |
+| MySQL 8.4 | Conditional InnoDB writes with binary keys and affected row counts | Driver flags, deadlocks, expiry, and failover |
 | Redis 7 | Single-key Lua comparison and replacement with append-only persistence | Eviction policy, memory limits, persistence loss, and replica promotion |
 | S3 API through Moto 5.1.17 | Conditional creation and replacement using ETags | An isolated AWS bucket, ambiguous requests, retention, cost, and latency |
 
-Each probe starts two writers from the same observation. Exactly one create and one competing update must win. Each write includes a fresh revision. Returning to the original owner and content must not make an old write valid again. A delayed cleanup must not erase a newer recovery record. Two tenant keys must stay independent. The database probes repeat reads and reject stale writes after a controlled restart.
+Each backend must pass these checks.
 
-These are storage primitive tests. They do not prove that a driver, SDK adapter, or deployment implements the contract. Concurrent calls may reach a service sequentially. Moto uses in-memory storage, so this test skips its restart. The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) specifies expected decisions with synthetic receipts. It does not open a socket, render an editor, or execute a migration.
+- Start two writers from the same observation. Exactly one create and one competing update must win.
+- Discard a write response, read back the attempted revision, and reject duplicate delivery.
+- Restore the original owner and content with a fresh revision. Reject the old write.
+- Replace a socket and reject its delayed disconnect. Check the stored record after each rejection.
+- Keep tenant and room names distinct even when they contain the same separator.
+- For each database, read the acknowledged record after restart. Reject stale writes and accept a fresh write.
+
+These experiments test storage operations. Concurrent calls can reach a service sequentially. Discarding a response simulates one outcome of a timeout. It does not interrupt a network connection. A process restart does not simulate power loss or replica failover. Moto stores data in memory, so the probe skips its restart.
+
+The [recovery model](../../scripts/collaboration/storage/recovery.test.ts) runs in the unit suite without Docker. It checks decisions with synthetic receipts. Neither experiment runs an SDK adapter or migrates a room.
 
 ## 1. Establish one storage contract
 
-**Deliverable.** After the bridge lands, extract the reusable assertions from its SQLite example into a backend-neutral test suite. Keep the existing `CollaborationRoomStorage` interface available. Verify the bridge's `hold`, conditional `save`, and `list` methods before adding capabilities. Keep database dependencies in optional server entry points.
+**Deliverable.** After the bridge lands, extract the reusable assertions from its SQLite example into a backend-neutral test suite. Keep the existing `CollaborationRoomStorage` interface available. Verify `load`, `hold`, conditional `save`, `backUp`, and `list` before adding capabilities. Keep database dependencies in optional server entry points.
 
 Use one authoritative record per tenant and room. Distinguish the following identifiers.
 
 | Field | Role |
 | --- | --- |
 | Room generation and format | Identify the document generation and compatible software |
-| State digest and export digest | Bind the DOCX export to the exact saved state |
+| State digest and `export.stateDigest` | Compare the stored state with the state used to produce the DOCX export |
 | Owner, expiry, and acquisition token | Identify one period of exclusive ownership, including repeated acquisitions by the same process |
 | Revision | Invalidate old writes after every change, including an ownership or recovery change |
 | Backup reference | Retain the preceding generation independently of the active record |
@@ -54,7 +69,18 @@ Use opaque, tenant-scoped identifiers. Bound name and object sizes. Refuse missi
 5. On a timeout, reread the committed record and identify the attempted write before retrying. Never retry a stale snapshot against a fresh revision.
 6. Paginate room listings. Limit parallel export work. Skip active rooms and report failed, skipped, and completed counts separately.
 
-**Decision before implementation.** The bridge checks a server ID and state digest. A delayed save can span two acquisitions by the same server. Determine where the SDK captures the original acquisition token. Pass it through queued saves, renewals, releases, and backups. Never substitute the newest token when a delayed request runs. Extend the public contract compatibly if the adapter cannot distinguish these requests.
+### Test a delayed save after reacquisition
+
+The [bridge's SQLite example](https://github.com/eigenpal/docx-editor/blob/412701d78b9615165708a5234f930fdf990df5a7/examples/collaboration-hocuspocus/server/sqlite-rooms.ts) checks a server ID and state digest. You can reproduce a limitation by calling the storage methods directly.
+
+1. Acquire a room as server A. Store state X and retain its digest.
+2. Prepare a save of Y with A's server ID and X's digest. Delay that call.
+3. Release the room. Acquire it again as A without changing X.
+4. Submit the delayed save. The example accepts Y because the server ID and digest still match.
+
+This sequence tests the storage interface. It does not show that the SDK schedules requests in this order. The PostgreSQL experiment expires the first hold and issues a fresh acquisition token. It rejects the delayed save and accepts a save from the current holder.
+
+Capture the token when you acquire the room. Pass it through queued saves, renewals, releases, and backups. Never substitute the newest token when a delayed request runs. Extend the public contract compatibly if the adapter cannot distinguish these requests.
 
 **Exit criteria.** Test two independent connections, lease expiry during conversion, delayed release, duplicate delivery, interrupted backup, stale export, and concurrent creation. Verify that every rejected write leaves the stored version unchanged. Test a lost response after a successful commit separately from a failed commit.
 
@@ -80,7 +106,9 @@ Include a fresh revision even if the room returns to earlier content. Never rely
 
 Persist replica records before accepting edits. Bind each replica to its authenticated tenant, room, participant, and generation. Treat the replica ID as a correlation value only. A replacement socket invalidates the old socket's disconnect notification.
 
-After a crash, let the host run the previous compatible build. Do not launch code selected by room data. Wait for the expected replicas. Drain connected writers, flush the store, and verify the final export. Associate the recovery proof with the final revision. Never clear pending records based only on equal participant counts.
+After a crash, let the host run the previous compatible build. Do not launch code selected by room data. Wait for the expected replicas. Drain connected writers, flush the store, and verify the final export.
+
+Record one server-verified receipt for each expected replica. Bind it to the authenticated participant, socket, tenant, room, generation, acquisition token, revision, and state digest. Two tabs from one participant need separate receipts. Check the live hold and final revision atomically when clearing pending records. If either changes, repeat verification. Never clear pending records based only on participant counts.
 
 If a participant cannot reconnect, block only that room. Keep other rooms available. Offer a local copy before refreshing. A server cannot reconstruct edits that exist only in a lost browser. Provide an explicit, audited reconciliation procedure for permanently missing participants.
 

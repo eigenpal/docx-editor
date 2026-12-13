@@ -20,23 +20,72 @@ async function compose(...args) {
 }
 const command = (service, ...args) => compose('exec', '-T', service, ...args);
 
+// Never report a malformed CLI response as an expected conflict.
+function committed(result) {
+  assert.match(result, /^[01]$/);
+  return result === '1';
+}
+
+// SQL and Redis can compare the manifest directly. S3 compares the ETag
+// returned by the same read. Retain the original token for delayed writes.
+const observed = (value) => (value ? { value, token: value } : null);
+
+const postgres = (query) =>
+  command('postgres', 'psql', '-U', 'postgres', '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', query);
+
+// Keep server and content identical across acquisitions. Comparing only those
+// two fields would let a delayed save overwrite the room after reacquisition.
+async function checkPostgresHold() {
+  await postgres(`CREATE TABLE held_room (
+    server_id TEXT, acquisition UUID, expires TIMESTAMPTZ, state TEXT
+  ); INSERT INTO held_room VALUES ('a', NULL, '-infinity', 'original')`);
+  const acquire = (token) =>
+    postgres(`UPDATE held_room
+    SET acquisition='${token}', expires=clock_timestamp() + INTERVAL '1 minute'
+    WHERE expires <= clock_timestamp() RETURNING acquisition`);
+  const save = (token) =>
+    postgres(`UPDATE held_room SET state='edited'
+    WHERE server_id='a' AND state='original' AND acquisition='${token}'
+    AND expires > clock_timestamp() RETURNING state`);
+  const first = randomUUID();
+  const second = randomUUID();
+  assert.equal(await acquire(first), first);
+  assert.equal(await acquire(second), '');
+  // Move expiry into the past without a sleep or a change to the host clock.
+  await postgres("UPDATE held_room SET expires=clock_timestamp() - INTERVAL '1 second'");
+  assert.equal(await save(first), '');
+  assert.equal(await acquire(second), second);
+  assert.equal(await save(first), '');
+  assert.equal(await postgres('SELECT state FROM held_room'), 'original');
+  assert.equal(await save(second), 'edited');
+}
+
 // All keys and values below are generated hex strings, never application input.
 // Compare the whole small manifest, including a fresh revision on every transition.
 async function sqlStore(service) {
   const pg = service === 'postgres';
-  const sql = (query) =>
+  const sql = pg
+    ? postgres
+    : (query) => command(service, 'mysql', '-uroot', '-BN', 'lab', '-e', query);
+  await sql(
     pg
-      ? command(service, 'psql', '-U', 'postgres', '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', query)
-      : command(service, 'mysql', '-uroot', '-BN', 'lab', '-e', query);
-  await sql('CREATE TABLE rooms (id VARCHAR(255) PRIMARY KEY, manifest TEXT NOT NULL)');
+      ? 'CREATE TABLE rooms (id TEXT PRIMARY KEY, manifest TEXT NOT NULL)'
+      : 'CREATE TABLE rooms (id VARBINARY(255) PRIMARY KEY, manifest BLOB NOT NULL) ENGINE=InnoDB'
+  );
   return {
-    read: (id) => sql(`SELECT manifest FROM rooms WHERE id='${id}'`),
+    read: async (id) => observed(await sql(`SELECT manifest FROM rooms WHERE id='${id}'`)),
     async write(id, before, after) {
       const query = before
-        ? `UPDATE rooms SET manifest='${after}' WHERE id='${id}' AND manifest='${before}'`
+        ? `UPDATE rooms SET manifest='${after}' WHERE id='${id}' AND manifest='${before.token}'`
         : `INSERT INTO rooms VALUES ('${id}','${after}') ` +
           (pg ? 'ON CONFLICT DO NOTHING' : 'ON DUPLICATE KEY UPDATE id=id');
-      return (await sql(query + (pg ? ' RETURNING 1' : '; SELECT ROW_COUNT()'))) === '1';
+      return committed(
+        await sql(
+          pg
+            ? `WITH saved AS (${query} RETURNING 1) SELECT count(*) FROM saved`
+            : `${query}; SELECT ROW_COUNT()`
+        )
+      );
     },
   };
 }
@@ -46,9 +95,9 @@ function redisStore() {
   const replace = `if (redis.call('GET',KEYS[1]) or '') ~= ARGV[1] then return 0 end
     redis.call('SET',KEYS[1],ARGV[2]); return 1`;
   return {
-    read: (id) => redis('GET', id),
+    read: async (id) => observed(await redis('GET', id)),
     write: async (id, before, after) =>
-      (await redis('EVAL', replace, '1', id, before, after)) === '1',
+      committed(await redis('EVAL', replace, '1', id, before?.token ?? '', after)),
   };
 }
 
@@ -68,39 +117,41 @@ op, *args = sys.argv[1:]
 if op == 'init':
     s3.create_bucket(Bucket=bucket)
 elif op == 'get':
-    result = s3.get_object(Bucket=bucket, Key=args[0])
-    print(result['Body'].read().decode(), result['ETag'])
+    try:
+        result = s3.get_object(Bucket=bucket, Key=args[0])
+        print(result['Body'].read().decode(), result['ETag'])
+    except s3.exceptions.NoSuchKey:
+        print('missing')
 else:
     key, etag, body = args
     condition = {'IfMatch': etag} if etag else {'IfNoneMatch': '*'}
     try:
         s3.put_object(Bucket=bucket, Key=key, Body=body.encode(), **condition)
-        print('ok')
+        print('1')
     except ClientError as error:
         if error.response['ResponseMetadata']['HTTPStatusCode'] != 412:
             raise
-        print('conflict')
+        print('0')
 `,
       ...args
     );
   await call('init');
-  const tags = new Map();
   return {
     async read(id) {
-      const [value, etag] = (await call('get', id)).split(' ');
-      assert.ok(etag);
-      tags.set(id + value, etag);
-      return value;
+      const result = await call('get', id);
+      if (result === 'missing') return null;
+      const [value, token] = result.split(' ');
+      assert.ok(value && token);
+      return { value, token };
     },
     async write(id, before, after) {
-      const tag = before ? tags.get(id + before) : '';
-      assert.notEqual(tag, undefined);
-      return (await call('put', id, tag, after)) === 'ok';
+      return committed(await call('put', id, before?.token ?? '', after));
     },
   };
 }
 
 const hex = (text) => Buffer.from(text).toString('hex');
+const key = (tenant, room) => hex(JSON.stringify([tenant, room]));
 const snapshot = (owner, state) => hex(JSON.stringify({ revision: randomUUID(), owner, state }));
 const stores = {
   postgres: () => sqlStore('postgres'),
@@ -109,55 +160,77 @@ const stores = {
   s3: s3Store,
 };
 
+const start = (...services) =>
+  compose('up', '--detach', '--no-recreate', '--wait', '--wait-timeout', '120', ...services);
+
+console.log(`Disposable Compose project: ${project}`);
 try {
-  await compose('up', '--detach', '--wait', '--wait-timeout', '120');
+  await start();
+  await test('postgres rejects expired and replaced holds', checkPostgresHold);
   for (const [name, open] of Object.entries(stores)) {
     await test(name, async (t) => {
       const { read, write } = await open();
-      const id = hex('tenant-a/room');
-      const other = hex('tenant-b/room');
+      const id = key('tenant/a', 'room');
+      // These pairs collide if the key simply joins the two strings with a slash.
+      const other = key('tenant', 'a/room');
+      const check = async (expected) => {
+        const observation = await read(id);
+        assert.equal(observation?.value, expected);
+        return observation;
+      };
+      const reject = async (before, attempted, expected) => {
+        assert.equal(await write(id, before, attempted), false);
+        await check(expected);
+      };
       const race = async (before, left, right) => {
         const results = await Promise.all([write(id, before, left), write(id, before, right)]);
         assert.equal(results.filter(Boolean).length, 1, 'expected exactly one successful writer');
-        const winner = results[0] ? left : right;
-        assert.equal(await read(id), winner);
-        return winner;
+        return check(results[0] ? left : right);
       };
-      const initial = await race('', snapshot('a', ''), snapshot('b', ''));
-      assert.equal(await write(id, '', snapshot('intruder', '')), false);
-      assert.equal(await write(other, '', initial), true);
-      const owner = JSON.parse(Buffer.from(initial, 'hex').toString()).owner;
+
+      assert.equal(await read(id), null);
+      const initial = await race(null, snapshot('a', ''), snapshot('b', ''));
+      await reject(null, snapshot('intruder', ''), initial.value);
+      assert.equal(await write(other, null, initial.value), true);
+      const owner = JSON.parse(Buffer.from(initial.value, 'hex').toString()).owner;
       const current = await race(initial, snapshot(owner, 'one'), snapshot(owner, 'two'));
-      assert.equal(await write(id, initial, snapshot('stale', 'bad')), false);
-      // A room goes back to the same owner and content. Its old write must still fail.
+      await reject(initial, snapshot('stale', 'bad'), current.value);
+
+      // Discard the result as if the response was lost. Reread the exact attempted
+      // revision and reject duplicate delivery, even with identical content.
       const returned = snapshot(owner, '');
-      assert.equal(await write(id, current, returned), true);
-      assert.equal(await write(id, initial, snapshot(owner, 'late')), false);
-      assert.equal(await read(id), returned);
-      assert.equal(await read(other), initial);
-      // A late disconnect must not clear a newer recovery record. Only a
-      // complete snapshot (including its revision) can replace the record.
-      const blocked = snapshot(owner, { pending: ['alice', 'bob'], digest: 'first' });
-      assert.equal(await write(id, returned, blocked), true);
-      assert.equal(await read(id), blocked);
-      const reconnect = snapshot(owner, { pending: ['bob'], digest: 'second' });
-      assert.equal(await write(id, blocked, reconnect), true);
-      assert.equal(
-        await write(id, blocked, snapshot(owner, { pending: [], digest: 'first' })),
-        false
-      );
-      assert.equal(await read(id), reconnect);
+      await write(id, current, returned);
+      const restored = await check(returned);
+      await reject(current, returned, returned);
+      await reject(initial, snapshot(owner, 'late'), returned);
+      assert.equal((await read(other))?.value, initial.value);
+
+      // A replacement socket invalidates the first socket's disconnect.
+      const pending = ['alice', 'bob'];
+      const blocked = snapshot(owner, { pending, socket: 'old' });
+      assert.equal(await write(id, restored, blocked), true);
+      const old = await check(blocked);
+      const reconnect = snapshot(owner, { pending, socket: 'new' });
+      assert.equal(await write(id, old, reconnect), true);
+      const lateDisconnect = snapshot(owner, { pending: ['bob'] });
+      await reject(old, lateDisconnect, reconnect);
       if (name === 's3') {
         t.diagnostic('Moto only. No AWS or restart guarantee.');
         return;
       }
-      await compose('restart', name);
-      await compose('up', '-d', '--wait', name);
-      assert.equal(await read(id), reconnect);
-      assert.equal(await write(id, blocked, returned), false);
-      assert.equal(await read(other), initial);
+
+      // Kill only this project's disposable database. Do not give it time to
+      // flush on shutdown. Check both the data and the ability to write again.
+      await compose('kill', '--signal', 'SIGKILL', name);
+      await start(name);
+      const reopened = await check(reconnect);
+      await reject(old, lateDisconnect, reconnect);
+      const saved = snapshot(owner, 'after restart');
+      assert.equal(await write(id, reopened, saved), true);
+      await check(saved);
+      assert.equal((await read(other))?.value, initial.value);
     });
   }
 } finally {
-  await compose('down', '--volumes', '--remove-orphans');
+  await compose('down', '--volumes');
 }

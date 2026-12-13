@@ -1,6 +1,9 @@
+# Each probe runs inside its service through docker compose exec. Only the
+# loopback interface is needed, including for the health checks.
 services:
   postgres:
     image: postgres:17-alpine
+    network_mode: none
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust
     healthcheck:
@@ -10,16 +13,18 @@ services:
       retries: 45
   mysql:
     image: mysql:8.4
+    network_mode: none
     environment:
       MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
       MYSQL_DATABASE: lab
     healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1']
+      test: ['CMD', 'mysql', '-uroot', '-h', '127.0.0.1', 'lab', '-e', 'SELECT 1']
       interval: 2s
       timeout: 3s
       retries: 45
   redis:
     image: redis:7-alpine
+    network_mode: none
     command:
       [
         'redis-server',
@@ -37,6 +42,7 @@ services:
       retries: 45
   s3:
     image: motoserver/moto:5.1.17
+    network_mode: none
     healthcheck:
       test:
         [
@@ -48,6 +54,3 @@ services:
       interval: 2s
       timeout: 3s
       retries: 45
-networks:
-  default:
-    internal: true
