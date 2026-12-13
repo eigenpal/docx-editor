@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stateDigest } from './room-files.ts';
 import { createRoomStorage } from './room-storage.ts';
 
 const ROOM = 'room-1234567890abcdefghij';
@@ -56,6 +57,60 @@ describe('room storage', () => {
     await storage.save(ROOM, { state: new Uint8Array([2]), export: null });
     // The digest still names the first state, so the export reads as stale.
     expect(await storage.load(ROOM)).toEqual({ state: new Uint8Array([2]), export: exported });
+  });
+
+  test('a second creation, stale replacement, or unsupported hold leaves stored state intact', async () => {
+    const storage = createRoomStorage(directory());
+    const initial = { state: new Uint8Array([1]), export: null };
+    const next = { state: new Uint8Array([2]), export: null };
+    const replaces = stateDigest(initial.state);
+    await storage.save(ROOM, initial, { replaces: null });
+    expect(await storage.save(ROOM, next, { replaces: null })).toBe(false);
+    expect(await storage.save(ROOM, next, { replaces, serverId: 'old' })).toBe(false);
+    expect(await storage.load(ROOM)).toEqual(initial);
+    await storage.save(ROOM, next, { replaces });
+    expect(await storage.save(ROOM, initial, { replaces })).toBe(false);
+    expect(await storage.load(ROOM)).toEqual(next);
+  });
+
+  test('a failed export after the state write still permits saving the next edit', async () => {
+    const dir = directory();
+    const storage = createRoomStorage(dir);
+    const file = path.join(dir, ROOM + '.ydoc.docx');
+    const snapshot = (byte: number) => {
+      const state = new Uint8Array([byte]);
+      return { state, export: { docx: state, stateDigest: stateDigest(state) } };
+    };
+    // A directory at the export path makes the rename fail after the state reaches disk.
+    mkdirSync(file);
+    await expect(storage.save(ROOM, snapshot(1), { replaces: null })).rejects.toThrow();
+    rmSync(file, { recursive: true });
+    expect(await storage.save(ROOM, snapshot(2), { replaces: null })).not.toBe(false);
+    expect(await storage.load(ROOM)).toEqual(snapshot(2));
+    expect(await storage.save(ROOM, snapshot(3), { replaces: null })).toBe(false);
+  });
+
+  test('a failed export cannot authorize a retry over someone else’s state', async () => {
+    const dir = directory();
+    const storage = createRoomStorage(dir);
+    const file = path.join(dir, ROOM + '.ydoc.docx');
+    const room = { state: new Uint8Array([5]), export: null };
+    await storage.save(ROOM, room);
+    const condition = { replaces: stateDigest(room.state) };
+    mkdirSync(file);
+    const next = new Uint8Array([6]);
+    await expect(
+      storage.save(
+        ROOM,
+        { state: next, export: { docx: next, stateDigest: stateDigest(next) } },
+        condition
+      )
+    ).rejects.toThrow();
+    rmSync(file, { recursive: true });
+    const outside = { state: new Uint8Array([7]), export: null };
+    await createRoomStorage(dir).save(ROOM, outside);
+    expect(await storage.save(ROOM, room, condition)).toBe(false);
+    expect(await storage.load(ROOM)).toEqual(outside);
   });
 
   test('an export without its digest is no export', async () => {

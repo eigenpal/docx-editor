@@ -99,6 +99,9 @@ describe('agent docs sync', () => {
       expect(recipe).toContain('COLLABORATION_FORMAT_VERSION');
       expect(recipe).toContain('sdk.collaborationMigrationNeed(state)');
       expect(recipe).toContain('`later-format`');
+      expect(recipe).toContain('examples/collaboration-hocuspocus#choose-room-storage');
+      for (const setting of ['COLLAB_POSTGRES_URL', 'COLLAB_S3_BUCKET', 'COLLAB_S3_ENDPOINT'])
+        expect(recipe).toContain(setting);
     }
   });
 });

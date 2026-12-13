@@ -8,10 +8,11 @@
 // `examples/collaboration-hocuspocus`.
 //
 // Run it with Node 22.18 or later: `node server/server.ts`. Node strips the types.
+import { logRoomEvent } from '../../shared/room-events.ts';
 import { Server } from '@hocuspocus/server';
 import {
-  checkCollaborationRoomGeneration,
-  prepareCollaborationServerDocument,
+  COLLABORATION_FORMAT_VERSION,
+  collaborationServerExtension,
 } from '@docx-editor.dev/pro/collaboration';
 import { serveMetrics, withCollaborationTelemetry } from '@docx-editor.dev/telemetry/hocuspocus';
 import { prometheusRegistry } from '@docx-editor.dev/telemetry/prometheus';
@@ -24,13 +25,7 @@ const { config } = withCollaborationTelemetry(
   {
     port: PORT,
     name: 'telemetry-collaboration',
-    async onLoadDocument({ document }) {
-      prepareCollaborationServerDocument(document);
-      return document;
-    },
-    async beforeHandleMessage(payload) {
-      checkCollaborationRoomGeneration(payload);
-    },
+    extensions: [collaborationServerExtension({ onEvent: logRoomEvent })],
   },
   // Sample people and memory every 10 seconds, so the dashboard moves quickly in the demo.
   { exporters: [metrics], sampleInterval: 10_000 }
@@ -38,5 +33,6 @@ const { config } = withCollaborationTelemetry(
 
 const server = new Server({ ...config, onRequest: serveMetrics(metrics) });
 await server.listen();
+console.log(`Collaboration format: ${COLLABORATION_FORMAT_VERSION} (in memory)`);
 console.log(`Hocuspocus is listening on ws://127.0.0.1:${PORT}`);
 console.log(`Metrics: http://127.0.0.1:${PORT}/metrics`);

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The review and telemetry examples implemented some room hooks separately. The room server offered file and SQLite storage.",
+  "after": "All three Hocuspocus examples use the bridge. The room server also demonstrates single-writer PostgreSQL and S3 storage.",
+  "reason": "The examples keep the existing collaboration format, provider handshake, and saved room paths. Storage drivers run only on the example server.",
+  "tests": [
+    "scripts/__tests__/room-storage-recipe.test.ts",
+    "scripts/collaboration/storage/select.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts"
+  ],
+  "changeset": "official-room-storage-examples",
+  "migration": null
+}

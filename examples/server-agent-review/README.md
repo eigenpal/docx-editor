@@ -43,7 +43,9 @@ flowchart LR
 - `server/jobs.ts` owns job lifetime independently of requests. `server/index.ts` exposes room creation, job submission, cancellation, progress, and export.
 - The React app uses `useHocuspocusCollaboration`, `DocxEditorCollaborationRoot`, and `useReview` for the shared editor and compact decision cards.
 
-Job state and room files live in ignored `.data/`. Override the directory with `REVIEW_DATA_DIR`. The server validates saved rooms before loading them. It refuses incompatible or damaged state and keeps the saved file for recovery. Follow [Collaboration versions and upgrades](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions) before changing the room format.
+Job state and room files live in ignored `.data/`. Override the directory with `REVIEW_DATA_DIR`. The [room extension](server/stored-room.ts) keeps existing `.ydoc` and `.docx` paths. It adds a digest when a compatible server opens a saved room. Open each older room on the bridge before you change formats.
+
+A later server can upgrade a room from its verified export. It saves the previous state in `.ydoc.previous`. Missing state for a known review stops the load. Stop the worker and the previous server before you change formats. Keep the editor open to save unsent edits. Follow [Collaboration versions and upgrades](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions) before changing the room format.
 
 ## Copyable server integration
 
