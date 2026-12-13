@@ -1204,7 +1204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, and balanced spacing applies beside checkboxes. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
+      'Fill supported text, number, and date fields, toggle checkboxes, and select dropdown entries, including under forms protection. Tabs align blank fields, checkboxes use balanced spacing, and blank dropdown choices keep their size. Unsupported formats, complex results, disabled fields, viewing mode, and suggesting mode can restrict changes.',
   },
 
   // --- Document structure & content controls ---------------------------------

@@ -248,6 +248,21 @@ describe('a FORMCHECKBOX field', () => {
 });
 
 describe('a FORMDROPDOWN field', () => {
+  test('the selected entry uses the first nonblank instruction run', () => {
+    for (const suffix of ['', ' \\* CHARFORMAT', ' \\* MERGEFORMAT']) {
+      const field = (saved: string) =>
+        dropdownField(ENTRIES, `<w:r><w:rPr><w:i/></w:rPr><w:t>${saved}</w:t></w:r>`).replace(
+          '<w:instrText> FORMDROPDOWN </w:instrText>',
+          `<w:instrText> </w:instrText></w:r><w:r><w:rPr><w:b/></w:rPr><w:instrText> FORMDROPDOWN${suffix} </w:instrText>`
+        );
+      const [selected] = project(`<w:p>${field('Red')}</w:p>`);
+      expect(selected!.style).toMatchObject({ bold: true, italic: false });
+      const [stale] = project(`<w:p>${field('Other')}</w:p>`);
+      expect(stale!.text).toBe('Other');
+      expect(stale!.style).toMatchObject({ bold: false, italic: true });
+    }
+  });
+
   test('a non-empty cached result wins — it is what the producer last painted', () => {
     const pieces = project(
       `<w:p>${dropdownField(`<w:result w:val="1"/>${ENTRIES}`, '<w:r><w:t>Cached</w:t></w:r>')}</w:p>`

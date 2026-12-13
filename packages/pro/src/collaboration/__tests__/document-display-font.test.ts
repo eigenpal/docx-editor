@@ -276,3 +276,27 @@ test('both editors center the editable text after a leading positional tab', asy
     },
   });
 });
+
+test('both editors center the label and the full blank dropdown choice', async () => {
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Item</w:t></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Choice"/><w:enabled/>' +
+    '<w:ddList><w:listEntry w:val="   "/><w:listEntry w:val="A"/></w:ddList>' +
+    '</w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMDROPDOWN </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+    '</w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(body, 15, [['Item']], {
+    checkTable(table) {
+      const field = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (field.kind !== 'paragraph') throw Error('Missing dropdown');
+      const spans = field.lines[0]!.spans;
+      const last = spans.at(-1)!;
+      expect(last.fieldAtom?.formControl?.kind).toBe('dropdown');
+      expect(last.box.width).toBeGreaterThan(0);
+      expect((spans[0]!.box.x + last.box.x + last.box.width) / 2).toBeCloseTo(
+        field.box.x + field.box.width / 2
+      );
+    },
+  });
+});
