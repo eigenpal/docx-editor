@@ -522,3 +522,29 @@ describe('distributed characters with balanced spaces', () => {
     expect(caret.x - origin.x).toBeCloseTo(after.box.x, 8);
   });
 });
+
+test.each([false, true])(
+  'a checkbox balances a space on each side without splitting the field (checked=%s)',
+  (checked) => {
+    const box =
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Choice"/><w:enabled/>' +
+      `<w:checkBox><w:sizeAuto/><w:checked w:val="${checked ? 1 : 0}"/></w:checkBox>` +
+      '</w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const content = loadBody(
+      `<w:p>${run('A')}${run(' ')}${box}${run(' ')}${run('B')}${run(' ')}${run('C')}</w:p>`
+    );
+    for (const balanced of [true, false]) {
+      const result = layoutSemanticDocument(content, 1, {
+        measurer,
+        compatibilityMode: 15,
+        styleCascade: cascade(balanced, 15),
+      });
+      const controls = linesOf(result)[0]!.spans.filter(
+        (s) => s.fieldAtom?.formControl?.kind === 'checkbox'
+      );
+      expect(controls.map((s) => s.text)).toEqual([checked ? '☒' : '☐']);
+      expect(spaceAdvances(result)).toEqual(balanced ? [5.5, 5.5, 4] : [4, 4, 4]);
+    }
+  }
+);

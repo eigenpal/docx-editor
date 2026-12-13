@@ -110,16 +110,23 @@ test('both editors use the minor theme font for printable codes from a missing L
   });
 });
 
-test('both editors preserve balanced spaces next to a ballot box during label edits', async () => {
+test('both editors keep balanced spaces beside ballot boxes during toggles and edits', async () => {
   const run = (text: string) =>
     `<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Option"/><w:enabled/>' +
+    '<w:checkBox><w:sizeAuto/></w:checkBox></w:ffData></w:fldChar></w:r>' +
+    '<w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
   const form =
     '<w:tbl><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc>' +
     `<w:p>${run('☐')}${run(' ')}${run('Option')}</w:p>` +
     `<w:p>${run('Label')}${run(' ')}${run('☒')}</w:p>` +
+    `<w:p>${run('Left')}${run(' ')}${field}${run(' ')}${run('Right')}</w:p>` +
     '</w:tc></w:tr></w:tbl><w:p/>';
-  await checkPeers(form, 15, [['Label']], {
+  await checkPeers(form, 15, [['Label', 'Right']], {
     balanced: true,
+    checkbox: true,
     measurer: {
       measure: (text, style) =>
         [...text].reduce((width, c) => width + (c === ' ' ? 3 : 8) + style.characterSpacingPt, 0),
@@ -135,7 +142,7 @@ test('both editors preserve balanced spaces next to a ballot box during label ed
             )
           : []
       );
-      expect(gaps).toEqual([6, 6]);
+      expect(gaps).toEqual([6, 6, 6, 6]);
     },
   });
 });

@@ -162,6 +162,15 @@ function plainText(piece: FieldAwarePiece): boolean {
   );
 }
 
+// With w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1, 17.15.3.3),
+// a FORMCHECKBOX (17.16.5.20, w:checkBox, CT_FFCheckBox, 17.16.7) balances the
+// space beside it like a literal ballot box. The field itself stays indivisible.
+function spaceNeighbor(piece: FieldAwarePiece): boolean {
+  return (
+    plainText(piece) || (piece.fieldAtom?.formControl?.kind === 'checkbox' && !piece.style.hidden)
+  );
+}
+
 /** Whether a character makes its neighboring space take the balanced width. */
 function balancesAdjacentSpace(
   piece: FieldAwarePiece | undefined,
@@ -249,7 +258,9 @@ function collectSpaceRuns(
   const before = pieces[first - 1];
   let previous: { piece: FieldAwarePiece | undefined; character: string | undefined } = {
     piece:
-      before && plainText(before) && followsInSource(before, pieces[first]!) ? before : undefined,
+      before && spaceNeighbor(before) && followsInSource(before, pieces[first]!)
+        ? before
+        : undefined,
     character: before ? lastCharacter(before.text) : undefined,
   };
   // The open run: its pieces and cuts, and its length in spaces.
@@ -295,7 +306,7 @@ function collectSpaceRuns(
   const after = pieces[end];
   if (run.length > 0)
     close(
-      after && plainText(after) && followsInSource(pieces[end - 1]!, after) ? after : undefined,
+      after && spaceNeighbor(after) && followsInSource(pieces[end - 1]!, after) ? after : undefined,
       after?.text === undefined || after.text === ''
         ? undefined
         : String.fromCodePoint(after.text.codePointAt(0)!)
