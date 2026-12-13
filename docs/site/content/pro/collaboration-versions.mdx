@@ -200,7 +200,9 @@ The server upgrades a room only when all of these are true:
 | The new room equals the export in every XML part, media file, and link target. | `check-failed` |
 | The state and the export can be read. | `error`, with a code |
 
-A room that is not upgraded stays unchanged in storage. The server refuses its connections with `saved-room-unavailable`, and sends a `room-upgrade-refused` event to `onEvent`. Migrate that room with [Migrate rooms on a server](#migrate-rooms-on-a-server).
+For these checks, the server leaves the stored room unchanged. It sends `saved-room-unavailable` to the client and `room-upgrade-refused` to `onEvent`. Repair the export with the original build or [migrate the room offline](#migrate-rooms-on-a-server).
+
+Check storage errors separately. A failed `backUp` can stop the upgrade without a `room-upgrade-refused` event. Verify the backup before you retry. If a conditional save returns `false`, the server reports `room-store-conflict` and sends `room-upgrade-pending` to the client. Load the latest state before you retry. Never force a stale write.
 
 - **Adopt before the format changes.** A room gets its export when the server first loads or stores it with the extension. A room that nobody opens before the next format change has no export. To give every room an export, run [Export existing rooms once](#export-existing-rooms-once).
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
@@ -284,18 +286,18 @@ The upgrade column describes moving from the previous stable release. Matching f
 | 2.25.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
 | 2.26.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
 | 2.27.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
-| 2.28.0  | `docx-collaboration:1.4.2.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.28.0  | `docx-collaboration:1.4.2.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.29.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
 | 2.30.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
 | 2.31.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
-| 2.32.0  | `docx-collaboration:1.5.2.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.32.0  | `docx-collaboration:1.5.2.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.33.0  | `docx-collaboration:1.5.2.1` | Same format; no room migration            |
-| 2.34.0  | `docx-collaboration:1.5.3.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.34.0  | `docx-collaboration:1.5.3.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.35.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
 | 2.36.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
 | 2.37.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
-| 2.38.0  | `docx-collaboration:1.5.4.1` | [Export and reseed](#upgrade-saved-rooms) |
-| 2.39.0  | `docx-collaboration:1.5.5.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.38.0  | `docx-collaboration:1.5.4.1` | [Plan migration](#upgrade-at-a-glance)    |
+| 2.39.0  | `docx-collaboration:1.5.5.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.40.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
@@ -306,7 +308,9 @@ The upgrade column describes moving from the previous stable release. Matching f
 
 {/* collaboration-releases:end */}
 
-To upgrade, export each room with the release your servers run, then follow [Upgrade saved rooms](#upgrade-saved-rooms) and the steps for your target format:
+First [check both builds](#check-an-upgrade-before-deployment). For a live upgrade, follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge). For offline migration, export each room with its original build and follow [Upgrade saved rooms](#upgrade-saved-rooms).
+
+Use the following steps for the formats you cross.
 
 | Your servers run | Release-specific steps |
 | --- | --- |
@@ -316,7 +320,7 @@ To upgrade, export each room with the release your servers run, then follow [Upg
 | 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 | 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 | 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
-| 2.39.0 to 2.43.0 | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
+| `docx-collaboration:1.5.5.1` (includes 2.39.0 through 2.44.0 and compatible bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 
 Refuse clients with a different format. A compatible client does not make an older room compatible.
 

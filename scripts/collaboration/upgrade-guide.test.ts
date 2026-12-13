@@ -5,6 +5,16 @@ import { GUIDE, ROOT, json, read } from './common.mjs';
 
 const guide = read(GUIDE);
 
+test('the room guide includes the last pre-bridge release and distinguishes storage errors', () => {
+  expect(guide).toContain('## Upgrade at a glance');
+  const steps = guide.split('{/* collaboration-releases:end */}')[1];
+  const row = steps.split('\n').find((line) => line.startsWith('| `docx-collaboration:1.5.5.1`'));
+  expect(row).toContain('2.44.0');
+  expect(row).toContain('#upgrade-rooms-to-format-1662');
+  expect(guide).toContain('`room-store-conflict`');
+  expect(guide).toContain('without a `room-upgrade-refused` event');
+});
+
 test('the agent index and both setup pages lead to the bridge check', () => {
   const description = guide.match(/^description: (.+)$/m)?.[1] ?? '';
   expect(description).toContain('COLLABORATION_FORMAT_VERSION');
