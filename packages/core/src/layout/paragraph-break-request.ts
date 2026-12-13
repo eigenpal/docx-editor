@@ -174,6 +174,8 @@ export function bodyParagraphBreakKey(
 
 /** Named internal boundary; the exported positional breakParagraph API remains compatible. */
 export interface ParagraphBreakRequest {
+  /** Body projection input independent of a link target. Omitted in cell flows. */
+  readonly bodyLineUnit?: number | null;
   readonly paragraph: OoxmlNode;
   readonly paragraphId: string;
   readonly indentLeft: number;

@@ -88,7 +88,7 @@ export interface SectionPrepass {
   readonly projectionEpoch: string;
   readonly prepared: PreparedBlock[];
   readonly keys: string[];
-  readonly paragraphDocumentOrder: ReadonlyMap<string, number>;
+  readonly paragraphDocumentOrder: { ranks?: ReadonlyMap<string, number> };
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly tocToken: string;

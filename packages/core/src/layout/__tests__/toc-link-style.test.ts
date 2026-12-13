@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { readOoxmlPart, type FieldResultsMode, type OoxmlPart } from '@docx-editor.dev/core/store';
+import { measuredParagraphTestRecorder } from '../paragraph-break-request.ts';
+import { createSessionBreakCache } from '../layout-cache.ts';
+import {
+  hyperlinkTargetOf,
+  type OoxmlNode,
+  readOoxmlPart,
+  type FieldResultsMode,
+  type OoxmlPart,
+} from '@docx-editor.dev/core/store';
 import {
   buildStyleCascadeTable,
   createFixedMeasurer,
@@ -319,4 +327,54 @@ test('reusing TOC boundaries still detects a link added to a result paragraph', 
   expect(tocLinkRanges(part, cascade).size).toBe(0);
   expect(tocLinkRanges(edited, cascade).size).toBe(1);
   expect(tocLinkRanges(part, cascade).size).toBe(0);
+});
+
+test('repeated contents entries retain each projected link, source range, and tab leader', () => {
+  const entry = (anchor: string, leader = 'dot', extra = '') =>
+    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9350" w:leader="dot"/></w:tabs></w:pPr>' +
+    `<w:hyperlink w:anchor="${anchor}"${extra}><w:r><w:t>Chapter</w:t></w:r>` +
+    `<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="${leader}"/></w:r>` +
+    '<w:r><w:t>3</w:t></w:r></w:hyperlink></w:p>';
+  const part = documentOf(
+    `<w:p>${tocBegin()}</w:p>` +
+      entry('a') +
+      entry('b') +
+      entry('c') +
+      entry('d', 'hyphen') +
+      entry('e', 'dot', ' w:tooltip="other"') +
+      `<w:p>${tocEnd}</w:p>` +
+      entry('f')
+  );
+  const options = {
+    measurer: createFixedMeasurer(6, 14),
+    styleCascade: buildStyleCascadeTable(styles.root),
+    projectLink: (node: OoxmlNode) =>
+      node.kind === 'hyperlink' ? { id: node.id, ...hyperlinkTargetOf(node, () => null) } : null,
+    projectionTokenForParagraph: (node: OoxmlNode) => node.id,
+  };
+  const expected = layoutSemanticDocument(part, 1, options);
+  const log = measuredParagraphTestRecorder();
+  try {
+    const actual = layoutSemanticDocument(part, 1, {
+      ...options,
+      cache: createSessionBreakCache(),
+    });
+    expect(actual.pages).toEqual(expected.pages);
+    const labels = actual.pages
+      .flatMap((page) => paragraphFragmentsOf(page))
+      .flatMap((p) => p.lines)
+      .flatMap((line) => line.spans)
+      .filter((span) => span.text === 'Chapter');
+    expect(labels.map((span) => span.link?.anchor)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(labels.map((span) => log.paragraphIds.includes(span.range.paragraphId))).toEqual([
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+  } finally {
+    log.dispose();
+  }
 });

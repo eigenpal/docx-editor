@@ -26,6 +26,8 @@ import {
 } from './table-cell-width-placement.ts';
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import {
+  sameCellBreakProperties,
+  sameInputsExceptWidth,
   cellAvailableWidth,
   cellParagraphBreakInputs,
   cellParagraphInputs,
@@ -33,6 +35,7 @@ import {
   memoizedCellParagraphInputs,
 } from './cell-paragraph-inputs.ts';
 import { cellBreakKeyPartsMatch, type CellBreakKeyParts } from './cell-break-key.ts';
+import { keptCellLine } from './single-cell-placement.ts';
 import { alignCellLine } from './cell-line-alignment.ts';
 import { rowsClearOutOfCellFloats } from './cell-anchor-layout.ts';
 import { directionalListFirstLineShift } from './list-marker.ts';
@@ -263,41 +266,6 @@ function placedFrom(line: LineRecord, pending: PendingLine): boolean {
   );
 }
 
-function sameProperties(a: readonly OoxmlProperty[], b: readonly OoxmlProperty[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index += 1) {
-    const x = a[index]!;
-    const y = b[index]!;
-    if (x === y) continue;
-    if (x.localName !== y.localName) return false;
-    const left = x.attributes;
-    const right = y.attributes;
-    if (left === right) continue;
-    if (!left || !right) return false;
-    const keys = Object.keys(left);
-    if (keys.length !== Object.keys(right).length) return false;
-    for (const key of keys) if (left[key] !== right[key]) return false;
-  }
-  return true;
-}
-
-function sameInputsExceptWidth(a: ParagraphLayoutInputs, b: ParagraphLayoutInputs): boolean {
-  if (a === b) return true;
-  // Key loops without key arrays: this runs for every moved cell.
-  let count = 0;
-  for (const key in a) {
-    count += 1;
-    if (
-      key !== 'available' &&
-      a[key as keyof ParagraphLayoutInputs] !== b[key as keyof ParagraphLayoutInputs]
-    )
-      return false;
-  }
-  for (const _key in b) count -= 1;
-  return count === 0;
-}
-
 function onlyMovableFields(block: ParagraphFragmentRecord): boolean {
   if (movableBlocks.has(block)) return true;
   for (const field in block) if (!MOVABLE_FIELDS.has(field)) return false;
@@ -384,6 +352,13 @@ function moveCell(
   compact?: CellWidthPlacement
 ): TableCellFragmentRecord | null {
   const moved = moveCellParagraph(cell, placed, context, undefined, compact);
+  if (
+    moved &&
+    moved.block === placed.blocks[0] &&
+    placed.box.x === moved.x &&
+    placed.box.width === moved.width
+  )
+    return placed;
   // Row finalize resolves `borders` again in the same key position.
   return (
     moved && {
@@ -498,7 +473,7 @@ function moveCellParagraph(
       rowsClearOutOfCellFloats(deps, paragraph.id),
       known.parts
     ) ||
-    !sameProperties(properties, known.properties)
+    !sameCellBreakProperties(properties, known.properties)
   )
     return null;
   // The entry placement read: every key input but width matches, so a fresh placement at this
@@ -659,6 +634,27 @@ function moveCellParagraph(
   const old = block.lines[0]!;
   const pending = lines?.length === 1 ? lines[0]! : undefined;
   if (!pending || !placedFrom(old, pending) || !lineHolds(pending, available)) return null;
+  // A page break can leave most rows at exactly the old position.
+  // Reuse only a checked single-line placement, never a width recipe.
+  if (
+    rowTop === undefined &&
+    !compact &&
+    !context.capture &&
+    inputs === known.inputs &&
+    properties === known.properties &&
+    keptCellLine(lines!, block, flowLeft, available)
+  ) {
+    deps.onCellBreakKey?.(known.key);
+    return {
+      block,
+      x,
+      width,
+      insets,
+      flowWidth: flowRight - flowLeft,
+      contentTop: Number.NaN,
+      contentBottom: Number.NaN,
+    };
+  }
   const firstLineOffset = directionalListFirstLineShift(
     undefined,
     indent,

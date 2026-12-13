@@ -1,4 +1,5 @@
 import { WML_NAMESPACE_URI, type OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { ExclusionZone } from './drawing-exclusion.ts';
 import { paragraphMergeGroupOf } from './story-roots.ts';
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
@@ -129,7 +130,14 @@ export function createRowProbeReuse(
   previous?: ReadonlyMap<string, PreviousRow>
 ) {
   let probe:
-    | { row: SemanticTableRow; result: Placement; deps: TableFlowDeps; left: number; top: number }
+    | {
+        row: SemanticTableRow;
+        result: Placement;
+        deps: TableFlowDeps;
+        left: number;
+        top: number;
+        zones: readonly ExclusionZone[] | undefined;
+      }
     | undefined;
   const ordinary = (row: SemanticTableRow, deps: TableFlowDeps): boolean => {
     const facts = rowFacts(row);
@@ -163,9 +171,9 @@ export function createRowProbeReuse(
     },
     measure(row: SemanticTableRow, left: number, top: number, deps: TableFlowDeps): number {
       probe = undefined;
-      const zones = !!deps.pageExclusionZones?.().length;
-      const reusable = !zones && ordinary(row, deps);
-      if (!reusable && (zones || !singlePassRow(row))) {
+      const zones = deps.pageExclusionZones?.();
+      const reusable = !zones?.length && ordinary(row, deps);
+      if (!reusable && !singlePassRow(row)) {
         return measureRowHeight(
           row,
           cols,
@@ -174,7 +182,7 @@ export function createRowProbeReuse(
           deps,
           cellSpacingPt,
           undefined,
-          zones ? top : undefined
+          zones?.length ? top : undefined
         );
       }
       // An unchanged row at its old top: the exact probe result, rebuilt for the new widths.
@@ -190,13 +198,16 @@ export function createRowProbeReuse(
           top,
           false,
           0,
-          measuringFlowDeps(deps, false),
+          // An inline-only w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) publishes no
+          // anchors. Keep the wp:anchor (CT_Anchor, §20.4.2.3) wrap zones at
+          // its measured origin. Only this placement can use the result.
+          measuringFlowDeps(deps, !!zones?.length),
           cellSpacingPt
         );
       // A row rebuilt at a new top is remembered there, so the next pass can move it in place.
       if (reusable && cellSpacingPt === 0 && (!reused || previousRowRecord(before!).box.y !== top))
         rememberRowPlacement(row, result, top, deps);
-      if (result.remainder === null) probe = { row, result, deps, left, top };
+      if (result.remainder === null) probe = { row, result, deps, left, top, zones };
       return result.record.box.height;
     },
     /** What a `measure` call that keeps no probe leaves behind: no probe to take. */
@@ -228,14 +239,9 @@ export function createRowProbeReuse(
   ): Placement | null {
     const known = probe;
     probe = undefined;
-    if (
-      !known ||
-      known.row !== row ||
-      known.left !== left ||
-      known.top !== top ||
-      deps.pageExclusionZones?.().length
-    )
-      return null;
+    if (!known || known.row !== row || known.left !== left || known.top !== top) return null;
+    const zones = deps.pageExclusionZones?.();
+    if (known.zones !== zones && (known.zones?.length || zones?.length)) return null;
     // Only the placement flag differs in the derived inputs. Probe comparison
     // treats its omitted and false values alike, as in sameProbeValue.
     if (latest?.source === known.deps && latest.placed === deps) {

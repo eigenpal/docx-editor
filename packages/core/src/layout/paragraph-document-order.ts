@@ -77,3 +77,32 @@ export function paragraphDocumentOrderOf(
   }
   return order;
 }
+
+/**
+ * A floating w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) or drawing can
+ * compare an anchor with a w:p (CT_P, §17.3.1.22) inside a w:tc (CT_Tc,
+ * §17.4.65). Only build the ranks if wrap actually asks. Keep the ranks
+ * alone across passes, so an unused lookup never retains old table trees.
+ */
+export function paragraphOrderForWrap(
+  memo: { ranks?: ReadonlyMap<string, number> },
+  prepared: Parameters<typeof paragraphDocumentOrderOf>[0],
+  contentWidth: number,
+  styleCascade: StyleCascadeTable | undefined,
+  displayMode: RevisionDisplayMode,
+  authorFilter?: RevisionAuthorFilter,
+  compatibilityMode?: number
+): Pick<ReadonlyMap<string, number>, 'get'> {
+  return {
+    get(id) {
+      return (memo.ranks ??= paragraphDocumentOrderOf(
+        prepared,
+        contentWidth,
+        styleCascade,
+        displayMode,
+        authorFilter,
+        compatibilityMode
+      )).get(id);
+    },
+  };
+}

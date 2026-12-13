@@ -582,7 +582,13 @@ function resolveRow(
         'top',
       textDirection: readCellTextDirection(cellProperties),
       margins: cellMargins,
-      borders: mergeCellBorders(conditionalBorders, ownBorders),
+      // An absent w:tcBorders (CT_TcBorders, ECMA-376 Part 1 §17.4.66)
+      // leaves every inherited side and diagonal intact. Keep the shared
+      // box so identical grids on successive pages can share their strokes.
+      borders:
+        ownBorders === EMPTY_CELL_BORDER_BOX
+          ? conditionalBorders
+          : mergeCellBorders(conditionalBorders, ownBorders),
       ...(rowTableBorders ? { rowTableBorders } : {}),
       ...(shading === undefined ? {} : { shading }),
       preferredWidth,

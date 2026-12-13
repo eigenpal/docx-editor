@@ -223,7 +223,7 @@ interface PlacedParagraphEntry {
  */
 export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
   readonly cursorY: () => number;
-  readonly paragraphOrder: ReadonlyMap<string, number>;
+  readonly paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>;
   readonly drawingLayout: InlineDrawingLayoutContext | undefined;
   readonly displayMode: PlacementOptions['displayMode'];
   readonly revisionAuthorFilter?: PlacementOptions['revisionAuthorFilter'];

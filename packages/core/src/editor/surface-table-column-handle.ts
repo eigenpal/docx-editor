@@ -35,6 +35,7 @@ import type {
 } from '../layout/semantic-records.ts';
 import {
   tableInteractionIndex,
+  tableOccurrencesOnPage,
   type TableInteractionOccurrence,
 } from '../layout/semantic-table-interaction.ts';
 import type { HostTimers } from './host-realm.ts';
@@ -185,8 +186,8 @@ function fragmentsOnPage(
   pageIndex: number
 ): Map<TableFragmentRecord, TableInteractionOccurrence> {
   const fragments = new Map<TableFragmentRecord, TableInteractionOccurrence>();
-  for (const occ of tableInteractionIndex(layout).occurrences) {
-    if (occ.pageIndex !== pageIndex || !occ.editable) continue;
+  for (const occ of tableOccurrencesOnPage(layout, pageIndex)) {
+    if (!occ.editable) continue;
     if (!fragments.has(occ.table)) fragments.set(occ.table, occ);
   }
   return fragments;
@@ -194,19 +195,22 @@ function fragmentsOnPage(
 
 /** `target`'s column where it is painted now: on its page, or on another page of its table. */
 function place(layout: SemanticLayout, target: Target): Placed | null {
-  let other: Placed | null = null;
-  // A header or footer story can paint one fragment record on many pages: each page counts.
-  const seen = new Map<TableFragmentRecord, number>();
-  for (const occ of tableInteractionIndex(layout).occurrences) {
-    if (occ.table.tableId !== target.tableId || seen.get(occ.table) === occ.pageIndex) continue;
-    seen.set(occ.table, occ.pageIndex);
-    const found = columnOf(occ.table, target.gridColumnId);
-    if (!found) continue;
-    const placed = { occ, table: occ.table, ...found, origin: occ.pageContentBox };
-    if (occ.pageIndex === target.pageIndex) return placed;
-    other ??= placed;
-  }
-  return other;
+  // The target page wins. Search other pages only when a move removed
+  // the column from that page. A shared header can appear on many pages.
+  const locate = (rows: readonly TableInteractionOccurrence[]): Placed | null => {
+    const seen = new Set<TableFragmentRecord>();
+    for (const occ of rows) {
+      if (occ.table.tableId !== target.tableId || seen.has(occ.table)) continue;
+      seen.add(occ.table);
+      const found = columnOf(occ.table, target.gridColumnId);
+      if (found) return { occ, table: occ.table, ...found, origin: occ.pageContentBox };
+    }
+    return null;
+  };
+  return (
+    locate(tableOccurrencesOnPage(layout, target.pageIndex)) ??
+    locate(tableInteractionIndex(layout).occurrences)
+  );
 }
 
 /**
@@ -690,18 +694,21 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
 
   // ── Hover and paint ─────────────────────────────────────────────────────────────────────
 
-  /** The caret's column, so the keyboard can reach a transparent pill without a pointer. */
-  function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
-    const paragraphId = selection.head.paragraphId;
-    // The row handle already checked membership. Avoid a second document
-    // scan for a caret outside a w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65).
-    if (!tableContextAt(layout, paragraphId)) return null;
-    for (const occ of tableInteractionIndex(layout).occurrences) {
+  // A split w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65) takes its first
+  // non-repeated occurrence. Remember only the most recent lookup per
+  // immutable page, including misses on pages before the caret.
+  const caretColumns = new WeakMap<
+    readonly TableInteractionOccurrence[],
+    { id: string; target: Target | null }
+  >();
+  function columnForParagraph(
+    rows: readonly TableInteractionOccurrence[],
+    id: string
+  ): Target | null {
+    for (const occ of rows) {
       if (occ.row.isHeaderRepeat) continue;
       const cell = occ.row.cells.find((entry) =>
-        entry.blocks.some(
-          (block) => block.kind === 'paragraph' && block.paragraphId === paragraphId
-        )
+        entry.blocks.some((block) => block.kind === 'paragraph' && block.paragraphId === id)
       );
       if (!cell?.gridColumnId) continue;
       return {
@@ -709,6 +716,23 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         gridColumnId: cell.gridColumnId,
         pageIndex: occ.pageIndex,
       };
+    }
+    return null;
+  }
+
+  /** The caret's column, so the keyboard can reach a transparent pill without a pointer. */
+  function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
+    const id = selection.head.paragraphId;
+    if (!tableContextAt(layout, id)) return null;
+    for (let i = 0; i < layout.pages.length; i++) {
+      const rows = tableOccurrencesOnPage(layout, i);
+      if (!rows.length) continue;
+      let known = caretColumns.get(rows);
+      if (known?.id !== id) {
+        known = { id, target: columnForParagraph(rows, id) };
+        caretColumns.set(rows, known);
+      }
+      if (known.target) return known.target;
     }
     return null;
   }

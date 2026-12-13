@@ -6,12 +6,18 @@
 
 import { lineContentEdges } from './pending-line.ts';
 import {
+  type LineSegment,
   fragmentParagraphs,
   lineSegments,
   logicalLineSegments,
   segmentOverlap,
 } from './line-segments.ts';
-import { xWithinLine, rangeBandsWithinLine, mergeLineRangeBands } from './line-geometry.ts';
+import {
+  xWithinLine,
+  rangeBandsWithinLine,
+  mergeLineRangeBands,
+  orderedSpanBands,
+} from './line-geometry.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
@@ -361,6 +367,32 @@ export interface KeyedRange {
   readonly to: SemanticPosition;
 }
 
+interface SegmentRects {
+  readonly pageIndex: number;
+  readonly entries: readonly { key: string; rect: SelectionRect }[];
+}
+
+export interface ParagraphRanges {
+  readonly measured?: WeakMap<LineSegment, SegmentRects>;
+  readonly ranges: KeyedRange[];
+  ordered: boolean;
+}
+
+// A paragraph can have hundreds of w:rPrChange ranges (CT_RPrChange,
+// ECMA-376 Part 1 §17.13.5.31). With both endpoints in order, ignore
+// ranges ending before the line and stop at the first one starting after it.
+// Nested, unordered or cross-paragraph ranges still use the full scan.
+function firstRangeEndingAfter(ranges: readonly KeyedRange[], start: number): number {
+  let lo = 0;
+  let hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ranges[mid]!.to.offset <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /**
  * Rectangles for MANY ranges in ONE pass over the lines.
  *
@@ -384,41 +416,72 @@ export function keyedRangeRects(
   /** For exact intra-span edge positions (see {@link selectionRects}). */
   measurer?: TextMeasurer
 ): Map<string, SelectionRect[]> {
-  const found = new Map<string, SelectionRect[]>();
-  if (ranges.length === 0) return found;
-  // Dense tracked text has hundreds of independent ranges per page. A
-  // single-paragraph range can only overlap that paragraph's segments.
-  // Keep range order within each bucket, including duplicates. Cross-block
-  // ranges still use document order and the original iteration order.
-  const local = ranges.length >= 8 && ranges.every((r) => r.from.paragraphId === r.to.paragraphId);
-  const byParagraph = new Map<string, KeyedRange[]>();
-  if (local) {
-    for (const range of ranges) {
-      const id = range.from.paragraphId;
-      const bucket = byParagraph.get(id);
-      if (bucket) bucket.push(range);
-      else byParagraph.set(id, [range]);
-    }
+  if (!ranges.length) return new Map();
+  if (ranges.length < 8 || ranges.some((r) => r.from.paragraphId !== r.to.paragraphId))
+    return measureKeyedRanges(layout, pages, measurer, undefined, ranges);
+  const byParagraph = new Map<string, ParagraphRanges>();
+  for (const range of ranges) {
+    const id = range.from.paragraphId;
+    const bucket = byParagraph.get(id);
+    if (bucket) {
+      const previous = bucket.ranges[bucket.ranges.length - 1]!;
+      bucket.ordered &&=
+        previous.from.offset <= range.from.offset && previous.to.offset <= range.to.offset;
+      bucket.ranges.push(range);
+    } else byParagraph.set(id, { ranges: [range], ordered: true });
   }
-  const order = documentOrderIndex(layout);
+  return measureKeyedRanges(layout, pages, measurer, byParagraph);
+}
+
+/** For ranges restricted to one w:p (CT_P, ECMA-376 Part 1 §17.3.1.22),
+ * read only buckets whose paragraphs actually draw on these pages.
+ * Preserve segment order, including merged lines, and range order within a bucket. */
+export function measureKeyedRanges(
+  layout: SemanticLayout,
+  pages: ReadonlySet<number> | undefined,
+  measurer: TextMeasurer | undefined,
+  local: Pick<ReadonlyMap<string, ParagraphRanges>, 'get'> | undefined,
+  ranges: readonly KeyedRange[] = []
+): Map<string, SelectionRect[]> {
+  const found = new Map<string, SelectionRect[]>();
+  const order = local ? undefined : documentOrderIndex(layout);
   for (const page of layout.pages) {
     if (pages && !pages.has(page.index)) continue;
     for (const fragment of paragraphFragmentsOf(page)) {
       for (const line of fragment.lines) {
         for (const segment of lineSegments(line)) {
-          const candidates = local ? byParagraph.get(segment.paragraphId) : ranges;
-          if (!candidates) continue;
-          for (const range of candidates) {
+          const bucket = local?.get(segment.paragraphId);
+          if (local && !bucket) continue;
+          const candidates = bucket?.ranges ?? ranges;
+          const ordered = bucket?.ordered && candidates.length >= 8;
+          // Only complete w:r (CT_R, ECMA-376 Part 1 §17.3.2.25) spans
+          // need no measurement. A segment fixes both the offsets and its
+          // line box. Apply the current cell rotation even on a hit.
+          const memo = ordered && !fragment.clipToBox ? bucket?.measured : undefined;
+          const cached = memo?.get(segment);
+          if (cached?.pageIndex === page.index) {
+            for (const { key, rect } of cached.entries) {
+              const rects = found.get(key) ?? [];
+              rects.push(verticalCellRectInLayout(layout, segment.paragraphId, rect));
+              found.set(key, rects);
+            }
+            continue;
+          }
+          const first = ordered ? firstRangeEndingAfter(candidates, segment.start) : 0;
+          const wholeSpan = ordered ? orderedSpanBands(segment) : undefined;
+          let entries: { key: string; rect: SelectionRect }[] | undefined =
+            memo && wholeSpan ? [] : undefined;
+          for (let i = first; i < candidates.length; i++) {
+            const range = candidates[i]!;
+            if (ordered && range.from.offset >= segment.end) break;
             const overlap = segmentOverlap(layout, segment, range.from, range.to, order);
             if (!overlap) continue;
             const rects = found.get(range.key) ?? [];
-            for (const band of rangeBandsWithinLine(
-              line,
-              overlap.start,
-              overlap.end,
-              measurer,
-              segment
-            )) {
+            const exact = wholeSpan?.(overlap.start, overlap.end);
+            if (!exact) entries = undefined;
+            const bands =
+              exact ?? rangeBandsWithinLine(line, overlap.start, overlap.end, measurer, segment);
+            for (const band of bands) {
               const clipped = clipParagraphBox(
                 {
                   pageIndex: page.index,
@@ -429,10 +492,12 @@ export function keyedRangeRects(
                 fragment.clipToBox ? fragment.box : undefined
               );
               if (!clipped) continue;
+              entries?.push({ key: range.key, rect: clipped });
               rects.push(verticalCellRectInLayout(layout, segment.paragraphId, clipped));
               found.set(range.key, rects);
             }
           }
+          if (entries) memo!.set(segment, { pageIndex: page.index, entries });
         }
       }
     }

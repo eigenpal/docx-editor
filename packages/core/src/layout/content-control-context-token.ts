@@ -3,6 +3,7 @@
 // Publish metadata separately from line breaks. The immutable subtrees carry
 // their own tokens through edits in other parts of the document.
 
+import { CONTROL, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { elementTreeKey } from '../store/package/subtree-memo-policy.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import {
@@ -51,6 +52,7 @@ const contentControlSubtreeTokens = new WeakMap<
 
 export function contentControlSubtreeToken(node: OoxmlNode, depth: number): string {
   if (node.kind === 'textValue') return '';
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & CONTROL)) return '';
   // Paragraph, table and control wrappers are immutable and structurally shared across
   // text edits. Caching only at depth zero left every paragraph INSIDE a block control
   // (a TOC wrapped in `w:sdt` is the common shape) re-walked per part revision.

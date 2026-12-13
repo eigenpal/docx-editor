@@ -118,6 +118,16 @@ export function textEffectRoom(
   // marker that sets no ascent on this line sets no room either.
   const markerAscent = Math.max(0, marker.ascent ?? 0);
   const markerRoom = markerAscent > 0 ? Math.min(markerAscent, Math.max(0, marker.room ?? 0)) : 0;
+  // The font slot and full-size script style keep the w:rPr effects
+  // (CT_RPr, ECMA-376 Part 1 §17.3.2.28). Without one, measuring the
+  // same glyphs again cannot add any room to this line.
+  if (
+    markerRoom === 0 &&
+    (markStyle
+      ? !markStyle.textEffectExtent
+      : !line.spans.some((span) => span.style.textEffectExtent))
+  )
+    return 0;
   const glyphs = { ascent: markerAscent - markerRoom, descent: 0 };
   const grown = { ascent: markerAscent, descent: 0 };
   let effects = markerRoom > 0;

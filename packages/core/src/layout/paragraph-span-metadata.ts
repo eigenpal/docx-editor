@@ -1,7 +1,7 @@
 import type { FieldAwarePiece } from './field-pieces.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
-import { fitTextSpanMarker } from './fit-text-groups.ts';
-import { formFieldPlaceholderMarker } from './fixed-width-spaces.ts';
+import { fitTextGroupOf, fitTextSpanMarker } from './fit-text-groups.ts';
+import { isFormFieldPlaceholder, formFieldPlaceholderMarker } from './fixed-width-spaces.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { StyleSpanRecord } from './semantic-records.ts';
 import { isSplittableSpan, splitSpanParts } from './span-parts.ts';
@@ -16,18 +16,29 @@ export const paragraphSpanMetadata = (
   changeSites?: readonly RevisionAttribution[];
   fieldAtom?: FieldAwarePiece['fieldAtom'];
   noteSeparator?: FieldAwarePiece['noteSeparator'];
-} => ({
-  // A fitted group sets its own spacing; line adjustments read this marker to leave it alone.
-  ...fitTextSpanMarker(piece),
-  // The placeholder of an empty text form field is not white space at a line end.
-  ...formFieldPlaceholderMarker(piece),
-  ...(piece.revisions === undefined ? {} : { revisions: piece.revisions }),
-  ...(piece.changeSites === undefined ? {} : { changeSites: piece.changeSites }),
-  // Rides the same carrier for the same reason: only the paragraph walk knows an atom was a
-  // field, and by paint time its result is indistinguishable from ordinary text.
-  ...(piece.fieldAtom === undefined ? {} : { fieldAtom: piece.fieldAtom }),
-  ...(piece.noteSeparator ? { noteSeparator: piece.noteSeparator } : {}),
-});
+} => {
+  if (
+    piece.revisions === undefined &&
+    piece.changeSites === undefined &&
+    piece.fieldAtom === undefined &&
+    !piece.noteSeparator &&
+    fitTextGroupOf(piece) === undefined &&
+    !isFormFieldPlaceholder(piece)
+  )
+    return {};
+  return {
+    // A fitted group sets its own spacing; line adjustments read this marker to leave it alone.
+    ...fitTextSpanMarker(piece),
+    // The placeholder of an empty text form field is not white space at a line end.
+    ...formFieldPlaceholderMarker(piece),
+    ...(piece.revisions === undefined ? {} : { revisions: piece.revisions }),
+    ...(piece.changeSites === undefined ? {} : { changeSites: piece.changeSites }),
+    // Rides the same carrier for the same reason: only the paragraph walk knows an atom was a
+    // field, and by paint time its result is indistinguishable from ordinary text.
+    ...(piece.fieldAtom === undefined ? {} : { fieldAtom: piece.fieldAtom }),
+    ...(piece.noteSeparator ? { noteSeparator: piece.noteSeparator } : {}),
+  };
+};
 
 /**
  * Mark the spans of a finished line whose bold the measurer synthesizes. Only the measurer knows

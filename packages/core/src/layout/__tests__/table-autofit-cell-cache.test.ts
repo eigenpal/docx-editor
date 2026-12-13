@@ -4,6 +4,7 @@ import { cachedAutofitCellWidths } from '../table-autofit-cell-cache.ts';
 import {
   autofitContextOf,
   carryTableAutofitScope,
+  paragraphContentWidthsPt,
   type AutofitView,
 } from '../table-autofit-widths.ts';
 import { readTableStructure } from '../semantic-table.ts';
@@ -256,4 +257,76 @@ test('changed reference values invalidate a registered complete proof', async ()
     previous = next;
   }
   expect(measurements).toBe(2);
+});
+
+test('AutoFit shares widths only for identical plain text, properties and projection inputs', () => {
+  const run = '<w:r><w:t>same</w:t></w:r>';
+  const content = [
+    run,
+    '<w:bookmarkStart w:id="7" w:name="Here"/>' + run + '<w:bookmarkEnd w:id="7"/>',
+    run,
+    run.replace('<w:r>', '<w:r><w:rPr><w:b/></w:rPr>'),
+    run.replace('<w:t>same</w:t>', '<w:t>sa</w:t><w:t>me</w:t>'),
+    run,
+    '<w:hyperlink w:anchor="Here">' + run + '</w:hyperlink>',
+    run,
+    run,
+  ];
+  const part = load(
+    table(content.map((entry, i) => row(String(i), { first: '<w:p>' + entry + '</w:p>' })))
+  );
+  const root = part.root.children
+    .find((n) => n.kind === 'body')!
+    .children.find((n) => n.kind === 'table')! as OoxmlElement;
+  const paragraphs = readTableStructure(root, 310, 0, styleCascade)!.rows.map(
+    (r) => r.cells[0]!.blocks[0]!
+  );
+  const { view } = fixture();
+  let calls = 0;
+  const deps = {
+    measurer: {
+      ...measurer,
+      measure(text: string, style: Parameters<typeof measurer.measure>[1]) {
+        calls++;
+        return measurer.measure(text, style) * (style.bold ? 2 : 1);
+      },
+    },
+    projectionTokenForParagraph: (p: OoxmlElement) => (p === paragraphs[2] ? 'different' : ''),
+    tocLinkStyleRanges: undefined,
+  };
+  carryTableAutofitScope(null, {}, false, deps);
+  const context = autofitContextOf(deps);
+  const get = (
+    index: number,
+    mode: AutofitView['displayMode'] = 'all-markup',
+    section = context
+  ) => {
+    calls = 0;
+    return paragraphContentWidthsPt(paragraphs[index]!, {
+      context: section,
+      view: { ...view, displayMode: mode },
+      tableCellStyle: undefined,
+    });
+  };
+  const expected = get(0);
+  expect(calls).toBeGreaterThan(0);
+  expect(get(1)).toEqual(expected);
+  expect(calls).toBe(0);
+  const same = { ...deps };
+  const changed = { ...deps, producer: 'new-fonts' };
+  for (const section of [same, changed]) carryTableAutofitScope(null, {}, false, section);
+  expect(get(7, 'all-markup', autofitContextOf(same))).toEqual(expected);
+  expect(calls).toBe(0);
+  expect(get(8, 'all-markup', autofitContextOf(changed))).toEqual(expected);
+  expect(calls).toBeGreaterThan(0);
+  expect(get(2)).toEqual(expected);
+  expect(calls).toBeGreaterThan(0);
+  expect(get(3).max).toBeGreaterThan(expected.max);
+  expect(calls).toBeGreaterThan(0);
+  for (const index of [4, 6]) {
+    expect(get(index)).toEqual(expected);
+    expect(calls).toBeGreaterThan(0);
+  }
+  expect(get(5, 'original')).toEqual(expected);
+  expect(calls).toBeGreaterThan(0);
 });

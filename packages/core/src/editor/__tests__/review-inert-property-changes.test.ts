@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
+import { moveChildToParent } from '../../store/package/ooxml-edit.ts';
+import {
+  inertPropertyChangeInputsOf,
+  withoutInertPropertyChanges,
+} from '../../layout/review-inert-property-changes.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import {
   collectReviewItems,
+  readOoxmlPackage,
   findNode,
   revisionItemsOf,
   reviewItemKey,
@@ -574,4 +580,30 @@ describe('property changes that change nothing', () => {
     expect(view.editor.surface!.session.bodyText()).toContain('txext');
     expect(view.count()).toBe(1);
   });
+});
+
+test('an unchanged paragraph moved into a cell cannot reuse a body formatting decision', () => {
+  const direct = p(`<w:pPr>${style('Strong')}</w:pPr>`, rpr('<w:b/>', ''));
+  const opened = readOoxmlPackage(docx(direct + '<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>'));
+  if (!opened.ok) throw new Error('open');
+  const pkg = opened.package;
+  const storyPart = pkg.parts.get(pkg.mainDocumentPart)!;
+  const body = storyPart.root.children.find((n) => n.kind === 'body')!;
+  const paragraph = body.children.find((n) => n.kind === 'paragraph')!;
+  const table = body.children.find((n) => n.kind === 'table')!;
+  const row = table.children.find((n) => n.kind === 'tableRow')!;
+  const cell = row.children.find((n) => n.kind === 'tableCell')!;
+  const items = revisionItemsOf(storyPart);
+  expect(items).toHaveLength(1);
+  // Exercise the long-queue path without generating dozens of different styles.
+  const queue = Array.from({ length: 70 }, () => items[0]!);
+  const inputs = inertPropertyChangeInputsOf(pkg);
+  expect(withoutInertPropertyChanges(queue, inputs)).toHaveLength(0);
+  expect(withoutInertPropertyChanges(queue, { ...inputs, stylesRoot: null })).toBe(queue);
+  expect(withoutInertPropertyChanges(queue, inputs)).toHaveLength(0);
+  const moved = moveChildToParent(storyPart, paragraph.id, cell.id, cell.children[0]!.id);
+  if (!moved.ok) throw new Error('move');
+  expect(findNode(moved.part, paragraph.id)).toBe(paragraph);
+  const parts = new Map(pkg.parts).set(storyPart.name, moved.part);
+  expect(withoutInertPropertyChanges(queue, { ...inputs, pkg: { ...pkg, parts } })).toBe(queue);
 });

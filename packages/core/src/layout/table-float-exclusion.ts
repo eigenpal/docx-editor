@@ -39,6 +39,7 @@ import { positionedTableOriginX } from './table-origin.ts';
 import { pinnedTableBreak } from './table-pinned-break.ts';
 import { openingRowsBottom } from './table-text-float-break.ts';
 import {
+  withoutFloatingTableZones,
   noOverlapShift,
   tableRefusesOverlap,
   type NoOverlapObstacle,
@@ -179,8 +180,11 @@ function singleColumn(columnWidth: number, textWidth: number): boolean {
 const NO_SHIFT: { readonly dx: number; readonly dy: number; readonly band?: NoOverlapObstacle } =
   Object.freeze({ dx: 0, dy: 0 });
 
-// The deps object belongs to one body pass. Drawing-free probes have no page-relative inputs.
-const bandMemos = new WeakMap<TableFlowDeps, WeakMap<OoxmlElement, Map<number, number>>>();
+// A w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) can need its height
+// for admission, clearance and placement. A wp:anchor (CT_Anchor, §20.4.2.3)
+// also reads the page and column. Keep one full band per table in this pass.
+type MeasuredBand = { frame: string; width: number; height: number; band: number };
+const bandMemos = new WeakMap<TableFlowDeps, WeakMap<OoxmlElement, MeasuredBand>>();
 
 /** Admission keeps long text tables on the existing row-pagination path. */
 export function floatingTableBand(
@@ -189,27 +193,36 @@ export function floatingTableBand(
   deps: TableFlowDeps,
   stopAfter?: number
 ): number {
-  let widths: Map<number, number> | undefined;
-  if (!deps.inlineDrawingLayout) {
-    let tables = bandMemos.get(deps);
-    if (!tables) bandMemos.set(deps, (tables = new WeakMap()));
-    widths = tables.get(table);
-    if (!widths) tables.set(table, (widths = new Map()));
-    const cached = widths.get(width);
-    if (cached !== undefined) return cached;
+  // Non-table wrap zones can move during a page. Measure with them every time.
+  const frame = deps.inlineDrawingLayout
+    ? withoutFloatingTableZones(deps).pageExclusionZones?.().length
+      ? undefined
+      : deps.tableProbeFrame?.()
+    : '';
+  let tables = bandMemos.get(deps);
+  if (frame !== undefined) {
+    const known = tables?.get(table);
+    if (
+      known &&
+      known.width === width &&
+      known.frame === frame &&
+      (!deps.inlineDrawingLayout || stopAfter === undefined || known.height <= stopAfter)
+    )
+      return known.band;
   }
   const structure = floatTableStructure(table, width, deps);
   if (!structure?.float || structure.float.vertAnchor !== 'text') return 0;
   // Text-frame alignments need their own admission math; retain the existing row-flow path.
   // `w:tblOverlap` does not: it moves the table off other floating tables at placement.
   if (structure.float.ySpec) return Infinity;
-  const band =
-    Math.max(0, structure.float.yPt) +
-    probeTableHeight(structure, deps, stopAfter) +
-    (structure.float.distances?.bottom ?? 0);
+  const height = probeTableHeight(structure, deps, stopAfter);
+  const band = Math.max(0, structure.float.yPt) + height + (structure.float.distances?.bottom ?? 0);
   // A capped probe only proves that the rows overflow. Placement and
   // overlap checks must still get the full band.
-  if (Number.isFinite(band)) widths?.set(width, band);
+  if (frame !== undefined && Number.isFinite(band)) {
+    if (!tables) bandMemos.set(deps, (tables = new WeakMap()));
+    tables.set(table, { frame, width, height, band });
+  }
   return band;
 }
 

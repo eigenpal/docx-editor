@@ -102,6 +102,7 @@ import {
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
 import { type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
+import { paragraphOrderForWrap } from './paragraph-document-order.ts';
 import * as tableWrap from './table-float-exclusion.ts';
 import {
   bodyAnchorFrameBase,
@@ -132,7 +133,6 @@ import {
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
-  paragraphDocumentOrderOf,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import {
@@ -1026,14 +1026,7 @@ function* layoutBlocksPass(
           drawingInputsUnchangedByTextEdit
         )
           ? orderSource.paragraphDocumentOrder
-          : paragraphDocumentOrderOf(
-              prepared,
-              contentWidth,
-              styleCascade,
-              displayMode,
-              authorFilter,
-              options.compatibilityMode
-            ),
+          : {},
       ...flowFolds,
       terminalTextTables,
     };
@@ -1041,7 +1034,16 @@ function* layoutBlocksPass(
   if (session && drawingEpoch !== null && projectionEpoch !== null && !prepassValid) {
     session.prepass = prepass;
   }
-  const { prepared, keys, paragraphDocumentOrder, keepsNext, terminalTextTables } = prepass;
+  const { prepared, keys, keepsNext, terminalTextTables } = prepass;
+  const paragraphDocumentOrder = paragraphOrderForWrap(
+    prepass.paragraphDocumentOrder,
+    prepared,
+    contentWidth,
+    styleCascade,
+    displayMode,
+    authorFilter,
+    options.compatibilityMode
+  );
   const flowKeys = markJoinFlowKeys(prepass.flowKeys, options.markJoinsBreakSheet === true);
   const { positionedTables, positionedTablePolicy } = prepass.positioned;
   let unanchoredFrameTables: UnanchoredFrameTables | undefined;
@@ -1583,6 +1585,7 @@ function* layoutBlocksPass(
     if (cacheKey !== null) rememberBreakKey(paragraphId, cacheKey);
     // The placement-dependent flow options are built only when the measured break is absent.
     return breakPreparedParagraphLazily(cache, cacheKey, () => ({
+      bodyLineUnit: options.paragraphLineUnitPt ?? null,
       compatibilityMode: options.compatibilityMode,
       paragraph: entry.paragraph,
       paragraphId,

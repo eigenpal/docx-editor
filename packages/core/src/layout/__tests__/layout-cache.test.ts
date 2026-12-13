@@ -22,6 +22,8 @@ import {
   type PageGeometry,
 } from '../index.ts';
 import { createLayoutSession } from '../layout-session.ts';
+import { fnv1a32 } from '../../store/package/para-id.ts';
+import { matchingPlainParagraph } from '../paragraph-repeat.ts';
 import { measuredParagraphTestRecorder } from '../paragraph-break-request.ts';
 import { sha256FontBytes } from '../../store/package/sha256.ts';
 import {
@@ -188,6 +190,60 @@ describe('repeated paragraphs on one editing surface', () => {
     } finally {
       log.dispose();
     }
+  });
+
+  test('reuses line breaks across bookmark names and positions without sharing source ranges', () => {
+    const run = '<w:r><w:t>Heading</w:t></w:r>';
+    const part = load(
+      '<w:p><w:bookmarkStart w:id="1" w:name="first"/>' +
+        run +
+        '<w:bookmarkEnd w:id="1"/></w:p>' +
+        '<w:p>' +
+        run +
+        '<w:bookmarkStart w:id="2" w:name="second"/><w:bookmarkEnd w:id="2"/></w:p>' +
+        '<w:p><w:bookmarkStart w:id="3" w:name="third"/><w:r><w:rPr><w:b/></w:rPr><w:t>Heading</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>'
+    );
+    const expected = lay(part, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(2);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('repeated page breaks and paragraph borders preserve authored spans and page positions', () => {
+    const border = '<w:pPr><w:pBdr><w:top w:val="single" w:sz="8"/></w:pBdr></w:pPr>';
+    const label = '<w:p>' + border + '<w:r><w:rPr><w:iCs/></w:rPr><w:t>Heading</w:t></w:r></w:p>';
+    const page = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    const part = load(
+      (label + page).repeat(4) +
+        label.replace('w:sz="8"', 'w:sz="12"') +
+        label.replace('<w:iCs/>', '')
+    );
+    const expected = lay(part, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(expected);
+      expect(log.paragraphIds.length).toBeLessThan(7);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('a label hash collision cannot share AutoFit widths or line breaks', () => {
+    const a = '03TJNF9UR79N5';
+    const b = '6XT3HMP';
+    expect(fnv1a32(a)).toBe(fnv1a32(b));
+    const part = load(paragraph(a) + paragraph(b) + paragraph(b));
+    const body = part.root.children.find((child) => child.kind === 'body')!;
+    const [first, second, third] = body.children.filter((child) => child.kind === 'paragraph');
+    const owner = {};
+    expect(matchingPlainParagraph(owner, first!)).toBeUndefined();
+    expect(matchingPlainParagraph(owner, second!)).toBeUndefined();
+    expect(matchingPlainParagraph(owner, third!)).toBe(second!);
+    expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(lay(part, 0).pages);
   });
 
   test('reuses a mixed-style label only when the run boundaries match', () => {

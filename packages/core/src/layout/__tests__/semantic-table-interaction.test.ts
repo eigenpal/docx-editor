@@ -11,6 +11,7 @@ import {
   sheetToPageContent,
   tableInteractionHitIdentity,
   tableInteractionIndex,
+  tableOccurrencesOnPage,
   tableInteractionTargetIdentity,
   resolveTableInteractionInsertHit,
 } from '../semantic-table-interaction.ts';
@@ -430,4 +431,20 @@ describe('table interaction geometry', () => {
       expect(tableInteractionHitIdentity(hitRow0)).not.toBe(tableInteractionHitIdentity(hitRow0b));
     }
   });
+});
+
+test('table occurrences follow the page position and the interaction index follows the revision', () => {
+  const first = layout(load(`<w:tbl>${tr(tc(p('A')))}</w:tbl>`));
+  const rows = tableOccurrencesOnPage(first, 0);
+  expect(rows).toHaveLength(1);
+  const next = { ...first, revision: first.revision + 1 };
+  expect(tableOccurrencesOnPage(next, 0)).toBe(rows);
+  const index = tableInteractionIndex(next);
+  expect(index.sourceRevision).toBe(next.revision);
+  expect(index.occurrences[0]).toBe(rows[0]);
+  const moved = { ...next, pages: [...layout(load(p('B'))).pages, ...next.pages] };
+  expect(tableOccurrencesOnPage(moved, 0)).toEqual([]);
+  expect(tableOccurrencesOnPage(moved, 1)).toEqual([{ ...rows[0], pageIndex: 1 }]);
+  expect(tableOccurrencesOnPage(moved, 2)).toEqual([]);
+  expect(rows[0]!.pageIndex).toBe(0);
 });
