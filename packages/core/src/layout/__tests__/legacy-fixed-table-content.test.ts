@@ -79,6 +79,31 @@ describe('legacy fixed table content edges', () => {
       expect(cellContentInsets(s.rows[0]!.cells[0]!, true).right).toBe(5.4);
     }
   });
+  test('an odd stroke gives its extra twip to the outside of the leading edge', () => {
+    const narrow = '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar>';
+    for (const width of ['auto', 'dxa']) {
+      for (const [size, outer, inner] of [
+        [2, 3, 2],
+        [3, 4, 3],
+        [4, 5, 5],
+        [5, 6, 6],
+        [6, 8, 7],
+      ] as const) {
+        const rule = `<w:tcBorders><w:left w:val="single" w:sz="${size}"/></w:tcBorders>`;
+        const doc = document(narrow, rule, 120, width);
+        const s = structure(doc);
+        expect(tableOriginX(s, 300)).toBeCloseTo(6 - outer / 20, 8);
+        const first = s.rows[0]!.cells[0]!;
+        expect(cellContentInsets(first, true).left).toBeCloseTo(inner / 20, 8);
+        expect(first.borders.left).toMatchObject({ widthPt: size / 8 });
+        expect(s.columnWidthsPt).toEqual([50, 50]);
+        const wide = structure(document('', rule, 120, width));
+        expect(tableOriginX(wide, 300)).toBeCloseTo(6 - 5.4, 8);
+        expect(cellContentInsets(wide.rows[0]!.cells[0]!, true).left).toBeCloseTo(5.4);
+      }
+    }
+  });
+
   test('zero and signed indents retain the complete authored displacement', () => {
     for (const indent of [-200, 0, 987]) {
       const s = structure(document('', '', indent));

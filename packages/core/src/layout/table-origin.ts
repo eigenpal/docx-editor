@@ -3,6 +3,7 @@ import type {
   TableAnchorFrames,
   TableFloatPosition,
 } from './semantic-table.ts';
+import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
 import { contentInsets, simpleRulePt } from './table-cell-geometry.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 
@@ -92,7 +93,14 @@ export function legacyLeadingInsetPt(
   const cell = structure.bidiVisual ? structure.rows[0]?.cells.at(-1) : structure.rows[0]?.cells[0];
   const margin = cell?.margins.left ?? 0;
   if (structure.bidiVisual && use === 'placement') return margin;
-  return Math.max(margin, simpleRulePt((cell?.contentBorders ?? cell?.borders)?.left) / 2);
+  const rule = (cell?.contentBorders ?? cell?.borders)?.left;
+  const half = simpleRulePt(rule) / 2;
+  return Math.max(
+    margin,
+    use === 'placement' && !structure.float && structure.cellSpacingPt === 0
+      ? legacyOuterHalfPt(rule, half)
+      : half
+  );
 }
 
 /**

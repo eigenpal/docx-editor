@@ -2,6 +2,7 @@ import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-edit
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
 import { readBorderSide, type TableBorderBox } from './table-borders.ts';
+import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { cellSpacingGeometry } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -336,7 +337,7 @@ export function legacyFixedTableContentOffset(
   const inset = spaced
     ? spacedContentInsetPt(rows, edge, side, shape, tableBorders!)
     : leadingAlignment && rule.state === 'edge'
-      ? Math.max(leading, rule.widthPt / 2)
+      ? Math.max(leading, placed ? legacyOuterHalfPt(rule, rule.widthPt / 2) : rule.widthPt / 2)
       : leading;
   if (inset === undefined) return undefined;
   return side === 'left' && inset !== 0 ? -inset : inset;

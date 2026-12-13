@@ -198,3 +198,20 @@ test('both editors center the grid including a skipped trailing column', async (
     },
   });
 });
+
+test('both editors split an odd border at the leading grid line', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="3600"/><w:tblInd w:type="dxa" w:w="120"/>' +
+    '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="3600"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
+    '<w:tcBorders><w:left w:val="single" w:sz="6"/></w:tcBorders></w:tcPr>' +
+    '<w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(source, 14, [['Item']], {
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!;
+      expect(table.box.x).toBeCloseTo(6 - 8 / 20);
+      expect(first.borders?.left?.widthPt).toBe(0.75);
+      expect(first.blocks[0]!.box.x - first.box.x).toBeCloseTo(7 / 20);
+    },
+  });
+});
