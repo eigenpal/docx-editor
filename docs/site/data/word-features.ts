@@ -655,7 +655,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'You can drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Square wrapping respects text distances, quarter turns, and cell margins, including in header and footer tables. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
+      'Both adapters let you drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Square wrapping respects text distances, quarter turns, and cell margins, including in header and footer tables. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
   },
   {
     id: 'images.bmp-webp',
