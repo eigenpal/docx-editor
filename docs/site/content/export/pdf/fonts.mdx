@@ -85,6 +85,24 @@ PDF export reports the same families as the editor's font notice. A family drawn
 
 A substitute from a font source follows the same rule. A substitution with `match: 'similar'` or `match: 'coverage'` is reported. A substitution with no `match` keeps the widths, so strict export accepts it. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
 
+## Save emoji fonts for PDF export
+
+Install `@docx-editor.dev/fonts` and save both fonts during deployment. Add `--check` to verify the fonts and license notices offline.
+
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror ./fonts --emoji-only
+```
+
+Reuse one resolver across exports. It reads the local files on demand and never contacts a CDN.
+
+```ts
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { localEmojiFonts } from '@docx-editor.dev/fonts/server/node';
+
+const emoji = localEmojiFonts('./fonts');
+const result = await exportPdf(bytes, { fallbackFonts: emoji });
+```
+
 ## Add Chinese, Japanese, and Korean text
 
 The converter has no CJK font. If the server has no suitable font, install the optional peer:

@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
@@ -14,6 +15,7 @@ import { docx, paragraph } from './fixture.ts';
 test('an emoji paints its palette layers in color and stays extractable as text', async () => {
   const result = await exportPdf(docx(paragraph('Done ✅ ❤️')), {
     useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
   });
   expect(result.diagnostics).toEqual([]);
   const parsed = await PDFDocument.load(result.bytes);
@@ -65,7 +67,7 @@ test('a document that opens with an emoji sequence keeps its characters as text'
     docx(
       `<w:p><w:r><w:rPr><w:rFonts w:ascii="Heart Text" w:hAnsi="Heart Text"/></w:rPr><w:t>\u2764\uFE0F\u200D\u{1F525} x</w:t></w:r></w:p>`
     ),
-    { useSystemFonts: false, fonts: { sources: [heartText()] } }
+    { useSystemFonts: false, fallbackFonts: fixtureEmojiFonts, fonts: { sources: [heartText()] } }
   );
   expect(result.diagnostics.filter((d) => d.code !== 'incomplete-font')).toEqual([]);
   const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
@@ -88,6 +90,7 @@ test('an emoji presentation sequence takes the color face though the run face ma
   const layers = async (text: string) => {
     const result = await exportPdf(docx(run(text)), {
       useSystemFonts: false,
+      fallbackFonts: fixtureEmojiFonts,
       fonts: { sources: [source] },
     });
     const parsed = await PDFDocument.load(result.bytes);

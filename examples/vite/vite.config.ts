@@ -213,6 +213,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/pro/src/index.ts'),
             },
             {
+              find: '@docx-editor.dev/fonts/emoji',
+              replacement: path.join(monorepoRoot, 'packages/fonts/src/emoji.ts'),
+            },
+            {
               find: '@docx-editor.dev/fonts/google',
               replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
             },
@@ -222,7 +226,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
             // never added to it: the demo built anyway on any machine that had run
             // `build:packages`, and only failed on the CI job that had not.
             {
-              find: '@docx-editor.dev/fonts',
+              find: /^@docx-editor\.dev\/fonts$/,
               replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
             },
             {

@@ -56,7 +56,25 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 
 ### Plan for the deploy size
 
-A bundler copies every font file that `packagedFonts()` can load, including its glyph fallback faces, into your build output: 31 files, about 13 MB. With the editor code, the `dist` folder of a Vite app is about 20 MB. The browser downloads only the families that a document uses. It downloads the faces that the text uses first, and the other faces of those families in the background. A face of another family downloads when the editor needs it, such as a font that you pick in the toolbar.
+A bundler copies 29 files (about 11 MB) for `packagedFonts()`. The browser downloads only the families that the document uses. It loads the faces that the text uses first, then other faces in those families.
+
+## Load emoji fonts on demand
+
+Add `emojiFonts()` to load Twemoji Mozilla and Noto Emoji from jsDelivr as needed. Keep `licenses/EMOJI-NOTICES.txt` with your app.
+
+```ts
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
+
+const fonts = useFonts(packagedFonts(), googleFonts(), emojiFonts());
+```
+
+To host both files yourself, run this command and use `emojiFonts({ source: '/fonts' })`.
+
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts --emoji-only
+```
+
+The command includes the license notices. You can [reuse these files for PDF export](/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export).
 
 ## Troubleshoot missing fonts
 

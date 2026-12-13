@@ -17,7 +17,7 @@ import { GOOGLE_FONT_CATALOG } from '../google-catalog.generated.ts';
 import { FONT_ASSET_MANIFEST } from '../manifest.generated.ts';
 import { runCli } from '../server/cli.ts';
 import { createFontHandler } from '../server/index.ts';
-import { directoryFontStore, mirrorFonts } from '../server/node.ts';
+import { directoryFontStore, localEmojiFonts, mirrorFonts } from '../server/node.ts';
 
 const directories: string[] = [];
 const scratch = (): string => {
@@ -313,4 +313,55 @@ describe('docx-editor-fonts', () => {
     expect(await runCli(['mirror', directory, '--families', 'Noto Sans JP'], regional.io)).toBe(2);
     expect(regional.err.join('')).toContain('Noto Sans JP needs the cjk option.');
   });
+});
+
+test('mirror emoji once, check offline and reuse verified files across exports', async () => {
+  const directory = scratch();
+  const families = ['Twemoji Mozilla', 'Noto Emoji'];
+  let downloads = 0;
+  const fetcher = (async (input: RequestInfo | URL) => {
+    downloads++;
+    const file = String(input).split('/').pop()!;
+    return new Response(
+      new Uint8Array(readFileSync(new URL(`../../test/emoji/${file}`, import.meta.url)))
+    );
+  }) as typeof fetch;
+  const options = { directory, families, fetch: fetcher };
+  const report = await mirrorFonts(options);
+  expect(report.ok).toBe(true);
+  expect(report.downloaded).toHaveLength(2);
+  const notices = join(directory, 'EMOJI-NOTICES.txt');
+  const text = readFileSync(notices, 'utf8');
+  expect(text).toContain('Copyright 2013 Google LLC');
+  expect(text).toContain('Copyright 2016-2018, Mozilla Foundation');
+  expect(text).toContain('Copyright 2019 Twitter, Inc and other contributors');
+  expect(text).toContain('EigenPal added ligatures');
+  expect(text).toContain('Attribution 4.0 International');
+  expect(text).toContain('Apache License');
+  const cli = silent(fetcher);
+  const argv = ['mirror', directory, '--emoji-only'];
+  writeFileSync(notices, 'incomplete');
+  expect((await mirrorFonts({ ...options, check: true })).invalid).toEqual(['EMOJI-NOTICES.txt']);
+  rmSync(notices);
+  mkdirSync(notices);
+  expect((await mirrorFonts(options)).failed[0]?.key).toBe('EMOJI-NOTICES.txt');
+  rmSync(notices, { recursive: true });
+  expect(await runCli([...argv, '--check'], cli.io)).toBe(1);
+  expect(cli.err.join('')).toContain('EMOJI-NOTICES.txt');
+  expect(await runCli(argv, cli.io)).toBe(0);
+  expect(readFileSync(notices, 'utf8')).toBe(text);
+  expect(await runCli([...argv, '--check'], cli.io)).toBe(0);
+  expect(await runCli([...argv, '--cjk'], cli.io)).toBe(2);
+  expect((await mirrorFonts(options)).present).toBe(2);
+  expect((await mirrorFonts({ ...options, check: true })).ok).toBe(true);
+  expect(downloads).toBe(2);
+  const local = localEmojiFonts(directory);
+  const request = { families, defaultFamily: 'Arial' };
+  const first = await local(request);
+  expect(first.sources.map((face) => face.request.family)).toEqual(families);
+  for (const key of report.downloaded) rmSync(join(directory, key));
+  const cached = await local(request);
+  expect(cached.sources[0]!.bytes).toBe(first.sources[0]!.bytes);
+  const empty = await localEmojiFonts(directory)(request);
+  expect(empty.failures.map((failure) => failure.status)).toEqual([404, 404]);
 });

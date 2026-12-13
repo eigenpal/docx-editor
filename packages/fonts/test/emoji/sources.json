@@ -1,0 +1,30 @@
+{
+  "NotoEmoji.variable.ttf": {
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf",
+    "sha256": "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551"
+  },
+  "NotoEmoji-OFL.txt": {
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoemoji/OFL.txt",
+    "sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b"
+  },
+  "NotoEmoji-Regular.ttf": {
+    "derivedFrom": "NotoEmoji.variable.ttf",
+    "axes": {
+      "wght": 400
+    },
+    "installedSha256": "8db3470f6990515b6c3303667c133d41c94a6465797ff27b88a07595378d5f07"
+  },
+  "Twemoji.Mozilla.ttf": {
+    "url": "https://github.com/mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf",
+    "sha256": "6d90152ee0d29e82fe2a87793af5aa4b7ad13e6538360889e141e81ed299ee8e"
+  },
+  "TwemojiMozilla.ttf": {
+    "derivedFrom": "Twemoji.Mozilla.ttf",
+    "derivation": "scripts/derive-twemoji-mozilla.py: each ligature with U+FE0F, also with one or more U+FE0F omitted",
+    "installedSha256": "18521d4dd37a2d2ff9dff5937b680e7f2c026d195dc405c8b722a54f1e6685ed"
+  },
+  "TwemojiMozilla-LICENSE.md": {
+    "url": "https://raw.githubusercontent.com/mozilla/twemoji-colr/master/LICENSE.md",
+    "sha256": "64419edc28e9163204c3be73f835a8dfc34cd6c9b8f7d067bb685f119f839a99"
+  }
+}

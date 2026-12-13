@@ -19,7 +19,7 @@ const consumer = path.join(temporary, 'consumer');
 const packs = path.join(temporary, 'packs');
 
 /** Entries that must run on any Web-standard runtime: no `node:` import in their graph. */
-const WEB_STANDARD_ENTRIES = ['./google', '.', './server'];
+const WEB_STANDARD_ENTRIES = ['./google', './emoji', '.', './server'];
 /** Entries that the browser entries must never reach. */
 const SERVER_ENTRIES = ['./server', './server/node'];
 
@@ -65,12 +65,21 @@ try {
     run('npm', ['pack', path.join(root, 'packages/fonts'), '--json', '--pack-destination', packs])
       .stdout
   );
+  assert.ok(
+    !packed.files.some((entry) => /emoji.*[.]ttf$/i.test(entry.path)),
+    'Emoji binaries must stay out of npm'
+  );
   // The Release workflow writes the notice; the package must keep listing it.
   const ownManifest = JSON.parse(
     readFileSync(path.join(root, 'packages/fonts/package.json'), 'utf8')
   );
   assert.ok(ownManifest.files.includes('THIRD_PARTY_NOTICES.md'), 'files omits the notice');
-  for (const file of ['dist/cli.js', 'dist/server/index.d.ts', 'dist/server/node.d.ts']) {
+  for (const file of [
+    'dist/cli.js',
+    'dist/server/index.d.ts',
+    'dist/server/node.d.ts',
+    'licenses/EMOJI-NOTICES.txt',
+  ]) {
     assert.ok(
       packed.files.some((entry) => entry.path === file),
       `Packed fonts package omits ${file}`
@@ -106,6 +115,7 @@ try {
   const browser = new Set([
     ...graphOf('.', 'import').files,
     ...graphOf('./google', 'import').files,
+    ...graphOf('./emoji', 'import').files,
   ]);
   for (const file of browser) {
     assert.ok(
@@ -125,7 +135,11 @@ try {
   writeFileSync(
     path.join(consumer, 'node.mjs'),
     `import assert from 'node:assert/strict';
-import { directoryFontStore, mirrorFonts } from '@docx-editor.dev/fonts/server/node';
+import { directoryFontStore, mirrorFonts, localEmojiFonts } from '@docx-editor.dev/fonts/server/node';
+const offline = await localEmojiFonts('empty')({ families: ['Twemoji Mozilla'], defaultFamily: 'Arial' });
+assert.equal(offline.failures[0].status, 404);
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
+assert.equal(typeof emojiFonts(), 'function');
 import { googleFontFiles, googleFonts } from '@docx-editor.dev/fonts/google';
 assert.equal(typeof mirrorFonts, 'function');
 const store = directoryFontStore('store');
@@ -178,12 +192,15 @@ console.log('cjs ok');
   // Types: the new entries resolve under Node's own resolution.
   writeFileSync(
     path.join(consumer, 'types.mts'),
-    `import { mirrorFonts, type FontStore, type MirrorReport } from '@docx-editor.dev/fonts/server/node';
+    `import { localEmojiFonts, mirrorFonts, type FontStore, type MirrorReport } from '@docx-editor.dev/fonts/server/node';
 import { createFontHandler, type FontHandlerEvent, type FontHandlerOptions } from '@docx-editor.dev/fonts/server';
 const handlerOptions: FontHandlerOptions = { upstream: false, onEvent: (event: FontHandlerEvent) => void event.code };
 const handle: (request: Request) => Promise<Response> = createFontHandler(handlerOptions);
 void handle;
 import { googleFonts, googleFontFiles, type GoogleFontFile, type GoogleFontsSource } from '@docx-editor.dev/fonts/google';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
+emojiFonts({ source: '/emoji', families: ['Twemoji Mozilla'] });
+localEmojiFonts('store');
 const source: GoogleFontsSource = { baseUrl: '/fonts', url: (file: GoogleFontFile) => file.key };
 googleFonts({ source, onFailure: ({ code, status }) => void [code, status] });
 const store: FontStore = { get: async () => undefined, put: async () => {} };

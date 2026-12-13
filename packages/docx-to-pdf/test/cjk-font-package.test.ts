@@ -149,8 +149,6 @@ for (const [name, locate] of [
       'Noto Sans Symbols 2',
       'Noto Sans Math',
       'Noto Sans Arabic',
-      'Twemoji Mozilla',
-      'Noto Emoji',
     ]);
     await expect(resolvers.cjkFonts(request)).rejects.toThrow(
       '@docx-editor.dev/fonts-cjk could not supply its face'

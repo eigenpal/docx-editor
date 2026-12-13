@@ -5,7 +5,84 @@
 ```ts
 
 // @public
+export interface DefaultFontFaceRequest {
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly style: 'normal' | 'italic';
+    // (undocumented)
+    readonly weight: number;
+}
+
+// @public
+export interface DefaultFontLoadFailure {
+    readonly code?: 'loadFailed' | 'hashMismatch';
+    // (undocumented)
+    readonly diagnostic: string;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly file: string;
+    readonly request?: DefaultFontSource['request'];
+    readonly status?: number;
+}
+
+// @public
+export interface DefaultFontsFragment {
+    readonly failures: readonly DefaultFontLoadFailure[];
+    // (undocumented)
+    readonly sources: readonly DefaultFontSource[];
+    // (undocumented)
+    readonly substitutions: readonly DefaultFontSubstitution[];
+}
+
+// @public
+export interface DefaultFontSource {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly faceIndex: number;
+    // (undocumented)
+    readonly hash: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly request: DefaultFontFaceRequest;
+}
+
+// @public
+export interface DefaultFontSubstitution {
+    // (undocumented)
+    readonly from: DefaultFontFaceRequest;
+    // (undocumented)
+    readonly lineMetrics?: {
+        readonly baselineEm: number;
+        readonly heightEm: number;
+    };
+    readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
+    // (undocumented)
+    readonly to: DefaultFontFaceRequest;
+}
+
+// @public
 export function directoryFontStore(directory: string): FontStore;
+
+// @public
+export type EmojiFontsResolver = ((request: FontOriginRequest) => Promise<DefaultFontsFragment>) & FontResolverMark;
+
+// @public
+export interface FontOriginRequest {
+    readonly defaultFamily: string;
+    readonly faces?: readonly ResolvedFontFace[];
+    readonly families: readonly string[];
+    readonly resolvedFaces?: readonly ResolvedFontFace[];
+    readonly signal?: AbortSignal;
+}
+
+// @public
+export interface FontResolverMark {
+    readonly 'docx-editor.dev/font-resolver': true;
+}
 
 // @public
 export interface FontStore {
@@ -32,6 +109,9 @@ export interface GoogleFontFile {
 }
 
 // @public
+export function localEmojiFonts(directory: string): EmojiFontsResolver;
+
+// @public
 export function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorReport>;
 
 // @public
@@ -56,6 +136,13 @@ export interface MirrorReport {
     readonly ok: boolean;
     readonly present: number;
     readonly total: number;
+}
+
+// @public
+export interface ResolvedFontFace {
+    readonly family: string;
+    readonly style: 'normal' | 'italic';
+    readonly weight: number;
 }
 
 ```

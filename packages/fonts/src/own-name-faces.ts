@@ -5,7 +5,7 @@
 // the run's face lacks. The plans in `family-plans.ts` are keyed by the family a face
 // substitutes for, so they do not answer for these names. This table does.
 //
-// The symbol, mathematics, Arabic, and emoji faces substitute for no family: they are the
+// The symbol, mathematics, and Arabic faces substitute for no family: they are the
 // glyph fallback faces of the engine, and this is the only table that names them.
 
 import { FACES, FAMILY_PLANS, planFaceFile } from './family-plans.ts';
@@ -35,16 +35,12 @@ export const GLYPH_FALLBACK_FACE_FAMILIES: readonly string[] = Object.freeze([
   'Noto Sans Symbols 2',
   'Noto Sans Math',
   'Noto Sans Arabic',
-  'Twemoji Mozilla',
-  'Noto Emoji',
 ]);
 
 const FALLBACK_FACE_FILES: Readonly<Record<string, string>> = {
   'Noto Sans Symbols 2': 'NotoSansSymbols2-Regular.ttf',
   'Noto Sans Math': 'NotoSansMath-Regular.ttf',
   'Noto Sans Arabic': 'NotoSansArabic-Regular.ttf',
-  'Twemoji Mozilla': 'TwemojiMozilla.ttf',
-  'Noto Emoji': 'NotoEmoji-Regular.ttf',
 };
 
 const substitutes: OwnNameFamily[] = [...FAMILY_PLANS].map(([family, plan]) => ({

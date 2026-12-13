@@ -29,7 +29,7 @@ await initializeHarfBuzz();
 const face = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
 const faces = {
   Text: face('./fixtures/fonts/DejaVuSans.ttf'),
-  Emoji: face('../../../../fonts/assets/TwemojiMozilla.ttf'),
+  Emoji: face('../../../../fonts/test/emoji/TwemojiMozilla.ttf'),
 };
 const request = (family: string) => ({ family, weight: 400, style: 'normal' as const });
 const fonts = createFontResourceSnapshot({

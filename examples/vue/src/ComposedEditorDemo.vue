@@ -148,6 +148,7 @@ import {
   DocxEditorReview,
 } from '@docx-editor.dev/pro/vue';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import EditorChrome from './EditorChrome.vue';
 import DocumentDock from './DocumentDock.vue';
@@ -221,7 +222,7 @@ const {
   fonts,
   error: loadError,
 } = useDocxSource(props.fixtureUrl, {
-  fonts: [packagedFonts(), googleFonts({ cjk: true })],
+  fonts: [packagedFonts(), googleFonts({ cjk: true }), emojiFonts()],
 });
 
 function onFontError(error: EditorFontError): void {

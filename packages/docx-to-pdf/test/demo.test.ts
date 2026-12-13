@@ -7,19 +7,21 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { exportPdf } from '../src/index.ts';
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { docx, paragraph } from './fixture.ts';
 
 const source = new Uint8Array(
   readFileSync(new URL('../../../examples/vite/public/sample.docx', import.meta.url))
 );
-test('the editor demo exports with only packaged fonts and multilingual drawings', async () => {
+test('the editor demo exports with local emoji fonts and multilingual drawings', async () => {
   const original = source.slice();
   const result = await exportPdf(source, {
     useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
     fidelityPolicy: 'best-effort',
   });
   expect(source).toEqual(original);
-  // The demo's text fonts are all packaged. Its CJK and equation text draws in the script
+  // The demo uses packaged text fonts and local emoji. Its CJK and equation text draws in the script
   // fallback faces, which the editor's font notice also names; a strict export accepts them.
   expect(result.diagnostics.map((entry) => [entry.severity, entry.message])).toEqual(
     [

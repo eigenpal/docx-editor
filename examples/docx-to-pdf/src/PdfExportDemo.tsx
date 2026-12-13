@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { BrandLogo } from '../../shared/BrandLogo';
 import { PdfViewer, preparePdfPreview } from './PdfViewer';
@@ -24,6 +25,7 @@ import {
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+const EDITOR_EMOJI_FONTS = emojiFonts();
 const EDITOR_PACKAGED_FONTS = packagedFonts();
 type MobilePane = 'source' | 'pdf';
 
@@ -138,7 +140,7 @@ export function PdfExportDemo({ embedded = false }: { readonly embedded?: boolea
   const [sourceWidth, setSourceWidth] = useState(50);
   const [splitBounds, setSplitBounds] = useState<SplitBounds>(() => desktopSplitBounds(0));
   const [resizing, setResizing] = useState(false);
-  const fonts = useFonts(EDITOR_PACKAGED_FONTS);
+  const fonts = useFonts(EDITOR_PACKAGED_FONTS, EDITOR_EMOJI_FONTS);
 
   // One object URL at a time: the previous preview is revoked as soon as a new one replaces
   // it, and the last one when the demo unmounts, so a long editing session does not retain

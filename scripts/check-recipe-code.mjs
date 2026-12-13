@@ -54,6 +54,7 @@ const RECIPE_PATHS = {
   '@docx-editor.dev/editor-api/agent': '../editor-api/src/agent.ts',
   '@docx-editor.dev/i18n': '../i18n/src/index.ts',
   '@docx-editor.dev/fonts': '../fonts/src/index.ts',
+  '@docx-editor.dev/fonts/emoji': '../fonts/src/emoji.ts',
   '@docx-editor.dev/fonts/google': '../fonts/src/google-fonts.ts',
   '@docx-editor.dev/fonts-cjk': '../fonts-cjk/src/index.ts',
   '@docx-editor.dev/docx-to-pdf': '../docx-to-pdf/src/index.ts',
