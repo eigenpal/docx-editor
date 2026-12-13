@@ -24,11 +24,21 @@ node --input-type=module -e '
 - If formats match, rooms on that format need no conversion. Check older saved rooms separately.
 - If formats differ, confirm which build wrote the room. Check the target against [Collaboration versions and upgrades](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions). Stop if the direction is unknown. Never overwrite a newer room with an older server.
 
+### Check a saved room without writing
+
+In the target build, call `sdk.collaborationMigrationNeed(state)` with the stored Yjs bytes. Use the same `sdk` import as above. Do not pass the DOCX or compare parts of the format string.
+
+- `current` means the room uses this build's format. You still need to validate its contents.
+- `earlier-format` means the room needs migration. This result can also indicate missing or malformed version metadata. Verify the original build and export before you proceed.
+- `later-format` means the room requires a newer build. Stop and keep the original state.
+
+If the function is unavailable or throws, stop. Preserve the stored bytes and investigate before you retry.
+
 ## Connect PostgreSQL to one room writer
 
 Use this example only when one server owns each room. Stop the old writers and finish their saves before you start replacement writers. This example cannot enforce ownership during overlapping deployments.
 
-Use Node.js 24 and Hocuspocus 4. Install the server dependencies in your application.
+Use Node.js 24, Hocuspocus 4, and PostgreSQL 17. Install the server dependencies in your application.
 
 ```sh
 npm install @docx-editor.dev/core @docx-editor.dev/pro @hocuspocus/server@4 yjs@13 pg@8
@@ -45,6 +55,7 @@ import {
   collaborationServerExtension,
   createCollaborationState,
   type CollaborationRoomStorage,
+  type StoredCollaborationRoom,
 } from '@docx-editor.dev/pro/collaboration';
 
 export const schema = `create table collaboration_rooms (
@@ -66,7 +77,49 @@ interface Database {
   query(sql: string, values: unknown[]): Promise<{ rows: Row[]; rowCount: number | null }>;
 }
 
+// Earlier SDKs call save with two arguments. The bridge adds a condition.
+type Condition = { replaces: string | null; serverId?: string };
+
 export function roomStorage(db: Database): CollaborationRoomStorage {
+  async function save(name: string, room: StoredCollaborationRoom): Promise<void>;
+  async function save(
+    name: string,
+    room: StoredCollaborationRoom,
+    condition: Condition
+  ): Promise<boolean>;
+  async function save(
+    name: string,
+    room: StoredCollaborationRoom,
+    condition?: Condition
+  ): Promise<void | boolean> {
+    const values = [name, room.state, room.export?.docx ?? null, room.export?.stateDigest ?? null];
+    const insert =
+      'insert into collaboration_rooms (name, state, docx, digest) values ($1, $2, $3, $4)';
+    if (condition) {
+      if (condition.serverId !== undefined) return false; // This example has no room holds.
+      const result =
+        condition.replaces === null
+          ? await db.query(insert + ' on conflict (name) do nothing', values)
+          : await db.query(
+              `update collaboration_rooms set
+               state = $2, docx = coalesce($3, docx), digest = coalesce($4, digest)
+             where name = $1 and encode(sha256(state), 'hex') = $5`,
+              [...values, condition.replaces]
+            );
+      return result.rowCount === 1;
+    }
+
+    // Only the single writer can use the earlier, unconditional API.
+    await db.query(
+      insert +
+        ` on conflict (name) do update set
+        state = excluded.state,
+        docx = coalesce(excluded.docx, collaboration_rooms.docx),
+        digest = coalesce(excluded.digest, collaboration_rooms.digest)`,
+      values
+    );
+  }
+
   return {
     async load(name) {
       const { rows } = await db.query(
@@ -79,16 +132,7 @@ export function roomStorage(db: Database): CollaborationRoomStorage {
       return { state: row.state, export: exported };
     },
 
-    async save(name, { state, export: exported }) {
-      await db.query(
-        `insert into collaboration_rooms (name, state, docx, digest) values ($1, $2, $3, $4)
-         on conflict (name) do update set
-           state = excluded.state,
-           docx = coalesce(excluded.docx, collaboration_rooms.docx),
-           digest = coalesce(excluded.digest, collaboration_rooms.digest)`,
-        [name, state, exported?.docx ?? null, exported?.stateDigest ?? null]
-      );
-    },
+    save,
 
     async backUp(name, state) {
       const { rowCount } = await db.query(
@@ -116,9 +160,11 @@ export function roomExtension(
 }
 ```
 
-The SDK calls `createRoom` only when `load` returns `null`. Omit `readDocx` only if you let the first participant initialize an empty room. If an existing room loses its state, throw from `load`. Do not replace it with the original DOCX. Let storage errors reach the server.
+The SDK calls `createRoom` only when `load` returns `null`. Omit `readDocx` only if you let the first participant initialize an empty room. A missing row cannot distinguish a first visit from deleted state. Track room creation separately in your application. If a known room loses its row, throw instead of returning the original DOCX. Let storage errors reach the server.
 
 Save the state and export together. An `export` of `null` on save means you must keep the previous DOCX and digest. The digest covers the exported Yjs state bytes. Keep independent backups because the example retains only one previous state.
+
+The bridge sends `replaces: null` for creation or the previous state's SHA-256 for replacement. Check the actual state bytes because the stored export digest can lag behind edits. Return `false` on conflict. Earlier SDKs omit the condition. Neither path verifies a live owner. Stop and flush earlier writers before switching servers.
 
 ## Evaluate S3 and overlapping servers
 
@@ -131,7 +177,7 @@ For overlapping servers, use storage that checks live ownership and the expected
 1. Deploy a bridge with the original format to servers, workers, and clients. Both the bridge and target must report `bridge: true` for a live upgrade. Without a bridge, use a coordinated shutdown.
 2. Stop new connections to the old server. Request a drain and compare `answered` with `asked` in `rooms-drained`. The counts cover only connected clients that support the protocol. Even `0/0` can hide older tabs and disconnected participants.
 3. Check every expected participant and the final save. If someone is missing, keep that room on the previous build. Reconnect the original tab to the same generation and recover its edits before you retry.
-4. Verify the backup and export before the target takes ownership. Monitor server events and storage exceptions. A failed `backUp` can stop migration without a `room-upgrade-refused` event.
+4. Verify an independent backup and the export before the target takes ownership. During migration, the target calls your optional `backUp` before it saves the converted room. Monitor storage exceptions too. A failed `backUp` can stop migration without a `room-upgrade-refused` event.
 5. After conversion, keep the target available. Restoring the previous backup discards later edits. Preserve both generations before you consider a rollback.
 
 ### Tell participants what to do

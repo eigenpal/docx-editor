@@ -95,7 +95,10 @@ describe('agent docs sync', () => {
     for (const pkg of ['core', 'pro', 'react', 'vue', 'editor-api']) {
       const path = `packages/${pkg}/docs/`;
       expect(outputs.get(path + 'index.md')).toContain(`(./${slug}.md)`);
-      expect(outputs.get(path + slug + '.md')).toContain('COLLABORATION_FORMAT_VERSION');
+      const recipe = outputs.get(path + slug + '.md');
+      expect(recipe).toContain('COLLABORATION_FORMAT_VERSION');
+      expect(recipe).toContain('sdk.collaborationMigrationNeed(state)');
+      expect(recipe).toContain('`later-format`');
     }
   });
 });
