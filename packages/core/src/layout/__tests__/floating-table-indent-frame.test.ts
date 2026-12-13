@@ -211,7 +211,12 @@ describe('the table indent of a floating table before compatibility mode 15', ()
     // A frame that reaches the text column's leading edge keeps the table's outer edge.
     expect(placed({ position: RIGHT, indent: 7400, cellMargin: 108 }, 14).left).toBe(440);
     expect(placed({ position: LEFT, ...margins }, 15).left).toBe(72);
-    expect(placed({ position: RIGHT, ...margins }, 15).left).toBe(440);
+    // Mode 15 ignores the indent. The left-aligned grid leaves 15 twips
+    // inside the frame. Right alignment puts the grid on the frame edge.
+    const right = { position: RIGHT, ...margins };
+    expect(placed(right, 15).left).toBe(439.25);
+    expect(placed({ ...right, indent: 0 }, 15).left).toBe(439.25);
+    expect(placed({ ...right, extra: '<w:jc w:val="right"/>' }, 15).left).toBe(440);
   });
 
   test('the page and text anchors frame the table the same way', () => {

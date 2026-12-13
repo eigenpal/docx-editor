@@ -98,6 +98,10 @@ export const MODE_RULES = {
     'A floating table with a numeric offset or a left, inside, right, or outside alignment positions its cell content, not its outer edge',
     'ECMA-376 Part 1 §17.4.57 tblpPr'
   ),
+  floatingTableTrailingSpace: modern(
+    'A left-aligned table with equal outer margins and no opening side rules leaves trailing space in its positioning frame',
+    'ECMA-376 Part 1 §17.4.57 tblpPr'
+  ),
   floatingTableIndentFrame: legacy(
     'A floating table that is not right-to-left sits its table indent inside its positioning frame: w:tblpPr places the frame, which is the indent wider than the table, and text wraps around the frame',
     'ECMA-376 Part 1 §17.4.50 tblInd'

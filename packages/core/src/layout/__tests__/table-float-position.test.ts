@@ -13,6 +13,7 @@ import {
   type OoxmlPart,
 } from '../../store/package/ooxml-tree.ts';
 import { readTableStructure, tableFloatOriginX } from '../semantic-table.ts';
+import { positionedTableOriginX } from '../table-origin.ts';
 import {
   bodyTableVerticalAnchorFrames,
   isOutOfFlowTableFragment,
@@ -141,6 +142,36 @@ describe('w:tblpPr is read off the table', () => {
 });
 
 describe('tableFloatOriginX places the table against its anchor', () => {
+  test('a modern left-aligned grid leaves a small space at the end of its positioning frame', () => {
+    function placed(spec: string, extra = '', mode = 15) {
+      const xml = floatingTable(`<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="${spec}"/>${extra}`);
+      const table = readTableStructure(
+        tableNode(xml),
+        CONTENT_WIDTH_PT,
+        0,
+        undefined,
+        'all-markup',
+        undefined,
+        mode
+      )!;
+      expect(table.columnWidthsPt).toEqual([72, 72]);
+      return positionedTableOriginX(table, FRAMES, mode);
+    }
+    expect(placed('center')).toBeCloseTo((324 - 0.75) / 2, 5);
+    expect(placed('right')).toBeCloseTo(324 - 0.75, 5);
+    expect(placed('outside')).toBeCloseTo(324 - 0.75, 5);
+    expect(placed('left')).toBe(0);
+    expect(placed('center', '', 14)).toBe(162);
+    expect(placed('center', '<w:jc w:val="center"/>')).toBe(162);
+    expect(placed('right', '<w:jc w:val="right"/>')).toBe(324);
+    expect(
+      placed('center', '<w:tblBorders><w:right w:val="single" w:sz="8"/></w:tblBorders>')
+    ).toBe(162);
+    expect(placed('center', '<w:tblCellMar><w:right w:w="216" w:type="dxa"/></w:tblCellMar>')).toBe(
+      162
+    );
+  });
+
   const originOf = (tblpPr: string) => {
     const structure = structureOf(floatingTable(tblpPr));
     return tableFloatOriginX(structure.float!, TABLE_WIDTH_PT, FRAMES);

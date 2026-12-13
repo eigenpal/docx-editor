@@ -32,6 +32,7 @@ const MODE_MATRIX = {
   rowExceptionAlignment: 'legacy',
   firstRowExceptionAlignsTable: 'modern',
   floatingTableContentOrigin: 'legacy',
+  floatingTableTrailingSpace: 'modern',
   floatingTableIndentFrame: 'legacy',
   raisedFloatKeepsUnbalancedPlace: 'legacy',
   floatingTableOverlapMovesLeft: 'modern',
