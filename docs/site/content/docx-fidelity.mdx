@@ -422,6 +422,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
+- A standalone `w:footnoteRef` outside a footnote displays 1. It has no link and does not change note numbering.
 - When numbering restarts on each page, the editor reserves space for possible note numbers. Custom marks do not advance the count.
 - The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.

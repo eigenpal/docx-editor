@@ -190,3 +190,20 @@ test('both editors distinguish a qualified family from its base during edits and
     checkTable: checkMatchingWidths,
   });
 });
+
+test('both editors keep a standalone footnote mark separate from its editable label', async () => {
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:footnoteRef/><w:t>Label</w:t></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>';
+  await checkPeers(body, 15, [['Label', 'After']], {
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (first.kind !== 'paragraph') throw new Error('Missing cell paragraph');
+      const [mark, label] = first.lines[0]!.spans;
+      expect(mark?.text).toBe('1');
+      expect(mark?.noteNav).toBeUndefined();
+      expect(label?.box.x).toBeGreaterThan(mark!.box.x);
+    },
+  });
+});
