@@ -522,6 +522,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'tables.editing',
     name: 'Table insertion & cell editing',
+    docsLink: '/docs/2.x/guides/navigation#move-the-caret-with-the-keyboard',
     category: 'tables',
     editing: 'full',
     rendering: 'full',
