@@ -46,6 +46,33 @@ export const partIndexes = new WeakMap<OoxmlElement, PartIndex>();
 // monotone across that lineage: collaboration retains identities for removed nodes too.
 export const mintStates = new WeakMap<OoxmlElement, { frontier: number }>();
 
+// A negative result stops the scan. A wide body usually exceeds the budget at once.
+function remainingNodeBudget(node: OoxmlNode, budget: number): number {
+  if (node.kind === 'textValue') return budget - 1;
+  if (node.children.length >= budget) return -1;
+  let left = budget - 1;
+  for (const child of node.children) {
+    left = remainingNodeBudget(child, left);
+    if (left < 0) break;
+  }
+  return left;
+}
+
+/**
+ * Redo can replace all blocks of w:body (CT_Body, ECMA-376 Part 1 §17.2.2)
+ * with one paragraph. Let the next lookup index that small tree instead of
+ * removing thousands of entries. Keep the allocation history in mintStates.
+ */
+export function discardLargeIndexForSmallRestore(
+  current: OoxmlElement,
+  restored: OoxmlElement
+): boolean {
+  const index = partIndexes.get(current);
+  // Require at least a 32-fold reduction and check at most 128 nodes on a normal undo.
+  if (!index || index.nodes.size < 4096 || remainingNodeBudget(restored, 128) < 0) return false;
+  return partIndexes.delete(current);
+}
+
 // Bound temporary references when a peer replaces most of a document.
 const MAX_PATCH = 256;
 

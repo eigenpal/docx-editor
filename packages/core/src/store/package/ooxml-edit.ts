@@ -1,4 +1,9 @@
-import { partIndexes, mintStates, type PartIndex } from './ooxml-index-storage.ts';
+import {
+  discardLargeIndexForSmallRestore,
+  partIndexes,
+  mintStates,
+  type PartIndex,
+} from './ooxml-index-storage.ts';
 import { hasParsedPaths, namesParent } from './ooxml-read-metadata.ts';
 import { carryElementTreeKeys } from './subtree-memo-policy.ts';
 import { carryControlsAcrossTextEdit } from './content-control-nodes.ts';
@@ -451,6 +456,7 @@ export function carryIndexToHistoryRoot(oldRoot: OoxmlElement, restoredRoot: Oox
   // Package replacement can introduce a separately parsed tree with the same structural ids.
   // Such a tree keeps its own allocation reservations and lookup storage.
   if (!lineage || lineage !== mintStates.get(restoredRoot)) return;
+  if (discardLargeIndexForSmallRestore(oldRoot, restoredRoot)) return;
   stealPatchedIndex(oldRoot, restoredRoot);
 }
 
