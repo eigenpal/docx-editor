@@ -18,11 +18,15 @@ export function continuesShrinkWord(
   left: string,
   right: string
 ): boolean {
+  if (decision === 'continues') return true;
+  if (decision !== 'kinsoku') return false;
+  // w:kinsoku (CT_OnOff, ECMA-376 Part 1 §17.3.1.16) can keep an
+  // ellipsis or a period from starting a line. A dotted ending can
+  // span several w:r elements (CT_R, §17.3.2.25). Count its entire
+  // width when fitting justified text (w:jc, CT_Jc, §17.3.1.13).
   return (
-    decision === 'continues' ||
-    (decision === 'kinsoku' &&
-      /^[,.;:!?]/u.test(right) &&
-      /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]$/u.test(left))
+    (/^[,.;:!?…]/u.test(right) && /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]$/u.test(left)) ||
+    (/^[.…]/u.test(right) && /[.…]$/u.test(left))
   );
 }
 

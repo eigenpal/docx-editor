@@ -91,6 +91,24 @@ test('a last word split across styled runs, or followed by blank runs, still fit
   }
 });
 
+test('a dotted ending keeps its space budget across changes of run style', () => {
+  const word = 'c……..';
+  for (const parts of [[word], ['c', '……', '..'], ['c', '…', '….', '.'], ['c…', '…', '.', '.']]) {
+    const xml = ['aa bb ', ...parts]
+      .map(
+        (text, index) =>
+          `<w:r><w:rPr>${index === 2 ? '<w:b/>' : ''}<w:lang w:eastAsia="zh-CN"/></w:rPr>` +
+          `<w:t xml:space="preserve">${text}</w:t></w:r>`
+      )
+      .join('');
+    const fitted = modern(paragraph(xml, 96));
+    expect(content(fitted)).toEqual(['aa bb ' + word]);
+    expect(wordEnd(fitted, '.')).toBeCloseTo(96, 6);
+    expect(content(modern(paragraph(xml, 95)))).toEqual(['aa bb', word]);
+    expect(content(layout(paragraph(xml, 96), 14))).toEqual(['aa bb', word]);
+  }
+});
+
 test('a page field after or as the last word keeps the wrap', () => {
   const ref = (result: string) =>
     `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">` +

@@ -92,6 +92,27 @@ const shrinkMeasurer: TextMeasurer = {
   lineMetrics: () => ({ height: 14, baseline: 11 }),
 };
 
+test('both editors keep an ellipsis and periods with their word across edits', async () => {
+  const body =
+    justifiedCell(
+      2320,
+      ['Name aa c', '…', '….', '.']
+        .map((text) => `<w:r><w:rPr><w:lang w:eastAsia="zh-CN"/></w:rPr><w:t>${text}</w:t></w:r>`)
+        .join('')
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Name']], {
+    measurer: shrinkMeasurer,
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const lines = block.lines.map((line) => line.spans.map((span) => span.text).join(''));
+      const longer = lines[0]!.indexOf(' ') > 4;
+      expect(lines).toHaveLength(longer ? 2 : 1);
+      expect(lines.at(-1)!.endsWith('c……..')).toBe(true);
+    },
+  });
+});
+
 test('both editors fit a number at a written hyphen during concurrent changes', async () => {
   const body = justifiedCell(2840, '<w:r><w:t>Name aa bb cc 12-34-56</w:t></w:r>') + '<w:p/>';
   await checkPeers(body, 15, [['Name ']], {
