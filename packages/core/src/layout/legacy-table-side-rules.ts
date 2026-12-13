@@ -31,8 +31,7 @@ function simpleSideRuleWidth(edge: TableBorderSide): number | undefined {
  * Captured left, right and centred fixed-layout controls, and centred autofit controls,
  * drawn with `w:tblW w:type="auto"` put every stroke and text edge where the matching `dxa`
  * control does. A wrapped cell line in an `auto` table confirms the reclaimed content width.
- * A `pct` table takes it only with one simple rule width on every cell side
- * (`modernPercentRulePt`).
+ * For a `pct` table, the two outside borders determine the width (`modernPercentRulePt`).
  */
 const MODERN_GRID_WIDTH_TYPES: readonly PreferredWidthType[] = ['dxa', 'auto'];
 
@@ -429,12 +428,8 @@ function modernEdgeAlignedOffsetPt(
   table: SideRuleTableShape
 ): number | undefined {
   if (table.alignment === 'center') return undefined;
-  // A percentage states its own width, so its grid always moves in, however wide it is.
   // In a text box the trailing grid line stays on the trailing edge.
   const trailing = (rule: number) => (table.textBox ? 0 : -rule / 2);
-  const percentRule = modernPercentRulePt(rows, table);
-  if (percentRule !== undefined)
-    return table.alignment === 'left' ? percentRule / 2 : trailing(percentRule);
   if (
     !hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules') ||
     !MODERN_GRID_WIDTH_TYPES.includes(table.widthType)
@@ -458,26 +453,28 @@ function modernEdgeAlignedOffsetPt(
   return left ? rule / 2 : trailing(rule);
 }
 
+type PercentTable = Pick<
+  SideRuleTableShape,
+  'compatibilityMode' | 'depth' | 'floating' | 'bidiVisual' | 'cellSpacingPt' | 'widthType'
+> & { readonly columnCount?: number; readonly columnWidthsPt?: readonly number[] };
+
 /**
- * The one side-rule width of a percentage table that shares its grid lines; else
- * `undefined`. A top-level table needs mode 15; a nested table takes it in every mode.
- *
- * With one simple rule width on every cell side, such a table takes the shared-grid-line
- * geometry of the absolute-width shapes. Its percentage is a share of the container less
- * that rule, and the outer box, the grid plus half of each outer rule, is one rule wider
- * (`modernSharedPercentWidth`). Captured controls cover 0.5, 1.5 and 3pt single rules, 0 to
- * 3pt margins, 50 to 150%, left, indented, right and centred AutoFit tables, top-level in
- * mode 15 and nested in modes 11 to 15. A full-width gap between matching rules can
- * keep their width in mode 15. Other mixed, compound and absent rules keep the full-stroke
- * inset.
+ * For percentage w:tblW (CT_TblWidth, ECMA-376 Part 1 §17.4.63), the measured
+ * grid spans the requested share of the space between the outer stroke centers.
+ * An absent stroke contributes zero. Nested tables use uniform rules in every mode.
  */
 export function modernPercentRulePt(
   rows: readonly SemanticTableRow[],
-  table: Pick<
-    SideRuleTableShape,
-    'compatibilityMode' | 'depth' | 'floating' | 'bidiVisual' | 'cellSpacingPt' | 'widthType'
-  > & { readonly columnCount?: number; readonly columnWidthsPt?: readonly number[] }
+  table: PercentTable
 ): number | undefined {
+  const edges = percentGridEdges(rows, table);
+  return edges && (edges.left + edges.right) / 2;
+}
+
+function percentGridEdges(
+  rows: readonly SemanticTableRow[],
+  table: PercentTable
+): { left: number; right: number } | undefined {
   if (
     // Nested tables take it in every mode.
     (table.depth === 0 &&
@@ -487,13 +484,19 @@ export function modernPercentRulePt(
     table.cellSpacingPt !== 0
   )
     return undefined;
-  // The percentage of the text width (w:tblW, CT_TblWidth, ECMA-376 Part 1
-  // §17.4.63) still accounts for the common border above and below a gap.
-  return uniformSimpleSideRuleWidth(
-    rows,
-    table.columnCount ?? table.columnWidthsPt?.length ?? 0,
-    table.depth === 0
-  );
+  const columns = table.columnCount ?? table.columnWidthsPt?.length ?? 0;
+  const uniform = uniformSimpleSideRuleWidth(rows, columns, table.depth === 0);
+  if (uniform !== undefined) return { left: uniform, right: uniform };
+  if (table.depth !== 0 || table.bidiVisual || table.floating) return undefined;
+  // Resolve w:tblBorders (CT_TblBorders, ECMA-376 Part 1 §17.4.38) and
+  // w:tcBorders (CT_TcBorders, §17.4.66) where each side of w:tblGrid
+  // (CT_TblGrid, §17.4.48) first meets a cell. Inner dividers and later
+  // changes in stroke width share those grid lines without resizing them.
+  if (!hasSimpleSideRule(rows) || !outerSideRulesSimple(rows, columns)) return undefined;
+  return {
+    left: firstOuterRulePt(rows, 'left', columns),
+    right: firstOuterRulePt(rows, 'right', columns),
+  };
 }
 
 /**
@@ -577,44 +580,12 @@ function modernMixedLeadPt(
 }
 
 /**
- * A negative w:tblInd and a percentage w:tblW (CT_TblWidth, ECMA-376 Part 1,
- * §§17.4.50 and 17.4.63) can put the grid across both text margins. If the
- * leading side of the first row has no w:tcBorders rule (CT_TcBorders, §17.4.66),
- * the grid starts at the indent. Later rules sit on the same grid lines.
- */
-function openPercentGridAcrossMargins(
-  rows: readonly SemanticTableRow[],
-  table: SideRuleTableShape
-): boolean {
-  if (
-    table.widthType !== 'pct' ||
-    table.alignment !== 'left' ||
-    table.indentPt >= 0 ||
-    !hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules')
-  )
-    return false;
-  const first = rows[0]?.cells[0];
-  if (
-    !first ||
-    first.gridColumn !== 0 ||
-    (first.contentBorders ?? first.borders).left.state === 'edge'
-  )
-    return false;
-  const width = table.columnWidthsPt.reduce((sum, column) => sum + column, 0);
-  return (
-    table.indentPt + width > table.containerWidthPt + 1e-6 &&
-    hasSimpleSideRule(rows) &&
-    outerSideRulesSimple(rows, table.columnWidthsPt.length)
-  );
-}
-
-/**
  * Admit simple collapsed side rules to the shared-grid-line geometry.
  *
  * Modes 11, 12 and 14 (and an absent mode) take it for every top-level, collapsed, unpositioned
  * table, left-to-right or right-to-left. Mode 15 takes it only for the shapes its captured
  * controls cover: a `dxa` or `auto` width (`MODERN_GRID_WIDTH_TYPES`), a `pct` width with
- * one simple rule width (`modernPercentRulePt`), and a right-to-left table of either kind:
+ * simple outer rules (`percentGridEdges`), and a right-to-left table of either kind:
  *
  * - a centred table. Fixed-layout controls at 0.5, 1.5, 3 and 6pt strokes with 0 and
  *   5.4pt margins, and autofit controls, put text and strokes at the mode-14 positions: the
@@ -628,9 +599,8 @@ function openPercentGridAcrossMargins(
  *
  * Every other mode-15 shape with simple side rules and a `dxa` or `auto` width (right-aligned
  * unequal rules, rows that skip grid columns, a row exception of wider rules) centres its
- * rules and moves its grid in by half the first row's outer rule. A `pct` width with mixed
- * rules keeps the full-stroke inset. Nested tables take `nestedSharedGridLineDecision` in
- * every mode.
+ * rules and moves its grid in by half the first row's outer rule. Nested tables take
+ * `nestedSharedGridLineDecision` in every mode.
  */
 function sharedGridLineDecision(
   rows: readonly SemanticTableRow[],
@@ -712,10 +682,21 @@ function sharedGridLineDecision(
     };
   }
   const legacyMode = hasCompatibilityRule(mode, 'legacySharedGridLineSideRules');
+  if (table.widthType === 'pct' && !legacyMode) {
+    const edges = percentGridEdges(rows, table);
+    if (!edges) return null;
+    // w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the outer box.
+    // Centering it puts the grid halfway between the two edge-aligned offsets.
+    let outerRuleOffsetPt: number | undefined;
+    if (table.alignment === 'left') outerRuleOffsetPt = edges.left / 2;
+    else if (table.alignment === 'right')
+      outerRuleOffsetPt = table.textBox || !edges.right ? 0 : -edges.right / 2;
+    else if (edges.left !== edges.right) outerRuleOffsetPt = (edges.left - edges.right) / 4;
+    return { legacyMode, modernGridWidth: true, outerRuleOffsetPt, unequalSides: true };
+  }
   const modernGridWidth =
-    (hasCompatibilityRule(mode, 'modernGridLineSideRules') &&
-      MODERN_GRID_WIDTH_TYPES.includes(table.widthType)) ||
-    modernPercentRulePt(rows, table) !== undefined;
+    hasCompatibilityRule(mode, 'modernGridLineSideRules') &&
+    MODERN_GRID_WIDTH_TYPES.includes(table.widthType);
   const modernCentred = modernGridWidth && table.alignment === 'center';
   const outerRuleOffsetPt = legacyMode ? undefined : modernEdgeAlignedOffsetPt(rows, table);
   const partialGrid =
@@ -725,8 +706,6 @@ function sharedGridLineDecision(
     uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length) === undefined &&
     hasPartialSimpleSideGrid(rows, table.columnWidthsPt.length);
   if (!legacyMode && !modernCentred && !partialGrid && outerRuleOffsetPt === undefined) {
-    if (!modernGridWidth && openPercentGridAcrossMargins(rows, table))
-      return { legacyMode, modernGridWidth: true, outerRuleOffsetPt: 0, unequalSides: true };
     const lead = modernMixedLeadPt(rows, table);
     if (lead !== undefined)
       return { legacyMode, modernGridWidth, outerRuleOffsetPt: lead / 2, unequalSides: true };
@@ -738,8 +717,7 @@ function sharedGridLineDecision(
     // 17.4.60) of wider rules, and a stated absolute width (`w:tblW`, CT_TblWidth, 17.4.63)
     // that overflows its container. These keep the full-stroke inset: a uniform grid that
     // widens past its room (above), an AutoFit grid that overflows without such a stated
-    // width, an outer rule that is not simple (ST_Border, 17.18.2), and a
-    // percentage width with mixed rules that does not meet the conditions above.
+    // width, or an outer rule that is not simple (ST_Border, 17.18.2).
     const columns = table.columnWidthsPt.length;
     if (
       !hasCompatibilityRule(mode, 'modernGridLineSideRules') ||
@@ -931,11 +909,11 @@ export function withSharedGridLineSideRules(
     : legacyAutoFit
       ? withLegacyTableSideRules(painted, true, unequalSides)
       : painted;
-  // A legacy, nested or one-rule percentage table keeps the shared lines at any widths; a
+  // A legacy, nested or shared percentage table keeps the shared lines at any widths; a
   // mode-15 absolute or automatic width can lose them as it widens, so it does not hold.
   const holds =
     shared !== painted &&
-    (legacyMode || table.depth !== 0 || modernPercentRulePt(rows, table) !== undefined);
+    (legacyMode || table.depth !== 0 || (modernGridWidth && table.widthType === 'pct'));
   return {
     rows: shared,
     ...(outerRuleOffsetPt === undefined ? {} : { outerRuleOffsetPt }),

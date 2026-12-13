@@ -155,13 +155,17 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
     if (structure.bidiVisual) return slack + legacyTrailingInsetPt(structure) - structure.indentPt;
     return structure.legacyTrailingOuterEdge ? slack : slack + last;
   }
-  if (structure.alignment === 'center')
+  const ruleOffset = structure.outerRuleOffsetPt ?? 0;
+  if (structure.alignment === 'center') {
+    // w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) centers the outside
+    // borders. An inline percentage grid can have unequal outer strokes.
+    const inlinePercent =
+      structure.tableWidth.type === 'pct' && !structure.float && !structure.legacyContentAlignment;
     return (
       slack / 2 +
-      (structure.bidiVisual || structure.cellSpacingPt > 0 ? (structure.outerRuleOffsetPt ?? 0) : 0)
+      (structure.bidiVisual || structure.cellSpacingPt > 0 || inlinePercent ? ruleOffset : 0)
     );
-  // Travels with the cell insets that `withSharedGridLineSideRules` gives the same table.
-  const ruleOffset = structure.outerRuleOffsetPt ?? 0;
+  }
   // A bidiVisual table aligned to its leading (right) edge measures the indent from that edge.
   if (structure.alignment === 'right')
     return structure.bidiVisual ? slack - structure.indentPt + ruleOffset : slack + ruleOffset;

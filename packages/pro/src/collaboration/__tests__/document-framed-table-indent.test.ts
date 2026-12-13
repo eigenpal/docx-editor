@@ -133,3 +133,24 @@ test('both editors clear a narrow passage beside a moving frame', async () => {
     },
   });
 });
+
+test('both editors center the outside edges of a percentage table with unequal borders', async () => {
+  const paragraph = (label: string) => `<w:p><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    paragraph('Before') +
+    '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="2500"/><w:jc w:val="center"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="24"/><w:right w:val="single" w:sz="4"/>' +
+    '<w:insideV w:val="single" w:sz="8"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Left')}</w:tc><w:tc>${paragraph('Right')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Before', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.width).toBeCloseTo((240 - 1.5 - 0.25) / 2, 5);
+      const left = table.box.x - 1.5;
+      const right = table.box.x + table.box.width + 0.25;
+      expect((left + right) / 2).toBeCloseTo(120, 5);
+    },
+  });
+});

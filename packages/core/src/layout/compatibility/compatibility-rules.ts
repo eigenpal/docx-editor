@@ -173,7 +173,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.4.1 bidiVisual'
   ),
   modernGridLineSideRules: modern(
-    'Simple side rules center on grid lines for dxa/auto widths and one-rule percent widths; edge-aligned grids move by half the outer rule',
+    'Simple side borders share grid lines in absolute, automatic, and percentage tables. Outer borders determine the grid offset.',
     'ECMA-376 Part 1 §17.4.38 tblBorders'
   ),
   noteAreaHoldsLineSpacing: modern(
