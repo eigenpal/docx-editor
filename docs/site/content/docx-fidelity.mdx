@@ -98,7 +98,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - In [legacy mode](#compatibility-mode-differences), a center, right, or decimal stop at or past the right indent keeps its position. Its text runs past the margin without a wrap.
 - In left-to-right text, text at a center, right, or decimal stop before the margin can pass the right indent. A later tab that starts the next line has no width there. The text after that tab starts at the line start and wraps at the indent.
 - In compatibility mode 15, another tab can end the text after a center, right, or decimal stop past the margin. When that text fits between the tab and the right indent, it aligns at the stop, and the rest wraps. When no word fits, the tab keeps a line alone, and the text starts the next line.
-- A custom left stop can lie between the right indent and the margin. In mode 15, the tab stays on the line and the next word can wrap. This also applies inside table cells. In [legacy mode](#compatibility-mode-differences), a stop at or past the right indent keeps the tab, and the word can run past the margin.
+- A custom left tab stop can sit between the right indent and the margin. In mode 15, the tab stays on its line, but the next word can wrap, even in table cells. In [legacy mode](#compatibility-mode-differences), tabs at or beyond the right indent stay in place and text can extend past the margin.
 - When the next default tab stop lies beyond the right edge, the tab starts the next line. This also applies in cells and text frames, even when the tab ends the paragraph.
 - Distributed paragraphs (`w:jc="distribute"`) stretch their last line, also in cells and beside floating objects.
 - For text frames, see [Text frames](#text-frames). For East Asian spacing, see [East Asian text](#east-asian-text).
@@ -363,7 +363,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A text-anchored table can stay when its anchor moves to keep several paragraphs together.
 - When a table must stay whole, earlier content can move it to the next page with its anchor.
 - A fixed-width floating table can hide interior dividers without moving its grid. Both outer borders must stay continuous, and all side borders must have the same width.
-- Modern floating tables with equal side borders use the outer edges for placement and the border centers for cell margins. The percentage applies to the width left after the two outer half borders. Separate cells keep their own borders.
+- Modern floating tables with equal side borders align to the outer edges and measure cell margins from the border centers. Layout subtracts half of each side border from the available width before applying the table percentage. Separate cells keep their own borders.
 - Automatic widths use this placement for equal side borders of at least half a point. A single column also needs horizontal frame alignment.
 - A centered or right-aligned frame can contain a left-aligned table. Modern layouts leave 15 twips after that table when the first row has equal margins and no outer side borders. The columns keep their widths.
 - Before mode 15, a floating percentage table with a numeric vertical offset can include both outer cell margins. An automatic table can use the same width unless an absolute horizontal offset positions it. This requires explicit margins and no cell spacing.
