@@ -326,7 +326,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
 | Dotted and dot-dash side borders | With a shared grid, cell margins start at the center of each stroke. Separate cell borders use the full stroke width. |
 | Cell border resets | Four zero-width `none` sides with automatic color restore the table grid. A single hidden side stays hidden. |
-| Fractional table borders | Layout rounds each stroke down to whole twips before calculating the space for a double or triple border. The document keeps the original border width. |
+| Fractional table borders | Layout rounds each stroke down to whole twips before calculating the space for a double or triple border. The document keeps the original border width. PDF export aligns first-column text when later rows have narrower borders on the same grid edge. |
 | First-column borders in PDF exports | If a shared border places the first cell margin halfway between twips, text rounds to the next twip. The border keeps its original position. |
 | Cell text in PDF exports | Cell margins round to a grid of 300 units per inch. Left and justified text keeps its paragraph indent from that margin. Fractional halfway positions can round toward a shared cell edge. |
 | Left-aligned AutoFit tables in mode 15 | An exact grid fit can preserve column widths with an indent, a partial frame, or merged cells. Content can still widen a column. |

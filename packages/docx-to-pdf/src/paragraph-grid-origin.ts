@@ -113,6 +113,12 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
   while (tables.length) {
     const table = tables.pop()!;
     const inFrame = table.positioned && table.floatingWrap?.float.fromTextFrame;
+    // A wide opening stroke (w:tcBorders, CT_TcBorders, ECMA-376 Part 1,
+    // 17.4.66) can set the leading edge of w:tblGrid (CT_TblGrid, 17.4.48).
+    // Keep its half-twip rounding for narrower strokes on that same edge.
+    const opening = table.rows[0];
+    const first = opening?.spacingFrame ? undefined : opening?.cells[0];
+    const openingHalfTwips = ((first?.borders?.left?.widthPt ?? 0) / 2) * 20;
     for (const row of table.rows) {
       for (const [index, cell] of row.cells.entries()) {
         const previous = row.cells[index - 1];
@@ -126,15 +132,20 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
         const leadingHalfTwip =
           !row.spacingFrame &&
           cell.gridColumn === 0 &&
-          halfWidthTwips - Math.floor(halfWidthTwips) === 0.5;
+          (halfWidthTwips % 1 === 0.5 ||
+            (openingHalfTwips % 1 === 0.5 &&
+              halfWidthTwips > 0 &&
+              halfWidthTwips < openingHalfTwips &&
+              first?.gridColumn === 0 &&
+              Math.abs(first.box.x - cell.box.x) < 0.001));
         for (const block of cell.blocks) {
           if (block.kind === 'table') {
             tables.push(block);
             continue;
           }
           if (inFrame) framed.add(block);
-          if (shared) edges.set(block, cell.box.x);
-          else if (leadingHalfTwip) edges.set(block, 'leading-half-twip');
+          if (leadingHalfTwip) edges.set(block, 'leading-half-twip');
+          else if (shared) edges.set(block, cell.box.x);
         }
       }
     }
