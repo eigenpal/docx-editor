@@ -18,6 +18,7 @@ import {
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
   standInCheckboxMetrics,
+  substituteGlyphBox,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
   type BlockFragmentRecord,
@@ -946,8 +947,8 @@ export class TextWriter {
     };
     // The same bytes can serve a direct w:rFonts request (CT_Fonts,
     // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
-    // Only the shaped run knows which box it used.
-    const box = font.substitution?.lineMetrics;
+    // Use the same selection metrics for the cache key and the subset.
+    const box = substituteGlyphBox(font.substitution);
     const variant = standInCheckboxMetrics(font.substitution) ? ':boxes' : '';
     const key = box
       ? `${font.identity}:${box.baselineEm}:${box.heightEm}${variant}`

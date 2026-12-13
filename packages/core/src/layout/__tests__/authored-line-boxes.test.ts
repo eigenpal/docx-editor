@@ -16,7 +16,7 @@ import {
   sha256FontBytes,
   type ResolvedRunStyle,
 } from '../index.ts';
-import { authoredLineBox } from '../authored-line-boxes.ts';
+import { authoredLineBox, substituteGlyphBox } from '../authored-line-boxes.ts';
 
 await initializeHarfBuzz();
 
@@ -145,4 +145,20 @@ test('a missing width alias uses the same line box for canvas and shaped text', 
   const missing = tryCreateCanvasMeasurer({ context: canvasContext(false) as never })!;
   const metrics = missing.lineMetrics(style('Helvetica', 10), 'x');
   expect(metrics).toEqual(suppliedFace('Body', 'Helvetica'));
+});
+
+test('selection excludes leading and preserves explicit metrics and synthesized styles', () => {
+  const requested = { family: 'Helvetica', weight: 700, style: 'normal' as const };
+  const resolved = { ...requested, family: 'Body' };
+  const alias = { requested, resolved };
+  expect(substituteGlyphBox(alias)).toEqual({ heightEm: 1, baselineEm: 1577 / 2048 });
+  const lineMetrics = { heightEm: 1.4, baselineEm: 1.1 };
+  expect(substituteGlyphBox({ ...alias, lineMetrics })).toBe(lineMetrics);
+  expect(
+    substituteGlyphBox({ requested, resolved: { ...requested, weight: 400 } })
+  ).toBeUndefined();
+  expect(
+    substituteGlyphBox({ requested: { ...requested, family: 'Other' }, resolved })
+  ).toBeUndefined();
+  expect(substituteGlyphBox(null)).toBeUndefined();
 });

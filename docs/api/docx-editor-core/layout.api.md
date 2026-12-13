@@ -5148,6 +5148,9 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
     readonly wrapAdvanceBefore?: number;
 }
 
+// @internal
+export function substituteGlyphBox(substitution: FontSubstitution | null): FontSubstitution['lineMetrics'];
+
 // @public
 export function substitutionsToFallback(family: string, target: string): FontSourceSubstitution[];
 
