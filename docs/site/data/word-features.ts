@@ -562,7 +562,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill in both adapters. Layout reserves whole twips per stroke and keeps separate borders and shading between spaced cells. Diagonal borders display, but you cannot edit or copy them through HTML.',
+      'Edit cell borders and fill in both adapters. Layout preserves table borders after a cell reset and keeps separate borders and shading between spaced cells. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',

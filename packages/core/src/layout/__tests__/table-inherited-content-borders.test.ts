@@ -135,3 +135,34 @@ test.each(['nil', 'none'])('a cell %s border preserves its neighbor inherited ed
     }
   }
 });
+
+test('zero-size cell edges can clear overrides without removing the table grid', () => {
+  const box = (sides: string[], attributes: string) =>
+    '<w:tcBorders>' + sides.map((side) => `<w:${side} ${attributes}/>`).join('') + '</w:tcBorders>';
+  const grid = (borders: string) => {
+    const part = document(borders);
+    const xml = serializeOoxmlPart(part);
+    const layout = layoutSemanticDocument(part, 0, {
+      measurer: createFixedMeasurer(5, 12),
+      compatibilityMode: 15,
+    });
+    const table = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'table')!;
+    expect(serializeOoxmlPart(part)).toBe(xml);
+    return table.rows.map((row) => row.cells[0]!.borders?.strokes ?? []);
+  };
+  const neutral = 'w:val="none" w:sz="0" w:color="auto"';
+  const sides = ['top', 'left', 'bottom', 'right'];
+  const inherited = grid('');
+  expect(inherited[0]!.length).toBeGreaterThan(0);
+  expect(grid(box(sides, neutral))).toEqual(inherited);
+  expect(grid(box(['top', 'start', 'bottom', 'end'], neutral))).toEqual(inherited);
+  expect(grid(box(sides.slice(0, 3), neutral))).not.toEqual(inherited);
+  for (const other of [
+    neutral.replace('none', 'nil'),
+    neutral.replace('auto', 'FFFFFF'),
+    neutral.replace('"0"', '"4"'),
+    neutral + ' w:themeColor="accent1"',
+  ]) {
+    expect(grid(box(sides, other)).flat()).toHaveLength(0);
+  }
+});
