@@ -92,3 +92,23 @@ test('both editors fit an automatic table from its indented edge to the opposite
     },
   });
 });
+
+test('both editors keep a trailing mark before the first text on the next page', async () => {
+  const spacing =
+    '<w:pPr><w:spacing w:before="0" w:after="0" w:line="300" w:lineRule="exact"/></w:pPr>';
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="1900" w:hRule="exact"/></w:trPr>' +
+    `<w:tc><w:p>${spacing}<w:r><w:t>Lead</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+    `<w:p>${spacing}</w:p>` +
+    `<w:p>${spacing}<w:r><w:lastRenderedPageBreak/><w:t>Next</w:t></w:r></w:p>` +
+    '<w:sectPr><w:pgSz w:w="4800" w:h="2800"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
+  await checkPeers(source, 15, [['Lead'], ['Next']], {
+    checkTable(table, page) {
+      const mark = page.fragments.at(-1);
+      expect(mark?.kind).toBe('paragraph');
+      expect(mark?.box.y).toBeCloseTo(table.box.y + table.box.height, 5);
+      expect(mark?.kind === 'paragraph' && mark.outOfFlow).toBe(true);
+    },
+  });
+});

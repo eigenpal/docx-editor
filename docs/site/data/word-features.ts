@@ -865,7 +865,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert manual page breaks in separate paragraphs and display their formatting marks. A legacy setting can move the paragraph mark to the next page. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
+      'Insert manual page breaks in separate paragraphs and show their marks. Saved positions and legacy settings can affect which page holds an empty paragraph mark. Inserted breaks split tables before the current row, while existing cell breaks start no page.',
   },
   {
     id: 'layout.sections',

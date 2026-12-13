@@ -1320,9 +1320,6 @@ function* layoutBlocksPass(
     regionFragmentStart = 0;
   };
 
-  const paintsNothing = (entry: PreparedBlock, lines: readonly PendingLine[]): boolean =>
-    entry.kind === 'paragraph' && paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
-
   const advanceColumn = (): void => {
     if (columnIndex + 1 < columns.count) {
       columnIndex += 1;
@@ -2159,15 +2156,22 @@ function* layoutBlocksPass(
       noteAnchor(paragraph.id);
       continue;
     }
-    // A blank paragraph-level `w:sectPr` is the section break, not content. It cannot open a
-    // sheet merely because its line misses the bottom; the next section's break owns that.
     const sectionMark = paragraphSectionNode(paragraph) !== undefined;
     const markerStart = markerLineStart(lines);
-    const marksSectionBreak = sectionMark && paintsNothing(entry, lines);
+    const lineBottom = cursorY + (lines[0]?.height ?? 0);
+    const bareMark =
+      (sectionMark ||
+        (prepass.savedMarks.has(index) &&
+          columns.count === 1 &&
+          !listItem &&
+          regionHasFragments() &&
+          lineBottom > contentHeight() &&
+          lineBottom <= geometry.height - insetsFor(pages.length).top)) &&
+      paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
     const collapsedMark = sectionMark && !frame && collapsesSectionMark(index, lines);
     const holdsSheet = (): boolean =>
       collapsedMark ||
-      (marksSectionBreak &&
+      (bareMark &&
         (columnRegionBottom === undefined || pages.length !== columnRegionPage) &&
         columnIndex + 1 >= columns.count);
     // Floating tables and text frames anchor at the paragraph start, which would stay behind.
