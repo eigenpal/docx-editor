@@ -975,7 +975,7 @@ export function resolveTableCellBorderGrid(
  * §17.18.2). Conflict resolution and paint retain the authored stroke.
  */
 export function borderExtentPt(
-  edge: Pick<ResolvedTableBorderEdge, 'widthPt' | 'line' | 'sizePt'> | TableBorderSide | undefined
+  edge: ResolvedTableBorderEdge | TableBorderSide | undefined
 ): number {
   if (!edge || ('state' in edge && edge.state !== 'edge')) return 0;
   const stroke = edge.sizePt ?? edge.widthPt;
