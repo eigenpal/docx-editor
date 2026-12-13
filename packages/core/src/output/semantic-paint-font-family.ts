@@ -41,5 +41,12 @@ export function paintedFontFamily(
   // The measurer's fallback stack trails the family so an unresolvable name falls
   // back to the SAME face measurement fell back to — not to the inherited font.
   const stack = fallbackStackForFamily(family, undefined, ctx.serifHangulFace);
-  return fontFamilyStack(ctx.fontAlias, alias, family, stack, layoutShapingScriptOf(style, text));
+  return fontFamilyStack(
+    ctx.fontAlias,
+    alias,
+    family,
+    stack,
+    layoutShapingScriptOf(style, text),
+    style
+  );
 }

@@ -10,6 +10,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { FontSource } from '../../contracts/editor.ts';
 import { TEXT_GLYPH_FALLBACK_RANGE } from '../../layout/font-fallback-rules.ts';
+import { fontFamilyStack, withGlyphFallbackAliases } from '../../layout/glyph-fallback-aliases.ts';
 import {
   registerEmbeddedFontFaces,
   type FontFaceLike,
@@ -88,6 +89,57 @@ function fakeEnvironment(options: { failWhenFamilyMatches?: string } = {}) {
 }
 
 describe('registerEmbeddedFontFaces', () => {
+  test('an Arabic italic run can use the upright face of its own weight before other families', async () => {
+    const latin = new Uint8Array(
+      readFileSync(
+        new URL('../../../../fonts/assets/LiberationSans-BoldItalic.ttf', import.meta.url)
+      )
+    );
+    const sources = [
+      source('Example', 700, 'normal', undefined, boldFace),
+      source('Example', 700, 'italic', undefined, latin),
+      source('Example', 400, 'normal', undefined, regularFace),
+      source('Example', 400, 'italic', undefined, regularFace),
+    ];
+    for (const fail of [false, true]) {
+      const env = fakeEnvironment(fail ? { failWhenFamilyMatches: '-upright' } : {});
+      let reads = 0;
+      const lazy = sources.map((face) => ({
+        ...face,
+        get bytes() {
+          reads++;
+          return face.bytes;
+        },
+      }));
+      const registration = await registerEmbeddedFontFaces(lazy, env.environment);
+      expect(reads).toBe(sources.length);
+      const alias = registration.alias('Example')!;
+      const lookup = withGlyphFallbackAliases(
+        registration.alias,
+        ['Other'],
+        undefined,
+        undefined,
+        registration.arabicUprightAlias
+      );
+      const stack = (script: string, italic: boolean, bold: boolean) =>
+        fontFamilyStack(lookup, alias, 'Example', 'serif', script, { italic, bold });
+      const name = `${alias}-upright`;
+      const peers = env.added.filter((face) => face.family === name);
+      expect(peers.map((face) => face.descriptors)).toEqual(
+        fail ? [] : [{ weight: '700', style: 'normal' }]
+      );
+      expect(stack('Arab', true, true)).toStartWith(
+        fail ? `"${alias}", "Other"` : `"${alias}", "${name}", "Other"`
+      );
+      expect(stack('Latn', true, true)).not.toContain(name);
+      expect(stack('Arab', true, false)).not.toContain(name);
+      expect(stack('Arab', false, true)).not.toContain(name);
+      registration.dispose();
+      expect(env.deleted).toHaveLength(env.added.length);
+      expect(stack('Arab', true, true)).not.toContain(name);
+    }
+  });
+
   test('registers the text fallback family again for Latin characters only', async () => {
     const env = fakeEnvironment();
     const registration = await registerEmbeddedFontFaces(

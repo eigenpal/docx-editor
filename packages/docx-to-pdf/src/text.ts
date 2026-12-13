@@ -30,7 +30,7 @@ import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
 import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
 import { frameGridInset, paragraphGridOffsetX } from './paragraph-grid-origin.ts';
-import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
+import { RtlTextSequence, rightToLeftOnly, visualLigatureText } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
 
@@ -468,9 +468,10 @@ export class TextWriter {
         // one object an explicit space lets readers recover the word boundary.
         if (rightToLeft && !joined && /^ +$/.test(text) && rightToLeftOnly(line)) continue;
         if (i === textGlyph) {
-          // A kana and sound mark drawn as one glyph read as the precomposed character.
           const glyphText =
-            cluster.glyphEnd - cluster.glyphStart === 1 ? composedPairOr(text) : text;
+            cluster.glyphEnd - cluster.glyphStart === 1
+              ? composedPairOr(rightToLeft ? visualLigatureText(text) : text)
+              : text;
           // A monochrome glyph, of a text face or of a color face, is written as text in the
           // run's font (`w:rFonts`, CT_Fonts, ECMA-376 §17.3.2.26) and color (`w:color`,
           // CT_Color, §17.3.2.6). A color face is selected only here, where a glyph is

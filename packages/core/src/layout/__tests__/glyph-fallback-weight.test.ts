@@ -102,6 +102,51 @@ function input(text: string, primary: ResolvedFont): ShapeInput {
   };
 }
 
+test('a joining run tries the upright face of its own weight before changing families', () => {
+  const italicBytes = new Uint8Array(
+    readFileSync(new URL('../../../../fonts/assets/LiberationSans-BoldItalic.ttf', import.meta.url))
+  );
+  const italic = {
+    ...face('Example', 700, italicBytes),
+    id: 'italic',
+    request: { family: 'Example', weight: 700, style: 'italic' as const },
+  };
+  for (const weight of [400, 700]) {
+    const snapshot = createFontResourceSnapshot({
+      epoch: 1,
+      maxFontBytes: 3000000,
+      resources: [
+        italic,
+        face('Example', weight, weight === 700 ? boldBytes : regularBytes),
+        face('Other', 400, regularBytes),
+      ],
+      validateFont: harfBuzzFontValidator,
+    });
+    const primary = snapshot.resolve(italic.request);
+    if (primary instanceof FontResolutionError) throw primary;
+    const fallback = withGlyphFallbacks(
+      { fonts: snapshot, shaper: actual } as LayoutShapingOptions,
+      [{ family: 'Other', weight: 400, style: 'normal' }]
+    ).shaper;
+    const request = input('سلام', primary);
+    const run = fallback.shape({
+      ...request,
+      bidiLevel: 1,
+      environment: createShapingEnvironment({
+        ...request.environment,
+        script: 'Arab',
+        direction: 'rtl',
+        language: 'ar',
+      }),
+    });
+    expect(run.fontSpans.map(({ font }) => font.family)).toEqual([
+      weight === 700 ? 'Example' : 'Other',
+    ]);
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(fallback.shape(input('A', primary)).fontSpans[0]!.font.id).toBe(italic.id);
+  }
+});
+
 test('a bold run takes the bold face of its fallback family', () => {
   // The run asks for bold; its family answers with the regular face.
   const primary = resolve({ family: 'A', weight: 700, style: 'normal' });

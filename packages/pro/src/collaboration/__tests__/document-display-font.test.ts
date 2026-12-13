@@ -38,6 +38,47 @@ function checkMatchingWidths(table: TableFragmentRecord): void {
   expect(widths[0]).not.toBeCloseTo(widths[2]!, 5);
 }
 
+test('two editors keep Arabic advances when the italic face lacks the script', async () => {
+  const family = 'Example';
+  const label = (italic: boolean, text = 'المثال') =>
+    `<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${family}" w:cs="${family}"/><w:bCs/>` +
+    `${italic ? '<w:iCs/>' : ''}<w:rtl/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    label(true) +
+    label(false) +
+    label(true, 'تجربة') +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  const asset = (name: string) =>
+    new Uint8Array(readFileSync(new URL(`../../../../fonts/assets/${name}`, import.meta.url)));
+  const bold = (bytes: Uint8Array, style: 'normal' | 'italic') => ({
+    ...source(family, bytes),
+    id: 'bold-' + style,
+    request: { family, weight: 700, style },
+  });
+  await checkPeers(body, 15, [['تجربة']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 4_000_000,
+      sources: [
+        source(family, regularFaceBytes()),
+        bold(boldFaceBytes(), 'normal'),
+        bold(asset('LiberationSans-BoldItalic.ttf'), 'italic'),
+        source('Noto Sans Arabic', asset('NotoSansArabic-Regular.ttf')),
+      ],
+      defaultFont: { family, sizeHalfPoints: 28 },
+    },
+    checkTable(table) {
+      const widths = table.rows[0]!.cells[0]!.blocks.slice(0, 2).map((block) => {
+        if (block.kind !== 'paragraph') throw Error('Missing Arabic label');
+        return block.lines[0]!.spans[0]!.box.width;
+      });
+      expect(widths[0]).toBeGreaterThan(0);
+      expect(widths[0]).toBeCloseTo(widths[1]!, 5);
+    },
+  });
+});
+
 test('two editors keep a missing display face aligned with its base family', async () => {
   const label = (family: string, text = 'Waves') =>
     `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;

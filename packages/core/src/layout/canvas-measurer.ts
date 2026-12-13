@@ -445,7 +445,14 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     const stack = fallbackStackForFamily(declared, fallbackFamily, options.serifHangulFace);
     // The same list as paint, with the glyph fallback faces behind the alias.
     const family = declared
-      ? fontFamilyStack(fontAlias, alias, declared, stack, layoutShapingScriptOf(style, text))
+      ? fontFamilyStack(
+          fontAlias,
+          alias,
+          declared,
+          stack,
+          layoutShapingScriptOf(style, text),
+          style
+        )
       : fallbackFamily;
     const weight = style.bold ? 'bold' : 'normal';
     const slant = style.italic ? 'italic' : 'normal';

@@ -4,7 +4,11 @@ import {
   hasColorGlyphTables,
   orderFallbackFacesForCluster,
 } from './color-font-tables.ts';
-import { fallsBackPerCluster, orderFacesForScript } from './font-script-support.ts';
+import {
+  fallsBackPerCluster,
+  fontDeclaresScript,
+  orderFacesForScript,
+} from './font-script-support.ts';
 import { shapeHyphenGlyphFallback } from './hyphen-glyph-fallback.ts';
 import { synthesizeSmallCaps } from './synthetic-small-caps.ts';
 // Optional glyph fallback over admitted faces. Measurement and glyph publication share this
@@ -124,6 +128,28 @@ export function withGlyphFallbacks(
     }
     return styled;
   };
+  // For w:iCs (CT_OnOff, ECMA-376 Part 1, 17.3.2.17), a family can
+  // omit Arabic from its italic face. Try its upright face at the same
+  // w:bCs weight (CT_OnOff, §17.3.2.2) before changing w:rFonts
+  // (CT_Fonts, §17.3.2.26, font substitution §17.8.2). Keep the requested
+  // slant for paint. A face that only maps the letters cannot join them.
+  const arabicFaces = new WeakMap<ResolvedFont, readonly ResolvedFont[]>();
+  const wholeRunFaces = (input: ShapeInput): readonly ResolvedFont[] => {
+    const fallbacks = fontsFor(input);
+    const { font, script } = input.environment;
+    if (script !== 'Arab' || font.request.style !== 'italic' || font.substitution) return fallbacks;
+    const held = arabicFaces.get(font);
+    if (held) return held;
+    const peer = fontDeclaresScript(font, script)
+      ? undefined
+      : resolve({ ...font.request, style: 'normal' });
+    const faces =
+      peer && !peer.substitution && fontDeclaresScript(peer, script)
+        ? [peer, ...fallbacks]
+        : fallbacks;
+    arabicFaces.set(font, faces);
+    return faces;
+  };
   const smallCaps: typeof synthesizeSmallCaps =
     options.synthesizeSmallCaps === false ? (_shaper, _input, run) => run : synthesizeSmallCaps;
   const compatible: TextShaper = {
@@ -232,7 +258,7 @@ export function withGlyphFallbacks(
     // that declares the run's script goes first: covering Arabic letters is not shaping
     // them, and a math face that only maps them draws every letter isolated.
     for (const font of orderFacesForScript(
-      orderFallbackFacesForCluster(fontsFor(input), input.text),
+      orderFallbackFacesForCluster(wholeRunFaces(input), input.text),
       input.environment.script
     )) {
       if (

@@ -27,6 +27,7 @@ interface HeldAliases {
   readonly textStack: string;
   readonly aliases: readonly string[];
   readonly declares?: AliasDeclaresScript;
+  readonly arabicUpright?: (alias: string, weight: number) => string | undefined;
   /**
    * The alias of the text face that draws only the Latin letters, digits, and punctuation
    * (`TEXT_GLYPH_FALLBACK_RANGE`). It leads the glyph fallback faces of a run whose script
@@ -48,7 +49,8 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
   lookup: T,
   aliases: readonly (string | undefined)[],
   declares?: AliasDeclaresScript,
-  text?: string
+  text?: string,
+  arabicUpright?: HeldAliases['arabicUpright']
 ): T {
   const held = [...new Set(aliases.filter((alias): alias is string => !!alias))].filter((alias) =>
     ALIAS_NAME.test(alias)
@@ -60,6 +62,7 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
         (text && ALIAS_NAME.test(text) ? `"${text}", ` : '') +
         held.map((alias) => `"${alias}", `).join(''),
       ...(declares ? { declares } : {}),
+      ...(arabicUpright ? { arabicUpright } : {}),
       ...(text && ALIAS_NAME.test(text) ? { text } : {}),
     });
   return lookup;
@@ -121,9 +124,16 @@ export function fontFamilyStack(
   alias: string | null | undefined,
   family: string,
   stack: string,
-  script?: string
+  script?: string,
+  style?: { readonly italic: boolean; readonly bold: boolean }
 ): string {
-  const glyphFallbacks = glyphFallbackStackOf(lookup, alias ?? undefined, script);
+  const upright =
+    script === 'Arab' && style?.italic && alias && lookup
+      ? aliasesByLookup.get(lookup)?.arabicUpright?.(alias, style.bold ? 700 : 400)
+      : undefined;
+  const glyphFallbacks =
+    (upright && ALIAS_NAME.test(upright) ? `"${upright}", ` : '') +
+    glyphFallbackStackOf(lookup, alias ?? undefined, script);
   // `localFonts: 'off'`: the declared name never reaches the browser, so an installed face of
   // that name can neither draw nor measure the run (`installed-font-policy.ts`).
   if (!usesInstalledFamilies(lookup)) {

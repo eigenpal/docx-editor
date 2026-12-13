@@ -249,7 +249,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit Arabic, Hebrew, Persian, and Urdu text with mixed-direction paragraphs, lists, tables, and columns. Arabic letters join across formatting changes without kerning, and some characters share a caret position. PDF readers can extract mixed-direction text in different orders.',
+      'Arabic letters join across formatting changes without kerning, and some characters share a caret position. If the italic face lacks Arabic, fallback tries the matching upright face first. PDF readers can copy mixed-direction text or isolated ligatures in different orders.',
     docsLink: '/docs/2.x/guides/right-to-left',
   },
   {
