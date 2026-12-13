@@ -82,6 +82,33 @@ test('both editors keep two-twip offsets across successive text anchors', async 
   });
 });
 
+test('both editors move a kept pair below an earlier floating table to the next page', async () => {
+  const source =
+    paragraph('Lead', 800) +
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="400"/>' +
+    '<w:tblW w:type="dxa" w:w="4800"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1200"/></w:trPr>' +
+    `<w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>` +
+    paragraph('Anchor', 320) +
+    paragraph('Heading', 400).replace('<w:pPr>', '<w:pPr><w:keepNext/>') +
+    paragraph('After', 400) +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(
+    source,
+    15,
+    [
+      ['Lead', 'Cell', 'Anchor'],
+      ['Heading', 'After'],
+    ],
+    {
+      checkTable(table) {
+        expect(table.box.y + table.box.height).toBeCloseTo(120, 5);
+      },
+    }
+  );
+});
+
 test('both editors use the outside cell margins for a legacy floating percentage table', async () => {
   const source =
     '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpX="201" w:vertAnchor="text" w:tblpY="1"/>' +

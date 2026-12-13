@@ -141,6 +141,21 @@ test('kept paragraphs still fit beside a narrow table', () => {
   expect(tops(lay(body)).END).toBeCloseTo(48 * 12, 1);
 });
 
+test('a kept group clears a table anchored to an earlier paragraph', () => {
+  const lead = p('Lead', plain).repeat(32) + float(400, 9400) + p('Anchor', plain);
+  const group = (lines: number) =>
+    p('Kept', '<w:keepNext/>' + plain).repeat(lines - 1) + p('End', plain);
+  // The table ends at 384 + 20 + 100. Twelve lines fit in the remaining 144 pt.
+  const fits = lay(lead + group(12));
+  expect(fits.pages).toHaveLength(1);
+  expect(tops(fits).End).toBe(636);
+  const moved = lay(lead + group(13));
+  expect(moved.pages).toHaveLength(2);
+  expect(tops(moved)).toMatchObject({ Anchor: 384, TWO: 404 });
+  expect(tops(moved).Kept).toBeUndefined();
+  expect(moved.pages[1]!.fragments[0]!.box.y).toBe(0);
+});
+
 test('a text frame keeps the first page of a split text-anchored table', () => {
   const frame =
     '<w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>';

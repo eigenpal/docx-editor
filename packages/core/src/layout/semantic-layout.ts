@@ -2267,7 +2267,8 @@ function* layoutBlocksPass(
           cursorY,
           contentHeight: contentHeight(),
           lead:
-            lead + tableWrap.keptTableSkip(firstZones, paragraphId, lines[0]?.exclusionSkipBefore),
+            lead +
+            tableWrap.keptTableSkip(firstZones, prospectiveFirstTop, lines[0]?.exclusionSkipBefore),
           topExtent,
           pricedLead: collapsedMark
             ? 0

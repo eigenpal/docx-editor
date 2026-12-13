@@ -5,7 +5,11 @@ import { hardBreakKind } from '../store/package/hard-break.ts';
 import { paragraphBreaksBefore } from './paragraph-style.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import { framedTokenJoin } from './layout-cache.ts';
-import type { ExclusionZone, ExclusionColumnLayout } from './drawing-exclusion.ts';
+import {
+  WRAP_EDGE_TOUCH_PT,
+  type ExclusionZone,
+  type ExclusionColumnLayout,
+} from './drawing-exclusion.ts';
 import type { BlockFragmentRecord, LayoutBox, PageRecord } from './semantic-records.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import {
@@ -623,18 +627,20 @@ export function anchorTableBandOf(
 
 /**
  * A w:keepNext group (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) needs room below
- * its text-anchored w:tblpPr table (CT_TblPPr, §17.4.57). The line breaker
- * measures that clearance separately from the line height used by the group.
+ * the text-anchored table (w:tblpPr, CT_TblPPr, §17.4.57) that its first line
+ * clears. The table can belong to an earlier paragraph. Match the end of the
+ * skip to the wrap band so an unrelated table cannot add a drawing's clearance.
  */
-export function keptTableSkip(zones: readonly ExclusionZone[], id: string, skip = 0): number {
-  return skip > 0 &&
-    zones.some(
-      (zone) =>
-        zone.sourceKind === 'table' &&
-        zone.anchorParagraphId === id &&
-        !zone.pageFramedBand &&
-        !zone.continuedTablePart
-    )
+export function keptTableSkip(zones: readonly ExclusionZone[], lineTop: number, skip = 0): number {
+  if (skip <= 0) return 0;
+  const after = lineTop + skip;
+  return zones.some(
+    ({ sourceKind, pageFramedBand, continuedTablePart, verticalBand }) =>
+      sourceKind === 'table' &&
+      !pageFramedBand &&
+      !continuedTablePart &&
+      Math.abs(verticalBand.y + verticalBand.height - after) < WRAP_EDGE_TOUCH_PT
+  )
     ? skip
     : 0;
 }
