@@ -1220,31 +1220,6 @@ function* layoutBlocksPass(
     checkpoints.push(...session.checkpoints.slice(0, firstChanged));
   }
 
-  const publishParagraphFrames = (
-    anchorId: string,
-    anchorY: number,
-    anchorLines: readonly LineRecord[] = [],
-    anchorTop?: number
-  ): void => {
-    const inset = insetsFor(pages.length).top;
-    const text = { x: columnLeft(), y: anchorY, width: columnWidth() };
-    for (const fragment of paragraphFrames.publish(
-      frameOrigins(
-        pageIndexStart + pages.length + 1,
-        geometryAt(pages.length),
-        inset,
-        { ...text, height: contentHeight() - anchorY },
-        anchorTop
-      ),
-      anchorId,
-      flowColumnIndex,
-      anchorLines,
-      markPageParityRead,
-      publishFramePictures
-    ))
-      pageFragments.push(fragment);
-  };
-
   const columnCount = columns.count;
   const anchorColumnBox = (box: LayoutBox) =>
     columnBoxAt(columns, flowColumnIndex, contentWidth, box);
@@ -1299,6 +1274,21 @@ function* layoutBlocksPass(
     sourceOrderOf,
     collectAnchoredDrawings
   );
+
+  const { publishParagraphFrames, anchorZones } = paragraphFrames.placement({
+    origins: (y: number, anchorTop?: number) =>
+      frameOrigins(
+        pageIndexStart + pages.length + 1,
+        geometryAt(pages.length),
+        insetsFor(pages.length).top,
+        { x: columnLeft(), y, width: columnWidth(), height: contentHeight() - y },
+        anchorTop
+      ),
+    columnIndex: () => flowColumnIndex,
+    onPageParityRead: markPageParityRead,
+    anchorPictures: publishFramePictures,
+    append: (fragment) => pageFragments.push(fragment),
+  });
 
   const carryDeferredToNextPage = (): void => {
     if (deferredAnchoredDrawings.length === 0) return;
@@ -1555,11 +1545,14 @@ function* layoutBlocksPass(
       paragraphStartY +=
         paragraphSpaceBefore + groupOpeningExtentPt(continuesBorder, entry.borders);
     }
+    const zones = pageExclusionZones();
     const localPageZones = paragraphDrawingWrap.breakZones(
       entry,
       entryIndex,
       flowColumnIndex,
-      pageExclusionZones(),
+      placesLines && !entry.frame && startOffset === 0
+        ? anchorZones(zones, paragraphId, paragraphStartY, cursorY)
+        : zones,
       anchorFrameBase,
       paragraphStartY,
       columnX,

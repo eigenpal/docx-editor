@@ -6,6 +6,22 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+test('both editors move a full-width heading and its anchor together after a table', async () => {
+  const paragraph = (text: string, frame = '') =>
+    `<w:p><w:pPr>${frame}<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const frame = '<w:framePr w:w="4000" w:x="0" w:y="0" w:vAnchor="text" w:wrap="around"/>';
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${paragraph('Lead')}</w:tc></w:tr></w:tbl>` +
+    paragraph('Heading', frame) +
+    paragraph('Subtitle', frame) +
+    paragraph('Anchor') +
+    paragraph('Tail') +
+    '<w:sectPr><w:pgSz w:w="4800" w:h="3800"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
+  await checkPeers(source, 15, [['Lead'], ['Heading', 'Subtitle', 'Anchor', 'Tail']]);
+});
+
 test('both editors keep the last row inside the fixed frame at the page edge', async () => {
   const frame =
     '<w:framePr w:hRule="exact" w:h="1280" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:x="0" w:y="500"/>';

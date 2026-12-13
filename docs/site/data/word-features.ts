@@ -444,7 +444,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Single columns support indented tables in shared frames, some anchored pictures, and single-line left-to-right drop caps. Tables can reach into the bottom margin inside fixed frames. Fixed-width frames support columns, but unsupported frames use paragraph flow, exact heights can clip content, and frames are read-only.',
+      'Single columns support indented tables in shared frames, some anchored pictures, and single-line left-to-right drop caps. Fixed-width frames support columns and move with text anchors, and fixed frames can extend tables into the bottom margin. Frames are read-only, exact heights can clip content, and unsupported frames use paragraph flow.',
   },
   {
     id: 'paragraphs.hyphenation',
