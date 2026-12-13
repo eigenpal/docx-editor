@@ -59,9 +59,10 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="text" />
 
 - If a missing font name ends with the word `Display`, layout can use the loaded base family. Embedded faces and named alternatives take priority. Line breaks can still change.
+- A substitute font can match character widths but have a different line height. The editor uses recorded line heights for selected missing fonts. Font metrics you supply take priority.
 - PDF export measures small capitals at their printed size and preserves the original text. The editor can use the font's own small capitals, so line breaks can differ.
 - When fonts have different line heights, the tallest text run sets the extra space for multiple line spacing. The line still fits the highest ascent and deepest descent.
-- Raised and lowered text, including inherited `w:position` with subscript or superscript, adds to automatic and minimum line heights. Exact line spacing keeps its height.
+- Superscripts and subscripts keep the line height of the original font size. An explicit `w:position` can increase automatic and minimum line heights. Exact line spacing keeps its height.
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
 - A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
 - A style separator can join an indented paragraph and text with no left indent. The text keeps the first paragraph's indent on each line. Different alignment or line spacing prevents the join.
@@ -87,6 +88,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - A group that starts below a floating table needs room for the gap above its first line. This also applies when an earlier paragraph anchors the table.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - A zero default tab interval disables automatic tab stops for text and list markers. Custom tab stops still apply. Each tab stays editable, even when it has no width.
+- Center, right, and decimal tabs count the width of inline pictures. Floating pictures can affect text wrapping, but their anchors take no space on the line.
 - A tab can wrap after a full-width picture. A zero-width tab moves to the next line when preceding spaces fill the line.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
 - In left-to-right text, a left tab moves to the next line with a word that overflows after it. The word starts at the stop there and breaks at the right edge. At a center, right, or decimal stop, the tab moves only when the word fits after it.
@@ -412,6 +414,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
+- When numbering restarts on each page, the editor reserves space for possible note numbers. Custom marks do not advance the count.
 - The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.
 - A note number is the section start value plus the note's index in its domain: the document, section, or page. For example, a section that starts at 10 after two earlier notes numbers its notes 12 and 13.
 - A continuation notice footnote applies only when the `w:footnotePr` list in `settings.xml` names its ID. Separators apply with or without the list. A notice whose paragraphs show nothing and have hidden paragraph marks takes no room.

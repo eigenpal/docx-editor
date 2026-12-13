@@ -199,8 +199,12 @@ export function growScriptLineMetrics(
       styleForFontSlot(lineBoxStyleOf(span.style), span.fontSlot),
       lineBandText(span, span.text)
     );
-    ascent = Math.max(ascent, metrics.baseline);
-    descent = Math.max(descent, metrics.height - metrics.baseline);
+    // w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
+    // keeps the original band. Add w:position (CT_SignedHpsMeasure,
+    // §17.3.2.24) once on the side the full-size run moves toward.
+    const shift = span.style.baselineShiftPt;
+    ascent = Math.max(ascent, metrics.baseline + Math.max(0, shift));
+    descent = Math.max(descent, metrics.height - metrics.baseline - Math.min(0, shift));
   }
   const raised = ascent - line.baseline;
   line.baseline = ascent;

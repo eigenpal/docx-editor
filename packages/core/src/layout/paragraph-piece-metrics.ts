@@ -64,8 +64,28 @@ export interface Piece {
  * or of a hidden or unprojected one. It takes no room on its line, so a tab before it that
  * reaches the text edge keeps its line, as a tab at the paragraph end does.
  */
-const isAnchorPlaceholder = (piece: Piece): boolean =>
-  piece.projected === true && !piece.inlineDrawing && piece.text === '\uFFFC';
+export function isAnchorPlaceholder(
+  piece: Pick<
+    FieldAwarePiece,
+    | 'projected'
+    | 'text'
+    | 'inlineDrawing'
+    | 'equation'
+    | 'unsupported'
+    | 'noteSeparator'
+    | 'advance'
+  >
+): boolean {
+  return (
+    piece.projected === true &&
+    piece.text === '\uFFFC' &&
+    !piece.inlineDrawing &&
+    !piece.equation &&
+    !piece.unsupported &&
+    !piece.noteSeparator &&
+    !piece.advance
+  );
+}
 
 /**
  * Whether anything that occupies space still follows this tab on its own line.
@@ -254,6 +274,7 @@ export function measureTabSegmentOnLine(
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     if (piece.unsupported || piece.inlineDrawing || piece.equation) return null;
+    if (isAnchorPlaceholder(piece)) continue;
     if (isOptionalHyphenPiece(piece)) return null;
     if (piece.text === PAGE_BREAK_CHAR && pageBreaksIgnored) continue;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
@@ -353,6 +374,10 @@ export function measureFollowingTabSegment(
   });
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
+    // Both the whole segment and its fitting prefix align w:tab (CT_Empty,
+    // ECMA-376 Part 1 §17.3.3.32) to its stop (CT_TabStop, §17.3.1.37).
+    // wp:anchor (CT_Anchor, §20.4.2.3) contributes no inline advance.
+    if (isAnchorPlaceholder(piece)) continue;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     // An inline picture, equation, or placeholder advances the segment by its own width. So
     // does a legacy check box (`FORMCHECKBOX`, §17.16.5.20): it takes the advance the line

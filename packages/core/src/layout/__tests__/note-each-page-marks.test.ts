@@ -13,7 +13,7 @@ import {
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { createLayoutSession, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { NotesLayoutInput } from '../note-pagination.ts';
-import { reprojectBodyNoteMarks } from '../note-pagination.ts';
+import { provisionalNoteMarks, reprojectBodyNoteMarks } from '../note-pagination.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 import type { BlockFragmentRecord, SemanticLayout, StyleSpanRecord } from '../semantic-records.ts';
 import { noteMarkKey } from '../note-projection.ts';
@@ -24,6 +24,37 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 describe('eachPage body note mark projection', () => {
+  for (const noteKind of ['footnote', 'endnote'] as const) {
+    test(`${noteKind} reserves only reachable automatic numbers across the digit boundary`, () => {
+      const start = { numStart: 9, numRestart: 'eachPage', numFmt: 'decimal' } as const;
+      const foot = resolveFootnoteProperties(start);
+      const end = resolveEndnoteProperties(start);
+      const notes: NotesLayoutInput = {
+        footnotesPart: null,
+        endnotesPart: null,
+        footnotePropsBySection: [foot],
+        endnotePropsBySection: [end],
+        documentFootnoteProps: foot,
+        documentEndnoteProps: end,
+        measurer: createFixedMeasurer(),
+        producer: 'page-note-width',
+      };
+      const first = {
+        noteKind,
+        noteId: 1,
+        paragraphId: 'p',
+        atomOffset: 0,
+        customMarkFollows: false,
+        sectionIndex: 0,
+      };
+      const second = { ...first, noteId: 2, atomOffset: 1 };
+      const custom = { ...second, customMarkFollows: true };
+      expect(provisionalNoteMarks([first, custom], notes).reservedMarkText).toBe('9');
+      expect(provisionalNoteMarks([first, second], notes).reservedMarkText).toBe('10');
+      expect(provisionalNoteMarks([custom], notes).reservedMarkText).toBeUndefined();
+    });
+  }
+
   test('eachPage restarts body superscript + note mark on page 2 (not continuous 2)', () => {
     const bytes = zipSync({
       '[Content_Types].xml': strToU8(

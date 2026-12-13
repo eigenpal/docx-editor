@@ -188,7 +188,7 @@ export const wordFeatures: WordFeature[] = [
     id: 'text.sub-superscript',
     name: 'Subscript & superscript',
     notes:
-      'Raised and lowered text and inline pictures increase automatic and minimum line heights to fit. Automatic spacing below one line scales the space below the baseline for inline pictures. Exact line spacing keeps its specified height.',
+      'Subscripts and superscripts keep the line height of the original font size. An explicit vertical position can increase automatic and minimum line heights. Exact line spacing keeps its specified height.',
     category: 'text',
     editing: 'full',
     rendering: 'full',
@@ -433,7 +433,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. A zero default interval keeps only custom stops, including stops between the right indent and the cell margin. PDF export separates words across short tabs and leaders, and bar tabs remain stored without display or editing support.',
+      'Set or clear tab stops, alignment, and leaders in the Paragraph dialog. Aligned tabs include inline picture widths and skip floating picture anchors. The editor preserves bar tabs but cannot display or edit them.',
   },
   {
     id: 'paragraphs.frames',

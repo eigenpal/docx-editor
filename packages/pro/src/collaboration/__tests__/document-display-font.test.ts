@@ -56,6 +56,33 @@ test('two editors keep a missing display face aligned with its base family', asy
   });
 });
 
+test('a positioned script keeps its line and peer selection on a width alias', async () => {
+  const body = source('Body', regularFaceBytes());
+  const alias = { ...body.request, family: 'Helvetica' };
+  const run = (text: string, extra = '') =>
+    `<w:r><w:rPr><w:rFonts w:ascii="${alias.family}"/><w:sz w:val="20"/>${extra}</w:rPr>` +
+    `<w:t>${text}</w:t></w:r>`;
+  const raised = '<w:position w:val="2"/><w:vertAlign w:val="superscript"/>';
+  const table =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>' +
+    `${run('Edit', raised)}${run('label')}</w:p></w:tc></w:tr></w:tbl><w:p/>`;
+  await checkPeers(table, 15, [['Edit']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [body],
+      substitutions: [{ from: alias, to: body.request }],
+      defaultFont: { family: 'Body', sizeHalfPoints: 20 },
+    },
+    checkTable: (fragment) => {
+      const paragraph = fragment.rows[0]!.cells[0]!.blocks[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Expected paragraph');
+      expect(paragraph.lines[0]!.box.height).toBeCloseTo(13, 5);
+    },
+  });
+});
+
 test('both editors use the minor theme font for printable codes from a missing Latin symbol face', async () => {
   const letter = (face: string) =>
     `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr><w:t>W</w:t></w:r></w:p>`;

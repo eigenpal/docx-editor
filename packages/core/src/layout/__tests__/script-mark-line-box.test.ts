@@ -80,6 +80,16 @@ const shapeOf = (layout: SemanticLayout) =>
 
 for (const value of ['superscript', 'subscript'] as const) {
   describe(`a ${value} paragraph mark`, () => {
+    test('only the explicit position enlarges the full-size line', () => {
+      for (const position of [-2, 6]) {
+        const props = `<w:position w:val="${position}"/>`;
+        const sample = (extra: string) => lay(paragraph(run('a') + run('b', props + extra)));
+        const control = sample('');
+        expect(heights(control)[0]).toBeCloseTo(line(12) + Math.abs(position / 2), 5);
+        expect(shapeOf(sample(align(value)))).toEqual(shapeOf(control));
+      }
+    });
+
     test('leaves a line of script text at the full line of its run', () => {
       const layout = lay(
         paragraph(run('Sigma', align(value)), align(value)) +

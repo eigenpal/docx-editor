@@ -748,6 +748,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
   );
 }
 
+const SCRIPT_SCALE = 0.65;
+
 /**
  * How far a run's glyphs are lifted off the line's baseline, in points. Positive is up.
  *
@@ -756,9 +758,17 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
  * painter, and the caret — has to apply this itself, and from one place, or the two drift.
  */
 export function baselineShiftPtOf(style: ResolvedRunStyle): number {
-  if (style.verticalAlign === 'superscript') return style.baselineShiftPt + style.fontSizePt * 0.33;
-  if (style.verticalAlign === 'subscript') return style.baselineShiftPt - style.fontSizePt * 0.16;
-  return style.baselineShiftPt;
+  if (style.verticalAlign === 'baseline') return style.baselineShiftPt;
+  // ECMA-376 Part 1 §17.3.2.42, w:vertAlign (CT_VerticalAlignRun,
+  // ST_VerticalAlignRun §22.9.2.17), specifies direction, not distance.
+  // Approximate the lost height for a raised glyph and the lost descent
+  // (one fifth of that height) for a lowered glyph. Round the displacement
+  // in half points like w:position (CT_SignedHpsMeasure, §17.3.2.24).
+  const reduction = style.fontSizePt * (1 - SCRIPT_SCALE);
+  const raised = style.verticalAlign === 'superscript';
+  const distance = raised ? reduction : reduction / 5;
+  const shift = Math.max(1, Math.round(2 * distance)) / 2;
+  return style.baselineShiftPt + (raised ? shift : -shift);
 }
 
 /**
@@ -771,5 +781,5 @@ export function baselineShiftPtOf(style: ResolvedRunStyle): number {
  * @public
  */
 export function glyphSizeFactorOf(style: ResolvedRunStyle): number {
-  return style.verticalAlign === 'baseline' ? 1 : 0.65;
+  return style.verticalAlign === 'baseline' ? 1 : SCRIPT_SCALE;
 }
