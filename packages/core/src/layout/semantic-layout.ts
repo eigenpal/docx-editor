@@ -110,7 +110,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
-  textBeforeAfterLeadingBreak,
+  gapAfterLeadingBreak,
   sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
@@ -2300,9 +2300,6 @@ function* layoutBlocksPass(
     // Leading break lines take no space before and draw no rule; the text after them opens.
     let breakLinesOnly = !frame && leadingBreak();
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore = breakLinesOnly
-      ? textBeforeAfterLeadingBreak(lines[0]!, collapsedBefore, options.compatibilityMode)
-      : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(
@@ -2332,22 +2329,24 @@ function* layoutBlocksPass(
       droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, noteFit);
     let fragmentStart = lines[0]?.start ?? 0;
     let fragmentBefore = appliedBefore;
-    // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
-    // once, the same way it closes once.
+    // A continued paragraph reserves its top border only on the first fragment.
     let fragmentTopExtent = breakLinesOnly ? 0 : topExtent - pageTopGap;
     let endedWithPageBreak = false;
     /** The fragment is a leading page break's empty line, kept out of flow on a full page. */
     let keptBreakLine = false;
     /** Where that kept line would sit unclamped: its shading fills there, past the band. */
     let keptBreakY = 0;
-    /** After a break line. Text after leading breaks opens with its space before and top rule. */
     const openAfterBreak = (endsHere: boolean): void => {
       fragmentBefore = 0;
       fragmentTopExtent = 0;
       endedWithPageBreak = !breakLinesOnly || endsHere;
       if (endedWithPageBreak) return;
       breakLinesOnly = false;
-      fragmentBefore = textBefore;
+      fragmentBefore = gapAfterLeadingBreak(
+        columnRegionTop,
+        collapsedBefore,
+        options.compatibilityMode
+      );
       fragmentTopExtent = paragraphBorderExtentPt(borders.top);
       cursorY += fragmentBefore + fragmentTopExtent;
     };

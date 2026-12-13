@@ -923,7 +923,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Existing sections display equal or unequal text columns, gaps, and separators. Balanced columns keep the gap above a blank line after a column break. Older settings can disable balancing, and the editor has no column editing controls.',
+      'Existing sections display equal or unequal columns, gaps, and separators. After a leading column break, mode 15 omits the gap at the page top. Older settings can disable balancing, and the editor has no column editing controls.',
   },
   {
     id: 'layout.page-borders',

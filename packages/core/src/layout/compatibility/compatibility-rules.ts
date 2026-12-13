@@ -321,7 +321,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.6.18 sectPr'
   ),
   leadingPageBreakTextKeepsSpaceBefore: legacy(
-    'A paragraph that opens with a page break gives its space before to its text on the next page. In modern modes that text takes no space before',
+    'After a leading page or column break, text keeps its space before. Modern modes omit that space at the top of the page',
     'ECMA-376 Part 1 §17.3.1.33 spacing, §17.3.3.1 br'
   ),
   ownTableKeepsPageTopSpaceBefore: legacy(

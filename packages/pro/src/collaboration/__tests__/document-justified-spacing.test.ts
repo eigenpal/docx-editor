@@ -352,6 +352,27 @@ test('both editors resize a wrapped blank line when a peer deletes the final spa
   expect([...contents]).toEqual(['\t ', '\t']);
 });
 
+test('both editors omit leading space at the top of a full-height column', async () => {
+  const body =
+    '<w:p><w:r><w:t>Start</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:spacing w:before="240" w:after="0"/></w:pPr>' +
+    '<w:r><w:br w:type="column"/><w:t>Tail</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="10000" w:h="8000"/>' +
+    '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/>' +
+    '<w:cols w:num="2" w:space="200"/></w:sectPr>';
+  await checkPeers(body, 15, [['Start']], {
+    checkTable(_, sheet) {
+      const [top, first, second] = sheet.fragments;
+      if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+        throw Error('Expected both sides of the break');
+      expect(second.paragraphId).toBe(first.paragraphId);
+      expect(second.box.x).toBeGreaterThan(first.box.x);
+      expect(second.lines[0]!.box.y).toBe(top!.box.y);
+    },
+  });
+});
+
 test('both editors preserve column break spacing above a continuous section during edits', async () => {
   const page =
     '<w:type w:val="continuous"/><w:pgSz w:w="10000" w:h="8000"/>' +
