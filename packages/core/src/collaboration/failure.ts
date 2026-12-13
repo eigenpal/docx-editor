@@ -64,6 +64,16 @@ export type CollaborationFailureCode =
   | 'collaboration-format-mismatch'
   | 'protocol-version-mismatch'
   | 'schema-version-mismatch'
+  /**
+   * A room server names the older side of a format mismatch. `collaboration-client-outdated`:
+   * this client is older than the server. Terminal for this page: load the current app
+   * version. `collaboration-server-outdated`: this client is newer than the server.
+   * `room-upgrade-pending`: another server still holds the room in an earlier format. The
+   * last two end by themselves when the deployment completes: wait, the provider retries.
+   */
+  | 'collaboration-client-outdated'
+  | 'collaboration-server-outdated'
+  | 'room-upgrade-pending'
   /** The room is unusable. Terminal. Create a new room from saved bytes. */
   | 'blob-digest-mismatch'
   | 'concurrent-seed'
@@ -123,7 +133,9 @@ const COLLABORATION_FAILURE_CODE_PRESENT: { readonly [K in CollaborationFailureC
   'blob-read': true,
   'blob-store-full': true,
   'blob-too-large': true,
+  'collaboration-client-outdated': true,
   'collaboration-format-mismatch': true,
+  'collaboration-server-outdated': true,
   'collaboration-session-destroyed': true,
   'collaboration-session-not-attached': true,
   'collaboration-session-not-ready': true,
@@ -164,6 +176,7 @@ const COLLABORATION_FAILURE_CODE_PRESENT: { readonly [K in CollaborationFailureC
   'prototype-key': true,
   'remote-apply-failed': true,
   'room-generation-changed': true,
+  'room-upgrade-pending': true,
   'saved-room-unavailable': true,
   'schema-version-mismatch': true,
   'shared-schema-invalid': true,

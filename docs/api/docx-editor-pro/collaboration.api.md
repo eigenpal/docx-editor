@@ -23,6 +23,17 @@ export const COLLABORATION_FORMAT_PARAMETER = "collaborationFormat";
 export const COLLABORATION_FORMAT_VERSION: string;
 
 // @public
+export const COLLABORATION_UPGRADE_PARAMETER = "collaborationUpgrade";
+
+// @public
+export interface CollaborationBackfillResult {
+    readonly current: number;
+    readonly exported: number;
+    readonly failed: number;
+    readonly skipped: number;
+}
+
+// @public
 export type CollaborationBootstrap = {
     readonly document: Uint8Array;
     readonly kind: 'create';
@@ -38,6 +49,13 @@ export type CollaborationBootstrap = {
     readonly signal?: AbortSignal;
     readonly timeoutMs?: number;
 };
+
+// @public
+export interface CollaborationDrainResult {
+    readonly answered: number;
+    readonly asked: number;
+    readonly rooms: number;
+}
 
 // @public
 export interface CollaborationHandle<TSession extends CollaborationSession> {
@@ -158,10 +176,26 @@ export interface CollaborationRoomGatePayload {
 }
 
 // @public
+export interface CollaborationRoomHolder {
+    readonly format: string;
+    readonly serverId: string;
+    readonly until: number;
+}
+
+// @public
+export interface CollaborationRoomSaveCondition {
+    // (undocumented)
+    readonly replaces: string | null;
+    readonly serverId?: string;
+}
+
+// @public
 export interface CollaborationRoomStorage {
     backUp?(roomName: string, state: Uint8Array): Promise<void> | void;
+    hold?(roomName: string, holder: CollaborationRoomHolder | null, owner?: string | null): Promise<void | boolean> | void | boolean;
+    list?(): AsyncIterable<string> | Iterable<string>;
     load(roomName: string): Promise<StoredCollaborationRoom | null> | StoredCollaborationRoom | null;
-    save(roomName: string, room: StoredCollaborationRoom): Promise<void> | void;
+    save(roomName: string, room: StoredCollaborationRoom, condition?: CollaborationRoomSaveCondition): Promise<void | boolean> | void | boolean;
 }
 
 // @public
@@ -208,6 +242,21 @@ export type CollaborationServerEvent = {
     readonly roomName: string;
     readonly type: 'room-compaction-failed';
 } | {
+    readonly heldBy: string;
+    readonly roomName: string;
+    readonly type: 'room-upgrade-deferred';
+} | {
+    readonly roomName: string;
+    readonly type: 'room-store-conflict';
+} | {
+    readonly roomName: string;
+    readonly type: 'room-export-backfilled';
+} | {
+    readonly answered: number;
+    readonly asked: number;
+    readonly rooms: number;
+    readonly type: 'rooms-drained';
+} | {
     readonly code: string;
     readonly roomName: string;
     readonly type: 'room-export-failed';
@@ -219,11 +268,31 @@ export interface CollaborationServerExtension {
     afterUnloadDocument(payload: {
         readonly documentName: string;
     }): Promise<void>;
+    backfillExports(): Promise<CollaborationBackfillResult>;
     beforeHandleMessage(payload: CollaborationRoomGatePayload): Promise<void>;
     beforeUnloadDocument(payload: CollaborationServerStore): Promise<void>;
+    connected(payload: CollaborationServerSocket): Promise<void>;
+    drain(options?: {
+        readonly timeoutMs?: number;
+    }): Promise<CollaborationDrainResult>;
     readonly extensionName: string;
     onAuthenticate(connection: CollaborationServerConnection): Promise<void>;
+    onConfigure(payload: {
+        readonly instance: CollaborationServerInstance;
+    }): Promise<void>;
+    onDestroy(): Promise<void>;
+    onDisconnect(payload: CollaborationServerSocket): Promise<void>;
+    onListen(payload: {
+        readonly instance: CollaborationServerInstance;
+    }): Promise<void>;
     onLoadDocument(payload: CollaborationServerLoad): Promise<void>;
+    onStateless(payload: {
+        readonly connection?: {
+            readonly socketId: string;
+        };
+        readonly documentName: string;
+        readonly payload: string;
+    }): Promise<void>;
     onStoreDocument?(payload: CollaborationServerStore): Promise<void>;
     readonly priority: number;
 }
@@ -232,22 +301,52 @@ export interface CollaborationServerExtension {
 export function collaborationServerExtension(options?: CollaborationServerOptions): CollaborationServerExtension;
 
 // @public
+export interface CollaborationServerInstance {
+    readonly documents: ReadonlyMap<string, Y.Doc & {
+        broadcastStateless?(payload: string): void;
+        getConnections?(): readonly {
+            readonly webSocket?: {
+                close(code?: number, reason?: string): void;
+            };
+        }[];
+    }>;
+    readonly server?: {
+        destroy(): Promise<void>;
+    };
+}
+
+// @public
 export interface CollaborationServerLoad {
     readonly context: unknown;
     readonly document: Y.Doc;
     readonly documentName: string;
+    readonly requestParameters?: URLSearchParams;
 }
 
 // @public
 export interface CollaborationServerOptions {
+    readonly backfillExports?: boolean;
     readonly compactOnLoad?: boolean | CompactCollaborationStateOptions;
     readonly createRoom?: (request: CreateCollaborationRoomRequest) => Promise<Uint8Array | null> | Uint8Array | null;
+    readonly drainOnStop?: boolean;
     readonly exportIntervalMs?: number;
+    readonly holdMs?: number;
     readonly maxUpgradeStateBytes?: number;
     readonly onEvent?: (event: CollaborationServerEvent) => void;
     readonly readClientFormat?: (connection: CollaborationServerConnection) => unknown;
+    readonly serverId?: string;
     readonly storage?: CollaborationRoomStorage;
     readonly upgradeOnLoad?: boolean;
+}
+
+// @public
+export interface CollaborationServerSocket {
+    // (undocumented)
+    readonly documentName: string;
+    // (undocumented)
+    readonly requestParameters: URLSearchParams;
+    // (undocumented)
+    readonly socketId: string;
 }
 
 // @public
@@ -292,6 +391,12 @@ export class CollaborationUndoGroupError extends Error {
 
 // @public
 export type CollaborationUndoGroupErrorCode = 'undo-group-already-open' | 'editor-attached' | 'collaboration-session-destroyed';
+
+// @public
+export type CollaborationUpgradeAction = 'reload' | 'wait';
+
+// @public
+export function collaborationUpgradeActionOf(code: CollaborationFailureCode): CollaborationUpgradeAction | null;
 
 // @public
 export function compactCollaborationState(state: Uint8Array, options?: CompactCollaborationStateOptions): Promise<Uint8Array | null>;
@@ -391,6 +496,7 @@ export const SCHEMA_VERSION = 1;
 // @public
 export interface StoredCollaborationRoom {
     readonly export: CollaborationRoomExport | null;
+    readonly holder?: CollaborationRoomHolder | null;
     readonly state: Uint8Array;
 }
 

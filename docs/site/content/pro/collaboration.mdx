@@ -1,6 +1,6 @@
 ---
 title: 'DOCX collaboration reference'
-description: 'Configure Pro collaboration providers, server rooms, presence, recovery, and limits.'
+description: 'Configure providers, check format compatibility, and recover from room migration errors.'
 category: 'Pro'
 order: 64
 seoTitle: 'DOCX collaboration API reference'
@@ -11,6 +11,8 @@ This reference covers Pro collaboration providers, server rooms, presence, recov
 The collaboration module from [`@docx-editor.dev/pro`](/docs/2.x/pro) replicates the full DOCX package through Yjs. Without the module, the editor attaches no replica, local undo stays active, and `snapshot().collaborationStatus` is `'inactive'`.
 
 Before you deploy, add client admission checks and saved-room validation. On a Hocuspocus server, [`collaborationServerExtension`](#run-a-room-server) does both. For other servers, see [Collaboration versions and upgrades](/docs/2.x/pro/collaboration-versions).
+
+Before updating an existing deployment, [compare collaboration formats and check bridge support](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment). A minor package update can require room migration.
 
 ## Install the packages
 

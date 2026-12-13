@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hocuspocus/server": "4.9.0",
+    "@hocuspocus/provider": "4.9.0"
+  }
+}

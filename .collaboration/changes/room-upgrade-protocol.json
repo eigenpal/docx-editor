@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A format mismatch gave one refusal code with no direction. A server upgraded a saved room only on a cold load, with no fence against another server that still served the room. A stopped server did not wait for unsaved edits. A migration report counted DrawingML text paragraphs in chart parts as hidden paragraphs.",
+  "after": "A capable client sends collaborationUpgrade=1 and gets a direction: collaboration-client-outdated, collaboration-server-outdated, or room-upgrade-pending. The server holds a room in storage while it serves it, saves on a condition, drains clients before it stops, and writes missing exports. A capable client holds its edits and rejoins through a wait. The optional SQLite example tracks provider reconnects and verifies the saved room before a format change after a crash. A migration report counts only WordprocessingML paragraphs as hidden.",
+  "reason": "The format stays docx-collaboration:1.5.5.1. The connection parameters, stateless messages, and stored holder field are additions that earlier clients and servers ignore. A two-build check ran the published 2.44.0 packages against this build in both server directions with no reload and no lost edit.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts",
+    "packages/pro/src/collaboration/__tests__/room-migration.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/hocuspocus.test.ts"
+  ],
+  "changeset": "room-upgrade-protocol",
+  "migration": null
+}

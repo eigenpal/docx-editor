@@ -361,6 +361,84 @@ describe('createHocuspocusCollaboration', () => {
     creator.destroy();
   });
 
+  test('an upgrade retry waits for slow socket shutdown and cancels on destroy', async () => {
+    let provider!: FakeProvider;
+    let reconnects = 0;
+    let closing!: () => void;
+    let closed = new Promise<void>((resolve) => {
+      closing = resolve;
+    });
+    const room = await createHocuspocusCollaboration(
+      optionsWithFactory(
+        {
+          url: URL,
+          roomId: ROOM_ID,
+          identity: IDENTITY,
+          bootstrap: { kind: 'create', document: collaborationDocx() },
+        },
+        (init) =>
+          Object.assign((provider = syncedProvider(init)), {
+            disconnect() {
+              closing();
+            },
+            connect() {
+              reconnects++;
+            },
+          })
+      )
+    );
+    try {
+      provider.emit('authenticationFailed', { reason: 'room-upgrade-pending' });
+      await closed;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(reconnects).toBe(0);
+      provider.emit('status', { status: 'disconnected' });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(reconnects).toBe(1);
+      closed = new Promise<void>((resolve) => {
+        closing = resolve;
+      });
+      provider.emit('authenticationFailed', { reason: 'room-upgrade-pending' });
+      await closed;
+      room.destroy();
+      provider.emit('status', { status: 'disconnected' });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(reconnects).toBe(1);
+    } finally {
+      room.destroy();
+    }
+  });
+
+  test('a server replacement pauses offline editing until the replacement syncs', async () => {
+    let provider!: FakeProvider;
+    const room = await createHocuspocusCollaboration(
+      optionsWithFactory(
+        {
+          url: URL,
+          roomId: ROOM_ID,
+          identity: IDENTITY,
+          bootstrap: { kind: 'create', document: collaborationDocx() },
+        },
+        (init) => (provider = syncedProvider(init))
+      )
+    );
+    try {
+      provider.emit('stateless', {
+        payload: JSON.stringify({ type: 'docx-room-drain', id: 'test' }),
+      });
+      provider.emit('synced', { state: true });
+      expect(room.session.statusSnapshot().reason?.code).toBe('room-upgrade-pending');
+      provider.emit('close', { event: { code: 4410, reason: 'room-upgrade-pending' } });
+      provider.emit('status', { status: 'disconnected' });
+      provider.emit('status', { status: 'connected' });
+      expect(room.session.statusSnapshot().reason?.code).toBe('room-upgrade-pending');
+      provider.emit('synced', { state: true });
+      expect(room.session.status()).toBe('ready');
+    } finally {
+      room.destroy();
+    }
+  });
+
   test('status events map to transport status on the session', async () => {
     let provider: FakeProvider | undefined;
     const room = await createHocuspocusCollaboration(

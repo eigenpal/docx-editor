@@ -199,6 +199,18 @@ describe('DocxEditorCollaboration.Status', () => {
     expect(region?.textContent).toBe('');
   });
 
+  test('an outdated tab explains how to preserve edits and reload', () => {
+    const session = controllableSession();
+    const { container } = render(
+      <DocxEditorCollaboration.Status session={session} onRejoin={() => {}} />
+    );
+    act(() => session.diverge('collaboration-client-outdated'));
+    const notice = container.querySelector('[data-collaboration-status="reloadRequired"]');
+    expect(notice?.textContent).toContain('Save a copy');
+    expect(notice?.textContent).toContain('reload this tab');
+    expect(notice?.querySelector('button')).toBeNull();
+  });
+
   test('a format mismatch asks for an upgrade, with no rejoin action', () => {
     const session = controllableSession();
     const { container } = render(

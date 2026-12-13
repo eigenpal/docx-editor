@@ -1,6 +1,6 @@
 ---
 title: 'Collaboration versions and upgrades'
-description: 'Check client compatibility, deploy collaboration updates, and upgrade saved rooms without losing pending work.'
+description: 'Compare COLLABORATION_FORMAT_VERSION, detect required bridge upgrades, and decide when to wait, refresh, or stop migration.'
 category: 'Pro'
 order: 65
 seoTitle: 'DOCX collaboration version compatibility and upgrade guide'
@@ -14,16 +14,56 @@ Collaboration has its own format version, separate from the package version. It 
 
 The four numbers of a value such as `docx-collaboration:1.5.3.1` identify the synchronization rules, storage structure, conflict-repair rules, and document model.
 
+## Check an upgrade before deployment
+
+Run this check in each installed build, including the deployed server, target server, clients, and background writers. Use the exact installed packages. This Node.js command reads SDK capabilities without opening a room.
+
+```sh
+node --input-type=module -e '
+  import * as sdk from "@docx-editor.dev/pro/collaboration";
+  if (!sdk.COLLABORATION_FORMAT_VERSION) throw new Error("Unknown collaboration format");
+  console.log(JSON.stringify({
+    format: sdk.COLLABORATION_FORMAT_VERSION,
+    hasUpgradeHelper: typeof sdk.collaborationUpgradeActionOf === "function"
+  }));
+'
+```
+
+For published versions, you can also [compare the release data](#read-the-release-table-as-data). Compare both endpoints even when you skip releases. The `formatChanged` flag compares only adjacent releases.
+
+| Result | Deployment action |
+| --- | --- |
+| Unknown version or format | Stop. Verify the installed builds and inspect the saved room format before writing. |
+| Same format | No conversion is necessary for rooms already on this format. Check older saved rooms separately. |
+| Different formats and the deployed SDK lacks the helper | Find a bridge with the deployed format and the helper. Deploy it to clients and servers first. Otherwise, use a [coordinated shutdown](/docs/2.x/pro/collaboration-server#upgrade-with-a-coordinated-shutdown). |
+| Different formats and the target lacks the helper | Stop the automatic rollout. Verify the target version and use the coordinated procedure for a supported upgrade. |
+| Different formats and both builds have the helper | Verify that the target is newer. Follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) before allowing automatic migration. |
+| Target predates the stored format | Stop. Follow the [rollback procedure](#roll-back-a-migration). Never overwrite the room with an older server. |
+
+Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. A bridge can share that format.
+
+For WebRTC or a custom provider, coordinate the change unless your application implements the upgrade protocol. Never force a reload with unsent edits. If recovery cannot account for a participant, keep the affected room on its previous format.
+
 ## Upgrade at a glance
 
 Most releases keep the collaboration format, and you deploy them as any other release. On a Hocuspocus server, the [Hocuspocus room server guide](/docs/2.x/pro/collaboration-server) gives the short procedure. For a release that changes the format, do the following:
 
 1. **Find out before you deploy.** Compare the format of your release and the target release in the [release table](#choose-the-upgrade-path) or in the [release data](#read-the-release-table-as-data).
-2. **Deploy clients and servers together.** A client and a room server of different formats do not synchronize. Stop the room servers of the earlier release before the servers of the target release start.
+2. **Choose a deployment plan.** First deploy the bridge to clients and servers on the same format. Follow the [room upgrade checks](/docs/2.x/pro/collaboration-server#prepare-for-a-room-upgrade) before you allow overlapping servers. Otherwise, stop the earlier servers and deploy clients and servers together. Clients and servers with different formats cannot synchronize.
 3. **Let rooms upgrade.** A server with [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) and room storage upgrades each room when it loads the room. See [Rooms upgrade when the server loads them](#rooms-upgrade-when-the-server-loads-them).
 4. **Migrate the other rooms in a job.** Rooms without a current export, and rooms too large to upgrade on load, need the procedure in [Upgrade saved rooms](#upgrade-saved-rooms).
 
-What each participant sees: a browser tab on the earlier release reports that an upgrade is required and stops synchronizing. The participant saves a copy if edits are pending, and reloads. Collaboration undo history starts afresh in an upgraded room.
+A tab on the bridge pauses editing during shutdown. A client that starts before its compatible server waits for that server. An outdated tab prompts the participant to refresh. Save a local copy first if edits remain unsent. Collaboration undo history starts afresh in an upgraded room.
+
+## Handle an upgrade in an open tab
+
+Use [the room upgrade protocol](/docs/2.x/pro/collaboration-server#prepare-for-a-room-upgrade) with Hocuspocus. Read `collaborationUpgradeActionOf(code)` from `@docx-editor.dev/pro/collaboration`.
+
+- For `wait` (`collaboration-server-outdated` or `room-upgrade-pending`), keep the editor mounted. The provider pauses editing and retries. If the initial join times out, offer to connect again.
+- For `reload` (`collaboration-client-outdated`), keep the local document available. Offer to save a copy before reloading the app. Rejoining with the same client cannot change its format. Unsent edits stay outside the upgraded room.
+- For `null`, check the [original error](/docs/2.x/pro/collaboration-server#troubleshoot-a-refused-client). A generic `collaboration-format-mismatch` cannot tell you which side needs an update.
+
+In React and Vue, `DocxEditorCollaboration.Status` shows `upgrading` during a wait and `reloadRequired` for an outdated client.
 
 ## Check clients before synchronization
 
@@ -162,7 +202,7 @@ A room that is not upgraded stays unchanged in storage. The server refuses its c
 
 - **Adopt before the format changes.** A room gets its export when the server first loads or stores it with the extension. A room that nobody opens before the next format change has no export. To give every room an export, run [Export existing rooms once](#export-existing-rooms-once).
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
-- **Stop the earlier servers first.** An earlier server that still holds a room stores it later, over the upgraded room. In Kubernetes, use the `Recreate` strategy for the room server, or scale it to zero before the rollout.
+- **Stop the earlier servers first unless storage enforces exclusive ownership and conditional writes.** An earlier server can otherwise overwrite an upgraded room. In Kubernetes, use the `Recreate` strategy for the room server, or scale it to zero before the rollout.
 - **Keep one server process for each room.** Two servers that load one earlier-format room at the same time each create a room, and the later store replaces the other.
 - **Large rooms block the server.** An upgrade runs on the server's thread: on a laptop, 0.5 seconds for a 75 KB document and 7 seconds for a 521-page document. The default limit is 64 MiB of state. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and migrate larger rooms in a job. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
 - **The check compares the new room with the export.** It cannot read the earlier state. Store each export with the digest that arrives with it, so that an export of another state is never used.
@@ -202,7 +242,7 @@ The server also does this when it loads a room of its own format: a missing or s
 
 ### Read the release table as data
 
-The table in the next section is also a JSON file, [`collaboration-releases.json`](https://github.com/eigenpal/docx-editor/blob/main/docs/site/data/collaboration-releases.json). Each entry holds a `version`, its `format`, and `formatChanged`, which is `true` when the format differs from the release before it. To fail a deployment pipeline when an upgrade changes the format without a plan, compare the two formats:
+The table in the next section is also a JSON file, [`collaboration-releases.json`](https://raw.githubusercontent.com/eigenpal/docx-editor/main/docs/site/data/collaboration-releases.json). Each entry holds a `version`, its `format`, and `formatChanged`, which is `true` when the format differs from the release before it. To fail a deployment pipeline when an upgrade changes the format without a plan, compare the two formats:
 
 ```ts
 interface Release {

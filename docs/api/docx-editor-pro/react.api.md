@@ -88,6 +88,14 @@ export type CollaborationFailureCode =
 | 'baseline-too-large' | 'blob-read' | 'invalid-baseline' | 'missing-local-blob' | 'no-main-document-part'
 /** This client and the room have different formats. Terminal. Save local work. */
 | 'collaboration-format-mismatch' | 'protocol-version-mismatch' | 'schema-version-mismatch'
+/**
+* A room server names the older side of a format mismatch. `collaboration-client-outdated`:
+* this client is older than the server. Terminal for this page: load the current app
+* version. `collaboration-server-outdated`: this client is newer than the server.
+* `room-upgrade-pending`: another server still holds the room in an earlier format. The
+* last two end by themselves when the deployment completes: wait, the provider retries.
+*/
+| 'collaboration-client-outdated' | 'collaboration-server-outdated' | 'room-upgrade-pending'
 /** The room is unusable. Terminal. Create a new room from saved bytes. */
 | 'blob-digest-mismatch' | 'concurrent-seed' | 'port-already-attached'
 /** A remote update is not applied yet. Heals when a later update arrives. Wait. */
@@ -124,7 +132,7 @@ export interface CollaborationModuleOptions extends ProLicenseOptions {
 }
 
 // @public
-export type CollaborationNoticeKind = 'connecting' | 'offline' | 'offlinePaused' | 'syncing' | 'waiting' | 'stalled' | 'editRefused' | 'outOfSync' | 'upgradeRequired' | 'newRoomRequired';
+export type CollaborationNoticeKind = 'connecting' | 'offline' | 'offlinePaused' | 'syncing' | 'waiting' | 'stalled' | 'editRefused' | 'outOfSync' | 'upgrading' | 'reloadRequired' | 'upgradeRequired' | 'newRoomRequired';
 
 // @public
 export interface CollaborationParticipant extends CollaborationIdentity {

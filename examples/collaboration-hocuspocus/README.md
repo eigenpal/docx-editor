@@ -58,11 +58,41 @@ Only the tab that starts a room sends `createRoom`. A production server derives 
 
 These self-reported versions prevent accidental connections between incompatible builds. They do not prove which code a client runs. A production server should verify a signed token, derive identity and room permissions from it, and enforce its deployment policy separately.
 
+## Handle a version warning
+
+Keep the editor mounted while the server changes. If the tab uses an older format, save unsent work and select **Reload tab**. The tab rejoins the same room with the same demo seat. The invite link contains only the room ID.
+
+If the server uses an older format, the tab waits and retries. Select **Try again** if the initial connection times out. Check the server log for the participant and server formats. Use the refusal code for application logic.
+
+## Test storage and crash recovery
+
+The SDK calls your database code through `CollaborationRoomStorage`. Start with the storage check from this directory.
+
+```bash
+node server/check-storage.ts
+node server/check-storage.ts /absolute/path/to/test-storage.mjs
+```
+
+The first command uses temporary SQLite storage. The second loads your test module. Export `openTestRooms(directory, serverId, format)` and return `{ storage, close }`. Each call must open an independent connection to the same disposable database. Keep the database available across connection closes. Use the supplied directory for temporary files. The check writes synthetic bytes. Never point it at production data.
+
+### Recover a room on one host
+
+Use this optional example for a replacement deployment on one host. It requires Node.js 22.18 or later and a persistent local disk. Do not share SQLite over a network filesystem.
+
+1. Set `COLLAB_SQLITE_PATH` to the same absolute database path in both installations. Create the parent directory first. The database starts empty. It does not import rooms from the file example.
+2. Deploy the bridge server and client before changing formats. Keep that installation and its dependencies available.
+3. Stop the previous server. On the replacement, set `COLLAB_PREVIOUS_SERVER` to the absolute path of the previous `server/server.ts`. Use a trusted, read-only installation. The previous server inherits the port, credentials, and process environment.
+4. Start the replacement. Route reconnects to the same address during recovery. Allow more than 120 seconds for startup.
+
+After a crash, the replacement temporarily runs the previous server when it detects outstanding connections. It waits up to 90 seconds for the original tabs, requests confirmation, and checks each stored export. The replacement accepts recovered rooms after the previous process stops. A missing tab keeps its room on the previous format. Other verified rooms can open. The server logs the number of pending rooms. Keep affected tabs open and save local copies. Retry the replacement with the previous build available when those tabs can reconnect. A failed drain or incorrect build stops the replacement. Inspect the failure before retrying. If a tab never returns, reconcile the saved copies with the previous room before any manual migration.
+
+This example tracks one provider per tab. Its random connection ID does not prove identity. Authenticate and authorize every reconnect. Replace the demo token before deployment. For multiple hosts, use shared transactional storage and route each room to one owner. Test lease expiry, lost connections, failed writes, and backup restoration in that environment.
+
 ## Store and export rooms
 
 The server uses `collaborationServerExtension` from `@docx-editor.dev/pro/collaboration` for the room's part: the client format check, the room document preparation, the room generation check, the saved-room check, and storage. `server/room-storage.ts` is the storage that the extension calls.
 
-The server stores rooms in `server/.data/`. Each room has a `.ydoc` file with its state, a `.ydoc.docx` export of that state, and a `.ydoc.docx.sha256` file with the SHA-256 of the exported state. The server also keeps a `.room` record for each room it created. Before the extension admits a saved room, it checks the room's format and exports the room to validate its content. A room that fails is refused, and the live room stays unchanged.
+By default, the server stores rooms in `server/.data/`. Each room has a `.ydoc` file with its state, a `.ydoc.docx` export of that state, and a `.ydoc.docx.sha256` file with the SHA-256 of the exported state. The server also keeps a `.room` record for each room it created. Before the extension admits a saved room, it checks the room's format and exports the room to validate its content. A room that fails is refused, and the live room stays unchanged.
 
 The server creates a room only for the tab that starts it. That tab asks for a new room in its authentication envelope; an invite link only joins, and the server refuses a room it does not know. To create the room, the server seeds it from `examples/vite/public/sample.docx` with `createCollaborationState`. The extension stores the room state and its export before anyone syncs, and the storage then writes a `.room` record. Run one server process for each room: two processes that create one room at the same time replace each other's state. When it loads a stored room that has no record, it writes one, so a crash between the two writes leaves no room unprotected. Participants join the seeded room, so no participant uploads the document or receives it back. For more information, see [Seed new rooms on a server](https://www.docx-editor.dev/docs/2.x/pro/collaboration#seed-new-rooms-on-a-server).
 

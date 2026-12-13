@@ -124,6 +124,11 @@ describe('DocxEditorCollaboration.Status (Vue)', () => {
     expect(button?.textContent).toBe('Rejoin');
     button!.click();
     expect(rejoined).toBe(1);
+    session.diverge('collaboration-client-outdated');
+    await nextTick();
+    const notice = host.querySelector('[data-collaboration-status="reloadRequired"]');
+    expect(notice?.textContent).toContain('reload this tab');
+    expect(notice?.querySelector('button')).toBeNull();
     app.unmount();
   });
 });
