@@ -69,6 +69,7 @@ export {
   type Alignment,
 } from './paragraph-alignment.ts';
 import { bidiPieces, paragraphIsRtl } from './rtl-paragraph.ts';
+import { sizeScriptRuns } from './script-sizing.ts';
 import { recordLineWrapPassages } from './line-wrap-passages.ts';
 import { wrapBreakSpace } from './wrap-break-space.ts';
 import { PAGE_BREAK_CHAR, type OoxmlNode, type OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -249,7 +250,10 @@ export function breakParagraph(
   const paragraphRtl = flow?.paragraphRtl ?? paragraphIsRtl(paragraphProperties());
   const bounds = bidiSourceBoundaries(paragraph);
   const runs = bidiPieces(rawPieces, paragraphRtl, bounds, pageBreaksIgnored, flow?.hyphenation);
-  const allPieces = fitTextGroups(isolateFixedWidthSpaces(runs), measurer);
+  const allPieces = fitTextGroups(
+    isolateFixedWidthSpaces(sizeScriptRuns(runs, measurer)),
+    measurer
+  );
   const startOffset = Math.max(0, flow?.startOffset ?? 0);
   const carriesSlot = flow?.firstLineAfterLeadingBreaks === true;
   const slotOpen =
@@ -1203,7 +1207,8 @@ export function breakParagraph(
         ? Math.min(piece.noteSeparator === 'separator' ? 144 : lineAvailable(), lineAvailable())
         : piece.fieldAtom?.formControl?.kind === 'checkbox'
           ? legacyCheckboxAdvancePt(measurer, piece.style)
-          : measurer.measure(displayText(measureSource, faceStyle), faceStyle);
+          : (piece.noteAdvancePt ??
+            measurer.measure(displayText(measureSource, faceStyle), faceStyle));
       exclusionProbe.setWidth(width);
       // The anchor probe and placement use the same paragraph-wide break decision.
       const openDecision =

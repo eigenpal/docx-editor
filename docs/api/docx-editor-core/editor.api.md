@@ -6544,6 +6544,8 @@ export interface TextMeasurer {
         height: number;
     };
     measure(text: string, style: ResolvedRunStyle): number;
+    // @internal
+    scriptMetrics?(style: ResolvedRunStyle): ResolvedRunStyle['scriptMetrics'];
     strikeoutMetrics?(style: ResolvedRunStyle): StrikeoutStrokePt | undefined;
     // @internal
     syntheticBold?(style: ResolvedRunStyle): boolean;

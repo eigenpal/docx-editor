@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
+  glyphSizeFactorOf,
   sha256FontBytes,
   SYMBOL_STAND_IN_FAMILY,
   type FontSource,
@@ -81,6 +82,11 @@ test('a positioned script keeps its line and peer selection on a width alias', a
       const paragraph = fragment.rows[0]!.cells[0]!.blocks[0]!;
       if (paragraph.kind !== 'paragraph') throw Error('Expected paragraph');
       expect(paragraph.lines[0]!.box.height).toBeCloseTo(13, 5);
+      const raised = paragraph.lines[0]!.spans.find(
+        (span) => span.style.verticalAlign === 'superscript'
+      );
+      if (!raised) throw Error('Expected superscript');
+      expect(glyphSizeFactorOf(raised.style)).toBeCloseTo(0.7, 6);
     },
   });
 });

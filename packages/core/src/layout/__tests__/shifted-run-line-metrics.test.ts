@@ -168,3 +168,20 @@ for (const position of [9999999, -9999999]) {
     expect(lines[0]!.spans.map((span) => span.text).join('')).toBe('Body x');
   });
 }
+
+test('font-sized scripts keep their line height and place the next span at the measured edge', () => {
+  const script = '<w:vertAlign w:val="superscript"/>';
+  const f = fixture(run('X') + run('abc', script) + run('Y'));
+  const resolved: TextMeasurer = {
+    ...measurer,
+    scriptMetrics: () => ({ sizeEm: 0.6, offsetEm: 0.25 }),
+  };
+  const page = layoutSemanticDocument(f.document, 0, { ...f.options, measurer: resolved });
+  const line = linesOf(page)[0]!;
+  const span = line.spans[1]!;
+  expect(line.box.height).toBe(12);
+  expect(glyphSizeFactorOf(span.style)).toBeCloseTo(7 / 12, 6);
+  expect(baselineShiftPtOf(span.style)).toBe(3);
+  expect(span.box.width).toBeCloseTo((3 * 5 * 7) / 12, 6);
+  expect(line.spans[2]!.box.x).toBeCloseTo(span.box.x + span.box.width, 6);
+});

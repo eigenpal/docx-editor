@@ -102,6 +102,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     highlight: 'explicitly-omitted',
     shading: 'explicitly-omitted',
     verticalAlign: 'explicitly-omitted',
+    scriptMetrics: 'layout-only',
     baselineShiftPt: 'layout-only',
     caps: 'explicitly-omitted',
     smallCaps: 'explicitly-omitted',

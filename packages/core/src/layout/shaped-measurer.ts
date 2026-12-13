@@ -40,6 +40,7 @@ import { shapedRunOutline } from './text-outline.ts';
 import { shapedClusterInkBounds } from './glyph-ink-bounds.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { glyphSizeFactorOf, type ResolvedRunStyle } from './run-style.ts';
+import { sfntScriptMetrics, type FontScriptMetrics } from './sfnt-script-metrics.ts';
 import { sfntStrikeoutStrokeEm, type StrikeoutStrokeEm } from './sfnt-strikeout-metrics.ts';
 import type { OperationSnapshot } from './resolved-cache.ts';
 import {
@@ -378,6 +379,7 @@ export function createShapedMeasurer(
   };
 
   // Static face numbers, so one read per face serves every size: the em fractions scale.
+  const scriptsByFont = new WeakMap<ResolvedFont, FontScriptMetrics | null>();
   const strikeoutByFont = new WeakMap<ResolvedFont, StrikeoutStrokeEm | null>();
   // Coverage answers per face and text; the callers ask about single hinted characters.
   const coverageByFont = new WeakMap<ResolvedFont, Map<string, boolean>>();
@@ -434,6 +436,17 @@ export function createShapedMeasurer(
       }
       if (byText.size < MAX_COVERAGE_ENTRIES_PER_FONT) byText.set(text, covered);
       return covered;
+    },
+    scriptMetrics(style) {
+      if (style.verticalAlign === 'baseline') return undefined;
+      const font = resolveFontCached(style);
+      if (!font) return undefined;
+      let scripts = scriptsByFont.get(font);
+      if (scripts === undefined) {
+        scripts = sfntScriptMetrics(fontTableBytes(font), font.faceIndex);
+        scriptsByFont.set(font, scripts);
+      }
+      return scripts?.[style.verticalAlign];
     },
     strikeoutMetrics(style) {
       const font = resolveFontCached(style);

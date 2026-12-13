@@ -55,14 +55,9 @@ const HIGHLIGHT_NAME =
 /**
  * Drawn size of a run in half points, after any superscript or subscript reduction.
  *
- * `w:sz` is authored in half points, and the reduction applies in that unit: an 11pt script
- * run is `round(22 * 0.65) = 14` half points, which is 7pt and draws at 6.96pt. Reducing the
- * point size instead gives 7.15pt and draws 7.20, a whole device unit away. Eleven
- * measured base sizes from 8pt to 24pt fit this and fit no rule applied to points.
- *
- * Paint only. Layout keeps its own script scale, so advances and line breaking do not move;
- * applying this reduction to layout instead made `footnote-overlap-regression.docx` worse
- * against its expected render, from 0.906% to 2.160%.
+ * A resolved w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
+ * carries the same reduction as layout. Round in w:sz units (CT_HpsMeasure,
+ * §17.3.2.38) before snapping to the output grid, also for fallback faces.
  */
 function reducedHalfPoints(fontSizePt: number, factor: number): number {
   const authored = Math.max(1, Math.round(fontSizePt * 2));

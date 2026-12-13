@@ -8,6 +8,7 @@ import type { FieldAwarePiece } from './field-pieces.ts';
 import { fitTextGroups } from './fit-text-groups.ts';
 import { isolateFixedWidthSpaces } from './fixed-width-spaces.ts';
 import { bidiPieces } from './rtl-paragraph.ts';
+import { sizeScriptRuns } from './script-sizing.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 
 /**
@@ -29,7 +30,7 @@ export function autofitPieces(
     true
   );
   return widenBalancedSpaces(
-    fitTextGroups(isolateFixedWidthSpaces(bidi), measurer),
+    fitTextGroups(isolateFixedWidthSpaces(sizeScriptRuns(bidi, measurer)), measurer),
     typography,
     measurer
   );

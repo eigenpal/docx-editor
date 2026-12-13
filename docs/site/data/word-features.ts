@@ -188,7 +188,7 @@ export const wordFeatures: WordFeature[] = [
     id: 'text.sub-superscript',
     name: 'Subscript & superscript',
     notes:
-      'Subscripts and superscripts keep the line height of the original font size. An explicit vertical position can increase automatic and minimum line heights. Exact line spacing keeps its specified height.',
+      'Subscripts and superscripts use the font’s size and offset when available. They keep the original line height. An explicit vertical position can increase automatic and minimum line heights.',
     category: 'text',
     editing: 'full',
     rendering: 'full',

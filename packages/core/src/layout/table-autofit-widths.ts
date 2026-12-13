@@ -436,12 +436,13 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
     // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
     // not the width of its placeholder glyph.
     const fixedWidth =
-      piece.fieldAtom?.formControl?.kind === 'checkbox'
+      piece.noteAdvancePt ??
+      (piece.fieldAtom?.formControl?.kind === 'checkbox'
         ? legacyCheckboxAdvancePt(measurer, piece.style)
         : // A text form field placeholder is one unit at its own advance.
           piece.measureText !== undefined || fixedSpaces.isFormFieldPlaceholder(piece)
           ? measure(piece.measureText ?? fixedSpaces.placeholderMeasureText(piece, piece.text))
-          : undefined;
+          : undefined);
     if (fixedWidth !== undefined) {
       advance(fixedWidth);
       segment += fixedWidth;

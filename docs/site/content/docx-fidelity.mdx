@@ -63,7 +63,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - PDF export rounds compressed and expanded glyph widths to the print grid. Character positions keep the requested scale and spacing.
 - PDF export measures small capitals at their printed size and preserves the original text. The editor can use the font's own small capitals, so line breaks can differ.
 - When fonts have different line heights, the tallest text run sets the extra space for multiple line spacing. The line still fits the highest ascent and deepest descent.
-- Superscripts and subscripts keep the line height of the original font size. An explicit `w:position` can increase automatic and minimum line heights. Exact line spacing keeps its height.
+- Superscripts and subscripts use the selected font’s measurements and keep the original line height. The editor rounds reduced sizes to half points. Missing measurements use a 65% scale.
+- An explicit `w:position` can increase automatic and minimum line heights. Exact line spacing keeps its height.
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
 - A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
 - A style separator can join an indented paragraph and text with no left indent. The text keeps the first paragraph's indent on each line. Different alignment or line spacing prevents the join.
@@ -427,6 +428,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 - Each section numbers its notes from its own `w:footnotePr` and `w:endnotePr`: format, start value, restart rule, and footnote position.
 - Unset values default to decimal footnotes, lowercase Roman endnotes, start 1, continuous numbering, and footnotes at the page bottom.
+- Automatic note numbers use character widths from the selected font. Custom spacing and horizontal scaling take precedence.
 - A standalone `w:footnoteRef` outside a footnote displays 1. It has no link and does not change note numbering.
 - When numbering restarts on each page, the editor reserves space for possible note numbers. Custom marks do not advance the count.
 - The editor reads the document-wide endnote position from `settings.xml`. It ignores other note positioning and numbering properties in that file.

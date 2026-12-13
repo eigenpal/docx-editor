@@ -149,7 +149,7 @@ export function anchorLineStartsByModelOffset(input: {
       let width =
         piece.fieldAtom?.formControl?.kind === 'checkbox'
           ? legacyCheckboxAdvancePt(measurer, piece.style)
-          : measure(piece.measureText ?? candidate);
+          : (piece.noteAdvancePt ?? measure(piece.measureText ?? candidate));
       // A space that joins a no-break space keeps its advance, as in line placement. In a
       // group that opens its line the space hangs where it does not fit. Under character
       // wrapping, spaces take room (`breaksAtCharacters`).

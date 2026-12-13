@@ -31,6 +31,8 @@ export interface Piece {
   readonly projected?: boolean;
   /** When set, measure this instead of `text` (note-mark width reservation). */
   readonly measureText?: string;
+  /** Width of an automatic note number after choosing a font. */
+  readonly noteAdvancePt?: number;
   /** Note citation / mark navigation for paint. */
   readonly noteNav?: {
     readonly scopeId: string;
@@ -228,7 +230,8 @@ export function measureWordAfterTab(
     const slice = piece.text.slice(from, to);
     const visible = pageBreaksIgnored ? slice.replaceAll(PAGE_BREAK_CHAR, '') : slice;
     if (visible) {
-      width += measurer.measure(tabMeasureText(piece, visible, style), style);
+      width +=
+        piece.noteAdvancePt ?? measurer.measure(tabMeasureText(piece, visible, style), style);
       if (!canChopPiece(piece)) choppable = false;
     }
     if (ended) return result();
@@ -291,7 +294,7 @@ export function measureTabSegmentOnLine(
         penBeforeWord = pen;
       }
       const visible = lineEndSpaces.wordInkWidth(candidate, measure);
-      const width = measure(piece.measureText ?? candidate);
+      const width = piece.noteAdvancePt ?? measure(piece.measureText ?? candidate);
       const spaces = lineEndSpaces.isCollapsibleLineEndWhitespace(candidate);
       const inkWidth = spaces ? 0 : (visible ?? width);
       if (pen + inkWidth > room + 0.001)
@@ -413,7 +416,7 @@ export function measureFollowingTabSegment(
     };
     const measure = (end: number) =>
       end > from ? measurer.measure(tabMeasureText(piece, visibleSlice(end), style), style) : 0;
-    const segmentWidth = measure(to);
+    const segmentWidth = piece.noteAdvancePt ?? measure(to);
     if (!sawDecimal) {
       const dot = piece.text.indexOf('.', from);
       if (numberEnd === undefined) {
