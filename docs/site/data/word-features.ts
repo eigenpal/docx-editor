@@ -354,7 +354,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Settings control wrapping, punctuation compression, and spacing between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
+      'Settings control wrapping, punctuation compression, leading spaces, and spacing between scripts or beside page numbers. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {

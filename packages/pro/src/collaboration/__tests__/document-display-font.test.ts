@@ -123,8 +123,8 @@ test('both editors keep balanced spaces beside ballot boxes during toggles and e
     `<w:p>${run('☐')}${run(' ')}${run('Option')}</w:p>` +
     `<w:p>${run('Label')}${run(' ')}${run('☒')}</w:p>` +
     `<w:p>${run('Left')}${run(' ')}${field}${run(' ')}${run('Right')}</w:p>` +
-    '</w:tc></w:tr></w:tbl><w:p/>';
-  await checkPeers(form, 15, [['Label', 'Right']], {
+    `<w:p>${run(' ')}${run('Start')}</w:p></w:tc></w:tr></w:tbl><w:p/>`;
+  await checkPeers(form, 15, [['Label', 'Right', 'Start']], {
     balanced: true,
     checkbox: true,
     measurer: {
@@ -142,7 +142,7 @@ test('both editors keep balanced spaces beside ballot boxes during toggles and e
             )
           : []
       );
-      expect(gaps).toEqual([6, 6, 6, 6]);
+      expect(gaps).toEqual([6, 6, 6, 6, 6]);
     },
   });
 });

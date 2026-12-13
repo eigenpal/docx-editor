@@ -5,8 +5,7 @@
 //   kana) drawn in a face that holds East Asian glyphs takes the balanced width. A space
 //   beside a ballot box follows the same rule, including when another face draws the box.
 //   A space between Latin letters or digits keeps its own advance.
-// - Every space in a run of two or more spaces takes the balanced width, whatever its
-//   neighbours.
+// - A leading space and each space in a run of two or more spaces take the balanced width.
 // - The balanced width is half the font size when the run's East Asian face holds East Asian
 //   glyphs (Batang, Gulim, Malgun Gothic). Otherwise it is the average character width of the
 //   space's own face (OS/2 `xAvgCharWidth`), as for Times New Roman.
@@ -270,8 +269,10 @@ function collectSpaceRuns(
     if (
       length > 0 &&
       (length > 1 ||
-        // w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
-        // §17.15.3.3) also widens the space at a decimal page field boundary.
+        // w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1,
+        // 17.15.3.3) also applies at the paragraph start and beside a
+        // decimal page field. A run boundary alone does not start a paragraph.
+        (first === 0 && previous.character === undefined && pieces[first]!.start === 0) ||
         previous.piece?.resolvedPageNumber ||
         piece?.resolvedPageNumber ||
         balancesAdjacentSpace(previous.piece, previous.character, measurer) ||

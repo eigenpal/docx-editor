@@ -152,6 +152,17 @@ describe('which spaces take the balanced width', () => {
     expect(spaceAdvances(layout('ab 漢字 漢字 かな cd'))).toEqual([5.5, 5.5, 5.5, 5.5]);
   });
 
+  test('a single space balances at a paragraph start but not at a run boundary', () => {
+    const advances = (result: ReturnType<typeof layout>) => {
+      const { paragraphId } = linesOf(result)[0]!.range;
+      const x = (offset: number) => caretAt(result, { paragraphId, offset }, measurer)!.x;
+      return [x(1) - x(0), x(4) - x(3)];
+    };
+    expect(advances(layout(' ab cd'))).toEqual([5.5, 4]);
+    expect(advances(layout([' ', 'ab', ' cd'], { mode: 14 }))).toEqual([5.5, 4]);
+    expect(advances(layout(' ab cd', { balanced: false }))).toEqual([4, 4]);
+  });
+
   test('every space of a run of spaces takes it, between Latin words too', () => {
     expect(spaceAdvances(layout('ab  cd   ef'))).toEqual([5.5, 5.5, 5.5, 5.5, 5.5]);
     const cd = (balanced: boolean) =>

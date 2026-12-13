@@ -497,7 +497,7 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 | `w:useAltKinsokuLineBreakRules` | Before compatibility mode 15, a full-width or curly line-end mark outside its language's hanging set does not hang. With punctuation compression, only its blank half may pass the margin. Otherwise it wraps, unless interior blank sides make room. |
 | `w:characterSpacingControl` | `compressPunctuationAndJapaneseKana` lets kana compress by up to 1/16 em to fit a prohibited character on a full line. Kana do not compress for a mark that hangs within its blank sides. |
 | `w:kern` | At the font size in both runs, adjacent full-width punctuation shares a half-cell bearing. Kana and ideographs keep their advances. |
-| `w:balanceSingleByteDoubleByteWidth` | Balances repeated spaces and spaces beside East Asian text, checkbox symbols, checkbox fields, or decimal page fields. Older compatibility modes retain widened spaces when fitting a line. Modern distributed character spacing uses each space's original font advance. |
+| `w:balanceSingleByteDoubleByteWidth` | Balances leading or repeated spaces and spaces beside East Asian text, checkbox symbols, checkbox fields, or decimal page fields. Older compatibility modes retain widened spaces when fitting a line. Modern distributed character spacing uses each space's original font advance. |
 | `w:noPunctuationKerning` | Turns off punctuation pair compression. |
 | Font hints (`w:hint="eastAsia"`) | Select the East Asian face for punctuation, symbols, Greek, and Cyrillic. Missing symbols in U+2600–U+26FF use glyph fallback when the Latin font has its own symbol. Other missing glyphs keep the Latin face. |
 
