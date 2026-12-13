@@ -725,7 +725,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Edit the text, tables, size, and wrap of upright text boxes in the body, headers, and footers. A height change turns off Resize shape to fit text, so the box keeps that height. Rotated text is read-only; nested boxes, linked boxes, and text shrinking can clip.',
+      'Edit text, tables, size, and wrapping in upright boxes. Anchored boxes use whole twips for horizontal layout, and a height change disables automatic sizing. Rotated text is read-only, and nested boxes, linked boxes, and text shrinking can clip.',
   },
   {
     id: 'images.shapes',

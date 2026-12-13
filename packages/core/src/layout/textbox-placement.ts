@@ -5,6 +5,7 @@ import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import type { InlineDrawingLayoutInput } from './drawing-layout.ts';
 import type { TextboxStoryLayouter } from './inline-textbox-flow.ts';
 import type { TextboxStoryLayout } from './textbox-story-layout.ts';
+import { hasTextboxWidthGrid, textboxWidthProjection } from './anchored-textbox-width.ts';
 import { fitGroupTextboxes } from './group-textbox-fit.ts';
 
 const EMU_PER_POINT = 12_700;
@@ -85,8 +86,7 @@ export function textboxStoryOf(
 }
 
 /**
- * The projection at the size its text gives it: a text box whose story sizes the box, or a
- * group whose text box members fit their text ({@link fitGroupTextboxes}). Placement, paint,
+ * The projection with its anchored width and any content-based size applied. Placement, paint,
  * wrap zones, line heights and table cells all read this size. The input itself for any other
  * drawing, or without a layouter.
  */
@@ -94,7 +94,9 @@ export function textSizedProjection(
   projection: DrawingProjection,
   layoutTextboxStory: TextboxStoryLayouter | undefined
 ): DrawingProjection {
-  if (!layoutTextboxStory || !sizedByText(projection)) return projection;
+  if (!layoutTextboxStory) return projection;
+  const fit = sizedByText(projection);
+  if (!fit && !hasTextboxWidthGrid(projection)) return projection;
   let placed = placedByLayouter.get(layoutTextboxStory);
   if (!placed) {
     placed = new WeakMap();
@@ -102,8 +104,11 @@ export function textSizedProjection(
   }
   let result = placed.get(projection);
   if (!result) {
-    const story = textboxStoryOf(projection, layoutTextboxStory);
-    result = fitGroupTextboxes(textboxPlacementProjection(projection, story), layoutTextboxStory);
+    result = textboxWidthProjection(projection);
+    if (fit) {
+      const story = textboxStoryOf(projection, layoutTextboxStory);
+      result = fitGroupTextboxes(textboxPlacementProjection(result, story), layoutTextboxStory);
+    }
     placed.set(projection, result);
   }
   return result;

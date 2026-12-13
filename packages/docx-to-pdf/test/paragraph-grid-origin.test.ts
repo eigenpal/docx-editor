@@ -274,3 +274,22 @@ test('a frame alignment ignores the offset on the same axis', async () => {
     await positionedCell(align)
   );
 });
+
+test('a half-unit tie in an anchored text box favors the nearest whole point', () => {
+  const placed = (x: number, kind = 'anchoredDrawing') => {
+    const visit = {
+      paragraph: { alignment: 'center', box: { x } },
+      storyOrigin: { x: 0, y: 0 },
+      textboxDepth: 1,
+      textboxOwner: { kind },
+    } as unknown as Parameters<typeof paragraphGridOffsetX>[0];
+    return x + paragraphGridOffsetX(visit);
+  };
+  expect(placed(70.2)).toBeCloseTo(70.08, 9);
+  expect(placed(71.4)).toBeCloseTo(71.28, 9);
+  expect(placed(73.8)).toBeCloseTo(73.92, 9);
+  expect(placed(75)).toBeCloseTo(75.12, 9);
+  expect(placed(78.6)).toBeCloseTo(78.72, 9);
+  expect(placed(70.201)).toBeCloseTo(70.32, 9);
+  expect(placed(70.2, 'inlineDrawing')).toBeCloseTo(70.32, 9);
+});

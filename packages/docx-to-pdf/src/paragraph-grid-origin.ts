@@ -198,11 +198,19 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
   const origin = textGridOrigin(visit, textX);
   const units = (origin - frameGridInset(visit, 'x')) / PDF_PAINT_GRID_PT;
   const snapped = snapToGrid(units);
+  const fraction = snapped - Math.floor(snapped);
+  // wp:positionH (CT_PosH, ECMA-376 Part 1, 20.4.2.10) locates the anchor.
+  // At a device tie, measured text box origins favor the nearest whole point.
+  // A whole-point origin keeps the ordinary forward rounding.
+  if (fraction === 0.5 && visit.textboxOwner?.kind === 'anchoredDrawing') {
+    const point = snapToGrid(origin);
+    const part = point - Math.floor(point);
+    if (part > 0 && part < 0.5) return Math.floor(snapped) * PDF_PAINT_GRID_PT - origin;
+  }
   // ECMA-376 Part 1 §17.4.42 w:tblCellMar (CT_TblCellMar) and §17.4.68
   // w:tcMar (CT_TcMar) place text inward from the cell edge. On a grid-aligned
   // edge, round a fractional half-unit inset toward that edge. Whole-point
   // origins and free text keep the page rule. This affects only PDF painting.
-  const fraction = snapped - Math.floor(snapped);
   if (fraction === 0.5 && !Number.isInteger(snapToGrid(origin)) && !visit.textboxDepth) {
     const edge = sharedCellGrid(visit.root.host).edges.get(visit.paragraph);
     if (typeof edge === 'number') {
