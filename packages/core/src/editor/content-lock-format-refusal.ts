@@ -9,7 +9,7 @@ import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   bindingLocksContent,
-  contentControlPropertiesOf,
+  controlAccessProperties,
   contentControlsIn,
   lockForbidsEdit,
   resolveContentControlLock,
@@ -140,7 +140,7 @@ export function selectedSpans(
 const BOUND_REFUSAL = { ok: false, code: 'locked', reason: DATA_BOUND_REASON } as const;
 
 function isBound(control: OoxmlNode): boolean {
-  return bindingLocksContent(contentControlPropertiesOf(control));
+  return bindingLocksContent(controlAccessProperties(control));
 }
 
 /**
@@ -193,7 +193,7 @@ function storyControlFacts(part: OoxmlPart): StoryControlFacts {
   let bound = false;
   let contentLock = false;
   for (const entry of contentControlsIn(part.root)) {
-    const properties = contentControlPropertiesOf(entry.node);
+    const properties = controlAccessProperties(entry.node);
     bound ||= bindingLocksContent(properties);
     contentLock ||= lockForbidsEdit(properties.lock);
     if (bound && contentLock) break;
@@ -325,7 +325,7 @@ function selectionReachesContentLock(
         : at.end > span.start && at.start < span.end;
       if (!reached) continue;
       const locks = enclosingContentControls(part, entry.node.id).map(
-        (control) => contentControlPropertiesOf(control).lock
+        (control) => controlAccessProperties(control).lock
       );
       const lock = resolveContentControlLock(locks);
       // `contentLocked` lets the control be deleted, but only in its entirety (ST_Lock,

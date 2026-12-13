@@ -63,6 +63,22 @@ export function tocParagraphRanges(part: OoxmlPart): readonly TocParagraphRange[
   cache.set(part, ranges);
   return ranges;
 }
+// A document may have many TOC fields (ECMA-376 Part 1 §17.16.5.68).
+// Group their paragraphs once for the hover and lock checks on this revision.
+const rangesByToc = new WeakMap<OoxmlPart, Map<string, TocParagraphRange[]>>();
+export function rangesForToc(part: OoxmlPart, id: string): readonly TocParagraphRange[] {
+  let groups = rangesByToc.get(part);
+  if (!groups) {
+    groups = new Map();
+    for (const range of tocParagraphRanges(part)) {
+      const list = groups.get(range.toc.id);
+      if (list) list.push(range);
+      else groups.set(range.toc.id, [range]);
+    }
+    rangesByToc.set(part, groups);
+  }
+  return groups.get(id) ?? [];
+}
 const paragraphIdCache = new WeakMap<OoxmlPart, ReadonlySet<string>>();
 /** The paragraphs that hold part of a TOC field, from {@link tocParagraphRanges}. */
 export function tocParagraphIdSet(part: OoxmlPart): ReadonlySet<string> {
@@ -420,8 +436,8 @@ export function tocRefusesParagraphFormatting(
 }
 
 export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
-  const partial = tocParagraphRanges(part).some(
-    (range) => range.toc.id === toc.id && (range.start > 0 || range.end < range.length)
+  const partial = rangesForToc(part, toc.id).some(
+    (range) => range.start > 0 || range.end < range.length
   );
   return !partial && toc.contentControlId ? toc.contentControlId : `toc:${toc.id}`;
 }

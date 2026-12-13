@@ -22,7 +22,11 @@ import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/la
 import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { ExecResult } from '../contracts/editor.ts';
-import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
+import {
+  cellSelectionBetween,
+  tableContextAt,
+  type CellSelection,
+} from '../layout/semantic-cell-selection.ts';
 import { pageAtY } from '../layout/semantic-hit-test.ts';
 import type {
   LayoutBox,
@@ -689,6 +693,9 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   /** The caret's column, so the keyboard can reach a transparent pill without a pointer. */
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
     const paragraphId = selection.head.paragraphId;
+    // The row handle already checked membership. Avoid a second document
+    // scan for a caret outside a w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65).
+    if (!tableContextAt(layout, paragraphId)) return null;
     for (const occ of tableInteractionIndex(layout).occurrences) {
       if (occ.row.isHeaderRepeat) continue;
       const cell = occ.row.cells.find((entry) =>

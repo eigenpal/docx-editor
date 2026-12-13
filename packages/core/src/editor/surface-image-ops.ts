@@ -7,6 +7,7 @@ import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
+import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
 import { applyTreeOp } from '../store/store/tree-ops.ts';
 import {
@@ -173,6 +174,10 @@ export function createImageOps(deps: {
       ...(bias ? { bias } : {}),
       ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
     });
+    // The w:drawing probe (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) returns
+    // the index to the temporary story. Restore the selected text's entries
+    // before the next command or selection query reads the published story.
+    if (working.root !== part.root) carryIndexToHistoryRoot(working.root, part.root);
     lastRangeDryRun = { part, key, result };
     return result;
   }
