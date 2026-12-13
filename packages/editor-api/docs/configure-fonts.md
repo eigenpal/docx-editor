@@ -91,6 +91,8 @@ const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
 - `googleFonts({ substitute })` takes the same values, and `null` stops it from loading its built-in substitute for a family.
 - `customFonts()` and `googleFonts()` throw a `TypeError` for an invalid entry when you create the source.
 
+For emoji, [add `emojiFonts()` to `useFonts()`](https://www.docx-editor.dev/docs/2.x/guides/fonts#load-emoji-fonts-on-demand). For offline PDF export, [save both fonts during deployment](https://www.docx-editor.dev/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export).
+
 ## Use the same fonts in PDF and Markdown conversion
 
 PDF and Markdown conversion add the packaged substitutes themselves, so list only your own files. On a server, read them through `createPackagedFileFetch`, and turn off the server's installed fonts:

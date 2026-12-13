@@ -104,7 +104,7 @@ export function googleFontFiles(options: GoogleFontFilesOptions = {}): readonly 
 /** Each file with the pinned upstream URL it comes from, keyed by its key. @internal */
 export function googleFontUpstreams(
   cjk: boolean
-): ReadonlyMap<string, { readonly file: GoogleFontFile; readonly url: string }> {
+): Map<string, { readonly file: GoogleFontFile; readonly url: string }> {
   const faces = cjk ? [...GOOGLE_FONT_CATALOG, ...GOOGLE_CJK_FACES] : GOOGLE_FONT_CATALOG;
   return new Map(
     faces.map((face) => {

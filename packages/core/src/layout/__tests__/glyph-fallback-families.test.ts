@@ -60,7 +60,8 @@ describe('the glyph fallback faces that a host loads on demand', () => {
   test('emoji presentation asks for the color faces, not the East Asian faces', () => {
     const families = glyphFallbackFamiliesFor('😀', none);
     expect(families).toContain('Twemoji Mozilla');
-    expect(families).toContain('Noto Emoji');
+    expect(families).not.toContain('Noto Emoji');
+    expect(glyphFallbackFamiliesFor('😀', asked(families))).toContain('Noto Emoji');
     expect(families).not.toContain('Noto Sans CJK JP');
     expect(families).not.toContain('SimSun');
   });

@@ -358,7 +358,7 @@ describe('shaped width of a left-to-right Devanagari paragraph', async () => {
     const faces: Record<string, Uint8Array> = {
       Text: face('./fixtures/fonts/DejaVuSans.ttf'),
       Deva: bytes,
-      Emoji: face('../../../../fonts/assets/TwemojiMozilla.ttf'),
+      Emoji: face('../../../../fonts/test/emoji/TwemojiMozilla.ttf'),
     };
     const fonts = createFontResourceSnapshot({
       epoch: 1,

@@ -123,11 +123,6 @@ export const FONT_ASSET_MANIFEST: readonly FontAssetManifestEntry[] = [
     hash: 'sha256:058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74',
   },
   {
-    file: 'NotoEmoji-Regular.ttf',
-    byteLength: 886628,
-    hash: 'sha256:8db3470f6990515b6c3303667c133d41c94a6465797ff27b88a07595378d5f07',
-  },
-  {
     file: 'NotoSansArabic-Regular.ttf',
     byteLength: 194336,
     hash: 'sha256:97ad7c9db540d795730cda54885e1e5741a0494ef13681d78a73f8a0fbc60b9f',
@@ -171,11 +166,6 @@ export const FONT_ASSET_MANIFEST: readonly FontAssetManifestEntry[] = [
     file: 'TeXGyreAdventor-Regular.otf',
     byteLength: 174340,
     hash: 'sha256:17bfc0a97d48393453f28422f109d47099d54875600ea88a8d61c5ddd2dbffc4',
-  },
-  {
-    file: 'TwemojiMozilla.ttf',
-    byteLength: 1486044,
-    hash: 'sha256:18521d4dd37a2d2ff9dff5937b680e7f2c026d195dc405c8b722a54f1e6685ed',
   },
 ];
 
@@ -224,7 +214,6 @@ export const FONT_ASSET_URLS: Readonly<Record<string, URL | string>> = {
   ),
   'LiberationSerif-Italic.ttf': new URL('../assets/LiberationSerif-Italic.ttf', import.meta.url),
   'LiberationSerif-Regular.ttf': new URL('../assets/LiberationSerif-Regular.ttf', import.meta.url),
-  'NotoEmoji-Regular.ttf': new URL('../assets/NotoEmoji-Regular.ttf', import.meta.url),
   'NotoSansArabic-Regular.ttf': new URL('../assets/NotoSansArabic-Regular.ttf', import.meta.url),
   'NotoSansMath-Regular.ttf': new URL('../assets/NotoSansMath-Regular.ttf', import.meta.url),
   'NotoSansSymbols2-Regular.ttf': new URL(
@@ -240,5 +229,4 @@ export const FONT_ASSET_URLS: Readonly<Record<string, URL | string>> = {
   ),
   'TeXGyreAdventor-Italic.otf': new URL('../assets/TeXGyreAdventor-Italic.otf', import.meta.url),
   'TeXGyreAdventor-Regular.otf': new URL('../assets/TeXGyreAdventor-Regular.otf', import.meta.url),
-  'TwemojiMozilla.ttf': new URL('../assets/TwemojiMozilla.ttf', import.meta.url),
 };

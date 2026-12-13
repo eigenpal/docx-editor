@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
@@ -34,6 +35,7 @@ async function renderModes(text: string, runProperties: string): Promise<number[
 async function renderModesOf(body: string): Promise<number[]> {
   const result = await exportPdf(docx(body), {
     useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
     fonts: { sources: [regular] },
   });
   // The family has no bold face by design, so only that information note is expected.
@@ -76,6 +78,7 @@ test('plain and synthetic bold text keep their render modes around an emoji carr
 async function textInsideRestoredState(body: string): Promise<number> {
   const result = await exportPdf(docx(body), {
     useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
     fonts: { sources: [regular] },
   });
   const parsed = await PDFDocument.load(result.bytes);

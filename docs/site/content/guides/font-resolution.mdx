@@ -57,7 +57,7 @@ A DOCX file can embed a font with a bold slot that holds a copy of the regular f
 
 ### Fallback fonts
 
-A document can name a font that no source supplies, or use a character that its font lacks. `packagedFonts()` then serves a fallback face. [PDF export](/docs/2.x/export/pdf/fonts) uses the same face, so the editor and the PDF break lines at the same places.
+The editor uses fallback fonts for missing families or characters. Configure the same optional fonts for PDF export to keep line breaks consistent.
 
 | Text | Fallback face |
 | --- | --- |
@@ -65,14 +65,14 @@ A document can name a font that no source supplies, or use a character that its 
 | Cambria Math, mathematical operators and letters | Noto Sans Math |
 | Symbols, a missing symbol family | Noto Sans Symbols 2 |
 | Arabic | Noto Sans Arabic |
-| Emoji | Twemoji Mozilla, then Noto Emoji |
+| Emoji with [`emojiFonts()`](/docs/2.x/guides/fonts#load-emoji-fonts-on-demand) | Twemoji Mozilla, then Noto Emoji |
 | Chinese, Japanese, and Korean | Noto Sans CJK JP, with [`cjkFonts()`](/docs/2.x/guides/cjk#packaged-browser-fallback) |
 
 - A fallback face loads when the document's text needs it. A document whose fonts cover its text loads none.
 - A family that the browser has installed keeps its own face, unless `localFonts` is `'off'`.
 - A fixed `FontConfiguration` loads nothing after the document opens. A fallback face that it holds is in use from the first layout.
 - `defaultFonts()` loads no fallback face. Use `packagedFonts()`, or a resolver that serves these families under their own names.
-- To turn off the symbol, mathematics, Arabic, and emoji faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them.
+- To turn off the symbol, mathematics, and Arabic faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them.
 - Small capitals in a font without a small-capitals feature follow the browser in the editor. PDF export draws them at 80% of the font size, so such a line can differ.
 
 ### Load fonts before or after the document opens

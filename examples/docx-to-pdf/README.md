@@ -13,6 +13,8 @@ bun run dev:pdf
 
 Open <http://127.0.0.1:5180>.
 
+The editor loads emoji fonts from jsDelivr on demand. The build copies both fonts and their notices to `.cache/pdf/emoji` for offline PDF export.
+
 ## Use the demo
 
 The sample document opens with its PDF preview. The build converts the sample once, so the page shows it without a conversion request. If the build cannot convert it, the page converts the sample when it loads.

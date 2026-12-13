@@ -108,15 +108,17 @@ export function takesTextGlyphFallbackFirst(text: string): boolean {
 const SYMBOL_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 2);
 const TEXT_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 5);
 const EAST_ASIAN_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 8);
+// For w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31), try the color face first.
+// Only an uncovered cluster needs the second emoji download.
+const COLOR_EMOJI_FALLBACKS = [...TEXT_GLYPH_FALLBACKS, 'Twemoji Mozilla'];
 const EMOJI_GLYPH_FALLBACKS = [...TEXT_GLYPH_FALLBACKS, ...GLYPH_FALLBACK_FAMILIES.slice(8)];
 
 /**
- * The step of {@link GLYPH_FALLBACK_FAMILIES} that emoji presentation loads: the faces before
- * the East Asian ones, then the emoji faces. A host that holds it holds a start of the chain
- * for every character that step carries.
+ * The first step for emoji presentation includes the text faces and Twemoji Mozilla.
+ * Later steps can add Noto Emoji and the East Asian faces for uncovered characters.
  */
 export const EMOJI_GLYPH_FALLBACK_FAMILIES: readonly string[] =
-  Object.freeze(EMOJI_GLYPH_FALLBACKS);
+  Object.freeze(COLOR_EMOJI_FALLBACKS);
 
 /**
  * {@link GLYPH_FALLBACK_FAMILIES} in the steps a host loads them on demand, by the kind of
@@ -130,7 +132,10 @@ const GLYPH_FALLBACK_STEPS: readonly (readonly [RegExp, readonly (readonly strin
     [EAST_ASIAN_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
   ],
   // Emoji presentation takes a color face first, whatever the faces before it cover.
-  [/\p{Emoji_Presentation}|\uFE0F/u, [EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES]],
+  [
+    /\p{Emoji_Presentation}|\uFE0F/u,
+    [COLOR_EMOJI_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
+  ],
   // Letters, marks, digits, and mathematics. The symbol, math, and Arabic faces map the Latin
   // digits and letters too, so the shaper and the painter take the text face first for those
   // ({@link TEXT_GLYPH_FALLBACK_FAMILY}).

@@ -1,4 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { localEmojiFonts } from '@docx-editor.dev/fonts/server/node';
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
 import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 
@@ -19,7 +21,12 @@ void installHyphenation({
 parentPort.postMessage({ type: 'ready' });
 const generationStarted = performance.now();
 try {
-  const result = await exportPdf(new Uint8Array(workerData.bytes), workerData.options);
+  const result = await exportPdf(new Uint8Array(workerData.bytes), {
+    ...workerData.options,
+    fallbackFonts: localEmojiFonts(
+      fileURLToPath(new URL('../../.cache/pdf/emoji/', import.meta.url))
+    ),
+  });
   parentPort.postMessage(
     {
       ok: true,

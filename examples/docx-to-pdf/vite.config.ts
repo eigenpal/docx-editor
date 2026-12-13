@@ -44,9 +44,10 @@ function sampleDocumentPlugin(): Plugin {
  * project does not load. A variable specifier keeps the type checker out of them.
  */
 const PDF_PACKAGE = '@docx-editor.dev/docx-to-pdf';
+const FONT_PACKAGE = '@docx-editor.dev/fonts/server/node';
 type ExportPdf = (
   source: Uint8Array,
-  options: { fidelityPolicy: 'best-effort'; useSystemFonts: false }
+  options: { fidelityPolicy: 'best-effort'; useSystemFonts: false; fallbackFonts: unknown }
 ) => Promise<{ bytes: Uint8Array; pageCount: number; diagnostics: readonly unknown[] }>;
 
 /**
@@ -61,10 +62,12 @@ type ExportPdf = (
 async function convertSample(): Promise<string | null> {
   try {
     const { exportPdf } = (await import(PDF_PACKAGE)) as { exportPdf: ExportPdf };
+    const { localEmojiFonts } = await import(FONT_PACKAGE);
     const started = performance.now();
     const result = await exportPdf(new Uint8Array(await readFile(sampleDocument)), {
       fidelityPolicy: 'best-effort',
       useSystemFonts: false,
+      fallbackFonts: localEmojiFonts(path.join(monorepoRoot, '.cache/pdf/emoji')),
     });
     return JSON.stringify({
       ok: true,
@@ -110,56 +113,58 @@ function samplePdfPlugin(): Plugin {
   };
 }
 
-export default defineConfig(
-  (): UserConfig => ({
-    // The combined demo deployment serves this app under `/docx-to-pdf/`, the same way it
-    // serves the Markdown demo; `bun run dev:pdf` keeps the root.
-    base: process.env.VITE_BASE_PATH ?? '/',
-    // Tailwind v4 serves only the vendored viewer: `src/pdf-viewer.css` scopes its preflight and
-    // scans just `src/vendor/`, so the demo's own chrome keeps its plain CSS.
-    plugins: [react(), tailwindcss(), sampleDocumentPlugin(), samplePdfPlugin()],
-    root: __dirname,
-    resolve: {
-      // Build the browser bundle from workspace sources so the preview build needs no
-      // package `dist/`. The conversion itself never runs in the browser; the page posts
-      // the document to `/api/convert`.
-      alias: [
-        { find: /^@\//, replacement: `${vendoredUi}/` },
-        {
-          find: /^@docx-editor\.dev\/react$/,
-          replacement: path.join(monorepoRoot, 'packages/react/src/index.ts'),
-        },
-        {
-          find: /^@docx-editor\.dev\/core$/,
-          replacement: path.join(monorepoRoot, 'packages/core/src/index.ts'),
-        },
-        {
-          find: '@docx-editor.dev/core/collaboration/replication',
-          replacement: path.join(monorepoRoot, 'packages/core/src/collaboration/replication.ts'),
-        },
-        {
-          find: /^@docx-editor\.dev\/core\/(binding|collaboration|editor|export|layout|output|store|sync)$/,
-          replacement: path.join(monorepoRoot, 'packages/core/src/$1/index.ts'),
-        },
-        {
-          find: /^@docx-editor\.dev\/core\/contracts\/(.+)$/,
-          replacement: path.join(monorepoRoot, 'packages/core/src/contracts/$1.ts'),
-        },
-        {
-          find: '@docx-editor.dev/fonts/google',
-          replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
-        },
-        {
-          find: /^@docx-editor\.dev\/fonts$/,
-          replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
-        },
-        {
-          find: /^@docx-editor\.dev\/i18n$/,
-          replacement: path.join(monorepoRoot, 'packages/i18n/src/index.ts'),
-        },
-      ],
-    },
-    css: { postcss: { plugins: [] } },
-    build: { outDir: 'dist' },
-  })
-);
+export default defineConfig((): UserConfig => ({
+  // The combined demo deployment serves this app under `/docx-to-pdf/`, the same way it
+  // serves the Markdown demo; `bun run dev:pdf` keeps the root.
+  base: process.env.VITE_BASE_PATH ?? '/',
+  // Tailwind v4 serves only the vendored viewer: `src/pdf-viewer.css` scopes its preflight and
+  // scans just `src/vendor/`, so the demo's own chrome keeps its plain CSS.
+  plugins: [react(), tailwindcss(), sampleDocumentPlugin(), samplePdfPlugin()],
+  root: __dirname,
+  resolve: {
+    // Build the browser bundle from workspace sources so the preview build needs no
+    // package `dist/`. The conversion itself never runs in the browser; the page posts
+    // the document to `/api/convert`.
+    alias: [
+      { find: /^@\//, replacement: `${vendoredUi}/` },
+      {
+        find: /^@docx-editor\.dev\/react$/,
+        replacement: path.join(monorepoRoot, 'packages/react/src/index.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/core$/,
+        replacement: path.join(monorepoRoot, 'packages/core/src/index.ts'),
+      },
+      {
+        find: '@docx-editor.dev/core/collaboration/replication',
+        replacement: path.join(monorepoRoot, 'packages/core/src/collaboration/replication.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/core\/(binding|collaboration|editor|export|layout|output|store|sync)$/,
+        replacement: path.join(monorepoRoot, 'packages/core/src/$1/index.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/core\/contracts\/(.+)$/,
+        replacement: path.join(monorepoRoot, 'packages/core/src/contracts/$1.ts'),
+      },
+      {
+        find: '@docx-editor.dev/fonts/emoji',
+        replacement: path.join(monorepoRoot, 'packages/fonts/src/emoji.ts'),
+      },
+      {
+        find: '@docx-editor.dev/fonts/google',
+        replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/fonts$/,
+        replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/i18n$/,
+        replacement: path.join(monorepoRoot, 'packages/i18n/src/index.ts'),
+      },
+    ],
+  },
+  css: { postcss: { plugins: [] } },
+  build: { outDir: 'dist' },
+}));

@@ -23,6 +23,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveRevisionMarkup, type ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
+import { fileURLToPath } from 'node:url';
+import { localEmojiFonts } from '@docx-editor.dev/fonts/server/node';
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
 import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 
@@ -40,6 +42,7 @@ void installHyphenation({
   },
 });
 
+const emoji = localEmojiFonts(fileURLToPath(new URL('../.cache/pdf/emoji/', import.meta.url)));
 const MAX_UPLOAD = 20 * 1024 * 1024;
 const DEADLINE_MS = 60_000;
 
@@ -141,13 +144,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
     const generationStarted = performance.now();
     const result = await exportPdf(bytes, {
+      fallbackFonts: emoji,
       displayMode: displayMode as 'proposed' | 'original' | 'all-markup' | 'simple-markup',
       comments: comments === 'true',
       revisionMarkup,
       revisionAuthorSlots,
       fidelityPolicy: fidelityPolicy as 'strict' | 'best-effort',
       timeoutMs: DEADLINE_MS,
-      // The platform has no installed document fonts; the packaged faces are the whole set here.
+      // Use only packaged fonts and the local emoji mirror.
       useSystemFonts: false,
     });
     return json(res, 200, {

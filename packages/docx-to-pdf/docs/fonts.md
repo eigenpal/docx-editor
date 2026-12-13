@@ -54,6 +54,24 @@ Export rejects font faces that exceed the shaping byte limit. Later sources can 
 
 The default sources need no network access. A resolver that you supply can make network requests.
 
+## Save emoji fonts for PDF export
+
+Call `prepareEmojiFonts()` once at server startup. It saves both fonts and their notices in a writable directory. It reuses verified files on restart. System fonts and packaged substitutes stay enabled.
+
+```ts
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { prepareEmojiFonts } from '@docx-editor.dev/fonts/server/node';
+
+const emoji = await prepareEmojiFonts('./fonts');
+
+export async function generatePdf(docx: Uint8Array) {
+  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji });
+  return bytes;
+}
+```
+
+For read-only servers, run `prepareEmojiFonts()` during the build. Deploy the directory with `EMOJI-NOTICES.txt`. Use `localEmojiFonts('./fonts')` from the same module at runtime to prevent downloads.
+
 ## Add Chinese, Japanese, and Korean text
 
 The converter package does not include a Chinese, Japanese, or Korean (CJK) font. If your server has no suitable font, install the optional package:

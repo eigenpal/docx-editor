@@ -549,7 +549,7 @@ export interface PackagedFontsOptions {
   readonly allow?: readonly DefaultFontFamily[];
   /**
    * Whether to serve the glyph fallback faces ({@link GLYPH_FALLBACK_FACE_FAMILIES}): symbols,
-   * mathematics, Arabic, and emoji. The editor asks for one by name when the text holds a
+   * mathematics, and Arabic. The editor asks for one by name when the text holds a
    * character that its own font lacks, and each loads only then. Defaults to `true`. With
    * `false`, such a character draws in whatever font the browser picks, and its line can differ
    * from PDF export.

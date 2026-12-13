@@ -57,7 +57,7 @@ describe('server-first defaults', () => {
     const fingerprint = createHash('sha256')
       .update(JSON.stringify(FONT_ASSET_MANIFEST))
       .digest('hex');
-    expect(fingerprint).toBe('d05da7c26093f751f30544b82118b8297abc3fc5019030529eb7095357abf620');
+    expect(fingerprint).toBe('794e7b39d9152a7620630b91d54384fb43c753190409505c720e08bb43502737');
   });
 
   test('uses the shaped path without a DOM and produces a pinned pagination golden', async () => {

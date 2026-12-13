@@ -36,6 +36,7 @@ import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
 import { demoCatalog, demoDirection, demoLanguage, demoLocale } from '../../shared/demo-language';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { BrandLogo } from '../../shared/BrandLogo';
 import { AdapterSwitcher } from '../../shared/AdapterSwitcher';
@@ -760,7 +761,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
     fonts,
     error: loadError,
   } = useDocxSource(fixtureUrl, {
-    fonts: [packagedFonts(), googleFonts({ cjk: true })],
+    fonts: [packagedFonts(), googleFonts({ cjk: true }), emojiFonts()],
   });
 
   const activeDocument = collaboration.document ?? bytes;
