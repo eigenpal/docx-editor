@@ -1294,6 +1294,7 @@ export function breakParagraph(
         (endSpaces.takesRoom && line.width + width <= lineAvailable() + 0.001);
       const clipsWordEnd = !layoutOwned && piece.measureText === undefined && !keepsEnd;
       const naturalWidth = width;
+      const ends = paragraphFinal(pieceIndex, boundary);
       const measureFace = (text: string) =>
         measurer.measure(displayText(text, faceStyle), faceStyle);
       // Against the line the word lands on: it may move before it is placed.
@@ -1304,12 +1305,11 @@ export function breakParagraph(
               naturalWidth,
               lineAvailable() - line.width - automaticGap(),
               measureFace,
-              OVERFLOW_TOLERANCE_PT
+              ends ? faceStyle.characterSpacingPt : 0
             )
           : undefined;
       let clippedWordEnd = clipWordEndAtPen();
       width = clippedWordEnd?.width ?? width;
-      const ends = paragraphFinal(pieceIndex, boundary);
       const hangsAtLineEnd = (text = candidate, textWidth = width) =>
         lineEndMarksMayHang(typography, line.spans, measurer) &&
         canHangCjkPunctuation(text, piece, lineAvailable() - line.width, textWidth, measurer, {

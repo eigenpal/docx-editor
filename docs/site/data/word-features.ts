@@ -136,7 +136,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Matching Latin runs can retain kerning before punctuation.',
+      'Apply formatting to selected text or the word at the caret. At a word boundary or in an empty paragraph, formatting applies to the next text you type. Latin runs can retain kerning before punctuation, and spacing after the last character can stop at the margin.',
   },
   {
     id: 'text.input-method',

@@ -427,6 +427,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
 - Symbol bullets and `w:sym` characters map Greek letters, math signs, arrows, and the dash to Unicode. Extension pieces and the euro sign keep their private-use codes. The PDF export leaves Symbol characters in the Latin-1 range, such as `±` and `°`, unpainted when the font is missing.
 - Justified lines can narrow spaces to fit a word and its closing punctuation. This includes ellipses split across runs.
+- The last character stays on the line if only its added spacing crosses the margin. The caret stops at the margin. Spacing between characters stays unchanged.
 - No-break spaces and word joiners keep their break behavior across runs. In justified left-to-right text, a single nonbreaking space between letters keeps its width.
 - Paragraph `w:bidi` controls alignment and group order. Run `w:rtl` controls direction within a group.
 - `w:themeFontLang` selects theme fonts for Latin, East Asian, and complex-script tokens.

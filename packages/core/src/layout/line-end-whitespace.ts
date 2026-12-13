@@ -91,21 +91,30 @@ export function wordInkWidth(text: string, measure: (text: string) => number): n
   return ink.length === 0 || ink.length === text.length ? undefined : measure(ink);
 }
 
-/** Price only the ink when a word fits but its trailing separator crosses the margin. */
+/**
+ * Keep the last word when only its trailing spaces or final gap cross the margin.
+ * w:spacing (CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35) adds space
+ * before the next character. After the last visible glyph, only the unused part
+ * of a positive gap can fall outside the line. Keep all interior advances.
+ */
 export function clipWordEnd(
   text: string,
   width: number,
   remaining: number,
   measure: (text: string) => number,
-  tolerance: number
+  finalSpacing: number
 ): ClippedWordEnd | undefined {
-  if (width <= remaining + tolerance) return undefined;
+  if (width <= remaining + OVERFLOW_TOLERANCE_PT) return undefined;
   // U+3000 participates in kinsoku groups; leave those authored groups to the CJK breaker.
   // A zero-width space after a space hangs with it.
   const length = withoutLineEndWhitespace(text).length;
-  if (length === 0 || length === text.length) return undefined;
-  const visibleWidth = measure(text.slice(0, length));
-  if (visibleWidth > remaining + tolerance) return undefined;
+  if (length === 0 || (length === text.length && finalSpacing <= 0)) return undefined;
+  const visibleWidth = length === text.length ? width : measure(text.slice(0, length));
+  if (visibleWidth > remaining + OVERFLOW_TOLERANCE_PT) {
+    if (remaining <= 0 || visibleWidth - finalSpacing > remaining + OVERFLOW_TOLERANCE_PT)
+      return undefined;
+    return { length, visibleWidth: remaining, width: remaining };
+  }
   return { length, visibleWidth, width: Math.max(visibleWidth, remaining) };
 }
 
@@ -115,7 +124,7 @@ export function appendWordEnd(
   span: StyleSpanRecord,
   clipped: ClippedWordEnd | undefined
 ): void {
-  if (!clipped) {
+  if (!clipped || clipped.length === span.text.length) {
     spans.push(span);
     return;
   }

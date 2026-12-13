@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
 import type { TextMeasurer } from '@docx-editor.dev/core/layout';
+import { createFixedMeasurer } from '../../../../core/src/layout/fixed-measurer.ts';
 import { checkPeers } from './document-form-peer-support.ts';
 
 function justifiedCell(width: number, runs: string): string {
@@ -109,6 +110,26 @@ test('both editors keep an ellipsis and periods with their word across edits', a
       const longer = lines[0]!.indexOf(' ') > 4;
       expect(lines).toHaveLength(longer ? 2 : 1);
       expect(lines.at(-1)!.endsWith('c……..')).toBe(true);
+    },
+  });
+});
+
+test('both editors keep the last letter when the final gap exceeds the cell width', async () => {
+  const body =
+    justifiedCell(
+      965,
+      '<w:r><w:rPr><w:spacing w:val="20"/><w:sz w:val="22"/></w:rPr><w:t>Name aa</w:t></w:r>'
+    ).replace('<w:jc w:val="both"/>', '') + '<w:p/>';
+  await checkPeers(body, 15, [['Name ']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(table) {
+      const cell = table.rows[0]!.cells[0]!;
+      const block = cell.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const text = block.lines.flatMap((line) => line.spans.map((span) => span.text)).join('');
+      expect(block.lines).toHaveLength(text.length > 7 ? 2 : 1);
+      const last = block.lines.at(-1)!.spans.at(-1)!;
+      expect(last.box.x + last.box.width).toBeLessThanOrEqual(cell.box.x + cell.box.width);
     },
   });
 });
