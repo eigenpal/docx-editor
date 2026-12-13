@@ -191,3 +191,26 @@ test('a justified right-to-left line snaps from its text, not its hanging space'
   const ltr = [span('word ', 60.62, 30, {}), span(' ', 90.62, 3, {})];
   expect(paragraphGridOffsetX(visit(ltr, 60.62))).toBeCloseTo(snap(60.62), 9);
 });
+
+test('painting a justified line reads its direction once per line, including after reflow', () => {
+  let reads = 0;
+  const style = {
+    get shaping() {
+      reads++;
+      return undefined;
+    },
+  };
+  const spans = Array.from({ length: 64 }, (_, i) => ({ style, box: { x: 63.8 + i }, text: 'a' }));
+  const visit = {
+    paragraph: { alignment: 'both', box: { x: 63.8 } },
+    storyOrigin: { x: 0, y: 0 },
+    line: { contentX: 63.8, spans },
+  } as unknown as Parameters<typeof paragraphGridOffsetX>[0];
+  const snap = (x: number) => Math.round(x / GRID) * GRID - x;
+  for (const span of visit.line.spans)
+    expect(paragraphGridOffsetX({ ...visit, span })).toBeCloseTo(snap(63.8), 9);
+  expect(reads).toBeLessThanOrEqual(spans.length);
+
+  const reflowed = { ...visit.line, spans: visit.line.spans.slice(1) };
+  expect(paragraphGridOffsetX({ ...visit, line: reflowed })).toBeCloseTo(snap(64.8), 9);
+});

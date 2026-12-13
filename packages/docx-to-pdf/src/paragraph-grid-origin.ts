@@ -138,22 +138,6 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
 }
 
 /**
- * Where a justified line's text starts. A right-to-left line can place its trailing
- * whitespace before the text. Use the leftmost text span before that logical tail,
- * keeping a leading inline picture out of the text origin.
- */
-function justifiedTextStartX(line: SemanticSpanVisit['line']): number {
-  const spans = line.spans;
-  if (!spans.some((span) => span.style.shaping?.baseLevel === 1)) return textStartX(line);
-  let end = spans.length;
-  while (end > 0 && spans[end - 1]!.text.trim() === '') end -= 1;
-  if (end === 0 || end === spans.length) return textStartX(line);
-  let start = Infinity;
-  for (let index = 0; index < end; index += 1) start = Math.min(start, spans[index]!.box.x);
-  return start;
-}
-
-/**
  * Horizontal shift that puts a line's text origin on the device grid.
  *
  * A text origin rounds to the same 0.24pt grid that baselines sit on, then each glyph
@@ -164,9 +148,7 @@ function justifiedTextStartX(line: SemanticSpanVisit['line']): number {
  * Where the line wraps around a float, round the leftmost text span instead.
  *
  * For a centered or right-aligned line only the paragraph EDGE rounds, and alignment is
- * measured from there without rounding again. The title of
- * `issue-483-firstline-marker.docx` starts at 190.733, off the grid, while the body text of
- * the same document starts at 63.84, on it.
+ * measured from there without rounding again.
  *
  * Span boxes are relative to the story origin, so the paragraph and line boxes are NOT added:
  * inside a table cell all three carry the same cell offset, and adding them counts it twice.
@@ -174,11 +156,10 @@ function justifiedTextStartX(line: SemanticSpanVisit['line']): number {
 export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
   const alignment = visit.paragraph.alignment;
   const textX =
-    alignment === 'both'
-      ? visit.storyOrigin.x + justifiedTextStartX(visit.line)
-      : alignment === 'left'
-        ? visit.storyOrigin.x + textStartX(visit.line)
-        : visit.storyOrigin.x + visit.paragraph.box.x;
+    visit.storyOrigin.x +
+    (alignment === 'both' || alignment === 'left'
+      ? textStartX(visit.line, alignment === 'both')
+      : visit.paragraph.box.x);
   const origin = textGridOrigin(visit, textX);
   const units = origin / PDF_PAINT_GRID_PT;
   const snapped = snapToGrid(units);
@@ -215,20 +196,28 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
   return Math.round(snapped) * PDF_PAINT_GRID_PT - origin;
 }
 
+const textStarts = new WeakMap<SemanticSpanVisit['line'], number>();
+const justifiedStarts = new WeakMap<SemanticSpanVisit['line'], number>();
+
 /**
- * Where a line's text starts: its leftmost span.
- *
- * `contentX` is the line's content origin, which is a leading inline picture's edge when a
- * picture comes first. A line with no text has only that origin.
+ * Cache each immutable line's origin across its paint visits. The leftmost
+ * text span excludes a leading picture. An empty line keeps its content origin.
+ * On justified lines (w:jc, CT_Jc, ECMA-376 Part 1 §17.3.1.13), w:bidi
+ * (CT_OnOff, §17.3.1.6) can place trailing spaces left of the text.
  */
-function textStartX(line: SemanticSpanVisit['line']): number {
-  const known = textStarts.get(line);
+function textStartX(line: SemanticSpanVisit['line'], justified: boolean): number {
+  const starts = justified ? justifiedStarts : textStarts;
+  const known = starts.get(line);
   if (known !== undefined) return known;
+  const { spans } = line;
+  let end = spans.length;
+  if (justified && spans.some((span) => span.style.shaping?.baseLevel === 1)) {
+    while (end > 0 && spans[end - 1]!.text.trim() === '') end--;
+    if (end === 0) end = spans.length;
+  }
   let x = Infinity;
-  for (const span of line.spans) x = Math.min(x, span.box.x);
+  for (let i = 0; i < end; i++) x = Math.min(x, spans[i]!.box.x);
   const start = Number.isFinite(x) ? x : line.contentX;
-  textStarts.set(line, start);
+  starts.set(line, start);
   return start;
 }
-
-const textStarts = new WeakMap<SemanticSpanVisit['line'], number>();

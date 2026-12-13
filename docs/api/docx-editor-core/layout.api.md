@@ -441,6 +441,7 @@ export interface CjkTypographySettings {
     // @internal
     readonly balancedWidths?: true;
     readonly before: Readonly<Record<string, string>>;
+    // @internal
     readonly breakAfterInitialHyphen?: true;
     readonly compression: 'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
     // @internal

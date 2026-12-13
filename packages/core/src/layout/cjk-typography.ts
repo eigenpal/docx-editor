@@ -69,7 +69,12 @@ export interface CjkTypographySettings {
    * @internal
    */
   readonly noBreakSpaceJoinsSpaces?: true;
-  /** A hyphen-minus after a space can end a line before a Latin letter. */
+  /**
+   * The modern compatibility mode allows a break after a space and hyphen
+   * before a Latin letter (w:compatSetting, CT_CompatSetting, ECMA-376 Part 1
+   * §17.15.3.4, and w:t, CT_Text, §17.3.3.31).
+   * @internal
+   */
   readonly breakAfterInitialHyphen?: true;
   /**
    * The compatibility rule `spaceBreaksBeforeClosingMark` (a legacy mode other than 14): a
