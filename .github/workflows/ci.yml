@@ -154,6 +154,14 @@ jobs:
       - name: CLA logic tests
         if: "matrix.check == 'typecheck'"
         run: bash .github/cla/cla.test.sh
+      # Reuse the full checkout and one existing runner. The selector exits
+      # before invoking Docker when no storage implementation changed.
+      - name: Check affected collaboration storage services
+        if: "matrix.check == 'typecheck'"
+        timeout-minutes: 8
+        env:
+          STORAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/collaboration/storage/probe.mjs --changed "$STORAGE_BASE"
       # Informational: never fails the lane. The step summary says when no report was made.
       - name: Office.js editing report (informational)
         if: "matrix.check == 'typecheck'"

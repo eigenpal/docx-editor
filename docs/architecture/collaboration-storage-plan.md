@@ -10,19 +10,38 @@ The first implementation target is PostgreSQL. Evaluate S3 separately. Follow wi
 
 ## Run the experiments
 
-Use Node.js 24, Bun, and a local Docker Engine with Compose v2. Run these commands from the repository root.
+CI selects storage checks from the pull request diff. On a push to `main`, CI compares against the previous commit from the push event. The existing `typecheck` job runs the [selector](../../scripts/collaboration/storage/select.mjs) once. A failed probe fails that job.
+
+| What changes | Docker services |
+| --- | --- |
+| Documentation, unit model, or unrelated code | None |
+| A backend's probe, Compose file, or driver | Only that backend |
+| Shared SQL helper | PostgreSQL and MySQL |
+| Common probe, selector, room storage contract, generation, migration, or recovery logic | All four |
+
+Keep backend files under `scripts/collaboration/storage/<backend>/`. Use `packages/pro/src/collaboration/storage/<backend>/` for future SDK drivers. The selector combines changes and checks both sides of renames. Shared files in either storage directory select every backend by default.
+
+Use Node.js 24 and Bun from the repository root. Preview your selection without Docker. The comparison includes committed, staged, unstaged, and untracked files since the merge base.
 
 ```sh
-bun test ./scripts/collaboration/storage/recovery.test.ts
+node scripts/collaboration/storage/probe.mjs --changed origin/main --list
+bun test ./scripts/collaboration/storage/select.test.ts ./scripts/collaboration/storage/recovery.test.ts
+```
+
+With Docker Engine and Compose v2, choose one command to run the affected services, named services, or all services.
+
+```sh
+node scripts/collaboration/storage/probe.mjs --changed origin/main
+node scripts/collaboration/storage/probe.mjs postgres s3
 node scripts/collaboration/storage/probe.mjs
 ```
 
-The [Docker probe](../../scripts/collaboration/storage/probe.mjs) creates a unique Compose project and uses only synthetic records. The [Compose file](../../scripts/collaboration/storage/compose.yaml) disables external networking for each container. The probe uses local commands inside the containers. It publishes no ports and needs no application credentials. Never reuse this test configuration for a deployment.
+The [Docker probe](../../scripts/collaboration/storage/probe.mjs) starts up to two selected services at once. Each service has a separate Compose project with external networking disabled. The probe uses synthetic records and runs commands inside the containers. It publishes no ports and needs no application credentials. Never reuse this test configuration for a deployment.
 
-The probe sends `SIGKILL` to each disposable database and restarts the same container. It removes its containers and volumes on success or failure. If you interrupt the runner, match its printed project name with `docker compose ls --all`. To remove only that project, replace `room-probe-uuid` with the exact name you verified.
+The probe sends `SIGKILL` to each disposable database and restarts the same container. It removes its containers and volumes on success or failure. If you interrupt the runner, match its printed project name with `docker compose ls --all`. Replace `room-probe-uuid` and `postgres` with the verified project and service.
 
 ```sh
-docker compose -p room-probe-uuid -f scripts/collaboration/storage/compose.yaml down --volumes
+docker compose -p room-probe-uuid -f scripts/collaboration/storage/postgres/compose.yaml down --volumes
 ```
 
 | Backend | Primitive under test | Remaining evidence |
@@ -131,4 +150,4 @@ Add capability checks and copyable examples to the server guide and package READ
 
 ## Release boundaries
 
-Keep these probes opt-in. Do not run Docker in the default unit suite. Record backend versions, failure modes, and skipped checks for each implementation. Require real-service verification before declaring support. No adapter should require a format bump solely to change storage. Review any change to the shared document or wire protocol under the [collaboration compatibility policy](collaboration-compatibility.md).
+Keep Docker out of the default unit suite. Extend the selector tests when adding a backend or moving its files. Record backend versions, failure modes, and skipped checks for each implementation. Require real-service verification before declaring support. No adapter should require a format bump solely to change storage. Review any change to the shared document or wire protocol under the [collaboration compatibility policy](collaboration-compatibility.md).
