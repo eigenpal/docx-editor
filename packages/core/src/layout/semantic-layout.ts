@@ -1298,7 +1298,7 @@ function* layoutBlocksPass(
     columnIndex: () => flowColumnIndex,
     onPageParityRead: markPageParityRead,
     anchorPictures: publishFramePictures,
-    append: (fragment) => pageFragments.push(fragment),
+    publishFragment: (fragment) => pageFragments.push(fragment),
   });
 
   const carryDeferredToNextPage = (): void => {

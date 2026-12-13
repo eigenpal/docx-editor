@@ -145,7 +145,7 @@ interface FramePlacement {
   columnIndex: () => number;
   onPageParityRead: () => void;
   anchorPictures: AnchorPictures;
-  append: (fragment: ParagraphFragmentRecord) => void;
+  publishFragment: (fragment: ParagraphFragmentRecord) => void;
 }
 
 /** Local frame paragraphs wait for the actual page and origin of their next regular paragraph. */
@@ -233,7 +233,7 @@ export class ParagraphFrameFlow {
           at.onPageParityRead,
           at.anchorPictures
         ))
-          at.append(fragment);
+          at.publishFragment(fragment);
       },
     };
   }
