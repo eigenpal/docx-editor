@@ -22,6 +22,7 @@ export interface StoryFrameGeometry {
   readonly pageHeight?: number;
   readonly storyDistance?: number;
   readonly footer?: boolean;
+  readonly anchorsWrapText?: boolean;
   /**
    * The story's floating objects that wrap text, read after the story without its frames is
    * laid out. A self-sized frame that meets one keeps the ordinary flow.

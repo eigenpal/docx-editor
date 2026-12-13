@@ -124,7 +124,7 @@ export const MODE_RULES = {
   ),
   headerFooterAnchorsWrapText: modern(
     'Header and footer text outside tables wraps around anchored objects',
-    'ECMA-376 Part 1 §20.4.2.3 anchor'
+    'ECMA-376 Part 1 §20.4.2.3 anchor, §17.3.1.11 framePr'
   ),
   isolatedHeaderKeepsWhole: legacy(
     'A row marked as a header after a body row moves whole but does not repeat',

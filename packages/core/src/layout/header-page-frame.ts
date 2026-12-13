@@ -21,7 +21,8 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '../store/package/ooxml-tree.ts';
-import { letterNumberGrowth } from './frame-page-field-growth.ts';
+import { lineBeforeCenteredFrame } from './centered-frame-line.ts';
+import { letterNumberGrowth, pageFieldGrowth } from './frame-page-field-growth.ts';
 import { readLegacyPageField } from './legacy-footer-page-field.ts';
 import { translateParagraphFragment } from './paragraph-frame.ts';
 import type {
@@ -46,6 +47,7 @@ export interface HeaderPageFrame {
   readonly frameId: string;
   readonly anchorId: string;
   readonly align: FrameAlignment;
+  readonly wraps: boolean;
   /** `w:y` in points, below the top of the anchor paragraph. */
   readonly y: number;
   /** True for `inside` and `outside`: the placement changes with the sheet's parity. */
@@ -106,7 +108,9 @@ function supportedFrameContent(paragraph: OoxmlElement): 'empty' | 'text' | null
   return visible ? 'text' : hasText ? null : 'empty';
 }
 
-function readFrameProperties(frame: OoxmlElement): Pick<HeaderPageFrame, 'align' | 'y'> | null {
+function readFrameProperties(
+  frame: OoxmlElement
+): Pick<HeaderPageFrame, 'align' | 'y' | 'wraps'> | null {
   if (
     frame.children.length ||
     frame.attributes.some(
@@ -129,9 +133,7 @@ function readFrameProperties(frame: OoxmlElement): Pick<HeaderPageFrame, 'align'
     y > MAX_FRAME_Y_TWIPS
   )
     return null;
-  // `auto` is the default wrap, around the frame (17.18.104). `around` and `none` place the
-  // frame the same way; neither moves the text in its band.
-  return { align, y: y / 20 };
+  return { align, y: y / 20, wraps: wrap !== 'none' };
 }
 
 /** Recognize the supported frame in a header part, or null to keep the ordinary flow. */
@@ -255,7 +257,8 @@ export function placeHeaderPageFrame<T extends { blocks: BlockFragmentRecord[]; 
   rest: T,
   contentWidth: number,
   sheetNumber: number,
-  checkBand: boolean
+  checkBand: boolean,
+  wrapText: boolean
 ): T | null {
   const [fragment] = framed.blocks;
   const anchor = rest.blocks[0];
@@ -295,7 +298,16 @@ export function placeHeaderPageFrame<T extends { blocks: BlockFragmentRecord[]; 
   // The frame starts in the anchor's first line: the only band this lane has evidence for.
   const firstLine = anchor.lines[0];
   if (!firstLine || box.y >= firstLine.box.y + firstLine.box.height) return null;
-  if (checkBand && !frame.empty) {
+  const beside =
+    wrapText && frame.wraps && frame.align === 'center' && !frame.empty
+      ? lineBeforeCenteredFrame(
+          rest.blocks,
+          box,
+          box.x,
+          box.x - pageFieldGrowth(frameLine, { page: 1, other: 0 }) / 2
+        )
+      : undefined;
+  if (checkBand && !frame.empty && !beside) {
     const sides: readonly Side[] = frame.parity
       ? ['left', 'right']
       : [sideOf(frame.align, sheetNumber)];
@@ -322,5 +334,5 @@ export function placeHeaderPageFrame<T extends { blocks: BlockFragmentRecord[]; 
   };
   // The frame takes no room in the story, so a frame taller than its anchor's band, such as a
   // page number in larger runs, never grows the header or pushes the body down.
-  return { ...rest, blocks: [placed, ...rest.blocks] };
+  return { ...rest, blocks: beside ? [placed, beside] : [placed, ...rest.blocks] };
 }

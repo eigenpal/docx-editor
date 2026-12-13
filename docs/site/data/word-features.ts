@@ -887,7 +887,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you edit headers and footers, including tables, pictures, page numbers, and tracked changes. Set first-page variants or link a section to the previous section. Selection and comment highlights display only in the body.',
+      'Both adapters let you edit headers and footers, including tables, pictures, page numbers, and tracked changes. Short labels can align beside centered page numbers, and sections can link headers or footers. Selection and comment highlights display only in the body.',
     docsLink: '/docs/2.x/guides/headers-footers',
   },
   {

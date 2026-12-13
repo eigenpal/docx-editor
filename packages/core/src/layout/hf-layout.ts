@@ -604,7 +604,8 @@ export function layoutHeaderFooterStory(
               flow,
               contentWidth,
               effectiveCtx?.sheetNumber ?? pageNumber,
-              decideFrame
+              decideFrame,
+              anchorsWrapText
             )
           : null;
       if (decideFrame) frameAdmitted = placed !== null;
@@ -724,6 +725,7 @@ export function layoutHeaderFooterStory(
     if (plainStory && flow === unframed && storyFramesAdmitted !== false) {
       if (effectiveCtx && storyFramesAdmitted === undefined) layoutOnce(undefined);
       const footer = part.root.localName === 'ftr';
+      const wrapZones = () => exclusionZones;
       const placed = layoutStoryWithTextFrames(
         flowBlocks,
         {
@@ -731,7 +733,7 @@ export function layoutHeaderFooterStory(
           frame: (paragraphs, width) => flowBlocksInBox(paragraphs, 0, width, 0, 0, plainDeps()),
           styles: styleCascade,
         },
-        { contentWidth, ...hfPageContext, footer, wrapZones: () => exclusionZones },
+        { contentWidth, ...hfPageContext, footer, anchorsWrapText, wrapZones },
         (framed) => (flow = framed),
         effectiveCtx !== undefined && storyFramesAdmitted === true
       );
