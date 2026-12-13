@@ -172,7 +172,18 @@ export function paintedBaselineUnits(
     const fromBottom = roundUnits(before + height + after) - descentUnits - roundUnits(slackBelow);
     // Four separately rounded parts can miss the frame by two units.
     // Split that difference equally. A single unit still favors the lower baseline.
-    return roundUnits(top - before) + Math.round((fromTop + fromBottom) / 2);
+    const origin = snapToGrid(top - before);
+    const offset = (fromTop + fromBottom) / 2;
+    // With a closing rule on a single-spaced line, two half units form
+    // one whole unit. Rounding both up would shift the text past its baseline.
+    if (
+      paragraph.bottomBorder &&
+      trailing === 0 &&
+      fraction(origin) === 0.5 &&
+      fraction(offset) === 0.5
+    )
+      return Math.round(origin + offset);
+    return roundUnits(origin) + Math.round(offset);
   }
   const frameBottom = Math.min(roundUnits(top - before) + roundUnits(before + height), bottom);
   // Only a face that sets the line height can supply its glyph center.
@@ -194,31 +205,53 @@ export function paintedBaselineUnits(
 }
 
 /**
- * The before-spacing (`w:spacing` `w:before`, ECMA-376 §17.3.1.33) that sits above a line, in
- * points: the paragraph's applied value on its first line, when the paragraph box holds it.
- * A fragment that continues a paragraph, or one whose spacing layout dropped, holds none.
+ * ECMA-376 Part 1 §17.3.1.24 w:pBdr (CT_PBdr) adds a rule and a gap
+ * outside the text. Count the stroke that layout placed, including the
+ * full band of a compound rule. A clipped fragment can hold less space.
+ */
+function withBorder(
+  spacing: number,
+  border: NonNullable<SemanticSpanVisit['paragraph']['bottomBorder']>,
+  available: number
+): number {
+  const extent = border.box.height + border.edge.spacePt;
+  return available >= extent - NATURAL_BOX_TOLERANCE_PT
+    ? Math.min(available, spacing + extent)
+    : spacing;
+}
+
+/**
+ * A w:top (CT_Border, §17.3.1.42) or w:between (CT_Border, §17.3.1.5)
+ * opens the first line. Only count w:spacing (CT_Spacing, §17.3.1.33)
+ * when the paragraph kept its space above that line.
  */
 function spaceBeforeLine(
   line: SemanticSpanVisit['line'],
   paragraph: SemanticSpanVisit['paragraph']
 ): number {
-  const before = paragraph.spacing.before;
-  if (!(before > 0) || paragraph.lines[0] !== line) return 0;
-  return line.box.y - paragraph.box.y >= before - NATURAL_BOX_TOLERANCE_PT ? before : 0;
+  if (paragraph.lines[0] !== line) return 0;
+  const available = line.box.y - paragraph.box.y;
+  const { before } = paragraph.spacing;
+  const gap = before > 0 && available >= before - NATURAL_BOX_TOLERANCE_PT ? before : 0;
+  const opening = paragraph.borders?.find(
+    (stroke) => stroke.side === 'top' || stroke.side === 'between'
+  );
+  return opening ? withBorder(gap, opening, available) : gap;
 }
 
 /**
- * The after-spacing (`w:spacing` `w:after`, ECMA-376 §17.3.1.33) that sits under a line, in
- * points: the paragraph's applied value on the line that ends the paragraph. The applied
- * value is zero where `w:contextualSpacing` collapsed it.
+ * Only the final line has the applied space after the paragraph and its
+ * w:bottom rule (CT_Border, ECMA-376 Part 1 §17.3.1.7).
  */
 function spaceAfterLine(
   line: SemanticSpanVisit['line'],
   paragraph: SemanticSpanVisit['paragraph']
 ): number {
-  const after = paragraph.spacing.after;
-  if (!(after > 0) || paragraph.paragraphEnd !== true) return 0;
-  return paragraph.lines[paragraph.lines.length - 1] === line ? after : 0;
+  if (!paragraph.paragraphEnd || paragraph.lines.at(-1) !== line) return 0;
+  const gap = Math.max(0, paragraph.spacing.after);
+  if (!paragraph.bottomBorder) return gap;
+  const available = paragraph.box.y + paragraph.box.height - line.box.y - line.box.height;
+  return withBorder(gap, paragraph.bottomBorder, available);
 }
 
 /**

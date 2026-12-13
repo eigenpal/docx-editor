@@ -47,6 +47,10 @@ interface LineShape {
   readonly centering?: number;
   readonly before?: number;
   readonly after?: number;
+  /** Total rule and gap on each side, in points. */
+  readonly opening?: number;
+  readonly between?: boolean;
+  readonly closing?: number;
   /** Vertical character alignment, in style and direct formatting order. */
   readonly textAlignment?: readonly ('center' | 'baseline')[];
   /** Where the line sits in its paragraph fragment. Default: the only line. */
@@ -90,9 +94,16 @@ function baselineUnits(shape: LineShape): number {
         : position === 'last'
           ? [other, line]
           : [line];
-  const held = shape.continues ? 0 : before;
+  const opening = shape.opening ?? 0;
+  const closing = shape.closing ?? 0;
+  const held = shape.continues ? 0 : before + opening;
+  const stroke = (space: number) => ({ box: { height: space - 1 }, edge: { spacePt: 1 } });
   const paragraph = {
-    box: { x: 0, y: top - held, width: 400, height: held + line.box.height + after },
+    box: { x: 0, y: top - held, width: 400, height: held + line.box.height + after + closing },
+    ...(opening
+      ? { borders: [{ ...stroke(opening), side: shape.between ? 'between' : 'top' }] }
+      : {}),
+    ...(closing ? { bottomBorder: stroke(closing) } : {}),
     props:
       shape.textAlignment?.map((val) => ({ localName: 'textAlignment', attributes: { val } })) ??
       [],
@@ -112,6 +123,30 @@ test('a single-spaced line gives the unit to the part with the larger fraction',
   expect(baselineUnits({ face: SERIF, sizePt: 12, top: 72 })).toBe(300 + 46);
   // 14.5pt sans: ascent 56.67, descent 12.80. The ascent gives way.
   expect(baselineUnits({ face: SANS, sizePt: 14.5, top: 72 })).toBe(300 + 56);
+});
+
+test('an opening rule and its gap shift the first baseline, including a shared rule', () => {
+  const shape = { face: SERIF, sizePt: 12, top: 781.20215 };
+  expect(baselineUnits(shape)).toBe(3301);
+  expect(baselineUnits({ ...shape, opening: 1.5 })).toBe(3302);
+  expect(baselineUnits({ ...shape, opening: 1.5, between: true })).toBe(3302);
+  expect(baselineUnits({ ...shape, opening: 1.5, position: 'last' })).toBe(3301);
+  expect(baselineUnits({ ...shape, opening: 1.5, continues: true })).toBe(3301);
+});
+
+test('a closing border adds room only under the last line of the final fragment', () => {
+  const shape = { face: SANS, sizePt: 10, top: 691.33589 };
+  expect(baselineUnits(shape)).toBe(2919);
+  expect(baselineUnits({ ...shape, closing: 28.5 })).toBe(2920);
+  expect(baselineUnits({ ...shape, closing: 28.5, paragraphEnd: false })).toBe(2919);
+  expect(baselineUnits({ ...shape, closing: 28.5, position: 'first' })).toBe(2919);
+});
+
+test('a closing rule does not round two half units in the same direction', () => {
+  // 147.5 units from the page top plus 41.5 units within the frame.
+  const shape = { face: SANS, sizePt: 10.5, top: 35.4, closing: 1.5 };
+  expect(baselineUnits(shape)).toBe(189);
+  expect(baselineUnits({ ...shape, top: 35.45 })).toBe(190);
 });
 
 test('wrapped lines with centered characters retain the rounded ascent', () => {

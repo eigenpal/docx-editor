@@ -422,7 +422,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit paragraph shading in the editor, and paragraph borders through the editing API. The editor has no border controls. Wave borders display as approximations.',
+      'Edit shading in the editor and borders through the editing API. PDF export accounts for paragraph borders and their gaps when placing text. Wave borders display as approximations.',
   },
   {
     id: 'paragraphs.tabs',
