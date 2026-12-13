@@ -227,6 +227,8 @@ export interface SideRuleTableShape {
   readonly depth: number;
   readonly bidiVisual: boolean;
   readonly floating: boolean;
+  /** The frame has horizontal alignment from w:tblpXSpec. */
+  readonly frameAligned?: boolean;
   readonly legacyContentAlignment?: boolean;
   readonly cellSpacingPt: number;
   readonly widthType: PreferredWidthType;
@@ -625,7 +627,7 @@ function sharedGridLineDecision(
     if (
       table.depth !== 0 ||
       table.bidiVisual ||
-      (table.widthType !== 'dxa' && table.widthType !== 'pct') ||
+      (table.widthType !== 'dxa' && table.widthType !== 'pct' && table.widthType !== 'auto') ||
       !hasCompatibilityRule(mode, 'modernGridLineSideRules')
     )
       return null;
@@ -636,9 +638,17 @@ function sharedGridLineDecision(
       table.widthType === 'pct'
         ? modernPercentRulePt(rows, table)
         : uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
-    return rule === undefined
-      ? null
-      : { legacyMode: false, modernGridWidth: true, outerRuleOffsetPt: rule / 2 };
+    if (rule === undefined) return null;
+    // For automatic w:tblW (CT_TblWidth, §17.4.63), a single column
+    // needs an aligned frame (w:tblpPr, CT_TblPPr, §17.4.57). It has
+    // no interior grid line. Keep the existing insets for thin rules
+    // below the measured half-point lower bound.
+    if (
+      table.widthType === 'auto' &&
+      (rule < 0.5 || (!table.frameAligned && table.columnWidthsPt.length === 1))
+    )
+      return null;
+    return { legacyMode: false, modernGridWidth: true, outerRuleOffsetPt: rule / 2 };
   }
   if (table.depth !== 0) return nestedSharedGridLineDecision(rows, table);
   // The legacy modes give right-to-left tables the same shared grid lines.

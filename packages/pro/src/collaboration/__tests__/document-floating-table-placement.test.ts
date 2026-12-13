@@ -93,6 +93,23 @@ test('both editors align the trailing edge of a floating frame without resizing 
   });
 });
 
+test('both editors align an automatic grid with the outside of its right border', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="right" w:vertAnchor="text"/>' +
+    '<w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="8"/><w:right w:val="single" w:sz="8"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="3240"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Cell', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(240 - 162 - 0.5, 5);
+      expect(table.box.width).toBeCloseTo(162, 5);
+    },
+  });
+});
+
 test('both editors place a floating percentage grid inside its borders', async () => {
   const rules = ['left', 'right', 'insideV']
     .map((side) => `<w:${side} w:val="single" w:sz="24"/>`)

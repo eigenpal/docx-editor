@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text wraps in columns and cells, and whole tables can follow their anchors. Position and width depend on frame alignment, outer margins, side borders, and layout mode. You cannot edit floating-table positions from the interface.',
+      'Text wraps in columns and cells, and whole tables can follow their anchors. Frame alignment and side borders affect placement, including tables with automatic widths. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',

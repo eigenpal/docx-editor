@@ -221,6 +221,28 @@ test('mode 15 positions the outer edges of uniform floating table borders', () =
   }
 });
 
+test('automatic floating tables align equal side borders with the grid', () => {
+  const aligned = '<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="right" w:vertAnchor="text"/>';
+  const offset = '<w:tblpPr w:horzAnchor="margin" w:tblpX="21" w:vertAnchor="text"/>';
+  for (const fixed of [false, true]) {
+    const shape = { fixed, widthType: 'auto', sz: 4 };
+    const { part, table } = source({ ...shape, extra: aligned });
+    const before = serializeOoxmlPart(part);
+    const placed = firstTable(layout(part, 15));
+    expect(placed.box.x + placed.box.width).toBeCloseTo(300 - 0.25, 5);
+    expect(contentEdges(layout(part, 15)).left).toBeCloseTo(5.4, 5);
+    expect(serializeOoxmlPart(part)).toBe(before);
+    const pair = source({ ...shape, cols: [1440, 1440], extra: offset });
+    expect(read(pair.table, 15).outerRuleOffsetPt).toBe(0.25);
+    expect(read(pair.table, 15).rows[0]!.cells[1]!.centeredSideRules).toBe(true);
+    expect(read(table, 14).outerRuleOffsetPt).toBeUndefined();
+    const single = source({ ...shape, extra: offset });
+    expect(read(single.table, 15).outerRuleOffsetPt).toBeUndefined();
+    const thin = source({ ...shape, extra: aligned, sz: 2 });
+    expect(read(thin.table, 15).outerRuleOffsetPt).toBeUndefined();
+  }
+});
+
 test('floating percentage tables measure their grid and position from the same border', () => {
   for (const fixed of [false, true]) {
     for (const [spec, x] of [

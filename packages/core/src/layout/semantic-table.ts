@@ -868,6 +868,7 @@ function readTableRows(
     bidiVisual,
     floating: float !== undefined,
     legacyContentAlignment: legacyWidth !== undefined,
+    frameAligned: float?.xSpec !== undefined,
     cellSpacingPt,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),
