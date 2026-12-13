@@ -406,6 +406,27 @@ test('a mode 15 auto-width AutoFit table wider than its room keeps the inset on 
   ).toBe(-0.75);
 });
 
+test.each(['left', 'center', 'right'])(
+  'an AutoFit column can widen within a %s table without adding the shared border twice',
+  (jc) => {
+    const shape = { fixed: false, cols: [400, 2600], text: 'Name', jc };
+    for (const sz of [4, 24]) {
+      const { part } = source({ ...shape, sz });
+      const result = layout(part, 15);
+      const { cell, left, right, lines } = contentEdges(result);
+      expect(lines).toBe(1);
+      expect(left).toBeCloseTo(5.4);
+      expect(right).toBeCloseTo(5.4);
+      const paragraph = cell.blocks[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Expected the label');
+      const label = paragraph.lines[0]!.spans[0]!;
+      expect(label.text).toBe('Name');
+      expect(cell.box.width).toBeCloseTo(label.box.width + left + right);
+      expect(firstTable(result).box.width).toBeCloseTo(150);
+    }
+  }
+);
+
 test('a mode 15 mixed dxa table that only widens for its content keeps the inset', () => {
   // A 1.5pt frame around 3pt inner rules; a long word widens the 200pt grid past 300pt.
   const shape = { sz: 24, outerSz: 12, cols: [2000, 2000], fixed: false, text: 'W'.repeat(70) };

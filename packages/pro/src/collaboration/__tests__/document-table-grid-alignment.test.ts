@@ -140,3 +140,27 @@ test('both editors place section endnotes directly after the closing table in mo
     },
   });
 });
+
+test('both editors widen a shared column as its label changes without growing the table', async () => {
+  const cell = (twips: number, label: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${twips}" w:type="dxa"/></w:tcPr>` +
+    `<w:p><w:r><w:t>${label}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:w="3000" w:type="dxa"/><w:tblBorders>' +
+    '<w:left w:val="single" w:sz="12"/><w:right w:val="single" w:sz="12"/>' +
+    '<w:insideV w:val="single" w:sz="12"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="100"/><w:right w:type="dxa" w:w="100"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="400"/><w:gridCol w:w="2600"/></w:tblGrid>' +
+    `<w:tr>${cell(400, 'Identifier')}${cell(2600, 'Value')}</w:tr></w:tbl><w:p/>`;
+  await checkPeers(source, 15, [['Identifier', 'Value']], {
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!;
+      const paragraph = first.blocks[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Missing label');
+      expect(paragraph.lines).toHaveLength(1);
+      const width = paragraph.lines[0]!.spans.reduce((sum, span) => sum + span.box.width, 0);
+      expect(first.box.width).toBeCloseTo(width + 10, 5);
+      expect(table.box.width).toBeCloseTo(150, 5);
+    },
+  });
+});

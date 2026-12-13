@@ -1,6 +1,6 @@
 // How a table's columns give way when their cells must fit a smaller total than they ask:
 // for a stated table width, or for the spacing gaps a spaced table takes from its width.
-import type { SemanticTableRow } from './semantic-table.ts';
+import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { TableBorderBox } from './table-borders.ts';
 import { spacingGapsPt } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -17,6 +17,34 @@ function sum(values: readonly number[]): number {
   let total = 0;
   for (const value of values) total += value;
   return total;
+}
+
+/**
+ * AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1, 17.4.52,
+ * ST_TblLayoutType, 17.18.87) can widen a column within the preferred
+ * w:tblW (CT_TblWidth, 17.4.63). If the w:tblGrid (CT_TblGrid, 17.4.48)
+ * still fits, measure the cell margins from the shared border center.
+ * If the table grows, its borders can move. Fit once more with the
+ * insets for that geometry. Both fits reuse the measured cell contents.
+ */
+export function fitWithinSharedGrid(
+  table: SemanticTableStructure,
+  compatibilityMode: number | undefined,
+  fit: (table: SemanticTableStructure) => readonly number[]
+): readonly number[] {
+  if (
+    table.tableWidth.type !== 'dxa' ||
+    table.sharedGridLinesHold ||
+    table.pastTextColumn ||
+    table.legacyContentAlignment ||
+    !hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules') ||
+    !table.rows.some((row) => row.cells.some((cell) => cell.centeredSideRules))
+  )
+    return fit(table);
+  const widths = fit({ ...table, sharedGridLinesHold: true });
+  return widths === table.columnWidthsPt || sum(widths) <= sum(table.columnWidthsPt) + EPSILON_PT
+    ? widths
+    : fit(table);
 }
 
 /**
