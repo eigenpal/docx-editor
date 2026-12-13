@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { GUIDE, read } from './common.mjs';
+import { existsSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { GUIDE, ROOT, json, read } from './common.mjs';
 
 const guide = read(GUIDE);
 
@@ -27,5 +29,20 @@ test('the guide distinguishes bridge support from room format and covers each re
   ] as const) {
     const line = guide.split('\n').find((text) => text.startsWith(`- For \`${action}\``));
     for (const code of codes) expect(line).toContain(code);
+  }
+});
+
+test('pending migration notes keep the guide link from each batched decision', () => {
+  // A format PR can edit notes for decisions already on its base. The final
+  // promotion to main checks those decisions again, including their original links.
+  for (const file of readdirSync(resolve(ROOT, '.collaboration/changes'))) {
+    if (!file.endsWith('.json')) continue;
+    const record = json(`.collaboration/changes/${file}`);
+    if (record.impact !== 'migration-required') continue;
+    const path = `.changeset/${record.changeset}.md`;
+    if (!existsSync(resolve(ROOT, path))) continue; // Changesets consumes the note on release.
+    const note = read(path);
+    expect(note, path).toContain('Breaking collaboration upgrade');
+    expect(note, path).toContain(`#${record.migration})`);
   }
 });

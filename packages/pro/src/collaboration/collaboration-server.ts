@@ -111,9 +111,10 @@ const FORMAT_MISMATCHES = new Set([
  *
  * The extension runs before your other extensions and your own hooks:
  *
- * - `onAuthenticate` refuses a client whose collaboration format differs from this
- *   build's, with `collaboration-format-mismatch`, before any sync. Authenticate the
- *   connection in your own `onAuthenticate`, which still runs.
+ * - `onAuthenticate` refuses incompatible clients before synchronization. With the upgrade
+ *   protocol, use `collaborationUpgradeActionOf` to distinguish an outdated client from
+ *   an outdated server. A generic `collaboration-format-mismatch` gives no upgrade direction.
+ *   Check access in your own `onAuthenticate`.
  * - `onLoadDocument` prepares the room document before any update reaches it.
  * - `afterLoadDocument` flushes the loaded room, so the first participant receives it once.
  * - `beforeHandleMessage` refuses a replica of an earlier room generation.
@@ -125,9 +126,10 @@ const FORMAT_MISMATCHES = new Set([
  * - A stored room of an earlier format is created again from its stored export, checked
  *   against that export, and stored. The room keeps its ID. A replica that still holds the
  *   earlier room is refused with `room-generation-changed`, and rejoins.
- * - Each store writes the room state and a `.docx` export of it.
- * - A stored room with no export, or with the export of another state, gets a current
- *   export when the server loads it.
+ * - A save with no export must preserve the previous DOCX and its digest.
+ * - On load, this server can rebuild missing or stale exports for rooms of its own format.
+ *   An older format needs a matching export before upgrade. A failed backup stops the
+ *   upgrade and can throw without emitting a `room-upgrade-refused` event.
  *
  * Do not load or store the room in your own hooks when you pass `storage`.
  *
@@ -135,9 +137,9 @@ const FORMAT_MISMATCHES = new Set([
  * this build cannot read. The digest is the only link between the two: store each export
  * with the digest it came with, and never one without the other.
  *
- * One process must hold a room at a time while rooms upgrade. If two servers load one
- * earlier-format room at once, each creates its own room, and the later store replaces the
- * other. Stop the servers of the earlier build before the servers of this build start.
+ * Keep one owner per room. Overlapping deployments require atomic holds and conditional
+ * saves that check both the live owner and the expected state. Otherwise, stop the old
+ * writers and finish their saves before starting the replacement servers.
  *
  * @example
  * ```ts

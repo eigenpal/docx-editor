@@ -83,7 +83,7 @@ export async function createChange() {
     if (summary) {
       const note =
         impact === 'migration-required'
-          ? `Breaking collaboration upgrade. ${summary} Export saved rooms with the previous compatible release, then reseed fresh rooms. See https://docx-editor.dev/pro/collaboration-versions#${migration}.`
+          ? `[Breaking collaboration upgrade](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#${migration}). ${summary}`
           : summary;
       writeFileSync(
         resolve(ROOT, `.changeset/${id}.md`),

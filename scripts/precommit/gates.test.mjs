@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apiPackagesByFreshness } from './gates.mjs';
+import { apiPackagesByFreshness, collaborationComparison } from './gates.mjs';
 
 function write(path, seconds) {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -33,5 +34,53 @@ test('a package is checked only when its declarations are newer than its sources
     expect(stale.map((pkg) => pkg.name)).toEqual(['stale', 'unbuilt']);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('only an explicit format upstream selects the batch policy', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'precommit-format-'));
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        '-c',
+        'commit.gpgSign=false',
+        ...args,
+      ],
+      { cwd, encoding: 'utf8' }
+    ).trim();
+  try {
+    git('init', '-q', '-b', 'main');
+    git('commit', '--allow-empty', '-qm', 'base');
+    const main = git('rev-parse', 'HEAD');
+    const normal = ['--base', main];
+    expect(collaborationComparison(cwd)).toEqual(normal);
+    git('remote', 'add', 'origin', '.');
+    git('update-ref', 'refs/remotes/origin/main', main);
+    git('checkout', '-qb', 'collaboration-format-next');
+    git('commit', '--allow-empty', '-qm', 'batch');
+    const batch = git('rev-parse', 'HEAD');
+    git('update-ref', 'refs/remotes/origin/collaboration-format-next', batch);
+    expect(collaborationComparison(cwd)).toEqual(normal);
+    git('checkout', '-qb', 'topic', '--track', 'origin/collaboration-format-next');
+    expect(collaborationComparison(cwd)).toEqual([
+      '--base',
+      batch,
+      '--target',
+      'collaboration-format-next',
+    ]);
+    git('branch', '--set-upstream-to=origin/main');
+    expect(collaborationComparison(cwd)).toEqual(normal);
+    git('checkout', '-q', '--detach');
+    expect(collaborationComparison(cwd)).toEqual(normal);
+    git('checkout', '-q', 'main');
+    git('branch', '--set-upstream-to=origin/collaboration-format-next');
+    expect(collaborationComparison(cwd)).toEqual(normal);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
 });

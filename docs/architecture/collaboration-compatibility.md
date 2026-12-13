@@ -78,6 +78,8 @@ Never record a `migration-required` change as `compatible` to avoid a format cha
 
 #### Maintain the format branch
 
+The local commit hook checks the format branch when your topic branch tracks `origin/collaboration-format-next`. It checks `main` for other upstreams, detached commits, and commits on `main`. CI uses the pull request target. Release checks always enforce the format interval unless an approved early release applies.
+
 - Merge `main` into `collaboration-format-next` at least once a week, so that the combined release has small conflicts.
 - CI runs on pull requests against the branch. Run `bun run collaboration:test --all` on the branch before you merge it into `main`.
 - When the branch merges, its release notes carry one `Breaking collaboration upgrade` notice for each decision.
