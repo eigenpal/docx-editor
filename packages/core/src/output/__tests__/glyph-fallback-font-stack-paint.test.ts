@@ -146,3 +146,17 @@ test('a run of a joining script keeps its script order without the Latin text fa
   expect(arabic.slice(0, 4)).toEqual(['docx-brand', 'docx-arabic', 'docx-symbols', 'docx-serif']);
   expect(arabic).not.toContain('docx-serif-latin');
 });
+
+test('a qualified family paints as a single quoted name', () => {
+  const paint = (fontFamily: string) =>
+    paintedFontFamily({ ...DEFAULT_RUN_STYLE, fontFamily }, 'Hello', {});
+  expect(paint('Orchard (A3)')).toStartWith('"Orchard (A3)"');
+  for (const bad of [
+    'Orchard (A");color:red',
+    'Orchard (A\\)',
+    'Orchard (A\n)',
+    'local(Orchard)',
+  ]) {
+    expect(paint(bad)).toBeNull();
+  }
+});

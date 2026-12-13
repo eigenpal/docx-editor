@@ -137,3 +137,29 @@ test('both editors keep the extra spacing of a mixed-font line after edits', asy
     },
   });
 });
+
+test('both editors distinguish a qualified family from its base during edits and after reopening', async () => {
+  const label = (family: string, text = 'Waves') =>
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const qualified = 'Orchard (A3)';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>' +
+    label(qualified) +
+    label('Control') +
+    label('Orchard') +
+    label(qualified, 'Edit') +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Edit']], {
+    fonts: {
+      epoch: 1,
+      maxFontBytes: 2000000,
+      sources: [
+        source(qualified, regularFaceBytes()),
+        source('Control', regularFaceBytes()),
+        source('Orchard', boldFaceBytes()),
+      ],
+      defaultFont: { family: 'Orchard', sizeHalfPoints: 24 },
+    },
+    checkTable: checkMatchingWidths,
+  });
+});

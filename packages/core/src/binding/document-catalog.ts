@@ -7,6 +7,7 @@
 // authored file content, and downstream sinks (CSS font-family, dropdown labels) must
 // only ever receive names this module has already bounded.
 
+import { isFontFamilyName } from '../store/package/font-family-name.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { runIsDirectlyHidden } from '../store/package/run-hidden.ts';
@@ -14,17 +15,6 @@ import { themeFontFamilyOf, type ThemeSchemeFaces } from '../store/package/theme
 import { symbolFontFamily } from '../store/package/run-defaults.ts';
 import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
-
-/**
- * The same shape `semantic-paint.ts` enforces at the CSS sink (its `FONT_NAME`):
- * Unicode letters/digits/marks plus the join punctuation real family names use,
- * bounded to 64 characters. Controls, quotes, backslashes, and empty names fail.
- * Commas and semicolons belong to one name, never a list of fallback faces.
- * Kept in sync by value rather than import because the
- * paint module is a different lane (output) and deliberately re-validates at its own
- * sink either way.
- */
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
 /** `w:rFonts` attributes that name a font family (theme* attributes name theme SLOTS). */
 const RFONTS_FAMILY_ATTRS = ['ascii', 'hAnsi', 'cs', 'eastAsia'] as const;
@@ -222,7 +212,7 @@ function subtreeFontsOf(
   }
   const byFold = new Map<string, string>();
   const add = (family: string | null | undefined): void => {
-    if (!family || !FONT_NAME.test(family)) return;
+    if (!family || !isFontFamilyName(family)) return;
     const fold = family.toLowerCase();
     if (!byFold.has(fold)) byFold.set(fold, family);
   };
@@ -610,7 +600,7 @@ export function collectDocumentStyles(
       // Re-validated at THIS boundary even though the resolver bounds it too: the preview
       // is rendered into a font-family declaration, and this module is the one that
       // promises every string leaving it is safe for that sink.
-      fontFamily: family !== null && FONT_NAME.test(family) ? family : null,
+      fontFamily: family !== null && isFontFamilyName(family) ? family : null,
       fontSizePt:
         defaults?.fontSizeHalfPoints != null && defaults.fontSizeHalfPoints > 0
           ? defaults.fontSizeHalfPoints / 2

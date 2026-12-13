@@ -126,6 +126,16 @@ test('a missing serif family falls back to the serif face, not the sans-serif de
   expect(fallbackOf('Lexington Serif')).toBe('Liberation Serif');
 });
 
+test('a qualified family uses its own entry even when the base family has a different class', () => {
+  const entry = (name: string, kind: string) =>
+    `<w:font w:name="${name}"><w:family w:val="${kind}"/></w:font>`;
+  const family = 'Orchard (A3)';
+  const expected = fallbackOf('Control', entry('Control', 'roman'));
+  expect(expected).toBeDefined();
+  expect(fallbackOf(family, entry('Orchard', 'modern') + entry(family, 'roman'))).toBe(expected);
+  expect(fallbackOf(family, entry(family, 'modern'))).not.toBe(expected);
+});
+
 test('the font table class decides a family whose name states none', () => {
   expect(
     fallbackOf('Lexington', '<w:font w:name="Lexington"><w:family w:val="roman"/></w:font>')

@@ -3,6 +3,13 @@ import { ownString } from './xml-text.ts';
 
 const FONT_FAMILY_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
+// A w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) name can end in a
+// parenthesized qualifier. Keep it with the name when matching w:font
+// (CT_Font, §17.8.3.10) and its w:family (CT_FontFamily, §17.8.3.9).
+// Permit one final label separated by a space. Keep quotes, escapes,
+// functions, and control characters outside the accepted grammar.
+const QUALIFIED_NAME = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} _+.-]* \([\p{L}\p{N}][\p{L}\p{N}\p{M} ]*\)$/u;
+
 /**
  * The face a run paints in when its authored name cannot name any face: a name with a quote,
  * backslash or control character, or one past the length bound.
@@ -12,11 +19,13 @@ export const UNMATCHED_FONT_FAMILY = 'Cambria';
 // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) repeats the same small set
 // of names across runs. Remember only bounded names that passed the full check.
 const checkedNames = new Set<string>();
-function validName(name: string): boolean {
+export function isFontFamilyName(name: string): boolean {
   // A Unicode code point takes at most two UTF-16 units. Bound work before hashing.
-  if (name.length > 128) return false;
+  if (typeof name !== 'string' || name.length > 128) return false;
   if (checkedNames.has(name)) return true;
-  if (!FONT_FAMILY_NAME.test(name)) return false;
+  if (FONT_FAMILY_NAME.test(name)) {
+    if (!name.trim()) return false;
+  } else if (!QUALIFIED_NAME.test(name) || [...name].length > 64) return false;
   if (checkedNames.size >= 256) checkedNames.clear();
   checkedNames.add(ownString(name));
   return true;
@@ -24,7 +33,7 @@ function validName(name: string): boolean {
 
 /** Preserve the complete name while rejecting CSS-breaking characters. */
 export function fontFamilyName(raw: string | undefined): string | null {
-  return raw !== undefined && raw.trim().length > 0 && validName(raw) ? raw : null;
+  return raw !== undefined && isFontFamilyName(raw) ? raw : null;
 }
 
 /**
@@ -46,7 +55,7 @@ export function paintedFontFamilyName(raw: string | undefined): string | null {
   if (raw.length > 1024) return UNMATCHED_FONT_FAMILY;
   const first = firstFontFamilyItem(raw);
   if (first.length === 0) return null;
-  if (validName(first)) return first;
+  if (isFontFamilyName(first)) return first;
   // A vertical-writing name (`@MS Gothic`, or the full-width `＠`) is not a stray name. Layout
   // reads it as written, and the measuring and painting sinks give it their own fallback.
   if (first.startsWith('@') || first.startsWith('＠')) return first.length <= 128 ? first : null;
