@@ -166,3 +166,47 @@ test('zero-size cell edges can clear overrides without removing the table grid',
     expect(grid(box(sides, other)).flat()).toHaveLength(0);
   }
 });
+
+test.each([
+  { layout: 'aligned', inherit: true, gap: 1.5 },
+  { layout: 'split', inherit: false, gap: 1.5 },
+  { layout: 'join', inherit: false, gap: 1.5 },
+  { layout: 'gap', inherit: false, gap: 0.5 },
+  { layout: 'aligned', inherit: false, gap: 0.5 },
+])(
+  'a merged cell shares clearance without a visible seam (%o)',
+  ({ layout: shape, inherit, gap }) => {
+    const cell = (properties: string) =>
+      `<w:tc><w:tcPr>${properties}</w:tcPr><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:tc>`;
+    const start = cell(
+      '<w:vMerge w:val="restart"/><w:tcBorders><w:bottom w:val="single" w:sz="12"/></w:tcBorders>'
+    );
+    const end = cell('<w:vMerge/>');
+    const top = inherit ? '' : '<w:tcBorders><w:top w:val="single" w:sz="4"/></w:tcBorders>';
+    const grid = '<w:gridCol w:w="1700"/>';
+    const wide = '<w:gridSpan w:val="2"/>';
+    const before =
+      shape === 'split' ? cell(wide) : shape === 'join' ? cell('') + cell('') : cell('');
+    const after =
+      shape === 'join' ? cell(wide + top) : shape === 'aligned' ? cell(top) : cell(top) + cell(top);
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>
+    <w:tblBorders><w:insideH w:val="single" w:sz="4"/></w:tblBorders>
+    </w:tblPr><w:tblGrid>${grid}${grid}${shape === 'aligned' ? '' : grid}</w:tblGrid>
+    <w:tr>${start}${before}</w:tr>
+    <w:tr>${end}${after}</w:tr>
+    </w:tbl></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    const layout = layoutSemanticDocument(read.part, 0, { measurer: createFixedMeasurer(5, 12) });
+    const table = layout.pages[0]!.fragments.find((item) => item.kind === 'table')!;
+    const [first, second] = table.rows;
+    const merged = first!.cells[0]!;
+    expect(merged.rowSpan).toBe(2);
+    expect(merged.borders?.strokes?.filter((s) => s.side === 'bottom') ?? []).toHaveLength(0);
+    for (const neighbor of second!.cells.slice(1))
+      expect(neighbor.blocks[0]!.box.y - second!.box.y).toBeCloseTo(gap, 6);
+    expect(second!.box.height).toBeCloseTo(first!.box.height + gap, 6);
+  }
+);

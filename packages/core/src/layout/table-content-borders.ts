@@ -11,7 +11,11 @@ import {
 } from './table-borders.ts';
 import { borderContentInset, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableCell } from './semantic-table.ts';
-import { buildColumnOwnershipIndexes, ownerAt } from './table-border-ownership.ts';
+import {
+  buildColumnOwnershipIndexes,
+  ownerAt,
+  type ColumnOwnershipIndexes,
+} from './table-border-ownership.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
 
@@ -44,11 +48,32 @@ export function physicalTableRows(
     : rows;
 }
 
+/** A w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1, 17.4.17) can cover several
+ * cells across a boundary. Check both ends, since rows can omit outer columns. */
+function spansSeveralCells(
+  row: SemanticTableRow,
+  neighbor: number,
+  ownership: ColumnOwnershipIndexes
+): boolean {
+  return row.cells.some(({ gridColumn, gridSpan }) => {
+    if (gridSpan < 2) return false;
+    const end = gridColumn + gridSpan;
+    const first = ownerAt(ownership, neighbor, gridColumn)?.cell;
+    const last = ownerAt(ownership, neighbor, end - 1)?.cell;
+    return (
+      first?.gridColumn === gridColumn &&
+      !!last &&
+      first !== last &&
+      last.gridColumn + last.gridSpan === end
+    );
+  });
+}
+
 /**
  * Clearance each authored ROW reserves above its content, per cell, in points.
  *
  * A collapsed horizontal band is charged entirely to the row BELOW it, at the full width of
- * the widest rule painted across the boundary, and the row above is charged nothing. Every
+ * the widest rule reserved across the boundary, and the row above is charged nothing. Every
  * column's stroke then starts at the shared boundary and runs DOWNWARD by its own width, so
  * a wider rule in one column reaches further into the row below without moving the boundary.
  *
@@ -60,6 +85,7 @@ function resolveRowTopBands(
   table: TableBorderBox,
   resolved: readonly (readonly ResolvedCellBorders[])[],
   merged: ReadonlyMap<string, number>,
+  ownership: ColumnOwnershipIndexes,
   columns: number
 ): readonly { readonly band: number; readonly ownsTop: boolean }[] {
   // Painted band width feeding each row, per grid column: the rule published by whichever
@@ -86,7 +112,24 @@ function resolveRowTopBands(
   return rows.map((row, rowIndex) => {
     let widest = 0;
     let ownsTop = rowIndex === 0;
+    // Inside w:vMerge (CT_VMerge, ECMA-376 Part 1, 17.4.84), the border grid
+    // omits the seam. For clearance, a row that inherits a visible w:top
+    // (CT_Border, 17.4.74) or splits or joins cells also clears the preceding
+    // member's w:bottom (CT_Border, 17.4.3). Otherwise its own top rules suffice.
+    const above = rows[rowIndex - 1];
+    const shareMergeBand =
+      above &&
+      merged.size > 0 &&
+      row.cells.some((cell) => cell.vMergeContinue) &&
+      (row.cells.some((cell) => !cell.vMergeContinue && cell.borders.top.state === 'omitted') ||
+        spansSeveralCells(row, rowIndex - 1, ownership) ||
+        spansSeveralCells(above, rowIndex, ownership));
     for (const cell of row.cells) {
+      if (shareMergeBand && cell.vMergeContinue) {
+        const member = ownerAt(ownership, rowIndex - 1, cell.gridColumn)?.cell;
+        if (member?.gridColumn === cell.gridColumn && member.gridSpan === cell.gridSpan)
+          widest = Math.max(widest, borderExtentPt(member.borders.bottom));
+      }
       // A row's `w:tblPrEx` (CT_TblPrEx, ECMA-376 §17.4.60) can state `w:tblBorders`
       // (CT_TblBorders, §17.4.39), which replace the table's `w:tblBorders` (§17.4.38) for
       // that row. The rule the row inherits above it is then the exception's `w:insideH`
@@ -246,7 +289,7 @@ export function withTableContentBorders(
     const side = effectiveBorderSide(cell.borders.left, (cell.rowTableBorders ?? table).insideV);
     return side.state === 'edge' ? side : { state: 'none' };
   };
-  const topBands = resolveRowTopBands(rows, table, resolved, merged, columns);
+  const topBands = resolveRowTopBands(rows, table, resolved, merged, ownership, columns);
   // Content borders answer for the merged head's whole SPAN; band clearance answers for the
   // authored ROW, so a continuation cell carries one and not the other.
   return rows.map((row, index) => {

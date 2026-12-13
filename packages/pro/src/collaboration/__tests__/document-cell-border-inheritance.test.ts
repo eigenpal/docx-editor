@@ -34,3 +34,21 @@ test('a cell reset exposes the table grid after concurrent edits and reopen', as
     },
   });
 });
+
+test('a vertical merge keeps the neighboring text below the shared border after edits', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblBorders><w:insideH w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:tcBorders>' +
+    '<w:bottom w:val="single" w:sz="12"/></w:tcBorders></w:tcPr>' +
+    '<w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr>' +
+    '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' +
+    '<w:tc><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    '<w:p><w:r><w:t>After</w:t></w:r></w:p>';
+  await checkPeers(source, 15, [['Cell', 'Next', 'After']], {
+    checkTable(table) {
+      const row = table.rows[1]!;
+      expect(row.cells[1]!.blocks[0]!.box.y - row.box.y).toBeCloseTo(1.5, 5);
+    },
+  });
+});
