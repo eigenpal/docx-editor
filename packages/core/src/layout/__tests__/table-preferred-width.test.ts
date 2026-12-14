@@ -461,6 +461,25 @@ describe('the table fragment box reports the table’s own width', () => {
   const rightEdge = (fragment: TableFragmentRecord) =>
     Math.max(...fragment.rows.flatMap((row) => row.cells.map((c) => c.box.x + c.box.width)));
 
+  test('a quarter-width label leaves enough room for the second column to fit on one page', () => {
+    const value =
+      '<w:tc><w:p><w:r><w:t>Please confirm your registration number.</w:t></w:r></w:p></w:tc>';
+    const row = '<w:tr>' + cell(tcW('1250', 'pct')) + value + '</w:tr>';
+    const page =
+      '<w:sectPr><w:pgSz w:w="10000" w:h="6800"/>' +
+      '<w:pgMar w:left="1000" w:right="1000" w:top="900" w:bottom="900"/></w:sectPr>';
+    const pages = (columns: string) =>
+      layoutBody(
+        '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+          columns +
+          row.repeat(12) +
+          '</w:tbl>' +
+          page
+      ).pages;
+    expect(pages(grid(4000, 4000)).length).toBeGreaterThan(1);
+    expect(pages('<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>')).toHaveLength(1);
+  });
+
   test('a fixed table with absolute, percentage, and automatic cells keeps short labels on one page', () => {
     const label =
       '<w:tc>' +
