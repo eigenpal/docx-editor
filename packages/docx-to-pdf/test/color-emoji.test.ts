@@ -109,6 +109,22 @@ test('an emoji presentation sequence takes the color face though the run face ma
   expect(await layers('A\u2764B')).not.toMatch(/0\.866667 0\.180392 0\.266667 rg/);
 });
 
+const emojiField = docx('<w:p><w:fldSimple w:instr="SYMBOL 128512 \\u"/></w:p>');
+
+test('strict export rejects a missing field glyph and accepts the configured emoji font', async () => {
+  const options = { useSystemFonts: false };
+  const result = await exportPdf(emojiField, options);
+  const missing = expect.arrayContaining([expect.objectContaining({ code: 'missing-glyph' })]);
+  expect(result.diagnostics).toEqual(missing);
+  const strict = { ...options, fidelityPolicy: 'strict' } as const;
+  await expect(exportPdf(emojiField, strict)).rejects.toMatchObject({
+    code: 'fidelityUnsupported',
+    diagnostics: missing,
+  });
+  const complete = await exportPdf(emojiField, { ...strict, fallbackFonts: fixtureEmojiFonts });
+  expect(complete.diagnostics).not.toEqual(missing);
+});
+
 const emojiBullet = docx(
   '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>',
   {
@@ -123,7 +139,7 @@ const emojiBullet = docx(
 );
 
 test.each([
-  ['simple field', docx('<w:p><w:fldSimple w:instr="SYMBOL 128512 \\u"/></w:p>'), '😀'],
+  ['simple field', emojiField, '😀'],
   [
     'complex field',
     docx(
@@ -133,7 +149,7 @@ test.each([
     ),
     '😀',
   ],
-  ['symbol', docx('<w:p><w:r><w:sym w:font="Arial" w:char="2705"/></w:r></w:p>'), '✅'],
+  ['symbol', docx('<w:p><w:r><w:sym w:font="Example Text" w:char="2705"/></w:r></w:p>'), '✅'],
   ['bullet', emojiBullet, '😀'],
 ] as const)('a %s requests its emoji font without literal emoji text', async (_, input, emoji) => {
   const result = await exportPdf(input, {

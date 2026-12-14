@@ -81,7 +81,7 @@ To get the same pages as the browser editor, set `useSystemFonts: false` and pas
 
 PDF export reports font substitutions that can change line breaks. Check each `font-substitution` diagnostic in `result.diagnostics`:
 
-- `unsupported` means a text substitute has different widths, such as Liberation Serif for Georgia. Strict PDF export rejects the document. Supply the original font or a substitute with matching widths.
+- `unsupported` means a substitute text font has different character widths. Strict PDF export rejects the document. Supply the original font or a substitute with matching widths.
 - `information` identifies a Chinese, Japanese, Korean, mathematics, symbol, Arabic, or emoji fallback face. Strict PDF export accepts these substitutions. Missing glyphs still cause a strict export to fail.
 
 The converter assumes that a substitute without `match` has the same widths as the original. Set `match: 'similar'` or `match: 'coverage'` for other widths. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).

@@ -28,7 +28,7 @@ The [Release workflow](../.github/workflows/release.yml) uses Changesets:
 
 `@docx-editor.dev/editor-api`, `@docx-editor.dev/pro`, and `@docx-editor.dev/docx-to-pdf` use the EigenPal Pro License. See the [editor-api terms](../packages/editor-api/LICENSE.md), [Pro terms](../packages/pro/LICENSE.md), and [DOCX to PDF terms](../packages/docx-to-pdf/LICENSE.md). Their manifests use `LicenseRef-EigenPal-Pro-Evaluation-1.0`.
 
-Core, React, Vue, Nuxt, i18n, and DOCX to Markdown use Apache 2.0. The fonts package uses `Apache-2.0 AND OFL-1.1 AND LicenseRef-GUST-Font-License`. Distribute `EMOJI-NOTICES.txt` with the separate emoji fonts. The CJK font package uses `Apache-2.0 AND OFL-1.1`. The hyphenation patterns package is private and outside the fixed release group until its license and distribution are settled. `@docx-editor.dev/pro` does not depend on it.
+The core package, framework adapters, localization package, and DOCX to Markdown converter use `Apache-2.0`. The fonts package uses `Apache-2.0 AND OFL-1.1 AND LicenseRef-GUST-Font-License`. Distribute `EMOJI-NOTICES.txt` with the separate emoji fonts. The CJK font package uses `Apache-2.0 AND OFL-1.1`. The hyphenation patterns package is private and outside the fixed release group until its license and distribution are settled. `@docx-editor.dev/pro` does not depend on it.
 
 The published packages are in a fixed group in `.changeset/config.json`. Changesets assigns them the same release version.
 
