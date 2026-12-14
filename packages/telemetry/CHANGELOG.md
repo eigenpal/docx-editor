@@ -1,5 +1,11 @@
 # @docx-editor.dev/telemetry
 
+## 2.45.0
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/pro@2.45.0
+
 ## 2.44.0
 
 ### Patch Changes

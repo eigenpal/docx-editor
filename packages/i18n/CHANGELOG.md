@@ -1,5 +1,9 @@
 # @docx-editor.dev/i18n
 
+## 2.45.0
+
+No changes in this release.
+
 ## 2.44.0
 
 ### Minor Changes

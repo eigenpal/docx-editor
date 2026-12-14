@@ -1,5 +1,30 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.45.0
+
+### Minor Changes
+
+- e416bfa: Speed up PDF conversion of long documents with footnotes, tab leaders, mixed scripts, and palette or transparent PNG pictures. Add `createPdfExportPool`, `exportPdfBatch`, and `warmUpPdfExport` to convert documents in parallel on worker threads and to keep serverless instances warm.
+- f163ceb: Call `installHyphenation()` from `@docx-editor.dev/pro/hyphenation` with your patterns to enable automatic hyphenation for PDF exports. For worker pools, call it in the options module.
+- 27c6fc2: PDF export defaults to `fidelityPolicy: 'best-effort'` and returns diagnostics. Pass `fidelityPolicy: 'strict'` to keep rejecting unsupported or approximate output, including missing glyphs.
+- 20a872f: Set `defaultLanguage` for a PDF export pool or an individual document to hyphenate text without a language. Pool options now reject explicit `null` values that direct export rejects.
+
+### Patch Changes
+
+- d5fe9e5: PDF exports keep paragraph indents relative to the rounded text margin in table cells and columns. Exporting justified text avoids repeated scans of long lines.
+- d5fe9e5: PDF exports align text more precisely across adjacent table cells and paragraphs with extra spacing. Vertically centered text keeps its position on wrapped and minimum-height lines.
+- d5fe9e5: Copying PDF text preserves short tabs and gaps beside tab leaders and after list markers. A symbol in its own cell stays separate from the label in the next cell.
+- a1e442d: PDF and Markdown conversion warn about default font substitutions and report unavailable families. PDF conversion also reports font problems that can omit text.
+- d5fe9e5: PDF exports round first-column text margins at half-twip borders without moving the borders.
+- d5fe9e5: Keep body text together when you copy a page from an exported PDF. Floating tables and text frames follow the body text on each page.
+- d5fe9e5: Position text in exported PDFs using the paragraph borders and the space between each border and the text.
+- 602ec7d: Return completed PDFs and handle cancellation while a batch waits for the next document from an asynchronous source.
+- 18e40e4: PDF text now extracts correctly with pdfminer.six, pdfplumber, and pypdf. Fixes #2853
+- c54f7f2: PDF export preserves surrounding text when a font lacks a glyph. It also improves text extraction for color emoji and right-to-left words.
+- af51e6d: PDF export draws each cell and paragraph border from the edge it shares with the shading it borders, so no strip of shading shows beside a thin border. Fixes #2802
+- d5fe9e5: PDF text selection uses the line height of substitute fonts and the layout width of checkbox symbols.
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/fonts-cjk@2.45.0, @docx-editor.dev/fonts@2.45.0, @docx-editor.dev/pro@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes
