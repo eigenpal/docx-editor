@@ -158,7 +158,8 @@ export class Document extends ModelObject {
 
   /**
    * The hyphenation zone in points (`w:hyphenationZone`, §17.15.1.53). 18 when the document does
-   * not state one. A write accepts 0 to 1584 points and states the value in twips.
+   * not state one. A write accepts 0 to 1584 points. After sync, the value rounds to the
+   * nearest twip (0.05 point).
    */
   get hyphenationZone(): number {
     return this.loadedProperty<number>('hyphenationZone');
@@ -197,10 +198,10 @@ export class Document extends ModelObject {
         hydratedApplied(answer, target);
         for (const [name, written] of Object.entries(pending)) {
           // ECMA-376 Part 1 §17.15.1.53, w:hyphenationZone (CT_TwipsMeasure).
-          // Mirror the stored twips after the host validates the original point value.
+          // Match the stored twips after validation. The XML writer serializes negative zero as 0.
           const value =
             name === 'hyphenationZone' && typeof written === 'number'
-              ? Math.round(written * 20) / 20
+              ? Math.round(written * 20) / 20 || 0
               : written;
           this.setLoadedProperty(name, value);
         }

@@ -137,8 +137,10 @@ test('hyphenationZone reports the stored twips after sync and reload', async () 
   await runtime.run(async (context) => {
     const doc = context.document;
     for (const [points, stored] of [
+      [-0, 0],
       [9.02, 9],
       [9.03, 9.05],
+      [1584, 1584],
     ] as const) {
       doc.hyphenationZone = points;
       await context.sync();
