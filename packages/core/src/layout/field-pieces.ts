@@ -202,6 +202,8 @@ export interface FieldAwarePiece {
    * reservation). Paint still uses `text`.
    */
   readonly measureText?: string;
+  /** Width of an automatic note number after choosing a font. */
+  readonly noteAdvancePt?: number;
   /** Inline rule represented by a separator atom inside a note separator story. */
   readonly noteSeparator?: 'separator' | 'continuationSeparator';
   /** Note citation / mark navigation for paint (body ↔ note). */
@@ -560,6 +562,8 @@ export interface PendingFieldProjection {
    * TIME picture shows day and month names in that run's language (ECMA-376 Part 1, 17.16.4.1).
    */
   instructionProps?: readonly OoxmlProperty[];
+  /** Resolved alongside instructionProps, before the result runs donate their own style. */
+  instructionStyle?: ResolvedRunStyle;
   /** The same for the first `w:delInstrText` run; used only when no live instruction exists. */
   deletedInstructionProps?: readonly OoxmlProperty[];
   /**

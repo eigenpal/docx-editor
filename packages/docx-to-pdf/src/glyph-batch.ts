@@ -5,7 +5,29 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import type { ShapedRun } from '@docx-editor.dev/core/layout';
 import { number as n, roundedCoordinate } from './context.ts';
+import { PDF_PAINT_GRID_PT } from './baseline-grid.ts';
 import type { EmbeddedFace } from './fonts.ts';
+
+/**
+ * ECMA-376 Part 1 §17.3.2.43 w:w (CT_TextScale, ST_TextScale §17.18.95)
+ * scales glyphs. It does not scale w:spacing (§17.3.2.35, CT_SignedTwipsMeasure).
+ * For the text matrix, round the face's average width to device units, then
+ * truncate its scaled width. Keep the shaped pen advances at full precision.
+ * A missing metric or a width below one unit keeps the authored ratio.
+ */
+export function paintedGlyphScale(
+  font: Pick<EmbeddedFace['font'], 'OS/2' | 'unitsPerEm'>,
+  sizePt: number,
+  percent: number
+): number {
+  if (percent === 100) return 1;
+  const average = font['OS/2']?.xAvgCharWidth;
+  if (!average || average <= 0 || !(font.unitsPerEm > 0)) return percent / 100;
+  const em = Math.round(sizePt / PDF_PAINT_GRID_PT);
+  const width = Math.round((em * average) / font.unitsPerEm);
+  const scaled = Math.floor((width * percent) / 100);
+  return Number.isSafeInteger(scaled) && scaled > 0 ? scaled / width : percent / 100;
+}
 
 /** Largest `TJ` adjustment the writer's number formatter accepts. */
 const MAX_TJ_ADJUSTMENT = 1_000_000;

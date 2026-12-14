@@ -11,6 +11,7 @@ import { listAutoSpacingFlowKeys } from './list-auto-spacing.ts';
 import { markerFlowToken } from './list-marker-reuse.ts';
 import { composeFlowKeyFolds } from './pagination-keeps.ts';
 import { paragraphFrameFlowKeys } from './paragraph-frame-flow.ts';
+import { savedBreakFlowKeys } from './saved-page-boundary.ts';
 import { paragraphSectionNode } from './section-properties.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
@@ -41,6 +42,8 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
   readonly flowKeys: string[];
   /** The flow keys before the keep-chain fold (`composeFlowKeyFolds`). */
   readonly keepBaseKeys: string[];
+  /** Bare marks immediately before a recorded text boundary. */
+  readonly savedMarks: ReadonlySet<number>;
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly flowKeyIntern: FlowKeyIntern;
@@ -70,32 +73,35 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
         );
 
   const lastBlock = prepared.at(-1);
-  const { result, intern } = withFlowKeyIntern(input.flowKeyIntern, () =>
-    composeFlowKeyFolds(
-      input.leadingBreakFlowKeys(
-        listAutoSpacingFlowKeys(
-          paragraphFrameFlowKeys(
-            anchorFlowKeys(tableLeadFlowKeys(input.keys, prepared, styleCascade), input.positioned),
-            prepared
-          ),
-          prepared
-        ),
-        prepared
-      ),
-      {
-        terminalTableGroup: input.terminalTextTables,
-        ...contextualFlowInputs(prepared, styleCascade),
-        borderGroupKeyAt: (index) => borderGroupKeys[index]!,
-        fillGroupKeyAt: (index) => fillGroupKeys[index]!,
-        tocVerdicts,
-        markerTextAt: (index) => markerTexts[index],
-        keepsNextAt: (index) => keepsNext[index]! || input.keptTables.endsKept(prepared[index]),
-        tableAt: (index) => prepared[index]?.kind === 'table',
-        endsWithSectionMark:
-          lastBlock?.kind === 'paragraph' && !!paragraphSectionNode(lastBlock.paragraph),
-        skipKeepNextAt: (index) => prepared[index]?.kind === 'paragraph' && !!prepared[index].frame,
-      }
-    )
-  );
+  const { result, intern } = withFlowKeyIntern(input.flowKeyIntern, () => {
+    const { keys, savedMarks } = savedBreakFlowKeys(
+      input.keys,
+      prepared,
+      input.positioned.positionedTables
+    );
+    const tableKeys = anchorFlowKeys(
+      tableLeadFlowKeys(keys, prepared, styleCascade),
+      input.positioned
+    );
+    const frameKeys = paragraphFrameFlowKeys(tableKeys, prepared);
+    const groupKeys = input.leadingBreakFlowKeys(
+      listAutoSpacingFlowKeys(frameKeys, prepared),
+      prepared
+    );
+    const folds = composeFlowKeyFolds(groupKeys, {
+      terminalTableGroup: input.terminalTextTables,
+      ...contextualFlowInputs(prepared, styleCascade),
+      borderGroupKeyAt: (index) => borderGroupKeys[index]!,
+      fillGroupKeyAt: (index) => fillGroupKeys[index]!,
+      tocVerdicts,
+      markerTextAt: (index) => markerTexts[index],
+      keepsNextAt: (index) => keepsNext[index]! || input.keptTables.endsKept(prepared[index]),
+      tableAt: (index) => prepared[index]?.kind === 'table',
+      endsWithSectionMark:
+        lastBlock?.kind === 'paragraph' && !!paragraphSectionNode(lastBlock.paragraph),
+      skipKeepNextAt: (index) => prepared[index]?.kind === 'paragraph' && !!prepared[index].frame,
+    });
+    return { ...folds, savedMarks };
+  });
   return { ...result, keepsNext, markerTexts, flowKeyIntern: intern };
 }

@@ -29,7 +29,8 @@ async function until(check: () => boolean) {
   throw Error('The shared editors did not converge');
 }
 
-test('a symbol typed by one peer loads the fallback face on both peers', async () => {
+async function checkFallback(weight: string) {
+  const bold = weight === 'bold';
   const harness = createPeerHarness('glyph-fallback-fonts');
   const views: { editor: DocxEditorInstance; container: HTMLElement; fetched: string[] }[] = [];
   const mount = (peer: Peer) => {
@@ -70,7 +71,7 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
   try {
     const pair = await harness.pair(
       zipDocument(
-        '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr><w:t>AB</w:t></w:r></w:p>'
+        `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}</w:rPr><w:t>AB</w:t></w:r></w:p>`
       )
     );
     const left = mount(pair.alice),
@@ -126,8 +127,12 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
       const measurer = editor.surface!.textMeasurer?.();
       const start = caretAt(layout, { paragraphId, offset }, measurer)!;
       const end = caretAt(layout, { paragraphId, offset: offset + 1 }, measurer)!;
-      const size = paragraph.lines[0]!.spans[0]!.style.fontSizePt;
-      expect(end.x - start.x).toBeCloseTo(size * 0.861, 2);
+      const span = paragraph.lines[0]!.spans.find(
+        (run) => run.range.start <= offset && run.range.end > offset
+      )!;
+      expect(!!span.syntheticBold).toBe(bold);
+      const size = span.style.fontSizePt;
+      expect(end.x - start.x).toBeCloseTo(size * (bold ? 0.881 : 0.861), 2);
     };
     for (const { editor } of views) checkAdvance(editor, 0);
     // The fonts of a peer are not shared state.
@@ -236,4 +241,10 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     }
     harness.cleanup();
   }
-}, 30000);
+}
+
+test.each(['regular', 'bold'])(
+  'a typed %s symbol loads the fallback face on both peers',
+  checkFallback,
+  30000
+);

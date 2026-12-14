@@ -40,17 +40,20 @@ const SPACES_ONLY = /^ +​*$/u;
 /**
  * Which spans of a justified line (`w:jc`, CT_Jc, ECMA-376 Part 1 §17.3.1.13) keep the
  * advance of their closing space when a rule without a floor shrinks the line's spaces: the
- * spaces before the line's first character, and a space directly before or after an inline
+ * spaces before the first word, and a space directly before or after an inline
  * object (`w:drawing`, CT_Drawing, §17.3.3.9), which takes one model unit at each offset in
  * `objects`. These spaces still stretch when the line stretches. Null when every space lends.
+ * A w:tab (CT_Empty, ECMA-376 Part 1, 17.3.3.32) advances to a new origin.
+ * Leading spaces in w:t (CT_Text, 17.3.3.31) start there after the last tab.
  */
 function edgeSpaces(
   spans: readonly StyleSpanRecord[],
-  objects: ReadonlySet<number> | undefined
+  objects: ReadonlySet<number> | undefined,
+  afterTab: number
 ): ((index: number) => boolean) | null {
-  let leadingEnd = 0;
+  let leadingEnd = afterTab;
   while (leadingEnd < spans.length && SPACES_ONLY.test(spans[leadingEnd]!.text)) leadingEnd += 1;
-  if (leadingEnd === 0 && !objects?.size) return null;
+  if (leadingEnd === afterTab && !objects?.size) return null;
   return (index) => {
     if (index < leadingEnd) return true;
     if (!objects?.size) return false;
@@ -333,7 +336,8 @@ export function spaceShrinkFit(
     )
   )
     return false;
-  const first = Math.max(passageFirst, firstShrinkSlot(spans));
+  const afterTab = firstShrinkSlot(spans);
+  const first = Math.max(passageFirst, afterTab);
   const visible = measureDisplayText(
     ownSpace ? withoutSpaceSlot(candidate) : candidate,
     style,
@@ -353,7 +357,7 @@ export function spaceShrinkFit(
   let budget = 0;
   // A space that keeps its advance lends nothing, but the cost test below still spreads the
   // shrink over it, and the shorter line still stretches it.
-  const keeps = rule.floor === undefined ? edgeSpaces(spans, word.objects) : null;
+  const keeps = rule.floor === undefined ? edgeSpaces(spans, word.objects, afterTab) : null;
   const clipped = clippedStart(spans, beforeEnd, first);
   let kept = 0;
   let restoredWidth = 0;
@@ -516,7 +520,7 @@ export function shrinkJustifiedSpans(
   if (floor === undefined)
     for (const span of spans)
       if (span.text === PICTURE_CHAR) (objects ??= new Set()).add(span.range.start);
-  const keeps = floor === undefined ? edgeSpaces(spans, objects) : null;
+  const keeps = floor === undefined ? edgeSpaces(spans, objects, first) : null;
   // Admission kept `needed` within the paragraph's rule; equal shares never pass a quarter.
   const capacities = spans.map((span, index) =>
     index >= first && index < slotEnd && !keeps?.(index)

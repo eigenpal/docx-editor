@@ -4,6 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { createFontSource } from '@docx-editor.dev/core/editor';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { forEachSemanticSpan } from '@docx-editor.dev/core/layout';
 import { exportPdf } from '../src/index.ts';
@@ -14,6 +16,45 @@ import { docx } from './fixture.ts';
 // whole run takes a glyph fallback. The packaged math face maps the basic Arabic letters but
 // has no joining lookups, and it precedes the Arabic face in the fallback order.
 const WORD = 'الحقيقي';
+
+test('right-to-left text preserves the letters of single-glyph lam-alef ligatures on copy', async () => {
+  const file = new URL(
+    '../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans.ttf',
+    import.meta.url
+  );
+  const face = createFontSource(new Uint8Array(readFileSync(file)), {
+    family: 'Example',
+    weight: 400,
+    style: 'normal',
+  });
+  if ('failure' in face) throw Error('Cannot read the fixture face');
+  const lines = ['سلام لا لأ لإ لآ', 'لا', 'ال'];
+  const result = await exportPdf(
+    docx(
+      lines
+        .map(
+          (text) =>
+            '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Example" w:cs="Example"/>' +
+            `<w:rtl/></w:rPr><w:t>${text}</w:t></w:r></w:p>`
+        )
+        .join('')
+    ),
+    {
+      fonts: { sources: [face.source], defaultFont: { family: 'Example', sizeHalfPoints: 24 } },
+      useSystemFonts: false,
+    }
+  );
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const content = await (await pdf.getPage(1)).getTextContent();
+    expect(content.items.map((item) => ('str' in item ? item.str : '')).join('')).toBe(
+      lines.join('')
+    );
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
 const input = docx(
   `<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:rtl/></w:rPr><w:t>${WORD}</w:t></w:r></w:p>`
 );

@@ -5,6 +5,8 @@ import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree
 import { indexInlineDrawingProjectionsInPart } from '../../store/package/drawing-projection.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf } from '../semantic-records.ts';
+import { DEFAULT_RUN_STYLE } from '../run-style.ts';
+import { anchorLineStartsByModelOffset } from '../anchor-line-probe.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const DML = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -64,6 +66,46 @@ function textBox(
     `<w:r><w:tab/><w:t>${text}</w:t></w:r>${picture}</w:p>`;
   return paragraphLines(body)[0]!.spans.find((span) => span.text.startsWith(text.slice(0, 2)))!.box;
 }
+
+test('a floating picture takes no space between an aligned tab and its text', () => {
+  const floating = picture
+    .replace(
+      /<wp:inline [^>]+>/,
+      '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
+        '<wp:simplePos x="0" y="0"/>' +
+        '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+    )
+    .replace('</wp:inline>', '</wp:anchor>')
+    .replace('<wp:docPr', '<wp:wrapNone/><wp:docPr');
+  for (const alignment of ['center', 'right', 'decimal']) {
+    const line = (object: string) =>
+      paragraphLines(
+        `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
+          `<w:r><w:tab/></w:r>${object}<w:r><w:t>12.50</w:t></w:r></w:p>`
+      )[0]!;
+    const control = line('');
+    const actual = line(floating);
+    expect(actual.spans.map((span) => span.box)).toEqual(control.spans.map((span) => span.box));
+    expect(actual.range.end).toBe(control.range.end + 1);
+  }
+});
+
+test('a floating picture at a full line edge stays on its text line', () => {
+  const base = { props: [], style: DEFAULT_RUN_STYLE };
+  const starts = anchorLineStartsByModelOffset({
+    pieces: [
+      { ...base, text: 'AB', start: 0, end: 2 },
+      { ...base, text: '\uFFFC', start: 2, end: 3, projected: true, anchoredAtom: true },
+    ],
+    measurer: createFixedMeasurer(6, 14),
+    available: 12,
+    firstLineOffset: 0,
+    anchorStarts: [2],
+    equationLayoutOf: () => null,
+  });
+  expect(starts.get(2)).toBe(0);
+});
 
 test('the segment after a centered or right tab includes its inline picture', () => {
   // The segment is the text and the 60pt picture, aligned on the stop at 200pt.

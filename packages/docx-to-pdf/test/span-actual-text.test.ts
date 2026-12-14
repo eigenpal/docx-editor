@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { markerLogicalText } from '../src/marker-markup.ts';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
@@ -159,6 +160,13 @@ test.each([
     expect(regions.map(({ text }) => text).join('')).toBe(marker + item);
   }
 );
+
+test('a private marker slot copies as Unicode only for a known encoding', () => {
+  expect(markerLogicalText('\uF0B7', 'Symbol', true)).toBe('• ');
+  expect(markerLogicalText('\uF0A7', 'Wingdings', false)).toBe('▪');
+  expect(markerLogicalText('\uF0B7', 'Other', false)).toBe('\uF0B7');
+  expect(markerLogicalText('1.', null, true)).toBe('1. ');
+});
 
 test('an n-ary equation region carries the operator it draws', async () => {
   const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';

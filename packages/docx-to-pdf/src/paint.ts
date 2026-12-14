@@ -50,7 +50,7 @@ import { cellDiagonalCommands } from './table-cell-diagonals.ts';
 import { FAITHFUL_RULES, rule, strokeRule } from './border-rule.ts';
 import { TextWriter } from './text.ts';
 import { comments, destinations, linkAnnotation } from './annotations.ts';
-import { markerMarkBox, markerRevisions } from './marker-markup.ts';
+import { markerLogicalText, markerMarkBox, markerRevisions } from './marker-markup.ts';
 import { cellLabelGap } from './paragraph-grid-origin.ts';
 import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
@@ -668,9 +668,10 @@ export async function paint(
                   ? separatorGlyph(text, page, visit, end, visit.absoluteBox.x - end)
                   : '';
               out.push(
-                blank
-                  ? withActualText(`${glyphs}\n${blank}`, piece.text + ' ')
-                  : withActualText(glyphs, piece.text)
+                withActualText(
+                  blank ? `${glyphs}\n${blank}` : glyphs,
+                  markerLogicalText(piece.text, piece.style.fontFamily, Boolean(blank))
+                )
               );
             }
         }

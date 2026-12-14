@@ -152,6 +152,17 @@ describe('which spaces take the balanced width', () => {
     expect(spaceAdvances(layout('ab 漢字 漢字 かな cd'))).toEqual([5.5, 5.5, 5.5, 5.5]);
   });
 
+  test('a single space balances at a paragraph start but not at a run boundary', () => {
+    const advances = (result: ReturnType<typeof layout>) => {
+      const { paragraphId } = linesOf(result)[0]!.range;
+      const x = (offset: number) => caretAt(result, { paragraphId, offset }, measurer)!.x;
+      return [x(1) - x(0), x(4) - x(3)];
+    };
+    expect(advances(layout(' ab cd'))).toEqual([5.5, 4]);
+    expect(advances(layout([' ', 'ab', ' cd'], { mode: 14 }))).toEqual([5.5, 4]);
+    expect(advances(layout(' ab cd', { balanced: false }))).toEqual([4, 4]);
+  });
+
   test('every space of a run of spaces takes it, between Latin words too', () => {
     expect(spaceAdvances(layout('ab  cd   ef'))).toEqual([5.5, 5.5, 5.5, 5.5, 5.5]);
     const cd = (balanced: boolean) =>
@@ -522,3 +533,29 @@ describe('distributed characters with balanced spaces', () => {
     expect(caret.x - origin.x).toBeCloseTo(after.box.x, 8);
   });
 });
+
+test.each([false, true])(
+  'a checkbox balances a space on each side without splitting the field (checked=%s)',
+  (checked) => {
+    const box =
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Choice"/><w:enabled/>' +
+      `<w:checkBox><w:sizeAuto/><w:checked w:val="${checked ? 1 : 0}"/></w:checkBox>` +
+      '</w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const content = loadBody(
+      `<w:p>${run('A')}${run(' ')}${box}${run(' ')}${run('B')}${run(' ')}${run('C')}</w:p>`
+    );
+    for (const balanced of [true, false]) {
+      const result = layoutSemanticDocument(content, 1, {
+        measurer,
+        compatibilityMode: 15,
+        styleCascade: cascade(balanced, 15),
+      });
+      const controls = linesOf(result)[0]!.spans.filter(
+        (s) => s.fieldAtom?.formControl?.kind === 'checkbox'
+      );
+      expect(controls.map((s) => s.text)).toEqual([checked ? '☒' : '☐']);
+      expect(spaceAdvances(result)).toEqual(balanced ? [5.5, 5.5, 4] : [4, 4, 4]);
+    }
+  }
+);

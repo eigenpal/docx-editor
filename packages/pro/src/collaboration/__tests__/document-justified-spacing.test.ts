@@ -275,3 +275,123 @@ test('both editors place the custom tab before wrapping text at the cell margin'
     },
   });
 });
+
+test('both editors fit a label with a nonbreaking space in a separate run', async () => {
+  const body =
+    justifiedCell(
+      5780,
+      `<w:r><w:t xml:space="preserve">${'a '.repeat(24)}</w:t></w:r>` +
+        '<w:r><w:t>Identifier</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>&#160;</w:t></w:r>' +
+        '<w:r><w:t>:</w:t></w:r>'
+    ) + '<w:p/>';
+  await checkPeers(body, 15, [['Identifier']], {
+    measurer: {
+      measure: (text, style) =>
+        text.length * 5 + (text.match(/ /g)?.length ?? 0) * (style.shaping?.wordSpacingPt ?? 0),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const first = table.rows[0]!.cells[0]!.blocks[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing cell paragraph');
+      expect(first.lines).toHaveLength(1);
+      const spans = first.lines[0]!.spans;
+      expect(spans.at(-2)!.text).toBe('\u00a0');
+      expect(spans.at(-2)!.box.width).toBe(5);
+      expect(spans.at(-1)!.text).toBe(':');
+    },
+  });
+});
+
+test('both editors keep a pair of left tabs with its label past the right indent', async () => {
+  const paragraph =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1440"/>' +
+    '<w:tab w:val="left" w:pos="2160"/><w:tab w:val="left" w:pos="4620"/>' +
+    '<w:tab w:val="left" w:pos="4900"/></w:tabs><w:ind w:right="600"/><w:jc w:val="both"/></w:pPr>' +
+    '<w:r><w:t>Opening line with several words</w:t><w:tab/><w:tab/><w:t>Tail</w:t></w:r></w:p>';
+  const body =
+    paragraph +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+    '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(body, 15, [['Tail']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(_table, page) {
+      const first = page.fragments[0]!;
+      if (first.kind !== 'paragraph') throw Error('Missing opening paragraph');
+      expect(first.lines).toHaveLength(2);
+      const last = first.lines[1]!.spans;
+      expect(last.map((span) => span.text).join('')).toBe('\t\tTail');
+      expect(last.at(-1)!.box.x - last[0]!.box.x).toBeCloseTo(108, 6);
+    },
+  });
+});
+
+test('both editors resize a wrapped blank line when a peer deletes the final space', async () => {
+  const contents = new Set<string>();
+  const body =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="4700"/></w:tabs>' +
+    '<w:spacing w:line="240" w:lineRule="auto"/>' +
+    '<w:rPr><w:sz w:val="44"/></w:rPr></w:pPr>' +
+    '<w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:tab/></w:r>' +
+    '<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve"> Tail</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="6000"/>' +
+    '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(body, 15, [['Tail']], {
+    measurer: createFixedMeasurer(6, 14),
+    checkTable(_table, page) {
+      const first = page.fragments[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing opening paragraph');
+      expect(first.lines).toHaveLength(2);
+      const line = first.lines[0]!;
+      const blank = line.spans.map((span) => span.text).join('');
+      contents.add(blank);
+      expect(line.box.height).toBeCloseTo(blank === '\t ' ? 14 : (14 * 16) / 11, 5);
+    },
+  });
+  expect([...contents]).toEqual(['\t ', '\t']);
+});
+
+test('both editors omit leading space at the top of a full-height column', async () => {
+  const body =
+    '<w:p><w:r><w:t>Start</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:spacing w:before="240" w:after="0"/></w:pPr>' +
+    '<w:r><w:br w:type="column"/><w:t>Tail</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    '<w:sectPr><w:pgSz w:w="10000" w:h="8000"/>' +
+    '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/>' +
+    '<w:cols w:num="2" w:space="200"/></w:sectPr>';
+  await checkPeers(body, 15, [['Start']], {
+    checkTable(_, sheet) {
+      const [top, first, second] = sheet.fragments;
+      if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+        throw Error('Expected both sides of the break');
+      expect(second.paragraphId).toBe(first.paragraphId);
+      expect(second.box.x).toBeGreaterThan(first.box.x);
+      expect(second.lines[0]!.box.y).toBe(top!.box.y);
+    },
+  });
+});
+
+test('both editors preserve column break spacing above a continuous section during edits', async () => {
+  const page =
+    '<w:type w:val="continuous"/><w:pgSz w:w="10000" w:h="8000"/>' +
+    '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/>';
+  const body =
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:sectPr>${page}</w:sectPr></w:pPr><w:r><w:t>Start</w:t></w:r></w:p>` +
+    '<w:p><w:pPr><w:spacing w:before="120" w:after="0"/></w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' +
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:sectPr>${page}<w:cols w:num="3"/></w:sectPr></w:pPr></w:p>` +
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:t>After</w:t></w:r></w:p>' +
+    formCell(2400, '<w:p/>') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(body, 15, [['After']], {
+    checkTable(_, sheet) {
+      const [top, first, second] = sheet.fragments;
+      if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+        throw Error('Expected both sides of the break');
+      expect(first.paragraphId).toBe(second.paragraphId);
+      expect(second.lines[0]!.box.y).toBeCloseTo(top!.box.y + top!.box.height + 6, 5);
+      expect(sheet.fragments[4]!.box.y).toBeCloseTo(second.box.y + second.box.height, 5);
+    },
+  });
+});

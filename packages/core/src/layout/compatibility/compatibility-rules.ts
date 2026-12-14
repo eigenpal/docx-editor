@@ -124,7 +124,7 @@ export const MODE_RULES = {
   ),
   headerFooterAnchorsWrapText: modern(
     'Header and footer text outside tables wraps around anchored objects',
-    'ECMA-376 Part 1 §20.4.2.3 anchor'
+    'ECMA-376 Part 1 §20.4.2.3 anchor, §17.3.1.11 framePr'
   ),
   isolatedHeaderKeepsWhole: legacy(
     'A row marked as a header after a body row moves whole but does not repeat',
@@ -151,6 +151,11 @@ export const MODE_RULES = {
     'When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page',
     'ECMA-376 Part 1 §17.3.1.15 keepNext'
   ),
+  // w:compatSetting (CT_CompatSetting, ECMA-376 Part 1, 17.15.3.4) selects the mode.
+  legacyFramePassage: legacy(
+    'Text beside a body frame needs a passage at least one inch wide',
+    'ECMA-376 Part 1 §17.3.1.11 framePr'
+  ),
   legacyPercentTableContentWidth: legacy(
     'A top-level percent-width table resolves its width against the legacy content width',
     'ECMA-376 Part 1 §17.4.63 tblW'
@@ -168,7 +173,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.4.1 bidiVisual'
   ),
   modernGridLineSideRules: modern(
-    'Simple side rules center on grid lines for dxa/auto widths and one-rule percent widths; edge-aligned grids move by half the outer rule',
+    'Simple side borders share grid lines in absolute, automatic, and percentage tables. Outer borders determine the grid offset.',
     'ECMA-376 Part 1 §17.4.38 tblBorders'
   ),
   noteAreaHoldsLineSpacing: modern(
@@ -190,6 +195,10 @@ export const MODE_RULES = {
   noteTableCellKeeps: modern(
     'Note reference bands in table rows honor cell widow control and keep-lines cuts',
     'ECMA-376 Part 1 §17.11 Footnotes and Endnotes'
+  ),
+  floatingTableNoteSeparator: legacy(
+    'A floating table can share the blank space above its footnote rule with a closing section mark',
+    'ECMA-376 Part 1 §17.4.57 tblpPr and §17.11.23 separator'
   ),
   openingColumnBreakTakesNoLine: legacy(
     'A column break that opens a paragraph leaves no line in the column it ends',
@@ -307,12 +316,16 @@ export const MODE_RULES = {
     'A wrapping object positioned from its paragraph never starts above the top margin',
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
+  sectionEndnotesAfterTable: legacy(
+    'Section endnotes follow the final inline table without an extra line for the empty section mark',
+    'ECMA-376 Part 1 §17.6.18 sectPr, §17.11.22 pos'
+  ),
   sectionMarkAfterTableKeepsLine: modern(
     'An empty closing mark before a continuous section keeps its line and following space after a table. A table anchored to that mark takes the line instead. Direct space above the mark can follow an inline table with a bottom border or final row height. Legacy modes omit the line and both gaps.',
     'ECMA-376 Part 1 §17.6.18 sectPr'
   ),
   leadingPageBreakTextKeepsSpaceBefore: legacy(
-    'A paragraph that opens with a page break gives its space before to its text on the next page. In modern modes that text takes no space before',
+    'After a leading page or column break, text keeps its space before. Modern modes omit that space at the top of the page',
     'ECMA-376 Part 1 §17.3.1.33 spacing, §17.3.3.1 br'
   ),
   ownTableKeepsPageTopSpaceBefore: legacy(

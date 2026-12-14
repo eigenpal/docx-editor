@@ -183,9 +183,17 @@ for (const [name, body] of [
 
 test('a page number takes automatic spacing from the text around it', () => {
   const literal = lastRight(`<w:p>${run('中文1中文')}</w:p>`);
-  const page = lastRight(`<w:p>${run('中文')}${field('PAGE', run('1'))}${run('中文')}</w:p>`);
-  expect(page.text).toBe(literal.text);
-  expect(page.right).toBeCloseTo(literal.right, 6);
+  // Keep the literal and the live number at the same size, with the
+  // formatting either on the instruction or on a retained result.
+  const code = field('PAGE', run('1')).replace(
+    '<w:instrText',
+    '<w:rPr><w:sz w:val="28"/></w:rPr><w:instrText'
+  );
+  for (const number of [code, field('PAGE \\* MERGEFORMAT', run('1'))]) {
+    const page = lastRight(`<w:p>${run('中文')}${number}${run('中文')}</w:p>`);
+    expect(page.text).toBe(literal.text);
+    expect(page.right).toBeCloseTo(literal.right, 6);
+  }
 });
 
 test('a field result that continues into the next paragraph takes automatic spacing', () => {

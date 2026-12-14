@@ -164,15 +164,29 @@ function isLiteralText(piece: FieldAwarePiece): boolean {
 }
 
 /**
- * Give each run of U+2002, U+2003 and U+2005 a piece of its own, and mark the U+2002 run that
- * opens a text form field result as a placeholder.
+ * A blank FORMDROPDOWN selection (ECMA-376 Part 1, 17.16.5.21)
+ * reserves its width and line height. Both a saved result and the selected
+ * w:listEntry (CT_String, 17.16.25) in w:ddList (CT_FFDDList, 17.16.9)
+ * can supply those spaces. Keep the choice in one field atom.
+ */
+function isBlankDropdown(piece: FieldAwarePiece): boolean {
+  return (
+    piece.fieldAtom?.formControl?.kind === 'dropdown' &&
+    isRunOf(piece.text, (unit) => unit === 0x20 || unit === EN_SPACE)
+  );
+}
+
+/**
+ * Give each run of U+2002, U+2003 and U+2005 a piece of its own. Mark blank
+ * dropdown choices and leading U+2002 in text fields as placeholders.
  *
  * Returns `pieces` itself when no piece holds such a space.
  */
 export function isolateFixedWidthSpaces(
   pieces: readonly FieldAwarePiece[]
 ): readonly FieldAwarePiece[] {
-  if (!pieces.some((piece) => holdsFixedWidthSpace(piece.text))) return pieces;
+  if (!pieces.some((piece) => holdsFixedWidthSpace(piece.text) || isBlankDropdown(piece)))
+    return pieces;
   const out: FieldAwarePiece[] = [];
   const push = (piece: FieldAwarePiece, isPlaceholder: boolean): void => {
     const previous = out[out.length - 1];
@@ -192,6 +206,10 @@ export function isolateFixedWidthSpaces(
   };
   for (const piece of pieces) {
     const { text } = piece;
+    if (isBlankDropdown(piece)) {
+      push(piece, true);
+      continue;
+    }
     if (!holdsFixedWidthSpace(text)) {
       push(piece, false);
       continue;
@@ -223,7 +241,7 @@ export function isolateFixedWidthSpaces(
   return out;
 }
 
-/** Whether a piece or a span is the placeholder of an empty text form field. */
+/** Whether a piece or span holds a text field placeholder or a blank dropdown choice. */
 export function isFormFieldPlaceholder(value: object): boolean {
   return (value as Marked)[placeholder] !== undefined;
 }

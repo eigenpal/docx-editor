@@ -165,9 +165,9 @@ describe('atomic UTF-16 addressing', () => {
       `<w:p>` +
         `<w:r><w:t>A</w:t></w:r>` +
         `<w:r><w:fldChar w:fldCharType="begin"/></w:r>` +
-        `<w:r><w:instrText>PAGE</w:instrText></w:r>` +
+        `<w:r><w:rPr><w:b/></w:rPr><w:instrText>PAGE</w:instrText></w:r>` +
         `<w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
-        `<w:r><w:rPr><w:b/></w:rPr><w:t>99</w:t></w:r>` +
+        `<w:r><w:t>99</w:t></w:r>` +
         `<w:r><w:fldChar w:fldCharType="end"/></w:r>` +
         `<w:r><w:t>Z</w:t></w:r>` +
         `</w:p>`

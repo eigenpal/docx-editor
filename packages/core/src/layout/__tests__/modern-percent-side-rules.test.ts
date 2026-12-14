@@ -18,6 +18,7 @@ interface Shape {
   readonly jc?: string;
   readonly sz?: number;
   readonly innerSz?: number;
+  readonly rightOverride?: number;
   readonly margin?: number;
   readonly fixed?: boolean;
   readonly bidi?: boolean;
@@ -36,9 +37,13 @@ function source(shape: Shape = {}) {
       ? ''
       : `<w:tblBorders>${sides}${rule('insideH', inner)}${rule('insideV', inner)}</w:tblBorders>`;
   const col = shape.col ?? 1440;
-  const cell = (text: string) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
-  const row = `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr>`;
+  const lastBorder =
+    shape.rightOverride === undefined
+      ? ''
+      : `<w:tcBorders>${rule('right', shape.rightOverride)}</w:tcBorders>`;
+  const cell = (text: string, border = '') =>
+    `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/>${border}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const row = `<w:tr>${cell(shape.text ?? 'A')}${cell('B', lastBorder)}</w:tr>`;
   const xml =
     `<w:tbl><w:tblPr>${shape.bidi ? '<w:bidiVisual/>' : ''}` +
     `<w:tblW w:w="${shape.width ?? '5000'}" w:type="${type}"/>` +
@@ -115,62 +120,74 @@ test('a full-width gap between ruled rows keeps the common column grid', () => {
   }
 });
 
-test('a missing outer edge or a partly ruled row cannot establish a common rule', () => {
+test('a percentage grid can end with open sides or change its dividers', () => {
   const partial = separator.replace('<w:right w:val="nil"/>', '');
   for (const rows of [
-    (row: string) => separator + row,
     (row: string) => row + separator,
     (row: string) => row + partial + row,
+    (row: string) => row + separator + row,
   ]) {
-    expect(read({ rows }).outerRuleOffsetPt).toBeUndefined();
+    const structure = read({ rows, innerSz: 4 });
+    expect(grid(structure)).toBeCloseTo(ROOM - 3);
+    expect(structure.outerRuleOffsetPt).toBe(1.5);
+    for (const cell of structure.rows[0]!.cells) {
+      expect(cell.centeredSideRules).toBe(true);
+      expect(cell.centeredSidePaint).toBe(true);
+    }
+    expect(read({ rows }, 14).outerRuleOffsetPt).toBeUndefined();
   }
-  expect(read({ rows: (row) => row + separator + row }, 14).outerRuleOffsetPt).toBeUndefined();
-  expect(
-    read({ rows: (row) => row + separator + row, innerSz: 4 }).outerRuleOffsetPt
-  ).toBeUndefined();
 });
 
-const overhang: Shape = {
-  indent: -360,
-  width: '6000',
-  col: 3600,
-  innerSz: 4,
-  rows: (row) => separator + row,
-};
-
-test('a percentage grid that extends into both margins keeps its open leading edge', () => {
+test('open sides in the first row leave the full percentage width for later rows', () => {
   for (const fixed of [false, true]) {
-    const result = read({ ...overhang, fixed });
-    expect(grid(result)).toBeCloseTo(360);
-    expect(result.outerRuleOffsetPt).toBe(0);
-    expect(result.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
-    for (const cell of result.rows[1]!.cells) expect(cell.centeredSideRules).toBe(true);
+    for (const [width, indent, jc, x] of [
+      ['5000', 0, 'left', 0],
+      ['6000', -360, 'left', -18],
+      ['6000', -360, 'center', -30],
+      ['6000', -360, 'right', -60],
+    ] as const) {
+      const result = read({
+        width,
+        indent,
+        jc,
+        fixed,
+        col: 3600,
+        innerSz: 4,
+        rows: (row) => separator + row,
+      });
+      expect(grid(result)).toBeCloseTo(width === '5000' ? 300 : 360);
+      expect(tableOriginX(result, ROOM)).toBeCloseTo(x);
+      expect(result.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+      for (const cell of result.rows[1]!.cells) expect(cell.centeredSideRules).toBe(true);
+    }
   }
 });
 
-test('a grid must reach both margins and start without a leading rule', () => {
-  for (const change of [
-    { indent: 0 },
-    { indent: -1200 },
-    { width: '5000' },
-    { jc: 'right' },
-    { sz: 0 },
-    { rows: (row: string) => row + separator },
-  ] satisfies Shape[]) {
-    const result = read({ ...overhang, ...change });
-    expect(result.outerRuleOffsetPt).toBeUndefined();
-    expect(result.rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+test('a cell override changes the outer box used for all three alignments', () => {
+  // Half of the 3pt and 0.5pt edges lies outside the grid.
+  const width = (ROOM - 1.5 - 0.25) / 2;
+  for (const fixed of [false, true]) {
+    for (const [jc, origin] of [
+      ['left', 1.5],
+      ['center', (ROOM - width) / 2 + 0.625],
+      ['right', ROOM - width - 0.25],
+    ] as const) {
+      const result = read({ jc, fixed, width: '2500', innerSz: 8, rightOverride: 4 });
+      expect(grid(result)).toBeCloseTo(width, 6);
+      expect(tableOriginX(result, ROOM)).toBeCloseTo(origin, 6);
+    }
   }
 });
 
-test('mixed and absent rules keep the previous percentage geometry', () => {
-  for (const shape of [{ innerSz: 4 }, { sz: 0 }] satisfies Shape[]) {
-    const structure = read(shape);
-    expect(structure.outerRuleOffsetPt).toBeUndefined();
-    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
-  }
-  // The legacy modes keep their own reference box.
+test('absent rules, legacy modes and mixed right-to-left rules keep their reference box', () => {
+  const plain = read({ sz: 0 });
+  expect(plain.outerRuleOffsetPt).toBeUndefined();
+  expect(plain.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+  const reversed = read({ innerSz: 4, bidi: true });
+  expect(reversed.outerRuleOffsetPt).toBe(-1.5);
+  expect(reversed.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
   expect(read({}, 14).outerRuleOffsetPt).toBeUndefined();
+  expect(read({ innerSz: 4 }, 14).outerRuleOffsetPt).toBeUndefined();
 });
 
 test('a widened percentage column keeps the shared insets', () => {

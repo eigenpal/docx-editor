@@ -9,7 +9,7 @@ import {
 import { columnsAroundCells, spacedCellWidths, spacingGapsPt } from './table-cell-spacing.ts';
 import type { AutofitColumnContent } from './table-autofit-column-content.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
-import { contentAlignedReachPt, leadingIndentPt as tableIndentPt } from './table-origin.ts';
+import { contentAlignedReachPt, leadingIndentPt } from './table-origin.ts';
 
 /**
  * The cell's horizontal insets after widening. A narrow table may share its grid lines or
@@ -35,12 +35,6 @@ export function widenedCellInsets(
  * both the authored grid and the cell preferences are stated in, so their rounding agrees.
  */
 const ONE_TWIP_PT = 1 / 20;
-
-/** The table indent, which moves only a table aligned to its leading edge. */
-function leadingIndentPt(structure: SemanticTableStructure): number {
-  const leading = structure.bidiVisual ? 'right' : 'left';
-  return structure.alignment === leading ? Math.max(0, structure.indentPt) : 0;
-}
 
 /**
  * Column widths for a top-level autofit table whose every column has an absolute preferred
@@ -99,7 +93,13 @@ export function preferredSpreadWidths(
     for (let column = 0; column < count; column++) preferred[column] = columnWidthsPt[column]!;
   // A legacy content-aligned table spans the text column plus its outer content insets.
   const outerMargins = contentAlignedReachPt(structure);
-  const roomPt = Math.max(0, contentWidthPt + outerMargins - leadingIndentPt(structure));
+  // Fit w:tcW (CT_TblWidth, ECMA-376 Part 1, 17.4.71) to the same room
+  // as w:tblGrid (CT_TblGrid, 17.4.48). For automatic w:tblW (CT_TblWidth,
+  // 17.4.63), keep the sign of a left indent (w:tblInd, CT_TblWidth, 17.4.50).
+  const indent = leadingIndentPt(structure);
+  const reserved =
+    tableWidth.type === 'auto' && !structure.bidiVisual ? indent : Math.max(0, indent);
+  const roomPt = Math.max(0, contentWidthPt + outerMargins - reserved);
   // Minimums wider than the table keep their width, up to its room or the width it already
   // has, whichever is wider: an indent can leave the text column no room.
   const fitPt = Math.max(roomPt, totalPt);
@@ -182,7 +182,7 @@ export function fixedNestedWidths(
     tableWidth.type === 'pct' && tableWidth.value > 100
       ? (contentWidthPt * tableWidth.value) / 100
       : 0;
-  const roomPt = Math.max(0, contentWidthPt - Math.max(0, tableIndentPt(structure)), overflow);
+  const roomPt = Math.max(0, contentWidthPt - Math.max(0, leadingIndentPt(structure)), overflow);
   const columns = structure.columnWidthsPt;
   let total = 0;
   for (const width of columns) total += width;

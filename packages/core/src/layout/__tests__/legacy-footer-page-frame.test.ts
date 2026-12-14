@@ -331,3 +331,78 @@ test('a PAGE frame in larger runs than its empty anchor keeps the anchor height'
   expect(story.flowHeight).toBeCloseTo(plain.flowHeight, 6);
   expect(first.box.y + first.box.height).toBeGreaterThan(story.flowHeight);
 });
+
+function frameWithLabel(
+  header: boolean,
+  alignment: 'center' | 'right',
+  compatibilityMode = 15,
+  properties = frame,
+  label = '<w:r><w:t>Side</w:t></w:r>'
+) {
+  const part = partOf(
+    `<w:p><w:pPr>${properties}</w:pPr>${field}</w:p>` +
+      `<w:p><w:pPr><w:jc w:val="${alignment}"/></w:pPr>${label}</w:p>`,
+    header
+  );
+  return layoutHeaderFooterStory(
+    part,
+    400,
+    measurer,
+    'label',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { compatibilityMode }
+  );
+}
+
+for (const header of [false, true]) {
+  const kind = header ? 'header' : 'footer';
+  test(`a ${kind} label aligns before a centered frame as its page number grows`, () => {
+    for (const alignment of ['right', 'center'] as const) {
+      for (const gap of [0, 6]) {
+        const properties = gap ? frame.replace('/>', ' w:hSpace="120"/>') : frame;
+        const story = frameWithLabel(header, alignment, 15, properties);
+        for (const pageNumber of [8, 10, 124]) {
+          const page = story.withPageContext({ pageNumber, pageCount: 150, sectionPageCount: 150 });
+          const [number, label] = page.fragments;
+          if (number?.kind !== 'paragraph' || label?.kind !== 'paragraph')
+            throw Error('Expected two paragraphs');
+          const line = label.lines[0]!;
+          const span = line.spans[0]!;
+          expect(number.lines[0]!.spans.map((item) => item.text).join('')).toBe(String(pageNumber));
+          const available = 200 - number.box.width / 2 - gap;
+          expect(number.box.x).toBeCloseTo(available + gap, 5);
+          expect(line.box.width).toBeCloseTo(available, 5);
+          expect(span.box.x).toBeCloseTo(
+            (available - span.box.width) / (alignment === 'center' ? 2 : 1),
+            5
+          );
+          expect(line.contentX).toBe(span.box.x);
+          expect(page.flowHeight).toBe(story.flowHeight);
+        }
+      }
+    }
+  });
+
+  test(`a ${kind} leaves the label in place outside the frame's wrapping area`, () => {
+    for (const story of [
+      frameWithLabel(header, 'right', 14),
+      frameWithLabel(header, 'right', 15, frame.replace('around', 'none')),
+      frameWithLabel(header, 'right', 15, frame.replace('w:y="1"', 'w:y="480"')),
+      frameWithLabel(header, 'right', 15, frame, '<w:r><w:tab/><w:t>Side</w:t></w:r>'),
+    ]) {
+      const label = story.fragments[1];
+      if (label?.kind !== 'paragraph') throw Error('Expected a label');
+      expect(label.lines[0]!.box.width).toBe(400);
+    }
+  });
+}

@@ -3,6 +3,7 @@ import type {
   TableAnchorFrames,
   TableFloatPosition,
 } from './semantic-table.ts';
+import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
 import { contentInsets, simpleRulePt } from './table-cell-geometry.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 
@@ -92,7 +93,14 @@ export function legacyLeadingInsetPt(
   const cell = structure.bidiVisual ? structure.rows[0]?.cells.at(-1) : structure.rows[0]?.cells[0];
   const margin = cell?.margins.left ?? 0;
   if (structure.bidiVisual && use === 'placement') return margin;
-  return Math.max(margin, simpleRulePt((cell?.contentBorders ?? cell?.borders)?.left) / 2);
+  const rule = (cell?.contentBorders ?? cell?.borders)?.left;
+  const half = simpleRulePt(rule) / 2;
+  return Math.max(
+    margin,
+    use === 'placement' && !structure.float && structure.cellSpacingPt === 0
+      ? legacyOuterHalfPt(rule, half)
+      : half
+  );
 }
 
 /**
@@ -155,13 +163,17 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
     if (structure.bidiVisual) return slack + legacyTrailingInsetPt(structure) - structure.indentPt;
     return structure.legacyTrailingOuterEdge ? slack : slack + last;
   }
-  if (structure.alignment === 'center')
+  const ruleOffset = structure.outerRuleOffsetPt ?? 0;
+  if (structure.alignment === 'center') {
+    // w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) centers the outside
+    // borders. An inline percentage grid can have unequal outer strokes.
+    const inlinePercent =
+      structure.tableWidth.type === 'pct' && !structure.float && !structure.legacyContentAlignment;
     return (
       slack / 2 +
-      (structure.bidiVisual || structure.cellSpacingPt > 0 ? (structure.outerRuleOffsetPt ?? 0) : 0)
+      (structure.bidiVisual || structure.cellSpacingPt > 0 || inlinePercent ? ruleOffset : 0)
     );
-  // Travels with the cell insets that `withSharedGridLineSideRules` gives the same table.
-  const ruleOffset = structure.outerRuleOffsetPt ?? 0;
+  }
   // A bidiVisual table aligned to its leading (right) edge measures the indent from that edge.
   if (structure.alignment === 'right')
     return structure.bidiVisual ? slack - structure.indentPt + ruleOffset : slack + ruleOffset;

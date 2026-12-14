@@ -35,11 +35,11 @@ const STORY =
   p('XAfter');
 const BOX =
   `<w:drawing ${NS}><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
-  '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+  '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:posOffset>600</wp:posOffset></wp:positionH>' +
   `<wp:positionV relativeFrom="margin"><wp:posOffset>${100 * EMU}</wp:posOffset></wp:positionV>` +
-  `<wp:extent cx="${300 * EMU}" cy="${200 * EMU}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>` +
+  `<wp:extent cx="${300 * EMU + 600}" cy="${200 * EMU}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>` +
   '<wp:docPr id="7" name="Box"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
-  `<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${300 * EMU}" cy="${200 * EMU}"/></a:xfrm>` +
+  `<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${300 * EMU + 600}" cy="${200 * EMU}"/></a:xfrm>` +
   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>' +
   `<wps:txbx><w:txbxContent>${STORY}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
   '</a:graphicData></a:graphic></wp:anchor></w:drawing>';
@@ -130,6 +130,11 @@ async function documentXml(client: Peer): Promise<string> {
 
 async function converged(a: Peer, b: Peer): Promise<void> {
   expect(await fingerprint(a)).toBe(await fingerprint(b));
+  for (const client of [a, b]) {
+    const box = client.editor.surface!.layout().pages[0]!.anchoredDrawings![0]!;
+    expect(box.x - box.horizontalFrameOrigin).toBeCloseTo(0, 7);
+    expect(box.width).toBe(300);
+  }
 }
 
 /** Tab through the editor's keymap, as a key press in the painted pages. */
@@ -167,6 +172,11 @@ test('two editors type in different cells of a box table and converge', async ()
     await converged(a, b);
     expect(b.editor.findMatches('XA1-alice')).toHaveLength(0);
     expect(b.editor.findMatches('XB2-bob')).toHaveLength(1);
+    expect(a.editor.exec({ type: 'redo' })).toMatchObject({ ok: true });
+    sync(a, b);
+    await converged(a, b);
+    expect(b.editor.findMatches('XA1-alice')).toHaveLength(1);
+    expect(await documentXml(b)).toContain('>600</wp:posOffset>');
   } finally {
     a.destroy();
     b.destroy();

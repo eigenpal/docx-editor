@@ -1,3 +1,4 @@
+import { withLegacyInnerRules } from './legacy-table-border-insets.ts';
 import { cachedTableStructure } from './table-structure-cache.ts';
 import {
   resolveTableRows,
@@ -789,7 +790,7 @@ function readTableRows(
     bidiVisual,
     floating: float !== undefined,
     legacyContentAlignment: legacyWidth !== undefined,
-    frameAligned: float?.xSpec !== undefined,
+    frameAlignment: float?.xSpec,
     cellSpacingPt,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),
@@ -850,6 +851,15 @@ function readTableRows(
       cellSpacingPt,
     }
   );
+  const contentAligned =
+    legacyWidth === undefined ? shadedRows : shadedRows.map(withLegacyContentAlignment);
+  const splitLeadingRule =
+    (contentOffset !== undefined || legacyWidth !== undefined) &&
+    alignment === 'left' &&
+    !bidiVisual &&
+    collapsed &&
+    !float &&
+    !textBox;
   // Before mode 15 the table indent is part of the float's positioning frame. The bound of a
   // negative indent is the width of the columns as read here; a table that AutoFit widens
   // later keeps this bound.
@@ -868,7 +878,7 @@ function readTableRows(
       ...(statedOut.widths
         ? { statedColumnWidthsPt: visualOrder(statedOut.widths, bidiVisual) }
         : {}),
-      rows: legacyWidth === undefined ? shadedRows : shadedRows.map(withLegacyContentAlignment),
+      rows: splitLeadingRule ? contentAligned.map(withLegacyInnerRules) : contentAligned,
       ...(legacyWidth === undefined ? {} : { legacyContentAlignment: true as const }),
       ...(legacy?.trailingOuterEdge ? { legacyTrailingOuterEdge: true as const } : {}),
       ...(outerRuleOffsetPt === undefined ? {} : { outerRuleOffsetPt }),

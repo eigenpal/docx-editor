@@ -151,6 +151,8 @@ export interface ResolvedRunStyle {
    */
   readonly shading: string | null;
   readonly verticalAlign: VerticalAlign;
+  /** Resolved after the run selects a face. Both values are fractions of the em. @internal */
+  readonly scriptMetrics?: { readonly sizeEm: number; readonly offsetEm: number };
   /** `w:position`, in points. Positive raises the baseline. */
   readonly baselineShiftPt: number;
   readonly caps: boolean;
@@ -731,6 +733,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.highlight === b.highlight &&
     a.shading === b.shading &&
     a.verticalAlign === b.verticalAlign &&
+    a.scriptMetrics?.sizeEm === b.scriptMetrics?.sizeEm &&
+    a.scriptMetrics?.offsetEm === b.scriptMetrics?.offsetEm &&
     a.baselineShiftPt === b.baselineShiftPt &&
     a.caps === b.caps &&
     a.smallCaps === b.smallCaps &&
@@ -748,6 +752,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
   );
 }
 
+const SCRIPT_SCALE = 0.65;
+
 /**
  * How far a run's glyphs are lifted off the line's baseline, in points. Positive is up.
  *
@@ -756,20 +762,35 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
  * painter, and the caret — has to apply this itself, and from one place, or the two drift.
  */
 export function baselineShiftPtOf(style: ResolvedRunStyle): number {
-  if (style.verticalAlign === 'superscript') return style.baselineShiftPt + style.fontSizePt * 0.33;
-  if (style.verticalAlign === 'subscript') return style.baselineShiftPt - style.fontSizePt * 0.16;
-  return style.baselineShiftPt;
+  if (style.verticalAlign === 'baseline') return style.baselineShiftPt;
+  // ECMA-376 Part 1 §17.3.2.42, w:vertAlign (CT_VerticalAlignRun,
+  // ST_VerticalAlignRun §22.9.2.17), specifies direction, not distance.
+  // Approximate the lost height for a raised glyph and the lost descent
+  // (one fifth of that height) for a lowered glyph. Round the displacement
+  // in half points like w:position (CT_SignedHpsMeasure, §17.3.2.24).
+  const reduction = style.fontSizePt * (1 - SCRIPT_SCALE);
+  const raised = style.verticalAlign === 'superscript';
+  // Faces with a smaller vertical offset keep their own displacement.
+  const limit = raised ? reduction : reduction / 5;
+  const distance = style.scriptMetrics
+    ? Math.min(limit, style.fontSizePt * style.scriptMetrics.offsetEm)
+    : limit;
+  const shift = Math.max(1, Math.round(2 * distance)) / 2;
+  return style.baselineShiftPt + (raised ? shift : -shift);
 }
 
 /**
  * Shared glyph-size factor for baseline, superscript, and subscript text.
  *
- * The 65% script scale follows the common default font metrics (Arial, Calibri, Times New
- * Roman) and improves the match with expected output at 10pt and 11pt. It is a uniform policy;
- * per-face script metrics and output-device rounding are not modeled here.
- * Layout, surface paint, and exporters must apply the same factor to avoid caret drift.
+ * ECMA-376 Part 1 §17.3.2.42, w:vertAlign (CT_VerticalAlignRun), permits
+ * smaller glyphs. The measured reduction rounds to the half-point unit of
+ * w:sz (CT_HpsMeasure, §17.3.2.38). Keep the original line box and use one
+ * ratio for measured advances, caret positions, and painted glyphs.
  * @public
  */
 export function glyphSizeFactorOf(style: ResolvedRunStyle): number {
-  return style.verticalAlign === 'baseline' ? 1 : 0.65;
+  if (style.verticalAlign === 'baseline') return 1;
+  if (!style.scriptMetrics) return SCRIPT_SCALE;
+  const base = Math.max(1, Math.round(2 * style.fontSizePt));
+  return Math.max(1, Math.round(base * style.scriptMetrics.sizeEm)) / base;
 }

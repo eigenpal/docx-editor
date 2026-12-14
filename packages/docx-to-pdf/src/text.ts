@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch, missingClusters, penOrigins } from './glyph-batch.ts';
+import { createGlyphBatch, missingClusters, paintedGlyphScale, penOrigins } from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -18,6 +18,7 @@ import {
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
   standInCheckboxMetrics,
+  substituteGlyphBox,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
   type BlockFragmentRecord,
@@ -28,8 +29,8 @@ import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
 import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
-import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
-import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
+import { frameGridInset, paragraphGridOffsetX } from './paragraph-grid-origin.ts';
+import { RtlTextSequence, rightToLeftOnly, visualLigatureText } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
 
@@ -55,14 +56,9 @@ const HIGHLIGHT_NAME =
 /**
  * Drawn size of a run in half points, after any superscript or subscript reduction.
  *
- * `w:sz` is authored in half points, and the reduction applies in that unit: an 11pt script
- * run is `round(22 * 0.65) = 14` half points, which is 7pt and draws at 6.96pt. Reducing the
- * point size instead gives 7.15pt and draws 7.20, a whole device unit away. Eleven
- * measured base sizes from 8pt to 24pt fit this and fit no rule applied to points.
- *
- * Paint only. Layout keeps its own script scale, so advances and line breaking do not move;
- * applying this reduction to layout instead made `footnote-overlap-regression.docx` worse
- * against its expected render, from 0.906% to 2.160%.
+ * A resolved w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
+ * carries the same reduction as layout. Round in w:sz units (CT_HpsMeasure,
+ * §17.3.2.38) before snapping to the output grid, also for fallback faces.
  */
 function reducedHalfPoints(fontSizePt: number, factor: number): number {
   const authored = Math.max(1, Math.round(fontSizePt * 2));
@@ -121,7 +117,7 @@ export class TextWriter {
     const { line, paragraph } = visit;
     const known = this.lineBaselines.get(line);
     if (known && known.top === top && known.paragraph === paragraph) return known.units;
-    const units = paintedBaselineUnits(top, line, face, paragraph);
+    const units = paintedBaselineUnits(top - frameGridInset(visit, 'y'), line, face, paragraph);
     this.lineBaselines.set(line, { top, paragraph, units });
     return units;
   }
@@ -207,6 +203,7 @@ export class TextWriter {
     const points = reducedHalfPoints(style.fontSizePt, factor) / 2;
     const size = paintedSize(points);
     const horizontal = style.horizontalScalePercent / 100;
+    const paintedScale = paintedGlyphScale(face.font, size, style.horizontalScalePercent);
     const scale = factor / shaped.fixedPointScale;
     const gridOffset = paragraphGridOffsetX(visit);
     const x = absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + gridOffset;
@@ -271,7 +268,7 @@ export class TextWriter {
         only.id,
         composedPairOr(shaped.run.text.slice(cluster.textStart, cluster.textEnd))
       );
-      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(horizontal)} 0 0 1 `;
+      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(paintedScale)} 0 0 1 `;
       const suffix = ` ${n(gy)} Tm <${encoded}> Tj\nET`;
       if (repeat) {
         const pageX = visit.page.box.x;
@@ -310,7 +307,7 @@ export class TextWriter {
     const advances =
       ordered && exactAdvancesX?.length === shaped.run.glyphs.length ? exactAdvancesX : undefined;
     let pen = 0;
-    const batch = createGlyphBatch(out, horizontal);
+    const batch = createGlyphBatch(out, paintedScale);
     // The color glyphs of a COLR face are not written as text: a PDF font has no color
     // glyph, and the line's `ActualText` already carries the characters. Their palette
     // layers are filled after the text object, in place. The face's monochrome glyphs are
@@ -436,10 +433,10 @@ export class TextWriter {
             let advance = 0;
             for (let j = cluster.glyphStart; j < cluster.glyphEnd; j++)
               advance += shaped.run.glyphs[j]!.advanceX * scale;
-            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize;
+            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize * paintedScale;
             const stretch =
               carrierWidth > 0 && advance > 0
-                ? Math.min(10_000, Math.max(1, (100 * advance) / carrierWidth))
+                ? Math.min(10_000, Math.max(1, (100 * advance * horizontal) / carrierWidth))
                 : 100;
             batch.flush();
             out.push(`/${host.name} ${n(activeSize)} Tf 3 Tr ${n(stretch)} Tz`);
@@ -471,9 +468,10 @@ export class TextWriter {
         // one object an explicit space lets readers recover the word boundary.
         if (rightToLeft && !joined && /^ +$/.test(text) && rightToLeftOnly(line)) continue;
         if (i === textGlyph) {
-          // A kana and sound mark drawn as one glyph read as the precomposed character.
           const glyphText =
-            cluster.glyphEnd - cluster.glyphStart === 1 ? composedPairOr(text) : text;
+            cluster.glyphEnd - cluster.glyphStart === 1
+              ? composedPairOr(rightToLeft ? visualLigatureText(text) : text)
+              : text;
           // A monochrome glyph, of a text face or of a color face, is written as text in the
           // run's font (`w:rFonts`, CT_Fonts, ECMA-376 §17.3.2.26) and color (`w:color`,
           // CT_Color, §17.3.2.6). A color face is selected only here, where a glyph is
@@ -542,7 +540,7 @@ export class TextWriter {
       // synthetic skew, height and stroke the text object applies. The stroke is set in the
       // scaled space, so its width is divided back out.
       const matrix = [
-        glyph.scale * horizontal,
+        glyph.scale * paintedScale,
         0,
         glyph.skew * glyph.scale * glyph.vertical,
         glyph.scale * glyph.vertical,
@@ -583,7 +581,7 @@ export class TextWriter {
       for (const placement of placements) this.pendingOutlines.push(placement);
     }
     for (const { layers, x: gx, y: gy, scale: glyphScale } of colorGlyphs) {
-      out.push(`q ${n(glyphScale * horizontal)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
+      out.push(`q ${n(glyphScale * paintedScale)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
       for (const layer of layers) {
         // A translucent palette layer keeps its alpha through a graphics state.
         const alpha = layer.alpha < 1 ? this.alphaState(page, layer.alpha) : null;
@@ -950,8 +948,8 @@ export class TextWriter {
     };
     // The same bytes can serve a direct w:rFonts request (CT_Fonts,
     // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
-    // Only the shaped run knows which box it used.
-    const box = font.substitution?.lineMetrics;
+    // Use the same selection metrics for the cache key and the subset.
+    const box = substituteGlyphBox(font.substitution);
     const variant = standInCheckboxMetrics(font.substitution) ? ':boxes' : '';
     const key = box
       ? `${font.identity}:${box.baselineEm}:${box.heightEm}${variant}`
