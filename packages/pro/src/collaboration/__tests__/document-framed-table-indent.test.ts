@@ -194,3 +194,20 @@ test('two editors keep a fixed percentage column beside an automatic column', as
     },
   });
 });
+
+test('both editors keep a label on one line beside percentage and automatic cells', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>' +
+    '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="800"/></w:tcPr><w:p><w:r><w:t>Team name</w:t></w:r></w:p></w:tc>' +
+    '<w:tc><w:tcPr><w:tcW w:type="pct" w:w="1000"/></w:tcPr><w:p><w:r><w:t>Rate</w:t></w:r></w:p></w:tc>' +
+    '<w:tc><w:p><w:r><w:t>Value</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    '<w:sectPr><w:pgSz w:w="10000" w:h="6800"/><w:pgMar w:left="1000" w:right="1000" w:top="900" w:bottom="900"/></w:sectPr>';
+  await checkPeers(source, 15, [['Rate', 'Value']], {
+    checkTable(table) {
+      const label = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (label.kind !== 'paragraph') throw new Error('Missing label');
+      expect(label.lines).toHaveLength(1);
+    },
+  });
+});

@@ -461,6 +461,26 @@ describe('the table fragment box reports the table’s own width', () => {
   const rightEdge = (fragment: TableFragmentRecord) =>
     Math.max(...fragment.rows.flatMap((row) => row.cells.map((c) => c.box.x + c.box.width)));
 
+  test('a fixed table with absolute, percentage, and automatic cells keeps short labels on one page', () => {
+    const label =
+      '<w:tc>' +
+      tcW('800') +
+      '<w:p><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>Employee number</w:t></w:r></w:p></w:tc>';
+    const row = '<w:tr>' + label + cell(tcW('1000', 'pct')) + cell() + '</w:tr>';
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>' +
+      row.repeat(12) +
+      '</w:tbl>';
+    const page =
+      '<w:sectPr><w:pgSz w:w="10000" w:h="6800"/>' +
+      '<w:pgMar w:left="1000" w:right="1000" w:top="900" w:bottom="900"/></w:sectPr>';
+    const { pages } = layoutBody(table + page);
+    expect(pages).toHaveLength(1);
+    const fragment = pages[0]!.fragments.find((item) => item.kind === 'table');
+    expect(fragment?.rows).toHaveLength(12);
+  });
+
   test('a table narrower than the page reports its own width, not the page’s', () => {
     const [fragment] = tableFragments(
       `<w:tbl><w:tblPr/>${grid(1440, 1440)}<w:tr>${cell(tcW('1440'))}${cell(tcW('1440'))}</w:tr></w:tbl>`
@@ -704,9 +724,9 @@ describe('a complete grid at the width of a percentage table', () => {
 test('fixed tables give automatic columns the remainder after a percentage preference', () => {
   const widths = (width: string, columns: string) =>
     structureOf(
-      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+      '<w:tbl><w:tblPr>' +
         width +
-        '</w:tblPr>' +
+        '<w:tblLayout w:type="fixed"/></w:tblPr>' +
         columns +
         '<w:tr>' +
         cell('<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>') +
@@ -720,4 +740,15 @@ test('fixed tables give automatic columns the remainder after a percentage prefe
   expect(widths(full, '<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>')).toEqual([117, 351]);
   expect(widths('<w:tblW w:w="4800" w:type="dxa"/>', '')).toEqual([60, 180]);
   expect(widths(full, grid(4680, 4680))).toEqual([234, 234]);
+});
+
+test('automatic columns share the remaining width on both sides of a percentage cell', () => {
+  const table =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="6000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>' +
+    cell() +
+    cell(tcW('1000', 'pct')) +
+    cell() +
+    '</w:tr></w:tbl>';
+  expect(structureOf(table).columnWidthsPt).toEqual([120, 60, 120]);
 });

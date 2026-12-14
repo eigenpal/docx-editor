@@ -615,11 +615,14 @@ export function resolveColumnWidthsPt(input: {
     // is a share of w:tblW (CT_TblWidth, §17.4.63). Where w:gridCol
     // (CT_TblGridCol, §17.4.16) leaves widths open, divide the remainder
     // between them. Capping it at the mean would inflate the percentage
-    // when the columns stretch to the table width.
+    // when the columns stretch to the table width. Keep the proportional
+    // fit for mixed widths. Treating an absolute w:tcW as a hard limit
+    // can wrap a short label and push rows onto an extra page.
     const shareRemainder =
       input.layoutFixed &&
       statedTableWidth > stated &&
-      input.claims.some((claim) => claim.preferred.type === 'pct' && claim.span === 1);
+      input.claims.some((claim) => claim.preferred.type === 'pct' && claim.span === 1) &&
+      !input.claims.some((claim) => claim.preferred.type === 'dxa');
     // Otherwise keep an unstated column or a gridBefore gap from taking the whole page.
     const mean =
       stated > 0 ? stated / Math.max(columnCount - unsettled, 1) : available / columnCount;
