@@ -6795,11 +6795,15 @@ a.docx-hyperlink:focus-visible {
 
 /* The open card stays beside its text. Earlier cards can then start above
  * the first page. Keep them reachable by scrolling up in the same viewport. */
+.docx-review__spacer {
+  display: none;
+}
+
 @media screen {
-  .docx-editor__scroll-container[data-review-overflow]::before {
-    content: '';
+  .docx-review__spacer {
+    display: block;
     order: -1;
-    flex: 0 0 var(--docx-review-overflow);
+    flex: none;
   }
 
   /* When the stack shrinks or a page is shorter than the viewport, keep
@@ -6821,6 +6825,16 @@ a.docx-hyperlink:focus-visible {
  * has to separate it from the ink underneath. Its slot is positioned inline by the rail. */
 .docx-review__slot--compact {
   max-width: var(--docx-review-compact-width, none);
+}
+
+/* The clear margin can fall over the text of a comment (CT_Comment, ECMA-376
+ * Part 1, §17.13.4.2). Only the visible card takes clicks. Keep custom slots intact. */
+.docx-review__slot--compact:has(> .docx-review__card) {
+  pointer-events: none;
+}
+
+.docx-review__slot--compact > .docx-review__card {
+  pointer-events: auto;
 }
 
 .docx-review__slot--compact .docx-review__card {

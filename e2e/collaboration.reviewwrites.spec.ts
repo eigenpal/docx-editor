@@ -204,6 +204,51 @@ test('a reply arrives under the parent comment', async ({ browser, page: creator
   }).toPass({ timeout: 20_000 });
 });
 
+test('a remote reply keeps a visible draft in view without pulling a reader back', async ({
+  browser,
+  page: creator,
+}) => {
+  const joiner = await connectedPeers(browser, creator, CLEAN);
+  await ensureReviewPaneOpen(joiner);
+  const source = await firstTextParagraph(creator);
+  await addCommentThroughUi(creator, source.locator, 'A tall discussion');
+  const local = commentCard(creator, 'A tall discussion');
+  const remote = commentCard(joiner, 'A tall discussion');
+  await local.click();
+  await remote.click();
+  const field = local.getByTestId('review-reply-input');
+  await field.fill('My local draft');
+  await creator.setViewportSize({ width: 390, height: 660 });
+  const send = async (i: number) => {
+    const text = `Peer reply ${i}.`;
+    await remote.getByTestId('review-reply-input').fill(text);
+    await remote.getByTestId('review-reply-submit').click();
+    await expect(local).toContainText(text);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('My local draft');
+  };
+  for (let i = 1; i <= 8; i++) {
+    await send(i);
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect(local.getByTestId('review-reply-submit')).toBeInViewport({ ratio: 1 });
+  }
+
+  const rail = creator.getByTestId('review-rail');
+  await rail.evaluate((el) => {
+    el.offsetParent!.scrollTop = 0;
+  });
+  await expect(field).not.toBeInViewport();
+  await send(9);
+  // Wait for the card resize and the field's scroll correction to run.
+  const top = await rail.evaluate(async (el) => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return el.offsetParent!.scrollTop;
+  });
+  expect(top).toBe(0);
+  await creator.keyboard.press('Enter');
+  await expect(remote).toContainText('My local draft');
+});
+
 test('resolve then reopen both stream to the peer', async ({ browser, page: creator }) => {
   const joiner = await connectedPeers(browser, creator, CLEAN);
   await ensureReviewPaneOpen(joiner);
@@ -479,10 +524,34 @@ for (const removed of ['first', 'middle']) {
           .toEqual(['Only the middle word']);
         // Check the saved commentRangeStart and commentRangeEnd (CT_MarkupRange,
         // 17.13.4.4 and 17.13.4.3). The selected copy now starts the paragraph.
-        const xml = documentXml(await savePackageBytes(page));
-        const [before, rest] = xml.split('<w:commentRangeStart');
-        expect(before!.replace(/<[^>]*>/g, '').trim()).toBe('');
-        expect(rest?.split('<w:commentRangeEnd')[0]?.replace(/^[^>]*>|<[^>]*>/g, '')).toBe('here');
+        const bytes = await savePackageBytes(page);
+        const [comment] = commentsFromPackage(bytes);
+        expect(comment?.text).toBe('Only the middle word');
+        const saved = await page.evaluate((xml) => {
+          const doc = new DOMParser().parseFromString(xml, 'application/xml');
+          const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+          const start = doc.getElementsByTagNameNS(w, 'commentRangeStart').item(0);
+          const end = doc.getElementsByTagNameNS(w, 'commentRangeEnd').item(0);
+          if (!start || !end) throw new Error('Missing saved comment range');
+          const range = doc.createRange();
+          range.selectNodeContents(doc.documentElement);
+          range.setEndBefore(start);
+          const before = range.toString();
+          range.setStartAfter(start);
+          range.setEndBefore(end);
+          return {
+            before,
+            selected: range.toString(),
+            startId: start.getAttributeNS(w, 'id'),
+            endId: end.getAttributeNS(w, 'id'),
+          };
+        }, documentXml(bytes));
+        expect(saved).toEqual({
+          before: '',
+          selected: 'here',
+          startId: comment!.id,
+          endId: comment!.id,
+        });
       }
     }
   );

@@ -23,15 +23,15 @@ export function focusReviewDraft(field: Field) {
   revealReviewField(field);
 }
 
-/** A width change can resize the viewport and then change the page scale.
- * Check the committed position after each of those changes. */
-export function revealFocusedReviewField(rail: HTMLElement | null) {
-  const field = rail?.ownerDocument.activeElement;
-  if (field?.matches('input, textarea') && rail?.contains(field)) revealReviewField(field);
+/** Check the focused field after its card, viewport, or page scale changes. */
+export function revealFocusedReviewField(container: HTMLElement | null, heightChange?: number) {
+  const field = container?.ownerDocument.activeElement;
+  if (field?.matches('input, textarea') && container?.contains(field))
+    revealReviewField(field, heightChange);
 }
 
 const scheduled = new WeakSet<Element>();
-function revealReviewField(field: Element) {
+function revealReviewField(field: Element, heightChange?: number) {
   if (scheduled.has(field)) return;
   scheduled.add(field);
   hostWindowOf(field).requestAnimationFrame(() => {
@@ -42,8 +42,19 @@ function revealReviewField(field: Element) {
     if (!scroller || !slot || !scroller.clientHeight) return;
     const top = scroller.getBoundingClientRect().top + scroller.clientTop;
     const bottom = top + scroller.clientHeight;
-    const card = slot.getBoundingClientRect();
-    const target = card.height > scroller.clientHeight ? field.getBoundingClientRect() : card;
+    if (heightChange !== undefined) {
+      // Replies appear above the field. If the reader had already scrolled
+      // past it, another participant's reply must not move the page back.
+      const input = field.getBoundingClientRect();
+      if (input.top - heightChange >= bottom || input.bottom - heightChange <= top) return;
+    }
+    // A long comment (CT_Comment, ECMA-376 Part 1, 17.13.4.2) can exceed
+    // the viewport. Keep the send button with its input when both fit.
+    let target = slot.getBoundingClientRect();
+    if (target.height > scroller.clientHeight) {
+      const box = field.closest('.docx-review__reply-box')?.getBoundingClientRect();
+      target = box && box.height <= scroller.clientHeight ? box : field.getBoundingClientRect();
+    }
     // Keep an edge clear of the viewport, including fractional page positions at zoom.
     const inset = Math.min(8, Math.max(0, (scroller.clientHeight - target.height) / 2));
     if (target.bottom > bottom - inset)

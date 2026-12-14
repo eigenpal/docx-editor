@@ -7,7 +7,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Vue rails and by the public `useReviewRailMetrics` hook and composable, so a host's own
 // column places cards with the same numbers the packaged rail uses.
 
-import { hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  hostWindowOf,
+  isHTMLElementNode,
+  type PaginatedSurface,
+} from '@docx-editor.dev/core/editor';
+import { reviewSpacerHeight } from './rail-overflow.ts';
 
 /**
  * Where a review column sits, in the coordinates of the editor's scroll container.
@@ -63,6 +68,8 @@ export interface ReviewRailMetrics {
 export type ReviewRailGeometry = Omit<ReviewRailMetrics, 'compact'> & {
   /** Only the packaged compact rail shrinks its cards to clear the controls. */
   readonly compactWidth?: number;
+  /** Space above the first page that moves the cards and the scroll position together. */
+  readonly spacerHeight?: number;
 };
 
 /** The value before the first measurement: 100% zoom, no offset, nothing to place against. */
@@ -118,9 +125,11 @@ export function isCompactReviewColumn(
   return paneOpen && reservedGutter > 0 && reservedGutter < fullGutter;
 }
 
-/** The one engine read the measurement needs. */
+/** The scale and, for the floating card, the caret on the published page. */
 export interface RenderScaleSource {
   getRenderScale(): number;
+  readonly surface?: Pick<PaginatedSurface, 'readPublished' | 'caretClientRect'> | null;
+  on?(event: 'selectionChange', listener: () => void): () => void;
 }
 
 /**
@@ -140,7 +149,11 @@ export interface RenderScaleSource {
  * `scale` is the engine's own points-to-pixels factor, zoom included. Deriving it from the
  * zoom alone drops the 96/72 and puts every card at three quarters height.
  */
-export function measureReviewRailMetrics(rail: HTMLElement, scale: number): ReviewRailGeometry {
+export function measureReviewRailMetrics(
+  rail: HTMLElement,
+  scale: number,
+  readCaret?: () => { readonly left: number; readonly right: number } | null
+): ReviewRailGeometry {
   const parent = rail.offsetParent as HTMLElement | null;
   const surface = findReviewRailSurface(parent);
   const box = surface && parent ? surface.getBoundingClientRect() : null;
@@ -163,11 +176,22 @@ export function measureReviewRailMetrics(rail: HTMLElement, scale: number): Revi
     const start = side === 'left' ? Math.max(min, rail.offsetWidth + CONTROL_SPACE) : min;
     const end = side === 'left' ? max : Math.min(max, -CONTROL_SPACE);
     const compactWidth = Math.min(COMPACT_CARD_WIDTH, Math.max(0, end - start));
-    const compactCardLeft = side === 'left' ? start : end - compactWidth;
+    // The interface and the paragraph (p, CT_P, ECMA-376 Part 1, 17.3.1.22)
+    // can use different directions. Leave the insertion point visible when
+    // the opposite edge clears it and still fits the whole card.
+    const preferred = side === 'left' ? start : end - compactWidth;
+    const opposite = side === 'left' ? end - compactWidth : start;
+    const caret = end - start > compactWidth ? readCaret?.() : null;
+    const covers = (edge: number) =>
+      caret &&
+      caret.right + origin - left >= edge - 8 &&
+      caret.left + origin - left <= edge + compactWidth + 8;
+    const compactCardLeft = covers(preferred) && !covers(opposite) ? opposite : preferred;
     return { scale, top, left, side, compactCardLeft, compactWidth };
   }
   const compactCardLeft = side === 'left' ? min : max - COMPACT_CARD_WIDTH;
-  return { scale, top, left, side, compactCardLeft };
+  const spacerHeight = reviewSpacerHeight(parent);
+  return { scale, top, left, side, compactCardLeft, ...(spacerHeight ? { spacerHeight } : {}) };
 }
 
 /** Whether two measurements place every card identically. */
@@ -175,6 +199,7 @@ export function sameReviewRailMetrics(a: ReviewRailGeometry, b: ReviewRailGeomet
   return (
     a.scale === b.scale &&
     a.top === b.top &&
+    a.spacerHeight === b.spacerHeight &&
     a.left === b.left &&
     a.side === b.side &&
     a.compactCardLeft === b.compactCardLeft &&
@@ -213,7 +238,7 @@ export type ReviewRailObservation = (() => void) & { readonly measure: () => voi
  *   the document, a banner appearing), which also re-resolves the surface;
  * - a `style` change on the container (the viewport reserving or releasing the review
  *   gutter moves the page without resizing it);
- * - with `trackScroll`, scrolling.
+ * - with `trackScroll`, scrolling or moving the caret beside a floating card.
  *
  * The surface's own subtree is NOT observed for mutations: the pages repaint on every
  * keystroke, and none of those repaints moves the surface without resizing it.
@@ -229,9 +254,13 @@ export function observeReviewRailMetrics(
   let surface: HTMLElement | null = null;
   let resize: ResizeObserver | null = null;
 
+  const readCaret = () => {
+    const mounted = source.surface;
+    return mounted?.readPublished(() => mounted.caretClientRect()) ?? null;
+  };
   const measure = (resizing = false): void => {
     options.beforeMeasure?.(parent);
-    onMeasure(measureReviewRailMetrics(rail, source.getRenderScale()), resizing);
+    onMeasure(measureReviewRailMetrics(rail, source.getRenderScale(), readCaret), resizing);
   };
   // Every element whose size can move the first page inside the container.
   const bind = (): void => {
@@ -239,9 +268,16 @@ export function observeReviewRailMetrics(
     resize?.disconnect();
     resize = null;
     if (!parent || typeof view.ResizeObserver !== 'function') return;
+    // The spacer reports its height through data-review-overflow. Measuring
+    // it in ResizeObserver can fold a card during the same resize delivery.
     const targets = new Set<Element>([parent]);
     for (const child of Array.from(parent.children)) {
-      if (child !== rail && isHTMLElementNode(child)) targets.add(child);
+      if (
+        child !== rail &&
+        isHTMLElementNode(child) &&
+        !child.classList.contains('docx-review__spacer')
+      )
+        targets.add(child);
     }
     // The rail itself only on the left side, where its own width (which opening the pane
     // changes) places it.
@@ -274,23 +310,29 @@ export function observeReviewRailMetrics(
     mutations.observe(parent, {
       childList: true,
       attributes: true,
-      attributeFilter: ['style', 'data-review-side'],
+      attributeFilter: ['style', 'data-review-side', 'data-review-overflow'],
     });
     cleanups.push(() => mutations.disconnect());
   }
   if (options.trackScroll && parent) {
     let frame = 0;
-    const onScroll = (): void => {
+    const requestMeasure = (): void => {
       if (frame !== 0) return;
       frame = view.requestAnimationFrame(() => {
         frame = 0;
         sync();
       });
     };
-    parent.addEventListener('scroll', onScroll, { passive: true });
+    parent.addEventListener('scroll', requestMeasure, { passive: true });
+    // Home and End can move across one comment (CT_Comment, ECMA-376
+    // Part 1, 17.13.4.2) without changing the active item or scrolling.
+    const off = source.on?.('selectionChange', () => {
+      if (rail.querySelector('.docx-review__slot--compact')) requestMeasure();
+    });
     cleanups.push(() => {
+      off?.();
       if (frame !== 0) view.cancelAnimationFrame(frame);
-      parent.removeEventListener('scroll', onScroll);
+      parent.removeEventListener('scroll', requestMeasure);
     });
   }
   let stopped = false;

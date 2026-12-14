@@ -23,6 +23,22 @@ function compare(page: PageRecord, fresh = page) {
   }
 }
 
+test('opening more pages reuses unchanged body anchors without moving earlier layouts', () => {
+  const page = lay(load('<w:p><w:r><w:t>Anchor</w:t></w:r></w:p>')).pages[0]!;
+  const first = bodyReviewAnchors(page);
+  const published = { ...page, contentBox: { ...page.contentBox } };
+  expect(bodyReviewAnchors(published)).toBe(first);
+  const shifted = { ...page, contentBox: { ...page.contentBox, y: page.contentBox.y + 72 } };
+  const later = { ...page, index: page.index + 1 };
+  for (const changed of [shifted, later, { ...page, fragments: [] }]) {
+    expect(bodyReviewAnchors(changed)).not.toBe(first);
+    compare(changed);
+    expect(bodyReviewAnchors(page)).toBe(first);
+    expect(bodyReviewAnchors(published)).toBe(first);
+  }
+  compare(page);
+});
+
 test('compact body anchors preserve mixed paragraph span extents', () => {
   const page = lay(load('<w:p><w:r><w:t>AB</w:t></w:r></w:p>')).pages[0]!;
   const paragraph = paragraphFragmentsOf(page)[0]!;

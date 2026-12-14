@@ -4,15 +4,21 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 
+export function reviewSpacerHeight(scroller: HTMLElement): number {
+  const height = Number(scroller.getAttribute('data-review-overflow'));
+  return Number.isFinite(height) && height > 0 ? height : 0;
+}
+
 /**
  * When a comment (comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) near
- * the top opens, preceding cards can extend above the first page. Give them
- * scroll space without moving the open card away from its text or changing
- * the reading position. The rail already observes the scroller's style.
+ * the top opens, preceding cards can extend above the first page. The same
+ * happens when typing a suggestion (ins, CT_RunTrackChange, 17.13.5.18).
+ * Give those cards scroll space without moving the reader's line.
  */
 export function createRailOverflow() {
   let column: HTMLElement | null = null;
   let owner: HTMLElement | null = null;
+  let spacer: HTMLElement | null = null;
   let height = 0;
   const apply = (next: number, bottom: number) => {
     // Measure BEFORE reducing the height of the column. Otherwise the browser
@@ -25,12 +31,22 @@ export function createRailOverflow() {
       // while the newly mounted cards report their actual heights.
       const scroll = height > 0 && top <= 0 ? 0 : Math.max(0, top + next - height);
       if (next) {
-        owner.style.setProperty('--docx-review-overflow', next + 'px');
-        owner.style.setProperty('--docx-review-scroll-floor', Math.max(next, scroll) + 'px');
-        owner.setAttribute('data-review-overflow', '');
+        // A custom property on the scroller invalidates styles on every page.
+        // Only resize the spacer and rail. Report the new height to the rail's
+        // mutation observer before the browser delivers resize notifications.
+        if (!spacer) {
+          spacer = owner.ownerDocument.createElement('div');
+          spacer.className = 'docx-review__spacer';
+          spacer.setAttribute('aria-hidden', 'true');
+          owner.append(spacer);
+        }
+        spacer.style.height = next + 'px';
+        owner.setAttribute('data-review-overflow', String(next));
+        column?.style.setProperty('--docx-review-scroll-floor', Math.max(next, scroll) + 'px');
       } else {
-        owner.style.removeProperty('--docx-review-overflow');
-        owner.style.removeProperty('--docx-review-scroll-floor');
+        spacer?.remove();
+        spacer = null;
+        column?.style.removeProperty('--docx-review-scroll-floor');
         owner.removeAttribute('data-review-overflow');
       }
       owner.scrollTop = scroll;

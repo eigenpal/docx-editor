@@ -682,7 +682,7 @@
 
 /* Zoom and the side panel change where the rail ends, even in a wide window.
    Keep both floating controls outside the scroll area that holds the cards. */
-.demo-app .demo-viewport[data-review-pane] {
+.demo-app .demo-main > .demo-viewport[data-review-pane] {
   margin-block-end: 54px;
 }
 

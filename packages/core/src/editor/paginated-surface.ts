@@ -5296,7 +5296,10 @@ export function mountPaginatedSurface(
     },
 
     caretClientRect: () => {
-      flushLayout();
+      // The compact review card needs the painted line of the comment
+      // (commentRangeStart, CT_MarkupRange, ECMA-376 Part 1, 17.13.4.4).
+      // A geometry read outside readPublished still needs the latest layout.
+      if (publishedReads === 0) flushLayout();
       return caret.clientRect();
     },
     remoteSelectionPending: () => remoteCaret.pending(),

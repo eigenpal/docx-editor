@@ -80,7 +80,7 @@ import {
 import { useRailWindow } from './use-rail-window.ts';
 import { createRailOverflow } from '../review/rail-overflow.ts';
 import { revealFocusedReviewField } from '../review/review-field-focus.ts';
-import { railWindowFollowsScroll } from '../review/rail-window.ts';
+import { cardWindowOf, railWindowFollowsScroll } from '../review/rail-window.ts';
 import {
   ReviewCardRailKey,
   ReviewContextKey,
@@ -439,8 +439,8 @@ const ReviewRoot = defineComponent({
       () => exactBand.value
     );
 
-    const cardWindow = computed(
-      () => scrollWindow.value && { ...scrollWindow.value, heights: heights.value }
+    const cardWindow = computed(() =>
+      cardWindowOf(scrollWindow.value, heights.value, metrics.value.spacerHeight)
     );
     const selectionRetainer = shallowRef<CommentDraftTarget | null>(null);
     const draftAnchorY = computed(

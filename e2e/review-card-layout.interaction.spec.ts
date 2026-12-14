@@ -199,6 +199,19 @@ for (const adapter of ['react', 'vue']) {
           return side === 'left' ? strip.x + strip.width <= box.x : box.x + box.width <= strip.x;
         })
         .toBe(true);
+      // The clear margin beside a floating card can cover text on a narrow page.
+      // A click in that margin must reach the page in both reading directions.
+      await expect
+        .poll(() =>
+          active.evaluate((slot, side) => {
+            const frame = slot.getBoundingClientRect();
+            const box = slot.querySelector('[data-testid="review-card"]')!.getBoundingClientRect();
+            const x = side === 'left' ? (frame.left + box.left) / 2 : (frame.right + box.right) / 2;
+            const hit = slot.ownerDocument.elementFromPoint(x, box.top + 10);
+            return hit !== null && !slot.contains(hit);
+          }, side)
+        )
+        .toBe(true);
       await marker.click();
       await expect(active).toContainText('Example 11.');
       await page.getByTestId('review-reply-input').fill('Narrow reply');
@@ -275,10 +288,63 @@ for (const adapter of ['react', 'vue']) {
     expect(await failures.jsonValue()).toEqual([]);
   });
 
+  test(`${adapter} keeps English text clickable beside an Arabic floating card`, async ({
+    page,
+  }, info) => {
+    await open(page, info.project.metadata[adapter + 'Port'], firstPageComments(12), 'ar');
+    const errors = await recordResizeErrors(page);
+    const text = line(page, 'Example 10.');
+    const card = page.getByTestId('review-card').filter({ hasText: 'Example 10.' });
+    await card.click();
+    await aligned(card, text);
+    await page.getByTestId('review-rail').evaluate((rail) => {
+      rail.offsetParent!.scrollTop = 0;
+    });
+    await page.setViewportSize({ width: 980, height: 850 });
+    await expect(page.getByTestId('review-compact-card')).toContainText('Example 10.');
+    await aligned(card, text);
+    // Click the text itself. A keyboard shortcut would miss a card covering the words.
+    await text.dblclick({ position: { x: 10, y: 9 } });
+    await page.getByTestId('review-add-comment').click();
+    await expect(page.getByTestId('review-draft-input')).toBeFocused();
+    await aligned(page.getByTestId('review-draft'), text);
+    expect(await errors.jsonValue()).toEqual([]);
+  });
+
+  test(`${adapter} keeps the caret clear of a floating card within one comment`, async ({
+    page,
+  }, info) => {
+    // Both ends of the first line belong to the same comment range.
+    const bytes = reviewDocument(
+      '<w:p><w:r><w:t>Start</w:t></w:r></w:p><w:p><w:commentRangeStart w:id="1"/>' +
+        `<w:r><w:t>First ${'word '.repeat(24)}last.</w:t></w:r><w:commentRangeEnd w:id="1"/>` +
+        '<w:r><w:commentReference w:id="1"/></w:r></w:p>',
+      ['Wide comment.']
+    );
+    await open(page, info.project.metadata[adapter + 'Port'], bytes);
+    const card = page.getByTestId('review-card');
+    await card.click();
+    await page.setViewportSize({ width: 980, height: 850 });
+    await expect(page.getByTestId('review-compact-card')).toContainText('Wide comment.');
+    await line(page, 'First').click({ position: { x: 12, y: 9 } });
+    const caret = page.locator('[data-docx-caret]').first();
+    for (const key of ['End', 'Home']) {
+      await page.keyboard.press(key);
+      await expect
+        .poll(async () => {
+          const [box, cursor] = await Promise.all([card.boundingBox(), caret.boundingBox()]);
+          if (!box || !cursor || Math.abs(box.y - cursor.y) > 1) return false;
+          return key === 'End' ? box.x + box.width < cursor.x : cursor.x + cursor.width < box.x;
+        })
+        .toBe(true);
+    }
+  });
+
   test(`${adapter} opens the draft beside its text after a crowded stack`, async ({
     page,
   }, info) => {
     await open(page, info.project.metadata[adapter + 'Port'], firstPageComments(22));
+    const failures = await recordResizeErrors(page);
     const text = line(page, 'After comments');
     await text.dblclick({ position: { x: 12, y: 9 } });
     await page.getByTestId('review-add-comment').click();
@@ -323,6 +389,34 @@ for (const adapter of ['react', 'vue']) {
     const card = page.getByTestId('review-card').filter({ hasText: 'Keep this line visible' });
     await aligned(card, text);
     await expect(card).toBeInViewport();
+    expect(await failures.jsonValue()).toEqual([]);
+  });
+
+  test(`${adapter} keeps the reply field and send button visible as a thread grows`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page, info.project.metadata[adapter + 'Port'], firstPageComments(12), 'ar');
+    const errors = await recordResizeErrors(page);
+    await page
+      .getByTestId('review-marker')
+      .and(page.getByTitle(/Example 10\./))
+      .click();
+    const card = page.getByTestId('review-compact-card');
+    const input = page.getByTestId('review-reply-input');
+    const button = page.getByTestId('review-reply-submit');
+    await input.focus();
+    // Keep typing without clicking or refocusing. Either can scroll a clipped field into view.
+    for (let i = 1; i <= 6; i++) {
+      const reply = `Reply number ${i}`;
+      await page.keyboard.type(reply);
+      await page.keyboard.press('Enter');
+      await expect(card).toContainText(reply);
+      await expect(input).toBeFocused();
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    expect(await errors.jsonValue()).toEqual([]);
   });
 
   test(`${adapter} keeps comment controls clear of the zoom bar`, async ({ page }, info) => {
@@ -362,6 +456,7 @@ for (const adapter of ['react', 'vue']) {
     page,
   }, info) => {
     await open(page, info.project.metadata[adapter + 'Port'], firstPageComments(22));
+    const failures = await recordResizeErrors(page);
     const text = line(page, 'After comments');
     const rail = page.getByTestId('review-rail');
     await rail.evaluate((el) => {
@@ -377,6 +472,7 @@ for (const adapter of ['react', 'vue']) {
     await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(1);
     await page.getByTestId('review-draft-cancel').click();
     await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(1);
+    expect(await failures.jsonValue()).toEqual([]);
   });
 
   test(`${adapter} keeps a short page still when a crowded draft opens and closes`, async ({
@@ -513,6 +609,10 @@ for (const adapter of ['react', 'vue']) {
     await card.click();
     const input = page.getByTestId('review-reply-input');
     await input.fill('Reply to note three');
+    // Firefox can finish scrolling the newly focused input on the next frame.
+    // Start the reader's scroll only after the field has come into view.
+    await expect(input).toBeFocused();
+    await expect(input).toBeInViewport({ ratio: 1 });
     await rail.evaluate((el) => {
       el.offsetParent!.scrollTop = 0;
     });

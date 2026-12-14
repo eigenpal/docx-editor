@@ -14,6 +14,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // pending one, and the rail renders with a new heights map on every pass.
 
 import { hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { revealFocusedReviewField } from './review-field-focus.ts';
 
 /** Reports a rendered card's height and keeps it current while the card stays mounted. */
 export interface ReviewSlotSizer {
@@ -108,8 +109,13 @@ export function createReviewSlotSizer(
         const key = owners.get(target);
         if (key === undefined || observedBy.get(target) !== observer) continue;
         const height = target.offsetHeight;
+        // A reply (comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) grows the
+        // thread without resizing the viewport. Only follow the field in that slot.
+        const previous = reported.get(key);
+        if (previous !== undefined && height > 0 && height !== previous)
+          revealFocusedReviewField(target, height - previous);
         if (!deferResize) send(key, height);
-        else if (reported.get(key) === height) changed.delete(target);
+        else if (previous === height) changed.delete(target);
         else changed.set(target, { key, height });
       }
       if (changed.size && !frames.has(view)) frames.set(view, view.requestAnimationFrame(deliver));

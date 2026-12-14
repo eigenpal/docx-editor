@@ -87,6 +87,17 @@ describe('reads in the task of an outside change', () => {
     expect(editor.can({ type: 'toggleList', kind: 'bullet' }).ok).toBe(true);
   });
 
+  test('a floating review card can read the painted caret without finishing layout', () => {
+    const editor = open(p('Start'));
+    growThenUndoOutside(editor);
+    expect(pending(editor)).toBe(true);
+    editor.surface!.readPublished(() => editor.getCaretRect());
+    expect(pending(editor)).toBe(true);
+    // A direct geometry request still needs the latest document.
+    editor.getCaretRect();
+    expect(pending(editor)).toBe(false);
+  });
+
   test('getCurrentPage() and commands run the pending pass first', () => {
     const editor = open(p('Start'));
     growThenUndoOutside(editor);

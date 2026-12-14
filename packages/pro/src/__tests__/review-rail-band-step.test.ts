@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   RAIL_BAND_STEP,
+  cardWindowOf,
   cardInRailWindow,
   RAIL_OVERSCAN,
   observeRailWindow,
@@ -58,8 +59,33 @@ describe('the stepped rail band', () => {
       scroller.dispatchEvent(new Event('scroll'));
       await new Promise((resolve) => setTimeout(resolve, 30));
     };
-    return { bands, scrollTo, stop };
+    return { bands, scroller, scrollTo, stop };
   }
+
+  test('adding space above a suggestion keeps the same cards mounted', async () => {
+    const { bands, scroller, scrollTo, stop } = observe(false);
+    try {
+      await scrollTo(1800);
+      scroller.setAttribute('data-review-overflow', '642');
+      await scrollTo(2442);
+      expect(bands).toEqual([steppedRailWindow(0, VIEW), steppedRailWindow(1800, VIEW)]);
+      const heights = new Map([['note', 100]]);
+      const before = cardWindowOf(bands.at(-1)!, heights)!;
+      const after = cardWindowOf(bands.at(-1)!, heights, 642)!;
+      expect(after.top).toBe(before.top + 642);
+      expect(after.bottom).toBe(before.bottom + 642);
+      expect(after.heights).toBe(heights);
+
+      // At the first card, a restack can move the page without a scroll event.
+      await scrollTo(0);
+      expect(bands.at(-1)).toEqual(steppedRailWindow(-642, VIEW));
+      scroller.setAttribute('data-review-overflow', '1400');
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(bands.at(-1)).toEqual(steppedRailWindow(-1400, VIEW));
+    } finally {
+      stop();
+    }
+  });
 
   test('reports nothing for a scroll inside one step', async () => {
     const { bands, scrollTo, stop } = observe(false);

@@ -84,7 +84,7 @@ import {
 import { reviewRootsOf, sameEntries } from '../review/review-roots.ts';
 import { createRailOverflow } from '../review/rail-overflow.ts';
 import { revealFocusedReviewField } from '../review/review-field-focus.ts';
-import { railWindowFollowsScroll } from '../review/rail-window.ts';
+import { cardWindowOf, railWindowFollowsScroll } from '../review/rail-window.ts';
 import { ReviewRenderedCard } from './review-list-slot.tsx';
 import { ReviewRailMetricsContext } from './useReviewRailMetrics.ts';
 import { isCompactReviewColumn } from '../review/rail-metrics.ts';
@@ -330,7 +330,10 @@ function ReviewRoot({
   // The stepped band, except where the compact card stands on the band's own edge.
   const exactBand = railWindowFollowsScroll(compact, roots, review.activeKey);
   const window_ = useRailWindow(editor, railRef, !documentAbsent && !hidden, exactBand);
-  const cardWindow = useMemo(() => window_ && { ...window_, heights }, [window_, heights]);
+  const cardWindow = useMemo(
+    () => cardWindowOf(window_, heights, metrics.spacerHeight),
+    [window_, heights, metrics.spacerHeight]
+  );
   // What `useReviewRailMetrics()` reads inside the rail: the geometry plus the presentation.
   const railMetrics = useMemo(() => ({ ...metrics, compact }), [metrics, compact]);
 
@@ -622,7 +625,7 @@ function ReviewRoot({
   );
   const markerLayer = <ReviewMarkers scale={metrics.scale} offset={metrics.top} window={window_} />;
   // Compact: the strip shows the markers, and only the ACTIVE decision gets a card —
-  // floated at column width, pinned just inside the viewport's right edge, over the page.
+  // floated over the page at the edge that leaves the caret visible when possible.
   // The full run of cards has nowhere honest to be at this width; one at a time does.
   const activeRoot = compact
     ? (roots.find((entry) => entry.key === review.activeKey) ?? null)
