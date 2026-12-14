@@ -522,6 +522,7 @@ export const wordFeatures: WordFeature[] = [
   {
     id: 'tables.editing',
     name: 'Table insertion & cell editing',
+    docsLink: '/docs/2.x/guides/navigation#move-the-caret-with-the-keyboard',
     category: 'tables',
     editing: 'full',
     rendering: 'full',
@@ -654,7 +655,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine wrap modes. Paragraphs keep their spacing below header drawings, and square wrapping respects text distances, quarter turns, and cell margins. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
+      'Both adapters let you drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Paragraphs keep their spacing below header drawings, and square wrapping respects text distances, quarter turns, and cell margins. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
   },
   {
     id: 'images.bmp-webp',
@@ -1001,7 +1002,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Use the review pane to review text, formatting, and supported table suggestions with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
+      'Review text, formatting, and supported table suggestions in the pane or balloons with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration and can keep existing ones.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {

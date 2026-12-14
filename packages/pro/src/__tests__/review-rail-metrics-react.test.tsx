@@ -26,8 +26,10 @@ import {
   LocaleProvider,
   ReviewRailContext,
   useDocxEditor,
+  useEditorState,
 } from '@docx-editor.dev/react';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { repeatKey } from '../../../react/test/repeat-key.ts';
 import { reviewModule } from '../index.ts';
 import {
   DocxEditorReview,
@@ -64,6 +66,9 @@ async function settle(ms = 30): Promise<void> {
 }
 
 async function waitFor(predicate: () => boolean, attempts = 60): Promise<void> {
+  // A layout effect can satisfy the condition before the editor's
+  // microtask notifications arrive. Drain those inside act as well.
+  await act(async () => {});
   for (let i = 0; i < attempts && !predicate(); i++) await settle(25);
 }
 
@@ -190,15 +195,69 @@ describe('useReviewRailMetrics (React)', () => {
     );
   });
 
+  for (const mode of ['stable', 'keyed', 'conditional', 'moving']) {
+    test(`a ${mode} custom column follows the caret during key repeat`, async () => {
+      function LiveColumn() {
+        const ref = useRef<HTMLDivElement>(null);
+        const metrics = useReviewRailMetrics(ref);
+        const offset = useEditorState((state) => state.selectionRange?.head.offset ?? 0);
+        if (mode === 'conditional' && offset % 2 !== 0) return null;
+        return (
+          <>
+            {mode === 'moving' && offset % 2 !== 0 && <div className="test-banner" />}
+            <div
+              key={mode === 'keyed' || mode === 'moving' ? offset : undefined}
+              ref={ref}
+              data-testid="custom-rail"
+              data-metrics={JSON.stringify(metrics)}
+              style={{ position: 'absolute' }}
+            >
+              {offset}
+            </div>
+          </>
+        );
+      }
+      const view = mount(<LiveColumn />);
+      const column = () => columnOf(view.container);
+      await waitFor(() => readMetrics(column())?.left === EXPECTED_AT_100.left);
+      const surface = captured!.surface!;
+      const start = { paragraphId: surface.session.paragraphIds()[0]!, offset: 0 };
+      await act(async () => {
+        surface.type('a'.repeat(90));
+        surface.setSelection({ anchor: start, head: start });
+      });
+      const first = column();
+      expect(first?.textContent).toBe('0');
+      await repeatKey(view.container, 'ArrowRight', 90);
+      expect(column()?.textContent).toBe('90');
+      expect(column() === first).toBe(mode === 'stable');
+      expect(readMetrics(column())?.left).toBe(EXPECTED_AT_100.left);
+      expect(scroller(view.container).style.getPropertyValue('--docx-review-gutter')).not.toBe('');
+      // Verify that the observer follows the live element.
+      insertBanner(scroller(view.container));
+      const shiftedTop = EXPECTED_AT_100.top + BANNER_HEIGHT;
+      await waitFor(() => readMetrics(column())?.top === shiftedTop);
+      expect(readMetrics(column())?.top).toBe(shiftedTop);
+    });
+  }
+
   test('a zoom change updates the scale', async () => {
     const view = mount(<CustomColumn />);
     const column = () => columnOf(view.container);
     await waitFor(() => readMetrics(column())?.left === EXPECTED_AT_100.left);
-    act(() => {
-      captured!.setZoom(1.5);
-    });
-    await waitFor(() => readMetrics(column())?.scale === 2);
-    expect(readMetrics(column())?.scale).toBe(2);
+    const errors = spyOn(console, 'error');
+    try {
+      act(() => {
+        captured!.setZoom(1.5);
+      });
+      await waitFor(() => readMetrics(column())?.scale === 2);
+      expect(readMetrics(column())?.scale).toBe(2);
+      expect(errors.mock.calls.some(([message]) => String(message).includes('flushSync'))).toBe(
+        false
+      );
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   test('ignores the loading placeholder and survives its removal', async () => {

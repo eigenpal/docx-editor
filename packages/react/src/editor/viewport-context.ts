@@ -4,7 +4,11 @@
 // there it scrolls away with the pages. A part below the viewport renders its overlay into the
 // viewport's parent element instead, the same place as a sibling of the viewport.
 
-import { createContext, useContext, useLayoutEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
+
+/** Place overlays before paint. React 18 warns about layout effects on the server. */
+export const useBeforePaintEffect =
+  typeof globalThis.document === 'undefined' ? useEffect : useLayoutEffect;
 
 /** True below `DocxEditor.Viewport`. */
 export const InsideViewportContext = createContext(false);
@@ -28,7 +32,7 @@ export interface ViewportOverlayHost {
 export function useViewportOverlayHost(viewport: HTMLElement | null): ViewportOverlayHost {
   const inside = useContext(InsideViewportContext);
   const [target, setTarget] = useState<{ host: HTMLElement; scoped: boolean } | null>(null);
-  useLayoutEffect(() => {
+  useBeforePaintEffect(() => {
     const host = inside ? (viewport?.parentElement ?? null) : null;
     setTarget(host ? { host, scoped: host.closest('.docx-editor') !== null } : null);
   }, [inside, viewport]);

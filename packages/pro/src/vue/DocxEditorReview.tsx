@@ -612,6 +612,7 @@ const ReviewRoot = defineComponent({
       drafting: draftAnchorY.value !== null,
       review: reviewActions.value,
       allItems: allReview.items.value,
+      unfilteredActivatedKey: allReview.activatedKey.value,
       byId: byId.value,
       measure: observeSlot,
     });
