@@ -281,7 +281,10 @@ export function collaborationServerExtension(
 
   const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
     if (!store.hold || holdMs === 0) return;
-    if (releasing.has(roomName) || renewing.has(roomName)) throw refusal('room-upgrade-pending');
+    if (releasing.has(roomName) || renewing.has(roomName)) {
+      emit({ type: 'room-upgrade-deferred', roomName, heldBy: serverId });
+      throw refusal('room-upgrade-pending');
+    }
     const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
     if ((await store.hold(roomName, holder, null)) === false) {
       const current = await store.load(roomName);

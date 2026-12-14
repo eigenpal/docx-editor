@@ -100,6 +100,8 @@ export interface CollaborationRoomStorage {
    * (`owner` is null), require no live holder. For renewal and release, require a live
    * hold by `owner`. Return false on conflict. Save must check the owner in the same transaction
    * as the state digest. Without these checks, stop the old servers before starting new ones.
+   * Resolve or reject only when the storage operation can no longer change the lock.
+   * A client timeout alone cannot prevent a delayed write from changing a later lock.
    */
   hold?(
     roomName: string,
@@ -185,12 +187,12 @@ export type CollaborationServerEvent =
     }
   | {
       /**
-       * Another server holds a saved room of an earlier format open, so this server did not
-       * upgrade it. Clients get `room-upgrade-pending` and try again.
+       * Another server holds the room, or this server still has a pending lock operation.
+       * Clients get `room-upgrade-pending` and try again.
        */
       readonly type: 'room-upgrade-deferred';
       readonly roomName: string;
-      /** The server that holds the room. */
+      /** The lock owner. This server's ID indicates a pending renewal or release. */
       readonly heldBy: string;
     }
   | {

@@ -359,49 +359,69 @@ for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
   });
 }
 
-test('a late release cannot remove a new hold after the old lease expires', async () => {
-  const memory = memoryStorage();
-  const roomId = await storedRoom(memory, 'RETRY');
-  let finishRelease!: () => void;
-  const released = new Promise<void>((resolve) => {
-    finishRelease = resolve;
-  });
-  const extension = collaborationServerExtension({
-    storage: {
-      ...memory.storage,
-      async hold(name, holder, owner) {
-        if (!holder) await released;
-        return memory.storage.hold!(name, holder, owner);
+test.each(['release', 'renewal'] as const)(
+  'a late %s cannot change a new hold after the old lease expires',
+  async (operation) => {
+    const memory = memoryStorage();
+    const roomId = await storedRoom(memory, 'RETRY');
+    let finishOperation!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finishOperation = resolve;
+    });
+    let pending = false;
+    const events: CollaborationServerEvent[] = [];
+    const extension = collaborationServerExtension({
+      serverId: 'server-a',
+      holdMs: 1200,
+      onEvent: (event) => events.push(event),
+      storage: {
+        ...memory.storage,
+        async hold(name, holder, owner) {
+          if (owner && (holder ? 'renewal' : 'release') === operation) {
+            pending = true;
+            await finished;
+          }
+          return memory.storage.hold!(name, holder, owner);
+        },
       },
-    },
-  });
-  let deny = true;
-  const server = new Hocuspocus({
-    extensions: [extension],
-    quiet: true,
-    async afterLoadDocument() {
-      if (deny) throw new Error('Rejected by host');
-    },
-  });
-  try {
-    await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
-    deny = false;
-    // Storage would allow a new claim, but the delayed release still carries this server's ID.
-    memory.holders.set(roomId, { ...memory.holders.get(roomId)!, until: Date.now() - 1 });
-    await expect(server.openDirectConnection(roomId)).rejects.toThrow('room-upgrade-pending');
-    finishRelease();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const connection = await server.openDirectConnection(roomId);
+    });
+    let deny = true;
+    const server = new Hocuspocus({
+      extensions: [extension],
+      quiet: true,
+      async afterLoadDocument() {
+        if (deny) {
+          if (operation === 'renewal') await until(() => pending, 'renewal to start');
+          throw new Error('Rejected by host');
+        }
+      },
+    });
     try {
-      expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+      deny = false;
+      // Storage would allow a new claim, but the delayed write still carries this server's ID.
+      expect(pending).toBe(true);
+      memory.holders.delete(roomId);
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('room-upgrade-pending');
+      expect(events).toContainEqual({
+        type: 'room-upgrade-deferred',
+        roomName: roomId,
+        heldBy: 'server-a',
+      });
+      finishOperation();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const connection = await server.openDirectConnection(roomId);
+      try {
+        expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
+      } finally {
+        await connection.disconnect();
+      }
     } finally {
-      await connection.disconnect();
+      finishOperation();
+      await extension.onDestroy();
     }
-  } finally {
-    finishRelease();
-    await extension.onDestroy();
   }
-});
+);
 
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();
