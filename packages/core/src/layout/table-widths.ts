@@ -279,6 +279,9 @@ function gridColumnWidthsPt(cols: readonly OoxmlElement[]): readonly (number | u
 
 /** One cell's grid footprint and stated width preference. */
 export interface CellWidthClaim {
+  /** ECMA-376 Part 1, w:gridBefore and w:gridAfter (CT_DecimalNumber, §17.4.15 and §17.4.14).
+   * A gap can carry w:wBefore or w:wAfter (CT_TblWidth, §17.4.86 and §17.4.85). */
+  readonly skipped?: boolean;
   readonly start: number;
   readonly span: number;
   readonly preferred: PreferredWidth;
@@ -610,13 +613,35 @@ export function resolveColumnWidthsPt(input: {
   }
   const resolved: number[] = [];
   if (unsettled > 0) {
-    // Nothing states these columns. Give them what the content width has left over, capped
-    // at the mean of the stated columns so a `w:gridBefore` band or one unstated column
-    // cannot swallow the whole page, and floored so none collapses.
+    // In fixed layout (w:tblLayout, CT_TblLayoutType, ECMA-376 §17.4.52,
+    // ST_TblLayoutType §17.18.87), a percentage w:tcW (CT_TblWidth, §17.4.71)
+    // is a share of w:tblW (CT_TblWidth, §17.4.63). Where w:gridCol
+    // (CT_TblGridCol, §17.4.16) leaves widths open, divide the remainder
+    // between them. Capping it at the mean would inflate the percentage
+    // when the columns stretch to the table width. Keep the proportional
+    // fit for mixed widths. Treating an absolute w:tcW as a hard limit
+    // can wrap a short label and push rows onto an extra page.
+    const shareRemainder =
+      input.layoutFixed &&
+      statedTableWidth > stated &&
+      !input.claims.some((claim) => claim.skipped || claim.preferred.type === 'dxa') &&
+      // A percentage that lost to a wider grid or cell did not determine this width.
+      input.claims.some(
+        ({ start, span, preferred }) =>
+          span === 1 &&
+          preferred.type === 'pct' &&
+          preferred.value > 0 &&
+          settled[start] === (statedTableWidth * preferred.value) / 100
+      );
+    // Otherwise keep an unstated column or a gridBefore gap from taking the whole page.
     const mean =
       stated > 0 ? stated / Math.max(columnCount - unsettled, 1) : available / columnCount;
-    const leftover = Math.max(available - stated, 0) / unsettled;
-    const each = Math.max(Math.min(leftover, mean), MIN_DERIVED_COLUMN_PT);
+    const each = Math.max(
+      shareRemainder
+        ? (statedTableWidth - stated) / unsettled
+        : Math.min((available - stated) / unsettled, mean),
+      MIN_DERIVED_COLUMN_PT
+    );
     for (const width of settled) resolved.push(width ?? each);
   } else {
     for (const width of settled) resolved.push(width!);

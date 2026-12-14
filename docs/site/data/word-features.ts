@@ -529,7 +529,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit uses negative indents, shared border space, and consistent widths across merged cells. Compatibility settings affect percentage widths, border rounding, unequal borders, skipped columns, merged cells, row margins, indents, and border gaps. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit accounts for negative indents, shared borders, and merged cells. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
