@@ -7,6 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // (`useRailWindow` in each adapter), which only decide when to observe.
 
 import { hostWindowOf } from '@docx-editor.dev/core/editor';
+import { revealFocusedReviewField } from './review-field-focus.ts';
 
 /**
  * How far outside the visible scroll window a card still mounts, in pixels.
@@ -123,7 +124,12 @@ export function observeRailWindow(
   };
   sync();
   scroller.addEventListener('scroll', onScroll, { passive: true });
-  const observer = new view.ResizeObserver(onScroll);
+  const observer = new view.ResizeObserver(() => {
+    onScroll();
+    // Resizing can put a focused field below the viewport. Never pull the
+    // reader back to that field when they scroll the document themselves.
+    revealFocusedReviewField(rail);
+  });
   observer.observe(scroller);
   return () => {
     if (frame !== 0) view.cancelAnimationFrame(frame);
@@ -131,4 +137,18 @@ export function observeRailWindow(
     scroller.removeEventListener('scroll', onScroll);
     observer.disconnect();
   };
+}
+
+/**
+ * A long comment (comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) can be
+ * taller than the overscan. Keep its slot while any of it intersects the band.
+ * Without it the scroll height can shrink and bring the slot back in a loop.
+ */
+export function cardInRailWindow(
+  band: (RailWindow & { readonly heights?: ReadonlyMap<string, number> }) | null | undefined,
+  top: number | null,
+  key: string
+): boolean {
+  if (top === null || !band) return true;
+  return top <= band.bottom && (top >= band.top || top + (band.heights?.get(key) ?? 0) >= band.top);
 }

@@ -15,21 +15,35 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
 
-const PARAGRAPHS = 400;
-
-export function lateCommentDocx(): Uint8Array {
+export function lateCommentDocx({ split = false, extra = 0, count = 400 } = {}): Uint8Array {
+  // A range can start on a continuation page of the same paragraph (p, CT_P,
+  // ECMA-376 Part 1, 17.3.1.22). Its end and reference share the comment ID
+  // (commentRangeEnd, CT_MarkupRange, 17.13.4.3 and commentReference, CT_Markup, 17.13.4.5).
+  const prefix = split ? '<w:r><w:t>' + 'word '.repeat(1800) + '</w:t></w:r>' : '';
   const paragraphs: string[] = [];
-  for (let index = 0; index < PARAGRAPHS; index += 1) {
+  for (let index = 0; index < count; index += 1) {
     const text = `<w:r><w:t>Paragraph ${index} with some words</w:t></w:r>`;
     paragraphs.push(
-      index === PARAGRAPHS - 1
-        ? `<w:p><w:commentRangeStart w:id="1"/>${text}<w:commentRangeEnd w:id="1"/>` +
+      index === count - 1
+        ? `<w:p>${prefix}<w:commentRangeStart w:id="1"/>${text}<w:commentRangeEnd w:id="1"/>` +
             '<w:r><w:commentReference w:id="1"/></w:r></w:p>'
         : `<w:p>${text}</w:p>`
     );
   }
+  const comments = ['Late note.'];
+  for (let id = 2; id <= extra + 1; id++) {
+    paragraphs.push(
+      `<w:p><w:commentRangeStart w:id="${id}"/><w:r><w:t>Target ${id}</w:t></w:r>` +
+        `<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r></w:p>`
+    );
+    comments.push(`Note ${id}. ${'Long reply. '.repeat(id)}`);
+  }
+  return reviewDocument(paragraphs.join(''), comments);
+}
+
+export function reviewDocument(body: string, comments: string[] = []): Uint8Array {
   const filler: string[] = [];
-  for (let line = 1, total = 0; total < 700 * 1024; line += 1) {
+  for (let line = 1, total = 0; comments.length && total < 700 * 1024; line += 1) {
     const text = `<l>filler line ${line} carrying a little ordinary sentence text.</l>`;
     filler.push(text);
     total += text.length;
@@ -50,13 +64,21 @@ export function lateCommentDocx(): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId2" Type="${COMMENTS_REL}" Target="comments.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${paragraphs.join('')}<w:sectPr/></w:body></w:document>`
+      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`
     ),
     'word/comments.xml': strToU8(
-      `<w:comments xmlns:w="${W}"><w:comment w:id="1" w:author="Reviewer">` +
-        '<w:p><w:r><w:t>Late note.</w:t></w:r></w:p></w:comment></w:comments>'
+      `<w:comments xmlns:w="${W}">` +
+        comments
+          .map(
+            (text, index) =>
+              `<w:comment w:id="${index + 1}" w:author="Reviewer"><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:comment>`
+          )
+          .join('') +
+        '</w:comments>'
     ),
-    'customXml/item1.xml': strToU8(`<filler>${filler.join('')}</filler>`),
+    ...(filler.length
+      ? { 'customXml/item1.xml': strToU8(`<filler>${filler.join('')}</filler>`) }
+      : {}),
   });
 }
 

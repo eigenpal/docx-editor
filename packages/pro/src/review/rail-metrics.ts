@@ -47,7 +47,7 @@ export interface ReviewRailMetrics {
   readonly side: 'left' | 'right';
   /**
    * The `left` value, relative to {@link ReviewRailMetrics.left}, that puts a 300px card
-   * fully inside the visible area with a 12px inset from its edge on the column's side. Use it while
+   * inside the visible area with a 12px inset. The packaged rail also clears its markers. Use it while
    * {@link ReviewRailMetrics.compact} is true. `null` until there is a page to measure.
    */
   readonly compactCardLeft: number | null;
@@ -60,7 +60,10 @@ export interface ReviewRailMetrics {
 }
 
 /** The measured part of {@link ReviewRailMetrics}; `compact` comes from the adapter. */
-export type ReviewRailGeometry = Omit<ReviewRailMetrics, 'compact'>;
+export type ReviewRailGeometry = Omit<ReviewRailMetrics, 'compact'> & {
+  /** Only the packaged compact rail shrinks its cards to clear the controls. */
+  readonly compactWidth?: number;
+};
 
 /** The value before the first measurement: 100% zoom, no offset, nothing to place against. */
 export const INITIAL_REVIEW_RAIL_METRICS: ReviewRailMetrics = Object.freeze({
@@ -78,6 +81,9 @@ export const RAIL_GUTTER = 16;
 export const COMPACT_CARD_WIDTH = 300;
 /** Air between a compact card's right edge and the viewport's. */
 export const COMPACT_CARD_INSET = 12;
+// The add-comment button reaches 40px into the page. Leave another 8px
+// so the floating card cannot intercept that button or the marker strip.
+const CONTROL_SPACE = 48;
 
 /**
  * The painted surface, never the loading placeholder: `DocxEditor.Loading` renders its own
@@ -145,28 +151,23 @@ export function measureReviewRailMetrics(rail: HTMLElement, scale: number): Revi
   }
   const origin = parent.scrollLeft - frame.left - parent.clientLeft;
   const top = box.top - frame.top - parent.clientTop + parent.scrollTop;
-  if (side === 'left') {
-    // The column's own width, open or closed, so its right edge keeps one gutter off the page.
-    const left = box.left + origin - RAIL_GUTTER - rail.offsetWidth;
-    // The viewport's left edge in rail-local coordinates, plus the inset.
-    return {
-      scale,
-      top,
-      left,
-      side,
-      compactCardLeft: parent.scrollLeft + COMPACT_CARD_INSET - left,
-    };
+  const left =
+    side === 'left'
+      ? box.left + origin - RAIL_GUTTER - rail.offsetWidth
+      : box.right + origin + RAIL_GUTTER;
+  const min = parent.scrollLeft - left + COMPACT_CARD_INSET;
+  const max = parent.scrollLeft - left + parent.clientWidth - COMPACT_CARD_INSET;
+  // Use the visible edge when horizontal scrolling moves the markers offscreen.
+  // Only the packaged compact rail has a strip of controls to keep clear.
+  if (rail.hasAttribute('data-compact')) {
+    const start = side === 'left' ? Math.max(min, rail.offsetWidth + CONTROL_SPACE) : min;
+    const end = side === 'left' ? max : Math.min(max, -CONTROL_SPACE);
+    const compactWidth = Math.min(COMPACT_CARD_WIDTH, Math.max(0, end - start));
+    const compactCardLeft = side === 'left' ? start : end - compactWidth;
+    return { scale, top, left, side, compactCardLeft, compactWidth };
   }
-  const left = box.right + origin + RAIL_GUTTER;
-  return {
-    scale,
-    top,
-    left,
-    side,
-    // The viewport's right edge in rail-local coordinates, minus a card and its inset.
-    compactCardLeft:
-      parent.scrollLeft + parent.clientWidth - left - COMPACT_CARD_WIDTH - COMPACT_CARD_INSET,
-  };
+  const compactCardLeft = side === 'left' ? min : max - COMPACT_CARD_WIDTH;
+  return { scale, top, left, side, compactCardLeft };
 }
 
 /** Whether two measurements place every card identically. */
@@ -176,7 +177,8 @@ export function sameReviewRailMetrics(a: ReviewRailGeometry, b: ReviewRailGeomet
     a.top === b.top &&
     a.left === b.left &&
     a.side === b.side &&
-    a.compactCardLeft === b.compactCardLeft
+    a.compactCardLeft === b.compactCardLeft &&
+    a.compactWidth === b.compactWidth
   );
 }
 
@@ -219,7 +221,7 @@ export type ReviewRailObservation = (() => void) & { readonly measure: () => voi
 export function observeReviewRailMetrics(
   rail: HTMLElement,
   source: RenderScaleSource,
-  onMeasure: (metrics: ReviewRailGeometry) => void,
+  onMeasure: (metrics: ReviewRailGeometry, resizing: boolean) => void,
   options: ObserveReviewRailMetricsOptions = {}
 ): ReviewRailObservation {
   const parent = rail.offsetParent as HTMLElement | null;
@@ -227,9 +229,9 @@ export function observeReviewRailMetrics(
   let surface: HTMLElement | null = null;
   let resize: ResizeObserver | null = null;
 
-  const measure = (): void => {
+  const measure = (resizing = false): void => {
     options.beforeMeasure?.(parent);
-    onMeasure(measureReviewRailMetrics(rail, source.getRenderScale()));
+    onMeasure(measureReviewRailMetrics(rail, source.getRenderScale()), resizing);
   };
   // Every element whose size can move the first page inside the container.
   const bind = (): void => {
@@ -247,12 +249,12 @@ export function observeReviewRailMetrics(
     for (let node = surface; node && node !== parent; node = node.parentElement) {
       targets.add(node);
     }
-    resize = new view.ResizeObserver(sync);
+    resize = new view.ResizeObserver(() => sync(true));
     for (const target of targets) resize.observe(target);
   };
-  function sync(): void {
+  function sync(resizing = false): void {
     if (findReviewRailSurface(parent) !== surface) bind();
-    measure();
+    measure(resizing);
   }
 
   bind();
@@ -329,7 +331,16 @@ export function reviewRailPlacementProblem(rail: HTMLElement): string | null {
   return null;
 }
 
-const printed = new Set<string>();
+let printed = new Set<string>();
+
+/** Give each simulated page its own warning history in the serial test runner. */
+export function isolateRailWarningsForTest(): () => void {
+  const previous = printed;
+  printed = new Set();
+  return () => {
+    printed = previous;
+  };
+}
 
 /** Print a placement warning once per page, in development builds only. */
 export function warnReviewRailMetrics(message: string): void {

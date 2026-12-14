@@ -204,7 +204,7 @@ onUnmounted(() => {
 .perf-hud {
   position: absolute;
   bottom: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 50;
   display: flex;
   flex-direction: column;

@@ -76,6 +76,14 @@ A refused write returns `false` and does not throw. `selectionAnchorY` is the se
 
 The packaged `DocxEditorReview.AddComment` and `DocxEditorReview.Draft` parts provide this workflow. For placement in custom cards, see [Custom cards in the review rail](/docs/2.x/recipes/custom-review-cards).
 
+## Follow a comment in the review rail
+
+The rail places each card beside the line where its range starts, even when a paragraph spans pages. When pages finish loading or text moves, the cards follow the text. Open a card to align it with its line. Scroll up to reach earlier cards on a crowded first page. In a narrow viewport, select a marker to open its card.
+
+The packaged draft follows the original selection when the page layout changes or a collaborator inserts text before it. If you leave the range or a collaborator removes the selected text, the editor keeps your draft and refuses submission. Copy your draft, cancel it, and select the intended text before you start another comment.
+
+Each card keeps its unsent reply when you scroll, change zoom, or switch cards. If the thread disappears, copy your reply from the recovery panel. Loading another document clears unsaved drafts.
+
 ## Read and update threads
 
 `useReview().items` holds comments and revisions. This example lists comments with a reply button:

@@ -194,12 +194,28 @@ export class CaretAnchors {
     return found && shown ? { paragraphId: shown.paragraphId, offset: found.offset } : null;
   }
 
-  private anchorOf(point: EditorPoint): AnchoredPoint | null {
+  // Keep the selected characters at both ends of a comment range (commentRangeStart
+  // and commentRangeEnd, CT_MarkupRange, ECMA-376 Part 1, 17.13.4.4 and 17.13.4.3).
+  // The caret can move inside the range without changing either of its endpoints.
+  readonly retain = (range: CollaborationEditorSelection) => {
+    if (!this.deps.viewIsCurrent()) return null;
+    const start = this.anchorOf(range.anchor, true);
+    const end = this.anchorOf(range.head);
+    if (!start || !end) return null;
+    return () => {
+      if (!this.deps.viewIsCurrent()) return null;
+      const anchor = this.resolve(start);
+      const head = this.resolve(end);
+      return anchor && head ? { anchor, head } : null;
+    };
+  };
+
+  private anchorOf(point: EditorPoint, preferNext = false): AnchoredPoint | null {
     const paragraph = this.deps.logicalIdOf(point.nodeId);
     const text = this.shownText(point.nodeId);
     if (text === null) return null;
     const layout = paragraphLayout(this.deps.registry, paragraph, this.deps.embedOf, text);
-    const anchor = layout ? anchorAt(layout, point.offset) : null;
+    const anchor = layout ? anchorAt(layout, point.offset, preferNext) : null;
     return anchor ? { paragraph, anchor } : null;
   }
 

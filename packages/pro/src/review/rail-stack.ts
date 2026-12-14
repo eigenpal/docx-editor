@@ -13,6 +13,27 @@ export interface RailStackEntry {
   readonly isActive?: boolean;
 }
 
+/**
+ * Put the draft beside the start of its range (commentRangeStart, CT_MarkupRange,
+ * ECMA-376 Part 1, 17.13.4.4). Otherwise a long run of earlier cards can put the
+ * focused input below the viewport. An already open card keeps its place. If it
+ * shares the line, put the draft right after it, ahead of the other closed cards.
+ */
+export function withDraftSlot(
+  roots: readonly RailStackEntry[],
+  key: string,
+  anchorY: number | null
+): readonly RailStackEntry[] {
+  if (anchorY === null) return roots;
+  const active = roots.findIndex((entry) => entry.isActive && entry.anchorY !== null);
+  const at =
+    roots[active]?.anchorY === anchorY
+      ? active + 1
+      : roots.findIndex((entry) => entry.anchorY !== null && entry.anchorY > anchorY);
+  const draft = { key, anchorY, isActive: active < 0 };
+  return at < 0 ? [...roots, draft] : [...roots.slice(0, at), draft, ...roots.slice(at)];
+}
+
 export interface RailStackOptions {
   /** CSS pixels between cards. */
   readonly gap: number;
@@ -22,6 +43,8 @@ export interface RailStackOptions {
   readonly collapseAfterPx: number;
   /** A card's height in CSS pixels, full or collapsed. */
   readonly heightOf: (key: string, collapsed: boolean) => number;
+  /** A host card can stay taller than the standard header even when folded. */
+  readonly measuredHeights?: ReadonlyMap<string, number>;
   /** Whether this card may collapse at all. The open card never does. */
   readonly collapsible: (entry: RailStackEntry) => boolean;
 }
@@ -31,6 +54,10 @@ export interface RailStack {
   readonly positions: ReadonlyMap<string, number>;
   /** The cards pushed far enough from their text to collapse. */
   readonly collapsed: ReadonlySet<string>;
+  /** Extra scroll space needed above the first page, in CSS pixels. */
+  readonly overflow: number;
+  /** Bottom of the last slot, in CSS pixels from the first page. */
+  readonly bottom: number;
 }
 
 /**
@@ -50,8 +77,13 @@ export function stackRailCards(
   const positions = new Map<string, number>();
   const collapsed = new Set<string>();
   const { gap, scale } = options;
-  const span = (entry: RailStackEntry, folded: boolean) =>
-    (options.heightOf(entry.key, folded) + gap) / scale;
+  const span = (height: number) => (height + gap) / scale;
+  // Custom cards need not use the packaged summary, which hides on collapse.
+  // Reserve at least the measured height for a folded slot in either direction.
+  const slotHeight = (entry: RailStackEntry, folded: boolean) =>
+    folded
+      ? Math.max(options.heightOf(entry.key, true), options.measuredHeights?.get(entry.key) ?? 0)
+      : options.heightOf(entry.key, false);
   const folds = (entry: RailStackEntry, top: number) =>
     entry.anchorY !== null &&
     Math.abs(top - entry.anchorY) * scale > options.collapseAfterPx &&
@@ -74,25 +106,30 @@ export function stackRailCards(
     positions.set(entry.key, top);
     const folded = folds(entry, top);
     if (folded) collapsed.add(entry.key);
-    cursor = top + span(entry, folded);
+    cursor = top + span(slotHeight(entry, folded));
   }
   // Upward from the pinned card: each earlier card ends above the card after it.
   for (let index = pinned - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     const below = positions.get(entries[index + 1]!.key)!;
-    const place = (folded: boolean) => {
-      const limit = below - span(entry, folded);
+    const place = (height: number) => {
+      const limit = below - span(height);
       return entry.anchorY === null ? limit : Math.min(entry.anchorY, limit);
     };
     // Decide from the FOLDED height, which never changes. The rail measures a card as it is
     // drawn, so a folded card reports its folded height as its full one on the next pass. A
     // decision from that height unfolded the card, which then measured full and folded
     // again, until React gave up on the loop.
-    const folded = folds(entry, place(true));
+    const folded = folds(entry, place(options.heightOf(entry.key, true)));
     if (folded) collapsed.add(entry.key);
-    positions.set(entry.key, place(folded));
+    positions.set(entry.key, place(slotHeight(entry, folded)));
   }
-  return { positions, collapsed };
+  const first = entries[0];
+  const overflow = first ? Math.max(0, -(positions.get(first.key) ?? 0) * scale) : 0;
+  // Reserve the entire run even when the last slots are not mounted. Otherwise
+  // scrolling to the end of one tall comment only reveals the next scroll step.
+  const bottom = entries.length ? cursor * scale - gap : 0;
+  return { positions, collapsed, overflow, bottom };
 }
 
 /**
@@ -119,4 +156,17 @@ export function stackReviewPositions(
       collapsible: () => false,
     }
   ).positions;
+}
+
+/** In a narrow viewport the draft stays at the selection. Move an overlapping open card
+ * below it. Keep the card mounted so it keeps any unfinished reply. All values are pixels. */
+export function compactCardTop(
+  card: number | null,
+  draft: number | null,
+  cardHeight: number,
+  draftHeight: number,
+  gap: number
+): number | null {
+  if (card === null || draft === null || card + cardHeight + gap <= draft) return card;
+  return Math.max(card, draft + draftHeight + gap);
 }

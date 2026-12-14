@@ -1080,7 +1080,8 @@
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
     "compareDocuments": "Dokumente vergleichen",
-    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen."
+    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen.",
+    "commentTargetLost": "Die ursprüngliche Auswahl hat sich geändert. Kopieren Sie den Entwurf, brechen Sie den Vorgang ab und wählen Sie den Text erneut aus."
   },
   "imageAltText": {
     "description": "Beschreibung",

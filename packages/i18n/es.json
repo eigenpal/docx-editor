@@ -1364,7 +1364,8 @@
     "changeAnnouncement": "{change} de {author}: {text}",
     "replyTargetResolved": "El cambio se resolvió, por lo que la respuesta no se publicó.",
     "compareDocuments": "Comparar documentos",
-    "emptyInBalloons": "No se muestran elementos en este panel. Los cambios visibles se abren en globos."
+    "emptyInBalloons": "No se muestran elementos en este panel. Los cambios visibles se abren en globos.",
+    "commentTargetLost": "La selección original ha cambiado. Copia el borrador, cancélalo y vuelve a seleccionar el texto."
   },
   "textFormField": {
     "title": "Opciones del campo de formulario de texto",

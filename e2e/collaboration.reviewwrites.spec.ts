@@ -435,6 +435,59 @@ test('a comment in a table cell streams to the peer', async ({ browser, page: cr
   await expect(remote).toHaveText(anchored);
 });
 
+// WordprocessingML stores the range around an occurrence, even if a run (r, CT_R,
+// ECMA-376 Part 1, 17.3.2.25) repeats the same text (t, CT_Text, 17.3.3.31).
+for (const removed of ['first', 'middle']) {
+  test(
+    'a draft on the middle word follows a peer deletion of the ' + removed + ' word',
+    async ({ browser, page: creator }) => {
+      const joiner = await connectedPeers(browser, creator, EDITABLE);
+      await ensureReviewPaneOpen(joiner);
+      const { locator: first, text: initial } = await firstTextParagraph(creator);
+      await first.click();
+      await creator.keyboard.press('Home');
+      await creator.keyboard.insertText('here here here ');
+      const remote = (await firstTextParagraph(joiner)).locator;
+      await expect(remote).toHaveText('here here here ' + initial);
+      const select = async (page: typeof creator, start: number, length: number) => {
+        await page.keyboard.press('Home');
+        for (let i = 0; i < start; i++) await page.keyboard.press('ArrowRight');
+        for (let i = 0; i < length; i++) await page.keyboard.press('Shift+ArrowRight');
+      };
+      await remote.click();
+      await select(joiner, 5, 4);
+      await joiner.getByTestId('review-add-comment').click();
+      const draft = joiner.getByTestId('review-draft-input');
+      await draft.fill('Only the middle word');
+      await first.click();
+      await select(creator, removed === 'first' ? 0 : 5, 5);
+      await creator.keyboard.press('Backspace');
+      await expect(remote).toHaveText('here here ' + initial);
+      await joiner.getByTestId('review-draft-submit').click();
+      if (removed === 'middle') {
+        await expect(joiner.getByTestId('review-draft')).toContainText(
+          'The original selection changed'
+        );
+        await expect(draft).toHaveValue('Only the middle word');
+        for (const page of [creator, joiner]) expect(await reviewItems(page)).toHaveLength(0);
+        return;
+      }
+      await expect(draft).toHaveCount(0);
+      for (const page of [creator, joiner]) {
+        await expect
+          .poll(async () => (await reviewItems(page)).map((item) => item.text))
+          .toEqual(['Only the middle word']);
+        // Check the saved commentRangeStart and commentRangeEnd (CT_MarkupRange,
+        // 17.13.4.4 and 17.13.4.3). The selected copy now starts the paragraph.
+        const xml = documentXml(await savePackageBytes(page));
+        const [before, rest] = xml.split('<w:commentRangeStart');
+        expect(before!.replace(/<[^>]*>/g, '').trim()).toBe('');
+        expect(rest?.split('<w:commentRangeEnd')[0]?.replace(/^[^>]*>|<[^>]*>/g, '')).toBe('here');
+      }
+    }
+  );
+}
+
 test('concurrent comments keep distinct ids on both peers', async ({ browser, page: creator }) => {
   const joiner = await connectedPeers(browser, creator, EDITABLE);
   await ensureReviewPaneOpen(creator);

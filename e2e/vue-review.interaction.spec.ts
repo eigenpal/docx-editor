@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
-import { closeDemoPanel, openDemoSettings } from './demo-settings.ts';
+import { closeDemoPanel, openDemoSettings, openReviewColumn } from './demo-settings.ts';
 
 const VUE_URL = 'http://localhost:5274/';
 const CLEAN_URL = `${VUE_URL}?fixture=review-clean-demo.docx`;
@@ -28,19 +28,8 @@ async function openContextMenu(page: Page): Promise<{ x: number; y: number }> {
   return { x, y };
 }
 
-async function ensureReviewPaneOpen(page: Page): Promise<void> {
-  const rail = page.locator('[data-testid="review-rail"]');
-  await expect(rail).toBeAttached({ timeout: 15_000 });
-  if (await rail.evaluate((node) => node.hasAttribute('data-open'))) return;
-  const toggle = page.locator('.docx-toolbar [data-slot="review.comments"]').first();
-  await expect(toggle).toBeVisible();
-  await expect(toggle).not.toHaveAttribute('data-disabled', '');
-  await toggle.click();
-  await expect(rail).toHaveAttribute('data-open', '');
-}
-
 test.describe('Vue review chrome', () => {
-  test('right-click lists review.addComment before other packaged rows end', async ({ page }) => {
+  test('right-click lists Add a comment between Link and Page break', async ({ page }) => {
     await waitForEditor(page, CLEAN_URL);
     const click = await openContextMenu(page);
     const menu = await page.locator('.docx-contextmenu').boundingBox();
@@ -50,7 +39,7 @@ test.describe('Vue review chrome', () => {
     const slots = await page
       .locator('.docx-contextmenu [data-slot]')
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-slot')));
-    expect(slots.at(-1)).toBe('review.addComment');
+    expect(slots.slice(-3)).toEqual(['text.link', 'review.addComment', 'insert.pageBreak']);
     await expect(page.getByRole('menuitem', { name: /Add a comment/i })).toBeVisible();
   });
 
@@ -97,7 +86,7 @@ test.describe('Vue review chrome', () => {
 
   test('toolbar review button opens the review rail', async ({ page }) => {
     await waitForEditor(page, CLEAN_URL);
-    await ensureReviewPaneOpen(page);
+    await openReviewColumn(page);
   });
 
   test('header chrome shows Header and Options opens the menu', async ({ page }) => {
@@ -123,7 +112,7 @@ test.describe('Vue review chrome', () => {
 
   test('commented fixture renders existing review cards', async ({ page }) => {
     await waitForEditor(page, COMMENTED_URL);
-    await ensureReviewPaneOpen(page);
+    await openReviewColumn(page);
     await expect(page.locator('[data-testid="review-card"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(page.getByTestId('review-card')).toBeVisible();
     await expect(page.getByTestId('review-card')).toContainText('Check this.');
@@ -131,7 +120,7 @@ test.describe('Vue review chrome', () => {
 
   test('Add a comment opens a draft and submits through the rail', async ({ page }) => {
     await waitForEditor(page, CLEAN_URL);
-    await ensureReviewPaneOpen(page);
+    await openReviewColumn(page);
     await page.locator('.docx-paragraph-fragment').first().click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.locator('[data-testid="review-add-comment"]').click();

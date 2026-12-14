@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Review cards move beside their text when pages laid out in the background are published, such as the later pages of a large document while it opens or after an edit. Before, a card on a late page stayed where the first pages placed it until another change. Fixes #2887
+Review cards follow their text as pages load and stay accessible when many comments share a page. Drafts preserve unsent replies and track the selected words when a collaborator edits repeated text. Fixes #2887

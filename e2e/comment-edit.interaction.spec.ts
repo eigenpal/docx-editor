@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { commentEditFixture } from './comment-edit-fixture';
+import { recordResizeErrors } from './review-resize-errors';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 
 declare global {
@@ -39,12 +40,11 @@ async function commentText(page: Page) {
         .find((x) => x.kind === 'comment' && x.author === 'Demo Reviewer')?.text
   );
 }
-for (const [adapter, port] of [
-  ['react', 5273],
-  ['vue', 5274],
-] as const) {
+for (const adapter of ['react', 'vue'] as const) {
   test.describe(`${adapter} comment editing`, () => {
-    test.beforeEach(async ({ page }) => open(page, adapter, port));
+    test.beforeEach(async ({ page }, info) =>
+      open(page, adapter, info.project.metadata[adapter + 'Port'])
+    );
     test('save keeps its primary color on hover and disabled states stay stable', async ({
       page,
     }) => {
@@ -136,6 +136,7 @@ for (const [adapter, port] of [
     test('mouse Edit routes select-all, typing, and clipboard paste into the draft only', async ({
       page,
       context,
+      browserName,
     }) => {
       await ownCard(page).getByTestId('review-comment-actions').click();
       await page.getByTestId('review-edit').click();
@@ -144,13 +145,53 @@ for (const [adapter, port] of [
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.type('Keyboard edit');
       await expect(field).toHaveValue('Keyboard edit');
-      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-      await page.evaluate(() => navigator.clipboard.writeText('Pasted draft'));
+      if (browserName === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.evaluate(() => navigator.clipboard.writeText('Pasted draft'));
+      } else {
+        // WebKit and Firefox do not grant Chromium's clipboard-write permission.
+        await field.fill('Pasted draft');
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.press('ControlOrMeta+C');
+        await field.fill('Keyboard edit');
+        await expect(field).toHaveValue('Keyboard edit');
+      }
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.press('ControlOrMeta+V');
       await expect(field).toHaveValue('Pasted draft');
       await expect(page.locator('.docx-pages')).toContainText('Review this paragraph.');
       expect(await commentText(page)).toBe('Original comment.');
+    });
+    test('a resize keeps focus in the selected edit or reply field', async ({ page }) => {
+      const failures = await recordResizeErrors(page);
+      await ownCard(page).click();
+      await ownCard(page).getByTestId('review-comment-actions').click();
+      await page.getByTestId('review-edit').click();
+      const edit = page.getByTestId('review-edit-input');
+      const reply = page.getByTestId('review-reply-input');
+      const rail = page.getByTestId('review-rail');
+      for (const [field, width, mode] of [
+        [edit, 980, 'compact'],
+        [reply, 1600, 'open'],
+      ] as const) {
+        await field.fill('Keep this ' + mode);
+        await field.evaluate((el: HTMLInputElement | HTMLTextAreaElement) =>
+          el.setSelectionRange(2, 7, 'backward')
+        );
+        await page.setViewportSize({ width, height: 900 });
+        await expect(rail).toHaveAttribute('data-' + mode, '');
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue('Keep this ' + mode);
+        expect(
+          await field.evaluate((el: HTMLInputElement | HTMLTextAreaElement) => [
+            el.selectionStart,
+            el.selectionEnd,
+            el.selectionDirection,
+          ])
+        ).toEqual([2, 7, 'backward']);
+      }
+      await expect(edit).toHaveValue('Keep this compact');
+      expect(await failures.jsonValue()).toEqual([]);
     });
     test('draft survives a closed card and a viewing-mode change', async ({ page }) => {
       await ownCard(page).getByTestId('review-comment-actions').click();
@@ -173,6 +214,57 @@ for (const [adapter, port] of [
         window.__commentEdit.exec({ type: 'setEditingMode', mode: 'editing' })
       );
       await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled();
+    });
+    test('a new load cannot inherit a comment draft for the same range', async ({ page }) => {
+      const select = () =>
+        page.evaluate(() => {
+          const editor = window.__commentEdit;
+          const target = editor.getReviewItems().find((item) => item.kind === 'comment')!;
+          if (target.kind !== 'comment') throw Error('Expected comment');
+          const blockId = target.item.range!.start.paragraphId;
+          editor.exec({
+            type: 'setSelection',
+            range: { anchor: { blockId, offset: 0 }, head: { blockId, offset: 6 } },
+          });
+        });
+      await select();
+      await page.getByTestId('review-add-comment').click();
+      const field = page.getByTestId('review-draft-input');
+      await field.fill('Keep this in the original document');
+      await page.evaluate(
+        (bytes) => window.__commentEdit.load(new Uint8Array(bytes)),
+        commentEditFixture()
+      );
+      await expect(field).toHaveCount(0);
+      await select();
+      await page.getByTestId('review-add-comment').click();
+      await expect(field).toHaveValue('');
+    });
+    test('keeps unsent replies for recovery on deletion and clears them on a new load', async ({
+      page,
+    }) => {
+      await ownCard(page).click();
+      const input = page.getByTestId('review-reply-input');
+      await input.fill('My unsent response');
+      await page.evaluate(() => {
+        const editor = window.__commentEdit;
+        const target = editor.getReviewItems().find((item) => item.text === 'Original comment.')!;
+        editor.deleteReviewItem(target.key);
+      });
+      const recovery = page.getByTestId('review-draft-recovery');
+      await expect(recovery.getByRole('textbox')).toHaveValue('My unsent response');
+      await expect(recovery.getByRole('textbox')).toHaveAttribute('readonly', '');
+      await page.evaluate(() => window.__commentEdit.exec({ type: 'undo' }));
+      await expect(recovery).toHaveCount(0);
+      await ownCard(page).click();
+      await expect(input).toHaveValue('My unsent response');
+      await page.evaluate(
+        (bytes) => window.__commentEdit.load(new Uint8Array(bytes)),
+        commentEditFixture()
+      );
+      await ownCard(page).click();
+      await expect(input).toHaveValue('');
+      await expect(recovery).toHaveCount(0);
     });
     test('deleted comments leave a recoverable draft without recreating the comment', async ({
       page,

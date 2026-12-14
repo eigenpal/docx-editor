@@ -69,7 +69,7 @@ export function createReviewRevisionTicker(input: {
   readonly selectionAnchor: () => number | null;
   readonly authorFilterKey: () => string;
   /**
-   * The published layout, compared by identity. Card placements come from it, and pages laid
+   * The published layout’s identity token. Card placements depend on the layout, and pages laid
    * out in background tasks (a large open, or the pages after the screen after an edit)
    * publish a new layout without moving a revision, the caret, or the active item.
    */

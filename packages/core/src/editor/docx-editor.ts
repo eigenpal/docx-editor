@@ -16,6 +16,7 @@ import { moduleOptions, type PaginatedSurfaceRuntimeOptions } from './surface-ru
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
 import { reviewChangesLocked } from './command-protection.ts';
+import { reviewPosition } from '../layout/review-support.ts';
 import { createPlacementKeeper, createReviewRanker } from './review-ranking.ts';
 import {
   browserFallbackMeasurer,
@@ -68,7 +69,6 @@ import {
 } from './review-replacement-pairs.ts';
 import { createDocumentProtectionCommands } from './docx-editor-protection.ts';
 import {
-  anchorLineY,
   firstReviewRange,
   reviewItemKey,
   type ReviewItem,
@@ -148,7 +148,11 @@ import { replaceCommandRefusal } from './replace-command-capability.ts';
 import { reviewItemSpan } from './review-item-span.ts';
 import type { TextTarget } from './text-target.ts';
 import { createMountHistoryGroups } from './editor-history-groups.ts';
-import { createLayoutNotice, createPublishSignal } from './surface-publish-signal.ts';
+import {
+  createLayoutNotice,
+  createPublishSignal,
+  publishedLayoutKey,
+} from './surface-publish-signal.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
 import { proposalCapabilityRefusal } from './proposal-capability.ts';
 import { drawingPasteRefusal } from './drawing-paste-target.ts';
@@ -893,7 +897,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         // arming all move without it, and each has no other channel to a host.
         const moved = publishSignal.moved(state, surface);
         if (!reviewVisibilityMoved && moved === 'nothing') return;
-        // Only layout reads (page count, open note's mark): a relayout, still inside its render.
+        // A layout change can move a card, a page number, or an open note's mark.
         // Heard after it, so a host read cannot commit buffered typing in the middle of one.
         if (!reviewVisibilityMoved && moved === 'layout') layoutNotice();
         else emitSelectionChange();
@@ -1585,7 +1589,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     paneOpen: () => reviewPaneOpen,
     selectionAnchor: () => selectionPlacement()?.anchorY ?? null,
     authorFilterKey: () => reviewAuthorVisibility.stateKey,
-    publishedLayout: () => surface?.publishedLayout() ?? null,
+    publishedLayout: () => (surface ? publishedLayoutKey(surface.publishedLayout()) : null),
   });
   const reviewLayout = () => publishedReviewLayout(surface);
 
@@ -1637,10 +1641,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     if (!range || !layout) return null;
     const anchor = anchorIndexOf(layout).get(range.from.paragraphId);
     if (!anchor) return null;
-    return {
-      pageIndex: anchor.pageIndex,
-      anchorY: anchor.contentY + anchorLineY(anchor, range.from.paragraphId, range.from.offset),
-    };
+    const point = reviewPosition(anchor, range.from.paragraphId, range.from.offset);
+    return { pageIndex: point.pageIndex, anchorY: point.y };
   }
 
   /** Which item is open, as the SURFACE reports it — it also paints the band. */

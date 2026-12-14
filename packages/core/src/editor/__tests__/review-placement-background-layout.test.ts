@@ -24,6 +24,7 @@ import {
   revisionItemsOf,
 } from '@docx-editor.dev/core/store';
 import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
+import { measureWith } from './note-display-mark-relayout.fixture.ts';
 import { progressiveOpenPending } from '../surface-progressive-open.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -50,7 +51,7 @@ function body(): string {
 }
 
 /** With `filler`, an unused part large enough that the open lays its pages out over tasks. */
-function docx(filler: boolean): Uint8Array {
+function docx(filler: boolean, content = body()): Uint8Array {
   const files: Record<string, Uint8Array> = {
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -61,7 +62,7 @@ function docx(filler: boolean): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
     ),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body()}</w:body></w:document>`
+      `<w:document xmlns:w="${W}"><w:body>${content}</w:body></w:document>`
     ),
   };
   if (filler) {
@@ -149,10 +150,17 @@ afterEach(() => {
   while (disposers.length > 0) disposers.pop()!();
 });
 
-function mount(filler: boolean): { editor: DocxEditorInstance; container: HTMLElement } {
+function mount(
+  filler: boolean,
+  content?: string
+): { editor: DocxEditorInstance; container: HTMLElement } {
   const container = document.createElement('div');
   document.body.append(container);
-  const editor = createDocxEditor({ document: docx(filler), fonts: [], modules: [reviewModule()] });
+  const editor = createDocxEditor({
+    document: docx(filler, content),
+    fonts: [],
+    modules: [reviewModule()],
+  });
   editor.attach(container);
   disposers.push(() => {
     editor.destroy();
@@ -162,6 +170,27 @@ function mount(filler: boolean): { editor: DocxEditorInstance; container: HTMLEl
 }
 
 describe('review placements after pages laid out in background tasks', () => {
+  test('a font change moves a card without an edit or a page count change', async () => {
+    // rFonts (CT_Fonts, ECMA-376 Part 1, 17.3.2.26). A wider face wraps the first paragraph.
+    const { editor } = mount(
+      false,
+      '<w:p><w:r><w:rPr><w:rFonts w:ascii="Example"/></w:rPr><w:t>' +
+        'word '.repeat(24) +
+        '</w:t></w:r></w:p><w:p><w:ins w:id="9" w:author="Reviewer"><w:r><w:t>change</w:t></w:r></w:ins></w:p><w:sectPr/>'
+    );
+    measureWith(editor, 3);
+    await drain();
+    const view = rail(editor);
+    disposers.push(view.dispose);
+    const before = view.shown();
+    measureWith(editor, 6);
+    await drain();
+    const after = placementOf(editor);
+    expect(after.pageIndex).toBe(before.pageIndex);
+    expect(after.anchorY!).toBeGreaterThan(before.anchorY!);
+    expect(view.shown()).toEqual(after);
+  });
+
   test('a card on a late page moves beside its words when a large open finishes', async () => {
     const { editor } = mount(true);
     // The rail starts when the document mounts, while only the first pages are laid out.
@@ -202,7 +231,13 @@ describe('review placements after pages laid out in background tasks', () => {
     surface.session.applyTreeOps([
       { op: 'splitParagraph', paragraphId: first.paragraphId, offset: 0 },
     ]);
-    await until(() => !container.hasAttribute('data-docx-layout-pending'));
+    // The session schedules an outside edit first. The background flag is still absent
+    // until the scheduled pass starts, so wait for both stages.
+    await until(
+      () =>
+        surface.publishedLayout().revision === surface.session.packageRevision() &&
+        !container.hasAttribute('data-docx-layout-pending')
+    );
     await drain();
     const settled = placementOf(editor);
     expect(surface.publishedLayout().pages.length).toBe(pagesBefore);

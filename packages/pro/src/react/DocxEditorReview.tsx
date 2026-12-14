@@ -44,7 +44,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
-import type { ReviewRevisionKind, SelectionPin } from '@docx-editor.dev/core/contracts/editor';
+import { pinCommentDraft, type CommentDraftTarget } from '../review/comment-draft-target.ts';
+import type { ReviewRevisionKind } from '@docx-editor.dev/core/contracts/editor';
 import { hostDocumentOf, isDomNode, reviewPaneListsItem } from '@docx-editor.dev/core/editor';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
 import {
@@ -61,7 +62,7 @@ import {
 } from '@docx-editor.dev/react';
 import { cloneReviewCard, listCardTemplate, partitionReviewChildren } from './review-composition';
 import { COMPACT_CARD_WIDTH, RAIL_OVERSCAN, useRailMetrics } from './use-rail-geometry';
-import { useRailWindow } from './use-rail-window';
+import { useBeforePaintEffect, useRailWindow } from './use-rail-window';
 import { useCardSizer } from './use-review-card-heights.ts';
 import { useReview, type ReviewItemView } from './useReview';
 import { useReviewAuthorInfo } from './review-author-styles';
@@ -69,7 +70,7 @@ import { ResolvedDisclosureProvider } from './review-comment-resolution.tsx';
 import { hasFormattingBalloon } from './review-balloon-anchor.ts';
 import { listenForCommentClicks } from '../review/comment-click-opens-pane.ts';
 import type { ReviewProps } from './review-types.ts';
-import { stackRailCards } from '../review/rail-stack.ts';
+import { compactCardTop, stackRailCards, withDraftSlot } from '../review/rail-stack.ts';
 import {
   ReviewCardRailContext,
   ReviewContext,
@@ -81,6 +82,8 @@ import {
   type ReviewRailValue,
 } from './review-context.ts';
 import { reviewRootsOf, sameEntries } from '../review/review-roots.ts';
+import { createRailOverflow } from '../review/rail-overflow.ts';
+import { revealFocusedReviewField } from '../review/review-field-focus.ts';
 import { railWindowFollowsScroll } from '../review/rail-window.ts';
 import { ReviewRenderedCard } from './review-list-slot.tsx';
 import { ReviewRailMetricsContext } from './useReviewRailMetrics.ts';
@@ -327,6 +330,7 @@ function ReviewRoot({
   // The stepped band, except where the compact card stands on the band's own edge.
   const exactBand = railWindowFollowsScroll(compact, roots, review.activeKey);
   const window_ = useRailWindow(editor, railRef, !documentAbsent && !hidden, exactBand);
+  const cardWindow = useMemo(() => window_ && { ...window_, heights }, [window_, heights]);
   // What `useReviewRailMetrics()` reads inside the rail: the geometry plus the presentation.
   const railMetrics = useMemo(() => ({ ...metrics, compact }), [metrics, compact]);
 
@@ -358,30 +362,15 @@ function ReviewRoot({
   // A comment being composed, before anything is written. Held here rather than committed
   // empty: an empty `w:comment` is a real comment in the file, and abandoning the box would
   // leave one behind for every time someone changed their mind.
-  const [draftAnchorY, setDraftAnchorY] = useState<number | null>(null);
-  const selectionPinRef = useRef<{
-    editor: NonNullable<ReturnType<typeof useDocxEditor>>;
-    pin: SelectionPin;
-  } | null>(null);
-  const releaseSelectionPin = useCallback(() => {
-    const retained = selectionPinRef.current;
-    if (!retained) return;
-    retained.editor.releaseSelection(retained.pin);
-    selectionPinRef.current = null;
-  }, []);
+  const [draft, setDraft] = useState<CommentDraftTarget | null>(null);
+  const draftAnchorY = draft?.anchorY(review.selectionAnchorY) ?? null;
   const beginDraft = useCallback(() => {
-    if (!editor || readOnly) return;
-    const anchorY = editor.getSelectionPlacement()?.anchorY ?? null;
-    if (anchorY === null) return;
-    // Pin the range before the compose box takes focus, or the browser drops the highlight
-    // off the very words the comment is about.
-    releaseSelectionPin();
-    const pin = editor.retainSelection();
-    if (!pin) return;
-    selectionPinRef.current = { editor, pin };
+    if (!editor || readOnly || draft) return;
+    const target = pinCommentDraft(editor, () => setDraft(null));
+    if (!target) return;
     setReviewPaneOpen(true);
-    setDraftAnchorY(anchorY);
-  }, [editor, readOnly, releaseSelectionPin, setReviewPaneOpen]);
+    setDraft(target);
+  }, [editor, readOnly, draft, setReviewPaneOpen]);
   useEffect(() => {
     // Not registered while READ-ONLY either: the registry's `requestCommentDraft` reports
     // whether anything served the request, and a handler that accepts and then refuses made
@@ -390,34 +379,24 @@ function ReviewRoot({
     return railRegistry?.registerCommentDraft(beginDraft);
   }, [beginDraft, hidden, readOnly, railRegistry]);
   const endDraft = useCallback(() => {
-    releaseSelectionPin();
-    setDraftAnchorY(null);
-    // Back to the document. Closing the box unmounts it, and without this the user landed on
-    // `<body>` with Tab restarting at the top of the page.
+    draft?.release();
+    setDraft(null);
     editor?.focus();
-  }, [editor, releaseSelectionPin]);
-  useEffect(() => releaseSelectionPin, [releaseSelectionPin]);
+  }, [draft, editor]);
+  useEffect(() => () => draft?.release(), [draft]);
   useEffect(() => {
-    if (open || draftAnchorY === null) return;
-    // Closing the pane abandons its uncommitted draft. Release the pinned range without
-    // moving focus away from the toolbar control that closed it.
-    releaseSelectionPin();
-    setDraftAnchorY(null);
-  }, [open, draftAnchorY, releaseSelectionPin]);
+    if (!open || (draft && draft.editor !== editor)) setDraft(null);
+  }, [open, draft, editor]);
 
   // The compose CARD stacks with the cards, because it is one: rendered outside the run it
   // landed on top of the card the caret had just been sent to, and its anchor IS that
   // card's anchor, so nothing about its own position could have avoided the collision. The
   // BUTTON does not stack — it sits against the page instead, where nothing else is.
   const composeAnchorY = draftAnchorY ?? review.selectionAnchorY;
-  const stackInput = useMemo(() => {
-    if (draftAnchorY === null) return roots;
-    // In document order, AFTER anything already at that height: the comments already there
-    // were made before this selection, and later is below.
-    const at = roots.findIndex((entry) => entry.anchorY !== null && entry.anchorY > draftAnchorY);
-    const compose = { key: COMPOSE_KEY, anchorY: draftAnchorY };
-    return at === -1 ? [...roots, compose] : [...roots.slice(0, at), compose, ...roots.slice(at)];
-  }, [roots, draftAnchorY]);
+  const stackInput = useMemo(
+    () => withDraftSlot(roots, COMPOSE_KEY, draftAnchorY),
+    [roots, draftAnchorY]
+  );
 
   // An unmeasured card — below the virtualization window, or in its first frame — reserves
   // an estimate derived from ITS OWN text, not a flat constant. The estimate's error is the
@@ -438,24 +417,27 @@ function ReviewRoot({
   }, [heights, roots]);
 
   // The open card stays beside its text; see `stackRailCards`.
-  const { stacked, collapsedKeys } = useMemo(() => {
-    const { positions, collapsed } = stackRailCards(
-      stackInput.map((entry) => ({
-        key: entry.key,
-        anchorY: entry.anchorY,
-        isActive: 'isActive' in entry && entry.isActive,
-      })),
-      {
-        gap,
-        scale: metrics.scale,
-        collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
-        heightOf: (key, folded) =>
-          folded ? COLLAPSED_CARD_HEIGHT : (estimatedHeights.get(key) ?? DEFAULT_CARD_HEIGHT),
-        collapsible: (entry) => entry.key !== COMPOSE_KEY,
-      }
-    );
-    return { stacked: positions, collapsedKeys: collapsed };
-  }, [stackInput, estimatedHeights, gap, metrics.scale]);
+  const { stacked, collapsedKeys, overflow, bottom } = useMemo(() => {
+    const { positions, collapsed, overflow, bottom } = stackRailCards(stackInput, {
+      gap,
+      scale: metrics.scale,
+      collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
+      measuredHeights: heights,
+      heightOf: (key, folded) =>
+        folded ? COLLAPSED_CARD_HEIGHT : (estimatedHeights.get(key) ?? DEFAULT_CARD_HEIGHT),
+      collapsible: (entry) => entry.key !== COMPOSE_KEY,
+    });
+    return { stacked: positions, collapsedKeys: collapsed, overflow, bottom };
+  }, [stackInput, heights, estimatedHeights, gap, metrics.scale]);
+  const [space] = useState(createRailOverflow);
+  useBeforePaintEffect(() => {
+    const rail = expanded && stack && !documentAbsent && !hidden ? railRef.current : null;
+    space.update(rail, overflow, bottom > 0 ? metrics.top + bottom : 0);
+  }, [space, expanded, stack, documentAbsent, hidden, overflow, bottom, metrics.top]);
+  useBeforePaintEffect(() => space.dispose, [space]);
+  useBeforePaintEffect(() => {
+    revealFocusedReviewField(railRef.current);
+  }, [metrics.scale, compact, draftAnchorY]);
   // Compact takes the RAW anchor: the stacking run pushes the box below the estimated
   // heights of cards that, compact, render as small markers — phantom content, so a box
   // stacked below it floated far under the selection it is about.
@@ -510,7 +492,13 @@ function ReviewRoot({
   const value = useMemo<ReviewRailValue>(
     () => ({
       ...cardRail,
-      review: { ...review, items },
+      review: {
+        ...review,
+        items,
+        comment: draft
+          ? (text, author) => draft.submit(review.comment, text, author)
+          : review.comment,
+      },
       allItems: allReview.items,
       unfilteredActivatedKey: allReview.activatedKey,
       byId,
@@ -527,6 +515,7 @@ function ReviewRoot({
       items,
       byId,
       slotRef,
+      draft,
       draftAnchorY,
       composeTop,
       compact,
@@ -563,7 +552,17 @@ function ReviewRoot({
     onMouseDown: guardMousedown,
     // `right: 0` from the stylesheet is the fallback for a host with no painted surface to
     // measure; once there is one, the rail is placed against its edge instead.
-    style: metrics.left === null ? undefined : { left: metrics.left, right: 'auto' },
+    style:
+      metrics.left === null
+        ? undefined
+        : {
+            left: metrics.left,
+            right: 'auto',
+            '--docx-review-compact-width':
+              compact && metrics.compactWidth !== undefined
+                ? metrics.compactWidth + 'px'
+                : undefined,
+          },
   };
 
   // Root parts and card parts are separate scopes. A root render prop remains the legacy
@@ -616,7 +615,7 @@ function ReviewRoot({
       collapsed={collapsedKeys}
       scale={metrics.scale}
       offset={metrics.top}
-      window={window_}
+      window={cardWindow}
     >
       {rootChildren.rest}
     </ReviewList>
@@ -631,7 +630,7 @@ function ReviewRoot({
   // An active item whose page has produced no placement yet has no anchor; the card still
   // has to appear (the click asked for it), so it takes the top of the visible band the
   // way the expanded list keeps unplaced cards in the column.
-  const compactTop =
+  const activeTop =
     activeRoot === null
       ? null
       : activeRoot.anchorY !== null
@@ -639,6 +638,13 @@ function ReviewRoot({
         : window_ !== null && Number.isFinite(window_.top)
           ? window_.top + RAIL_OVERSCAN + 24
           : null;
+  const compactTop = compactCardTop(
+    activeTop,
+    draft ? composeTop : null,
+    (activeRoot && heights.get(activeRoot.key)) ?? DEFAULT_CARD_HEIGHT,
+    heights.get(COMPOSE_KEY) ?? DEFAULT_CARD_HEIGHT,
+    gap
+  );
   // The same card resolution as ReviewList, from the same template: the List part's
   // children (render prop, `Card` part, or part overrides plus extra children), else the
   // root's. Without it compact swaps in the packaged parts the host hid or replaced.
@@ -662,11 +668,12 @@ function ReviewRoot({
   ) : null;
   const compactCard =
     activeRoot && compactTop !== null && metrics.compactCardLeft !== null && compactCardInner ? (
-      <ReviewItemContext.Provider value={activeRoot}>
+      <ReviewItemContext.Provider key={activeRoot.key} value={activeRoot}>
         <ReviewThreadContext.Provider value={byId}>
           <div
             className="docx-review__slot docx-review__slot--compact"
             data-testid="review-compact-card"
+            ref={slotRef(activeRoot.key)}
             style={{
               position: 'absolute',
               top: compactTop,
@@ -726,7 +733,7 @@ function ReviewRoot({
                         collapsed={collapsedKeys}
                         scale={metrics.scale}
                         offset={metrics.top}
-                        window={window_}
+                        window={cardWindow}
                       />
                     ) : (
                       <>

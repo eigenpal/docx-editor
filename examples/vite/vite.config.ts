@@ -116,8 +116,11 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/react/dist/index.mjs'),
             },
             { find: '@', replacement: path.join(monorepoRoot, 'packages/react/src') },
-            // examples/shared imports it, and node_modules lookup from there never
-            // reaches this app's workspace link.
+            // The shared language and export controls cannot see this app's workspace links.
+            {
+              find: /^@docx-editor\.dev\/i18n$/,
+              replacement: path.join(monorepoRoot, 'packages/i18n/dist/index.mjs'),
+            },
             {
               find: /^@docx-editor\.dev\/docx-to-markdown$/,
               replacement: path.join(monorepoRoot, 'packages/docx-to-markdown/dist/index.js'),

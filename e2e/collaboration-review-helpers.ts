@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { unzipSync, strFromU8 } from 'fflate';
-import { closeDemoPanel, openDemoSettings } from './demo-settings.ts';
+import { closeDemoPanel, openDemoSettings, openReviewColumn } from './demo-settings.ts';
 
 export interface ReviewWriteItemSnap {
   readonly id: string;
@@ -202,14 +202,7 @@ export async function ensureReviewPaneOpen(page: Page): Promise<void> {
   const settings = await openDemoSettings(page);
   await settings.getByRole('radio', { name: 'Review pane', exact: true }).check();
   await closeDemoPanel(page);
-  const rail = page.locator('[data-testid="review-rail"]');
-  await expect(rail).toBeAttached({ timeout: 20_000 });
-  if (await rail.evaluate((node) => node.hasAttribute('data-open'))) return;
-  const toggle = page.locator('.docx-toolbar [data-slot="review.comments"]').first();
-  await expect(toggle).toBeVisible();
-  await expect(toggle).not.toHaveAttribute('data-disabled', '');
-  await toggle.click();
-  await expect(rail).toHaveAttribute('data-open', '');
+  await openReviewColumn(page);
 }
 
 export async function selectWholeParagraph(page: Page, locator: Locator): Promise<void> {

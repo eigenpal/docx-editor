@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // container and the painted surface report these rects instead.
 
 import { strToU8, zipSync } from 'fflate';
+import { isolateRailWarningsForTest } from '../review/rail-metrics.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -114,6 +115,7 @@ function keepHappyDomObserversAlive(): () => void {
  * anything else falls back to its parent.
  */
 export function installRailGeometry(): () => void {
+  const restoreWarnings = isolateRailWarningsForTest();
   const proto = HTMLElement.prototype;
   const saved = (['clientWidth', 'offsetParent', 'getBoundingClientRect'] as const).map(
     (key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const
@@ -142,6 +144,7 @@ export function installRailGeometry(): () => void {
     },
   });
   return () => {
+    restoreWarnings();
     releaseObservers();
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(proto, key, descriptor);

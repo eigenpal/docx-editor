@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { setDeferredLayoutForTest } from '../../../../core/src/editor/surface-deferred-layout.ts';
+import { pinCommentDraft } from '../../review/comment-draft-target.ts';
 import { reviewModule } from '../../index.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -68,8 +69,8 @@ async function settled(editor: Editor, container: HTMLElement): Promise<void> {
   while (Date.now() < until && pending(editor, container)) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  // Remote passes run in their own task, and the layout notice is a microtask after it.
-  for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(pending(editor, container)).toBe(false);
+  await Promise.resolve();
 }
 
 /** The insertion card's place, as the editor computes it now. */
@@ -78,8 +79,8 @@ function placement(editor: Editor): string {
   return `${card?.pageIndex ?? 'none'}:${card?.anchorY ?? 'none'}`;
 }
 
-test('a peer rail follows a late card that a remote edit moves', async () => {
-  const peers = await harness.pair(zipDocument(body()));
+async function openPeers(content: string) {
+  const peers = await harness.pair(zipDocument(content));
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const container = document.createElement('div');
@@ -88,6 +89,7 @@ test('a peer rail follows a late card that a remote edit moves', async () => {
     const editor = createDocxEditor({
       container,
       document: peer.room.document,
+      author: peer === peers.alice ? 'Alice' : 'Bob',
       fonts: [],
       modules: [reviewModule(), collaborationModule({ session: peer.room.session })],
     });
@@ -109,6 +111,11 @@ test('a peer rail follows a late card that a remote edit moves', async () => {
     expect(packageFingerprint(right)).toBe(packageFingerprint(left));
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
   };
+  return { alice, bob, converged, sync, peers };
+}
+
+test('a peer rail follows a late card that a remote edit moves', async () => {
+  const { alice, bob, converged } = await openPeers(body());
   // Bob's rail, as the review hooks build it: it reads placements only when the review
   // revision moved, and it reads at once each time it hears his editor, also mid-pass.
   let revision = bob.getReviewRevision();
@@ -166,3 +173,207 @@ test('a peer rail follows a late card that a remote edit moves', async () => {
     for (const off of offs) off();
   }
 }, 60_000);
+
+// A posted range must still describe the selected words (commentRangeStart and
+// commentRangeEnd, CT_MarkupRange, ECMA-376 Part 1, 17.13.4.4 and 17.13.4.3).
+const draftBody =
+  '<w:p><w:r><w:t>Start</w:t></w:r></w:p><w:p><w:r><w:t>Look here now</w:t></w:r></w:p><w:sectPr/>';
+
+function select(editor: Editor, index: number, from: number, to = from) {
+  const paragraphId = editor.surface!.session.paragraphIds()[index]!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset: from },
+    head: { paragraphId, offset: to },
+  });
+}
+
+test('the draft follows a peer split above it and publishes a comment at the moved line', async () => {
+  const { alice, bob, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  const before = bob.getSelectionPlacement()!.anchorY;
+  select(alice, 0, 0);
+  alice.surface!.splitParagraph();
+  await converged();
+  const after = bob.getSelectionPlacement()!.anchorY;
+  expect(after).toBeGreaterThan(before);
+  expect(target.anchorY(after)).toBe(after);
+  expect(target.submit((text) => bob.addComment(text).ok, 'A question')).toBe(true);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()[0]?.anchorY).toBe(after);
+});
+
+test('a peer deletion cannot move the draft onto replacement text', async () => {
+  const { alice, bob, sync, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  select(alice, 1, 5, 9);
+  alice.surface!.deleteBackward();
+  sync();
+  expect(target.submit((text) => bob.addComment(text).ok, 'Do not post')).toBe(false);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()).toHaveLength(0);
+});
+
+test('a peer edit before the range must not leave the comment on the old offsets', async () => {
+  const { alice, bob, sync, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  select(alice, 1, 0);
+  alice.surface!.type('Please ');
+  sync();
+  const posted = target.submit((text) => bob.addComment(text).ok, 'A question');
+  target.release();
+  await converged();
+  const item = alice.getReviewItems()[0]?.item;
+  expect(posted).toBe(true);
+  expect(item).toMatchObject({
+    kind: 'comment',
+    range: { start: { offset: 12 }, end: { offset: 16 } },
+  });
+});
+
+test('a backwards draft and its highlight follow reconnect, undo, and redo', async () => {
+  const { alice, bob, peers, sync, converged } = await openPeers(draftBody);
+  select(bob, 1, 9, 5);
+  const surface = bob.surface!;
+  const before = surface.state().selection;
+  const target = pinCommentDraft(bob)!;
+  const retained = surface.retainedSelection()!;
+  const highlight = () =>
+    parseFloat(
+      containers[1]!.querySelector<HTMLElement>('.docx-retained-selection-rect')!.style.left
+    );
+  const start = highlight();
+  const offsets = () => [retained.anchor.offset, retained.head.offset];
+  peers.pause();
+  select(alice, 1, 0);
+  alice.surface!.type('Please ');
+  sync();
+  expect(offsets()).toEqual([9, 5]);
+  peers.resume();
+  await converged();
+  expect(offsets()).toEqual([16, 12]);
+  expect(highlight()).toBeGreaterThan(start);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await converged();
+  expect(offsets()).toEqual([9, 5]);
+  expect(highlight()).toBeCloseTo(start);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await converged();
+  expect(offsets()).toEqual([16, 12]);
+  expect([before.anchor.offset, before.head.offset]).toEqual([9, 5]);
+  expect(target.submit((text) => bob.addComment(text).ok, 'Backwards')).toBe(true);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()[0]?.item).toMatchObject({
+    range: { start: { offset: 12 }, end: { offset: 16 } },
+  });
+});
+
+test('a peer replacement of the same length cannot receive the old draft', async () => {
+  const { alice, bob, peers, sync, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  peers.pause();
+  select(alice, 1, 5, 9);
+  alice.surface!.type('away');
+  sync();
+  peers.resume();
+  await converged();
+  expect(target.submit((text) => bob.addComment(text).ok, 'Do not post')).toBe(false);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()).toHaveLength(0);
+});
+
+for (const removed of [0, 5, 9]) {
+  for (const inside of [false, true]) {
+    test(`a peer deletes repeated text at ${removed} with ${inside ? 'the caret inside the draft' : 'the draft selected'}`, async () => {
+      const { alice, bob, sync, converged } = await openPeers(
+        draftBody.replace('Look here now', 'here here here')
+      );
+      select(bob, 1, 9, 5);
+      const target = pinCommentDraft(bob)!;
+      if (inside) select(bob, 1, 7);
+      select(alice, 1, removed, removed + 5);
+      alice.surface!.deleteBackward();
+      sync();
+      const posted = target.submit((text) => bob.addComment(text).ok, 'The middle word');
+      target.release();
+      await converged();
+      expect(posted).toBe(removed !== 5);
+      if (removed === 5) expect(alice.getReviewItems()).toHaveLength(0);
+      else {
+        const start = removed === 0 ? 0 : 5;
+        expect(alice.getReviewItems()[0]?.item).toMatchObject({
+          range: { start: { offset: start }, end: { offset: start + 4 } },
+        });
+      }
+    });
+  }
+}
+
+test('a peer inserts at the exact start of a draft, then splits before the same word', async () => {
+  const { alice, bob, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  select(alice, 1, 5);
+  alice.surface!.type('right ');
+  await converged();
+  expect(bob.surface!.retainedSelection()).toMatchObject({
+    anchor: { offset: 11 },
+    head: { offset: 15 },
+  });
+  select(alice, 1, 11);
+  alice.surface!.splitParagraph();
+  await converged();
+  expect(target.submit((text) => bob.addComment(text).ok, 'Still here')).toBe(true);
+  target.release();
+  await converged();
+  const paragraphId = alice.surface!.session.paragraphIds()[2]!;
+  expect(alice.getReviewItems()[0]?.item).toMatchObject({
+    range: { start: { paragraphId, offset: 0 }, end: { paragraphId, offset: 4 } },
+  });
+});
+
+test('a caret inside the retained range and its draft move independently on a peer insert', async () => {
+  const { alice, bob, converged } = await openPeers(draftBody);
+  select(bob, 1, 5, 9);
+  const target = pinCommentDraft(bob)!;
+  select(bob, 1, 7);
+  select(alice, 1, 0);
+  alice.surface!.type('Please ');
+  await converged();
+  const range = bob.surface!.retainedSelection()!;
+  expect(bob.surface!.state().selection.head.offset).toBe(14);
+  expect([range.anchor.offset, range.head.offset]).toEqual([12, 16]);
+  expect(target.submit((text) => bob.addComment(text).ok, 'Still here')).toBe(true);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()[0]?.item).toMatchObject({
+    range: { start: { offset: 12 }, end: { offset: 16 } },
+  });
+});
+
+test('a backward draft spans two paragraphs while the caret moves inside the second', async () => {
+  const { alice, bob, converged } = await openPeers(draftBody);
+  const [first, second] = bob.surface!.session.paragraphIds();
+  bob.surface!.setSelection({
+    anchor: { paragraphId: second!, offset: 9 },
+    head: { paragraphId: first!, offset: 2 },
+  });
+  const target = pinCommentDraft(bob)!;
+  select(bob, 1, 6);
+  select(alice, 0, 0);
+  alice.surface!.type('Please ');
+  await converged();
+  expect(target.submit((text) => bob.addComment(text).ok, 'Across paragraphs')).toBe(true);
+  target.release();
+  await converged();
+  expect(alice.getReviewItems()[0]?.item).toMatchObject({
+    range: { start: { offset: 9 }, end: { offset: 9 } },
+  });
+});

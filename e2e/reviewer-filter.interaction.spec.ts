@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
-import { closeDemoPanel, openDemoSettings } from './demo-settings.ts';
+import { closeDemoPanel, openDemoSettings, openReviewColumn } from './demo-settings.ts';
 
 const FIXTURE = 'reviewer-filter.docx';
 const ADAPTERS = ['React', 'Vue'] as const;
@@ -69,11 +69,7 @@ for (const adapter of ADAPTERS) {
 
   test(`${adapter} filters markup, document flow, and review cards by author`, async ({ page }) => {
     await waitForEditor(page, adapter);
-    const rail = page.getByTestId('review-rail');
-    if (!(await rail.evaluate((node) => node.hasAttribute('data-open')))) {
-      await page.locator('.docx-toolbar [data-slot="review.comments"]').first().click();
-    }
-    await expect(rail).toHaveAttribute('data-open', '');
+    await openReviewColumn(page);
     const pages = page.locator('.docx-pages');
     const aliceMarkup = page.locator(
       '.docx-revision-insert[data-review-author="Alice Reviewer"], .docx-revision-delete[data-review-author="Alice Reviewer"]'

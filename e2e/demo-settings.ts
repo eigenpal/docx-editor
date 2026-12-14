@@ -31,3 +31,18 @@ export async function closeDemoPanel(page: Page): Promise<void> {
   await panel.getByRole('button', { name: 'Close the side panel', exact: true }).click();
   await expect(panel).toHaveCount(0);
 }
+
+/** Show the full review column on a viewport wide enough to fit it. */
+export async function openReviewColumn(page: Page): Promise<void> {
+  const rail = page.getByTestId('review-rail');
+  await expect(rail).toBeAttached({ timeout: 20_000 });
+  // The pane remains open as a compact strip until the viewport reports its
+  // new width after the demo panel closes. Toggling then would close the pane.
+  if (!(await rail.evaluate((node) => node.matches('[data-open], [data-compact]')))) {
+    const toggle = page.locator('.docx-toolbar [data-slot="review.comments"]').first();
+    await expect(toggle).toBeVisible();
+    await expect(toggle).not.toHaveAttribute('data-disabled', '');
+    await toggle.click();
+  }
+  await expect(rail).toHaveAttribute('data-open', '');
+}

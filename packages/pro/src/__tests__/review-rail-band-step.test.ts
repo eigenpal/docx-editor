@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   RAIL_BAND_STEP,
+  cardInRailWindow,
   RAIL_OVERSCAN,
   observeRailWindow,
   railWindowFollowsScroll,
@@ -134,4 +135,21 @@ describe('the review root index', () => {
     expect(sameFields({ a: 1, b: 2 }, { a: 1, b: 3 })).toBe(false);
     expect(sameFields<Record<string, number>>({ a: 1 }, { a: 1, b: 2 })).toBe(false);
   });
+});
+
+test('a slot stays mounted until its entire measured card leaves the band', () => {
+  const band = {
+    top: 1200,
+    bottom: 3000,
+    heights: new Map([
+      ['long', 1300],
+      ['short', 80],
+    ]),
+  };
+  expect(cardInRailWindow(band, 100, 'long')).toBe(true);
+  expect(cardInRailWindow(band, 100, 'short')).toBe(false);
+  expect(cardInRailWindow(band, 3100, 'long')).toBe(false);
+  expect(cardInRailWindow(band, 1400, 'unmeasured')).toBe(true);
+  expect(cardInRailWindow(band, 50, 'unmeasured')).toBe(false);
+  expect(cardInRailWindow(null, 100, 'short')).toBe(true);
 });

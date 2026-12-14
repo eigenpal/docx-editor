@@ -4,7 +4,13 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { describe, expect, test } from 'bun:test';
-import { stackRailCards, stackReviewPositions, type RailStackEntry } from '../review/rail-stack.ts';
+import {
+  compactCardTop,
+  stackRailCards,
+  stackReviewPositions,
+  withDraftSlot,
+  type RailStackEntry,
+} from '../review/rail-stack.ts';
 
 /** Cards 100px tall, folded 20px, 10px apart, one point per pixel. */
 const options = (collapseAfterPx = 1000) => ({
@@ -79,6 +85,25 @@ describe('stackRailCards', () => {
     expect(second.positions).toEqual(first.positions);
   });
 
+  test('a custom card taller than the folded header keeps its gap in either direction', () => {
+    const entries = [
+      { key: 'a', anchorY: 500 },
+      { key: 'b', anchorY: 500, isActive: true },
+      { key: 'c', anchorY: 500 },
+      { key: 'd', anchorY: 500 },
+    ];
+    const result = stackRailCards(entries, {
+      ...options(15),
+      measuredHeights: new Map([
+        ['a', 140],
+        ['c', 185],
+      ]),
+    });
+    expect([...result.collapsed].sort()).toEqual(['a', 'c', 'd']);
+    expect(entries.map((entry) => result.positions.get(entry.key))).toEqual([350, 500, 610, 805]);
+    expect(result.bottom).toBe(825);
+  });
+
   test('the open card and the compose box never fold', () => {
     const entries = [
       { key: 'compose', anchorY: 1000 },
@@ -87,6 +112,31 @@ describe('stackRailCards', () => {
     ];
     const result = stackRailCards(entries, options(10));
     expect(result.collapsed.size).toBe(0);
+  });
+
+  test('an open draft stays at its line after earlier comments', () => {
+    const roots = [
+      { key: 'a', anchorY: 40 },
+      { key: 'b', anchorY: 60 },
+    ];
+    expect(withDraftSlot(roots, 'compose', null)).toBe(roots);
+    const entries = withDraftSlot(roots, 'compose', 80);
+    expect(tops(entries)).toEqual([-140, -30, 80]);
+    expect(stackRailCards(entries, options()).overflow).toBe(140);
+  });
+
+  test('a draft shares the line with an open card ahead of the other comments', () => {
+    const entries = withDraftSlot(
+      [
+        { key: 'a', anchorY: 40, isActive: true },
+        { key: 'b', anchorY: 40 },
+        { key: 'c', anchorY: 40 },
+      ],
+      'compose',
+      40
+    );
+    expect(entries.map((entry) => entry.key)).toEqual(['a', 'compose', 'b', 'c']);
+    expect(tops(entries)).toEqual([40, 150, 260, 370]);
   });
 
   test('a card without geometry keeps its place beside its neighbors', () => {
@@ -121,4 +171,27 @@ describe('stackRailCards', () => {
       ])
     ).toEqual([0, 110]);
   });
+});
+
+test('preceding cards above the first page reserve their exact overflow at any zoom', () => {
+  const full = stackRailCards(
+    [
+      { key: 'first', anchorY: 10 },
+      { key: 'active', anchorY: 20, isActive: true },
+    ],
+    { ...options(), scale: 2 }
+  );
+  expect(full.overflow).toBe(70);
+  expect(full.bottom).toBe(140);
+  expect(full.positions.get('active')).toBe(20);
+  expect(stackRailCards([], options()).overflow).toBe(0);
+});
+
+test('a compact card clears a draft only when they overlap', () => {
+  expect(compactCardTop(null, 50, 20, 100, 8)).toBeNull();
+  expect(compactCardTop(40, null, 20, 100, 8)).toBe(40);
+  expect(compactCardTop(22, 50, 20, 100, 8)).toBe(22);
+  expect(compactCardTop(23, 50, 20, 100, 8)).toBe(158);
+  expect(compactCardTop(50, 50, 20, 100, 8)).toBe(158);
+  expect(compactCardTop(200, 50, 20, 100, 8)).toBe(200);
 });

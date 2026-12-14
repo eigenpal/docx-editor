@@ -4,7 +4,7 @@ import { bodyReviewAnchors } from '../body-review-anchors.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { paragraphFragmentsOf, type PageRecord } from '../semantic-records.ts';
-import { anchorLineY, reviewAnchorIndex } from '../review-support.ts';
+import { anchorLineY, reviewAnchorIndex, reviewPosition } from '../review-support.ts';
 import { lay, load } from './table-row-keep-fixtures.ts';
 
 function compare(page: PageRecord, fresh = page) {
@@ -54,6 +54,39 @@ test('compact body anchors preserve mixed paragraph span extents', () => {
   ]);
   expect([...custom.keys()]).toEqual(['custom']);
   expect(custom.get('custom')!.fragmentY).toBe(123);
+});
+
+test('a later column can hold the start and end of the comment range', () => {
+  const fragment = (end: number, y: number) => ({
+    paragraphId: 'columns',
+    box: { y },
+    lines: [{ range: { end }, box: { y } }],
+  });
+  const page = { index: 3, contentBox: { y: 1200 } };
+  const anchors = reviewAnchorIndex({ pages: [page] }, () => [
+    fragment(4, 420),
+    fragment(18, 30),
+    fragment(26, 12),
+  ]);
+  const position = (offset: number) => reviewPosition(anchors.get('columns')!, 'columns', offset);
+  expect(position(3).y).toBe(1620);
+  expect(position(4).y).toBe(1230);
+  expect(position(18).y).toBe(1212);
+  expect(position(26).y).toBe(1212);
+});
+
+test('a point at the end of a repeated table heading stays on its first page', () => {
+  // tblHeader (CT_OnOff, ECMA-376 Part 1, 17.4.49) repeats the same source
+  // range. Its later copies are not continuations of the paragraph.
+  const pages = [0, 1, 2].map((index) => ({ index, contentBox: { y: 40 + index * 800 } }));
+  const anchors = reviewAnchorIndex({ pages }, () => [
+    {
+      paragraphId: 'header',
+      box: { y: 10 },
+      lines: [{ range: { end: 6 }, box: { y: 10 } }],
+    },
+  ]);
+  expect(reviewPosition(anchors.get('header')!, 'header', 6)).toEqual({ pageIndex: 0, y: 50 });
 });
 
 test('tracked width edits reuse unchanged body anchors without reading table rows', () => {

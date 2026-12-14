@@ -17,6 +17,7 @@ import {
   railGeometry,
 } from './review-rail-metrics-harness.ts';
 import type { ReviewRailGeometry } from '../review/rail-metrics.ts';
+import { createRailOverflow } from '../review/rail-overflow.ts';
 import {
   isCompactReviewColumn,
   measureReviewRailMetrics,
@@ -44,6 +45,7 @@ function fakeRail(options: {
   view?: object;
   side?: 'left';
   railWidth?: number;
+  compact?: boolean;
 }) {
   const listeners = new Map<string, () => void>();
   const surface =
@@ -70,12 +72,79 @@ function fakeRail(options: {
   const rail = {
     offsetParent: container,
     offsetWidth: options.railWidth ?? 300,
+    hasAttribute: (name: string) => name === 'data-compact' && !!options.compact,
     ownerDocument: { defaultView: options.view ?? null },
   } as unknown as HTMLElement;
   return { rail, container, listeners };
 }
 
+test('a restack preserves the line unless the reader scrolled to the first card', () => {
+  const rail = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(rail, 'offsetParent', { value: scroller });
+  const space = createRailOverflow();
+  scroller.scrollTop = 700;
+  space.update(rail, 0, 1988);
+  space.update(rail, 945, 1927);
+  expect(scroller.scrollTop).toBe(1645);
+  expect(scroller.style.getPropertyValue('--docx-review-scroll-floor')).toBe('1645px');
+  space.update(rail, 0, 1988);
+  expect(scroller.scrollTop).toBe(700);
+  space.update(rail, 945, 1927);
+  scroller.scrollTop = 0;
+  space.update(rail, 1100, 2200);
+  expect(scroller.scrollTop).toBe(0);
+  space.dispose();
+  expect(scroller.hasAttribute('data-review-overflow')).toBe(false);
+  expect(scroller.style.getPropertyValue('--docx-review-scroll-floor')).toBe('');
+  expect(rail.style.getPropertyValue('--docx-review-bottom')).toBe('');
+});
+
 describe('measureReviewRailMetrics', () => {
+  test('keeps floating cards clear of the markers and the add button on either side', () => {
+    for (const side of [undefined, 'left'] as const) {
+      const { rail } = fakeRail({
+        container: { clientWidth: 980 },
+        surfaceRect: { top: 140, left: 102, right: 918 },
+        railWidth: 32,
+        compact: true,
+        side,
+      });
+      const metrics = measureReviewRailMetrics(rail, 1);
+      expect(metrics.compactCardLeft).toBe(side === 'left' ? 32 + 48 : -300 - 48);
+      const card = metrics.left! + metrics.compactCardLeft!;
+      expect(card).toBeGreaterThanOrEqual(12);
+      expect(card + 300).toBeLessThanOrEqual(980 - 12);
+    }
+  });
+
+  test('keeps a card on screen when the strip scrolls out of view', () => {
+    const { rail } = fakeRail({
+      container: { clientWidth: 600, scrollLeft: 120 },
+      railWidth: 32,
+      compact: true,
+    });
+    const metrics = measureReviewRailMetrics(rail, 1);
+    expect(metrics.left! + metrics.compactCardLeft! - 120).toBe(600 - 300 - 12);
+  });
+
+  test('fits a floating card between the viewport edge and the controls on a phone', () => {
+    for (const side of [undefined, 'left'] as const) {
+      const { rail } = fakeRail({
+        container: { clientWidth: 320 },
+        surfaceRect: { top: 100, left: 68, right: 292 },
+        railWidth: 32,
+        compact: true,
+        side,
+      });
+      const metrics = measureReviewRailMetrics(rail, 1);
+      expect(metrics.compactWidth).toBe(228);
+      expect(metrics.left! + metrics.compactCardLeft!).toBe(side === 'left' ? 80 : 12);
+      expect(sameReviewRailMetrics(metrics, { ...metrics, compactWidth: 240 })).toBe(false);
+    }
+  });
+
   test('places the rail one gutter right of the page and finds the first page top', () => {
     const { rail } = fakeRail({});
     expect(measureReviewRailMetrics(rail, 2)).toEqual({
@@ -181,10 +250,14 @@ describe('observeReviewRailMetrics', () => {
     const { rail, container, listeners } = fakeRail({ view: popout });
     let scale = 96 / 72;
     const seen: number[] = [];
+    const duringResize: boolean[] = [];
     const stop = observeReviewRailMetrics(
       rail,
       { getRenderScale: () => scale },
-      (metrics) => seen.push(metrics.scale),
+      (metrics, resizing) => {
+        seen.push(metrics.scale);
+        duringResize.push(resizing);
+      },
       { trackScroll: true }
     );
     expect(seen).toEqual([96 / 72]);
@@ -208,6 +281,7 @@ describe('observeReviewRailMetrics', () => {
     stop.measure();
     expect(seen.at(-1)).toBe(3);
     expect(resizeCallbacks.length).toBe(1);
+    expect(duringResize).toEqual([false, true, false, false]);
 
     stop();
     expect(disconnected).toBe(2);

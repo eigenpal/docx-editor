@@ -267,6 +267,25 @@ describe('canonical primitive journal (task 3.5)', () => {
     expect(starts).toEqual([3, 2]);
   });
 
+  test('deleting either l in Hello names the selected letter in the journal', () => {
+    for (const start of [2, 3]) {
+      const store = openStore();
+      const paragraphId = paragraphIdOf(store.bodyStore().part);
+      const journals: CanonicalPrimitiveJournal[] = [];
+      const stop = observeCanonicalPrimitiveJournal(store, (journal) => journals.push(journal));
+      const result = store.transact({ kind: 'body' }, (context) => {
+        context.apply({ op: 'deleteText', paragraphId, start, end: start + 1 });
+      });
+      stop();
+      expect(result.ok).toBe(true);
+      expect(journals[0]?.effects.find((effect) => effect.kind === 'spliceText')).toMatchObject({
+        utf16Start: start,
+        deleteCount: 1,
+        insert: '',
+      });
+    }
+  });
+
   test('a committed journal is frozen and delivered before transact returns', () => {
     // Positions in a journal are absolute against the tree this transaction just committed,
     // so delivery cannot wait for a later task: anything that moves the tree first invalidates

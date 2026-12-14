@@ -113,6 +113,8 @@ export function reviewRefusalLabelKey(
 ): TranslationKey {
   if (final) return 'review.refusedSessionEnded';
   switch (code) {
+    case 'edit.stale-target':
+      return fallback === 'review.commentRefused' ? 'review.commentTargetLost' : fallback;
     case 'edit.refresh-in-progress':
       return 'review.refusedRefresh';
     case 'edit.read-only':

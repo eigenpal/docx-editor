@@ -562,10 +562,10 @@ export interface Editor
   getRenderScale(): number;
 
   /**
-   * A counter that changes exactly when {@link getReviewItems} would return something new.
+   * A counter that changes when the review state or published layout changes.
    *
-   * Lets a subscriber re-derive on a real change rather than on every event. It also changes
-   * when pages laid out in background tasks are published, because card places come from them.
+   * Subscribers can use it to decide when to read {@link getReviewItems} again.
+   * Background layout can move cards without a document edit or a selection change.
    */
   getReviewRevision(): number;
 

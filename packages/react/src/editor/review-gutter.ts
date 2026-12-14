@@ -41,6 +41,7 @@
 // the page it is measuring, so they all read `useReviewGutter`.
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import {
   hostWindowOf,
@@ -342,16 +343,28 @@ export function useReviewGutter(): ReviewGutter {
     setState(current);
   }
   useEffect(() => {
-    const Observer = viewport ? hostWindowOf(viewport).ResizeObserver : undefined;
-    if (!viewport || typeof Observer === 'undefined') return undefined;
-    const sync = () =>
-      setState((previous) => {
-        const gutter = compute(viewport.clientWidth);
-        return gutter === previous.gutter ? previous : { compute, viewport, gutter };
-      });
-    const observer = new Observer(sync);
+    if (!viewport) return undefined;
+    const view = hostWindowOf(viewport);
+    if (typeof view.ResizeObserver === 'undefined') return undefined;
+    // The gutter changes the padding of the very viewport we observe.
+    // Finish delivering this resize before switching between rail widths.
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      const gutter = compute(viewport.clientWidth);
+      if (gutter === current.gutter) return;
+      // Commit only a mode switch here. Otherwise a rail measurement can
+      // flush this pending padding change inside the next resize delivery.
+      flushSync(() => setState({ compute, viewport, gutter }));
+    };
+    const observer = new view.ResizeObserver(() => {
+      if (!frame) frame = view.requestAnimationFrame(sync);
+    });
     observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [viewport, compute]);
+    return () => {
+      observer.disconnect();
+      if (frame) view.cancelAnimationFrame(frame);
+    };
+  }, [viewport, compute, current.gutter]);
   return current.gutter;
 }

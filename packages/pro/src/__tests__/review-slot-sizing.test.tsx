@@ -132,6 +132,47 @@ describe('createReviewSlotSizer', () => {
   };
 
   test(
+    'coalesces deferred resizes and drops measurements for moved or disconnected cards',
+    withObserver(async () => {
+      let height = 100;
+      const heights = stubHeights(() => height);
+      const reports: [string, number][] = [];
+      const sizer = createReviewSlotSizer((key, value) => reports.push([key, value]), {
+        deferResize: true,
+      });
+      const frame = () => new Promise<void>((done) => window.requestAnimationFrame(() => done()));
+      try {
+        const node = document.createElement('div');
+        sizer.observe(node, 'a');
+        const observer = ManualResizeObserver.all[0]!;
+        height = 130;
+        observer.fire();
+        height = 140;
+        observer.fire();
+        expect(reports).toEqual([['a', 100]]);
+        await frame();
+        expect(reports.splice(1)).toEqual([['a', 140]]);
+        height = 150;
+        observer.fire();
+        height = 90;
+        sizer.observe(node, 'b');
+        await frame();
+        expect(reports.splice(1)).toEqual([['b', 90]]);
+        height = 110;
+        observer.fire();
+        sizer.disconnect();
+        await frame();
+        expect(reports).toHaveLength(1);
+        sizer.reconnect();
+        expect(reports.at(-1)).toEqual(['b', 110]);
+      } finally {
+        sizer.disconnect();
+        heights.restore();
+      }
+    })
+  );
+
+  test(
     'reports a height once, and again only when it changes',
     withObserver(() => {
       let height = 118;

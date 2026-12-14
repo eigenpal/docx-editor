@@ -116,7 +116,7 @@ function downloadDocx(bytes: ArrayBuffer | Uint8Array, name: string): void {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Perf HUD: the surface's own pass timings, bottom-left, chip-collapsed
+// Perf HUD: keep the timing button opposite the zoom controls in either direction.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** `4.2ms` under ten, whole milliseconds above — small numbers are where tenths matter. */
@@ -317,7 +317,7 @@ function PerfHud() {
   if (!editor) return null;
   return (
     <div
-      className="absolute bottom-3 left-3 z-50 flex flex-col items-start gap-2"
+      className="absolute bottom-3 start-3 z-50 flex flex-col items-start gap-2"
       data-testid="composed-perf"
     >
       {open && reading ? (
