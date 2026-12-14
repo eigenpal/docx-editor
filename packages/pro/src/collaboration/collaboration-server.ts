@@ -186,7 +186,11 @@ export function collaborationServerExtension(
   if (!Number.isFinite(holdMs) || holdMs < 0) {
     throw new TypeError('holdMs must be a number of milliseconds, 0 or more.');
   }
-  let instance: CollaborationServerInstance | null = null;
+  let instance:
+    | (CollaborationServerInstance & {
+        readonly loadingDocuments?: ReadonlyMap<string, Promise<Y.Doc>>;
+      })
+    | null = null;
   /** The digest of the state this server last read or stored, for each open room. */
   const lastDigest = new Map<string, string | null>();
   /** Open rooms that storage replaced under this server. Their state is never stored. */
@@ -296,6 +300,12 @@ export function collaborationServerExtension(
     } catch {
       // Storage expires the hold if a release fails.
     }
+  };
+
+  const discardLoad = async (name: string): Promise<void> => {
+    lastDigest.delete(name);
+    superseded.delete(name);
+    await releaseHold(name);
   };
 
   const stopHolds = (): void => {
@@ -690,10 +700,12 @@ export function collaborationServerExtension(
         await loadFromStorage(storage, payload);
         if (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
           throw refusal('room-upgrade-pending');
+        // Hocuspocus skips afterUnloadDocument when a later onLoadDocument or
+        // afterLoadDocument hook fails. Observe the whole load without awaiting
+        // it here, since it waits for this hook. Otherwise the hold renews forever.
+        void instance?.loadingDocuments?.get(name)?.catch(() => discardLoad(name));
       } catch (error) {
-        lastDigest.delete(name);
-        superseded.delete(name);
-        await releaseHold(name);
+        await discardLoad(name);
         throw error;
       }
     },

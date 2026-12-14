@@ -330,6 +330,35 @@ test('a drain stops editing, stores every edit, and editing resumes after a rest
   }
 }, 30_000);
 
+for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
+  test(`a later ${hook} hook can refuse a room without holding it indefinitely`, async () => {
+    const memory = memoryStorage();
+    const roomId = await storedRoom(memory, 'RETRY');
+    const extension = collaborationServerExtension({ storage: memory.storage });
+    let deny = true;
+    const server = new Hocuspocus({
+      extensions: [extension],
+      quiet: true,
+      async [hook]() {
+        if (deny) throw new Error('Rejected by host');
+      },
+    });
+    try {
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+      expect(memory.holders.has(roomId)).toBe(false);
+      deny = false;
+      const connection = await server.openDirectConnection(roomId);
+      try {
+        expect(memory.holders.has(roomId)).toBe(true);
+      } finally {
+        await connection.disconnect();
+      }
+    } finally {
+      await extension.onDestroy();
+    }
+  });
+}
+
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();
   const desk = workspace();

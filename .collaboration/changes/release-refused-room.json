@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A failed room load could retain a storage lock.",
+  "after": "The server releases the lock when the load fails.",
+  "reason": "The server changes lock cleanup only. Stored room data and operations stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts"
+  ],
+  "changeset": "release-refused-room",
+  "migration": null
+}
