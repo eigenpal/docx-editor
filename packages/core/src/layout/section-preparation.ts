@@ -1,3 +1,6 @@
+import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
+import type { SectionPrepass } from './section-prepass-types.ts';
+
 /** Reconcile section preparation while keeping dependency validation with its owner. */
 export function prepareSectionBlocks<Node extends object, Prepared>(
   bodies: readonly Node[],
@@ -50,6 +53,17 @@ export function sameSectionParagraphOrder<
       );
     })
   );
+}
+
+/** A list edit can keep the lazy wrap ranks when paragraph order stays the same. */
+export function paragraphOrderMemo(
+  previous: SectionPrepass | null | undefined,
+  bodies: SectionPrepass['bodies']
+): SectionPrepass['paragraphDocumentOrder'] {
+  return previous &&
+    sameSectionParagraphOrder(previous.bodies, bodies, drawingInputsUnchangedByTextEdit)
+    ? previous.paragraphDocumentOrder
+    : {};
 }
 
 /** Column layout and wrap probes decide whether an authored paragraph frame participates. */

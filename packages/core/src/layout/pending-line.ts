@@ -4,7 +4,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // budgets, before placement publishes a LineRecord from it. Extracted from paragraph-flow
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
-import { baselineShiftPtOf, type ResolvedRunStyle } from './run-style.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 import { lineEffectRoom, textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
@@ -337,7 +337,9 @@ export function positionedRunMetrics(
   metrics: { readonly height: number; readonly baseline: number },
   style?: ResolvedRunStyle
 ): { readonly height: number; readonly baseline: number } {
-  const shift = style?.baselineShiftPt ? baselineShiftPtOf(style) : 0;
+  // Only w:position (CT_SignedHpsMeasure, ECMA-376 Part 1 §17.3.2.24)
+  // moves the line band. The script displacement belongs to the glyphs.
+  const shift = style?.baselineShiftPt ?? 0;
   return shift ? { height: metrics.height, baseline: metrics.baseline + shift } : metrics;
 }
 
@@ -360,8 +362,7 @@ export function growLineMetricsForText(
   style?: ResolvedRunStyle
 ): void {
   if (isHeightlessWhitespace(text)) return;
-  // Face metrics already include script scaling. Only translate their baseline;
-  // paint keeps the original face box and applies the same glyph displacement.
+  // The full-size script band is added by growScriptLineMetrics after wrapping.
   growLineMetrics(line, runLineBox(metrics, style));
 }
 

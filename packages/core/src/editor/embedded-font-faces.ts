@@ -76,6 +76,8 @@ export interface EmbeddedFontFaceRegistration {
    * no face answers that family. Its faces are the same bytes as the family's own alias.
    */
   readonly textFallbackAlias: () => string | undefined;
+  /** An upright face that covers Arabic where its italic counterpart cannot. */
+  readonly arabicUprightAlias?: (alias: string, weight: number) => string | undefined;
   /**
    * Register the same faces in another document's `FontFaceSet`, once per document. A set is
    * per document, so a surface that moves to a pop-out window or an iframe paints in
@@ -154,6 +156,30 @@ const familyKey = (family: string): string => family.trim().toLowerCase();
 
 const isRegular = (face: FontSourceSubstitution['from']): boolean =>
   face.weight === 400 && face.style === 'normal';
+
+/**
+ * CSS selects a style before testing glyph coverage. Give the upright
+ * face a separate alias so CSS can slant it for w:iCs (CT_OnOff, ECMA-376
+ * Part 1, 17.3.2.17) when the italic face lacks Arabic. Match the same
+ * w:bCs weight (CT_OnOff, §17.3.2.2) as the whole-run fallback in layout.
+ * The browser bytes always expose the requested face at index zero.
+ */
+function arabicUprights(faces: ReadonlyMap<FontSource, Uint8Array>): FontSource[] {
+  const weights = new Set<number>();
+  for (const [{ request }, bytes] of faces) {
+    if (request.style === 'italic' && !faceBytesDeclareScript(bytes, 0)('Arab')) {
+      weights.add(request.weight);
+    }
+  }
+  const uprights: FontSource[] = [];
+  for (const [face, bytes] of faces) {
+    const { style, weight } = face.request;
+    if (style === 'normal' && weights.has(weight) && faceBytesDeclareScript(bytes, 0)('Arab')) {
+      uprights.push(face);
+    }
+  }
+  return uprights;
+}
 
 /**
  * The font machinery of `doc`, or of the script's own document when none is given.
@@ -245,10 +271,11 @@ export async function registerEmbeddedFontFaces(
   const register = async (
     alias: string,
     face: FontSource,
-    as: FontSourceSubstitution['from'] = face.request
+    as: FontSourceSubstitution['from'] = face.request,
+    paired?: Map<FontSource, Uint8Array>
   ): Promise<boolean> => {
     try {
-      const browserBytes = browserBytesOf(face);
+      const browserBytes = paired?.get(face) ?? browserBytesOf(face);
       const descriptors: FaceDescriptors = {
         weight: weightDescriptor(as.weight, browserBytes),
         style: as.style,
@@ -259,6 +286,7 @@ export async function registerEmbeddedFontFaces(
       added.push({ set: fontSet, face: fontFace });
       accepted.push({ alias, source: face, descriptors });
       note(held, alias, slotKey(as));
+      paired?.set(face, browserBytes);
       return true;
     } catch {
       // Paint fidelity is best-effort; the face still measures shaped.
@@ -345,14 +373,30 @@ export async function registerEmbeddedFontFaces(
       })
     );
   }
+  const uprightAliases = new Map<string, string>();
   await Promise.all(
     [...byFamily].map(async ([family, faces]) => {
       const alias = aliasForFamily(faces.map((face) => `${face.hash}:face:${face.faceIndex}`));
-      const loaded = await Promise.all(faces.map((face) => register(alias, face)));
+      // Reuse the bytes only while matching the accepted faces of this family.
+      const paired = faces.some((face) => face.request.style === 'italic')
+        ? new Map<FontSource, Uint8Array>()
+        : undefined;
+      const loaded = await Promise.all(
+        faces.map((face) => register(alias, face, face.request, paired))
+      );
       // Only advertise an alias the browser actually accepted: pointing the painter at a
       // family with no registered face would push text to the generic fallback instead of
       // the declared family behind it.
       if (loaded.includes(true)) aliases.set(family, alias);
+      if (!paired) return;
+      const name = `${alias}-upright`;
+      await Promise.all(
+        arabicUprights(paired).map(async (face) => {
+          if (await register(name, face, face.request, paired)) {
+            uprightAliases.set(`${alias}:${face.request.weight}`, name);
+          }
+        })
+      );
     })
   );
   if (added.length === 0) return NO_REGISTRATION;
@@ -394,6 +438,8 @@ export async function registerEmbeddedFontFaces(
     installed,
     alias: (family) => (disposed ? undefined : aliases.get(familyKey(family))),
     textFallbackAlias: () => (disposed ? undefined : textAlias),
+    arabicUprightAlias: (alias, weight) =>
+      disposed ? undefined : uprightAliases.get(`${alias}:${weight}`),
     declaresScript(alias, script) {
       if (disposed) return false;
       let reader = scriptReaders.get(alias);

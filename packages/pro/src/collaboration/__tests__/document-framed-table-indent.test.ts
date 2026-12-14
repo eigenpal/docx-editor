@@ -72,3 +72,110 @@ test('both editors keep a table indent inside a shared text frame', async () => 
     },
   });
 });
+
+test('both editors fit an automatic table from its indented edge to the opposite margin', async () => {
+  const cell = (text: string, width: number) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>` +
+    `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const source =
+    '<w:p><w:r><w:t>Before</w:t></w:r></w:p>' +
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="-200"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+    `<w:tr>${cell('Left', 2000)}${cell('Right', 3000)}</w:tr></w:tbl>` +
+    '<w:p><w:r><w:t>After</w:t></w:r></w:p>' +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Before', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(-10, 5);
+      expect(table.box.width).toBeCloseTo(250, 5);
+      expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(90, 5);
+    },
+  });
+});
+
+test('both editors keep a trailing mark before the first text on the next page', async () => {
+  const spacing =
+    '<w:pPr><w:spacing w:before="0" w:after="0" w:line="300" w:lineRule="exact"/></w:pPr>';
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="1900" w:hRule="exact"/></w:trPr>' +
+    `<w:tc><w:p>${spacing}<w:r><w:t>Lead</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+    `<w:p>${spacing}</w:p>` +
+    `<w:p>${spacing}<w:r><w:lastRenderedPageBreak/><w:t>Next</w:t></w:r></w:p>` +
+    '<w:sectPr><w:pgSz w:w="4800" w:h="2800"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>';
+  await checkPeers(source, 15, [['Lead'], ['Next']], {
+    checkTable(table, page) {
+      const mark = page.fragments.at(-1);
+      expect(mark?.kind).toBe('paragraph');
+      expect(mark?.box.y).toBeCloseTo(table.box.y + table.box.height, 5);
+      expect(mark?.kind === 'paragraph' && mark.outOfFlow).toBe(true);
+    },
+  });
+});
+
+test('both editors clear a narrow passage beside a moving frame', async () => {
+  const paragraph = (label: string, properties = '') =>
+    `<w:p><w:pPr>${properties}<w:spacing w:line="240" w:lineRule="exact" w:before="0" w:after="0"/></w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>' +
+    `<w:tc>${paragraph('Lead')}</w:tc></w:tr></w:tbl>` +
+    paragraph(
+      'Frame',
+      '<w:framePr w:w="3400" w:h="800" w:hRule="exact" w:x="0" w:y="0" w:vAnchor="text" w:wrap="around"/>'
+    ) +
+    paragraph('Next') +
+    '<w:sectPr><w:pgSz w:w="5200" w:h="5000"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Lead', 'Frame', 'Next']], {
+    checkTable(table, page) {
+      const after = page.fragments.at(-1)!;
+      if (after.kind !== 'paragraph') throw new Error('Missing anchor');
+      expect(after.lines[0]!.box.y).toBeCloseTo(table.box.y + table.box.height + 40, 4);
+    },
+  });
+});
+
+test('both editors center the outside edges of a percentage table with unequal borders', async () => {
+  const paragraph = (label: string) => `<w:p><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    paragraph('Before') +
+    '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="2500"/><w:jc w:val="center"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="24"/><w:right w:val="single" w:sz="4"/>' +
+    '<w:insideV w:val="single" w:sz="8"/></w:tblBorders></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Left')}</w:tc><w:tc>${paragraph('Right')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Before', 'Left', 'Right', 'After']], {
+    checkTable(table) {
+      expect(table.box.width).toBeCloseTo((240 - 1.5 - 0.25) / 2, 5);
+      const left = table.box.x - 1.5;
+      const right = table.box.x + table.box.width + 0.25;
+      expect((left + right) / 2).toBeCloseTo(120, 5);
+    },
+  });
+});
+
+test('both editors center a fixed floating grid with a thin divider', async () => {
+  const paragraph = (label: string) => `<w:p><w:r><w:t>${label}</w:t></w:r></w:p>`;
+  const source =
+    paragraph('Before') +
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center" w:tblpY="20"/>' +
+    '<w:tblW w:type="dxa" w:w="2400"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="16"/><w:right w:val="single" w:sz="16"/>' +
+    '<w:insideV w:val="single" w:sz="4"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Left')}</w:tc><w:tc>${paragraph('Right')}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  for (const mode of [14, 15]) {
+    await checkPeers(source, mode, [['Before', 'Left', 'Right', 'After']], {
+      checkTable(table) {
+        expect(table.box.x).toBeCloseTo(60, 6);
+        const [left, right] = table.rows[0]!.cells;
+        expect(left!.blocks[0]!.box.x).toBeCloseTo(61, 6);
+        expect(right!.blocks[0]!.box.x).toBeCloseTo(120.25, 6);
+      },
+    });
+  }
+});

@@ -1,7 +1,6 @@
 import { isFontFamilyName } from '../store/package/font-family-name.ts';
 import { fontFamilyStack } from './glyph-fallback-aliases.ts';
 import { usesInstalledFamilies } from './installed-font-policy.ts';
-import { layoutShapingScriptOf } from './layout-run-shape.ts';
 import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 // Browser/canvas-backed text measurement for the semantic layout lane.
 //
@@ -445,7 +444,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     const stack = fallbackStackForFamily(declared, fallbackFamily, options.serifHangulFace);
     // The same list as paint, with the glyph fallback faces behind the alias.
     const family = declared
-      ? fontFamilyStack(fontAlias, alias, declared, stack, layoutShapingScriptOf(style, text))
+      ? fontFamilyStack(fontAlias, alias, declared, stack, style, text)
       : fallbackFamily;
     const weight = style.bold ? 'bold' : 'normal';
     const slant = style.italic ? 'italic' : 'normal';

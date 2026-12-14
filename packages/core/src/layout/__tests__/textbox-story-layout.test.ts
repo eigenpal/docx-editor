@@ -923,3 +923,30 @@ test('a text-box table with a percentage above 100 extends past the box', () => 
   expect(found?.box.width).toBeCloseTo(300, 7);
   expect(found?.box.x).toBeCloseTo(0, 7);
 });
+
+test('anchored boxes truncate signed offsets and widths before adding rounded side insets', () => {
+  const box = (offset: number, width: number, paint: string) => {
+    const drawing = textboxDrawing('<w:p><w:r><w:t>x</w:t></w:r></w:p>', {
+      cx: 914_400 + 600,
+      bodyPr: '<wps:bodyPr lIns="91758" rIns="320" tIns="320" bIns="0"/>',
+    })
+      .replace('3600450', String(offset))
+      .replace('</wps:spPr>', `<a:ln w="${width}">${paint}</a:ln></wps:spPr>`);
+    const pkg = openPackage(footerTextboxDoc(drawing, 1));
+    const footer = pkg.parts.get('/word/footer1.xml')!;
+    const section = enumerateDocumentSections(pkg.parts.get(pkg.mainDocumentPart)!)[0]!;
+    const root = layoutFooterStory(footer, geometryOfSection(section.properties));
+    const record = root?.anchoredDrawings?.[0]!;
+    expect(record.width).toBe(72);
+    expect(record.x - record.horizontalFrameOrigin).toBeCloseTo(Math.trunc(offset / 635) / 20, 7);
+    return storyOfRecord(root);
+  };
+  // 9525 EMU splits into a whole half of 4762 EMU, just below 7.5 twips.
+  const unpainted = box(914_999, 9525, '<a:noFill/>');
+  expect(unpainted.contentOffset.x).toBeCloseTo(7.25 + 0.35, 7);
+  expect(unpainted.contentWidth).toBeCloseTo(72 - 7.6 - 0.4, 7);
+  expect(unpainted.contentOffset.y).toBeCloseTo((320 + 9525 / 2) / 12_700, 7);
+  const painted = box(-12_999, 9528, '<a:solidFill><a:srgbClr val="000000"/></a:solidFill>');
+  expect(painted.contentOffset.x).toBeCloseTo(7.25 + 0.4, 7);
+  expect(painted.contentWidth).toBeCloseTo(72 - 7.65 - 0.45, 7);
+});

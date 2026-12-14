@@ -245,15 +245,24 @@ test.each([false, true])(
       `<w:tr>${cell('', '<w:vMerge w:val="restart"/>')}${cell()}</w:tr>` +
       `<w:tr>${cell(hideLeft, '<w:vMerge/>')}${cell()}</w:tr>`;
     expect(read(source({ ...shape, rows: merged }).table, 15).outerRuleOffsetPt).toBe(0.25);
+    for (const widthType of ['pct', 'auto']) {
+      expect(read(source({ ...shape, widthType }).table, 15).outerRuleOffsetPt).toBeUndefined();
+    }
+    // A fixed frame keeps its opening side widths even where the next row
+    // skips a column or hides a side. AutoFit needs continuous equal rules.
     for (const override of [
-      { widthType: 'pct' },
-      { widthType: 'auto' },
       { outerSz: 8 },
       { rows: first + `<w:tr>${cell(hideLeft)}${cell()}</w:tr>` },
       { rows: first + `<w:tr>${cell()}${cell(hideRight)}</w:tr>` },
       { rows: first + `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell()}</w:tr>` },
     ]) {
-      expect(read(source({ ...shape, ...override }).table, 15).outerRuleOffsetPt).toBeUndefined();
+      const { table, part } = source({ ...shape, ...override });
+      const half = 'outerSz' in override ? 0.5 : 0.25;
+      expect(read(table, 15).outerRuleOffsetPt).toBe(fixed ? half : undefined);
+      if (fixed) {
+        const frame = layout(part, 15).pages[0]!.fragments.find((f) => f.kind === 'table')!;
+        expect(frame.box.x).toBeCloseTo(half, 6);
+      }
     }
   }
 );
@@ -405,6 +414,27 @@ test('a mode 15 auto-width AutoFit table wider than its room keeps the inset on 
     read(source({ ...shape, jc: 'right', widthType: 'dxa' }).table, 15).outerRuleOffsetPt
   ).toBe(-0.75);
 });
+
+test.each(['left', 'center', 'right'])(
+  'an AutoFit column can widen within a %s table without adding the shared border twice',
+  (jc) => {
+    const shape = { fixed: false, cols: [400, 2600], text: 'Name', jc };
+    for (const sz of [4, 24]) {
+      const { part } = source({ ...shape, sz });
+      const result = layout(part, 15);
+      const { cell, left, right, lines } = contentEdges(result);
+      expect(lines).toBe(1);
+      expect(left).toBeCloseTo(5.4);
+      expect(right).toBeCloseTo(5.4);
+      const paragraph = cell.blocks[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Expected the label');
+      const label = paragraph.lines[0]!.spans[0]!;
+      expect(label.text).toBe('Name');
+      expect(cell.box.width).toBeCloseTo(label.box.width + left + right);
+      expect(firstTable(result).box.width).toBeCloseTo(150);
+    }
+  }
+);
 
 test('a mode 15 mixed dxa table that only widens for its content keeps the inset', () => {
   // A 1.5pt frame around 3pt inner rules; a long word widens the 200pt grid past 300pt.
@@ -706,3 +736,25 @@ for (const style of ['dotted', 'dotDash']) {
     expect(stroke.x + cell.box.x).toBe(0);
   });
 }
+
+test.each(['ins', 'del'])('revision views keep the same fitted column for a tracked %s', (kind) => {
+  const text = kind === 'ins' ? '<w:t>Name</w:t>' : '<w:delText>Name</w:delText>';
+  const change = `<w:${kind} w:id="1" w:author="A"><w:r>${text}</w:r></w:${kind}>`;
+  const content = (width: number, runs: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p>${runs}</w:p></w:tc>`;
+  const rows = `<w:tr>${content(400, change)}${content(2600, '<w:r><w:t>Value</w:t></w:r>')}</w:tr>`;
+  const { part } = source({ fixed: false, cols: [400, 2600], rows });
+  const widths = (['all-markup', 'original', 'proposed'] as const).map((displayMode) => {
+    const result = layoutSemanticDocument(part, 0, {
+      compatibilityMode: 15,
+      measurer: createFixedMeasurer(6, 12),
+      displayMode,
+      geometry: { width: 300, height: 792, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    });
+    const table = firstTable(result);
+    expect(table.box.width).toBeCloseTo(150);
+    return table.rows[0]!.cells[0]!.box.width;
+  });
+  expect(widths[0]!).toBeGreaterThan(20);
+  for (const width of widths.slice(1)) expect(width).toBeCloseTo(widths[0]!);
+});

@@ -89,6 +89,8 @@ export interface SectionPrepass {
   readonly prepared: PreparedBlock[];
   readonly keys: string[];
   readonly paragraphDocumentOrder: { ranks?: ReadonlyMap<string, number> };
+  /** Bare marks immediately before a recorded text boundary. */
+  readonly savedMarks: ReadonlySet<number>;
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly tocToken: string;

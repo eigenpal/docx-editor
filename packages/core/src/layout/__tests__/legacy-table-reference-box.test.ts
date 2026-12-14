@@ -241,7 +241,9 @@ describe('outside the legacy box, a percentage excludes the mean outer rule', ()
       /<w:tc>(?![\s\S]*<w:tc>)/,
       '<w:tc><w:tcPr><w:tcBorders><w:right w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>'
     );
-    expect(readXml(own, 15).width).toBeCloseTo(ruled(300), 6);
+    const frame = readXml(own, 15);
+    expect(frame.x).toBeCloseTo(SHARED_RULE_PT / 2, 6);
+    expect(frame.width + SHARED_RULE_PT).toBeCloseTo(ruled(300), 6);
   });
 
   test('a right-to-left table reads its visual outer sides', () => {

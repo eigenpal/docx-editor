@@ -184,17 +184,17 @@ export function opensWithPageBreak(
 }
 
 /**
- * The space before the text after leading break lines, collapsed with the space after above
- * (`w:spacing`, §17.3.1.33). Modern modes give the text after a page break (`w:br`, §17.3.3.1)
- * no space before (`leadingPageBreakTextKeepsSpaceBefore`); the text after a column break
- * keeps it in every mode.
+ * After a leading break (w:br, CT_Br, ECMA-376 Part 1, 17.3.3.1), modern modes omit
+ * the gap (w:spacing, CT_Spacing, §17.3.1.33) at the top of a page. Columns (w:cols,
+ * CT_Columns, §17.6.4) can start lower in a continuous section (w:type, CT_SectType,
+ * §17.6.22). Use the destination column, as a break can also start another page.
  */
-export function textBeforeAfterLeadingBreak(
-  first: PendingLine,
+export function gapAfterLeadingBreak(
+  columnRegionTop: number,
   collapsedBefore: number,
   compatibilityMode: number | undefined
 ): number {
-  return holdsOnlyColumnBreak(first) ||
+  return columnRegionTop > 0 ||
     hasCompatibilityRule(compatibilityMode, 'leadingPageBreakTextKeepsSpaceBefore')
     ? collapsedBefore
     : 0;

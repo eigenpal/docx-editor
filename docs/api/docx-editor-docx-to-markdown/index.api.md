@@ -1231,9 +1231,17 @@ export interface TextMeasurer {
         height: number;
     };
     measure(text: string, style: ResolvedRunStyle): number;
+    // @internal
+    scriptMetrics?(style: ResolvedRunStyle): ResolvedRunStyle['scriptMetrics'];
     strikeoutMetrics?(style: ResolvedRunStyle): StrikeoutStrokePt | undefined;
     // @internal
     syntheticBold?(style: ResolvedRunStyle): boolean;
+    // @internal
+    syntheticBoldParts?(text: string, style: ResolvedRunStyle): readonly {
+        readonly from: number;
+        readonly to: number;
+        readonly widened: boolean;
+    }[] | undefined;
     textOutline?(text: string, style: ResolvedRunStyle): TextOutline | undefined;
 }
 

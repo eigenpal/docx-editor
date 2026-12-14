@@ -360,12 +360,13 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
     // not the width of its placeholder glyph.
     const fixedWidth =
-      piece.fieldAtom?.formControl?.kind === 'checkbox'
+      piece.noteAdvancePt ??
+      (piece.fieldAtom?.formControl?.kind === 'checkbox'
         ? legacyCheckboxAdvancePt(measurer, piece.style)
         : // A text form field placeholder is one unit at its own advance.
           piece.measureText !== undefined || fixedSpaces.isFormFieldPlaceholder(piece)
           ? measure(piece.measureText ?? fixedSpaces.placeholderMeasureText(piece, piece.text))
-          : undefined;
+          : undefined);
     if (fixedWidth !== undefined) {
       advance(fixedWidth);
       segment += fixedWidth;
@@ -762,22 +763,31 @@ export function autofitColumnWidthsPt(
   if (!byStructure) passWidths.set(owner, (byStructure = new WeakMap()));
   const known = byStructure.get(structure);
   if (known && known.contentWidthPt === contentWidthPt) return known.widths;
-  if (structure.layoutFixed) {
-    // Only a nested fixed table reaches here: its columns give way down to their own minimums.
-    const widths = fixedNestedWidths(structure, contentWidthPt, () =>
-      fixedTableCellMinimums(structure, context, view)
-    );
-    byStructure.set(structure, { contentWidthPt, widths });
-    return widths;
-  }
+  const widths = structure.layoutFixed
+    ? fixedNestedWidths(structure, contentWidthPt, () =>
+        fixedTableCellMinimums(structure, context, view)
+      )
+    : columnFit.fitWithinSharedGrid(structure, context.compatibilityMode, (table) =>
+        fitAutofitColumns(table, contentWidthPt, context, view)
+      );
+  byStructure.set(structure, { contentWidthPt, widths });
+  return widths;
+}
+
+function fitAutofitColumns(
+  structure: SemanticTableStructure,
+  contentWidthPt: number,
+  context: TableAutofitContext,
+  view: AutofitView
+): readonly number[] {
   // Whether the table widens is decided in its current geometry. Widening rebuilds every cell
   // and can change its insets, so a widened table sizes every column for that geometry.
   const ifWidened: number[] = [];
   const content = emptyColumnContent();
   const minimumsNow = autofitColumnMinimumsPt(structure, context, view, ifWidened, content);
   // Deleted content widens a column too: take the larger need of the two readings.
-  const markup = view.markupStructure;
-  if (markup && markup.columnWidthsPt.length === structure.columnWidthsPt.length) {
+  const markup = columnFit.markupForGrid(structure, view.markupStructure);
+  if (markup) {
     const markupView: AutofitView = { ...view, displayMode: 'all-markup' };
     mergeMarkupNeeds({ minimumsNow, ifWidened, content }, (widened, into) =>
       autofitColumnMinimumsPt(markup, context, markupView, widened, into)
@@ -814,22 +824,15 @@ export function autofitColumnWidthsPt(
       ? undefined
       : columnFit.autofitRefit(structure, content, cellWidths, minimumsNow, {
           depth: view.depth ?? 0,
+          markup: view.markupStructure,
           compatibilityMode: context.compatibilityMode,
         });
   const stretched =
     refit || sizedByContent || gaps > 0 || content.spans.length > 0
       ? undefined
       : columnFit.stretchAboveMinimums(structure.statedColumnWidthsPt, cellWidths, minimumsNow);
-  if (stretched) {
-    const widths = sameOrComputed(structure, stretched);
-    byStructure.set(structure, { contentWidthPt, widths });
-    return widths;
-  }
-  if (refit) {
-    const widths = sameOrComputed(structure, gaps > 0 ? columnsAroundCells(refit, gaps) : refit);
-    byStructure.set(structure, { contentWidthPt, widths });
-    return widths;
-  }
+  if (stretched) return sameOrComputed(structure, stretched);
+  if (refit) return sameOrComputed(structure, gaps > 0 ? columnsAroundCells(refit, gaps) : refit);
   // Widening may end shared grid lines, but not legacy content alignment, whose minimums hold.
   const spread = sizedByContent
     ? undefined
@@ -845,7 +848,7 @@ export function autofitColumnWidthsPt(
     const rule = structure.autoOuterRulePt ?? 0;
     const settledPt = cellWidths.reduce((sum, width) => sum + width, 0);
     const shrinkTo = Math.max(availableFor(roomWidthPt), settledPt - rule);
-    const widths = spread
+    return spread
       ? sameOrComputed(structure, spread)
       : rule > 0
         ? sameOrComputed(
@@ -857,8 +860,6 @@ export function autofitColumnWidthsPt(
             })
           )
         : structure.columnWidthsPt;
-    byStructure.set(structure, { contentWidthPt, widths });
-    return widths;
   }
   let minimums = spanAdjustedMinimums(preferredWidths, ifWidened, content.maximums, content.spans);
   // The table indent moves a leading-aligned table into the text column's room, and a table
@@ -916,7 +917,5 @@ export function autofitColumnWidthsPt(
     minimums = raised;
     cells = settle();
   }
-  const widths = sameOrComputed(structure, gaps > 0 ? columnsAroundCells(cells, gaps) : cells);
-  byStructure.set(structure, { contentWidthPt, widths });
-  return widths;
+  return sameOrComputed(structure, gaps > 0 ? columnsAroundCells(cells, gaps) : cells);
 }

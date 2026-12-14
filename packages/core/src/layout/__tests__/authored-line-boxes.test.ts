@@ -16,7 +16,7 @@ import {
   sha256FontBytes,
   type ResolvedRunStyle,
 } from '../index.ts';
-import { authoredLineBox } from '../authored-line-boxes.ts';
+import { authoredLineBox, substituteGlyphBox } from '../authored-line-boxes.ts';
 
 await initializeHarfBuzz();
 
@@ -63,18 +63,24 @@ test('a family that is not recorded keeps the fallback box', () => {
   expect(authoredLineBox(run)).toBeUndefined();
 });
 
-test('a face the host supplies for the family keeps its own box', () => {
+function suppliedFace(
+  family: string,
+  alias?: string,
+  lineMetrics?: { heightEm: number; baselineEm: number }
+) {
   const bytes = new Uint8Array(
     readFileSync(new URL('./fixtures/fonts/DejaVuSans.ttf', import.meta.url))
   );
-  const request = { family: 'Garamond', weight: 400, style: 'normal' } as const;
+  const request = { family, weight: 400, style: 'normal' } as const;
+  const from = alias ? { ...request, family: alias } : request;
   const snapshot = createFontResourceSnapshot({
     epoch: 1,
     maxFontBytes: 2_000_000,
     resources: [{ request, id: 'supplied', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 }],
+    substitutions: alias ? [{ from, to: request, lineMetrics }] : [],
     validateFont: harfBuzzFontValidator,
   });
-  const font = snapshot.resolve(request);
+  const font = snapshot.resolve(from);
   if (font instanceof FontResolutionError) throw font;
   const measurer = createShapedMeasurer({
     shaper: createHarfBuzzTextShaper(),
@@ -83,8 +89,21 @@ test('a face the host supplies for the family keeps its own box', () => {
     shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
     unicodeDataVersion: '15.1',
   });
-  const metrics = measurer.lineMetrics(style('Garamond', 10), 'x');
+  return measurer.lineMetrics(style(from.family, 10), 'x');
+}
+
+test('a face the host supplies for the family keeps its own box', () => {
+  const metrics = suppliedFace('Garamond');
   expect(metrics.height).not.toBeCloseTo(10 * GARAMOND_HEIGHT_EM, 3);
+  expect(suppliedFace('Helvetica').height).not.toBeCloseTo(12, 3);
+});
+
+test('a width alias preserves the requested line box unless the host supplies one', () => {
+  const metrics = suppliedFace('Body', 'Helvetica');
+  expect(metrics.height).toBeCloseTo(12, 9);
+  expect(metrics.baseline).toBeCloseTo(12 - (10 * 471) / 2048, 9);
+  const explicit = suppliedFace('Body', 'Helvetica', { heightEm: 1.4, baselineEm: 1.1 });
+  expect(explicit).toEqual({ height: 14, baseline: 11 });
 });
 
 /** A canvas whose fallback face reports a 1.0 em box; `Garamond` resolves when `installed`. */
@@ -120,4 +139,26 @@ test('in the browser, Garamond keeps its box only when the browser has no Garamo
   expect(missing.lineMetrics(style('Garamond', 8), 'x').height).toBeCloseTo(9, 9);
   const installed = tryCreateCanvasMeasurer({ context: canvasContext(true) as never })!;
   expect(installed.lineMetrics(style('Garamond', 8), 'x').height).not.toBeCloseTo(9, 3);
+});
+
+test('a missing width alias uses the same line box for canvas and shaped text', () => {
+  const missing = tryCreateCanvasMeasurer({ context: canvasContext(false) as never })!;
+  const metrics = missing.lineMetrics(style('Helvetica', 10), 'x');
+  expect(metrics).toEqual(suppliedFace('Body', 'Helvetica'));
+});
+
+test('selection excludes leading and preserves explicit metrics and synthesized styles', () => {
+  const requested = { family: 'Helvetica', weight: 700, style: 'normal' as const };
+  const resolved = { ...requested, family: 'Body' };
+  const alias = { requested, resolved };
+  expect(substituteGlyphBox(alias)).toEqual({ heightEm: 1, baselineEm: 1577 / 2048 });
+  const lineMetrics = { heightEm: 1.4, baselineEm: 1.1 };
+  expect(substituteGlyphBox({ ...alias, lineMetrics })).toBe(lineMetrics);
+  expect(
+    substituteGlyphBox({ requested, resolved: { ...requested, weight: 400 } })
+  ).toBeUndefined();
+  expect(
+    substituteGlyphBox({ requested: { ...requested, family: 'Other' }, resolved })
+  ).toBeUndefined();
+  expect(substituteGlyphBox(null)).toBeUndefined();
 });

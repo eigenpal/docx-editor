@@ -4,6 +4,9 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
+  DEFAULT_RUN_STYLE,
+  createFixedMeasurer,
+  createShapedMeasurer,
   createFontResourceSnapshot,
   createHarfBuzzTextShaper,
   initializeHarfBuzz,
@@ -99,6 +102,51 @@ function input(text: string, primary: ResolvedFont): ShapeInput {
   };
 }
 
+test('a joining run tries the upright face of its own weight before changing families', () => {
+  const italicBytes = new Uint8Array(
+    readFileSync(new URL('../../../../fonts/assets/LiberationSans-BoldItalic.ttf', import.meta.url))
+  );
+  const italic = {
+    ...face('Example', 700, italicBytes),
+    id: 'italic',
+    request: { family: 'Example', weight: 700, style: 'italic' as const },
+  };
+  for (const weight of [400, 700]) {
+    const snapshot = createFontResourceSnapshot({
+      epoch: 1,
+      maxFontBytes: 3000000,
+      resources: [
+        italic,
+        face('Example', weight, weight === 700 ? boldBytes : regularBytes),
+        face('Other', 400, regularBytes),
+      ],
+      validateFont: harfBuzzFontValidator,
+    });
+    const primary = snapshot.resolve(italic.request);
+    if (primary instanceof FontResolutionError) throw primary;
+    const fallback = withGlyphFallbacks(
+      { fonts: snapshot, shaper: actual } as LayoutShapingOptions,
+      [{ family: 'Other', weight: 400, style: 'normal' }]
+    ).shaper;
+    const request = input('سلام', primary);
+    const run = fallback.shape({
+      ...request,
+      bidiLevel: 1,
+      environment: createShapingEnvironment({
+        ...request.environment,
+        script: 'Arab',
+        direction: 'rtl',
+        language: 'ar',
+      }),
+    });
+    expect(run.fontSpans.map(({ font }) => font.family)).toEqual([
+      weight === 700 ? 'Example' : 'Other',
+    ]);
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(fallback.shape(input('A', primary)).fontSpans[0]!.font.id).toBe(italic.id);
+  }
+});
+
 test('a bold run takes the bold face of its fallback family', () => {
   // The run asks for bold; its family answers with the regular face.
   const primary = resolve({ family: 'A', weight: 700, style: 'normal' });
@@ -124,3 +172,43 @@ test('a regular run, and a style the fallback family lacks, keep the regular fac
     expect(fallback.font.request.weight).toBe(400);
   }
 });
+
+test.each(['bold', 'regular'])(
+  'a regular fallback inside a bold face widens only its inked glyphs (%s first)',
+  (order) => {
+    const boldFirst = order === 'bold';
+    // Serve both styles with the same bold face to exercise the width cache in both orders.
+    const primary = resolve({ family: 'B', weight: 700, style: 'normal' });
+    const measurer = createShapedMeasurer({
+      shaper: withGlyphFallbacks({ fonts, shaper: coverage } as LayoutShapingOptions, [
+        { family: 'A', weight: 400, style: 'normal' },
+      ]).shaper,
+      resolveFont: () => primary,
+      fallback: createFixedMeasurer(6, 14),
+      shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+      unicodeDataVersion: '15.1',
+    });
+    const text = 'BA AB';
+    const style = { ...DEFAULT_RUN_STYLE, fontFamily: 'B', fontSizePt: 12 };
+    const measure = (bold: boolean) => {
+      const run = { ...style, bold };
+      const width = measurer.measure(text, run);
+      const caret = measurer.caretAdvances!(text, run)!;
+      expect(caret.at(-1)).toBeCloseTo(width, 5);
+      return { width, caret };
+    };
+    expect(measurer.syntheticBoldParts?.('BABA', { ...style, bold: true })).toEqual([
+      { from: 0, to: 1, widened: false },
+      { from: 1, to: 2, widened: true },
+      { from: 2, to: 3, widened: false },
+      { from: 3, to: 4, widened: true },
+    ]);
+    const first = measure(boldFirst);
+    const second = measure(!boldFirst);
+    const [regular, bold] = boldFirst ? [second, first] : [first, second];
+    expect(bold.width - regular.width).toBeCloseTo(0.48, 5);
+    for (const [i, extra] of [0, 0, 0.24, 0.24, 0.48, 0.48].entries()) {
+      expect(bold.caret[i]! - regular.caret[i]!).toBeCloseTo(extra, 5);
+    }
+  }
+);

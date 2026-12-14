@@ -19,6 +19,11 @@
 import { withFieldResultsProducer } from './field-results-producer.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
+import {
+  hasTextboxWidthGrid,
+  textboxSideInsetPt,
+  textboxWidthEmu,
+} from './anchored-textbox-width.ts';
 import { emuToPoints } from './drawing-layout.ts';
 import { pushDrawingRecordResourceTokens } from './drawing-resource-keys.ts';
 import { forEachStoryDrawing } from './semantic-record-queries.ts';
@@ -563,7 +568,7 @@ export function layoutTextboxStory(
   const story = projection.textboxStory;
   if (!story) return null;
 
-  const extentWidth = emuToPoints(projection.extentEmu.cx);
+  const extentWidth = emuToPoints(textboxWidthEmu(projection));
   const extentHeight = emuToPoints(projection.extentEmu.cy);
   const strokeWidthPt = emuToPoints(story.strokeWidthEmu);
   // The outline is centered on the shape edge, so its inner half also insets the text; an
@@ -579,8 +584,15 @@ export function layoutTextboxStory(
   // A legacy shape's text area sits inside its outline: an oval, a round rectangle, a preset.
   const legacy = story.legacyFrame;
   const area = legacy?.textAreaEmu;
-  const insetLeft = emuToPoints(story.insetsEmu.left + (area?.left ?? 0)) + outlineInset;
-  const insetRight = emuToPoints(story.insetsEmu.right + (area?.right ?? 0)) + outlineInset;
+  const widthGrid = hasTextboxWidthGrid(projection);
+  const stroke =
+    story.strokeHex !== null ? story.strokeWidthEmu : (story.unpaintedStrokeWidthEmu ?? 0);
+  const sideInset = (edge: 'left' | 'right') =>
+    widthGrid
+      ? textboxSideInsetPt(story.insetsEmu[edge], stroke)
+      : emuToPoints(story.insetsEmu[edge] + (area?.[edge] ?? 0)) + outlineInset;
+  const insetLeft = sideInset('left');
+  const insetRight = sideInset('right');
   const insetTop = emuToPoints(story.insetsEmu.top + (area?.top ?? 0)) + outlineInset;
   const insetBottom = emuToPoints(story.insetsEmu.bottom + (area?.bottom ?? 0)) + outlineInset;
   const frame = textboxContentFrame(

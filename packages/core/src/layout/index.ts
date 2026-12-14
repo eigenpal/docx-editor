@@ -652,6 +652,7 @@ export {
 } from './layout-cache.ts';
 export { SYNTHETIC_BOLD_ADVANCE_EM } from './synthetic-bold.ts';
 export { nearestFaceOrder } from './served-font-families.ts';
+export { substituteGlyphBox } from './authored-line-boxes.ts';
 export {
   CJK_FALLBACK_FAMILY,
   CJK_SUBSTITUTED_FAMILIES,

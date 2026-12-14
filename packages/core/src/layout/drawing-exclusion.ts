@@ -116,6 +116,8 @@ export function exclusionZoneIdentity(zone: ExclusionZone): string {
 export interface ExclusionZone {
   /** Objects outside body drawing flow publish their exclusion directly instead of synthesizing it. */
   readonly sourceKind?: 'table' | 'frame' | 'furniture';
+  /** Minimum usable passage beside a text frame. Drop caps impose no minimum. */
+  readonly minPassagePt?: number;
   /** Body table whose visible fragment cites a footnote on this page. */
   readonly footnoteTableId?: string;
   /** An earlier section on a shared sheet reaches every line and column here. */
@@ -279,7 +281,7 @@ export function mergeAvailableIntervalsAtY(
 ): readonly ScanlineInterval[] {
   let available: ScanlineInterval[] = [{ start: contentLeft, end: contentRight }];
   let wrapsTable = false;
-  let wrapsSquare = false;
+  let minPassagePt = 0;
   for (const zone of zones) {
     const band = zone.verticalBand;
     // Square wrap excludes the glyph band; polygon wrap clears its contour across the band.
@@ -303,8 +305,13 @@ export function mergeAvailableIntervalsAtY(
       (interval) => interval.start <= contentLeft && interval.end >= contentRight
     );
     if (zone.sourceKind === 'table' && narrows) wrapsTable = true;
-    if (zone.sourceKind === undefined && zone.input.mode === 'square' && narrows)
-      wrapsSquare = true;
+    if (narrows) {
+      const minimum =
+        zone.sourceKind === undefined && zone.input.mode === 'square'
+          ? SQUARE_WRAP_MIN_PASSAGE_PT
+          : zone.minPassagePt;
+      if (minimum) minPassagePt = Math.max(minPassagePt, minimum);
+    }
     const next: ScanlineInterval[] = [];
     for (const base of available) {
       for (const clip of atY) {
@@ -316,17 +323,15 @@ export function mergeAvailableIntervalsAtY(
     available = next;
     if (available.length === 0) break;
   }
-  // Layout leaves passages of a quarter inch or less beside floating tables and square-wrapped
-  // drawings empty, even when individual letters fit. The standard gives no minimum. Apply this after all exclusions intersect,
-  // so a second float cannot reduce an admitted passage to a column of letters.
-  // A passage of exactly a quarter inch still holds text beside a drawing.
-  if (wrapsTable)
+  // Check the final intersection. Two wide passages can leave a narrow gap.
+  // Tables require more than a quarter inch. Drawings and frames accept equality.
+  if (wrapsTable && minPassagePt <= TABLE_WRAP_MIN_PASSAGE_PT)
     available = available.filter(
       (interval) => interval.end - interval.start > TABLE_WRAP_MIN_PASSAGE_PT + 0.001
     );
-  else if (wrapsSquare)
+  else if (minPassagePt)
     available = available.filter(
-      (interval) => interval.end - interval.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001
+      (interval) => interval.end - interval.start >= minPassagePt - 0.001
     );
   return Object.freeze(available);
 }
@@ -804,6 +809,7 @@ export function exclusionLayoutToken(
         band.y.toFixed(3),
         band.width.toFixed(3),
         band.height.toFixed(3),
+        zone.minPassagePt ?? '',
         wrapInputToken(zone.input),
         intervalToken(intervals),
       ].join('|');

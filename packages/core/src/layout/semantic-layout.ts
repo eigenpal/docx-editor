@@ -1,7 +1,6 @@
 import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { placeSharedFrameContent, type UnanchoredFrameTables } from './framed-table-flow.ts';
-import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
 import { tableOpeningPage } from './table-opening-page.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
@@ -111,7 +110,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
-  textBeforeAfterLeadingBreak,
+  gapAfterLeadingBreak,
   sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
@@ -1017,16 +1016,7 @@ function* layoutBlocksPass(
       projectionEpoch: projectionEpoch ?? '',
       prepared,
       keys,
-      // Paragraph order reads no list state, so a list edit keeps it.
-      paragraphDocumentOrder:
-        orderSource &&
-        sectionPrep.sameSectionParagraphOrder(
-          orderSource.bodies,
-          bodies,
-          drawingInputsUnchangedByTextEdit
-        )
-          ? orderSource.paragraphDocumentOrder
-          : {},
+      paragraphDocumentOrder: sectionPrep.paragraphOrderMemo(orderSource, bodies),
       ...flowFolds,
       terminalTextTables,
     };
@@ -1142,7 +1132,7 @@ function* layoutBlocksPass(
   const terminalTextTableIds = new Set<string>();
   // A continuous section resumes below earlier content. Keep the previous paragraph's
   // space after and suppress space before only at a page top.
-  const paragraphFrames = new ParagraphFrameFlow();
+  const paragraphFrames = new ParagraphFrameFlow(options.compatibilityMode);
   let cursorY = flowStartY;
   // A continuous section can open its column region below content already on the sheet.
   let columnRegionTop = flowStartY;
@@ -1321,9 +1311,6 @@ function* layoutBlocksPass(
     columnRegionTop = 0;
     regionFragmentStart = 0;
   };
-
-  const paintsNothing = (entry: PreparedBlock, lines: readonly PendingLine[]): boolean =>
-    entry.kind === 'paragraph' && paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
 
   const advanceColumn = (): void => {
     if (columnIndex + 1 < columns.count) {
@@ -2162,15 +2149,22 @@ function* layoutBlocksPass(
       noteAnchor(paragraph.id);
       continue;
     }
-    // A blank paragraph-level `w:sectPr` is the section break, not content. It cannot open a
-    // sheet merely because its line misses the bottom; the next section's break owns that.
     const sectionMark = paragraphSectionNode(paragraph) !== undefined;
     const markerStart = markerLineStart(lines);
-    const marksSectionBreak = sectionMark && paintsNothing(entry, lines);
+    const lineBottom = cursorY + (lines[0]?.height ?? 0);
+    const bareMark =
+      (sectionMark ||
+        (prepass.savedMarks.has(index) &&
+          columns.count === 1 &&
+          !listItem &&
+          regionHasFragments() &&
+          lineBottom > contentHeight() &&
+          lineBottom <= geometry.height - insetsFor(pages.length).top)) &&
+      paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
     const collapsedMark = sectionMark && !frame && collapsesSectionMark(index, lines);
     const holdsSheet = (): boolean =>
       collapsedMark ||
-      (marksSectionBreak &&
+      (bareMark &&
         (columnRegionBottom === undefined || pages.length !== columnRegionPage) &&
         columnIndex + 1 >= columns.count);
     // Floating tables and text frames anchor at the paragraph start, which would stay behind.
@@ -2299,9 +2293,6 @@ function* layoutBlocksPass(
     // Leading break lines take no space before and draw no rule; the text after them opens.
     let breakLinesOnly = !frame && leadingBreak();
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore = breakLinesOnly
-      ? textBeforeAfterLeadingBreak(lines[0]!, collapsedBefore, options.compatibilityMode)
-      : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(
@@ -2331,22 +2322,24 @@ function* layoutBlocksPass(
       droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, noteFit);
     let fragmentStart = lines[0]?.start ?? 0;
     let fragmentBefore = appliedBefore;
-    // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
-    // once, the same way it closes once.
+    // A continued paragraph reserves its top border only on the first fragment.
     let fragmentTopExtent = breakLinesOnly ? 0 : topExtent - pageTopGap;
     let endedWithPageBreak = false;
     /** The fragment is a leading page break's empty line, kept out of flow on a full page. */
     let keptBreakLine = false;
     /** Where that kept line would sit unclamped: its shading fills there, past the band. */
     let keptBreakY = 0;
-    /** After a break line. Text after leading breaks opens with its space before and top rule. */
     const openAfterBreak = (endsHere: boolean): void => {
       fragmentBefore = 0;
       fragmentTopExtent = 0;
       endedWithPageBreak = !breakLinesOnly || endsHere;
       if (endedWithPageBreak) return;
       breakLinesOnly = false;
-      fragmentBefore = textBefore;
+      fragmentBefore = gapAfterLeadingBreak(
+        columnRegionTop,
+        collapsedBefore,
+        options.compatibilityMode
+      );
       fragmentTopExtent = paragraphBorderExtentPt(borders.top);
       cursorY += fragmentBefore + fragmentTopExtent;
     };

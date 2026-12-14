@@ -79,6 +79,20 @@ describe('wrapTopAndBottom and paragraph spacing before', () => {
     expect(anchor.y).toBeCloseTo(ruleBottom, 3);
   });
 
+  test('a header drawing keeps the paragraph gap below its band, while a table clears only the band', () => {
+    const skip = (kind: 'drawing' | 'table') => {
+      const zone = {
+        sourceKind: 'furniture',
+        furnitureSource: { partName: '/word/header1.xml', kind, nodeId: 'box' },
+        input: { mode: 'topAndBottom' },
+        verticalBand: { x: 0, y: -30, width: 400, height: 40 },
+      } as ExclusionZone;
+      return topAndBottomSkipBeforeLine(6, 14, [zone], 6);
+    };
+    expect(skip('drawing')).toBe(10);
+    expect(skip('table')).toBe(4);
+  });
+
   test('a floating table band keeps the plain rule: the line starts at its bottom', () => {
     const band = (sourceKind?: 'table') =>
       ({

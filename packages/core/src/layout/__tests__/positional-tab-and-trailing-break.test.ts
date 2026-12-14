@@ -56,6 +56,25 @@ const CONTENTS =
 describe('w:ptab lays out as an absolute-position tab', () => {
   const contents = CONTENTS;
 
+  test('a leading tab centers its label independently of the right tab', () => {
+    const layout = lay(
+      '<w:p><w:r><w:ptab w:alignment="center" w:relativeTo="margin" w:leader="none"/></w:r>' +
+        '<w:r><w:t>Title</w:t></w:r>' +
+        '<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="none"/><w:t>12</w:t></w:r></w:p>'
+    );
+    const paragraph = paragraphs(layout)[0]!;
+    const [tab, title, , number] = paragraph.lines[0]!.spans;
+    expect(tab!.range.start).toBe(0);
+    expect(tab!.range.end).toBe(0);
+    expect(title!.box.x + title!.box.width / 2).toBeCloseTo(
+      paragraph.box.x + paragraph.box.width / 2
+    );
+    expect(number!.box.x + number!.box.width).toBeCloseTo(paragraph.box.x + paragraph.box.width);
+    const { paragraphId } = paragraph;
+    expect(paragraphTextFromLayout(layout, paragraphId)).toBe('Title12');
+    expect(caretAt(layout, { paragraphId, offset: 0 })!.x).toBeCloseTo(title!.box.x);
+  });
+
   test('it advances to the right margin and carries its leader', () => {
     const fragment = paragraphs(lay(contents))[0]!;
     const line = fragment.lines[0]!;

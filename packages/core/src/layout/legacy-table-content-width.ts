@@ -214,7 +214,27 @@ export function legacyTableContentWidth(input: {
   const last = rows[0]?.cells.at(-1);
   if (!first || !last) return undefined;
   if (!hasSupportedLegacyTableMargins(table, input.propertyNodes)) return undefined;
-  if (hasUnsupportedRowGeometry(table, { allowGridSkips: true, sharedGrid: true }))
+  // A merged cell across an automatic table (w:gridSpan, CT_DecimalNumber,
+  // ECMA-376 Part 1, 17.4.17) shares the first row's grid. Centering
+  // (w:jc, CT_JcTable, 17.4.28) includes empty columns specified by
+  // w:gridAfter (CT_DecimalNumber, 17.4.14)
+  // at their preferred w:wAfter width (CT_TblWidth, 17.4.85). Later w:tcMar
+  // overrides (CT_TcMar, 17.4.68) move the text inside the same grid.
+  const sharedOrigin =
+    automatic &&
+    !input.layoutFixed &&
+    !input.bidiVisual &&
+    (input.alignment === 'left' || (input.alignment === 'center' && !input.floating)) &&
+    !input.textBox &&
+    columnCount > 1 &&
+    rows.some(({ cells }) => cells[0]?.gridSpan === columnCount);
+  if (
+    hasUnsupportedRowGeometry(table, {
+      allowGridSkips: true,
+      sharedGrid: true,
+      ...(sharedOrigin && !input.floating ? { sharedMarginPt: minimumSideMargin(rows) } : {}),
+    })
+  )
     return undefined;
   // A fallback margin alone is no evidence for moving the table into the margin.
   if (!statesOuterMargins([properties, ...input.propertyNodes])) return undefined;
@@ -235,18 +255,6 @@ export function legacyTableContentWidth(input: {
     return undefined;
   // Rows that skip grid columns (`w:gridBefore`, `w:gridAfter`) follow the grid: the cells on
   // each outer grid edge must agree, and some row must reach both edges.
-  // A merged cell across an automatic table (w:gridSpan, CT_DecimalNumber, ECMA-376
-  // Part 1 §17.4.17) shares the first
-  // row's origin. Later w:tcMar overrides (CT_TcMar, §17.4.68) move
-  // the text within those columns without moving the grid itself.
-  const sharedOrigin =
-    automatic &&
-    !input.layoutFixed &&
-    !input.bidiVisual &&
-    input.alignment === 'left' &&
-    !input.textBox &&
-    columnCount > 1 &&
-    rows.some(({ cells }) => cells[0]?.gridSpan === columnCount);
   let reachesBoth = false;
   for (const row of rows) {
     const leading = row.cells[0];
@@ -267,6 +275,18 @@ export function legacyTableContentWidth(input: {
     widthPt: target,
     gridConfirmed: gridConfirms(table, columnCount, target, input),
   };
+}
+
+/** The narrowest inset limits the stroke that any row can add without shifting the grid. */
+function minimumSideMargin(rows: readonly SemanticTableRow[]): number {
+  let minimum = Infinity;
+  for (const row of rows) {
+    for (const { margins } of row.cells) {
+      minimum = Math.min(minimum, margins.left, margins.right);
+      if (minimum === 0) return 0;
+    }
+  }
+  return minimum;
 }
 
 /** Whether a table-level margin box states both outer side margins. */

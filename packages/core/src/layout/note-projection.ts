@@ -20,6 +20,7 @@ import {
   NOTE_ATOM_CHAR,
   type NoteKind,
 } from '../store/package/note-nodes.ts';
+import { DEFAULT_FOOTNOTE_PROPERTIES } from '../store/package/note-properties.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
 
 /**
@@ -56,7 +57,7 @@ export interface NoteMarkContext {
   readonly measureSeparatorMarkers?: true;
 }
 
-/** Empty context — note atoms contribute no visible glyphs. */
+/** No citation or note story has an assigned mark. */
 export const EMPTY_NOTE_MARK_CONTEXT: NoteMarkContext = Object.freeze({
   marks: Object.freeze(new Map()) as ReadonlyMap<string, string | null>,
 });
@@ -140,6 +141,13 @@ export function projectedNoteMarkText(
     return { text: '', ...base };
   }
 
+  // ECMA-376 Part 1, 17.11.13 permits ignoring w:footnoteRef (CT_Empty)
+  // outside a footnote. Keep the space of a standalone mark by displaying
+  // the default w:numStart (CT_DecimalNumber, 17.11.20) in decimal
+  // (w:numFmt, CT_NumFmt, 17.11.18). It has no link and consumes no number.
+  if (!key && !isBodyRef && refKind === 'footnote' && !context?.measureSeparatorMarkers) {
+    return { text: String(DEFAULT_FOOTNOTE_PROPERTIES.numStart), ...base };
+  }
   if (!context || !key) {
     return { text: '', ...base };
   }

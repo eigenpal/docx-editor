@@ -32,6 +32,7 @@ import {
   translateParagraphFragment,
   type ParagraphFrame,
 } from './paragraph-frame.ts';
+import { lineBeforeCenteredFrame } from './centered-frame-line.ts';
 import { meetsOrdinaryContent } from './header-positioned-frames.ts';
 import { characterStyleFields } from './field-character-style.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
@@ -661,6 +662,19 @@ export function placeStoryTextFrames(
     const reach = selfSized
       ? selfSizedReach(box, fragments[0]!, frame, group.fields ?? { page: 0, other: 0 })
       : box;
+    const beside =
+      geometry.anchorsWrapText &&
+      selfSized &&
+      sizedGroups.length === 1 &&
+      group.anchorId !== undefined &&
+      frame.horizontalAnchor === 'margin' &&
+      frame.verticalAnchor === 'text' &&
+      frame.xAlign === 'center' &&
+      frame.vSpace === 0 &&
+      wrapZones.length === 0
+        ? lineBeforeCenteredFrame(ordinary.blocks, box, box.x - frame.hSpace, reach.x)
+        : undefined;
+    if (beside) ordinary = { ...ordinary, blocks: [beside] };
     if (!overlapDecided && !pushesStory(sized, geometry)) {
       // Stacked lines that wrap no text (`w:wrap="none"`, §17.3.1.11) keep clear of the story
       // by their own ink: a long first line may pass over the story's band, while the short
@@ -669,7 +683,7 @@ export function placeStoryTextFrames(
         group.paragraphs.length > 1 && frame.wrap === 'none'
           ? stackedInkMeets(fragments, box, content)
           : meetsOrdinaryContent(reach, content);
-      if (meets) return null;
+      if (!beside && meets) return null;
       // A footer frame that keeps text off its sides would move the story lines its band
       // crosses, and with them the footer's top; that stays in ordinary flow.
       if (frame.wrap === 'notBeside' && frame.verticalAnchor !== 'text' && geometry.footer) {

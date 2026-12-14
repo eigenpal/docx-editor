@@ -148,8 +148,7 @@ export function synthesizeAtomicField(
   if (liveText !== null)
     return {
       text: liveText,
-      props: pending.props,
-      style: pending.style,
+      ...pageResultFormatting(pending),
       ...(/^[0-9]+$/.test(liveText) ? { resolvedPageNumber: true as const } : {}),
     };
   // A BODY page field (no page context) paints the page it lands on, whatever the file cached:
@@ -176,8 +175,7 @@ export function synthesizeAtomicField(
     const savedResult = measured === pending.cachedText ? pending.cachedText : '';
     return {
       text: measured,
-      props: pending.props,
-      style: pending.style,
+      ...pageResultFormatting(pending),
       pageField: pageFieldMarker(pageKind, pending.pageSwitches, savedResult),
     };
   }
@@ -278,7 +276,7 @@ export function synthesizeAtomicField(
 }
 
 /**
- * Capture what the outermost `separate` of `pending` decides, while the machine still holds the
+ * Capture the outer instruction at its separator or, without one, at its end. Read the
  * instruction (`onFldCharEnd` resets the buffer before the flush reads anything).
  *
  * The allowlisted page-field match is captured whether or not a page context is present. With
@@ -293,7 +291,7 @@ export function synthesizeAtomicField(
  * ({@link trackedDeletionLeavesNoInstruction}), unless the whole field is a tracked deletion or
  * the view shows the original document, where the field keeps its earlier behavior.
  */
-export function captureSeparatedInstruction(
+export function captureFieldInstruction(
   pending: PendingFieldProjection,
   field: ComplexFieldParseState,
   match: AllowlistedPageFieldMatch | null,
@@ -321,14 +319,39 @@ export function captureSeparatedInstruction(
  * Part 1, 17.16.4.1): the first run with text of the buffer the field evaluates, live, else
  * deleted. Runs of nested fields and runs after the separator do not count.
  */
-export function noteInstructionLanguage(
+export function captureInstructionRun(
   pending: PendingFieldProjection,
   field: ComplexFieldParseState,
   instrText: OoxmlNode,
-  props: readonly OoxmlProperty[]
+  props: readonly OoxmlProperty[],
+  style: ResolvedRunStyle
 ): void {
   if (field.nesting !== 1 || field.phase !== 'instruction') return;
   if (!/\S/.test(instrTextValue(instrText))) return;
-  if (!isDeletedInstrText(instrText)) pending.instructionProps ??= props;
-  else pending.deletedInstructionProps ??= props;
+  if (isDeletedInstrText(instrText)) pending.deletedInstructionProps ??= props;
+  else if (!pending.instructionProps) {
+    pending.instructionProps = props;
+    pending.instructionStyle = style;
+  }
+}
+
+/**
+ * For an updated w:fldChar field (CT_FldChar, ECMA-376 Part 1, 17.16.18),
+ * CHARFORMAT takes w:rPr (CT_RPr, 17.3.2.28) from the instruction.
+ * MERGEFORMAT keeps the result formatting (17.16.4.3). Measured page
+ * numbers also use the first nonblank w:instrText (CT_Text, 17.16.23)
+ * by default. Keep formulas and nested fields on their own result runs.
+ */
+function pageResultFormatting(
+  pending: PendingFieldProjection
+): Pick<AtomicFieldSynthesis, 'props' | 'style'> {
+  if (
+    !pending.hasNestedField &&
+    !pending.pageSwitches.formula &&
+    !(pending.pageSwitches.mergeFormat && pending.capturedResultStyle) &&
+    pending.instructionProps &&
+    pending.instructionStyle
+  )
+    return { props: pending.instructionProps, style: pending.instructionStyle };
+  return { props: pending.props, style: pending.style };
 }

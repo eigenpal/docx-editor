@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An italic run could change families when its italic face lacked Arabic glyphs.",
+  "after": "Layout and paint try the matching upright face before changing families.",
+  "reason": "Font selection affects local measurement and paint only. Shared content, editing operations, conflict resolution, and synchronization stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-display-font.test.ts",
+    "packages/core/src/editor/__tests__/embedded-font-faces.test.ts",
+    "packages/core/src/layout/__tests__/glyph-fallback-weight.test.ts"
+  ],
+  "changeset": "quiet-lines-align",
+  "migration": null
+}

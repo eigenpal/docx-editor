@@ -26,6 +26,7 @@ import {
   MAX_NOTES_PER_PART,
 } from '../store/package/note-nodes.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { FieldLinkProjector, HyperlinkProjector } from './field-pieces.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { noteMarksCacheToken, type NoteMarkContext } from './note-projection.ts';
@@ -650,6 +651,30 @@ export function syntheticSeparatorBox(
     width,
     height: 0.5,
   };
+}
+
+/**
+ * Legacy layout lets a floating table (w:tblpPr, CT_TblPPr, ECMA-376
+ * Part 1, 17.4.57) meet its own w:separator rule (CT_Empty, 17.11.23).
+ * The blank space above the stroke can share the table's bottom edge.
+ * The footnote text (w:footnote, CT_FtnEdn, 17.11.10) clears the entire
+ * table. An authored separator story always keeps its full height.
+ */
+export function noteSeparatorClearancePt(
+  separator: NoteSeparatorLayout,
+  floatingBorderPt: number | undefined,
+  compatibilityMode: number | undefined
+): number {
+  if (
+    floatingBorderPt === undefined ||
+    separator.ruleStyle !== 'single' ||
+    separator.fragments.length ||
+    !hasCompatibilityRule(compatibilityMode, 'floatingTableNoteSeparator')
+  ) {
+    return separator.flowHeight;
+  }
+  const top = noteSeparatorAreaBox(separator, 0, 0, 0).y;
+  return Math.max(0, separator.flowHeight - top - floatingBorderPt);
 }
 
 /** Absolute separator box: short rule for marker/synthetic, full width for authored stories. */

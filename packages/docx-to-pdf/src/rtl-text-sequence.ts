@@ -7,6 +7,16 @@ import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
 
 const rightToLeftLines = new WeakMap<SemanticSpanVisit['line'], boolean>();
 
+/**
+ * In visual order, one lam-alef glyph represents two letters of w:t
+ * (CT_Text, ECMA-376 Part 1, 17.3.3.31). Readers reorder w:rtl text
+ * (CT_OnOff, §17.3.2.30) across the entire line, including letters
+ * inside a glyph. Keep the four alef forms distinct.
+ */
+export function visualLigatureText(text: string): string {
+  return /^ل[آأإا]$/u.test(text) ? text[1]! + text[0]! : text;
+}
+
 /** Whether every span of a line with visible text is at a right-to-left bidi level. */
 export function rightToLeftOnly(line: SemanticSpanVisit['line']): boolean {
   let known = rightToLeftLines.get(line);

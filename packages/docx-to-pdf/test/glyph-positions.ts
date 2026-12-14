@@ -52,21 +52,30 @@ export async function glyphPositions(bytes: Uint8Array, omitSpaces = false): Pro
  * One entry per text matrix that is followed by a show operator, so a caller can assert that
  * every run laid out on one line agrees about where that line's baseline is.
  */
-export async function baselineYPositions(bytes: Uint8Array): Promise<number[]> {
+export function baselineYPositions(bytes: Uint8Array): Promise<number[]> {
+  return matrixValues(bytes, 5);
+}
+
+/** The horizontal scale for each text matrix that paints a run. */
+export function glyphScales(bytes: Uint8Array): Promise<number[]> {
+  return matrixValues(bytes, 0);
+}
+
+async function matrixValues(bytes: Uint8Array, component: 0 | 5): Promise<number[]> {
   const pdf = await getDocument({ data: bytes.slice(), useSystemFonts: false }).promise;
   try {
     const list = await (await pdf.getPage(1)).getOperatorList();
-    const baselines: number[] = [];
+    const values: number[] = [];
     let pending: number | undefined;
     for (const [index, fn] of list.fnArray.entries()) {
       const args = list.argsArray[index] as unknown[];
-      if (fn === OPS.setTextMatrix) pending = Number((args[0] as number[])[5]);
+      if (fn === OPS.setTextMatrix) pending = Number((args[0] as number[])[component]);
       if (fn === OPS.showText && pending !== undefined) {
-        baselines.push(pending);
+        values.push(pending);
         pending = undefined;
       }
     }
-    return baselines;
+    return values;
   } finally {
     await pdf.loadingTask.destroy();
   }

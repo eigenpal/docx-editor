@@ -26,14 +26,14 @@ const p = (text: string, after = 0, height = LINE, keepNext = false) =>
   `<w:p><w:pPr>${keepNext ? '<w:keepNext/>' : ''}<w:spacing w:before="0" w:after="${after * 20}" w:line="${height * 20}" w:lineRule="exact"/></w:pPr>${run(text)}</w:p>`;
 
 /** `null` stands for a document that declares no compatibility mode. */
-function load(body: string, declared: number | null = 15) {
+function load(body: string, declared: number | null = 15, separator = '<w:separator/>') {
   const compatibilityMode = declared ?? undefined;
   const entries = {
     '[Content_Types].xml': `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>`,
     '_rels/.rels': `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
     'word/_rels/document.xml.rels': `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`,
     'word/document.xml': `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr><w:pgSz w:w="4000" w:h="${PAGE * 20}"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0"/></w:sectPr></w:body></w:document>`,
-    'word/footnotes.xml': `<w:footnotes xmlns:w="${W}"><w:footnote w:type="separator" w:id="-1">${p('<w:separator/>')}</w:footnote><w:footnote w:type="continuationSeparator" w:id="0">${p('<w:continuationSeparator/>')}</w:footnote><w:footnote w:id="1">${p('<w:t>Note</w:t>')}</w:footnote></w:footnotes>`,
+    'word/footnotes.xml': `<w:footnotes xmlns:w="${W}"><w:footnote w:type="separator" w:id="-1">${p(separator)}</w:footnote><w:footnote w:type="continuationSeparator" w:id="0">${p('<w:continuationSeparator/>')}</w:footnote><w:footnote w:id="1">${p('<w:t>Note</w:t>')}</w:footnote></w:footnotes>`,
   };
   const bytes = zipSync(
     Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, strToU8(v)]))
@@ -347,5 +347,67 @@ describe('a footnote cited only by a floating table', () => {
     const pages = layout(body).pages;
     expect(pageOf(pages, 'Heading')).toBe(1);
     expect(pageOf(pages, 'Closing')).toBe(1);
+  });
+});
+
+describe('a footnote below a floating table at a section break', () => {
+  // w:tblpPr (CT_TblPPr, ECMA-376 Part 1, 17.4.57) starts the table 15pt
+  // down. The rule starts at 82.85pt and the note text at 88pt.
+  const body = (height: number, border = 0, suffix = '') =>
+    '<w:tbl><w:tblPr><w:tblpPr w:horzAnchor="margin" w:vertAnchor="page" w:tblpX="0" w:tblpY="300"/>' +
+    '<w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="' +
+    height * 20 +
+    '"/></w:trPr><w:tc>' +
+    (border
+      ? '<w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="' +
+        border * 8 +
+        '"/></w:tcBorders></w:tcPr>'
+      : '') +
+    p('<w:t>Cell</w:t><w:footnoteReference w:id="1"/>') +
+    '</w:tc></w:tr></w:tbl>' +
+    p('<w:t>Anchor</w:t>') +
+    '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="exact"/><w:sectPr><w:pgSz w:w="4000" w:h="2000"/>' +
+    '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0"/></w:sectPr></w:pPr>' +
+    suffix +
+    '</w:p>' +
+    p('<w:t>Next</w:t>');
+
+  test('the rule can meet a closing border without moving the note text', () => {
+    for (const border of [0, 3]) {
+      const pages = layout(body(67, border), 14).pages;
+      const first = pages[0]!,
+        table = first.fragments[0]!;
+      const end = table.box.y + table.box.height;
+      expect(pages).toHaveLength(2);
+      expect(first.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+      expect(first.footnotes!.separator!.box.y).toBeGreaterThanOrEqual(end - border);
+      expect(first.footnotes!.notes[0]!.box.y).toBeGreaterThanOrEqual(end);
+      expect(pages[1]!.footnotes?.notes ?? []).toHaveLength(0);
+    }
+  });
+
+  test('a taller table leaves no room for the rule, and later modes keep the full separator', () => {
+    for (const [height, mode] of [
+      [68, 14],
+      [67, 15],
+    ] as const) {
+      const pages = layout(body(height), mode).pages;
+      expect(pages[0]!.footnotes?.notes ?? []).toHaveLength(0);
+      expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+    }
+  });
+
+  test('a separator with text keeps its entire height', () => {
+    const { part, options } = load(body(67), 14, '<w:t>Notes</w:t>');
+    const { pages } = layoutSemanticDocument(part, 1, options());
+    expect(pages[0]!.footnotes?.notes ?? []).toHaveLength(0);
+    expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+  });
+
+  test('the closing paragraph still reserves space for its text', () => {
+    const pages = layout(body(67, 0, run('<w:t>Hint</w:t>')), 14).pages;
+    expect(pageOf(pages, 'Hint')).toBe(1);
+    expect(pageOf(pages, 'Next')).toBe(2);
   });
 });

@@ -10,6 +10,10 @@ export function paragraphContinuationPieces(
   showFieldCodes = false
 ): FieldAwarePiece[] {
   return pieces.flatMap((piece): FieldAwarePiece[] => {
+    // ECMA-376 Part 1, 17.3.3.23, w:ptab (CT_PTab) positions the text
+    // that follows it. A leading tab has no model length at offset zero.
+    // A continuation must not repeat a tab on the preceding line.
+    if (piece.positionalTab && startOffset === 0 && piece.start === 0) return [piece];
     if (
       piece.end <= startOffset &&
       !(

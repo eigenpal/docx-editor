@@ -41,6 +41,7 @@ import {
   type SectionColumns,
 } from './section-properties.ts';
 import { pageBordersFingerprint } from './page-borders.ts';
+import { endnotesFollowTable, type SectionEndnoteContext } from './section-endnotes.ts';
 import { sectionMarksJoiningBreakSheet } from './section-mark-break.ts';
 import {
   contentInsetsOf,
@@ -424,7 +425,7 @@ export function* layoutMultiSectionDocumentSteps(
   blocks: readonly OoxmlElement[],
   sections: readonly DocumentSection[],
   revision: number,
-  options: SemanticLayoutOptions,
+  options: SemanticLayoutOptions & SectionEndnoteContext,
   layoutSectionSteps: LayoutSectionStepsFn
 ): LayoutSteps<SemanticLayout> {
   const { session, ...rest } = options;
@@ -586,6 +587,7 @@ export function* layoutMultiSectionDocumentSteps(
     // (ECMA-376 §17.6.4). The break that ENDS this section is the next section's `w:type`;
     // the document's last section has no such break, so it keeps the fill-first shape.
     const endsContinuous = sections[sectionIndex + 1]?.properties.breakType === 'continuous';
+    const collapseMark = endsContinuous || endnotesFollowTable(options, sectionIndex, slice);
     const balanceColumns =
       section.properties.columns.count > 1 &&
       endsContinuous &&
@@ -638,7 +640,7 @@ export function* layoutMultiSectionDocumentSteps(
             flowSpaceAfter,
             nextDisplayed,
             balanceColumns,
-            endsContinuous,
+            collapseMark,
             markJoinsBreakSheet,
           ],
         })
@@ -659,9 +661,7 @@ export function* layoutMultiSectionDocumentSteps(
             ? { sectionPageBorders: section.properties.pageBorders }
             : {}),
           ...(balanceColumns ? { balanceColumns } : {}),
-          // The empty paragraph that carries this section's mark takes no flow height when the
-          // next section is continuous: the next section starts where the content ended.
-          ...(endsContinuous ? { sectionMarkCollapses: true } : {}),
+          ...(collapseMark ? { sectionMarkCollapses: true } : {}),
           ...(trailingHostFloats ? { trailingHostFloats } : {}),
           ...(markJoinsBreakSheet ? { markJoinsBreakSheet } : {}),
           lineCounterStart: lineCounter,

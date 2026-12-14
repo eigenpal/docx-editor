@@ -27,7 +27,8 @@ const numberingIndex = buildNumberingIndex(
     `<w:numbering xmlns:w="${W}">${level(1, SIZES)}${level(2, `${SIZES}<w:rtl/>`)}` +
       `${level(3, `${SIZES}<w:cs/>`)}${level(4, '<w:b/>')}${level(5, '<w:bCs/>')}` +
       `${level(6, '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/>', 'bullet', '')}` +
-      `${level(7, `${SIZES}<w:cs w:val="0"/>`)}${level(8, '<w:i/>')}${level(9, '<w:iCs/>')}</w:numbering>`
+      `${level(7, `${SIZES}<w:cs w:val="0"/>`)}${level(8, '<w:i/>')}${level(9, '<w:iCs/>')}` +
+      `${level(10, '<w:b/><w:i/>', 'bullet', '•')}${level(11, '', 'bullet', '•')}</w:numbering>`
   ).root
 );
 
@@ -72,6 +73,24 @@ function marker({ numId, pPr = '', table = false }: Probe): ListMarkerRecord {
 const BIDI = '<w:bidi/>';
 
 describe('the script lane of a list marker', () => {
+  test('literal bullets take emphasis from the level and size from the mark', () => {
+    const pPr = '<w:rPr><w:b/><w:i/><w:sz w:val="26"/></w:rPr>';
+    for (const numId of [6, 11]) {
+      expect(marker({ numId, pPr }).style).toMatchObject({
+        bold: false,
+        italic: false,
+        fontSizePt: 13,
+      });
+    }
+    expect(marker({ numId: 10 }).style).toMatchObject({ bold: true, italic: true });
+    expect(marker({ numId: 1, pPr }).style).toMatchObject({ bold: true, italic: true });
+  });
+
+  test('a bullet keeps the complex-script emphasis of a right-to-left mark', () => {
+    const pPr = BIDI + '<w:rPr><w:bCs/><w:iCs/></w:rPr>';
+    expect(marker({ numId: 11, pPr }).style).toMatchObject({ bold: true, italic: true });
+  });
+
   test('a left-to-right paragraph sizes the marker from w:sz', () => {
     expect(marker({ numId: 1 }).style.fontSizePt).toBe(22);
   });

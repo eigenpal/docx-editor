@@ -30,6 +30,7 @@ import type { TextMeasurer } from './semantic-records.ts';
 import { displayText } from './run-style.ts';
 import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import { legacyCheckboxAdvancePt } from './field-pieces.ts';
+import { isAnchorPlaceholder } from './paragraph-piece-metrics.ts';
 import { clipWordEnd, isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
 
@@ -74,6 +75,9 @@ export function anchorLineStartsByModelOffset(input: {
     probeLineIndex += 1;
   };
   for (const [pieceIndex, piece] of pieces.entries()) {
+    // A wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) cannot push
+    // its own attachment point onto the next line.
+    if (isAnchorPlaceholder(piece)) continue;
     if (piece.unsupported) {
       const width = piece.unsupported.width;
       if (probeWidth > 0 && probeWidth + width > probeLineAvail()) closeProbeLine(piece.start);
@@ -145,7 +149,7 @@ export function anchorLineStartsByModelOffset(input: {
       let width =
         piece.fieldAtom?.formControl?.kind === 'checkbox'
           ? legacyCheckboxAdvancePt(measurer, piece.style)
-          : measure(piece.measureText ?? candidate);
+          : (piece.noteAdvancePt ?? measure(piece.measureText ?? candidate));
       // A space that joins a no-break space keeps its advance, as in line placement. In a
       // group that opens its line the space hangs where it does not fit. Under character
       // wrapping, spaces take room (`breaksAtCharacters`).

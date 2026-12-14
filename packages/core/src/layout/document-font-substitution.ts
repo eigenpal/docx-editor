@@ -1,5 +1,5 @@
 import { genericStandInKind } from './failed-slot-stand-ins.ts';
-import { recordedLineBoxFamily } from './authored-line-boxes.ts';
+import { substituteLineBox } from './authored-line-boxes.ts';
 import type {
   FontConfiguration,
   FontFaceRequest,
@@ -489,7 +489,7 @@ export function applyDocumentFontSubstitutions(
             remaining--;
           }
           // A recorded family keeps its authored line box on the face that stands in for it.
-          const authored = recordedLineBoxFamily(family)?.em;
+          const authored = substituteLineBox(family, supplied.to.family);
           substitutions.push({ from, ...supplied, ...(authored ? { lineMetrics: authored } : {}) });
           return true;
         };

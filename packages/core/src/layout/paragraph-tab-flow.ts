@@ -167,6 +167,14 @@ export function tabClosesLine(
   )
     return true;
   if (!pastEdge) return false;
+  // In modern layout, w:ind (CT_Ind, §17.3.1.12) can leave room for one
+  // left stop before the margin. Keep adjacent w:tab characters (CT_Empty,
+  // ECMA-376 Part 1 §17.3.3.32) together when only the first stop fits.
+  // Choose the stops again on the next line (w:tabs, CT_Tabs, §17.3.1.38).
+  if (withinMargin && contentFollows && options.pairStart !== undefined && !scope?.inTableCell) {
+    const second = nextTabDestination(tabs, next.positionPt, Infinity);
+    if (second.alignment === 'left' && tabStopPastPen(second.positionPt, opensPast)) return true;
+  }
   // `next` is a custom stop here, or a default stop, which opens the next line below anyway.
   if (opensPast !== undefined && tabStopPastPen(next.positionPt, opensPast)) return true;
   const holds = (positionPt: number) =>
@@ -735,8 +743,9 @@ function leftStopKeepsTab(context: TabContext, stopX: number): boolean {
  * when a piece of the word cannot be chopped, at a left stop that keeps its tab on the line, and
  * at an aligned stop, which aligns the whole word.
  *
- * A custom left stop (`tab`, Custom Tab Stop, `CT_TabStop`, 17.3.1.37) that keeps its tab on the
- * line (see `leftStopKeepsTab`) never moves it. In mode 15 a stop past the margin does not keep it.
+ * A custom left stop (w:tab, CT_TabStop, §17.3.1.37) between the indent and margin can
+ * keep its tab while the word wraps. In mode 15, if the fresh line offers an earlier
+ * stop inside the indent, move the tab with its word. The legacy and wrap limits stay.
  *
  * The room after the tab is the room its text gets once the tab is placed (`roomAfterTab`), on
  * this line and on the fresh line: after a custom stop past the right indent (`ind`, Paragraph
@@ -759,7 +768,11 @@ export function tabCarriesItsWord(
   const fits = (at: { readonly width: number }, room: number) =>
     at.width + width <= room + OVERFLOW_TOLERANCE_PT;
   if (width <= 0 || fits(placed, roomAfterTab(context, placed, pen))) return false;
-  if (leftStopKeepsTab(context, pen.stopX)) return false;
+  if (
+    leftStopKeepsTab(context, pen.stopX) &&
+    (context.pastMargin || context.zonesActive || leftStopKeepsTab(context, fresh.x))
+  )
+    return false;
   const onFreshLine = tabPlacement(context, fresh.x, fresh.x, 0);
   if (onFreshLine.keepsLineAlone) return true;
   // Left-to-right only: the caller passes plain tabs (`plainTab`), which excludes RTL paragraphs.
