@@ -2,7 +2,7 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ExclusionColumnLayout, ExclusionZone } from './drawing-exclusion.ts';
 import type { ParagraphFrameWrap } from './paragraph-frame.ts';
-import type { LayoutBox, PageRecord } from './semantic-records.ts';
+import type { LayoutBox, PageRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 
 const styleFrames = new WeakMap<StyleCascadeTable, boolean>();
@@ -86,6 +86,7 @@ export function addParagraphFrameExclusions(
       const width = columns.columnWidths?.[column] ?? columns.contentWidth;
       const zone = paragraphFrameZone({
         box,
+        passage: block.framePassage,
         wrap: frame.wrap,
         hSpace: frame.hSpace,
         vSpace: frame.vSpace,
@@ -118,6 +119,7 @@ export function addParagraphFrameExclusions(
 /** The exclusion one text frame keeps from text, in the coordinates of its column's band. */
 export function paragraphFrameZone(frame: {
   readonly box: LayoutBox;
+  readonly passage?: ParagraphFragmentRecord['framePassage'];
   readonly wrap: ParagraphFrameWrap;
   readonly hSpace: number;
   readonly vSpace: number;
@@ -130,7 +132,11 @@ export function paragraphFrameZone(frame: {
   readonly left: number;
   readonly width: number;
 }): ExclusionZone {
-  const { box, left, width } = frame;
+  const { left, width, passage } = frame;
+  const box =
+    passage && (passage.dx || passage.dy)
+      ? { ...frame.box, x: frame.box.x + passage.dx, y: frame.box.y + passage.dy }
+      : frame.box;
   const distances = {
     left: frame.hSpace,
     right: frame.hSpace,
@@ -144,16 +150,10 @@ export function paragraphFrameZone(frame: {
     frame.wrap === 'around' ||
     frame.wrap === 'tight' ||
     frame.wrap === 'through';
-  const polygon =
-    frame.wrap === 'tight' || frame.wrap === 'through'
-      ? [
-          { x: box.x, y: box.y },
-          { x: box.x + box.width, y: box.y },
-          { x: box.x + box.width, y: box.y + box.height },
-          { x: box.x, y: box.y + box.height },
-        ]
-      : null;
+  // A text frame has rectangular bounds even with tight or through wrapping.
+  // Text can resume at its bottom edge without stepping by whole lines.
   return {
+    minPassagePt: passage?.minWidth,
     sourceKind: 'frame',
     sourceOrder: frame.sourceOrder,
     drawingNodeId: `frame:${frame.groupId}`,
@@ -172,16 +172,9 @@ export function paragraphFrameZone(frame: {
       height: box.height + 2 * frame.vSpace,
     },
     input: {
-      mode:
-        !beside || fullWidth
-          ? 'topAndBottom'
-          : frame.wrap === 'tight'
-            ? 'tight'
-            : frame.wrap === 'through'
-              ? 'through'
-              : 'square',
+      mode: !beside || fullWidth ? 'topAndBottom' : 'square',
       contentBounds: box,
-      polygon,
+      polygon: null,
       clipPolygon: null,
       wrapDistances: distances,
       effectInsets: { left: 0, right: 0, top: 0, bottom: 0 },
@@ -212,12 +205,17 @@ export function unplaceableParagraphFrameIds(
         }
         capsByAnchor.set(frame.anchorId, frame.groupId);
       }
+      // A page-height frame also blocks its anchor if neither side can fit text.
+      const x = frame.box.x + (block.framePassage?.dx ?? 0);
+      const left = x - frame.hSpace;
+      const right = page.contentBox.width - x - frame.box.width - frame.hSpace;
+      const side = Math.max(left, right);
       const blocking =
         !['auto', 'around', 'tight', 'through'].includes(frame.wrap) ||
-        (frame.box.x - frame.hSpace <= 0 &&
-          frame.box.x + frame.box.width + frame.hSpace >= page.contentBox.width);
-      const top = frame.box.y - frame.vSpace;
-      const bottom = frame.box.y + frame.box.height + frame.vSpace;
+        side <= 0 ||
+        (side < page.contentBox.width && side < (block.framePassage?.minWidth ?? 0) - 0.001);
+      const top = frame.box.y + (block.framePassage?.dy ?? 0) - frame.vSpace;
+      const bottom = top + frame.box.height + 2 * frame.vSpace;
       if (
         allFrames ||
         (frame.dropCapLines !== undefined &&

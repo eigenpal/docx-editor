@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test';
 import { COMPAT_SETTING_URI } from '../../core/src/layout/compatibility/compatibility-profile.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
-import { glyphPositions } from './glyph-positions.ts';
+import { baselineYPositions, glyphPositions } from './glyph-positions.ts';
 import { paragraphGridOffsetX } from '../src/paragraph-grid-origin.ts';
 
 const GRID = 0.24;
@@ -54,13 +54,15 @@ function cell(text: string, properties = '', indent = ''): string {
   );
 }
 
-function cellTable(cells: string, borders = ''): string {
+function cellTable(cells: string | string[], borders = ''): string {
+  const rows = typeof cells === 'string' ? [cells] : cells;
   return (
     '<w:tbl><w:tblPr><w:tblW w:w="5760" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
     borders +
     '<w:tblCellMar><w:left w:type="dxa" w:w="108"/></w:tblCellMar></w:tblPr>' +
     '<w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>' +
-    `<w:tr>${cells}</w:tr></w:tbl>`
+    rows.map((row) => `<w:tr>${row}</w:tr>`).join('') +
+    '</w:tbl>'
   );
 }
 
@@ -98,11 +100,7 @@ test('fractional half units in adjacent cells round toward the cell edge', async
   expect(shifted[1]! - shifted[0]!).toBeCloseTo(xs[1]! - xs[0]!, 4);
 });
 
-test('the first cell rounds a half-twip side rule before the device grid', async () => {
-  const borders =
-    '<w:tblBorders><w:left w:val="single" w:sz="2"/><w:right w:val="single" w:sz="2"/><w:insideV w:val="single" w:sz="2"/></w:tblBorders>';
-  const inset = '<w:tcMar><w:left w:type="dxa" w:w="57"/></w:tcMar>';
-  const table = cellTable(cell('A', inset) + cell('B', inset), borders);
+async function tableGlyphs(table: string): Promise<number[]> {
   const source = docx(table + SECTION.replace('w:left="1276"', 'w:left="720"'), {
     'word/settings.xml':
       '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
@@ -113,11 +111,37 @@ test('the first cell rounds a half-twip side rule before the device grid', async
   });
   const result = await exportPdf(source, { useSystemFonts: false });
   expect(result.diagnostics).toEqual([]);
-  const xs = await glyphPositions(result.bytes);
+  return glyphPositions(result.bytes);
+}
+
+test('the first cell rounds a half-twip side rule before the device grid', async () => {
+  const borders =
+    '<w:tblBorders><w:left w:val="single" w:sz="2"/><w:right w:val="single" w:sz="2"/><w:insideV w:val="single" w:sz="2"/></w:tblBorders>';
+  const inset = '<w:tcMar><w:left w:type="dxa" w:w="57"/></w:tcMar>';
+  const table = cellTable(cell('A', inset) + cell('B', inset), borders);
+  const xs = await tableGlyphs(table);
   // The half stroke and inset put the first margin at 38.975 pt.
   // It rounds to 39 pt, then to the next device unit.
   expect(xs[0]).toBeCloseTo(39.12, 4);
   expect(xs[1]).toBeCloseTo(182.88, 4);
+});
+
+test('a wider opening stroke sets the first-column margin for following rows', async () => {
+  const positions = (opening: number, inset: number) => {
+    const properties = (size: number) =>
+      `<w:tcBorders><w:left w:val="single" w:sz="${size}"/></w:tcBorders>` +
+      `<w:tcMar><w:left w:type="dxa" w:w="${inset}"/></w:tcMar>`;
+    const first = cell('A', properties(opening)) + cell('B');
+    const next = cell('C', properties(4)) + cell('D');
+    return tableGlyphs(cellTable([first, next]));
+  };
+  // The grid starts 1.125 pt inside a 36 pt margin, with a 4.5 pt inset.
+  const thick = await positions(18, 90);
+  const thin = await positions(2, 57);
+  expect(thick[0]).toBeCloseTo(41.76, 4);
+  expect(thick[2]).toBeCloseTo(thick[0]!, 4);
+  expect(thick[3]).toBeCloseTo(thick[1]!, 4);
+  expect(thin[2]).toBeCloseTo(38.88, 4);
 });
 
 test('whole-point ties and cell boundaries between twips retain ordinary rounding', async () => {
@@ -213,4 +237,59 @@ test('painting a justified line reads its direction once per line, including aft
 
   const reflowed = { ...visit.line, spans: visit.line.spans.slice(1) };
   expect(paragraphGridOffsetX({ ...visit, line: reflowed })).toBeCloseTo(snap(64.8), 9);
+});
+
+async function positionedCell(offsets: string, tablePosition = '') {
+  const pos = '<w:framePr w:hAnchor="page" w:vAnchor="page" ' + offsets + '/>';
+  const cells = (cell('A') + cell('B')).replaceAll('<w:p>', '<w:p><w:pPr>' + pos + '</w:pPr>');
+  const body = cellTable(cells, tablePosition) + '<w:p/>' + SECTION;
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  return {
+    xs: await glyphPositions(result.bytes.slice()),
+    ys: await baselineYPositions(result.bytes),
+  };
+}
+
+test('a shared frame rounds positive text offsets from one twip on both axes', async () => {
+  // At 1443 twips, 72.15 pt rounds to 72.24 but 72.10 pt rounds to 72.
+  const { xs, ys } = await positionedCell('w:x="1443" w:y="1443"');
+  expect(xs).toEqual([72, 216]);
+  expect(ys).toHaveLength(2);
+  for (const y of ys) expect(y).toBeCloseTo(708.48, 4);
+});
+
+test('direct table positioning takes precedence over cell frames', async () => {
+  const { xs, ys } = await positionedCell(
+    'w:x="1443" w:y="1443"',
+    '<w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="1444" w:tblpY="1444"/>'
+  );
+  expect(xs[0]).toBeCloseTo(72.24, 4);
+  expect(ys[0]).toBeCloseTo(708.24, 4);
+});
+
+test('a frame alignment ignores the offset on the same axis', async () => {
+  const align = 'w:xAlign="center" w:yAlign="center"';
+  expect(await positionedCell(align + ' w:x="1443" w:y="1443"')).toEqual(
+    await positionedCell(align)
+  );
+});
+
+test('a half-unit tie in an anchored text box favors the nearest whole point', () => {
+  const placed = (x: number, kind = 'anchoredDrawing') => {
+    const visit = {
+      paragraph: { alignment: 'center', box: { x } },
+      storyOrigin: { x: 0, y: 0 },
+      textboxDepth: 1,
+      textboxOwner: { kind },
+    } as unknown as Parameters<typeof paragraphGridOffsetX>[0];
+    return x + paragraphGridOffsetX(visit);
+  };
+  expect(placed(70.2)).toBeCloseTo(70.08, 9);
+  expect(placed(71.4)).toBeCloseTo(71.28, 9);
+  expect(placed(73.8)).toBeCloseTo(73.92, 9);
+  expect(placed(75)).toBeCloseTo(75.12, 9);
+  expect(placed(78.6)).toBeCloseTo(78.72, 9);
+  expect(placed(70.201)).toBeCloseTo(70.32, 9);
+  expect(placed(70.2, 'inlineDrawing')).toBeCloseTo(70.32, 9);
 });

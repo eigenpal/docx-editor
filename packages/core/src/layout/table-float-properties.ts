@@ -25,6 +25,8 @@ export type TableFloatYSpec = 'inline' | 'top' | 'center' | 'bottom' | 'inside' 
  * anchor" for the case where no alignment was stated.
  */
 export interface TableFloatPosition {
+  /** @internal The position comes from a frame shared by the cell paragraphs. */
+  readonly fromTextFrame?: true;
   readonly horzAnchor: TableFloatAnchor;
   readonly vertAnchor: TableFloatAnchor;
   readonly xSpec?: TableFloatXSpec;

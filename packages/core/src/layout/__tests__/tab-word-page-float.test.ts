@@ -32,8 +32,11 @@ const shape =
   '<a:ext cx="548640" cy="548640"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' +
   '</wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
 
-function lines(drawing: string, sameParagraph = false) {
-  const tabbed = `${run('Text')}<w:r><w:tab/></w:r>${run('L'.repeat(90))}`;
+function layoutLines(
+  drawing: string,
+  sameParagraph = false,
+  tabbed = `${run('Text')}<w:r><w:tab/></w:r>${run('L'.repeat(90))}`
+) {
   const body = sameParagraph
     ? `<w:p>${drawing}${tabbed}</w:p>`
     : `<w:p>${drawing}${run('Lead')}</w:p><w:p>${tabbed}</w:p>`;
@@ -55,7 +58,13 @@ function lines(drawing: string, sameParagraph = false) {
     } as never,
   });
   const fragments = paragraphFragmentsOf(result.pages[0]!);
-  return fragments.at(-1)!.lines.map((line) => line.spans.map((span) => span.text).join(''));
+  return fragments.at(-1)!.lines;
+}
+
+function lines(drawing: string, sameParagraph = false) {
+  return layoutLines(drawing, sameParagraph).map((line) =>
+    line.spans.map((span) => span.text).join('')
+  );
 }
 
 test('without a floating object, the word breaks after the moved tab', () => {
@@ -74,4 +83,17 @@ test('an anchor in the same paragraph keeps the tab when the word fits no line a
   const texts = lines(shape, true);
   expect(texts[0]).toBe('Text\t');
   expect(texts[1]!.startsWith('L')).toBe(true);
+});
+
+test('a square wrap below the line leaves the right stop at the end of the visible text', () => {
+  const tabbed =
+    '<w:pPr><w:tabs><w:tab w:val="right" w:pos="4000"/></w:tabs></w:pPr>' +
+    run('Label') +
+    '<w:r><w:tab/></w:r>' +
+    '<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Tail </w:t></w:r>';
+  for (const drawing of ['', shape]) {
+    const [line] = layoutLines(drawing, false, tabbed);
+    const tail = line!.spans.find((span) => span.text.startsWith('Tail'))!;
+    expect(tail.box.x).toBeCloseTo(176, 5);
+  }
 });

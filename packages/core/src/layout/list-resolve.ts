@@ -331,8 +331,17 @@ function resolveListSequence(
     if (!levelDerived) {
       // Split, not flattened: the merge needs the tiers below and above the level apart.
       const indent = mergeListIndent(advanced.level.indent, prelude.belowLevel, prelude.aboveLevel);
+      // ECMA-376 Part 1, 17.9.17 w:numFmt (CT_NumFmt) makes a bullet
+      // literal w:lvlText (CT_LevelText, 17.9.11). In measured bullet lists,
+      // w:b and w:i (CT_OnOff, 17.3.2.1 and 17.3.2.16) come from the level's
+      // w:rPr (CT_RPr, 17.9.24). Ignore those two properties on the paragraph
+      // mark (w:rPr, CT_ParaRPr, 17.3.1.29). Keep its size and complex-script properties.
+      const bullet = advanced.level.numFmt === 'bullet';
+      const inherited = bullet
+        ? prelude.inheritedMarkProps.filter((p) => p.localName !== 'b' && p.localName !== 'i')
+        : prelude.inheritedMarkProps;
       const markerProps = cascadeRunProperties(
-        prelude.inheritedMarkProps,
+        inherited,
         advanced.level.runProperties,
         styleCascade
       );
@@ -343,10 +352,7 @@ function resolveListSequence(
       };
       levelDerived = {
         indent,
-        markerStyle:
-          advanced.level.numFmt === 'bullet'
-            ? bulletMarkerStyle(resolved, advanced.markerText)
-            : resolved,
+        markerStyle: bullet ? bulletMarkerStyle(resolved, advanced.markerText) : resolved,
       };
       prelude.perLevel.set(advanced.level, levelDerived);
     }

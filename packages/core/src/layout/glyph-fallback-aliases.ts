@@ -16,6 +16,8 @@
 
 import { fallsBackPerCluster } from './font-script-support.ts';
 import { stackWithoutFamily, usesInstalledFamilies } from './installed-font-policy.ts';
+import { layoutShapingScriptOf } from './layout-run-shape.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 
 type FontAliasLookup = (family: string) => string | undefined;
 
@@ -27,6 +29,7 @@ interface HeldAliases {
   readonly textStack: string;
   readonly aliases: readonly string[];
   readonly declares?: AliasDeclaresScript;
+  readonly arabicUpright?: (alias: string, weight: number) => string | undefined;
   /**
    * The alias of the text face that draws only the Latin letters, digits, and punctuation
    * (`TEXT_GLYPH_FALLBACK_RANGE`). It leads the glyph fallback faces of a run whose script
@@ -48,7 +51,8 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
   lookup: T,
   aliases: readonly (string | undefined)[],
   declares?: AliasDeclaresScript,
-  text?: string
+  text?: string,
+  arabicUpright?: HeldAliases['arabicUpright']
 ): T {
   const held = [...new Set(aliases.filter((alias): alias is string => !!alias))].filter((alias) =>
     ALIAS_NAME.test(alias)
@@ -60,6 +64,7 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
         (text && ALIAS_NAME.test(text) ? `"${text}", ` : '') +
         held.map((alias) => `"${alias}", `).join(''),
       ...(declares ? { declares } : {}),
+      ...(arabicUpright ? { arabicUpright } : {}),
       ...(text && ALIAS_NAME.test(text) ? { text } : {}),
     });
   return lookup;
@@ -121,16 +126,26 @@ export function fontFamilyStack(
   alias: string | null | undefined,
   family: string,
   stack: string,
-  script?: string
+  style?: ResolvedRunStyle,
+  text = ''
 ): string {
+  const script = style && layoutShapingScriptOf(style, text);
+  // Whole-run fallback for w:iCs (CT_OnOff, ECMA-376 Part 1, 17.3.2.17)
+  // measures the spaces with the Arabic letters. Name that face first,
+  // or CSS takes the spaces from the italic face and shifts the next word.
+  const upright =
+    script === 'Arab' && style?.italic && alias && lookup && /\p{Script=Arabic}/u.test(text)
+      ? aliasesByLookup.get(lookup)?.arabicUpright?.(alias, style.bold ? 700 : 400)
+      : undefined;
+  const lead = upright && ALIAS_NAME.test(upright) ? `"${upright}", ` : '';
   const glyphFallbacks = glyphFallbackStackOf(lookup, alias ?? undefined, script);
   // `localFonts: 'off'`: the declared name never reaches the browser, so an installed face of
   // that name can neither draw nor measure the run (`installed-font-policy.ts`).
   if (!usesInstalledFamilies(lookup)) {
     const rest = stackWithoutFamily(stack, family);
-    return alias ? `"${alias}", ${glyphFallbacks}${rest}` : `${glyphFallbacks}${rest}`;
+    return alias ? `${lead}"${alias}", ${glyphFallbacks}${rest}` : `${glyphFallbacks}${rest}`;
   }
   return alias
-    ? `"${alias}", ${glyphFallbacks}"${family}", ${stack}`
+    ? `${lead}"${alias}", ${glyphFallbacks}"${family}", ${stack}`
     : `"${family}", ${glyphFallbacks}${stack}`;
 }

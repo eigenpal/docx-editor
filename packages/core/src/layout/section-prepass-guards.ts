@@ -49,6 +49,7 @@ export const SECTION_PREPASS_GUARDS = {
   keys: 'derived-covered',
   paragraphDocumentOrder: 'derived-covered',
   keepsNext: 'derived-covered',
+  savedMarks: 'derived-covered',
   markerTexts: 'derived-covered',
   flowKeys: 'derived-covered',
   keepBaseKeys: 'derived-covered',

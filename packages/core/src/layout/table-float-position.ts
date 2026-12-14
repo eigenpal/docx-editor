@@ -3,6 +3,7 @@
 import { sha256FontBytes } from '../store/package/sha256.ts';
 import { framedTokenJoin } from './layout-cache.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import { marginInset } from './page-body-margins.ts';
 
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -159,7 +160,13 @@ export function positionedTableAnchors(
       above.anchorId === table.anchorId &&
       sameTablePosition(table.table, above.table);
     noteFloatStack(table.table, stacks ? above.table : undefined);
-    return { ...table, float: floatOf(table.table) ?? table.float };
+    const float = floatOf(table.table) ?? table.float;
+    // Keep a shared w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11)
+    // distinguishable from a direct w:tblpPr (CT_TblPPr, 17.4.57) at paint time.
+    return {
+      ...table,
+      float: tableTextFrame(table.table) ? { ...float, fromTextFrame: true } : float,
+    };
   });
 }
 

@@ -6,6 +6,8 @@ import type { HoldOutArgs, HoldOutRef } from './note-reserve-holdout.ts';
 import { noteColumnBudgetPt, RESERVE_BOUNDARY_BACKOFF_PT } from './note-reserves.ts';
 import { splitNoteHead, TABLE_ROW_SPLIT_NOTE_MIN_LINES } from './note-eviction-guard.ts';
 import {
+  canLeaveOpeningRow,
+  referencePairTop,
   rowKeepsWithNext,
   rowOwnsReference,
   stacksInOneColumn,
@@ -19,17 +21,13 @@ import type { PageRecord, TableFragmentRecord } from './semantic-records.ts';
  * Reserve (pt) `bodyPage` must keep so the table row that opens `nextPage` stays there.
  *
  * The row counterpart of the paragraph hold-out ({@link holdOutReserveNeed}). A reserve evicts
- * a table row whose note would place fewer than two lines below the row's band
- * ({@link evictsReferenceLine}), and the row moves whole. Once it has moved, the source page no
- * longer sees its reference, the note stack alone under-claims, and the next round pulls the
- * row back. When the returning row would be evicted again, the source page claims its
- * remaining slack so the move reproduces itself.
+ * the opening row after an independent paragraph, a body row after another row,
+ * or a split paragraph and its blank line below a kept heading. Without the
+ * reference the source page can release the reserve and pull that content back.
+ * Hold it out only when a repeat would evict it again.
  *
- * Zero, so the row may return, unless every part of that move holds: both pages stack in one
- * column; the source page ends with the same table, whose last row is a body row that does
- * not keep with the next; the next page opens with that table's continuation, and its
- * first body row is whole (not the rest of a split row) and carries a page-bottom
- * reference in a proven row band. Rows ahead of the reference row return on their own, so
+ * Both pages must stack in one column. The next page must open with the
+ * displaced content. Rows ahead of the reference row return on their own, so
  * a later reference row holds nothing. A source page whose own notes leave no room for the
  * row down to its first band bottom needs no reserve to keep the row out. A note the
  * eviction guard would split anyway (taller than the note column minus the header rows and
@@ -47,14 +45,31 @@ export function tableRowHoldOutNeed(
   table: TableFragmentRecord,
   candidates: readonly HoldOutRef[]
 ): number {
-  if (table.fragmentIndex === 0) return 0;
   if (!stacksInOneColumn(bodyPage) || !stacksInOneColumn(nextPage)) return 0;
-  const tail = lastInFlowFragment(bodyPage);
-  if (tail?.kind !== 'table' || tail.tableId !== table.tableId) return 0;
-  const above = tail.rows[tail.rows.length - 1];
-  if (!above || above.isHeaderRepeat || above.isHeaderRow || rowKeepsWithNext(above)) return 0;
   const row = table.rows.find((candidate) => !candidate.isHeaderRepeat);
-  if (!row || row.isContinuation) return 0;
+  if (!row) return 0;
+  if (table.fragmentIndex === 0) {
+    if (row.isContinuation || !canLeaveOpeningRow(bodyPage.fragments.at(-1))) return 0;
+  } else {
+    const tail = lastInFlowFragment(bodyPage);
+    if (tail?.kind !== 'table' || tail.tableId !== table.tableId) return 0;
+    const above = tail.rows.at(-1);
+    if (!above || above.isHeaderRepeat || above.isHeaderRow || rowKeepsWithNext(above)) return 0;
+    if (row.isContinuation) {
+      const heading = tail.rows.at(-2);
+      if (
+        above.id !== row.id ||
+        !above.hasContinuation ||
+        above.isContinuation ||
+        row.hasContinuation ||
+        !heading ||
+        heading.isHeaderRow ||
+        !rowKeepsWithNext(heading) ||
+        !candidates.some((ref) => referencePairTop(row, ref) !== null)
+      )
+        return 0;
+    }
+  }
   const pulled: { readonly ref: HoldOutRef; readonly band: TableReferenceRowBand }[] = [];
   for (const ref of candidates) {
     if (!rowOwnsReference(row, ref)) continue;

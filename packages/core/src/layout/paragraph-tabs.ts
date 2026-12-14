@@ -15,7 +15,7 @@ import { readTwipsMeasure, type OoxmlElement, type OoxmlNode } from '@docx-edito
 export const MAX_TAB_STOPS = 64;
 
 /**
- * Soft ceiling on a tab position (31_680 twips ≈ 22"), matching paragraph-spacing bounds so
+ * Limit on the magnitude of a tab position (31_680 twips ≈ 22"), matching paragraph-spacing bounds so
  * a hostile stop cannot shove layout into pathological widths.
  */
 export const MAX_TAB_POSITION_TWIPS = 31_680;
@@ -174,8 +174,11 @@ function integerTwips(raw: string | undefined): number | null {
 
 function clampPositionTwips(twips: number): number | null {
   if (!Number.isFinite(twips)) return null;
-  if (twips < 0) return null;
-  return twips > MAX_TAB_POSITION_TWIPS ? MAX_TAB_POSITION_TWIPS : twips;
+  // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) has a signed
+  // w:pos (ST_SignedTwipsMeasure, 17.18.81). A line that starts
+  // in the margin can reach a stop there, including a list suffix
+  // (w:suff, CT_LevelSuffix, 17.9.28). Bound both directions equally.
+  return Math.max(-MAX_TAB_POSITION_TWIPS, Math.min(twips, MAX_TAB_POSITION_TWIPS));
 }
 
 /**

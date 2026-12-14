@@ -10,6 +10,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import type { ParagraphFragmentRecord } from '@docx-editor.dev/core/layout';
+import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { reviewModule } from '../../review/review-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -49,7 +50,13 @@ function footerOf(editor: Editor): readonly ParagraphFragmentRecord[] {
 
 /** Each footer paragraph's text, `^` when it floats, and the floating frame's right edge. */
 function summary(editor: Editor): string {
-  return footerOf(editor)
+  const fragments = footerOf(editor);
+  const [number, label] = fragments;
+  if (label?.alignment === 'right' && label.lines[0]?.spans.length) {
+    const last = label.lines[0].spans.at(-1)!;
+    expect(last.box.x + last.box.width).toBeCloseTo(number!.box.x, 5);
+  }
+  return fragments
     .map((paragraph) => {
       const text = paragraph.lines.map((line) => line.spans.map((s) => s.text).join('')).join('');
       if (!paragraph.outOfFlow) return `${text}@${paragraph.box.y.toFixed(1)}`;
@@ -70,7 +77,12 @@ function coldSummary(editor: Editor): string {
   }
 }
 
-async function pair(wrap: string, tracked = false) {
+async function pair(wrap: string, tracked = false, centered = false) {
+  const part = centered
+    ? footer(wrap)
+        .replace('w:xAlign="right"', 'w:xAlign="center"')
+        .replace('<w:p><w:r>', '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r>')
+    : footer(wrap);
   const peers = await harness.pair(
     zipDocument(
       '<w:p><w:r><w:t>Body</w:t></w:r></w:p>' +
@@ -78,11 +90,26 @@ async function pair(wrap: string, tracked = false) {
         '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" ' +
         'w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>',
       {
-        overrides: `<Override PartName="/word/footer1.xml" ContentType="${WML}.footer+xml"/>`,
+        overrides:
+          `<Override PartName="/word/footer1.xml" ContentType="${WML}.footer+xml"/>` +
+          (centered
+            ? `<Override PartName="/word/settings.xml" ContentType="${WML}.settings+xml"/>`
+            : ''),
         documentRels:
           `<Relationships xmlns="${REL}">` +
-          `<Relationship Id="rFooter" Type="${R}/footer" Target="footer1.xml"/></Relationships>`,
-        extraXml: { 'word/footer1.xml': footer(wrap) },
+          `<Relationship Id="rFooter" Type="${R}/footer" Target="footer1.xml"/>` +
+          (centered
+            ? `<Relationship Id="settings" Type="${R}/settings" Target="settings.xml"/>`
+            : '') +
+          '</Relationships>',
+        extraXml: {
+          'word/footer1.xml': part,
+          ...(centered
+            ? {
+                'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`,
+              }
+            : {}),
+        },
       }
     )
   );
@@ -181,3 +208,35 @@ for (const wrap of ['none', 'around']) {
     expect(converged()).toBe('^1>468.0 | Version 9 draft@0.0');
   });
 }
+
+test('both editors align the footer label as the centered frame changes width', async () => {
+  const { alice, bob, converged, pause, resume } = await pair('around', false, true);
+  converged();
+  const start = footerOf(alice)[0]!.box.x;
+  pause();
+  caretIn(alice, 0, 0);
+  alice.surface!.type('p. ');
+  caretIn(bob, 1);
+  bob.surface!.type(' draft');
+  resume();
+  const edited = converged();
+  expect(edited).toContain('Version 9 draft');
+  expect(footerOf(bob)[0]!.box.x).toBeLessThan(start);
+  alice.surface!.undo();
+  converged();
+  expect(footerOf(bob)[0]!.box.x).toBeCloseTo(start, 5);
+  alice.surface!.redo();
+  expect(converged()).toBe(edited);
+
+  pause();
+  const id = caretIn(bob, 1);
+  bob.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 0 },
+    head: { paragraphId: id, offset: 7 },
+  });
+  bob.surface!.deleteSelection();
+  caretIn(alice, 1);
+  alice.surface!.type('!');
+  resume();
+  expect(converged()).toContain('9 draft!');
+});

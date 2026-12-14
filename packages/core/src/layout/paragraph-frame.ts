@@ -238,7 +238,10 @@ export function readParagraphFrame(properties: readonly OoxmlProperty[]): Paragr
     ...(effectiveYAlign ? { yAlign: effectiveYAlign as TableFloatYSpec } : {}),
     anchorLocked: ['1', 'true', 'on'].includes(anchorLock ?? ''),
     wrap: (yAlign === 'inline' ? 'notBeside' : wrap) as ParagraphFrameWrap,
-    hSpace: wrap === 'around' || wrap === 'auto' ? hSpace : 0,
+    // w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11) defines hSpace
+    // for around. A rectangular text frame has no custom contour, so we
+    // use around spacing for auto, tight and through (ST_Wrap, 17.18.104).
+    hSpace: wrap === 'none' || wrap === 'notBeside' ? 0 : hSpace,
     vSpace,
     horizontalAnchor: horizontalAnchor as ParagraphFrame['horizontalAnchor'],
     verticalAnchor: verticalAnchor as ParagraphFrame['verticalAnchor'],

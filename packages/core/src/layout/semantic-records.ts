@@ -484,6 +484,8 @@ export interface ParagraphFragmentRecord {
    * page break at the bottom of a full page. The last two paint nothing.
    */
   readonly outOfFlow?: true;
+  /** @internal Minimum passage and offsets for text beside a positioned frame, in points. */
+  readonly framePassage?: { readonly minWidth: number; readonly dx: number; readonly dy: number };
   /** Placement and wrapping of one authored text-frame group, in page-content coordinates. */
   readonly positionedFrame?: {
     readonly dropCapLines?: number;

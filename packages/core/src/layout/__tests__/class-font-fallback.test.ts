@@ -274,6 +274,17 @@ test('Garamond falls back to the serif face and keeps its own line box there', (
   }
 });
 
+test('a missing weight of a supplied family uses that family’s own box', () => {
+  const family = 'Helvetica';
+  const plan = documentFontSubstitutionPlan(documentWith(family), [family]);
+  const fonts = applyDocumentFontSubstitutions({ sources: [source(family, 400, 'normal')] }, plan);
+  const bold = fonts.substitutions?.find(
+    ({ from }) => from.family === family && from.weight === 700 && from.style === 'normal'
+  );
+  expect(bold?.to).toEqual({ family, weight: 400, style: 'normal' });
+  expect(bold?.lineMetrics).toBeUndefined();
+});
+
 test('a listed font name reads its font table entry under its first family', () => {
   const listed = 'Lexington, Georgia, serif';
   const entry = `<w:font w:name="${listed}"><w:family w:val="roman"/></w:font>`;

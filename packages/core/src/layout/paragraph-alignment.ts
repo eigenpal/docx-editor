@@ -21,7 +21,11 @@ import {
 } from './trailing-spaces.ts';
 import { clipJustifiedSpaces } from './line-end-whitespace.ts';
 import { closingRunBorderPad } from './run-border-advance.ts';
-import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
+import {
+  hangTrailingFixedWidthSpaces,
+  isFixedWidthSpaceRun,
+  isFormFieldPlaceholder,
+} from './fixed-width-spaces.ts';
 import { alignBidiTrailingSpaces, bidiTrailingSpaces } from './bidi-trailing-spaces.ts';
 import {
   alignCharacterBreakLine,
@@ -326,6 +330,7 @@ function alignLogicalSpans(
     (alignment === 'center' || alignment === 'right') &&
     spansReachLineEnd &&
     (lastContentSpan?.text.endsWith(' ') || overflowingSlot) &&
+    !isFormFieldPlaceholder(lastContentSpan) &&
     !lastContentSpan.lineEndWhitespace
   ) {
     const visible = overflowingSlot
@@ -969,7 +974,9 @@ function visibleTextEnd(
   for (let index = trailingEnd - 1; index >= 0; index -= 1) {
     const span = spans[index]!;
     if (hangsFixedWidth && span.lineEndWhitespace) continue;
-    const visible = withoutTrailingSpaces(span.text);
+    // w:jc (CT_Jc, ECMA-376 Part 1, 17.3.1.13) aligns the selected
+    // dropdown entry as content, even when it contains only spaces.
+    const visible = isFormFieldPlaceholder(span) ? span.text : withoutTrailingSpaces(span.text);
     if (visible === '') continue;
     if (visible === span.text) return span.box.x - indentLeft + span.box.width;
     const style = styleForFontSlot(span.style, span.fontSlot);

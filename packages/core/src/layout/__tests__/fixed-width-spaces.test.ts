@@ -224,6 +224,44 @@ describe('fixed-width spaces and paragraph alignment', () => {
   });
 });
 
+describe('a blank dropdown choice', () => {
+  const size = '<w:sz w:val="44"/>';
+  function dropdown(value: string, saved: boolean) {
+    return (
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData>' +
+      '<w:name w:val="Selection"/><w:enabled/><w:ddList>' +
+      `<w:listEntry w:val="${value}"/><w:listEntry w:val="Item"/>` +
+      '</w:ddList></w:ffData></w:fldChar></w:r>' +
+      `<w:r><w:rPr>${size}</w:rPr><w:instrText> FORMDROPDOWN </w:instrText></w:r>` +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      (saved ? run(value) : '') +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    );
+  }
+
+  for (const saved of [false, true]) {
+    test(`one field keeps its height, width, and model range (saved result: ${saved})`, () => {
+      for (const value of ['   ', EN.repeat(3)]) {
+        for (const alignment of ['right', 'center']) {
+          const layout = (end: string) => rows(paragraph(run('A') + end, aligned(alignment)))[0]!;
+          const selected = layout(dropdown(value, saved));
+          const control = layout(run('000', size));
+          expect(selected.text).toBe('A' + value);
+          expect(selected.height).toBeCloseTo(control.height, 4);
+          expect(selected.start).toBeCloseTo(control.start!, 4);
+          const spans = selected.spans.filter((span) => span.fieldAtom);
+          expect(spans.length).toBeGreaterThan(0);
+          for (const span of spans) {
+            expect(span.fieldAtom?.formControl?.kind).toBe('dropdown');
+            expect(span.range).toMatchObject({ start: 1, end: 2 });
+          }
+          expect(layout(run(value, size)).height).toBeLessThan(selected.height);
+        }
+      }
+    });
+  }
+});
+
 describe('the placeholder of an empty text form field', () => {
   const placeholder = textFormField(run(EN.repeat(5)));
 
@@ -484,6 +522,23 @@ describe('isolateFixedWidthSpaces', () => {
 describe('lines of only spaces', () => {
   /** A paragraph mark of 22 pt: twice the height of the 11 pt runs. */
   const bigMark = '<w:rPr><w:sz w:val="44"/></w:rPr>';
+
+  test('a wrapped blank line uses its final space or tab, even across run sizes', () => {
+    const stop = '<w:tabs><w:tab w:val="left" w:pos="2300"/></w:tabs>';
+    const large = '<w:sz w:val="32"/>';
+    const tab = `<w:r><w:rPr>${large}</w:rPr><w:tab/></w:r>`;
+    const wrapped = (lead: string) => {
+      const lines = rows(paragraph(lead + run('Tail'), stop + bigMark));
+      expect(lines).toHaveLength(2);
+      expect(lines[0]!.text).toMatch(/^[ \t]+$/);
+      expect(lines[1]!.text).toBe('Tail');
+      return lines[0]!.height;
+    };
+    expect(wrapped(tab)).toBeCloseTo((12 * 16) / 11, 3);
+    expect(wrapped(tab + run(' '))).toBeCloseTo(12, 3);
+    expect(wrapped(run(' '.repeat(5), large) + run(' '.repeat(12)))).toBeCloseTo(12, 3);
+    expect(rows(paragraph(tab, stop + bigMark))[0]!.height).toBeCloseTo(24, 3);
+  });
 
   test('a line of only spaces that does not end its paragraph takes the height of its spaces', () => {
     const lines = rows(paragraph(run(' '.repeat(25)) + run('x'), bigMark));

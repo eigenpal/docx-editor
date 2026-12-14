@@ -79,6 +79,31 @@ describe('legacy fixed table content edges', () => {
       expect(cellContentInsets(s.rows[0]!.cells[0]!, true).right).toBe(5.4);
     }
   });
+  test('an odd stroke gives its extra twip to the outside of the leading edge', () => {
+    const narrow = '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar>';
+    for (const width of ['auto', 'dxa']) {
+      for (const [size, outer, inner] of [
+        [2, 3, 2],
+        [3, 4, 3],
+        [4, 5, 5],
+        [5, 6, 6],
+        [6, 8, 7],
+      ] as const) {
+        const rule = `<w:tcBorders><w:left w:val="single" w:sz="${size}"/></w:tcBorders>`;
+        const doc = document(narrow, rule, 120, width);
+        const s = structure(doc);
+        expect(tableOriginX(s, 300)).toBeCloseTo(6 - outer / 20, 8);
+        const first = s.rows[0]!.cells[0]!;
+        expect(cellContentInsets(first, true).left).toBeCloseTo(inner / 20, 8);
+        expect(first.borders.left).toMatchObject({ widthPt: size / 8 });
+        expect(s.columnWidthsPt).toEqual([50, 50]);
+        const wide = structure(document('', rule, 120, width));
+        expect(tableOriginX(wide, 300)).toBeCloseTo(6 - 5.4, 8);
+        expect(cellContentInsets(wide.rows[0]!.cells[0]!, true).left).toBeCloseTo(5.4);
+      }
+    }
+  });
+
   test('zero and signed indents retain the complete authored displacement', () => {
     for (const indent of [-200, 0, 987]) {
       const s = structure(document('', '', indent));
@@ -215,6 +240,18 @@ describe('legacy fixed table content edges', () => {
     // the cell margin, as equal rules do.
     const cell = '<w:tcBorders><w:left w:val="single" w:sz="8"/></w:tcBorders>';
     expect(structure(document('', cell)).outerRuleOffsetPt).toBe(structure().outerRuleOffsetPt);
+  });
+  test('an absolute grid aligns when the margin covers a dotted or double side rule', () => {
+    for (const style of ['dotted', 'double']) {
+      const rule = `<w:tcBorders><w:left w:val="${style}" w:sz="8"/></w:tcBorders>`;
+      const offset = (twips: number, mode = 14) => {
+        const margin = `<w:tcMar><w:left w:w="${twips}" w:type="dxa"/></w:tcMar>`;
+        return structure(document('', rule + margin, 108, 'dxa'), mode).outerRuleOffsetPt;
+      };
+      expect(offset(108)).toBe(-5.4);
+      expect(offset(4)).toBeUndefined();
+      expect(offset(108, 15)).toBe(style === 'dotted' ? 0.5 : 1.5);
+    }
   });
   test('a later row with another leading margin keeps the first row origin', () => {
     // 17.4.68 `w:tcMar`: leading-aligned rows share the origin of the first of them.

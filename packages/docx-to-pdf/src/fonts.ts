@@ -11,6 +11,7 @@ import {
   type FallbackLineBox,
   mapSymbolPuaText,
   standInCheckboxMetrics,
+  substituteGlyphBox,
 } from '@docx-editor.dev/core/layout';
 import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
@@ -173,7 +174,7 @@ export class EmbeddedFace {
       font = instance;
       this.variable = true;
     } else this.variable = false;
-    const box = substitution?.lineMetrics;
+    const box = substituteGlyphBox(substitution);
     font = withCheckboxWidths(font, substitution);
     this.font = font;
     this.glyphCount = font.numGlyphs;

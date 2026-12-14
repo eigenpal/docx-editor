@@ -233,7 +233,10 @@ test('a narrow page frame leaves the rest of the target column open', () => {
     paragraph('Title', narrow) + paragraph('Lead') + turn + paragraph('After') + columns
   );
   expect(lines.get('Lead')!.y).toBeCloseTo(0, 4);
-  expect(lines.get('After')!.textX).toBeCloseTo(270, 4);
+  // w:x sets the frame edge at 210 pt. The adjacent text starts one twip
+  // inside the far edge. The frame itself stays at its authored position.
+  expect(lines.get('Title')!.x).toBeCloseTo(210, 4);
+  expect(lines.get('After')!.textX).toBeCloseTo(270 - 1 / 20, 4);
   expect(lines.get('After')!.y).toBeLessThan(60);
 });
 

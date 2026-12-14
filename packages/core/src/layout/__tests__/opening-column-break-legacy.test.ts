@@ -84,3 +84,27 @@ describe('a column break that opens a paragraph', () => {
     }
   });
 });
+
+for (const mode of [14, 15]) {
+  test(`balancing keeps the empty line after a column break in its column in mode ${mode}`, () => {
+    for (const count of [2, 3, 5]) {
+      const part = parseDoc(
+        para('Top', ONE) +
+          '<w:p><w:pPr><w:spacing w:before="120" w:after="0"/></w:pPr>' +
+          '<w:r><w:br w:type="column"/></w:r></w:p>' +
+          para('', TWO.replace('w:num="2"', `w:num="${count}"`)) +
+          para('After')
+      );
+      const { pages } = layoutSemanticDocument(part, 1, { measurer, compatibilityMode: mode });
+      expect(pages).toHaveLength(1);
+      const paragraphs = pages[0]!.fragments.filter((block) => block.kind === 'paragraph');
+      const [top, first, second] = paragraphs;
+      const after = paragraphs.at(-1)!;
+      expect(second!.paragraphId).toBe(first!.paragraphId);
+      expect(second!.box.x).toBeGreaterThan(first!.box.x);
+      expect(second!.lines[0]!.box.y).toBeCloseTo(top!.box.y + top!.box.height + 6, 5);
+      expect(after.lines[0]!.spans[0]!.text).toBe('After');
+      expect(after.box.y).toBeCloseTo(second!.box.y + second!.box.height, 5);
+    }
+  });
+}

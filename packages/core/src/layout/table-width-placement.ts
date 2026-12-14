@@ -324,14 +324,19 @@ export function resolveTableWidthPlacement(input: {
     (legacy && leading && !input.indentStated && input.propertyNodes.length === 0
       ? (rows[0]?.cells[0]?.margins.left ?? 0)
       : input.indentPt);
-  // A top-level AutoFit table without a width fits the room its leading indent leaves.
-  const autoRoomPt =
+  // For automatic w:tblW (CT_TblWidth, ECMA-376 Part 1, 17.4.63) and
+  // AutoFit w:tblLayout (CT_TblLayoutType, 17.4.52), measure the room
+  // from the leading edge. A negative w:tblInd (CT_TblWidth, 17.4.50)
+  // moves that edge into the margin and leaves the far edge in place.
+  const autoIndentPt =
     tableWidth.type === 'auto' &&
     !input.layoutFixed &&
     depth === 0 &&
     !input.floating &&
     input.alignment === 'left'
-      ? Math.max(0, indentPt)
+      ? leading
+        ? indentPt
+        : Math.max(0, indentPt)
       : 0;
   // A nested table without a width of its own may also use its outer margins in older modes.
   const nestedRoomPt = legacy ? undefined : legacyNestedAutoRoomPt(input);
@@ -364,7 +369,7 @@ export function resolveTableWidthPlacement(input: {
     ...(textBoxShift ? { textBoxBidiShiftPt: TEXT_BOX_BIDI_SHIFT_PT } : {}),
     legacy,
     tableWidth: resolvedWidth,
-    contentWidthPt: nestedRoomPt ?? (legacy?.widthPt ?? contentWidthPt) - autoRoomPt,
+    contentWidthPt: nestedRoomPt ?? (legacy?.widthPt ?? contentWidthPt) - autoIndentPt,
     claims: legacy?.gridConfirmed
       ? legacyRoundedCellClaims(
           input.claims,

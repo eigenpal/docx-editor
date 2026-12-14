@@ -60,11 +60,12 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `breakAfterInitialHyphen` | `modern` | A hyphen-minus after a space can end a line before a Latin letter. Column widths use the same rule. |
 | `balancedSpaceShrink` | `modern` | With `w:balanceSingleByteDoubleByteWidth`, a space at the balanced width keeps it when a justified or distributed line shrinks its spaces |
 | `keepNextGivesTailLines` | `modern` | When a keep-with-next chain must leave the page, the nearest kept paragraph that may split gives its last lines to the next page |
+| `legacyFramePassage` | `legacy` | Text beside a body frame needs a passage at least one inch wide |
 | `legacyPercentTableContentWidth` | `legacy` | A percent-width table resolves against the legacy content width |
 | `legacySharedGridLineSideRules` | `legacy` | Side rules center on shared grid lines, in left-to-right, right-to-left, and nested tables |
 | `legacySpacedFrameRuleCenters` | `legacy` | A spaced table aligns the centers of its outer frame rules; later modes align their outer edges |
 | `modernBidiTableRuleShift` | `modern` | A right-to-left table sits half its mean outer side rule toward its visual left |
-| `modernGridLineSideRules` | `modern` | Simple side rules center on grid lines for dxa and auto widths and one-rule percent widths; edge-aligned grids move by half the outer rule |
+| `modernGridLineSideRules` | `modern` | Simple side borders share grid lines in absolute, automatic, and percentage tables. Outer borders determine the grid offset. |
 | `noteAreaHoldsLineSpacing` | `modern` | Auto line spacing below a body line must fit above the footnote area |
 | `noteAreaHoldsSpaceAfter` | `modern` | A paragraph's space after must fit above the footnote area; in legacy modes, only a paragraph that cites a footnote needs it to fit |
 | `noteAreaKeepsNoticeRoom` | `legacy` | Every footnote area keeps the height of the continuation notice below its notes; later modes take that height only where a note continues |
@@ -90,6 +91,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `wrappedAnchorsStayBelowTopMargin` | `modern` | A wrapping object positioned from its paragraph never starts above the top margin |
 | `columnOffsetsBesideSquare` | `legacy` | Column offsets on an anchor-only line start at the wider passage beside a square that selects the largest side |
 | `lineAnchorsBeforeBandPush` | `legacy` | An object positioned from the first line of a paragraph measures from where that line was before a wrapping band above pushed it down |
+| `sectionEndnotesAfterTable` | `legacy` | Section endnotes follow the final inline table without an extra line for the empty section mark |
 | `sectionMarkAfterTableKeepsLine` | `modern` | An empty closing mark before a continuous section keeps its line and following space after a table. A table anchored to that mark takes the line instead. Direct space above the mark can follow an inline table with a bottom border or final row height. Legacy modes omit the line and both gaps. |
 | `ownTableKeepsPageTopSpaceBefore` | `legacy` | A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area |
 | `columnAlignmentFollowsIndents` | `legacy` | An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph |

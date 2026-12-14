@@ -824,8 +824,8 @@ describe('the caret is aligned the way the text is', () => {
   });
 
   test('and a superscript caret is lifted exactly as far as its glyphs', () => {
-    // The painter raises superscript by a third of the font size without moving the box.
-    expect(line.baseline - baselineOf(10)).toBeCloseTo(11 * 0.33, 5);
+    // An 11 pt superscript moves up by eight half points.
+    expect(line.baseline - baselineOf(10)).toBeCloseTo(4, 5);
   });
 
   test('without a measurer it falls back to the line, rather than guessing', () => {

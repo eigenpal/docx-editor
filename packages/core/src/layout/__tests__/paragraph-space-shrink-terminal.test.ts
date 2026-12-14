@@ -141,6 +141,25 @@ test('no-break spaces are neither slots nor word ends for the last word', () => 
   }
 });
 
+test.each(['\u00a0', '\u2007', '\u202f'])(
+  'a nonbreaking space in a separate run keeps the same justified line as inline text (%s)',
+  (space) => {
+    // The word alone exceeds the line by 1pt. The 24 ordinary spaces
+    // can also absorb the nonbreaking space and the punctuation.
+    const text = 'ab '.repeat(24) + 'abcdefgh';
+    const split = runs([text, space, ':'], 1);
+    const joined = text + space + ':';
+    const result = modern(paragraph(split, 655));
+    expect(content(result)).toEqual([joined]);
+    expect(compressed(result)).toBe(true);
+    expect(content(result)).toEqual(content(modern(paragraph(runs([joined]), 655))));
+    expect(content(modern(paragraph(split, 645)))).toEqual([
+      'ab '.repeat(24).trimEnd(),
+      'abcdefgh' + space + ':',
+    ]);
+  }
+);
+
 test('spaces clipped at the margin keep their full count when the final word fits', () => {
   const label = 'a a a a a';
   const blank = ' '.repeat(20);
@@ -267,4 +286,15 @@ test('a word before a text-wrapping break or a tab borrows inter-word space', ()
     expect(content(result)[0]).toBe('aa bb cc');
     expect(compressed(result)).toBe(true);
   }
+});
+
+test('only the spaces between words after the last tab can shrink', () => {
+  // The tab advances to 36 pt. The leading space keeps 4 pt.
+  // Two inter-word spaces can each give up 1 pt, so the line needs 106 pt.
+  const xml = '<w:r><w:tab/><w:t xml:space="preserve"> aa bb cc</w:t></w:r>';
+  const fits = modern(paragraph(xml, 106));
+  expect(content(fits)).toEqual(['\t aa bb cc']);
+  expect(compressed(fits)).toBe(true);
+  const wrapped = modern(paragraph(xml, 105));
+  expect(content(wrapped)).toEqual(['\t aa bb', 'cc']);
 });

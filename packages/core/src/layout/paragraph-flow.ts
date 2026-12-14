@@ -69,6 +69,7 @@ export {
   type Alignment,
 } from './paragraph-alignment.ts';
 import { bidiPieces, paragraphIsRtl } from './rtl-paragraph.ts';
+import { sizeScriptRuns } from './script-sizing.ts';
 import { recordLineWrapPassages } from './line-wrap-passages.ts';
 import { wrapBreakSpace } from './wrap-break-space.ts';
 import { PAGE_BREAK_CHAR, type OoxmlNode, type OoxmlProperty } from '@docx-editor.dev/core/store';
@@ -249,7 +250,10 @@ export function breakParagraph(
   const paragraphRtl = flow?.paragraphRtl ?? paragraphIsRtl(paragraphProperties());
   const bounds = bidiSourceBoundaries(paragraph);
   const runs = bidiPieces(rawPieces, paragraphRtl, bounds, pageBreaksIgnored, flow?.hyphenation);
-  const allPieces = fitTextGroups(isolateFixedWidthSpaces(runs), measurer);
+  const allPieces = fitTextGroups(
+    isolateFixedWidthSpaces(sizeScriptRuns(runs, measurer)),
+    measurer
+  );
   const startOffset = Math.max(0, flow?.startOffset ?? 0);
   const carriesSlot = flow?.firstLineAfterLeadingBreaks === true;
   const slotOpen =
@@ -527,6 +531,8 @@ export function breakParagraph(
     initialMetrics: measurer.lineMetrics(lineStartStyle),
   });
   const availableIntervals = exclusionProbe.intervals;
+  const tabLineNarrowed = (zones: readonly ExclusionZone[]) =>
+    exclusionProbe.narrows(zones, flow?.marginExtent?.right);
   const probeX = createShrinkProbe(activeExclusionZones, availableIntervals, paragraphRtl);
 
   /**
@@ -574,7 +580,8 @@ export function breakParagraph(
   const lineAvailable = (): number => {
     const base = baseLineAvailable();
     const zones = activeExclusionZones();
-    if (zones.length === 0) return Math.max(base, segmentRight - lineOrigin());
+    if (zones.length === 0 || (segmentRight > rightEdge && !tabLineNarrowed(zones)))
+      return Math.max(base, segmentRight - lineOrigin());
     applyTopAndBottomSkipIfNeeded();
     // Spaces that shrink let a justified line run past the end of its last passage, which
     // still bounds it, as the text edge does on a line beside no float.
@@ -625,7 +632,8 @@ export function breakParagraph(
    */
   const tabStopPastLastPassage = (width: number): boolean => {
     const zones = activeExclusionZones();
-    if (!zones.some((zone) => zone.sourceKind === undefined)) return false;
+    if (!zones.some((zone) => zone.sourceKind === undefined) || !tabLineNarrowed(zones))
+      return false;
     const pen = lineOrigin() + line.width;
     if (pen + width <= lineOrigin() + lineAvailable() + 0.5) return false;
     return !nextPassageAfterX(pen, availableIntervals(zones));
@@ -1108,7 +1116,7 @@ export function breakParagraph(
           pairStart: tabPairStart(pieces, pieceIndex, boundary, fresh.x),
           behindPen: tabBehindPen(piece, penBefore, indentLeft, rightEdge, flow, paragraphRtl),
           unbounded: segmentRight === Number.POSITIVE_INFINITY,
-          opensPast: tabOpensLineEdge(flow, rightEdge, activeExclusionZones().length > 0),
+          opensPast: tabOpensLineEdge(flow, rightEdge, tabLineNarrowed(activeExclusionZones())),
           originX: contentOriginX,
           segmentRight,
         });
@@ -1130,7 +1138,7 @@ export function breakParagraph(
           indentLeft,
           rightEdge,
           stopRight,
-          zonesActive: activeExclusionZones().length > 0,
+          zonesActive: tabLineNarrowed(activeExclusionZones()),
           rtl: paragraphRtl,
           equationLayoutOf,
           reopenedPastIndent: reopens && close.pastIndent,
@@ -1203,7 +1211,8 @@ export function breakParagraph(
         ? Math.min(piece.noteSeparator === 'separator' ? 144 : lineAvailable(), lineAvailable())
         : piece.fieldAtom?.formControl?.kind === 'checkbox'
           ? legacyCheckboxAdvancePt(measurer, piece.style)
-          : measurer.measure(displayText(measureSource, faceStyle), faceStyle);
+          : (piece.noteAdvancePt ??
+            measurer.measure(displayText(measureSource, faceStyle), faceStyle));
       exclusionProbe.setWidth(width);
       // The anchor probe and placement use the same paragraph-wide break decision.
       const openDecision =

@@ -356,3 +356,39 @@ test('export sizes a translated marker by the symbol face and paints its Unicode
     opened.session.dispose();
   }
 });
+
+test('a fallback glyph keeps the symbol byte width and caret positions of its named face', () => {
+  const shaper = createHarfBuzzTextShaper();
+  const fallbackFace = resolvedFixture();
+  const shaped = createShapedMeasurer({
+    shaper: {
+      shape(input) {
+        const run = shaper.shape(input);
+        return {
+          ...run,
+          fontSpans: run.fontSpans.map((span) => ({
+            ...span,
+            font: fallbackFace,
+            fallbackIndex: 0,
+          })),
+        };
+      },
+    },
+    resolveFont: () => font,
+    fallback: fixed,
+    shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+    unicodeDataVersion: '15.1',
+  });
+  const symbol = style('Webdings', { fontSizePt: 12 });
+  const native = measurer(['Webdings', REQUEST.family]);
+  expect(native.measure('□', symbol)).not.toBeCloseTo(12, 4);
+  expect(shaped.measure('□□', symbol)).toBeCloseTo(24, 6);
+  expect(shaped.caretAdvances!('□□', symbol)).toEqual([0, 12, 24]);
+  // The same square outside a symbol face keeps its fallback glyph's width.
+  expect(shaped.measure('□', style(REQUEST.family))).toBeCloseTo(
+    native.measure('□', style(REQUEST.family)),
+    6
+  );
+  // An unrelated character in the same run requires normal glyph fallback.
+  expect(shaped.measure('□Ā', symbol)).toBeCloseTo(native.measure('□Ā', symbol), 6);
+});

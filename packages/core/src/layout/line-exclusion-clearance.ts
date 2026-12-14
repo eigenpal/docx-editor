@@ -577,6 +577,21 @@ export function createLineExclusionProbe(context: {
     },
     /** The spaced height the line would take with the candidate placed on it. */
     height,
+    /**
+     * A floating wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) can share
+     * the page without touching this line. Probe the full reach of the tab,
+     * including the space between the right indent and the margin. Use the
+     * same band as the text for wp:wrapSquare (CT_WrapSquare, §20.4.2.17)
+     * and the other wrapping modes.
+     */
+    narrows: (zones: readonly ExclusionZone[], marginRight?: number) => {
+      if (!zones.length) return false;
+      const right = Math.max(context.right, marginRight ?? context.right);
+      const intervals = mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
+      return (
+        intervals.length !== 1 || intervals[0]!.start > context.left || intervals[0]!.end < right
+      );
+    },
     intervals: (zones: readonly ExclusionZone[]) =>
       mergeAvailableIntervalsAtY(y(), zones, context.left, context.right, height()),
     relocate: (zones: readonly ExclusionZone[]) =>
