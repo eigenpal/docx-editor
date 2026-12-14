@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A deferred paint could retain a deleted composition on the local page.",
+  "after": "The local page shows the remaining text after deletion.",
+  "reason": "Only local paint reuse changes. Both peers apply the same insert and delete operations.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-composition-keys.test.ts"],
+  "changeset": "korean-composition-backspace",
+  "migration": null
+}

@@ -17,7 +17,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { mount, paragraph, putCaret } from './paginated-surface-fixtures.ts';
+import { mount, paragraph, putCaret, stubInputPending } from './paginated-surface-fixtures.ts';
 
 afterEach(() => {
   document.getSelection()?.removeAllRanges();
@@ -25,19 +25,6 @@ afterEach(() => {
 
 function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/** Queued browser input, for as long as the returned restore has not run. */
-function stubInputPending(): () => void {
-  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'scheduling');
-  Object.defineProperty(window.navigator, 'scheduling', {
-    configurable: true,
-    value: { isInputPending: () => true },
-  });
-  return () => {
-    if (descriptor) Object.defineProperty(window.navigator, 'scheduling', descriptor);
-    else delete (window.navigator as Navigator & { scheduling?: unknown }).scheduling;
-  };
 }
 
 /**
