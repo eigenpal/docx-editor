@@ -174,3 +174,31 @@ test('Enter that commits a conversion does not split the paragraph on either pee
     saveReopenDigest(bob.editor.surface!.session.currentPackage())
   );
 });
+
+test('Backspace after compositionend removes only the committed jamo on both peers', async () => {
+  const { alice, bob, converge } = await pair('가나다');
+  const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  caret(alice.editor, 2);
+  pages.dispatchEvent(compositionEvent('compositionstart'));
+  const node = document.getSelection()!.focusNode as Text;
+  node.data = '가나ㄹ다';
+  document.getSelection()!.setBaseAndExtent(node, 3, node, 3);
+  pages.dispatchEvent(
+    new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: 'ㄹ' })
+  );
+  inputMethodKey(pages, 'Backspace', true);
+  pages.dispatchEvent(compositionEvent('compositionend', 'ㄹ'));
+  pages.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Backspace' })
+  );
+  converge();
+  expect(bob.editor.surface!.session.bodyText()).toBe('가나다');
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(bob.editor.surface!.session.bodyText()).toBe('가나ㄹ다');
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(reopened.editor.surface!.session.bodyText()).toBe('가나다');
+});

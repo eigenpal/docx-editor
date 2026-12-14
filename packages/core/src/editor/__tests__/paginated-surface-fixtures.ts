@@ -161,3 +161,16 @@ export function openLayout(bytes: Uint8Array): {
     layout: layoutSemanticDocument(part, 0, { measurer: createFixedMeasurer() }),
   };
 }
+
+/** Queued browser input, for as long as the returned restore has not run. */
+export function stubInputPending(): () => void {
+  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'scheduling');
+  Object.defineProperty(window.navigator, 'scheduling', {
+    configurable: true,
+    value: { isInputPending: () => true },
+  });
+  return () => {
+    if (descriptor) Object.defineProperty(window.navigator, 'scheduling', descriptor);
+    else delete (window.navigator as Navigator & { scheduling?: unknown }).scheduling;
+  };
+}

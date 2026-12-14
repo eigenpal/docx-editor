@@ -258,6 +258,7 @@ import {
 // internal for the IME lane, not something the output barrel should offer consumers.
 import {
   discardRetainedPaint,
+  discardRetainedPaintOf,
   paintSemanticLayoutWithAuthorSlots,
 } from '../output/semantic-paint.ts';
 import { createInputMethodLane } from './surface-ime-deletion.ts';
@@ -385,7 +386,7 @@ import {
   navigatedSelection,
 } from './surface-atomic-controls.ts';
 import { createReviewViewState } from './surface-review-view.ts';
-import { selectionsEqual } from './dom-selection.ts';
+import { paragraphElements, selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
 import { createSurfaceListRestart } from './surface-list-restart.ts';
@@ -3602,7 +3603,11 @@ export function mountPaginatedSurface(
     holdsCellSelection: () => cellSelection !== null,
     // `surface` is assigned below; a composition can only end once a caller holds it.
     replaceSelectionWith: (text) => surface.type(text),
-    discardPaint: () => discardRetainedPaint(pagesLayer),
+    discardPaint: (paragraphId) => {
+      if (paragraphId === undefined) return discardRetainedPaint(pagesLayer);
+      const fragments = paragraphElements(pagesLayer, paragraphId, '.layout-paragraph');
+      discardRetainedPaintOf(pagesLayer, [...fragments]);
+    },
     // A revision of -1 says "not the model's": the readback then lands the model and rebases.
     paintedText: (paragraphId) => {
       const shown = paintedLayout ?? currentLayout;

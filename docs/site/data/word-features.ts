@@ -261,7 +261,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type and format Chinese, Japanese, and Korean text with your operating system input method. Configure regional fonts through googleFonts({ cjk: true }) or @docx-editor.dev/fonts-cjk. Vertical text displays only in table cells.',
+      'Type and format Chinese, Japanese, and Korean text with your operating system input method. Backspace clears the last letter of a Korean composition before it deletes preceding text. Vertical text displays only in table cells.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {

@@ -13,7 +13,11 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { mount as mountDetached, putCaret } from './paginated-surface-fixtures.ts';
+import {
+  mount as mountDetached,
+  putCaret,
+  stubInputPending,
+} from './paginated-surface-fixtures.ts';
 
 const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
@@ -356,4 +360,42 @@ describe('the page-break chord during a composition', () => {
     surface.flushPendingInput();
     expect(surface.session.paragraphIds()).toHaveLength(1);
   });
+});
+
+describe('Backspace immediately after compositionend', () => {
+  for (const offset of [2, 3]) {
+    test(`clears the last jamo at offset ${offset} before the next deletion`, async () => {
+      const second = '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>tail</w:t></w:r></w:p>';
+      const { surface, pages } = mount(paragraph('가나다') + second, offset);
+      const untouched = pages.querySelectorAll('.docx-line')[1]!;
+      expect(untouched.textContent).toBe('tail');
+      const write = startComposition(pages);
+      write('라');
+      keyDown(pages, { key: 'Backspace', ...CHROMIUM_MAC });
+      write('ㄹ');
+      expect(pages.querySelector('.docx-line')!.textContent).toBe(
+        offset === 2 ? '가나ㄹ다' : '가나다ㄹ'
+      );
+      keyDown(pages, { key: 'Backspace', ...CHROMIUM_MAC });
+      write('ㄹ');
+      pages.dispatchEvent(compositionEvent('compositionend', 'ㄹ'));
+
+      // The plain keydown commits and deletes the jamo before either edit paints.
+      const backspace = () => keyDown(pages, { key: 'Backspace', keyCode: 8, isComposing: false });
+      const restore = stubInputPending();
+      try {
+        expect(backspace().defaultPrevented).toBe(true);
+      } finally {
+        restore();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(surface.session.bodyText()).toBe('가나다\ntail');
+      expect(pages.querySelectorAll('.docx-line')[1]).toBe(untouched);
+      expect(surface.state().selection.head.offset).toBe(offset);
+      expect(pages.querySelector('.docx-line')!.textContent).toBe('가나다');
+      expect(document.getSelection()!.focusOffset).toBe(offset);
+      backspace();
+      expect(surface.session.bodyText()).toBe(offset === 2 ? '가다\ntail' : '가나\ntail');
+    });
+  }
 });
