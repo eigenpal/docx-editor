@@ -147,7 +147,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving, and lands after deleted text at the caret. Candidate-window placement depends on the browser and operating system.',
+      'Compose and navigate text in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving, and lands after deleted text at the caret. Candidate-window placement depends on the browser and operating system.',
   },
   {
     id: 'text.browser-spellcheck',

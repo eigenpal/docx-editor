@@ -7,7 +7,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
-import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { createPeerHarness, withPendingInput, zipDocument } from './document-peer-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 const harness = createPeerHarness('remote-caret-stale-dom-room', { offlineEditing: true });
@@ -19,19 +19,6 @@ afterEach(() => {
   for (const host of hosts.splice(0)) host.remove();
   harness.cleanup();
 });
-
-/** Report browser input as pending, so a paint waits for a later task, as it does mid-typing. */
-function withPendingInput(): () => void {
-  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'scheduling');
-  Object.defineProperty(window.navigator, 'scheduling', {
-    configurable: true,
-    value: { isInputPending: () => true },
-  });
-  return () => {
-    if (descriptor) Object.defineProperty(window.navigator, 'scheduling', descriptor);
-    else delete (window.navigator as Navigator & { scheduling?: unknown }).scheduling;
-  };
-}
 
 // Text a peer inserts before the caret moves the caret in the model at once, but the browser
 // keeps showing the old caret until the deferred paint. A `selectionchange` in between must

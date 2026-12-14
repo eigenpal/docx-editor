@@ -377,3 +377,16 @@ export function createPeerHarness(
     },
   };
 }
+
+/** Report browser input as pending, so a paint waits for a later task, as it does mid-typing. */
+export function withPendingInput(): () => void {
+  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'scheduling');
+  Object.defineProperty(window.navigator, 'scheduling', {
+    configurable: true,
+    value: { isInputPending: () => true },
+  });
+  return () => {
+    if (descriptor) Object.defineProperty(window.navigator, 'scheduling', descriptor);
+    else delete (window.navigator as Navigator & { scheduling?: unknown }).scheduling;
+  };
+}

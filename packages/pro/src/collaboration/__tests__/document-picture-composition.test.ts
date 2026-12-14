@@ -9,7 +9,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
-import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { createPeerHarness, withPendingInput, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -69,8 +69,7 @@ function composeAfterPicture(peer: ReturnType<typeof mount>, text: string, offse
   peer.editor.surface!.flushPendingInput();
 }
 
-test('composition after an inline picture converges and survives undo and reopen', async () => {
-  const peers = await harness.pair(zipDocument(`<w:p><w:r><w:t>가나</w:t></w:r>${PICTURE}</w:p>`));
+function attachPair(peers: Awaited<ReturnType<typeof harness.pair>>) {
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -86,6 +85,12 @@ test('composition after an inline picture converges and survives undo and reopen
     );
   };
   const text = (peer: ReturnType<typeof mount>) => peer.editor.surface!.session.bodyText();
+  return { alice, bob, converge, text };
+}
+
+test('composition after an inline picture converges and survives undo and reopen', async () => {
+  const peers = await harness.pair(zipDocument(`<w:p><w:r><w:t>가나</w:t></w:r>${PICTURE}</w:p>`));
+  const { alice, bob, converge, text } = attachPair(peers);
   const picture = text(alice).slice(2);
   expect(picture.length).toBe(1);
 
@@ -146,21 +151,7 @@ test('composition in a scaled run before a picture converges and survives undo a
   const peers = await harness.pair(
     zipDocument(`<w:p><w:r><w:rPr><w:w w:val="150"/></w:rPr><w:t>가나</w:t></w:r>${PICTURE}</w:p>`)
   );
-  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
-    peer.detach();
-    return mount({
-      document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
-    });
-  }) as [ReturnType<typeof mount>, ReturnType<typeof mount>];
-  const converge = () => {
-    peers.alice.room.session.flushPendingJournals();
-    peers.bob.room.session.flushPendingJournals();
-    expect(packageFingerprint(alice.editor.surface!.session.currentPackage())).toBe(
-      packageFingerprint(bob.editor.surface!.session.currentPackage())
-    );
-  };
-  const text = (peer: ReturnType<typeof mount>) => peer.editor.surface!.session.bodyText();
+  const { alice, bob, converge, text } = attachPair(peers);
   const picture = text(alice).slice(2);
 
   peers.pause();
@@ -178,4 +169,53 @@ test('composition in a scaled run before a picture converges and survives undo a
   converge();
   const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
   expect(reopened.editor.surface!.session.bodyText()).toBe(`가나안${picture}x`);
+});
+
+test('a syllable inserted after ArrowLeft stays before the picture on both peers', async () => {
+  const peers = await harness.pair(zipDocument(`<w:p>${PICTURE}<w:r><w:t>tail</w:t></w:r></w:p>`));
+  const { alice, bob, converge, text } = attachPair(peers);
+  const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  caret(alice.editor, 0);
+  const selection = document.getSelection()!;
+  const compose = (data: string, beforePicture = false) => {
+    pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const node = beforePicture ? document.createTextNode('') : (selection.focusNode as Text);
+    if (beforePicture) pages.querySelector('.docx-inline-drawing-advance')!.before(node);
+    const offset = beforePicture ? 0 : selection.focusOffset;
+    node.insertData(offset, data);
+    const end = offset + data.length;
+    selection.setBaseAndExtent(node, end, node, end);
+    pages.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data })
+    );
+    pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data }));
+  };
+  peers.pause();
+  compose('카', true);
+  compose('노');
+  const restore = withPendingInput();
+  try {
+    pages.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowLeft' })
+    );
+    expect(selection.focusNode?.textContent).toBe('카노');
+    expect(selection.focusOffset).toBe(1);
+  } finally {
+    restore();
+  }
+  compose('부');
+  alice.editor.surface!.flushPendingInput();
+  caret(bob.editor, 5);
+  bob.editor.surface!.deleteBackward();
+  peers.resume();
+  converge();
+  expect(text(bob)).toBe('카부노\uFFFCtai');
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe('카노\uFFFCtai');
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(text(reopened)).toBe('카부노\uFFFCtai');
 });
