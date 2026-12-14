@@ -223,7 +223,7 @@ The pool sends `defaults` and the options of each document to its workers as pla
 
 For [automatic hyphenation](/docs/2.x/pro/hyphenation#use-the-module-without-an-editor), call `installHyphenation()` in the options module. Worker threads do not inherit patterns from the main thread. For text without a language, set `defaults: { defaultLanguage: 'de-DE' }` when you create the pool. Override it for one document with `pool.exportPdf(bytes, { defaultLanguage: 'da-DK' })`.
 
-Use a language tag such as `de-DE`. For an invalid tag, `createPdfExportPool` throws a `TypeError` and `pool.exportPdf` rejects with a `TypeError`. A language tag alone does not install patterns. Without the module, the worker skips automatic hyphenation without a diagnostic.
+Use a language tag such as `de-DE`. Omit `defaultLanguage` or pass `undefined` to use the pool default. For `null` or an invalid tag, `createPdfExportPool` throws a `TypeError` and `pool.exportPdf` rejects with a `TypeError`. A language tag alone does not install patterns. Without the module, the worker skips automatic hyphenation without a diagnostic.
 
 Each worker imports the options module one time. The default export is an options object, or a function that returns one. The function can be asynchronous. The following module reads a font file that is beside the module:
 

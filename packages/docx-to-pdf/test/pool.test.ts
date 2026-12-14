@@ -108,18 +108,26 @@ async function until(
 }
 
 describe('PDF export pool', () => {
+  test.each(['de DE', null])(
+    'rejects invalid defaultLanguage %p before dispatch',
+    async (value) => {
+      const invalid = { defaultLanguage: value as string };
+      const message = 'Invalid defaultLanguage';
+      await expect(exportPdf(small, invalid)).rejects.toThrow(message);
+      expect(() => pool({ warmUp: false, defaults: invalid })).toThrow(message);
+      const target = pool({ workers: 1, warmUp: false, defaults: { defaultLanguage: 'de-DE' } });
+      await expect(target.exportPdf(small, invalid)).rejects.toThrow(message);
+      await expect(collect(target.exportMany([small], invalid))).rejects.toThrow(message);
+      expect(target.stats().completed).toBe(0);
+    }
+  );
+
   test('workers receive the pool language unless the document overrides it', async () => {
-    expect(() => pool({ defaults: { defaultLanguage: 'de DE' } })).toThrow(
-      'Invalid defaultLanguage'
-    );
     const target = pool({
       workers: 1,
       defaults: { ...OPTIONS, defaultLanguage: 'de-DE' },
       optionsModule: moduleUrl('pool-language-module.mjs'),
     });
-    await expect(target.exportPdf(small, { defaultLanguage: 'de DE' })).rejects.toThrow(
-      'Invalid defaultLanguage'
-    );
     // Only the German loader fails. The diagnostic proves which patterns layout requested.
     const input = docx(paragraph('Bundesverfassungsgerichtsentscheidung '.repeat(12)), {
       'word/_rels/document.xml.rels':
