@@ -318,7 +318,7 @@ export interface CustomNodeDiagnosticEvent extends DiagnosticBase {
 }
 
 /**
- * Automatic hyphenation cannot work for the opened document, so its words stay whole.
+ * The editor cannot apply automatic hyphenation to some or all text. Optional hyphens still work.
  * Informational. The editor reports each code once for each opened document, and checks again
  * when a hyphenation module is installed later. The event never names a language: read
  * `inspectHyphenationSupport(pkg).languages` from `@docx-editor.dev/core/layout` for the tags.

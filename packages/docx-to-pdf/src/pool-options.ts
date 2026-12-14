@@ -31,6 +31,7 @@ export type PdfPoolExportOptions = Pick<
   | 'maxPages'
   | 'useSystemFonts'
   | 'displayMode'
+  | 'defaultLanguage'
   | 'documentLigatures'
   | 'fontShaping'
   | 'revisionMarkup'

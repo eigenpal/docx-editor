@@ -57,6 +57,7 @@ try {
 | `fontPolicy` | `'best-effort'` | `'strict'` rejects failed sources or incomplete face coverage. |
 | `onFontResolution` | None | Receives font evidence before a strict font refusal. Not awaited. |
 | `glyphFallbacks` | Packaged list | Ordered faces for missing glyphs, at most 16. Replaces the default. |
+| `defaultLanguage` | None | Sets the language for [automatic hyphenation](/docs/2.x/pro/hyphenation#use-the-module-without-an-editor) when the text specifies no language. |
 | `documentLigatures` | `true` | Applies optional document ligatures. |
 | `timeoutMs` | `60000` | Cooperative whole-conversion deadline, an integer from `1` to `2147483647` ms. |
 | `fontResolutionTimeoutMs` | `resourceTimeoutMs`, then `60000` | Font resolution deadline in ms. |
@@ -113,7 +114,8 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | `image-effects` | `unsupported` | A color mode, brightness, or contrast change does not render. |
 | `equation-fallback` | `unsupported` | An equation uses fallback text. |
 | `image-clip` | `unsupported` | Image clipping uses a Core fallback. |
-| `core-*` | `unsupported` | Core omitted source content. The suffix is the Core warning code. |
+| `core-hyphenation-patterns-unavailable` | `approximation` | The converter could not load the requested patterns in time. It skips automatic hyphenation for the affected languages. |
+| Other `core-*` codes | `unsupported` | Core omitted source content. The suffix is the Core warning code. |
 
 Handle unknown codes by severity, because the set can grow. A chart with a saved fallback exports it with no diagnostic. For unreported effects, see [What renders](/docs/2.x/pro/drawing#what-renders).
 

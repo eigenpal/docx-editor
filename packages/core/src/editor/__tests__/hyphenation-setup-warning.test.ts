@@ -143,6 +143,7 @@ describe('console', () => {
     expect(warnings).toEqual([hyphenationSetupMessage('hyphenation.module-required')]);
     expect(warnings[0]).toContain('hyphenationModule()');
     expect(warnings[0]).toContain(HYPHENATION_GUIDE_URL);
+    expect(warnings[0]).toContain('Optional hyphens still work.');
   });
 
   test('a host that listens for diagnostics keeps the console quiet', () => {
@@ -158,6 +159,7 @@ describe('console', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('fi-FI, fr-FR, it-IT (+2 more)');
     expect(warnings[0]).not.toContain('de-DE');
+    expect(warnings[0]).toContain('Optional hyphens still work.');
   });
 
   test('the message prints a tag only as letters, digits, and hyphens', () => {

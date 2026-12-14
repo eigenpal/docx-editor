@@ -28,6 +28,9 @@ export const POOL_JOB_OPTION_NAMES = [
   'maxPages',
   'useSystemFonts',
   'displayMode',
+  // For w:autoHyphenation (CT_OnOff, ECMA-376 §17.15.1.10), pass the host language
+  // when the style hierarchy omits w:lang (CT_Language, ECMA-376 §17.3.2.20).
+  'defaultLanguage',
   'documentLigatures',
   'fontShaping',
   'revisionMarkup',

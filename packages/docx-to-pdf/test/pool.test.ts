@@ -23,7 +23,7 @@ import {
   type PdfExportPoolStats,
 } from '../src/index.ts';
 import { timerDelay, workerExecArgv, workerStartError, workerStoppedError } from '../src/pool.ts';
-import { workerResourceLimits } from '../src/pool-options.ts';
+import { jobOptions, poolDefaults, workerResourceLimits } from '../src/pool-options.ts';
 import {
   decodeError,
   decodeErrorSafely,
@@ -108,6 +108,17 @@ async function until(
 }
 
 describe('PDF export pool', () => {
+  test('workers receive the pool language unless the document overrides it', async () => {
+    const defaults = poolDefaults({ defaultLanguage: 'de-DE' });
+    expect(jobOptions(defaults, {}).wire.defaultLanguage).toBe('de-DE');
+    expect(jobOptions(defaults, { defaultLanguage: 'da-DK' }).wire.defaultLanguage).toBe('da-DK');
+    const target = pool({ workers: 1, defaults: { ...OPTIONS, defaultLanguage: 'de-DE' } });
+    await expect(target.exportPdf(small, { defaultLanguage: 'de DE' })).rejects.toThrow(
+      'Invalid defaultLanguage'
+    );
+    expect((await target.exportPdf(small, { defaultLanguage: 'da-DK' })).pageCount).toBe(1);
+  });
+
   test('a worker gives the bytes and the report of a conversion in the calling thread', async () => {
     const input = docx(paragraph('Pooled'));
     const direct = await exportPdf(input, OPTIONS);

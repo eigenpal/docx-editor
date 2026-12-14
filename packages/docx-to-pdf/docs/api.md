@@ -73,6 +73,7 @@ Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, an
 | `fontPolicy` | `'best-effort'` | `'strict'` rejects failed sources or incomplete face coverage. Substitutes can satisfy coverage. |
 | `onFontResolution` | — | Receive font evidence before a strict font refusal. Callback promises do not delay export. |
 | `glyphFallbacks` | Packaged fallback list | Ordered faces for missing glyphs; at most 16 entries. |
+| `defaultLanguage` | — | Select hyphenation patterns for text without a language. Supply patterns through `installHyphenation()` from `@docx-editor.dev/pro/hyphenation`. |
 | `documentLigatures` | `true` | Apply optional document ligatures during measurement and PDF output. |
 | `timeoutMs` | `60000` | Cooperative conversion deadline. Integer from `1` to `2147483647`. |
 | `fontResolutionTimeoutMs` | `resourceTimeoutMs`, then `60000` | Font resolution deadline in milliseconds. |
@@ -111,7 +112,9 @@ Each `PdfDiagnostic` includes `code`, `message`, and `severity`. Page diagnostic
 | `approximation` | Rejected      | Output changes the requested presentation.                    |
 | `unsupported`   | Rejected      | The writer cannot reproduce the content.                      |
 
-Each `font-origin-failed` diagnostic identifies one failed source through `originIndex`, optional `originName`, and a guarded cause message. It appears even when another source supplies the font. `incomplete-font` identifies incomplete coverage or substituted face variants within a family. It has `information` severity; `fontPolicy: 'strict'` independently rejects the font failure. `font-substitution` reports a face of other widths that draws a family, such as a fallback face or a substitute marked `similar` or `coverage`. It has `information` severity for the CJK, mathematics, symbol, Arabic, and emoji fallback faces. Other codes identify limitations such as `equation-fallback`, `image-clip`, or `core-*` source omissions. Handle unknown diagnostic codes by severity; the set can grow. Use messages for display, not program control.
+Each `font-origin-failed` diagnostic identifies one failed source through `originIndex`, optional `originName`, and a guarded cause message. It appears even when another source supplies the font. `incomplete-font` identifies incomplete coverage or substituted face variants within a family. It has `information` severity; `fontPolicy: 'strict'` independently rejects the font failure. `font-substitution` reports a face of other widths that draws a family, such as a fallback face or a substitute marked `similar` or `coverage`. It has `information` severity for the CJK, mathematics, symbol, Arabic, and emoji fallback faces.
+
+If a pattern loader fails or times out, export skips automatic hyphenation for the affected languages. It reports `core-hyphenation-patterns-unavailable` with severity `approximation`. Handle unknown diagnostic codes by severity; the set can grow. Use messages for display, not program control.
 
 ## Errors
 

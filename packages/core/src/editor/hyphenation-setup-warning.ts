@@ -4,7 +4,7 @@
 // `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) turns hyphenation on, and
 // `w:lang` (§17.3.2.20, `CT_Language`; `ST_Lang`, §22.9.2.6) selects the patterns of each run.
 // The engine holds no patterns: a hyphenation module installs them. When a document turns
-// hyphenation on and words stay whole, the editor says why:
+// hyphenation on and the editor cannot apply it, the editor says why:
 //
 // - No module is installed: `hyphenation.module-required`.
 // - A module is installed, and it has no patterns for a language that the document uses:
@@ -89,13 +89,13 @@ export function hyphenationSetupMessage(
   if (code === 'hyphenation.module-required') {
     return (
       '[docx-editor] This document turns on automatic hyphenation, but no hyphenation module ' +
-      'is installed, so words stay whole. Fix: add hyphenationModule() from ' +
+      'is installed. Optional hyphens still work. Add hyphenationModule() from ' +
       `@docx-editor.dev/pro/hyphenation. ${HYPHENATION_GUIDE_URL}`
     );
   }
   return (
     '[docx-editor] This document turns on automatic hyphenation, but the hyphenation module ' +
-    `has no patterns for: ${listOf(unsupported)}. Words in these languages stay whole. ` +
+    `has no patterns for ${listOf(unsupported)}. Optional hyphens still work. ` +
     HYPHENATION_GUIDE_URL
   );
 }

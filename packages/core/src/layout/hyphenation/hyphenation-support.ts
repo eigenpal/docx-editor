@@ -54,7 +54,7 @@ export interface HyphenationSupportReport {
   /**
    * Whether a hyphenation module is installed in this process, such as
    * `hyphenationModule()` or `installHyphenation()` from `@docx-editor.dev/pro/hyphenation`.
-   * Without one, words stay whole.
+   * Without one, optional hyphens still work.
    */
   readonly moduleInstalled: boolean;
   /**
@@ -132,7 +132,7 @@ function documentDefaultLanguage(styles: OoxmlElement | undefined): string | nul
  * ```ts
  * const report = inspectHyphenationSupport(pkg);
  * if (report.autoHyphenation && !report.moduleInstalled) {
- *   // Install hyphenation from @docx-editor.dev/pro/hyphenation, or words stay whole.
+ *   // Install automatic hyphenation from @docx-editor.dev/pro/hyphenation.
  * }
  * const missing = report.languages.filter((language) => !language.supported);
  * ```
