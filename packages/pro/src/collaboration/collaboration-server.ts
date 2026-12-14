@@ -201,6 +201,8 @@ export function collaborationServerExtension(
   // Never reuse that identity for this room until storage finishes the previous operation.
   const releasing = new Set<string>();
   const roomNames = new WeakMap<Y.Doc, string>();
+  // A retry reuses the room name and server ID, but has a different document.
+  const loadResults = new WeakMap<Y.Doc, Promise<boolean>>();
   const renewing = new Set<string>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
   /** The sockets of each room that hold the upgrade protocol. */
@@ -320,6 +322,24 @@ export function collaborationServerExtension(
     capable.delete(name);
     superseded.delete(name);
     return releaseHold(name);
+  };
+
+  // The host skips afterUnloadDocument if a later load hook fails. Observe the
+  // full load here, but only wait in the save path. The load awaits our hook.
+  const trackLoadResult = (name: string, document: Y.Doc): void => {
+    const loading = instance?.loadingDocuments?.get(name);
+    if (!loading) return;
+    const accepted = loading.then(
+      () => {
+        loadResults.delete(document);
+        return true;
+      },
+      () => {
+        void discardRoom(name);
+        return false;
+      }
+    );
+    loadResults.set(document, accepted);
   };
 
   const stopHolds = (): void => {
@@ -531,6 +551,10 @@ export function collaborationServerExtension(
     payload: CollaborationServerStore,
     force = false
   ) => {
+    // A later hook can edit the document and queue a save before it refuses the load.
+    // Check that document before reading the current room's digest or lock.
+    const accepted = loadResults.get(payload.document);
+    if (accepted && !(await accepted)) return;
     const roomName = payload.documentName;
     // Storage holds a room that replaced this one. Its clients reconnect and load that room.
     if (superseded.has(roomName)) return;
@@ -714,12 +738,9 @@ export function collaborationServerExtension(
         await loadFromStorage(storage, payload);
         if (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
           throw refusal('room-upgrade-pending');
-        // Hocuspocus skips afterUnloadDocument when a later onLoadDocument or
-        // afterLoadDocument hook fails. Observe the whole load without awaiting
-        // it here, since it waits for this hook. Otherwise the hold renews forever.
-        // The rejected-hook tests cover the Hocuspocus loadingDocuments map we rely on here.
-        void instance?.loadingDocuments?.get(name)?.catch(() => discardRoom(name));
+        trackLoadResult(name, payload.document);
       } catch (error) {
+        loadResults.set(payload.document, Promise.resolve(false));
         void discardRoom(name);
         throw error;
       }

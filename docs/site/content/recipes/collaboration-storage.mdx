@@ -208,7 +208,7 @@ When the SDK provides `collaborationUpgradeActionOf`, pass the failure code to i
 | `room-upgrade-pending` | `wait` | Keep this tab open while the room reconnects. Retry if the first connection times out. |
 | `collaboration-format-mismatch` | `null` | The app and server use different formats. Save a local copy and contact support. |
 
-After a failed room load, the server stops renewing the storage lock. A retry can return `room-upgrade-pending` until the previous storage operation finishes. If retries continue, check your storage adapter for a stalled release or renewal. Configure storage timeouts that cancel the write before the adapter reports a failure.
+If a room load fails, the server releases the lock and discards queued saves from that load. A retry can return `room-upgrade-pending` until the previous storage operation finishes. If retries continue, check your storage adapter for a stalled release or renewal. Configure storage timeouts that cancel the write before the adapter reports a failure.
 
 A `null` result gives no instruction to refresh. Inspect the original error. For `saved-room-unavailable`, check the server logs and the stored export. See the [room server guide](/docs/2.x/pro/collaboration-server) for recovery steps.
 

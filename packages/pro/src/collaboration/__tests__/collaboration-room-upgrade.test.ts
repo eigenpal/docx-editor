@@ -423,6 +423,90 @@ test.each(['release', 'renewal'] as const)(
   }
 );
 
+test.each(['accept', 'refuse'])(
+  'a save during a pending load waits for the host to %s it',
+  async (decision) => {
+    const memory = memoryStorage();
+    const documentName = await storedRoom(memory, 'First');
+    const previous = memory.rooms.get(documentName)!;
+    const document = new Y.Doc();
+    const load = Promise.withResolvers<Y.Doc>();
+    const instance = {
+      documents: new Map<string, Y.Doc>(),
+      loadingDocuments: new Map([[documentName, load.promise]]),
+    };
+    const extension = collaborationServerExtension({
+      storage: memory.storage,
+      backfillExports: false,
+    });
+    try {
+      await extension.onConfigure({ instance });
+      await extension.onLoadDocument({ documentName, document, context: {} });
+      document.getMap('application').set('touched', true);
+      const saving = extension.onStoreDocument!({ documentName, document });
+      if (decision === 'accept') load.resolve(document);
+      else load.reject(new Error('Rejected by host'));
+      await saving;
+      if (decision === 'accept') {
+        expect(memory.rooms.get(documentName)!.state).toEqual(Y.encodeStateAsUpdate(document));
+      } else {
+        expect(memory.rooms.get(documentName)).toBe(previous);
+      }
+    } finally {
+      await extension.afterUnloadDocument({ documentName });
+      await extension.onDestroy();
+      document.destroy();
+    }
+  }
+);
+
+test('a queued save from a refused load cannot overwrite a later edit', async () => {
+  const memory = memoryStorage();
+  const id = await storedRoom(memory, 'First');
+  const first = startServer(memory.storage, { serverId: 'one' });
+  const server = first.hocuspocus;
+  // Keep the save queued until a different server has stored its edit and released the room.
+  server.configuration.debounce = 30_000;
+  server.configuration.maxDebounce = 60_000;
+  let refuse = true;
+  server.configuration.extensions.push({
+    async afterLoadDocument({ document }) {
+      if (!refuse) return;
+      document.getMap('application').set('touched', true);
+      throw new Error('Rejected by host');
+    },
+  });
+  const saved = () => bodyOf(memory.rooms.get(id)!.export!.docx);
+  try {
+    await expect(server.openDirectConnection(id)).rejects.toThrow('Rejected by host');
+    expect(memory.holders.has(id)).toBe(false);
+    const key = 'onStoreDocument-' + id;
+    expect(server.debouncer.isDebounced(key)).toBe(true);
+    const desk = workspace();
+    const other = startServer(memory.storage, { serverId: 'two' });
+    try {
+      const bob = await desk.join(other.url, id, 'Bob');
+      expect(bob.editor.exec({ type: 'insertText', text: 'Second' }).ok).toBe(true);
+      await until(() => saved().includes('Second'), 'the later edit to reach storage');
+    } finally {
+      desk.close();
+      await other.stop();
+    }
+    refuse = false;
+    const connection = await server.openDirectConnection(id);
+    try {
+      expect(memory.holders.get(id)?.serverId).toBe('one');
+      expect(saved()).toContain('Second');
+      await server.debouncer.executeNow(key);
+      expect(saved()).toContain('Second');
+    } finally {
+      await connection.disconnect();
+    }
+  } finally {
+    await first.stop();
+  }
+}, 30_000);
+
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();
   const desk = workspace();
