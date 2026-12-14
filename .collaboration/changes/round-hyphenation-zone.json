@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A read could return a fractional twip before reopening.",
+  "after": "A read returns the same zone as the stored whole twips.",
+  "reason": "The API changes its cached value only. Both clients already store whole twips.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/hyphenation-language-api.test.ts"
+  ],
+  "changeset": "round-hyphenation-zone",
+  "migration": null
+}

@@ -132,6 +132,26 @@ test('hyphenation writes are one settings write in schema order and survive reop
   expect(cleared).toContain('<w:hyphenationZone w:val="180"/>');
 });
 
+test('hyphenationZone reports the stored twips after sync and reload', async () => {
+  const runtime = await serverRuntime(document(p('Body'), '<w:compat/>'));
+  await runtime.run(async (context) => {
+    const doc = context.document;
+    for (const [points, stored] of [
+      [-0, 0],
+      [9.02, 9],
+      [9.03, 9.05],
+      [1584, 1584],
+    ] as const) {
+      doc.hyphenationZone = points;
+      await context.sync();
+      expect(doc.hyphenationZone).toBe(stored);
+      doc.load('hyphenationZone');
+      await context.sync();
+      expect(doc.hyphenationZone).toBe(stored);
+    }
+  });
+});
+
 test('a document without a settings part gets one on the first hyphenation write', async () => {
   const runtime = await serverRuntime(docx(p('Body')));
   await runtime.run(async (context) => {
@@ -152,7 +172,8 @@ test('invalid hyphenation values and tracked settings writes refuse atomically',
   await expect(
     runtime.run(async (context) => {
       context.document.autoHyphenation = true;
-      context.document.hyphenationZone = -1;
+      // Check the input before rounding. This value would otherwise become zero.
+      context.document.hyphenationZone = -0.01;
       await context.sync();
     })
   ).rejects.toMatchObject({ code: 'InvalidArgument' });
