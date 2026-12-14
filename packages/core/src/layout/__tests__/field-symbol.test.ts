@@ -1,4 +1,4 @@
-// SYMBOL instruction parsing and glyph synthesis (§17.16.5.60).
+// SYMBOL instruction parsing and glyph synthesis (§17.16.5.61).
 //
 // The instruction is attacker-controlled: every hostile shape must resolve to null (the
 // caller falls back to previous behavior) and must never throw.

@@ -55,9 +55,26 @@ export function symbolFieldFontFamilies(roots: readonly OoxmlElement[]): readonl
   return [...families.values()];
 }
 
-export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly string[] {
+export function complexSymbolFieldFonts(
+  paragraph: OoxmlElement,
+  noteText?: (text: string) => void
+): readonly string[] {
   const families: string[] = [];
   const state = createFieldParseState();
+  // ECMA-376 Part 1 §17.16.5.61, SYMBOL. A complex field has no stored value.
+  // Read its code from w:instrText (CT_Text, §17.16.23) between w:fldChar markers
+  // (CT_FldChar, §17.16.18), or from w:fldSimple (CT_SimpleField, §17.16.19).
+  const noteSymbol = (instruction: string): void => {
+    const spec = parseSymbolInstruction(instruction);
+    if (!spec) return;
+    if (spec.font) families.push(spec.font);
+    noteText?.(String.fromCodePoint(spec.code));
+  };
+  const noteEffectiveSymbol = (): void => {
+    if (state.nesting !== 1) return;
+    const effective = effectiveFieldInstruction(state);
+    if (!effective.overflow) noteSymbol(effective.instruction);
+  };
   // An open TOC's markers are skipped: a SYMBOL field in its first entry is outermost here.
   const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
   const stack: Array<{ node: OoxmlElement; containerDepth: number }> = [];
@@ -74,10 +91,10 @@ export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly strin
       const kind = attributeValue(node, 'fldCharType');
       if (kind === 'begin') onFldCharBegin(state);
       else if (kind === 'separate') {
-        if (state.nesting === 1) noteEffectiveSymbolFont(state, families);
+        noteEffectiveSymbol();
         onFldCharSeparate(state);
       } else if (kind === 'end') {
-        if (state.nesting === 1) noteEffectiveSymbolFont(state, families);
+        noteEffectiveSymbol();
         onFldCharEnd(state);
       }
       continue;
@@ -90,8 +107,7 @@ export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly strin
       continue;
     }
     if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'fldSimple') {
-      const spec = parseSymbolInstruction(attributeValue(node, 'instr') ?? '');
-      if (spec?.font) families.push(spec.font);
+      noteSymbol(attributeValue(node, 'instr') ?? '');
     }
     const depth = nextInlineContainerDepth(node, containerDepth);
     for (let index = node.children.length - 1; index >= 0; index -= 1) {
@@ -102,16 +118,6 @@ export function complexSymbolFieldFonts(paragraph: OoxmlElement): readonly strin
   }
   resetFieldParseState(state);
   return families;
-}
-
-function noteEffectiveSymbolFont(
-  state: ReturnType<typeof createFieldParseState>,
-  families: string[]
-): void {
-  const effective = effectiveFieldInstruction(state);
-  if (effective.overflow) return;
-  const spec = parseSymbolInstruction(effective.instruction);
-  if (spec?.font) families.push(spec.font);
 }
 
 function boundedTextContent(root: OoxmlElement): string {
@@ -154,7 +160,8 @@ export function usedNumberingFontFamilies(
     readonly minor: string | null;
     readonly majorEastAsia: string | null;
     readonly minorEastAsia: string | null;
-  }
+  },
+  noteText?: (text: string) => void
 ): readonly string[] {
   if (!numberingRoot) return [];
   const numbering = buildNumberingIndex(numberingRoot);
@@ -179,6 +186,9 @@ export function usedNumberingFontFamilies(
       ): void => {
         if (!items) return;
         for (const item of items.values()) {
+          // ECMA-376 Part 1 §17.9.11, w:lvlText (CT_LevelText). Only used levels
+          // can put a literal emoji in a marker without a matching text run.
+          if (item.markerText) noteText?.(item.markerText);
           // The East Asian face draws only East Asian marker text; every run carries a default
           // East Asian face, so asking for it on a Latin marker loads a face nothing uses.
           const eastAsianMarker =

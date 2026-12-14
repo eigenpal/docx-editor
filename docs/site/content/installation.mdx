@@ -9,7 +9,7 @@ order: 2
 
 Install one adapter, the engine, and the font package. Each adapter declares `@docx-editor.dev/core` as a peer and needs one shared copy.
 
-The font package supplies font files for accurate line and page breaks. Its license is Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License. By default, `googleFonts()` loads files from the Google Fonts CDN. To serve them from your own server, use `googleFonts({ source })`. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
+The font package supplies font files for accurate line and page breaks. Its license is Apache-2.0 AND OFL-1.1 AND LicenseRef-GUST-Font-License. By default, `googleFonts()` loads files from the Google Fonts CDN. To serve them from your own server, use `googleFonts({ source })`. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 <FrameworkTabs>
 <Framework value="react">
@@ -34,6 +34,11 @@ Add optional packages as your app needs them:
 | --- | --- | --- |
 | `@docx-editor.dev/pro` | Tracked changes, comments, custom nodes, and [browser spellcheck](/docs/2.x/pro/spellcheck) | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
 | `@docx-editor.dev/editor-api` | Edit documents on a server or in an open editor with a supported subset of Office.js. Install with `@docx-editor.dev/core`. | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
+
+## Upgrade from 2.44
+
+- The base font package excludes Twemoji Mozilla and Noto Emoji. To keep emoji coverage, [load the fonts in the editor](/docs/2.x/guides/fonts#load-emoji-fonts-on-demand) and [prepare them for PDF export](/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export). Include the separate emoji notices when you distribute these fonts.
+- PDF export defaults to `fidelityPolicy: 'best-effort'`. To keep rejecting unsupported or approximate output, [set `fidelityPolicy: 'strict'`](/docs/2.x/export/pdf/api#set-options).
 
 ## Check runtime requirements
 
