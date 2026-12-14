@@ -10,6 +10,7 @@ import { floatingTableBand } from '../table-float-exclusion.ts';
 import { carryTableAutofitScope } from '../table-autofit-context.ts';
 import { registerTableWidthReuseScope } from '../table-width-reuse-scope.ts';
 import { leadingPartHeight, openingHeight, probeTable } from '../table-pinned-break.ts';
+import { squareWrapZone } from './float-over-table-harness.ts';
 import { readTableStructure } from '../semantic-table.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
@@ -158,6 +159,71 @@ test('a text float stops measuring once it outgrows the page, without caching a 
   expect(full).toBe(80 * 12 + 1 / 20);
   expect(measures).toBeGreaterThan(capped * 3);
   expect(floatingTableBand(node, 468, { ...deps }, full)).toBe(full);
+});
+
+test('a full floating band only serves its own drawing frame without other wrap zones', () => {
+  const node = part(
+    table({
+      tblpPr: '<w:tblpPr w:vertAnchor="text"/><w:tblLayout w:type="fixed"/>',
+      rows: 4,
+      lines: 1,
+    }).replace('<w:tbl>', `<w:tbl xmlns:w="${W}">`),
+    '/word/document.xml'
+  ).root;
+  const base = createFixedMeasurer();
+  let measures = 0;
+  let frame = '0:0';
+  let wraps = false;
+  const band = squareWrapZone({
+    anchorParagraphId: 'earlier',
+    top: 0,
+    left: 0,
+    height: 50,
+    width: 100,
+    contentWidth: 468,
+  });
+  const deps = {
+    measurer: {
+      ...base,
+      measure(...args: Parameters<typeof base.measure>) {
+        measures++;
+        return base.measure(...args);
+      },
+    },
+    producer: 'float',
+    nextLineId: () => 'unused',
+    tocLinkStyleRanges: undefined,
+    tableProbeFrame: () => frame,
+    pageExclusionZones: () => (wraps ? [band] : []),
+    inlineDrawingLayout: {
+      ownerPartName: '/word/document.xml',
+      project: () => null,
+      resourceOf: () => {
+        throw new Error('No drawing in this table');
+      },
+    },
+  };
+  const full = floatingTableBand(node, 468, deps);
+  expect(measures).toBeGreaterThan(0);
+  measures = 0;
+  expect(floatingTableBand(node, 468, deps)).toBe(full);
+  expect(measures).toBe(0);
+  expect(floatingTableBand(node, 468, deps, 10)).toBe(Infinity);
+  frame = '0:1';
+  measures = 0;
+  expect(floatingTableBand(node, 468, deps)).toBe(full);
+  expect(measures).toBeGreaterThan(0);
+  wraps = true;
+  measures = 0;
+  const wrapped = floatingTableBand(node, 468, deps);
+  expect(measures).toBeGreaterThan(0);
+  expect(wrapped).toBe(floatingTableBand(node, 468, { ...deps }));
+  wraps = false;
+  const unknown = { ...deps, tableProbeFrame: undefined };
+  floatingTableBand(node, 468, unknown);
+  measures = 0;
+  expect(floatingTableBand(node, 468, unknown)).toBe(full);
+  expect(measures).toBeGreaterThan(0);
 });
 
 test('a partial probe keeps headers and the first body row and never answers a whole-table request', () => {

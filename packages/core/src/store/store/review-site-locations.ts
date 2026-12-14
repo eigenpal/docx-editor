@@ -5,6 +5,7 @@
 // per-row memos, and the tracked-row anchors; the queue asks it for ranges.
 
 import { currentFieldResultsMode, FieldResultsModeMemo } from '../package/field-result-mode.ts';
+import { NESTED_PARAGRAPH, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { paragraphOffsetIndex, transientParagraphOffsetIndex } from './tree-op-segments.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
@@ -219,11 +220,10 @@ function anchorTrackedRows(
   retainAcrossReads: boolean
 ): void {
   if (node.kind === 'textValue' || depth > 64) return;
-  // A paragraph CAN hold table rows — a textbox in a run holds block content, tables
-  // included — so paragraph subtrees are walked, not pruned. Memoized per paragraph
-  // like the location walk above: the ordinary paragraph with no textbox costs one
-  // cached empty answer instead of a descent through every run.
+  // A table row inside a text box needs its own w:p to anchor a marker.
+  // Without a nested paragraph no row below this paragraph can supply one.
   if (node.kind === 'paragraph') {
+    if (!(paragraphContentFlags(node) & NESTED_PARAGRAPH)) return;
     let entries = retainAcrossReads ? paragraphRowAnchorsCache.get(node) : undefined;
     if (!entries) {
       const own: (readonly [string, SiteLocation])[] = [];
@@ -359,10 +359,13 @@ function locateInParagraph(
   const offsets = retainAcrossReads
     ? paragraphOffsetIndex(paragraph)
     : transientParagraphOffsetIndex(paragraph);
-  const place = (node: OoxmlNode, start: number, end: number, depth: number): void => {
+  const nested = paragraphContentFlags(paragraph) & NESTED_PARAGRAPH;
+  // All descendants of w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28)
+  // receive the same immutable location as the w:r (CT_R, §17.3.2.25).
+  const place = (node: OoxmlNode, location: SiteLocation, depth: number): void => {
     if (node.kind === 'textValue' || depth > 64) return;
-    located.set(node.id, { paragraphId: paragraph.id, start, end });
-    for (const child of node.children) place(child, start, end, depth + 1);
+    located.set(node.id, location);
+    for (const child of node.children) place(child, location, depth + 1);
   };
   // A text box rides in a run and holds paragraphs of its own. Its changes sit in THOSE
   // paragraphs, at their offsets: stopping at the run left them with no range, so they
@@ -381,20 +384,21 @@ function locateInParagraph(
     if (node.kind === 'fldSimple' && span) {
       // The field result is one atomic model span. Its nested revision wrappers must
       // use that same span rather than disappear from sidebar placement/navigation.
-      place(node, span.start, span.end, depth);
+      place(node, { paragraphId: paragraph.id, start: span.start, end: span.end }, depth);
       return;
     }
     if (node.kind === 'run') {
       if (!span) return;
-      located.set(node.id, { paragraphId: paragraph.id, start: span.start, end: span.end });
+      const location = { paragraphId: paragraph.id, start: span.start, end: span.end };
+      located.set(node.id, location);
       // A run's OWN properties anchor over the run. `w:rPrChange` is a revision that
       // decorates no characters and lives in `w:rPr`, so stopping at the run left it with
       // no geometry at all: its card sorted to the end of the rail, painted no band, and
       // the caret in tracked-formatted text activated nothing while accept and reject
       // stayed on offer.
       for (const child of node.children) {
-        if (child.kind === 'runProperties') place(child, span.start, span.end, depth + 1);
-        else nestedParagraphs(child, depth + 1);
+        if (child.kind === 'runProperties') place(child, location, depth + 1);
+        else if (nested) nestedParagraphs(child, depth + 1);
       }
       return;
     }
@@ -410,5 +414,6 @@ function locateInParagraph(
   // card never opened when the caret was at the break that made it, `setActiveReviewItem`
   // threw the caret to the paragraph start, and the zero-width range painted no band.
   const properties = paragraph.children.find((child) => child.kind === 'paragraphProperties');
-  if (properties) place(properties, offsets.length, offsets.length, 0);
+  if (properties)
+    place(properties, { paragraphId: paragraph.id, start: offsets.length, end: offsets.length }, 0);
 }

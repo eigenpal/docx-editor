@@ -1,3 +1,10 @@
+import {
+  discardLargeIndexForSmallRestore,
+  partIndexes,
+  mintStates,
+  type PartIndex,
+} from './ooxml-index-storage.ts';
+import { hasParsedPaths, namesParent } from './ooxml-read-metadata.ts';
 import { carryElementTreeKeys } from './subtree-memo-policy.ts';
 import { carryControlsAcrossTextEdit } from './content-control-nodes.ts';
 import type { FieldResultsMode } from './field-result-mode.ts';
@@ -143,69 +150,15 @@ export interface TransactionRevisionIds {
   wroteUnder(key: string): boolean;
 }
 
-/**
- * A node/parent index for one tree state, so lookups stop re-walking the whole part.
- *
- * Keyed WEAKLY on the root: an edit produces a new root, which lazily gets a new index on
- * its first lookup, and superseded revisions release theirs with the tree. Within one tree
- * state — validate, then apply, then rebuild, all against the same part — every lookup
- * after the first is a map hit, which is what turns an op from several full-tree walks
- * into at most one.
- *
- * Duplicate ids keep FIRST-in-document-order semantics, matching the walk this replaces:
- * the validator is what reports duplicates, a lookup just has to be deterministic.
- */
-interface PartIndex {
-  readonly nodes: Map<string, OoxmlNode>;
-  uniqueIds: boolean;
-  /**
-   * Child id to PARENT ID — the id, not the object. A rebuilt ancestor keeps its id, so
-   * the thousands of untouched siblings under it keep valid parent entries with no work
-   * at all; storing the parent object meant every rebuild of a wide element (the body,
-   * on every paragraph edit) had to rewrite one entry per child.
-   *
-   * Only parents a node's id does not already name are stored: a parsed id is a path
-   * (`…#0.1.2` sits in `…#0.1`), so most nodes need no entry. Read through `parentIdOf`,
-   * write through `setParentId`.
-   */
-  readonly parents: Map<string, string>;
-  /**
-   * The next minted-id counter known to be past every allocation so far.
-   *
-   * Carried on the index — which the diff patch hands from tree state to tree state — so
-   * each allocator resumes where the last one stopped. Restarting at zero made every mint
-   * probe the whole run of previously minted ids: in a document built by editing, that was
-   * millions of taken-id checks per paste. Monotone, so freed counters are never reused,
-   * which prevents reuse of identities retained by collaboration. Rebuilt indexes share
-   * the frontier with every root in the same edit lineage.
-   */
-  readonly mintState: { frontier: number };
-}
-
-const partIndexes = new WeakMap<OoxmlElement, PartIndex>();
-
 /** The parent a path id names (`…#0.1.2` → `…#0.1`), or undefined for any other id. */
 function derivedParentId(id: string): string | undefined {
   const dot = id.lastIndexOf('.');
-  return dot > id.lastIndexOf('#') && id.lastIndexOf('#') >= 0 ? id.slice(0, dot) : undefined;
+  const hash = id.lastIndexOf('#');
+  return dot > hash && hash >= 0 ? id.slice(0, dot) : undefined;
 }
 
 /** A parent narrower than this answers its leaves by a scan, so they need no entry. */
 const LEAF_SCAN_WIDTH = 16;
-
-/**
- * Whether `node` needs no entry of its own: a leaf whose id names `parent`, which is narrow
- * enough to scan. Such a node is found through its parent (`indexedNode`), and most nodes of
- * a parsed part are such leaves: run and paragraph property elements, and text.
- */
-function readThroughParent(node: OoxmlNode, parent: OoxmlNode): boolean {
-  return (
-    (node.kind === 'textValue' || node.children.length === 0) &&
-    parent.kind !== 'textValue' &&
-    parent.children.length < LEAF_SCAN_WIDTH &&
-    derivedParentId(node.id) === parent.id
-  );
-}
 
 /** The indexed node with `id`: its own entry, or a leaf read through its named parent. */
 function indexedNode(index: PartIndex, id: string): OoxmlNode | undefined {
@@ -230,9 +183,6 @@ function setParentId(index: PartIndex, id: string, parentId: string): void {
   if (derivedParentId(id) === parentId) index.parents.delete(id);
   else index.parents.set(id, parentId);
 }
-// Preview edits and undo can revisit an old root after its index moved. Keep allocations
-// monotone across that lineage: collaboration retains identities for removed nodes too.
-const mintStates = new WeakMap<OoxmlElement, { frontier: number }>();
 
 let nodeIndexCompleteBuilds = 0;
 let nodeIndexCompleteVisits = 0;
@@ -279,19 +229,28 @@ function nodeIndexBuilder(root: OoxmlElement): (stop: () => boolean) => boolean 
   const nodes = new Map<string, OoxmlNode>();
   const parents = new Map<string, string>();
   let uniqueIds = true;
+  // An intact parse already gives every node a distinct path. Otherwise
+  // also check ids of leaves read through their parents. They have no
+  // entry in nodes, but another branch can still claim the same id.
+  const paths = hasParsedPaths(root);
+  const omitted = paths ? undefined : new Set<string>();
   // Parallel stacks, children pushed in reverse: the same order a recursive walk visits.
   const pending: OoxmlNode[] = [root];
-  const pendingParents: (OoxmlNode | null)[] = [null];
+  const pendingParents: (OoxmlElement | null)[] = [null];
   return (stop) => {
     let visits = 0;
     while (pending.length > 0) {
       const node = pending.pop()!;
       const parent = pendingParents.pop()!;
       nodeIndexCompleteVisits += 1;
-      if (nodes.has(node.id)) uniqueIds = false;
-      else if (!parent || !readThroughParent(node, parent)) {
-        nodes.set(node.id, node);
-        if (parent && derivedParentId(node.id) !== parent.id) parents.set(node.id, parent.id);
+      if (omitted && (nodes.has(node.id) || omitted.has(node.id))) uniqueIds = false;
+      else {
+        const named = parent && (paths || namesParent(node.id, parent.id));
+        // Narrow parents answer leaf lookups directly from their children.
+        const leaf = node.kind === 'textValue' || node.children.length === 0;
+        if (!named || !leaf || parent.children.length >= LEAF_SCAN_WIDTH) nodes.set(node.id, node);
+        else omitted?.add(node.id);
+        if (parent && !named) parents.set(node.id, parent.id);
       }
       if (node.kind !== 'textValue') {
         for (let index = node.children.length - 1; index >= 0; index -= 1) {
@@ -301,6 +260,7 @@ function nodeIndexBuilder(root: OoxmlElement): (stop: () => boolean) => boolean 
       }
       if ((++visits & 1023) === 0 && stop()) return false;
     }
+    omitted?.clear();
     nodeIndexCompleteBuilds += 1;
     const mintState = mintStates.get(root) ?? { frontier: 0 };
     mintStates.set(root, mintState);
@@ -409,7 +369,8 @@ export function cachedUniqueNode(root: OoxmlElement, nodeId: string): OoxmlNode 
 export function parentNodeOf(part: OoxmlPart, nodeId: string): OoxmlElement | null {
   const index = nodeIndexFor(part.root);
   if (!indexedNode(index, nodeId)) return null;
-  const parentId = parentIdOf(index, nodeId);
+  // The lookup above already checked existence, including unindexed leaves.
+  const parentId = index.parents.get(nodeId) ?? derivedParentId(nodeId);
   const parent = parentId === undefined ? undefined : indexedNode(index, parentId);
   return parent && parent.kind !== 'textValue' ? (parent as OoxmlElement) : null;
 }
@@ -495,6 +456,7 @@ export function carryIndexToHistoryRoot(oldRoot: OoxmlElement, restoredRoot: Oox
   // Package replacement can introduce a separately parsed tree with the same structural ids.
   // Such a tree keeps its own allocation reservations and lookup storage.
   if (!lineage || lineage !== mintStates.get(restoredRoot)) return;
+  if (discardLargeIndexForSmallRestore(oldRoot, restoredRoot)) return;
   stealPatchedIndex(oldRoot, restoredRoot);
 }
 
@@ -524,6 +486,28 @@ function addIndexedSubtree(index: PartIndex, node: OoxmlNode, parentId: string):
   for (const child of node.children) addIndexedSubtree(index, child, node.id);
 }
 
+function changedChildren(oldChildren: readonly OoxmlNode[], newChildren: readonly OoxmlNode[]) {
+  // Trim the identical prefix and suffix by OBJECT identity before pairing anything. An
+  // edit to a wide element replaces one child among thousands — the body loses or gains a
+  // paragraph — and an identical child under the same parent id needs no entry touched at
+  // all. Pairing maps are then built only over the changed window, so a rebuild costs the
+  // window plus pointer comparisons, not one map operation per sibling.
+  const shorter = Math.min(oldChildren.length, newChildren.length);
+  let first = 0;
+  while (first < shorter && oldChildren[first] === newChildren[first]) first += 1;
+  let oldPast = oldChildren.length;
+  let newPast = newChildren.length;
+  while (
+    oldPast > first &&
+    newPast > first &&
+    oldChildren[oldPast - 1] === newChildren[newPast - 1]
+  ) {
+    oldPast -= 1;
+    newPast -= 1;
+  }
+  return { first, oldPast, newPast };
+}
+
 function diffPatch(
   index: PartIndex,
   oldNode: OoxmlNode,
@@ -551,24 +535,7 @@ function diffPatch(
   const oldChildren = oldNode.kind === 'textValue' ? [] : oldNode.children;
   const newChildren = newNode.kind === 'textValue' ? [] : newNode.children;
 
-  // Trim the identical prefix and suffix by OBJECT identity before pairing anything. An
-  // edit to a wide element replaces one child among thousands — the body loses or gains a
-  // paragraph — and an identical child under the same parent id needs no entry touched at
-  // all. Pairing maps are then built only over the changed window, so a rebuild costs the
-  // window plus pointer comparisons, not one map operation per sibling.
-  const shorter = Math.min(oldChildren.length, newChildren.length);
-  let first = 0;
-  while (first < shorter && oldChildren[first] === newChildren[first]) first += 1;
-  let oldPast = oldChildren.length;
-  let newPast = newChildren.length;
-  while (
-    oldPast > first &&
-    newPast > first &&
-    oldChildren[oldPast - 1] === newChildren[newPast - 1]
-  ) {
-    oldPast -= 1;
-    newPast -= 1;
-  }
+  const { first, oldPast, newPast } = changedChildren(oldChildren, newChildren);
 
   const oldById = new Map<string, OoxmlNode>();
   for (let at = first; at < oldPast; at += 1) {
@@ -708,9 +675,11 @@ function knownIdsIfCapturing(
 function renewIds(
   part: OoxmlPart,
   parentId: string | null,
-  introduced: readonly OoxmlNode[]
+  introduced: readonly OoxmlNode[],
+  kept?: ReadonlySet<OoxmlNode>
 ): readonly OoxmlNode[] {
   return renewReassignedIds(introduced, parentId, {
+    kept: partIndexes.get(part.root)?.uniqueIds ? kept : undefined,
     known: (id) => {
       const node = findNode(part, id);
       if (node) return { node, parentId: parentNodeOf(part, id)?.id ?? null };
@@ -757,16 +726,30 @@ export function replaceChildren(
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
   const scope = namespaceScopeAt(part, target);
-  // A child this node already holds already lives in exactly this scope, so only the
-  // introduced ones can need a binding. Enter and Backspace replace the whole body's child
-  // list; walking every kept paragraph again made each one cost the size of the document.
-  const kept = new Set<OoxmlNode>(target.children);
-  children = renewIds(
-    part,
-    nodeId,
-    children.map((child) => (kept.has(child) ? child : bindConflictingPrefixes(child, scope)))
-  );
-  const knownIds = knownIdsIfCapturing(part, children, kept);
+  // Joining w:p siblings (CT_P, §17.3.1.22) in a wide w:body
+  // (CT_Body, §17.2.2) changes only two positions. Unchanged ends already
+  // have the right parent, namespace scope and ids. Like diffPatch, only
+  // inspect the changed window when every old id has one owner.
+  const { first, oldPast, newPast } = partIndexes.get(part.root)?.uniqueIds
+    ? changedChildren(target.children, children)
+    : { first: 0, oldPast: target.children.length, newPast: children.length };
+  const kept = new Set<OoxmlNode>();
+  for (let i = first; i < oldPast; i++) kept.add(target.children[i]!);
+  const incoming: OoxmlNode[] = [];
+  for (let i = first; i < newPast; i++) {
+    const child = children[i]!;
+    incoming.push(
+      kept.has(child) ? child : bindConflictingPrefixes(child, scope, target.children[i])
+    );
+  }
+  const normalized = renewIds(part, nodeId, incoming, kept);
+  const knownIds = knownIdsIfCapturing(part, normalized, kept);
+  if (normalized.length === children.length) children = normalized;
+  else {
+    const copy = children.slice();
+    for (let i = 0; i < normalized.length; i++) copy[first + i] = normalized[i]!;
+    children = copy;
+  }
   const result = finish(rebuild(part, nodeId, withChildren(target, children)), options);
   if (result.ok) {
     captureReplaceChildren(target, children, knownIds);

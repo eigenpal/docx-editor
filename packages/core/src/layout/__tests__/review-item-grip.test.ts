@@ -9,6 +9,7 @@
 // one beside it.
 
 import { describe, expect, test } from 'bun:test';
+import { indexReviewEndpoints } from '../../store/store/review-items.ts';
 import { reviewItemsAt, type ReviewItem, type ReviewRange } from '../review-support.ts';
 
 const PART = 'word/document.xml';
@@ -157,4 +158,26 @@ describe('ordering items that cover one position', () => {
     const shallowTight = nested('shallowTight', 0, range(28, 34));
     expect(keysAt([deepWide, shallowTight], 30)).toEqual(['shallowTight', 'deepWide']);
   });
+});
+
+test('indexed selection respects shared ranks, multiple sites and spanning ranges', () => {
+  const local = [
+    ...Array.from({ length: 70 }, (_, i) => revision(String(i), range(10, 20, P2))),
+    revision('both', range(1, 3), range(1, 3, P2)),
+    revision('first', range(1, 5)),
+    revision('second', range(1, 5, P2)),
+  ];
+  const tied = new Map([
+    [P1, 0],
+    [P2, 0],
+  ]);
+  const position = { paragraphId: P1, offset: 2 };
+  for (const queue of [local, [...local, revision('across', range(0, 5, P1, P2))]]) {
+    const expected = keysAt(queue, 2);
+    const sameRank = reviewItemsAt(queue, position, tied);
+    expect(indexReviewEndpoints(queue)).toBeDefined();
+    expect(keysAt(queue, 2)).toEqual(expected);
+    expect(reviewItemsAt(queue, position, tied)).toEqual(sameRank);
+    expect(keysAt(queue, 10, P2)).toHaveLength(70);
+  }
 });

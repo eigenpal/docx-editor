@@ -2,7 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement } from '../../store/package/ooxml-tree.ts';
-import { paragraphDocumentOrderOf } from '../paragraph-document-order.ts';
+import { paragraphDocumentOrderOf, paragraphOrderForWrap } from '../paragraph-document-order.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
@@ -86,4 +86,19 @@ test('an edited table is a new node and is read again', () => {
   const after = blocksOf(body(para('c4') + para('c5')));
   const order = paragraphDocumentOrderOf(after, 400, undefined, 'all-markup');
   expect(textsInOrder(after, order)).toEqual(['a', 'c1', 'c2', 'n1', 'n2', 'c3', 'c4', 'c5', 'z']);
+});
+
+test('wrap builds the paragraph order once, on the first lookup', () => {
+  const blocks = blocksOf(body(para('c4')));
+  const memo: { ranks?: ReadonlyMap<string, number> } = {};
+  const order = paragraphOrderForWrap(memo, blocks, 400, undefined, 'all-markup');
+  expect(memo.ranks).toBeUndefined();
+  const expected = paragraphDocumentOrderOf(blocks, 400, undefined, 'all-markup');
+  for (const [id, rank] of expected) expect(order.get(id)).toBe(rank);
+  const ranks = memo.ranks;
+  expect(ranks).toEqual(expected);
+  expect(
+    paragraphOrderForWrap(memo, blocks, 400, undefined, 'all-markup').get('missing')
+  ).toBeUndefined();
+  expect(memo.ranks).toBe(ranks);
 });

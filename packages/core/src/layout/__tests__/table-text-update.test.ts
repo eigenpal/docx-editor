@@ -25,6 +25,7 @@ for (const position of [0, 3, 17, 29]) {
       if (!op.ok) throw Error(op.reason);
       const edited = lay(op.part, 15, { session, cache });
       expect((session.prepass as SectionPrepass).paragraphDocumentOrder).toBe(beforeOrder);
+      expect(beforeOrder.ranks).toBeUndefined();
       expect(edited.pages).toEqual(lay(op.part).pages);
       if (position === 3 && text === 'X') {
         expect(edited.pages.slice(1).every((page, i) => page === before.pages[i + 1])).toBe(true);

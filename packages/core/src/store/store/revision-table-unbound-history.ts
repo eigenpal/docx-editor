@@ -41,13 +41,6 @@ const TABLE_FORMATTING_RECORDS: ReadonlySet<string> = new Set([
 
 /** Standalone alignment/grid snapshots without row or cell history record nothing a decision applies.
  * Keep live properties and clean only the unambiguous metadata on unfiltered bulk actions. */
-export function unboundTableHistories(
-  part: OoxmlPart,
-  sites: readonly RevisionSite[]
-): ReadonlySet<string> {
-  return unbound(alignmentHistories(part, sites));
-}
-
 function unbound(histories: ReturnType<typeof alignmentHistories>): ReadonlySet<string> {
   const snapshots = new Set(histories.map(({ history }) => history));
   const result = new Set<string>();
@@ -56,17 +49,15 @@ function unbound(histories: ReturnType<typeof alignmentHistories>): ReadonlySet<
   return result;
 }
 
-/** Alignment-only table changes that row or cell history keeps a pending decision. */
-export function boundTableAlignments(
-  part: OoxmlPart,
-  sites: readonly RevisionSite[]
-): ReadonlySet<string> {
+// Both decisions use the same w:tblGridChange and w:tblPrChange snapshots
+// (CT_TblGridChange and CT_TblPrChange, ECMA-376 Part 1 §§17.13.5.33, 17.13.5.34).
+export function tableHistoryDecisions(part: OoxmlPart, sites: readonly RevisionSite[]) {
   const histories = alignmentHistories(part, sites);
   const excluded = unbound(histories);
   const result = new Set<string>();
   for (const { history, alignment } of histories)
     if (alignment && !excluded.has(history)) result.add(history);
-  return result;
+  return { histories, unboundHistories: excluded, boundAlignments: result };
 }
 
 /**
@@ -74,9 +65,10 @@ export function boundTableAlignments(
  * that history, so deciding either decides them all.
  */
 export function bundledTableHistories(
-  part: OoxmlPart,
+  histories: ReturnType<typeof alignmentHistories>,
   sites: readonly RevisionSite[]
 ): readonly (readonly string[])[] {
+  if (!histories.length) return [];
   // An inserted or deleted cell's own history goes with the cell, not with the table.
   const ownedByCell = (site: RevisionSite) =>
     !!site.parent &&
@@ -89,12 +81,9 @@ export function bundledTableHistories(
       .map((site) => site.node.id)
   );
   if (!cells.size) return [];
-  const alignments = new Set(
-    sites.filter((site) => site.node.localName === 'tblPrChange').map((site) => site.node.id)
-  );
-  return alignmentHistories(part, sites).flatMap(({ history, others }) => {
+  return histories.flatMap(({ history, alignment, others }) => {
     const bundled = others.filter((id) => cells.has(id));
-    return alignments.has(history) && bundled.length ? [[history, ...bundled]] : [];
+    return alignment && bundled.length ? [[history, ...bundled]] : [];
   });
 }
 

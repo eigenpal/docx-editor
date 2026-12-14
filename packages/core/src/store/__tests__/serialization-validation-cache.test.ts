@@ -1,9 +1,10 @@
+import { readOoxmlPart, serializeOoxmlPart, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { expect, test } from 'bun:test';
 import {
   assertSerializableName,
   assertSerializableNamespace,
 } from '../package/ooxml-serialize-validation.ts';
-import { XMLNS_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { WML_NAMESPACE_URI, XMLNS_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 
 test('serialization validation retains exact failures with populated and saturated contexts', () => {
   const contexts = [undefined, {}, {}];
@@ -33,5 +34,38 @@ test('serialization validation retains exact failures with populated and saturat
           `namespace URI must be a string scalar (got ${typeof value})`
         );
     }
+  }
+});
+
+test('sorts by namespace then name and rejects separated duplicates with alias prefixes', () => {
+  const result = readOoxmlPart(
+    '<r xmlns:a="urn:a" xmlns:b="urn:aa" xmlns:c="urn:a" b:a="3" a:z="2" x="0" a:a="1"/>',
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!result.ok) throw new Error(result.reason);
+  const { part } = result;
+  const xml = serializeOoxmlPart(part);
+  expect(xml.match(/="[0-3]"/g)).toEqual(['="0"', '="1"', '="2"', '="3"']);
+  const { root } = part;
+  const duplicate = { ...root.attributes[1]!, prefix: 'c' };
+  const invalid = {
+    ...part,
+    root: { ...root, attributes: [...root.attributes, duplicate] },
+  } as OoxmlPart;
+  expect(() => serializeOoxmlPart(invalid)).toThrow('duplicate expanded attribute');
+});
+
+test('a default WML namespace only shortens element names in its own part', () => {
+  const W = WML_NAMESPACE_URI;
+  for (const [source, expected] of [
+    [`<root xmlns="${W}" xmlns:q="${W}"><p q:p="1"/><p q:p="2"/></root>`, '<p q:p="2"/>'],
+    [`<q:root xmlns:q="${W}"><q:p q:p="1"/><q:p q:p="2"/></q:root>`, '<w:p w:p="2"/>'],
+  ] as const) {
+    const result = readOoxmlPart(source, {
+      name: '/word/document.xml',
+      contentType: 'application/xml',
+    });
+    if (!result.ok) throw new Error(result.reason);
+    expect(serializeOoxmlPart(result.part)).toContain(expected);
   }
 });

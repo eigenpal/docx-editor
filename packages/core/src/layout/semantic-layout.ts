@@ -1,7 +1,6 @@
 import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import { placeSharedFrameContent, type UnanchoredFrameTables } from './framed-table-flow.ts';
-import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
 import { tableOpeningPage } from './table-opening-page.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
@@ -102,6 +101,7 @@ import {
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
 import { type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
+import { paragraphOrderForWrap } from './paragraph-document-order.ts';
 import * as tableWrap from './table-float-exclusion.ts';
 import {
   bodyAnchorFrameBase,
@@ -132,7 +132,6 @@ import {
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
-  paragraphDocumentOrderOf,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import {
@@ -1017,23 +1016,7 @@ function* layoutBlocksPass(
       projectionEpoch: projectionEpoch ?? '',
       prepared,
       keys,
-      // Paragraph order reads no list state, so a list edit keeps it.
-      paragraphDocumentOrder:
-        orderSource &&
-        sectionPrep.sameSectionParagraphOrder(
-          orderSource.bodies,
-          bodies,
-          drawingInputsUnchangedByTextEdit
-        )
-          ? orderSource.paragraphDocumentOrder
-          : paragraphDocumentOrderOf(
-              prepared,
-              contentWidth,
-              styleCascade,
-              displayMode,
-              authorFilter,
-              options.compatibilityMode
-            ),
+      paragraphDocumentOrder: sectionPrep.paragraphOrderMemo(orderSource, bodies),
       ...flowFolds,
       terminalTextTables,
     };
@@ -1041,7 +1024,16 @@ function* layoutBlocksPass(
   if (session && drawingEpoch !== null && projectionEpoch !== null && !prepassValid) {
     session.prepass = prepass;
   }
-  const { prepared, keys, paragraphDocumentOrder, keepsNext, terminalTextTables } = prepass;
+  const { prepared, keys, keepsNext, terminalTextTables } = prepass;
+  const paragraphDocumentOrder = paragraphOrderForWrap(
+    prepass.paragraphDocumentOrder,
+    prepared,
+    contentWidth,
+    styleCascade,
+    displayMode,
+    authorFilter,
+    options.compatibilityMode
+  );
   const flowKeys = markJoinFlowKeys(prepass.flowKeys, options.markJoinsBreakSheet === true);
   const { positionedTables, positionedTablePolicy } = prepass.positioned;
   let unanchoredFrameTables: UnanchoredFrameTables | undefined;
@@ -1580,6 +1572,7 @@ function* layoutBlocksPass(
     if (cacheKey !== null) rememberBreakKey(paragraphId, cacheKey);
     // The placement-dependent flow options are built only when the measured break is absent.
     return breakPreparedParagraphLazily(cache, cacheKey, () => ({
+      bodyLineUnit: options.paragraphLineUnitPt ?? null,
       compatibilityMode: options.compatibilityMode,
       paragraph: entry.paragraph,
       paragraphId,

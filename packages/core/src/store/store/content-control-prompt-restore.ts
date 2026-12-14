@@ -10,6 +10,7 @@
 
 import type { ContentControlKind } from '../package/content-control-nodes.ts';
 import {
+  contentControlsIn,
   contentControlPropertiesContainerOf,
   contentControlPropertiesOf,
 } from '../package/content-control-nodes.ts';
@@ -173,6 +174,16 @@ const holdsControl = new WeakMap<OoxmlNode, boolean>();
  */
 function holdsContentControl(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
+  // The block scan already found the w:sdt descendants (CT_SdtBlock,
+  // CT_SdtRun, §§17.5.2.29, 17.5.2.31). Even a bounded scan returns
+  // its first control. Avoid a second memo for all runs and properties.
+  if (
+    node.kind === 'paragraph' ||
+    node.kind === 'table' ||
+    node.kind === 'tableRow' ||
+    node.kind === 'tableCell'
+  )
+    return contentControlsIn(node).length > 0;
   const known = holdsControl.get(node);
   if (known !== undefined) return known;
   let holds = node.kind === 'contentControl';

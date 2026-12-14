@@ -2,7 +2,7 @@ import { carryPageOrder } from './document-order.ts';
 import { carryBodyReviewAnchors } from './body-review-anchors.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { fragmentParagraphs, lineSegments } from './line-segments.ts';
-import { carryPageParagraphNames } from './paragraph-lines.ts';
+import { carryPageParagraphNames } from './story-fragments.ts';
 import { carryPageTableContributions } from './table-caret-context.ts';
 import type { HeaderFooterStoryRecord, SemanticLayout } from './semantic-records.ts';
 

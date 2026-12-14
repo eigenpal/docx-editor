@@ -1,3 +1,4 @@
+import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import type { InvalidTextFormFieldSession } from './popup-sessions.ts';
 import type { TextFormFieldDialogSession } from './text-form-field-session.ts';
 import {
@@ -728,9 +729,7 @@ export function createTextFormFieldInteraction(
         selected.anchor.offset !== selected.head.offset &&
         Math.min(selected.anchor.offset, selected.head.offset) === hit.field.start &&
         Math.max(selected.anchor.offset, selected.head.offset) === hit.field.end;
-      for (const span of host.pagesLayer.querySelectorAll<HTMLElement>(
-        '[data-field-atom="form"][data-start]'
-      )) {
+      for (const span of paintedTargets(host.pagesLayer, 'form')) {
         const id = span.closest<HTMLElement>('[data-paragraph-id]')?.dataset.paragraphId;
         const offset = Number(span.dataset.start);
         const within =

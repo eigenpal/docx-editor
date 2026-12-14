@@ -1,3 +1,4 @@
+import { movedPageBodies, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
 import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
@@ -1609,7 +1610,8 @@ function paintPage(
   /** Filled with the body block elements, so the next pass can repaint one block in place. */
   painted?: { content?: HTMLElement; blocks?: Map<BlockFragmentRecord, HTMLElement> },
   /** Table rows of the previous pass that moved to this page. */
-  movedRows?: MovedTableRows
+  movedRows?: MovedTableRows,
+  incoming?: RetainedPage['blocks']
 ): HTMLElement {
   const element = pageFrame(document, page, baseOptions, materialize);
   if (!materialize) return element;
@@ -1676,9 +1678,10 @@ function paintPage(
   const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
-      fragment.kind === 'table'
+      incoming?.get(fragment) ??
+      (fragment.kind === 'table'
         ? paintTableFragment(document, fragment, options, undefined, moved)
-        : paintFragment(document, fragment, options);
+        : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
   }
@@ -1758,41 +1761,6 @@ const PLACEHOLDER_BAND_PT = 30;
 const PLACEHOLDER_DISTANCE_PT = 36;
 
 /**
- * One painted page, retained so an unchanged page never has to be rebuilt.
- *
- * Incremental layout keeps the RECORD of an untouched page identical across revisions —
- * same object, by design — so record identity is a complete reuse test: same record, same
- * materialization, same paint parameters means the element in hand is already exactly what
- * this pass would build. Rebuilding every sheet per commit made the browser restyle the
- * whole document on each keystroke, which at several hundred pages cost more than layout
- * and paint together.
- */
-interface RetainedPage {
-  readonly record: PageRecord;
-  readonly materialized: boolean;
-  readonly element: HTMLElement;
-  /**
-   * The body content layer and its block elements by RECORD, kept so the next pass can
-   * repaint the one block that moved instead of the sheet it sits on. Absent on a page
-   * that was never materialized.
-   */
-  readonly content?: HTMLElement;
-  readonly blocks?: ReadonlyMap<BlockFragmentRecord, HTMLElement>;
-}
-
-interface RetainedPaint {
-  readonly scale: number;
-  readonly ariaHidden: boolean;
-  readonly records: readonly PageRecord[];
-  /** A zoom or accessibility change rebuilds the materialized pages. */
-  readonly parameters: string;
-  readonly chromeKey: string;
-  readonly pages: readonly RetainedPage[];
-}
-
-const retainedPaints = new WeakMap<HTMLElement, RetainedPaint>();
-
-/**
  * Forget what a container currently shows, so the next paint rebuilds it from records.
  *
  * Paint reuse assumes the DOM still holds what this module last put there — it keeps a page
@@ -1812,7 +1780,7 @@ export function discardRetainedPaintOf(container: HTMLElement, nodes: readonly N
   if (!retained) return;
   const pages = retained.pages.filter((page) => !nodes.some((node) => page.element.contains(node)));
   if (pages.length === retained.pages.length) retainedPaints.delete(container);
-  else retainedPaints.set(container, { ...retained, pages });
+  else retainedPaints.set(container, { ...retained, pages, visible: undefined });
 }
 
 const COLUMN_SEPARATOR_CLASS = 'docx-column-separator';
@@ -1837,10 +1805,10 @@ function adoptPageBlocks(
     readonly activeHeaderFooterPageIndex?: number;
     readonly contentControlChrome?: PaintOptions['contentControlChrome'];
   },
-  moved: MovedTableRows | undefined
+  moved: MovedTableRows | undefined,
+  previousBlocks = retained.blocks
 ): RetainedPage | null {
   const content = retained.content;
-  const previousBlocks = retained.blocks;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
   const blockOptions = {
     ...options,
@@ -2041,6 +2009,10 @@ export function paintSemanticLayoutWithAuthorSlots(
     parametersUnchanged && previous.records !== layout.pages
       ? createMovedTableRows(previous.pages, layout.pages)
       : undefined;
+  const bodies =
+    parametersUnchanged && previous.records.length !== layout.pages.length
+      ? movedPageBodies(previous.pages, layout.pages, options.materialize)
+      : undefined;
   const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
     let prior = previous?.pages[index];
@@ -2049,8 +2021,11 @@ export function paintSemanticLayoutWithAuthorSlots(
       prior = byIndex.get(page.index);
     }
     if (parametersUnchanged && prior?.record === page && prior.materialized === materialized) {
-      if (materialized && chromeChanged)
+      if (materialized && chromeChanged) {
         paintContentControlChrome(document, prior.element, page, resolved, true);
+        // Keep the sheet, but release any queries for its previous controls.
+        return { ...prior };
+      }
       return prior;
     }
     if (!materialized && prior && !prior.materialized) {
@@ -2080,7 +2055,9 @@ export function paintSemanticLayoutWithAuthorSlots(
           furniturePainter(document, furniture),
           previous?.records.length !== layout.pages.length
         );
-      const adopted = kept ? adoptPageBlocks(document, prior, page, resolved, movedRows) : null;
+      const adopted = kept
+        ? adoptPageBlocks(document, prior, page, resolved, movedRows, bodies?.get(page.index))
+        : null;
       if (adopted) {
         if (chromeChanged || moved.controls)
           paintContentControlChrome(document, adopted.element, page, resolved, true);
@@ -2088,7 +2065,15 @@ export function paintSemanticLayoutWithAuthorSlots(
       }
     }
     const painted: { content?: HTMLElement; blocks?: Map<BlockFragmentRecord, HTMLElement> } = {};
-    const element = paintPage(document, page, resolved, materialized, painted, movedRows);
+    const element = paintPage(
+      document,
+      page,
+      resolved,
+      materialized,
+      painted,
+      movedRows,
+      bodies?.get(page.index)
+    );
     return {
       record: page,
       materialized,
@@ -2097,7 +2082,11 @@ export function paintSemanticLayoutWithAuthorSlots(
       ...(painted.blocks ? { blocks: painted.blocks } : {}),
     };
   });
+  const visible = pages.filter((entry) => entry.materialized);
   retainedPaints.set(container, {
+    visible,
+    activeHeaderFooterRId: resolved.activeHeaderFooterRId,
+    activeHeaderFooterPageIndex: resolved.activeHeaderFooterPageIndex,
     parameters,
     chromeKey,
     pages,
@@ -2107,7 +2096,6 @@ export function paintSemanticLayoutWithAuthorSlots(
   });
   container.dataset.revision = String(layout.revision);
 
-  const visible = pages.filter((entry) => entry.materialized);
   markDenseTablePages(visible, resolved.scale);
   if (urlRegistry) {
     // Keep decoded images and URLs only for painted pages, including selection pins.
@@ -2138,7 +2126,11 @@ export function paintSemanticLayoutWithAuthorSlots(
     }
     container.insertBefore(entry.element, cursor);
   }
-  applyHeaderFooterPaintChrome(pages, resolved);
+  const sameFurniture =
+    parametersUnchanged &&
+    previous.activeHeaderFooterRId === resolved.activeHeaderFooterRId &&
+    previous.activeHeaderFooterPageIndex === resolved.activeHeaderFooterPageIndex;
+  applyHeaderFooterPaintChrome(visible, resolved, sameFurniture ? previous.visible : undefined);
   notifyUnsupportedElementsPaint(container);
 }
 import { tabLeaderPattern } from '../layout/tab-leader-pattern.ts';

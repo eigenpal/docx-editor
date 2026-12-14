@@ -1,7 +1,7 @@
-import { unboundTableHistories } from './revision-table-unbound-history.ts';
+import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
-import { runFormattingSignatures } from './review-run-format-groups.ts';
+import { reviewFormattingReader } from './review-run-format-groups.ts';
 import { groupTableRevisions } from './review-table-groups.ts';
 import { groupMovedRowCards } from './review-moved-row-cards.ts';
 import { structuralChangeOf } from './review-structural-details.ts';
@@ -16,11 +16,7 @@ import type { OoxmlElement, OoxmlPart } from '../package/ooxml-tree.ts';
 import { mergeParagraphBreakEdits } from './review-paragraph-breaks.ts';
 import { mergeParagraphMarkFormatting } from './review-paragraph-mark-formatting.ts';
 import { mergeConsecutiveParagraphPropertyChanges } from './review-paragraph-property-groups.ts';
-import {
-  changedLanguages,
-  changedFormatting,
-  type ReviewFormattingChange,
-} from './review-formatting.ts';
+import { type ReviewFormattingChange } from './review-formatting.ts';
 import { collectRevisionSites } from './tree-op-revisions.ts';
 import { sourcelessMoveSites } from './review-sourceless-moves.ts';
 import type { RevisionAddress } from './tree-op-types.ts';
@@ -238,22 +234,22 @@ function computeRevisionItemsOf(
   /** Each group's ranges by `rangeKeyOf`, built when the group takes its second site. */
   const rangeKeys = new Map<object, Set<string>>();
   const currentInlineGroup = new Map<string, string>();
-  const segments = revisionSegments(part);
-  const unboundHistories = unboundTableHistories(part, sites);
+  const segments = revisionSegments(part, sites.length);
+  const { read: readFormatting, signatures: runSignatures } = reviewFormattingReader();
+  const { unboundHistories, boundAlignments } = tableHistoryDecisions(part, sites);
   for (const site of sites) {
     // Unused history, and the legacy list history, lists as no change; bulk decisions drop it.
     if (unboundHistories.has(site.node.id) || site.node.localName === 'numberingChange') continue;
     const moveRange = moveRanges.get(site.node.id);
-    const siteText = reviewCardText(moveRange ? moveRange.content : [site.node]);
     const sourceId = wmlAttribute(site.node, 'id');
     const id = sourceId ?? `missing-${site.node.id}`;
     // `@w:author` is REQUIRED by `CT_TrackChange`, and files from other generators omit it
     // anyway. Skipping those made the revision invisible in the pane AND invisible to
     // Accept All, which then reported success over a document that still held tracked
     // markup. It is listed instead, read-only, because there is no author to resolve it as.
-    const author = wmlAttribute(site.node, 'author') ?? '';
-    const authorless =
-      wmlAttribute(site.node, 'author') === undefined && site.node.localName !== 'tblGridChange';
+    const sourceAuthor = wmlAttribute(site.node, 'author');
+    const author = sourceAuthor ?? '';
+    const authorless = sourceAuthor === undefined && site.node.localName !== 'tblGridChange';
     const date = wmlAttribute(site.node, 'date');
     const address: RevisionAddress = date === undefined ? { id, author } : { id, author, date };
 
@@ -268,6 +264,12 @@ function computeRevisionItemsOf(
     // survives: `w:pPr/w:rPr` holds the revision as a bare element, not as a wrapper kind.
     const markDirection = site.paragraphMark ? MARK_DIRECTIONS[site.node.localName] : undefined;
 
+    // Property changes such as w:rPrChange (CT_RPrChange, §17.13.5.31)
+    // have formatting summaries. Only content contributes preview text.
+    const siteText =
+      kind === 'format' || kind === 'paragraphMark'
+        ? ''
+        : reviewCardText(moveRange ? moveRange.content : [site.node]);
     const structuralChange = kind === 'structural' ? structuralChangeOf(site) : undefined;
     // A change inside an equation sits where the equation does.
     // A change inside a complex field's result sits where the field does: the field reads as
@@ -309,7 +311,7 @@ function computeRevisionItemsOf(
     const segment =
       kind === 'paragraphMark'
         ? segments.markSegmentOf(site.node.id, site.parent)
-        : segments.segmentOf(site.node.id, site.parent);
+        : segments.segmentOf(site.node.id, site.parent, own?.paragraphId);
     const sourceKey = `${sourceKeyOf(site.node, kind, address)}\u0000${segment}`;
     // Same attributes do not join text across an unchanged character.
     let key = currentInlineGroup.get(sourceKey) ?? sourceKey;
@@ -325,22 +327,22 @@ function computeRevisionItemsOf(
       key = `${sourceKey}\u0000site-${site.node.id}`;
     }
     if (kind === 'insert' || kind === 'delete') currentInlineGroup.set(sourceKey, key);
+    const formatting = readFormatting(site);
     const existing = byAddress.get(key);
     if (existing) {
       existing.siteNodeIds.push(site.node.id);
       if (structuralChange && !existing.structuralChanges?.includes(structuralChange)) {
         (existing.structuralChanges ??= []).push(structuralChange);
       }
-      if (site.propertyChange) {
+      if (formatting) {
         existing.formattingLanguages = [
-          ...new Set([...(existing.formattingLanguages ?? []), ...changedLanguages(site)]),
+          ...new Set([...(existing.formattingLanguages ?? []), ...formatting.formattingLanguages]),
         ];
         existing.formattingChanges = [
           ...new Map(
-            [...(existing.formattingChanges ?? []), ...changedFormatting(site)].map((change) => [
-              JSON.stringify(change),
-              change,
-            ])
+            [...(existing.formattingChanges ?? []), ...formatting.formattingChanges].map(
+              (change) => [JSON.stringify(change), change]
+            )
           ).values(),
         ];
       }
@@ -382,12 +384,7 @@ function computeRevisionItemsOf(
         ? { identitySuffix: `\u0000site-${site.node.id}` }
         : {}),
       ...(structuralChange ? { structuralChanges: [structuralChange] } : {}),
-      ...(site.propertyChange
-        ? {
-            formattingLanguages: changedLanguages(site),
-            formattingChanges: changedFormatting(site),
-          }
-        : {}),
+      ...formatting,
       revisionKind: kind,
       ...(markDirection ? { markDirection } : {}),
       author,
@@ -443,7 +440,6 @@ function computeRevisionItemsOf(
   const order = dependencies.deepOrder(part);
   // Formatting on text and on the paragraph mark it reaches is one decision.
   const firstSite = (item: ReviewRevisionItem) => revisionSiteNodeIdsOf(item)[0] ?? '';
-  const runSignatures = runFormattingSignatures(sites);
   const tableItems = mergeParagraphMarkFormatting(
     groupTableRevisions(
       part,
@@ -452,6 +448,7 @@ function computeRevisionItemsOf(
       located,
       order,
       runSignatures,
+      boundAlignments,
       (item) => segments.segmentOf(firstSite(item)),
       sortByPosition
     ),

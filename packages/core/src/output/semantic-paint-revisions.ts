@@ -17,7 +17,10 @@ export function applyRevisionPresentation(
   // to wear. It still has to be visible: the reader is looking at text whose appearance is
   // itself a pending decision. A dashed rule and a tint say "this changed" without claiming
   // the words were added or removed.
-  const format = formatRevisionOf(span.props) ?? ctx.paragraphFormatRevision;
+  // w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) takes
+  // precedence over w:pPrChange (CT_PPrChange, §17.13.5.29).
+  const runFormat = formatRevisionOf(span.props);
+  const format = runFormat ?? ctx.paragraphFormatRevision;
   const colors = ctx.revisionStyles;
   const presentation = revisionPresentationOf(span.revisions, colors?.authorSlots, colors?.styles);
   if (!presentation && !format) return;
@@ -25,18 +28,20 @@ export function applyRevisionPresentation(
   if (presentation) {
     const { attribution } = presentation;
     element.classList.add('docx-revision', `docx-revision-${attribution.kind}`);
-    element.dataset.revisionKind = attribution.kind;
-    element.dataset.revisionId = attribution.id;
-    if (attribution.author !== '') element.dataset.reviewAuthor = attribution.author;
-    if (attribution.date !== undefined) element.dataset.revisionDate = attribution.date;
+    element.setAttribute('data-revision-kind', attribution.kind);
+    element.setAttribute('data-revision-id', attribution.id);
+    if (attribution.author !== '') element.setAttribute('data-review-author', attribution.author);
+    if (attribution.date !== undefined)
+      element.setAttribute('data-revision-date', attribution.date);
     // The author's ramp slot, as a CSS hook: `[data-review-author-slot='2']` restyles one
     // reviewer's changes without the host knowing the name. Only under author colouring,
     // because the slot map is in the paint-reuse key only then — emitted always, a new
     // author appearing would have to repaint every page in every scheme.
     const authorStyle = colors?.styles.get(attribution.author);
     if (colors) {
-      element.dataset.reviewAuthorSlot = String(
-        (colors.authorSlots.get(attribution.author) ?? 0) % REVIEW_AUTHOR_SLOTS
+      element.setAttribute(
+        'data-review-author-slot',
+        String((colors.authorSlots.get(attribution.author) ?? 0) % REVIEW_AUTHOR_SLOTS)
       );
       // Host classes for this author's changes, for whatever the typed fields do not
       // cover. Pre-split when the context resolved, so paint adds tokens rather than
@@ -116,11 +121,11 @@ export function applyRevisionPresentation(
   // too loud at its documents' density (a real fixture carries 18,284 of these) can silence
   // it with one CSS override instead of forking the painter.
   element.classList.add('docx-revision', ...(ctx.revisionMarkup ? [] : ['docx-revision-format']));
-  element.dataset.revisionKind = 'format';
-  element.dataset.formattingKind = formatRevisionOf(span.props) ? 'rPrChange' : 'pPrChange';
-  element.dataset.revisionId = format!.id;
-  if (format!.author !== '') element.dataset.reviewAuthor = format!.author;
-  if (format!.date !== undefined) element.dataset.revisionDate = format!.date;
+  element.setAttribute('data-revision-kind', 'format');
+  element.setAttribute('data-formatting-kind', runFormat ? 'rPrChange' : 'pPrChange');
+  element.setAttribute('data-revision-id', format!.id);
+  if (format!.author !== '') element.setAttribute('data-review-author', format!.author);
+  if (format!.date !== undefined) element.setAttribute('data-revision-date', format!.date);
   // A format revision has an AUTHOR like any other, so the per-author hooks belong here
   // too — a host rule scoped to a reviewer's slot or class would otherwise skip what can be
   // the largest population of tracked changes in a document. The ink stays the stylesheet's
@@ -128,8 +133,9 @@ export function applyRevisionPresentation(
   // and painting it in the author's ink would claim it was.
   if (colors) {
     const formatStyle = colors.styles.get(format!.author);
-    element.dataset.reviewAuthorSlot = String(
-      (colors.authorSlots.get(format!.author) ?? 0) % REVIEW_AUTHOR_SLOTS
+    element.setAttribute(
+      'data-review-author-slot',
+      String((colors.authorSlots.get(format!.author) ?? 0) % REVIEW_AUTHOR_SLOTS)
     );
     const tokens = colors.classTokens.get(format!.author);
     if (tokens) for (let i = 0; i < tokens.length; i += 1) element.classList.add(tokens[i]!);

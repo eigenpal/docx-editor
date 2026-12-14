@@ -7,6 +7,12 @@ import {
   flushPendingCanonicalJournals,
 } from '../../collaboration/primitive-journal.ts';
 import { withPart, readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
+import {
+  createNodeIdAllocator,
+  findNode,
+  nodeIndexTestRecorder,
+  parentNodeOf,
+} from '../package/ooxml-edit.ts';
 import { ORIGIN_IDS } from '../registry/frozen-ids.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
@@ -205,6 +211,41 @@ function withBodyChildren(
 }
 
 describe('remote canonical package publication', () => {
+  test('only an accepted edit with stable ids updates the live index, including text leaves', () => {
+    const store = openStore(documentBytes(TWO_PARAGRAPHS));
+    const before = store.bodyStore().part;
+    const id = firstParagraphId(before);
+    const first = createNodeIdAllocator(before)();
+    const replaceText = (node: OoxmlNode): OoxmlNode =>
+      node.kind === 'textValue'
+        ? { ...node, value: 'Remote' }
+        : ({ ...node, children: node.children.map(replaceText) } as OoxmlNode);
+    const next = withBodyChildren(store.currentPackage(), ([p, ...others]) => [
+      replaceText(p!),
+      ...others,
+    ]);
+    const counter = nodeIndexTestRecorder();
+    counter.reset();
+    expect(store.publishRemotePackage(withDanglingRelationship(next), REMOTE).ok).toBe(false);
+    expect(paragraphTextOf(before, id)).toBe('One');
+    expect(counter.completeBuilds).toBe(0);
+    expect(store.publishRemotePackage(next, REMOTE).ok).toBe(true);
+    const after = store.bodyStore().part;
+    function check(node: OoxmlNode, parent?: OoxmlNode) {
+      expect(findNode(after, node.id)).toBe(node);
+      if (parent) expect(parentNodeOf(after, node.id)).toBe(parent);
+      if (node.kind !== 'textValue') for (const child of node.children) check(child, node);
+    }
+    check(after.root);
+    expect(paragraphTextOf(after, id)).toBe('Remote');
+    // The incoming package has its own allocation history.
+    expect(createNodeIdAllocator(after)()).toBe(first);
+    expect(counter.completeBuilds).toBe(0);
+    expect(paragraphTextOf(before, id)).toBe('One');
+    expect(createNodeIdAllocator(before)()).not.toBe(first);
+    expect(paragraphTextOf(after, id)).toBe('Remote');
+  });
+
   test('a valid remote package publishes exactly one change and bumps revision by one', () => {
     const store = openStore();
     const before = store.packageRevision;

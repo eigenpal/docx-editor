@@ -24,6 +24,9 @@ import { OVERFLOW_TOLERANCE_PT } from './paragraph-alignment-tolerance.ts';
  * `isFormFieldPlaceholder` for a piece.
  */
 export function isCollapsibleLineEndWhitespace(text: string): boolean {
+  // Most w:t candidates (CT_Text, ECMA-376 Part 1 §17.3.3.31) start with
+  // an ASCII letter or digit. Only U+0020 can hang among ASCII characters.
+  if (text.charCodeAt(0) < 128 && text[0] !== ' ') return false;
   let space = false;
   for (const char of text) {
     if (char === ' ' || char === '\u3000' || isFixedWidthSpaceRun(char)) space = true;

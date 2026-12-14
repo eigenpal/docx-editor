@@ -385,6 +385,77 @@ export function reviewItemRanges(item: ReviewItem): readonly ReviewRange[] {
   return item.range ? [item.range] : [];
 }
 
+// Editing nonempty w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) can shift
+// offsets without changing which w:p (CT_P, §17.3.1.22) holds an endpoint.
+// Keep slot numbers only. Reading the old cards would return stale offsets.
+interface ReviewEndpointIndex {
+  readonly endpoints: ReadonlyMap<string, readonly number[]>;
+  readonly crossesParagraphs: boolean;
+  readonly hasComments: boolean;
+  readonly longestItem: number;
+}
+
+const indexes = new WeakMap<readonly ReviewItem[], ReviewEndpointIndex>();
+
+export function reviewRangeIndex(items: readonly ReviewItem[]): ReviewEndpointIndex | undefined {
+  return indexes.get(items);
+}
+
+/** Build only for text edits on long queues. The ordinary scan is cheaper on short ones. */
+export function indexReviewEndpoints(
+  items: readonly ReviewItem[]
+): ReviewEndpointIndex | undefined {
+  if (items.length < 64) return;
+  const known = indexes.get(items);
+  if (known) return known;
+  const endpoints = new Map<string, number[]>();
+  const add = (paragraph: string, slot: number) => {
+    const slots = endpoints.get(paragraph);
+    if (!slots) endpoints.set(paragraph, [slot]);
+    else if (slots[slots.length - 1] !== slot) slots.push(slot);
+  };
+  let crossesParagraphs = false;
+  let hasComments = false;
+  let longestItem = 0;
+  for (let i = 0; i < items.length; i++) {
+    hasComments ||= items[i]!.kind === 'comment';
+    const ranges = reviewItemRanges(items[i]!);
+    longestItem = Math.max(longestItem, ranges.length);
+    for (const { start, end } of ranges) {
+      add(start.paragraphId, i);
+      if (end.paragraphId !== start.paragraphId) {
+        crossesParagraphs = true;
+        add(end.paragraphId, i);
+      }
+    }
+  }
+  const index = { endpoints, crossesParagraphs, hasComments, longestItem };
+  indexes.set(items, index);
+  return index;
+}
+
+/** Only after repositioning. Every item keeps its slot, author, type and endpoint paragraphs. */
+export function carryReviewEndpoints(
+  items: readonly ReviewItem[],
+  index: ReviewEndpointIndex
+): void {
+  indexes.set(items, index);
+}
+
+// Only paragraph-local ranges can use an endpoint lookup. A caller can
+// give different paragraph ids the same position, so check the ranks.
+function slotsAt(items: readonly ReviewItem[], target: number, order: ReadonlyMap<string, number>) {
+  const index = reviewRangeIndex(items);
+  if (!index || index.crossesParagraphs || index.endpoints.size >= items.length) return;
+  let found: readonly number[] | undefined;
+  for (const [id, slots] of index.endpoints) {
+    if (order.get(id) !== target) continue;
+    if (found) return; // Several ids at this rank. Preserve the full tie order.
+    found = slots;
+  }
+  return found ?? [];
+}
+
 /** The first range of an item, in authored order, or null when it has none. */
 export function firstReviewRange(item: ReviewItem): ReviewRange | null {
   return reviewItemRanges(item)[0] ?? null;
@@ -522,7 +593,10 @@ export function reviewItemsAt(
   const target = order.get(position.paragraphId);
   if (target === undefined) return [];
   const covering: { item: ReviewItem; grip: number; width: number }[] = [];
-  for (const item of items) {
+  const slots = slotsAt(items, target, order);
+  const count = slots?.length ?? items.length;
+  for (let at = 0; at < count; at++) {
+    const item = items[slots ? slots[at]! : at]!;
     const held = coveringGrip(item, position, target, order);
     if (held !== null) covering.push({ item, grip: held.grip, width: held.width });
   }

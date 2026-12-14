@@ -39,6 +39,24 @@ export interface DocumentFurnitureSource {
   sectionFurniture(): readonly (PageFurniture | undefined)[];
 }
 
+// The built-in source reads the final w:sectPr (CT_SectPr, ECMA-376
+// Part 1 §17.6.17) from the same list as the earlier sections (§17.6.18).
+// A host can supply either method independently. Only skip the second read
+// for the exact method pair created below. Never retain the result here.
+const finalSections = new WeakMap<
+  DocumentFurnitureSource['furniture'],
+  DocumentFurnitureSource['sectionFurniture']
+>();
+
+export function readDocumentFurniture(source: DocumentFurnitureSource) {
+  const sectionFurniture = source.sectionFurniture();
+  const furniture =
+    finalSections.get(source.furniture) === source.sectionFurniture
+      ? sectionFurniture.at(-1)
+      : source.furniture();
+  return { sectionFurniture, furniture };
+}
+
 /** Inputs that remain valid for the lifetime of one furniture source. @public */
 export interface CreateDocumentFurnitureSourceOptions {
   readonly view: HeadlessDocumentView;
@@ -202,14 +220,23 @@ export function createDocumentFurnitureSource(
 
   const listSeeds = createFurnitureListSeeds();
 
+  // A single read of w:hdr and w:ftr (CT_HdrFtr, §§17.10.4, 17.10.3)
+  // uses the same style and numbering snapshots across section variants.
+  interface StoryInputs {
+    readonly styles: StyleCascadeTable | undefined;
+    readonly numbering: NumberingIndex | undefined;
+    readonly reserveBackground: boolean;
+  }
+
   const storyOf = (
+    inputs: StoryInputs,
     part: OoxmlPart,
     width: number,
     geometry: ReturnType<typeof geometryOfSection>,
     listCounterSeed: ListCounterSnapshot | undefined
   ): ReturnType<typeof layoutHeaderFooterStory> => {
     const projectionEpoch = linkProjectors.epochForPart(part.name);
-    const styles = styleCascade?.();
+    const { styles, numbering } = inputs;
     // The field-results mode and the field date of the layout call in progress change the
     // story's text, so they key the memo with the producer. So does each load of hyphenation
     // patterns when `w:autoHyphenation` is on (ECMA-376 Part 1, §17.15.1.10).
@@ -221,8 +248,6 @@ export function createDocumentFurnitureSource(
     const drawingLayoutToken = authoredPart ? (drawingLayoutTokenForPart?.(part.name) ?? '') : '';
     // The story's margin frames sit at the text extents, which a signed margin gives by size.
     const margins = verticalMarginInsets(geometry);
-    const numbering = numberingIndex?.();
-    const projectLink = linkProjectors.projectLinkForPart(part.name);
     const entries = memo.get(part);
     const cached = entries?.find(
       (entry) =>
@@ -280,7 +305,7 @@ export function createDocumentFurnitureSource(
         compatibilityMode: currentCompatibilityMode,
         ...(numbering ? { numberingIndex: numbering } : {}),
         ...(listCounterSeed ? { listCounterSeed } : {}),
-        projectLink,
+        projectLink: linkProjectors.projectLinkForPart(part.name),
         ...(projectFieldLink ? { projectFieldLink } : {}),
         showFieldCodes,
         projectionEpoch,
@@ -324,6 +349,7 @@ export function createDocumentFurnitureSource(
   };
 
   const furnitureFromParts = (
+    inputs: StoryInputs,
     packageOwner: ReturnType<HeadlessDocumentView['currentPackage']>,
     occurrenceOwner: object,
     parts: ReturnType<HeadlessDocumentView['headerFooterPartsBySection']>[number] | undefined,
@@ -334,7 +360,7 @@ export function createDocumentFurnitureSource(
       variant: HeaderFooterVariantName
     ) => ListCounterSnapshot | undefined
   ): PageFurniture | undefined => {
-    const reserveBackground = hasPageBackground(view.part());
+    const { reserveBackground } = inputs;
     if (!parts || (!reserveBackground && parts.headers.size === 0 && parts.footers.size === 0))
       return undefined;
     const width = geometry.width - geometry.margin.left - geometry.margin.right;
@@ -363,7 +389,7 @@ export function createDocumentFurnitureSource(
           slot?.partName === part.name ? slot.rId : rIdOf(packageOwner, occurrenceOwner, part.name);
         // An implicit background part holds no list, so it never takes a seed.
         const seed = part === authored ? seedFor(kind, variant) : undefined;
-        const baseline = background.authoredStory(storyOf(part, width, geometry, seed));
+        const baseline = background.authoredStory(storyOf(inputs, part, width, geometry, seed));
         stories.set(variant, rId ? stampStoryRId(occurrenceOwner, baseline, rId) : baseline);
       }
       return stories;
@@ -379,27 +405,30 @@ export function createDocumentFurnitureSource(
   const sectionFurniture = (): readonly (PageFurniture | undefined)[] => {
     const packageOwner = view.currentPackage();
     const occurrenceOwner = headerFooterOccurrenceOwner(packageOwner);
-    const sections = enumerateDocumentSections(view.part(), displayMode, revisionAuthorFilter);
-    const sourceIndexes = projectedSectionSourceIndexes(
-      view.part(),
-      displayMode,
-      revisionAuthorFilter
-    );
+    const part = view.part();
+    const sections = enumerateDocumentSections(part, displayMode, revisionAuthorFilter);
+    const sourceIndexes = projectedSectionSourceIndexes(part, displayMode, revisionAuthorFilter);
     const bySection = view.headerFooterPartsBySection();
     const marginSettings = pageMarginSettingsFrom(view.settingsRoot());
     const resolutionBySection =
       view.headerFooterResolutionBySection?.() ??
       resolveHeaderFooterResolutionBySection(packageOwner);
+    const inputs = {
+      numbering: numberingIndex?.(),
+      styles: styleCascade?.(),
+      reserveBackground: hasPageBackground(part),
+    };
     const seeds = listSeeds({
       resolution: resolutionBySection,
-      numberingIndex: numberingIndex?.(),
-      styleCascade: styleCascade?.(),
+      numberingIndex: inputs.numbering,
+      styleCascade: inputs.styles,
       displayMode: displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
       ...(revisionAuthorFilter ? { revisionAuthorFilter } : {}),
     });
     return sections.map((section, index) => {
       const sourceIndex = sourceIndexes[index] ?? index;
       return furnitureFromParts(
+        inputs,
         packageOwner,
         occurrenceOwner,
         bySection[sourceIndex],
@@ -413,11 +442,7 @@ export function createDocumentFurnitureSource(
     });
   };
 
-  return {
-    sectionFurniture,
-    furniture() {
-      const all = sectionFurniture();
-      return all[all.length - 1];
-    },
-  };
+  const furniture = () => sectionFurniture().at(-1);
+  finalSections.set(furniture, sectionFurniture);
+  return { sectionFurniture, furniture };
 }

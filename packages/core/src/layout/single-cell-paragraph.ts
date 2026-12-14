@@ -11,19 +11,12 @@ import type { ParagraphFragmentRecord } from './semantic-records.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { ParagraphLayoutInputs } from './style-cascade.ts';
 import type { CellParagraphPlacementOptions } from './table-cell-paragraph-options.ts';
+import { singleCellPlacements } from './single-cell-placement.ts';
 import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
 import { matchingCellLine, withLines } from './table-row-geometry-reuse.ts';
 import { cellParagraphFirstTop } from './table-row-vertical.ts';
 
 const lastKey = new WeakMap<OoxmlElement, string>();
-const placements = new WeakMap<
-  readonly PendingLine[],
-  {
-    readonly fragment: ParagraphFragmentRecord;
-    readonly originX: number;
-  }
->();
-
 export function singleCellParagraph(
   options: CellParagraphPlacementOptions | undefined
 ): options is CellParagraphPlacementOptions {
@@ -52,7 +45,7 @@ export function rememberSingleCellParagraph(
 ): void {
   if (lines.length !== 1 || !ordinaryTableParagraph(paragraph)) return;
   lastKey.set(paragraph, key);
-  placements.set(lines, { fragment, originX });
+  singleCellPlacements.set(lines, { fragment, originX });
 }
 
 /** An eviction, changed measurement input, or possible page cut takes the normal path. */
@@ -67,7 +60,7 @@ export function repeatSingleCellParagraph(
   const key = lastKey.get(paragraph);
   if (!key || !deps.cache) return;
   const lines = readOnlyBreakCache(deps.cache)?.get(key);
-  const placed = lines && placements.get(lines);
+  const placed = lines && singleCellPlacements.get(lines);
   if (!placed || placed.originX !== originX) return;
   const block = placed.fragment;
   const known = matchingCellLine(block, paragraph, inputs, deps);

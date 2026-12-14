@@ -118,6 +118,7 @@ import {
   TEXT_DEPS,
   attributeValueOf,
   checkboxPayloadOf,
+  clearedRunChildren,
   cloneWithNewIds,
   contentControlContentOf,
   contentControlPropertiesOf,
@@ -129,6 +130,7 @@ import {
   innermostContentControlAround,
   isContentControlNode,
   isParagraphMarkRevision,
+  joinableSiblings,
   isParagraphPropertiesNode,
   isRunPropertiesNode,
   isShowingPlaceholder,
@@ -1347,17 +1349,13 @@ function applyDeleteText(
     dependencyKeys: TEXT_DEPS,
     impact: 'text-local',
   };
-  let current = part;
-
-  const fieldsRemoved = removeCoveredTextFormDefinitions(
-    current,
-    paragraph,
-    start,
-    end,
-    editOptions
-  );
+  const fieldsRemoved = removeCoveredTextFormDefinitions(part, paragraph, start, end, editOptions);
   if (!fieldsRemoved.ok) return fieldsRemoved;
-  current = fieldsRemoved.part;
+  let current = fieldsRemoved.part;
+  if (!control && current === part && start === 0 && editOptions?.deferValidation) {
+    const kept = clearedRunChildren(part, paragraph, segments, end);
+    if (kept) return fromEdit(replaceChildren(part, paragraph.id, kept, editOptions), effect);
+  }
 
   // Highest offset first, so earlier segment positions stay valid as edits apply.
   for (const segment of [...segments].reverse()) {
@@ -3143,9 +3141,8 @@ function applyJoin(
   if (!parent || !secondParent || parent.id !== secondParent.id) {
     return { ok: false, reason: 'not-adjacent-siblings' };
   }
-  const firstIndex = parent.children.findIndex((child) => child.id === firstId);
-  const secondIndex = parent.children.findIndex((child) => child.id === secondId);
-  if (secondIndex !== firstIndex + 1) return { ok: false, reason: 'not-adjacent-siblings' };
+  const pair = joinableSiblings(part, parent.children, firstId, secondId);
+  if (!pair) return { ok: false, reason: 'not-adjacent-siblings' };
 
   // Capture before the join: a temporary enclosing either paragraph must unwrap in the
   // same write (join is a successful content edit). Validation already refused wrapper locks.
@@ -3177,16 +3174,14 @@ function applyJoin(
   // same rebuild. Expressed as remove-then-reparent the join produced two intermediate
   // trees per op; a single rebuild has no intermediate state at all, so the moved runs are
   // never under two parents at any point.
-  const first = parent.children.find((child) => child.id === firstId);
+  const first = pair.first;
   if (!first || first.kind !== 'paragraph') {
     return { ok: false, reason: 'tree-invariant', detail: 'survivor missing' };
   }
   const nextId = createNodeIdAllocator(part);
   const kept = withSectionMarkOf(first, second, nextId);
   const merged = Object.freeze({ ...kept, children: [...kept.children, ...moved] }) as OoxmlNode;
-  const siblings = parent.children.flatMap((child) =>
-    child.id === firstId ? [merged] : child.id === secondId ? [] : [child]
-  );
+  const siblings = pair.replaceBy(merged);
   const defer = temporaryControls.length > 0 ? { ...options, deferValidation: true } : options;
   let result = fromEdit(replaceChildren(part, parent.id, siblings, defer), effect);
   for (const control of temporaryControls) {

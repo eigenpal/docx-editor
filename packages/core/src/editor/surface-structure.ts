@@ -36,6 +36,7 @@ import { listToggleOps } from './surface-list-toggle.ts';
 import { sectionAnchorParagraphFor, sectionIndexForCaret } from './section-scope.ts';
 import { isTableNested } from '../store/store/tree-op-section-address.ts';
 import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
+import { paragraphsInOrder } from './layout-paragraph-indexes.ts';
 import { markerHolding } from '../layout/line-segments.ts';
 import { defaultTabIntervalFromSettings } from '../layout/paragraph-tabs.ts';
 import { paragraphTabStopsOf } from './surface-formatting.ts';
@@ -377,11 +378,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
       return [...paragraphsInCells(currentLayout.value, rectangleCells()!)];
     }
     const { from, to } = range;
-    const order = orderOf();
-    const firstIndex = order.indexOf(from.paragraphId);
-    const lastIndex = order.indexOf(to.paragraphId);
-    if (firstIndex === -1 || lastIndex === -1) return null;
-    return order.slice(firstIndex, lastIndex + 1);
+    return paragraphsInOrder(currentLayout.value, orderOf(), from.paragraphId, to.paragraphId);
   }
 
   /** `w:ilvl` is 0..8 (ECMA-376 17.9.24). */

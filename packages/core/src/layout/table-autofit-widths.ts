@@ -53,7 +53,11 @@ import type { FieldPageContext } from './field-projection.ts';
 import type { RefFieldContext } from './field-ref.ts';
 import type { NoteMarkContext } from './note-projection.ts';
 import { tocLinkRangesOf, type TocLinkRanges } from './toc-link-formatting.ts';
-import { cellStyleKey } from './autofit-value-token.ts';
+import {
+  cachedParagraphWidths,
+  type MinimumInputs,
+  type ParagraphWidths,
+} from './table-autofit-paragraph-cache.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { piecesOfParagraphForDisplay } from './field-projection-display.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
@@ -63,7 +67,7 @@ import { fitTextGroupOf, opensWithoutBreak } from './fit-text-groups.ts';
 import * as fixedSpaces from './fixed-width-spaces.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { TextMeasurer } from './semantic-records.ts';
-import type { SemanticTableCell, SemanticTableStructure } from './semantic-table.ts';
+import type { SemanticTableStructure } from './semantic-table.ts';
 import {
   cascadeRunProperties,
   resolveParagraphLayoutInputs,
@@ -171,76 +175,10 @@ export interface AutofitView {
 /** Below this a column is already as wide as its content needs. */
 const WIDTH_EPSILON_PT = 0.01;
 
-interface MinimumInputs {
-  readonly context: TableAutofitContext;
-  readonly view: AutofitView;
-  readonly tableCellStyle: SemanticTableCell['styleFormatting'] | undefined;
-}
-
-/** What a cached minimum was measured under: view identities and string tokens only. */
-interface MinimumKey {
-  readonly styleCascade: StyleCascadeTable | undefined;
-  readonly displayMode: RevisionDisplayMode;
-  readonly authorFilter: string;
-  readonly cellStyle: string;
-  /** Shared by every paragraph of a pass, so it usually compares by pointer. */
-  readonly passToken: string;
-  readonly paragraphToken: string;
-}
-
-/**
- * The last minimum per measurer and paragraph node, so an edit re-measures only the paragraphs
- * it changed. Keyed by the measurer first and holding only tokens in its values: neither a
- * disposed export measurer nor an earlier pass's field and drawing contexts live on through
- * the document's nodes.
- */
-const paragraphMinimums = new WeakMap<
-  TextMeasurer,
-  WeakMap<
-    OoxmlElement,
-    { readonly key: MinimumKey; readonly widths: ParagraphWidths; scope?: object }
-  >
->();
-
 /** A paragraph's narrowest and widest width: unbreakable segments, and lines left unwrapped. */
 export interface ContentWidths {
   readonly min: number;
   readonly max: number;
-}
-
-/** {@link ContentWidths} with the minimum a column that has to widen keeps. */
-interface ParagraphWidths extends ContentWidths {
-  /**
-   * The minimum once the column has to widen anyway: the first word after spaces that open the
-   * paragraph keeps its first-line indent, so it stays on the first line. `min` lets that word
-   * start the next line, which decides whether the column widens at all.
-   */
-  readonly minWidened: number;
-}
-
-function minimumKey(paragraph: OoxmlElement, inputs: MinimumInputs): MinimumKey | null {
-  const { context, view } = inputs;
-  // Both tokens or no cache: a paragraph token alone cannot see the pass inputs change.
-  if (!context.paragraphToken || context.passToken === undefined) return null;
-  return {
-    styleCascade: view.styleCascade,
-    displayMode: view.displayMode,
-    authorFilter: view.authorFilter?.cacheKey ?? '',
-    cellStyle: cellStyleKey(inputs.tableCellStyle),
-    passToken: context.passToken,
-    paragraphToken: context.paragraphToken(paragraph),
-  };
-}
-
-function sameKey(a: MinimumKey, b: MinimumKey): boolean {
-  return (
-    a.styleCascade === b.styleCascade &&
-    a.displayMode === b.displayMode &&
-    a.authorFilter === b.authorFilter &&
-    a.cellStyle === b.cellStyle &&
-    a.passToken === b.passToken &&
-    a.paragraphToken === b.paragraphToken
-  );
 }
 
 /**
@@ -270,27 +208,13 @@ export function paragraphContentWidthsPt(
 }
 
 function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): ParagraphWidths {
+  return cachedParagraphWidths(paragraph, inputs, measureParagraphWidths);
+}
+
+function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs): ParagraphWidths {
   const { context, view } = inputs;
   const { measurer } = context;
   const { styleCascade, displayMode } = view;
-  const scope = autofitReuseScope(context);
-  let byParagraph = paragraphMinimums.get(measurer);
-  if (!byParagraph) paragraphMinimums.set(measurer, (byParagraph = new WeakMap()));
-  const cached = byParagraph.get(paragraph);
-  if (
-    scope &&
-    cached?.scope === scope &&
-    cached.key.styleCascade === view.styleCascade &&
-    cached.key.displayMode === view.displayMode &&
-    cached.key.authorFilter === (view.authorFilter?.cacheKey ?? '') &&
-    cached.key.cellStyle === cellStyleKey(inputs.tableCellStyle)
-  )
-    return cached.widths;
-  const key = minimumKey(paragraph, inputs);
-  if (key && cached && sameKey(cached.key, key)) {
-    cached.scope = scope;
-    return cached.widths;
-  }
   const layoutInputs = resolveParagraphLayoutInputs(
     paragraph,
     Number.MAX_SAFE_INTEGER,
@@ -528,9 +452,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   const emptyShift = listItem ? firstShift : Math.min(0, firstShift);
   const min = widest > 0 ? widest : Math.max(0, emptySides + emptyShift);
   const minWidened = Math.max(min, widestWidened);
-  const widths = { min, max: Math.max(minWidened, longest), minWidened };
-  if (key) byParagraph.set(paragraph, { key, widths, scope });
-  return widths;
+  return { min, max: Math.max(minWidened, longest), minWidened };
 }
 
 function nestedTableMinimumPt(

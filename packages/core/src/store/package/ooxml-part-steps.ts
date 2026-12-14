@@ -141,8 +141,7 @@ function* convertRootSteps(
       root,
       new OoxmlReadMetadata(),
       rootBindings(),
-      metadata.name,
-      '0',
+      [metadata.name, '0'].join('#'),
       false
     );
     const converted = yield* closeSteps(opened);
@@ -152,7 +151,7 @@ function* convertRootSteps(
         id: `part:${metadata.name}`,
         name: metadata.name,
         contentType: metadata.contentType,
-        root: deepFreezeNode(converted) as OoxmlElement,
+        root: opened.metadata.finish(converted),
       }),
     };
   } catch (error) {

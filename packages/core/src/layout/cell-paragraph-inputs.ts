@@ -2,7 +2,7 @@ import { sameOrderedChildren } from '../store/package/same-ordered-children.ts';
 import { findParagraphProperties } from './style-definition-reader.ts';
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
-import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { ResolvedListItem } from './list-resolve.ts';
 import {
   resolveParagraphLayoutInputs,
@@ -204,4 +204,42 @@ export function cellParagraphBreakInputs(
   rememberLayoutProperties(value.properties);
   if (memo?.inputs === inputs) memo.prepared = { interval, dependencies, value };
   return value;
+}
+
+export function sameCellBreakProperties(
+  a: readonly OoxmlProperty[],
+  b: readonly OoxmlProperty[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    const x = a[index]!;
+    const y = b[index]!;
+    if (x === y) continue;
+    if (x.localName !== y.localName) return false;
+    const left = x.attributes;
+    const right = y.attributes;
+    if (left === right) continue;
+    if (!left || !right) return false;
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) return false;
+    for (const key of keys) if (left[key] !== right[key]) return false;
+  }
+  return true;
+}
+
+export function sameInputsExceptWidth(a: ParagraphLayoutInputs, b: ParagraphLayoutInputs): boolean {
+  if (a === b) return true;
+  // Key loops without key arrays: this runs for every moved cell.
+  let count = 0;
+  for (const key in a) {
+    count += 1;
+    if (
+      key !== 'available' &&
+      a[key as keyof ParagraphLayoutInputs] !== b[key as keyof ParagraphLayoutInputs]
+    )
+      return false;
+  }
+  for (const _key in b) count -= 1;
+  return count === 0;
 }

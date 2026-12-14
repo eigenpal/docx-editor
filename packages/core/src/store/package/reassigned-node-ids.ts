@@ -18,6 +18,8 @@ import type { OoxmlNode } from './ooxml-tree.ts';
 
 /** The nodes the transaction held before this edit, read through the part's index. */
 export interface PreEditLookup {
+  /** Existing children of the same parent, only for a part with unique ids. */
+  readonly kept?: ReadonlySet<OoxmlNode>;
   /** The node that held `id` before this edit, and the id of its parent (null for a root). */
   readonly known: (
     id: string
@@ -71,11 +73,15 @@ export function renewReassignedIds(
     });
     return changed ? (Object.freeze({ ...node, id, children }) as OoxmlNode) : node;
   };
-  let changed = false;
-  const result = introduced.map((node) => {
+  // Joining two w:p elements (CT_P, §17.3.1.22) can replace a
+  // w:body child list (CT_Body, §17.2.2) with thousands of identical
+  // siblings. A retained child already has this id under this parent.
+  let result: OoxmlNode[] | undefined;
+  for (let i = 0; i < introduced.length; i++) {
+    const node = introduced[i]!;
+    if (lookup.kept?.has(node)) continue;
     const next = visit(node, parentId);
-    if (next !== node) changed = true;
-    return next;
-  });
-  return changed ? result : introduced;
+    if (next !== node) (result ??= introduced.slice())[i] = next;
+  }
+  return result ?? introduced;
 }

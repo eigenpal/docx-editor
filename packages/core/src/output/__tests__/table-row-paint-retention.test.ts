@@ -123,3 +123,61 @@ test('a page break above a table moves its rows to the next page with their elem
   // A row now opening a page takes its top border there, but keeps its element.
   expect(kept).toBe(before.size);
 });
+
+test('adding and removing a sheet moves unchanged table fragments in both directions', () => {
+  const layout = lay(load(table(Array.from({ length: 40 }, (_, i) => row(`Row${i}`)))));
+  const first = layout.pages[0]!;
+  const shifted = {
+    ...layout,
+    pages: [
+      { ...first, fragments: [] },
+      ...layout.pages.map((page) => ({ ...page, index: page.index + 1 })),
+    ],
+  };
+  const container = document.createElement('div');
+  const draw = (value: typeof layout, materialize?: Set<number>) => {
+    const options = { scale: 1, materialize };
+    paintSemanticLayout(container, value, options);
+    const cold = document.createElement('div');
+    paintSemanticLayout(cold, value, options);
+    expect(container.innerHTML).toBe(cold.innerHTML);
+    return Array.from(container.querySelectorAll('.docx-table-fragment'));
+  };
+  const tables = draw(layout);
+  expect(tables.length).toBeGreaterThan(2);
+  for (const value of [shifted, layout]) {
+    const moved = draw(value);
+    expect(moved.length).toBe(tables.length);
+    expect(moved.every((table, i) => table === tables[i])).toBe(true);
+  }
+  // Only one destination is visible. Returning to the original page count
+  // must not take content from sheets that now hold only an empty frame.
+  expect(draw(shifted, new Set([2]))[0]).toBe(tables[1]);
+  expect(draw(layout)[1]).toBe(tables[1]);
+});
+
+test('a change in tab origin or a second destination requires separate block elements', () => {
+  const layout = lay(load('<w:p><w:r><w:t>Start</w:t><w:tab/><w:t>End</w:t></w:r></w:p>'));
+  const page = layout.pages[0]!;
+  for (const duplicate of [true, false]) {
+    const container = document.createElement('div');
+    paintSemanticLayout(container, layout, { scale: 1 });
+    const original = container.querySelector('.docx-paragraph-fragment');
+    const pages = [
+      duplicate ? page : { ...page, fragments: [] },
+      {
+        ...page,
+        index: 1,
+        contentBox: duplicate ? page.contentBox : { ...page.contentBox, x: page.contentBox.x + 5 },
+      },
+    ];
+    const next = { ...layout, pages };
+    paintSemanticLayout(container, next, { scale: 1 });
+    const cold = document.createElement('div');
+    paintSemanticLayout(cold, next, { scale: 1 });
+    expect(container.innerHTML).toBe(cold.innerHTML);
+    expect(container.lastElementChild!.querySelector('.docx-paragraph-fragment')).not.toBe(
+      original
+    );
+  }
+});

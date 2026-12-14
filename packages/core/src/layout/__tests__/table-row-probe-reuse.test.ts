@@ -15,6 +15,7 @@ import {
 } from '../table-row-placement-reuse.ts';
 import { expect, test } from 'bun:test';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { squareWrapZone } from './float-over-table-harness.ts';
 import { createRowProbeReuse } from '../table-row-probe-reuse.ts';
 import {
   initialCellCursors,
@@ -163,6 +164,44 @@ test('placement reuses only the same page position and immutable row inputs', ()
   const changed = probe.placementDeps({ ...d, defaultTabStopPt: 90 }, false);
   expect(probe.take(source, 0, 0, changed)).toBeNull();
   expect(probe.placementDeps(inside, false)).toBe(inside);
+});
+
+test('a measured inline row keeps the exact wrap zones of its page', () => {
+  const s = fixture();
+  const source = s.rows[0]!;
+  const probe = createRowProbeReuse(s.columnWidthsPt, s.cellSpacingPt);
+  const zone = squareWrapZone({
+    anchorParagraphId: 'earlier',
+    top: 0,
+    left: 0,
+    height: 95,
+    width: 65,
+    contentWidth: 310,
+  });
+  let zones: readonly (typeof zone)[] = [zone];
+  const d = { ...deps(), pageExclusionZones: () => zones };
+  probe.measure(source, 0, 0, d);
+  const placed = probe.take(source, 0, 0, d);
+  const fresh = layoutRowFragment(
+    source,
+    s.columnWidthsPt,
+    0,
+    0,
+    false,
+    0,
+    { ...deps(), pageExclusionZones: () => zones },
+    s.cellSpacingPt
+  );
+  expect(placed).toEqual(fresh);
+  expect(placed).not.toEqual(
+    layoutRowFragment(source, s.columnWidthsPt, 0, 0, false, 0, deps(), s.cellSpacingPt)
+  );
+  probe.measure(source, 0, 0, d);
+  zones = [zone];
+  expect(probe.take(source, 0, 0, d)).toBeNull();
+  probe.measure(source, 0, 0, d);
+  zones = [];
+  expect(probe.take(source, 0, 0, d)).toBeNull();
 });
 
 test('changed geometry, inputs, and page admission invalidate a probe', () => {

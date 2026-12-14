@@ -4,8 +4,10 @@
 // owns only the question "which id is free in this part".
 
 import {
+  ACTOR_ID_STRIPE,
+  actorStripe,
   MAX_DECIMAL_ID,
-  nextStripedDecimalId,
+  stripedDecimalIdSequence,
   resolveAllocationActor,
 } from '../package/actor-scoped-ids.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
@@ -75,10 +77,11 @@ export function nextRevisionId(part: OoxmlPart, actorId?: string): () => string 
   partWalks += 1;
   const actor = resolveAllocationActor(actorId);
   if (actor) {
-    const used = usedRevisionIds(part);
+    const used = usedRevisionIds(part, actorStripe(actor));
+    const allocate = stripedDecimalIdSequence(used, actor, MAX_REVISION_ID);
     return () => {
-      const id = nextStripedDecimalId(used, actor, MAX_REVISION_ID);
-      used.add(id);
+      const id = allocate();
+      if (id === null) throw new TypeError('no free decimal id');
       return id;
     };
   }
@@ -109,12 +112,31 @@ export function nextRevisionId(part: OoxmlPart, actorId?: string): () => string 
   };
 }
 
-/** Every revision id in use, for the wrap-around case. */
-function usedRevisionIds(part: OoxmlPart): Set<string> {
+// A peer needs only its own stripe, but another peer can read the same
+// snapshot. Keep the numbers for all peers on each immutable outermost
+// w:p or w:tr (CT_P, CT_Row, ECMA-376 Part 1 §§17.3.1.22, 17.4.78).
+// A nested table contributes once. No part or earlier revision is held.
+const revisionNumbers = new WeakMap<OoxmlNode, readonly number[]>();
+const noRevisions: readonly number[] = [];
+
+/** Every occupiable revision id in the actor's stripe, or all stripes on solo wrap. */
+function usedRevisionIds(part: OoxmlPart, stripe?: number): Set<string> {
   const used = new Set<string>();
-  const visit = (node: OoxmlNode): void => {
+  const occupy = (id: number) => {
+    if (stripe === undefined || id % ACTOR_ID_STRIPE === stripe) used.add(String(id));
+  };
+  const visit = (node: OoxmlNode, block?: number[]): void => {
     if (node.kind === 'textValue') return;
     if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & DESCENDANT_ID)) return;
+    const remember = !block && (node.kind === 'paragraph' || node.kind === 'tableRow');
+    if (remember) {
+      const cached = revisionNumbers.get(node);
+      if (cached) {
+        for (const id of cached) occupy(id);
+        return;
+      }
+      block = [];
+    }
     if (REVISION_ID_BEARING.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
       for (const attribute of node.attributes) {
         if (attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'id') {
@@ -122,11 +144,16 @@ function usedRevisionIds(part: OoxmlPart): Set<string> {
           // new revision would write as `5`, and an all-zero id takes `0`.
           const value = attribute.value;
           const digits = /^\+?0*(\d{1,15})$/.exec(value);
-          used.add(digits ? String(Number(digits[1])) : value);
+          if (!digits) continue;
+          const id = Number(digits[1]);
+          if (id > MAX_REVISION_ID) continue;
+          block?.push(id);
+          occupy(id);
         }
       }
     }
-    for (const child of node.children) visit(child);
+    for (const child of node.children) visit(child, block);
+    if (remember && block) revisionNumbers.set(node, block.length ? block : noRevisions);
   };
   visit(part.root);
   return used;

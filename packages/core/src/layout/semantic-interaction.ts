@@ -33,7 +33,13 @@ export { documentOrder, everyStoryOrder } from './document-order.ts';
 export { selectionRects, keyedRangeRects, type KeyedRange } from './selection-rects.ts';
 import { xWithinLine } from './line-geometry.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
-import { lineSegmentFor, lineSegments, segmentOverlap, type LineSegment } from './line-segments.ts';
+import {
+  contiguousParagraphText,
+  lineSegmentFor,
+  lineSegments,
+  segmentOverlap,
+  type LineSegment,
+} from './line-segments.ts';
 import type {
   BlockFragmentRecord,
   ContentControlBoundaryRecord,
@@ -535,9 +541,12 @@ export type { NavigationCommand } from './paragraph-navigation.ts';
  * motion in the interaction lane instead of making it a second consumer of the model.
  */
 export function paragraphTextFromLayout(layout: SemanticLayout, paragraphId: string): string {
+  const lines = paragraphLinesFor(layout, paragraphId);
+  const contiguous = contiguousParagraphText(lines, paragraphId);
+  if (contiguous !== null) return contiguous;
   const pieces: { start: number; text: string }[] = [];
   const seen = new Set<string>();
-  for (const { line } of paragraphLinesFor(layout, paragraphId) ?? []) {
+  for (const { line } of lines) {
     // ONLY this paragraph's part of the line. A resolved display mode lays merged paragraphs
     // out together, and both members count their offsets from zero, so reading the line whole
     // reconstructed one paragraph's text from the other's spans — and this IS the surface's
@@ -945,20 +954,16 @@ export function spansInSelection(
   const lines = paragraphLinesIndex(layout);
   // Positions WITHIN the given order, not the body index: the two agree for the body and
   // nowhere else, and `paragraphLinesIndex` already covers every story.
-  const first = positionIn(order, ordered.from.paragraphId);
-  const last = positionIn(order, ordered.to.paragraphId);
-  if (first === -1 || last === -1) return [];
+  const positions = indexPositions(order);
+  const first = positions.get(ordered.from.paragraphId);
+  const last = positions.get(ordered.to.paragraphId);
+  if (first === undefined || last === undefined) return [];
   for (let at = first; at <= last; at += 1) {
-    for (const { line } of lines.get(order[at]!) ?? []) {
-      const segment = lineSegmentFor(line, order[at]!);
+    const id = order[at]!;
+    for (const { line } of lines.get(id) ?? []) {
+      const segment = lineSegmentFor(line, id);
       if (!segment) continue;
-      const overlap = segmentOverlap(
-        layout,
-        segment,
-        ordered.from,
-        ordered.to,
-        indexPositions(order)
-      );
+      const overlap = segmentOverlap(layout, segment, ordered.from, ordered.to, positions);
       if (!overlap) continue;
       for (const span of segment.spans) {
         if (span.range.end > overlap.start && span.range.start < overlap.end) spans.push(span);

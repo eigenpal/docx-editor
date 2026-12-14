@@ -361,21 +361,17 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
       return children.every(
         (child) => child.kind === 'paragraph' || child.kind === 'table' || isPreservedChild(child)
       );
-    case 'paragraph': {
-      const properties = children.findIndex((child) => child.kind === 'paragraphProperties');
-      return (
-        children.every(
-          (child) =>
-            child.kind === 'paragraphProperties' ||
-            child.kind === 'run' ||
+    // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) allows one leading
+    // property record. A property at any later index also covers duplicates.
+    case 'paragraph':
+      return children.every((child, index) =>
+        child.kind === 'paragraphProperties'
+          ? index === 0
+          : child.kind === 'run' ||
             isContentRevisionKind(child.kind) ||
             child.kind === 'fldSimple' ||
             isPreservedChild(child)
-        ) &&
-        (properties < 0 || properties === 0) &&
-        children.filter((child) => child.kind === 'paragraphProperties').length <= 1
       );
-    }
     /**
      * A hyperlink holds runs and range markers. Anything else it wraps — a drawing, a
      * complex field, a nested content control — stays generic AT ITS POSITION rather than
@@ -404,13 +400,12 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
     case 'bookmarkStart':
     case 'bookmarkEnd':
       return children.length === 0;
-    case 'run': {
-      const properties = children.findIndex((child) => child.kind === 'runProperties');
-      return (
-        children.every(
-          (child) =>
-            child.kind === 'runProperties' ||
-            child.kind === 'text' ||
+    // The same leading-property rule applies to w:r (CT_R, §17.3.2.25).
+    case 'run':
+      return children.every((child, index) =>
+        child.kind === 'runProperties'
+          ? index === 0
+          : child.kind === 'text' ||
             child.kind === 'deletedText' ||
             child.kind === 'tab' ||
             child.kind === 'hardBreak' ||
@@ -425,11 +420,7 @@ export function validKnownKind(kind: KnownKind, children: readonly OoxmlNode[]):
             child.kind === 'continuationSeparator' ||
             child.kind === 'drawing' ||
             child.kind === 'generic'
-        ) &&
-        (properties < 0 || properties === 0) &&
-        children.filter((child) => child.kind === 'runProperties').length <= 1
       );
-    }
     // Revision wrappers carry run-level content and may nest — an insertion inside a
     // deletion is ordinary in a two-round review. Deliberately permissive, like the table
     // arms: demotion to generic is the safe fallback and generic round-trips losslessly.

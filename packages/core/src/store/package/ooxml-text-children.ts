@@ -21,7 +21,9 @@ export function canonicalLegacyChildren(
   // Whitespace stripping and adjacent-text merging only apply to TEXT children; the
   // structural bulk of a part has none, and skipping the filter/merge allocation there
   // is a measurable parse win on long documents.
-  if (!children.some((child) => child.type === 'text')) return children;
+  // One text child has neither a neighboring text node nor a sibling
+  // element that could make it indentation.
+  if (children.length < 2 || !children.some((child) => child.type === 'text')) return children;
   const hasElement = children.some((child) => child.type === 'element');
   const hasNonWhitespaceText = children.some(
     (child) => child.type === 'text' && !blank.test(child.value)

@@ -83,11 +83,12 @@ export function fnv1a64Hex(s: string): string {
   let hi = 0xcbf29ce4;
   let lo = 0x84222325;
   for (let i = 0; i < s.length; i++) {
-    lo = (lo ^ s.charCodeAt(i)) >>> 0;
-    const low = lo * 0x1b3;
-    const carry = Math.floor(low / 0x100000000);
-    hi = (Math.imul(hi, 0x1b3) + Math.imul(lo, 0x100) + carry) >>> 0;
-    lo = low >>> 0;
+    lo ^= s.charCodeAt(i);
+    // Keep both words in 32-bit integer arithmetic. Only the carry needs
+    // an unsigned product. It is in [0, 434], so truncation equals floor.
+    const carry = (((lo >>> 0) * 0x1b3) / 0x100000000) | 0;
+    hi = (Math.imul(hi, 0x1b3) + (lo << 8) + carry) | 0;
+    lo = Math.imul(lo, 0x1b3);
   }
-  return hi.toString(16).padStart(8, '0') + lo.toString(16).padStart(8, '0');
+  return (hi >>> 0).toString(16).padStart(8, '0') + (lo >>> 0).toString(16).padStart(8, '0');
 }

@@ -63,6 +63,9 @@ export function resolveCellBorders(
 ): CellBorderBox {
   if (!properties) return conditional;
   const own = readCellBorders(properties);
+  // An absent w:tcBorders (CT_TcBorders, ECMA-376 Part 1 §17.4.66) leaves
+  // all inherited sides and diagonals intact. Reuse the box across pages.
+  if (own === EMPTY_CELL_BORDER_BOX) return conditional;
   const merged = mergeCellBorders(conditional, own);
   return clearsCellEdges(properties, own) ? { ...merged, ...EMPTY_CELL_BORDER_BOX } : merged;
 }

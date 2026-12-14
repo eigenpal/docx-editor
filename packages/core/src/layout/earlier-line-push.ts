@@ -48,7 +48,7 @@ interface AnchorPush {
 
 export function createEarlierLinePush(
   /** The document order of each paragraph, by id. */
-  paragraphOrder: ReadonlyMap<string, number>,
+  paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>,
   /** The lines rising table bands of `anchorId` add by wrap on `page` (`wrapsEarlierLines`). */
   wrapPush: (page: number, anchorId: string) => number = () => 0
 ) {

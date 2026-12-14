@@ -156,12 +156,11 @@ export function reviewItemFiltering(
   const before = previous ? hiddenReviewSitesOf(previous.items) : NO_SITES;
   const key = stylesAndNumberingKey(inputs.stylesRoot, inputs.numberingRoot);
   type Pass = {
-    result: object;
+    result: readonly ReviewItem[];
+    source: readonly ReviewItem[];
     removed: string[];
     paragraphs: Map<string, string>;
     spanning: string[];
-    touched: string[];
-    kept: string[];
   };
   // Every list `filtered` saw: a decision patches several paragraphs, one pass each.
   const passes: Pass[] = [];
@@ -175,15 +174,15 @@ export function reviewItemFiltering(
       if (!filter) return list;
       const kept = filter(list, inputs);
       // By id: relinking replies after the filter gives kept items new objects.
-      const keptIds = new Set(kept.map((item) => item.id));
-      const removed = unlistedSitesOf(list.filter((item) => !keptIds.has(item.id)));
+      const keptIds = kept === list ? null : new Set(kept.map((item) => item.id));
+      const removed = unlistedSitesOf(keptIds ? list.filter((item) => !keptIds.has(item.id)) : []);
       passes.push({
         result: kept,
         removed: removed.sites,
         paragraphs: removed.paragraphs,
         spanning: removed.spanning,
-        touched: paragraphsTouchedBy(list),
-        kept: unlistedSiteIdsOf(kept),
+        // Only a patch needs the ids it retained and the paragraphs it replaced.
+        source: list,
       });
       return kept;
     },
@@ -214,7 +213,10 @@ export function reviewItemFiltering(
       if (
         before.key === key &&
         passes.every(
-          (pass) => pass.removed.length === 0 && !pass.kept.some((id) => before.sites.has(id))
+          (pass) =>
+            pass.removed.length === 0 &&
+            (before.sites.size === 0 ||
+              !unlistedSiteIdsOf(pass.result).some((id) => before.sites.has(id)))
         )
       ) {
         hiddenSites.set(items, before);
@@ -224,12 +226,14 @@ export function reviewItemFiltering(
       const paragraphs = new Map(before.paragraphs);
       const spanning = new Set(before.spanning);
       for (const pass of passes) {
-        for (const id of pass.kept) sites.delete(id);
+        if (sites.size > 0) for (const id of unlistedSiteIdsOf(pass.result)) sites.delete(id);
         for (const id of pass.removed) sites.add(id);
         // The patched paragraph's entries are its own walk's answer now.
-        for (const id of pass.touched) paragraphs.delete(id);
+        for (const id of paragraphsTouchedBy(pass.source)) {
+          paragraphs.delete(id);
+          spanning.delete(id);
+        }
         for (const [id, value] of pass.paragraphs) paragraphs.set(id, value);
-        for (const id of pass.touched) spanning.delete(id);
         for (const id of pass.spanning) spanning.add(id);
       }
       hiddenSites.set(items, settled(before, { sites, paragraphs, key, spanning }));

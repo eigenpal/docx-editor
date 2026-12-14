@@ -1,9 +1,7 @@
 // One walk of a paragraph or table row for the save passes that each read the whole tree.
 //
-// A save makes revision ids unique, and then keeps text box fallbacks in step. Both walk every
-// block of every part. Most blocks hold neither a revision nor a text box wrapper, and both
-// passes only need to know that. One walk of each block answers both, and the tree is
-// immutable, so a later save reuses the answer for every block an edit did not replace.
+// Most blocks have no revisions, text boxes, nested tables or shapes to repair. One walk
+// answers these questions. A later save reuses it for each unchanged immutable block.
 
 import { isMcAlternateContent } from './drawing-projection-walk.ts';
 import { MC_NAMESPACE_URI, WML_NAMESPACE_URI } from './ooxml-shared.ts';
@@ -30,6 +28,9 @@ const REVISION_ID_ELEMENTS: ReadonlySet<string> = new Set([
 export interface BlockScanSummary {
   /** Nodes in the block, the block itself and text values included. */
   readonly size: number;
+  /** Element count for the shape scan's budget. Null if the table or shape
+   * pass must inspect this block, including all alternate representations. */
+  readonly plainElements: number | null;
   /** Whether the block holds an `mc:AlternateContent`. */
   readonly alternateContent: boolean;
   /** Whether the block holds an element that can carry a revision id. */
@@ -90,6 +91,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
   const known = summaries.get(block);
   if (known !== undefined) return known;
   let size = 0;
+  let plainElements: number | null = 0;
   let alternateContent = false;
   let revisionIds = false;
   let textBoxes = 0;
@@ -103,6 +105,14 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
     const node = nodes.pop()!;
     size += 1;
     if (node.kind === 'textValue') continue;
+    // Include generic w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37), spPr
+    // (CT_ShapeProperties, §20.1.2.2.35) and a:ln (CT_LineProperties,
+    // §20.1.2.2.24). A matching local name only requests a full scan.
+    if (plainElements !== null) {
+      if (node.localName === 'tbl' || node.localName === 'spPr' || node.localName === 'ln')
+        plainElements = null;
+      else plainElements++;
+    }
     if (node.namespaceUri === WML_NAMESPACE_URI) {
       if (REVISION_ID_ELEMENTS.has(node.localName)) {
         revisionIds = true;
@@ -115,6 +125,7 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
       }
     } else if (node.namespaceUri === MC_NAMESPACE_URI) {
       if (node.localName === 'Fallback') {
+        plainElements = null;
         // A fallback's copies are not stories of their own; see `RevisionIdScan.visit`. It is
         // rare, so it takes a walk of its own, and the main walk tracks no fallback state.
         nested = true;
@@ -124,13 +135,17 @@ export function blockScanSummary(block: OoxmlElement): BlockScanSummary {
         if (inside.alternateContent) alternateContent = true;
         continue;
       }
-      if (!alternateContent && isMcAlternateContent(node)) alternateContent = true;
+      if (!alternateContent && isMcAlternateContent(node)) {
+        alternateContent = true;
+        plainElements = null;
+      }
     }
     const children = node.children;
     for (let index = children.length - 1; index >= 0; index -= 1) nodes.push(children[index]!);
   }
   const summary = {
     size,
+    plainElements,
     alternateContent,
     revisionIds,
     textBoxes,

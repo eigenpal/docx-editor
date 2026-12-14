@@ -15,8 +15,6 @@ import { patchPropertyChild, patchTblPrChild, patchTrPrChild } from './tree-op-t
 import { cloneWithNewIds } from './tree-op-nodes.ts';
 import { wmlElement } from './tree-op-content-controls.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
-import { boundTableAlignments } from './revision-table-unbound-history.ts';
-import type { RevisionSite } from './tree-op-revisions.ts';
 
 /** `CT_TblPrExBase` child order (17.4.60), plus the trailing change record. */
 const CT_TBLPREX_SEQUENCE: readonly string[] = [
@@ -66,9 +64,9 @@ interface AlignedTable {
   readonly rows: readonly { readonly id: string; readonly records: readonly OoxmlElement[] }[];
 }
 
-function alignedTables(part: OoxmlPart, sites: readonly RevisionSite[]): AlignedTable[] {
+export function alignedTables(part: OoxmlPart, alignments: ReadonlySet<string>): AlignedTable[] {
   const result: AlignedTable[] = [];
-  for (const history of boundTableAlignments(part, sites)) {
+  for (const history of alignments) {
     const tblPr = parentNodeOf(part, history);
     const table = tblPr && parentNodeOf(part, tblPr.id);
     const jc = tblPr && elements(tblPr, 'jc')[0];
@@ -89,14 +87,12 @@ function alignedTables(part: OoxmlPart, sites: readonly RevisionSite[]): Aligned
  * table states the first row's alignment and each other row states its own exception.
  */
 export function keepAlignmentRows(
-  before: OoxmlPart,
-  sites: readonly RevisionSite[],
+  tables: readonly AlignedTable[],
   decided: ReadonlySet<string>,
   action: 'accept' | 'reject',
   after: OoxmlPart,
   options?: EditOptions
 ): OoxmlPart | null {
-  const tables = alignedTables(before, sites);
   if (!tables.length) return after;
   let part = after;
   const mint = createNodeIdAllocator(after);

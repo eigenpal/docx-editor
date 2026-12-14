@@ -18,7 +18,6 @@ import {
   XMLNS_NAMESPACE_URI,
   XSI_NAMESPACE_URI,
   canonicalQNameAttributeValue,
-  expandedKey,
   normalizedWmlTextAttributes,
   resolvedPrefixNamespaceSet,
   resolvedQNameToken,
@@ -48,6 +47,10 @@ export interface ControlledPrefixes {
    * attributes or appear in MC/XSI QName / prefix-list attribute values.
    */
   readonly attributeAliases: ReadonlyMap<string, string>;
+  /** Validated WML names for this prefix assignment. The default namespace
+   * can shorten an element name but never an attribute name. */
+  readonly elementNames: Map<string, string>;
+  readonly attributeNames: Map<string, string>;
   /** Equal for two prefix maps that emit the same names. Part of every cached paragraph key. */
   readonly key: string;
 }
@@ -152,7 +155,7 @@ export function controlledPrefixMap(root: OoxmlElement): ControlledPrefixes {
   const key = [...byUri, ['', ''], ...attributeAliases]
     .map(([namespaceUri, prefix]) => `${namespaceUri}\u0001${prefix}`)
     .join('\u0002');
-  return { byUri, attributeAliases, key };
+  return { byUri, attributeAliases, key, elementNames: new Map(), attributeNames: new Map() };
 }
 
 function prefixForAttributeOrQName(namespaceUri: string, prefixes: ControlledPrefixes): string {
@@ -174,44 +177,61 @@ function controlledQualifiedName(
   prefixes: ControlledPrefixes,
   attribute: boolean
 ): string {
+  // A part repeats w:p, w:r and w:t (CT_P, CT_R, CT_Text, ECMA-376
+  // Part 1 §§17.3.1.22, 17.3.2.25, 17.3.3.31) with the same prefix.
+  // Limit both count and length. Never key by a mutable node.
+  const names =
+    namespaceUri === WML_NAMESPACE_URI
+      ? attribute
+        ? prefixes.attributeNames
+        : prefixes.elementNames
+      : undefined;
+  const known = names?.get(localName);
+  if (known !== undefined) return known;
   assertSerializableName(localName, prefixes);
   assertSerializableNamespace(namespaceUri, prefixes);
   if (namespaceUri === '') return localName;
-  if (attribute) {
-    const prefix = prefixForAttributeOrQName(namespaceUri, prefixes);
-    return `${prefix}:${localName}`;
-  }
-  const prefix = prefixes.byUri.get(namespaceUri);
+  const prefix = attribute
+    ? prefixForAttributeOrQName(namespaceUri, prefixes)
+    : prefixes.byUri.get(namespaceUri);
   if (prefix === undefined)
     throw new Error(`no controlled prefix for namespace ${JSON.stringify(namespaceUri)}`);
-  if (prefix === '') return localName;
-  return `${prefix}:${localName}`;
+  const name = prefix === '' ? localName : `${prefix}:${localName}`;
+  if (names && names.size < 256 && name.length <= 512) names.set(localName, name);
+  return name;
+}
+
+// Compare the two parts of expandedKey without allocating a joined string.
+// Valid XML names and namespace URIs cannot contain its U+0000 separator.
+function compareAttributes(left: OoxmlAttribute, right: OoxmlAttribute): number {
+  if (left.namespaceUri !== right.namespaceUri)
+    return left.namespaceUri < right.namespaceUri ? -1 : 1;
+  return left.localName < right.localName ? -1 : left.localName > right.localName ? 1 : 0;
 }
 
 function sortedAttributes(
   attributes: readonly OoxmlAttribute[],
   prefixes?: ControlledPrefixes
 ): readonly OoxmlAttribute[] {
-  if (attributes.length === 0) return attributes;
-  // A single attribute cannot collide or need ordering; skip the set and the sort copy.
-  const seen = attributes.length > 1 ? new Set<string>() : null;
-  for (const attribute of attributes) {
+  let ordered = true;
+  for (let i = 0; i < attributes.length; i++) {
+    const attribute = attributes[i]!;
     assertSerializableName(attribute.localName, prefixes);
     assertSerializableNamespace(attribute.namespaceUri, prefixes);
-    if (!seen) continue;
-    const key = expandedKey(attribute.namespaceUri, attribute.localName);
-    if (seen.has(key))
+    if (ordered && i > 0 && compareAttributes(attributes[i - 1]!, attribute) >= 0) ordered = false;
+  }
+  if (ordered) return attributes;
+  // Equal expanded names are adjacent after sorting, including attributes
+  // written with different prefixes for the same namespace.
+  const sorted = [...attributes].sort(compareAttributes);
+  for (let i = 1; i < sorted.length; i++) {
+    const attribute = sorted[i]!;
+    if (compareAttributes(sorted[i - 1]!, attribute) === 0)
       throw new Error(
         `duplicate expanded attribute {${attribute.namespaceUri}}${attribute.localName}`
       );
-    seen.add(key);
   }
-  if (attributes.length === 1) return attributes;
-  return [...attributes].sort((left, right) => {
-    const leftKey = expandedKey(left.namespaceUri, left.localName);
-    const rightKey = expandedKey(right.namespaceUri, right.localName);
-    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
-  });
+  return sorted;
 }
 
 function controlledQNameValue(
@@ -465,29 +485,30 @@ type FingerprintValue =
     ];
 
 function xmlSpaceValue(attributes: readonly OoxmlAttribute[]): string | undefined {
-  return attributes.find(
-    (attribute) => attribute.namespaceUri === XML_NAMESPACE_URI && attribute.localName === 'space'
-  )?.value;
+  for (const attribute of attributes) {
+    if (attribute.namespaceUri === XML_NAMESPACE_URI && attribute.localName === 'space')
+      return attribute.value;
+  }
+  return undefined;
 }
 
 function significantChildren(node: OoxmlElement, preserve: boolean): readonly OoxmlNode[] {
-  // Whitespace stripping only ever drops TEXT children; a child list without any is
-  // returned as-is, which skips the filter allocation for the structural bulk of a part.
-  if (!node.children.some((child) => child.kind === 'textValue')) return node.children;
-  const hasElementChild = node.children.some((child) => child.kind !== 'textValue');
-  const hasNonWhitespaceText = node.children.some(
-    (child) => child.kind === 'textValue' && !/^\s*$/.test(child.value)
-  );
-  return node.children.filter(
-    (child) =>
-      child.kind !== 'textValue' ||
-      preserve ||
-      node.kind === 'text' ||
-      node.kind === 'instrText' ||
-      !hasElementChild ||
-      hasNonWhitespaceText ||
-      !/^\s*$/.test(child.value)
-  );
+  // Keep literal w:t and field code w:instrText (CT_Text, ECMA-376 Part 1
+  // §17.3.3.31 and §17.16.23). Only element content with whitespace between
+  // children needs a filtered array.
+  const children = node.children;
+  if (children.length < 2 || preserve || node.kind === 'text' || node.kind === 'instrText')
+    return children;
+  let hasText = false;
+  let hasElement = false;
+  for (const child of children) {
+    if (child.kind !== 'textValue') hasElement = true;
+    else {
+      if (!/^\s*$/.test(child.value)) return children;
+      hasText = true;
+    }
+  }
+  return hasElement && hasText ? children.filter((child) => child.kind !== 'textValue') : children;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { reviewRangeIndex } from '../store/store/review-items.ts';
 import type { ReviewItem, SemanticLayout } from '../layout/index.ts';
 import {
   authorSlotsOf,
@@ -21,6 +22,22 @@ export function reviewItemAuthor(item: ReviewItem): string | null {
   return null;
 }
 
+// A text-only range shift preserves the order of reviewers. Resolve their
+// current colors against the layout and host settings on every roster change.
+const authorsByIndex = new WeakMap<object, ReadonlySet<string>>();
+function queueAuthors(items: readonly ReviewItem[]): ReadonlySet<string> {
+  const key = reviewRangeIndex(items) ?? items;
+  const known = authorsByIndex.get(key);
+  if (known) return known;
+  const names = new Set<string>();
+  for (const item of items) {
+    const author = reviewItemAuthor(item);
+    if (author !== null) names.add(author);
+  }
+  authorsByIndex.set(key, names);
+  return names;
+}
+
 /** Keeps the review roster stable while releasing superseded layout graphs. */
 export function createSurfaceReviewAuthors(input: {
   readonly layout: () => SemanticLayout;
@@ -37,15 +54,7 @@ export function createSurfaceReviewAuthors(input: {
       const prior = roster;
       if (prior?.layout === layout && prior.items === items && prior.styles === styles)
         return prior;
-      const next = input.slots.resolve(
-        authorSlotsOf(layout),
-        (function* authors() {
-          for (const item of items) {
-            const author = reviewItemAuthor(item);
-            if (author !== null) yield author;
-          }
-        })()
-      );
+      const next = input.slots.resolve(authorSlotsOf(layout), queueAuthors(items));
       const previous = prior?.value;
       const unchanged =
         previous !== undefined &&

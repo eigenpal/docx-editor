@@ -33,6 +33,7 @@ import { pageAtY } from '../layout/semantic-hit-test.ts';
 import type { LayoutBox, TableFragmentRecord } from '../layout/semantic-records.ts';
 import {
   tableInteractionIndex,
+  tableOccurrencesOnPage,
   type TableInteractionOccurrence,
 } from '../layout/semantic-table-interaction.ts';
 import type { HostTimers } from './host-realm.ts';
@@ -228,8 +229,8 @@ function rowUnder(
   hovered: Target | null
 ): TableInteractionOccurrence | null {
   let best: TableInteractionOccurrence | null = null;
-  for (const occ of tableInteractionIndex(layout).occurrences) {
-    if (occ.pageIndex !== pageIndex || !occ.editable || occ.row.isHeaderRepeat) continue;
+  for (const occ of tableOccurrencesOnPage(layout, pageIndex)) {
+    if (!occ.editable || occ.row.isHeaderRepeat) continue;
     const x = sheetX - occ.pageContentBox.x - offsetX - occ.table.box.x;
     const y = sheetY - occ.pageContentBox.y;
     const reach =
@@ -248,23 +249,21 @@ function rowUnder(
 
 /** `target`'s row where it is painted now: on its page, or on the page a move took it to. */
 function rowNow(layout: SemanticLayout, target: Target): Target | null {
-  let other: Target | null = null;
+  if (rowFragment(layout, target)) return target;
   for (const occ of tableInteractionIndex(layout).occurrences) {
     if (occ.table.tableId !== target.tableId || occ.row.id !== target.rowId) continue;
     if (occ.row.isHeaderRepeat) continue;
-    if (occ.pageIndex === target.pageIndex) return target;
-    other ??= { ...target, pageIndex: occ.pageIndex };
+    return { ...target, pageIndex: occ.pageIndex };
   }
-  return other;
+  return null;
 }
 
 function rowFragment(
   layout: SemanticLayout,
   target: Target
 ): { readonly table: TableFragmentRecord; readonly occ: TableInteractionOccurrence } | null {
-  for (const occ of tableInteractionIndex(layout).occurrences) {
+  for (const occ of tableOccurrencesOnPage(layout, target.pageIndex)) {
     if (
-      occ.pageIndex === target.pageIndex &&
       occ.table.tableId === target.tableId &&
       occ.row.id === target.rowId &&
       !occ.row.isHeaderRepeat
@@ -684,9 +683,8 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     const context = tableContextAt(layout, selection.head.paragraphId);
     const pageIndex = caretAt(layout, selection.head)?.pageIndex;
     if (!context || pageIndex === undefined) return null;
-    const occ = tableInteractionIndex(layout).occurrences.find(
+    const occ = tableOccurrencesOnPage(layout, pageIndex).find(
       (candidate) =>
-        candidate.pageIndex === pageIndex &&
         candidate.table.tableId === context.tableId &&
         !candidate.row.isHeaderRepeat &&
         candidate.row.cells.some((cell) =>

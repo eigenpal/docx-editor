@@ -15,6 +15,7 @@
 // copies do not contradict each other is written back unchanged. The decision reads canonical
 // content only, so every participant in a collaboration session saves the same bytes.
 
+import { blockScanSummary } from './block-scan-summary.ts';
 import { isMcAlternateContent } from './drawing-projection-walk.ts';
 import { replaceNodesForExport } from './export-node-replace.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
@@ -240,6 +241,14 @@ function scanRepairs(part: OoxmlPart): Map<string, OoxmlElement> | null {
   while (stack.length) {
     const node = stack.pop()!;
     if (node.kind === 'textValue') continue;
+    if (node.kind === 'paragraph' || node.kind === 'tableRow') {
+      const count = blockScanSummary(node).plainElements;
+      if (count !== null) {
+        visited += count;
+        if (visited > MAX_SCANNED_NODES) return null;
+        continue;
+      }
+    }
     if (++visited > MAX_SCANNED_NODES) return null;
     if (isMcAlternateContent(node)) alternates.push(node);
     if (

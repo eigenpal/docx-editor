@@ -159,6 +159,36 @@ function upstreamX(
     : ending.box.x + ending.box.width;
 }
 
+/**
+ * Ordered w:rPrChange ranges (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31)
+ * often cover one complete span each. Walk those spans once. At the end
+ * of a span, upstreamX includes a justified gap but excludes a wrap jump.
+ * Use the ordinary measurement for all other ranges and for mixed bidi.
+ */
+export function orderedSpanBands(segment: LineSegment) {
+  const { spans } = segment;
+  if (segment.drawings.length || spans.length < 4) return;
+  for (let i = 0; i < spans.length; i++) {
+    const { range, style } = spans[i]!;
+    if (
+      style.shaping !== undefined ||
+      !(range.end > range.start) ||
+      (i > 0 && spans[i - 1]!.range.end !== range.start)
+    )
+      return;
+  }
+  let at = 0;
+  return (start: number, end: number): LineRangeBand[] | undefined => {
+    while (at < spans.length && spans[at]!.range.end <= start) at++;
+    const span = spans[at];
+    if (!span || span.range.start !== start || span.range.end !== end) return;
+    const next = spans[at + 1];
+    const a = span.box.x;
+    const b = next && !((next.wrapAdvanceBefore ?? 0) > 0) ? next.box.x : a + span.box.width;
+    return [{ x: Math.min(a, b), width: Math.abs(b - a) }];
+  };
+}
+
 /** A logical range can occupy several disjoint physical bands in a bidi line. */
 export function rangeBandsWithinLine(
   line: LineRecord,

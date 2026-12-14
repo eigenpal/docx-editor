@@ -1,6 +1,7 @@
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { carryFragmentPageRoutes } from './fragment-page-routes.ts';
-import { carryParagraphPageRoutes, carryPageParagraphNames } from './paragraph-lines.ts';
+import { carryParagraphPageRoutes } from './paragraph-lines.ts';
+import { carryPageParagraphNames } from './story-fragments.ts';
 import { carryPageOrder } from './document-order.ts';
 import type { LayoutSession } from './layout-session.ts';
 import type { SectionPrepass } from './section-prepass-types.ts';

@@ -5,7 +5,11 @@
 // memoized per revision, with no knowledge of stops or selections.
 
 import { lineSegments } from './line-segments.ts';
-import { paragraphFragmentsOnPage } from './story-fragments.ts';
+import {
+  carryPageParagraphNames,
+  pageNamedParagraphs,
+  paragraphFragmentsOnPage,
+} from './story-fragments.ts';
 import type { LayoutBox, LineRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 import { lineAtPosition, paragraphFragmentsOf } from './semantic-records.ts';
 import type { SemanticPosition } from './semantic-interaction.ts';
@@ -150,38 +154,7 @@ export function carryPageLines(from: PageRecord, to: PageRecord): void {
   if (complete) pageLinesCache.set(to, complete);
   const requested = requestedPageLines.get(from);
   if (requested) requestedPageLines.set(to, new Map(requested));
-  const named = namedParagraphsCache.get(from);
-  if (named) namedParagraphsCache.set(to, named);
-}
-
-/**
- * Every paragraph id a line on the page names, through its range, a span, or a drawing.
- *
- * A superset of the paragraphs the page draws. A read for a paragraph the page never names,
- * such as the one Enter just created, then skips the page in one lookup. Without it, each new
- * paragraph walked every line of every page before the caret could be placed.
- */
-const namedParagraphsCache = new WeakMap<PageRecord, ReadonlySet<string>>();
-
-/** @internal Caller proves that every line names the same paragraphs on this page. */
-export function carryPageParagraphNames(from: PageRecord, to: PageRecord): void {
-  const named = namedParagraphsCache.get(from);
-  if (named) namedParagraphsCache.set(to, named);
-}
-
-function pageNamedParagraphs(page: PageRecord): ReadonlySet<string> {
-  const cached = namedParagraphsCache.get(page);
-  if (cached) return cached;
-  const named = new Set<string>();
-  for (const fragment of paragraphFragmentsOnPage(page)) {
-    for (const line of fragment.lines) {
-      named.add(line.range.paragraphId);
-      for (const span of line.spans) named.add(span.range.paragraphId);
-      for (const drawing of line.drawings ?? []) named.add(drawing.paragraphId);
-    }
-  }
-  namedParagraphsCache.set(page, named);
-  return named;
+  carryPageParagraphNames(from, to);
 }
 
 /** A caret read must not allocate entries for every other paragraph on a changed page. */

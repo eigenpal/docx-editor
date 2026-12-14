@@ -1,3 +1,4 @@
+import { retainedPaints } from '../output/semantic-paint-retained.ts';
 // Reading a native browser selection back as MODEL positions.
 //
 // The paginated surface paints layout records, so every interaction it does not implement
@@ -159,6 +160,10 @@ export function paintedSpanRange(
 
 /** The header/footer container open for editing, when any. */
 function activeHeaderFooterRoot(root: Element): Element | null {
+  // w:hdr and w:ftr (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4, 17.10.3)
+  // become active only during furniture editing on a complete paint.
+  const paint = retainedPaints.get(root);
+  if (paint?.visible && !paint.activeHeaderFooterRId) return null;
   return root.querySelector('[data-docx-hf-active]');
 }
 
@@ -181,6 +186,8 @@ export function pageIndexOfNode(node: Node | null | undefined, root?: Element): 
 /** The painted sheet for a page index, or null when that sheet is not in this tree. */
 function pageRoot(root: Element, pageIndex: number | undefined): Element | null {
   if (pageIndex === undefined || !Number.isInteger(pageIndex) || pageIndex < 0) return null;
+  const page = retainedPaints.get(root)?.pages[pageIndex];
+  if (page?.record.index === pageIndex && page.element.parentElement === root) return page.element;
   return root.querySelector(`[data-page-index="${pageIndex}"]`);
 }
 
@@ -785,7 +792,9 @@ export function applySelectionToDom(
   const collapsed = selectionsEqual(selection, { anchor: selection.head, head: selection.head });
   const preferredLineId = collapsed ? options?.preferredLineId : undefined;
   let anchor = domPointFromPosition(root, selection.anchor, preferredPageIndex, preferredLineId);
-  let head = domPointFromPosition(root, selection.head, preferredPageIndex, preferredLineId);
+  let head = collapsed
+    ? anchor
+    : domPointFromPosition(root, selection.head, preferredPageIndex, preferredLineId);
   if (!collapsed && (!anchor || !head)) {
     // A RANGE end with no painted place, such as offset 0 before an anchored drawing
     // (`wp:anchor`, ECMA-376 Part 1, 20.4.2.3), which paints outside the line: highlight from

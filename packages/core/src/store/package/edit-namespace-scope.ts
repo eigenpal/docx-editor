@@ -7,12 +7,15 @@ import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
  * scope only on an element that declares or adds a binding, and copies the child list only
  * when a child changes: a structural edit hands this whole story-sized child lists, and
  * a per-node scope copy made every Enter cost the size of the body.
+ * Pass `previous` only for a node that occupied this position under
+ * the same inherited declarations.
  */
 export function bindConflictingPrefixes(
   node: OoxmlNode,
-  inherited: ReadonlyMap<string, string>
+  inherited: ReadonlyMap<string, string>,
+  previous?: OoxmlNode
 ): OoxmlNode {
-  if (node.kind === 'textValue') return node;
+  if (node === previous || node.kind === 'textValue') return node;
   let scope: ReadonlyMap<string, string> = inherited;
   let authored: Set<string> | null = null;
   if (node.namespaceBindings.length > 0) {
@@ -41,15 +44,25 @@ export function bindConflictingPrefixes(
   };
   bind(node.prefix, node.namespaceUri);
   for (const attribute of node.attributes) bind(attribute.prefix, attribute.namespaceUri);
+  // An edit to one w:p (CT_P, §17.3.1.22) can rebuild the entire
+  // w:body (CT_Body, §17.2.2). A new local binding, even one introduced
+  // above, changes the scope of every retained child too.
+  const added = additions as Map<string, string> | null;
+  const prior =
+    !added &&
+    previous &&
+    previous.kind !== 'textValue' &&
+    previous.id === node.id &&
+    previous.namespaceBindings === node.namespaceBindings
+      ? previous.children
+      : undefined;
   let children: OoxmlNode[] | null = null;
   for (let index = 0; index < node.children.length; index += 1) {
     const child = node.children[index]!;
-    const bound = bindConflictingPrefixes(child, scope);
+    const bound = bindConflictingPrefixes(child, scope, prior?.[index]);
     if (bound !== child && !children) children = node.children.slice(0, index);
     children?.push(bound);
   }
-  // Assigned inside `bind`, which flow analysis does not follow.
-  const added = additions as Map<string, string> | null;
   if (!added && !children) return node;
   return {
     ...node,

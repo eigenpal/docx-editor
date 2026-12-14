@@ -4,6 +4,8 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import { linesOf } from '../semantic-records.ts';
 import { everyStoryOrder } from '../document-order.ts';
 import { caretStops } from '../semantic-interaction.ts';
+import { orderedSpanBands, rangeBandsWithinLine } from '../line-geometry.ts';
+import { lineSegments } from '../line-segments.ts';
 import {
   selectionRects,
   keyedRangeRects,
@@ -177,4 +179,61 @@ test('many local ranges keep the same rectangles and order as a mixed selection'
   expect(mixed.size).toBe(7);
   const local = keyedRangeRects(doc, ranges, undefined, measurer);
   expect([...local]).toEqual([...mixed]);
+});
+
+test('dense review ranges match single range geometry across lines and paragraphs', () => {
+  const doc = layout('אבגדה '.repeat(24), 90, 'אבגדה');
+  const [first, second] = everyStoryOrder(doc);
+  const local = Array.from({ length: 80 }, (_, i) => ({
+    key: String(i),
+    from: { paragraphId: first!, offset: i },
+    to: { paragraphId: first!, offset: i + 3 },
+  }));
+  const spanning = {
+    key: 'cross',
+    from: { paragraphId: first!, offset: 85 },
+    to: { paragraphId: second!, offset: 2 },
+  };
+  const nested = {
+    key: 'nested',
+    from: { paragraphId: first!, offset: 1 },
+    to: { paragraphId: first!, offset: 82 },
+  };
+  for (const ranges of [
+    local,
+    local.slice().reverse(),
+    [local[0]!, nested, ...local.slice(1)],
+    [...local, spanning],
+  ]) {
+    const together = keyedRangeRects(doc, ranges, undefined, measurer);
+    for (const range of ranges) {
+      expect(together.get(range.key)).toEqual(
+        keyedRangeRects(doc, [range], undefined, measurer).get(range.key)
+      );
+    }
+  }
+});
+
+test('ordered whole spans keep justification, wrap jumps, duplicate ranges and fractional widths', () => {
+  const doc = layout('abcdefghijklmnop', 120, '', false);
+  const line = linesOf(doc)[0]!;
+  const segment = lineSegments(line)[0]!;
+  const first = segment.spans[0]!;
+  const spans = Array.from({ length: 8 }, (_, i) => ({
+    ...first,
+    text: 'ab',
+    range: { ...first.range, start: i * 2, end: i * 2 + 2 },
+    box: { ...first.box, x: i * 13.12, width: 10.37 },
+    wrapAdvanceBefore: i === 3 ? 2.75 : 0,
+  }));
+  const part = { ...segment, spans };
+  const measure = orderedSpanBands(part)!;
+  for (const { range } of spans) {
+    const expected = rangeBandsWithinLine(line, range.start, range.end, measurer, part);
+    expect(measure(range.start, range.end)).toEqual(expected);
+    expect(measure(range.start, range.end)).toEqual(expected);
+    expect(measure(range.start + 1, range.end)).toBeUndefined();
+  }
+  expect(orderedSpanBands({ ...part, spans: spans.slice().reverse() })).toBeUndefined();
+  expect(orderedSpanBands({ ...part, spans: [spans[0]!, ...spans] })).toBeUndefined();
 });

@@ -9,10 +9,7 @@ import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import { contentControlsIn } from '../package/content-control-nodes.ts';
 import { declaredLockOf, isBoundContentControl } from './tree-op-nodes.ts';
-import {
-  contentControlBindingRefusal,
-  contentControlLockRefusal,
-} from './tree-op-content-controls.ts';
+import { contentControlEditRefusal } from './tree-op-content-controls.ts';
 import type { RevisionOpAction } from './tree-op-revisions.ts';
 import type { RevisionAddress, TreeDocOp } from './tree-op-types.ts';
 import { REVISION_LOCAL_NAMES } from './revision-container-presence.ts';
@@ -70,8 +67,8 @@ export function guardKeepsOps(
   ops: readonly TreeDocOp[]
 ): 'locked-content' | 'bound-content' | null {
   for (const op of ops) {
-    if (contentControlLockRefusal(part, op)) return 'locked-content';
-    if (contentControlBindingRefusal(part, op)) return 'bound-content';
+    const refusal = contentControlEditRefusal(part, op);
+    if (refusal) return refusal === 'bound' ? 'bound-content' : 'locked-content';
   }
   return null;
 }

@@ -8,11 +8,11 @@ import {
   isInertMarker,
 } from './revision-marker-content.ts';
 import { retainedNestedRowSites } from './revision-table-preserve-nested.ts';
-import { unboundTableHistories } from './revision-table-unbound-history.ts';
-import { keepAlignmentRows } from './revision-table-alignment-rows.ts';
+import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
+import { alignedTables, keepAlignmentRows } from './revision-table-alignment-rows.ts';
 import { trimDecidedExceptions } from './revision-row-exceptions.ts';
 import { restoreDecisionEmptiedControls } from './content-control-prompt-restore.ts';
-import { syncDecidedControlStates } from './content-control-decision-state.ts';
+import { decidedControls, syncDecidedControlStates } from './content-control-decision-state.ts';
 import { implicitTableRowProperties } from './revision-table-implicit-height.ts';
 import { ordinaryMoveRanges, planOrdinaryMoves } from './revision-move-ranges.ts';
 import {
@@ -171,8 +171,7 @@ const subtreeSitesCache = new WeakMap<OoxmlNode, readonly RevisionSite[]>();
  * Every revision-bearing element in the part, with the classification that decides whether it
  * can be resolved.
  *
- * One walk, so accept-all does not pay a traversal per revision — and paragraphs the last
- * commit did not touch are answered from {@link paragraphSitesCache} rather than re-walked.
+ * Reuse unchanged paragraphs and tables from subtreeSitesCache.
  */
 function collectRevisionSitesIn(
   part: OoxmlPart,
@@ -414,7 +413,7 @@ export function revisionStructuralReach(
   }
   const moves = planOrdinaryMoves(
     options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
-    collectRevisionSitesIn(part, options?.scopeRootId),
+    reachSites,
     new Set(matched.map((site) => site.node.id)),
     action
   );
@@ -760,7 +759,7 @@ export function resolveRevisions(
     return { ok: false, reason: 'invalid-property-value' };
   }
   const sites = collectRevisionSitesIn(part, options?.scopeRootId);
-  const unboundHistories = unboundTableHistories(part, sites);
+  const { unboundHistories, boundAlignments } = tableHistoryDecisions(part, sites);
   const retainedRows = retainedNestedRowSites(part, sites, action);
   let matched = matchingRevisionSites(
     sites,
@@ -965,11 +964,15 @@ export function resolveRevisions(
   if (rebuilt.length !== 1 || root === undefined || root.kind === 'textValue') {
     return { ok: false, reason: 'tree-invariant' };
   }
-  const replaced = replaceChildren(part, part.root.id, root.children, options);
+  // Read w:tblPrChange (CT_TblPrChange, §17.13.5.34) and its rows
+  // before replaceChildren transfers the index to the edited root.
+  const rowHistory = alignedTables(part, boundAlignments);
   const decided = new Set(matched.map((site) => site.node.id));
+  const controls = decidedControls(part, decided);
+  const replaced = replaceChildren(part, part.root.id, root.children, options);
   const kept = new Set(rejected.map((site) => site.node.id));
   const aligned =
-    replaced.ok && keepAlignmentRows(part, sites, kept, action, replaced.part, options);
+    replaced.ok && keepAlignmentRows(rowHistory, kept, action, replaced.part, options);
   const trimmed = aligned && trimDecidedExceptions(part, rejected, aligned, options);
   const settled = trimmed && rowMoves.settle(trimmed, plan.mint, options);
   if (!settled) {
@@ -978,8 +981,7 @@ export function resolveRevisions(
   return {
     ok: true,
     part: syncDecidedControlStates(
-      part,
-      decided,
+      controls,
       restoreDecisionEmptiedControls(part, decided, settled, options),
       options
     ),

@@ -138,6 +138,19 @@ const REVIEW_DISPLAY_MODES: readonly ReviewDisplayMode[] = [
   'original',
 ];
 
+// One synchronous execution checks the listed changes, then includes any
+// unlisted records in the write. Only an identical decision on the same
+// immutable part can reuse that check. Never carry a plan across commands.
+type CheckedPlans = Map<
+  OoxmlPart,
+  {
+    action: 'accept' | 'reject';
+    explicit: boolean;
+    keys: readonly string[] | undefined;
+    plan: ReturnType<typeof planRevisionBatch>;
+  }
+>;
+
 /** Review commands share navigation, mutation gates, and atomic story resolution. */
 export function createReviewCommands(deps: ReviewCommandDependencies) {
   // A replacement is one change, so it is one stop in every review layout: a deletion and the
@@ -244,19 +257,26 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
     const swept = withUnlisted ? keylessUnlisted(command, unlisted) : [];
     for (const item of swept) selected.add(reviewItemKey(item));
     const place = (item: ReviewRevisionItem) => {
-      const scope = deps.scope(item);
       const part = partOfNodeId(deps.surface()!.session, revisionSiteNodeIdsOf(item)[0]);
       if (!part) return;
       let group = scopes.get(part.name);
       if (!group) {
-        group = { scope, part, keys: [] };
+        group = { scope: deps.scope(item), part, keys: [] };
         scopes.set(part.name, group);
       }
       const key = reviewItemKey(item);
       if (selected.delete(key)) group.keys.push(key);
     };
-    for (const item of items) place(item);
-    for (const item of swept) place(item);
+    // Keep the first scope for each part. Once a keyed selection is
+    // complete, later entries could only add parts with no operations.
+    for (const item of items) {
+      if (!unfilteredDocument && !selected.size) break;
+      place(item);
+    }
+    for (const item of swept) {
+      if (!unfilteredDocument && !selected.size) break;
+      place(item);
+    }
     // A key a caller saved can name a record that has since lost its card; it still resolves.
     const named = new Set(command.keys ?? []);
     if (named.size > 0 && selected.size > 0) {
@@ -293,7 +313,8 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
   };
   const bulkPlan = (
     command: Extract<EditorCommand, { type: 'resolveAllReviewChanges' }>,
-    withUnlisted = false
+    withUnlisted = false,
+    checked?: CheckedPlans
   ) => {
     const { scopes, missing, unfilteredDocument, silent } = selection(command, withUnlisted);
     const resolved: RevisionBatchResult['resolved'][number][] = [];
@@ -302,17 +323,23 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       .map((key) => ({ key, reason: 'unknown-revision' }));
     const plans: { scope: StoryScope; part: OoxmlPart; ops: readonly TreeDocOp[] }[] = [];
     let remaining = 0;
-    for (const { scope, part, keys } of scopes) {
+    for (const { scope, part, keys: selected } of scopes) {
+      const keys = unfilteredDocument ? undefined : selected;
+      const explicit = command.keys !== undefined;
+      const prior = checked?.get(part);
       // The editor reports its own queue as what remains; see `countRemaining`.
-      const plan = planRevisionBatch(
-        part,
-        command.action,
-        unfilteredDocument ? undefined : keys,
-        undefined,
-        // Keys a caller names are decided as card decisions on them would be, as the API's
-        // named revisions are; only an author filter keeps the stricter rule.
-        { countRemaining: false, explicit: command.keys !== undefined }
-      );
+      // An explicit choice follows the card decision. An author filter is stricter.
+      const plan =
+        prior?.action === command.action &&
+        prior.explicit === explicit &&
+        prior.keys?.length === keys?.length &&
+        (!keys || keys.every((key, i) => key === prior.keys![i]))
+          ? prior.plan
+          : planRevisionBatch(part, command.action, keys, undefined, {
+              countRemaining: false,
+              explicit,
+            });
+      if (!withUnlisted) checked?.set(part, { action: command.action, explicit, keys, plan });
       for (const entry of plan.result.resolved) if (!silent.has(entry.key)) resolved.push(entry);
       for (const entry of plan.result.skipped) if (!silent.has(entry.key)) skipped.push(entry);
       remaining += plan.result.remaining;
@@ -485,7 +512,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
     if (moved) deps.activate(moved.key);
     return { ok: true, changed: true, revisionAuthors: result };
   };
-  const can = (requested: EditorCommand): CanResult | null => {
+  const can = (requested: EditorCommand, checked?: CheckedPlans): CanResult | null => {
     const command = documentReviewDecisionOf(requested) ?? requested;
     if (command.type === 'setReviewChangesAuthor') return planSetAuthor(command).gate;
     if (
@@ -520,7 +547,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
     if (protectedWrite) return protectedWrite;
     const invalidSelection = selectionRefusal(command);
     if (invalidSelection) return invalidSelection;
-    const { result, groups, partOps } = bulkPlan(command);
+    const { result, groups, partOps } = bulkPlan(command, false, checked);
     if (command.unsupported === 'fail' && result.skipped.length)
       return { ok: false, code: 'unsupported', reason: SOME_UNRESOLVABLE_REFUSAL };
     if (!result.resolved.length && !groups.length && !partOps.length)
@@ -618,7 +645,9 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
     )
       return null;
     deps.surface()?.flushPendingInput();
-    const gate = can(command);
+    const checked: CheckedPlans | undefined =
+      command.type === 'resolveAllReviewChanges' ? new Map() : undefined;
+    const gate = can(command, checked);
     if (!gate) return null;
     if (!gate.ok) {
       if (
@@ -630,7 +659,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
         ready().ok &&
         !deps.viewing()
       ) {
-        const { result } = bulkPlan(command);
+        const { result } = bulkPlan(command, false, checked);
         return {
           ...gate,
           revisions: {
@@ -672,7 +701,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
       return result;
     }
     if (command.type !== 'resolveAllReviewChanges') return null;
-    const { groups, partOps, result } = bulkPlan(command, true);
+    const { groups, partOps, result } = bulkPlan(command, true, checked);
     let applied: { committed: boolean; reason?: unknown } | undefined;
     const refused = surface.commitReviewOps((historyToken) => {
       applied = surface.session.applyTreeOpsAtomic(groups, { partOps, historyToken });
@@ -718,7 +747,7 @@ export function createReviewCommands(deps: ReviewCommandDependencies) {
         deps.report.tracked
       )
     : resolveReviewItemNow;
-  return { can, exec, resolveReviewItem };
+  return { can: (command: EditorCommand) => can(command), exec, resolveReviewItem };
 }
 
 function nextFromCaret(
