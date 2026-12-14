@@ -58,7 +58,7 @@
     "@docx-editor.dev/fonts-cjk": "workspace:*",
     "@docx-editor.dev/pro": "workspace:*",
     "dejavu-fonts-ttf": "^2.37.3",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "license-check-and-add": "^4.0.5",
     "pdfjs-dist": "6.5.438",
     "typescript7": "npm:typescript@^7.0.2"
