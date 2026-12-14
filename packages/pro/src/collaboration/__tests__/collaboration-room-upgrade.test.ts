@@ -359,6 +359,56 @@ for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
   });
 }
 
+test.each(['slow', 'stalled'] as const)(
+  'a retry recovers from a %s storage release',
+  async (mode) => {
+    const memory = memoryStorage();
+    const roomId = await storedRoom(memory, 'RETRY');
+    let finishRelease!: () => void;
+    const released = new Promise<void>((resolve) => {
+      finishRelease = resolve;
+    });
+    let first = true;
+    const extension = collaborationServerExtension({
+      holdMs: mode === 'stalled' ? 300 : 30_000,
+      storage: {
+        ...memory.storage,
+        async hold(name, holder, owner) {
+          if (!holder && first) {
+            first = false;
+            if (mode === 'stalled') return new Promise<void>(() => {});
+            await released;
+          }
+          return memory.storage.hold!(name, holder, owner);
+        },
+      },
+    });
+    let deny = true;
+    const server = new Hocuspocus({
+      extensions: [extension],
+      quiet: true,
+      async afterLoadDocument() {
+        if (deny) throw new Error('Rejected by host');
+      },
+    });
+    try {
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+      deny = false;
+      const retry = server.openDirectConnection(roomId);
+      if (mode === 'slow') setTimeout(finishRelease, 0);
+      const connection = await retry;
+      try {
+        expect(memory.holders.has(roomId)).toBe(true);
+      } finally {
+        await connection.disconnect();
+      }
+    } finally {
+      finishRelease();
+      await extension.onDestroy();
+    }
+  }
+);
+
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();
   const desk = workspace();

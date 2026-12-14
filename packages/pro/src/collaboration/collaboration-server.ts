@@ -197,6 +197,8 @@ export function collaborationServerExtension(
   const superseded = new Set<string>();
   /** Open rooms this server holds in storage. */
   const held = new Map<string, CollaborationRoomHolder>();
+  // Hocuspocus can start another load before asynchronous cleanup of a rejected hook finishes.
+  const failedReleases = new Map<string, Promise<void>>();
   const roomNames = new WeakMap<Y.Doc, string>();
   const renewing = new WeakSet<CollaborationRoomHolder>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
@@ -278,6 +280,8 @@ export function collaborationServerExtension(
 
   const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
     if (!store.hold || holdMs === 0) return;
+    const releasing = failedReleases.get(roomName);
+    if (releasing) await releasing;
     const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
     if ((await store.hold(roomName, holder, null)) === false) {
       const current = await store.load(roomName);
@@ -305,7 +309,22 @@ export function collaborationServerExtension(
   const discardLoad = async (name: string): Promise<void> => {
     lastDigest.delete(name);
     superseded.delete(name);
-    await releaseHold(name);
+    const holder = held.get(name);
+    if (!holder) return;
+    // Wait only until this lease expires. Storage still decides whether the next claim succeeds.
+    const wait = Math.max(0, Math.min(holder.until - Date.now(), 2_147_483_647));
+    let timer: ReturnType<typeof setTimeout>;
+    const expired = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, wait);
+    });
+    const release = Promise.race([releaseHold(name), expired]);
+    failedReleases.set(name, release);
+    try {
+      await release;
+    } finally {
+      clearTimeout(timer!);
+      failedReleases.delete(name);
+    }
   };
 
   const stopHolds = (): void => {
