@@ -193,7 +193,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | --- | --- | --- |
 | `room-upgraded` | The server upgraded a stored room. | None, when `hidden` is 0. |
 | `rooms-drained` | The server requested confirmation before shutdown. | Compare `asked` and `answered`. Keep the previous build available if a tab did not answer. |
-| `room-upgrade-deferred` | Another server holds the room. | Wait for release. Check routing and lease renewal if this repeats. |
+| `room-upgrade-deferred` | Another server holds the room, or a lock operation is pending. | Check `heldBy`. For this server, check pending renewals and releases. For another server, check routing and wait for release. |
 | `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
 | `room-export-backfilled` | The server created a missing or outdated export. | No action required. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
@@ -222,7 +222,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 
 | Code on the client | Cause | Fix |
 | --- | --- | --- |
-| `room-upgrade-pending` | The room is draining, recovering, or waiting for another server to release it. | Keep the tab open. Retry if the initial join times out. |
+| `room-upgrade-pending` | The room is draining, recovering, or waiting for a storage lock or a pending release. | Keep the tab open. Retry if the initial join times out. |
 | `collaboration-server-outdated` | The server needs an update. | Wait for the server deployment. Retry if the initial join times out. |
 | `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |

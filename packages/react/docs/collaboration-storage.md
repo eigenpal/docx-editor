@@ -202,8 +202,11 @@ When the SDK provides `collaborationUpgradeActionOf`, pass the failure code to i
 | Failure code | Action | Message for the participant |
 | --- | --- | --- |
 | `collaboration-client-outdated` | `reload` | Save a local copy of pending edits. Then reload the app. |
-| `collaboration-server-outdated` or `room-upgrade-pending` | `wait` | Keep this tab open while the server updates. Retry if the first connection times out. |
+| `collaboration-server-outdated` | `wait` | Keep this tab open while the server updates. |
+| `room-upgrade-pending` | `wait` | Keep this tab open while the room reconnects. Retry if the first connection times out. |
 | `collaboration-format-mismatch` | `null` | The app and server use different formats. Save a local copy and contact support. |
+
+If a room load fails, the server releases the lock and discards queued saves from that load. A retry can return `room-upgrade-pending` until the previous storage operation finishes. If retries continue, check your storage adapter for a stalled release or renewal. Configure storage timeouts that cancel the write before the adapter reports a failure.
 
 A `null` result gives no instruction to refresh. Inspect the original error. For `saved-room-unavailable`, check the server logs and the stored export. See the [room server guide](https://www.docx-editor.dev/docs/2.x/pro/collaboration-server) for recovery steps.
 

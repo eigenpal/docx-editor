@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A failed room load could retain a storage lock.",
+  "after": "The server releases the lock and discards queued saves from a failed load.",
+  "reason": "The server checks the load result before saving. Stored room data and operations stay the same.",
+  "tests": ["packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts"],
+  "changeset": "release-refused-room",
+  "migration": null
+}

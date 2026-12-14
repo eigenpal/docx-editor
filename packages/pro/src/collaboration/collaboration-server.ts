@@ -186,15 +186,24 @@ export function collaborationServerExtension(
   if (!Number.isFinite(holdMs) || holdMs < 0) {
     throw new TypeError('holdMs must be a number of milliseconds, 0 or more.');
   }
-  let instance: CollaborationServerInstance | null = null;
+  let instance:
+    | (CollaborationServerInstance & {
+        readonly loadingDocuments?: ReadonlyMap<string, Promise<Y.Doc>>;
+      })
+    | null = null;
   /** The digest of the state this server last read or stored, for each open room. */
   const lastDigest = new Map<string, string | null>();
   /** Open rooms that storage replaced under this server. Their state is never stored. */
   const superseded = new Set<string>();
   /** Open rooms this server holds in storage. */
   const held = new Map<string, CollaborationRoomHolder>();
+  // A delayed release or renewal still identifies its owner by serverId after lease expiry.
+  // Never reuse that identity for this room until storage finishes the previous operation.
+  const releasing = new Set<string>();
   const roomNames = new WeakMap<Y.Doc, string>();
-  const renewing = new WeakSet<CollaborationRoomHolder>();
+  // A retry reuses the room name and server ID, but has a different document.
+  const loadResults = new WeakMap<Y.Doc, Promise<boolean>>();
+  const renewing = new Set<string>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
   /** The sockets of each room that hold the upgrade protocol. */
   const capable = new Map<string, Set<string>>();
@@ -255,8 +264,8 @@ export function collaborationServerExtension(
         conflict(roomName);
         continue;
       }
-      if (renewing.has(previous)) continue;
-      renewing.add(previous);
+      if (renewing.has(roomName)) continue;
+      renewing.add(roomName);
       const next = { ...previous, until: Date.now() + holdMs };
       void Promise.resolve()
         .then(() => store.hold?.(roomName, next, serverId))
@@ -268,12 +277,16 @@ export function collaborationServerExtension(
         .catch(() => {
           // Retry only while the last confirmed hold remains valid.
         })
-        .finally(() => renewing.delete(previous));
+        .finally(() => renewing.delete(roomName));
     }
   };
 
   const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
     if (!store.hold || holdMs === 0) return;
+    if (releasing.has(roomName) || renewing.has(roomName)) {
+      emit({ type: 'room-upgrade-deferred', roomName, heldBy: serverId });
+      throw refusal('room-upgrade-pending');
+    }
     const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
     if ((await store.hold(roomName, holder, null)) === false) {
       const current = await store.load(roomName);
@@ -291,11 +304,42 @@ export function collaborationServerExtension(
   const releaseHold = async (roomName: string): Promise<void> => {
     if (!held.delete(roomName)) return;
     if (held.size === 0) stopHolds();
+    releasing.add(roomName);
     try {
       await storage?.hold?.(roomName, null, serverId);
     } catch {
       // Storage expires the hold if a release fails.
+    } finally {
+      releasing.delete(roomName);
     }
+  };
+
+  const discardRoom = (name: string): Promise<void> => {
+    exportedAt.delete(name);
+    staleExports.delete(name);
+    unsaved.delete(name);
+    lastDigest.delete(name);
+    capable.delete(name);
+    superseded.delete(name);
+    return releaseHold(name);
+  };
+
+  // The host skips afterUnloadDocument if a later load hook fails. Observe the
+  // full load here, but only wait in the save path. The load awaits our hook.
+  const trackLoadResult = (name: string, document: Y.Doc): void => {
+    const loading = instance?.loadingDocuments?.get(name);
+    if (!loading) return;
+    const accepted = loading.then(
+      () => {
+        loadResults.delete(document);
+        return true;
+      },
+      () => {
+        void discardRoom(name);
+        return false;
+      }
+    );
+    loadResults.set(document, accepted);
   };
 
   const stopHolds = (): void => {
@@ -507,6 +551,10 @@ export function collaborationServerExtension(
     payload: CollaborationServerStore,
     force = false
   ) => {
+    // A later hook can edit the document and queue a save before it refuses the load.
+    // Check that document before reading the current room's digest or lock.
+    const accepted = loadResults.get(payload.document);
+    if (accepted && !(await accepted)) return;
     const roomName = payload.documentName;
     // Storage holds a room that replaced this one. Its clients reconnect and load that room.
     if (superseded.has(roomName)) return;
@@ -690,10 +738,10 @@ export function collaborationServerExtension(
         await loadFromStorage(storage, payload);
         if (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
           throw refusal('room-upgrade-pending');
+        trackLoadResult(name, payload.document);
       } catch (error) {
-        lastDigest.delete(name);
-        superseded.delete(name);
-        await releaseHold(name);
+        loadResults.set(payload.document, Promise.resolve(false));
+        void discardRoom(name);
         throw error;
       }
     },
@@ -725,14 +773,7 @@ export function collaborationServerExtension(
       }
     },
     async afterUnloadDocument(payload: { readonly documentName: string }): Promise<void> {
-      const roomName = payload.documentName;
-      exportedAt.delete(roomName);
-      staleExports.delete(roomName);
-      unsaved.delete(roomName);
-      lastDigest.delete(roomName);
-      capable.delete(roomName);
-      superseded.delete(roomName);
-      await releaseHold(roomName);
+      await discardRoom(payload.documentName);
     },
     async onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
       instance = payload.instance;
