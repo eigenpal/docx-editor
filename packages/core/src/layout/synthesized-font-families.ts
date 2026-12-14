@@ -68,6 +68,8 @@ export function complexSymbolFieldFonts(
     const spec = parseSymbolInstruction(instruction);
     if (!spec) return;
     if (spec.font) families.push(spec.font);
+    // Unicode emoji keep their code point. The symbol-font mappings in symbolFieldGlyph
+    // currently produce text symbols. If they gain emoji, inspect the mapped glyph here too.
     noteText?.(String.fromCodePoint(spec.code));
   };
   const noteEffectiveSymbol = (): void => {

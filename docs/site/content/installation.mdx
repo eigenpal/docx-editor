@@ -38,7 +38,7 @@ Add optional packages as your app needs them:
 ## Upgrade from 2.44
 
 - The base font package excludes Twemoji Mozilla and Noto Emoji. To keep emoji coverage, [load the fonts in the editor](/docs/2.x/guides/fonts#load-emoji-fonts-on-demand) and [prepare them for PDF export](/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export). Include the separate emoji notices when you distribute these fonts.
-- PDF export defaults to `fidelityPolicy: 'best-effort'`. To keep rejecting unsupported or approximate output, [set `fidelityPolicy: 'strict'`](/docs/2.x/export/pdf/api#set-options).
+- PDF export defaults to `fidelityPolicy: 'best-effort'`. Check `result.diagnostics` for `missing-glyph` before you publish a PDF. To keep rejecting unsupported or approximate output, [set `fidelityPolicy: 'strict'`](/docs/2.x/export/pdf/api#set-options).
 
 ## Check runtime requirements
 
