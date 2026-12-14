@@ -5,7 +5,6 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A pool of worker threads that convert documents in parallel, and batch helpers on top of it.
 import { availableParallelism } from 'node:os';
-import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { ExportResourceError } from '@docx-editor.dev/core/export';
 import { timeLimitMessage } from './context.ts';
@@ -60,20 +59,18 @@ export function timerDelay(ms: number): number {
 
 const EMPTY = new Uint8Array(0);
 
-declare const __filename: string;
-
 /**
  * The worker script beside this module. The source runs `pool-worker.ts`. Both builds run the
  * ES module `pool-worker.js`: a worker thread loads an ES module whatever the parent's format is,
  * so the package ships the conversion code once and not a second time for CommonJS.
+ *
+ * The build rewrites this one line per format (`poolWorkerUrl` in tsup.config.ts). Each build then
+ * names the worker only as a literal `new URL('./pool-worker.js', …)`. Bundlers and file tracers,
+ * such as Next.js Turbopack, resolve that form statically, dead branches included. Any other form
+ * in the shipped code made them read the declaration files as code and failed the consumer build.
  */
 function workerScript(): URL {
-  // The source and the ESM build have `import.meta.url`. The CommonJS build has an empty
-  // `import.meta`, and its own module-scoped `__filename`. A global `__filename` in an ES module
-  // process, such as one from `node -e`, is never read.
-  const meta: unknown = import.meta.url;
-  const here = typeof meta === 'string' && meta !== '' ? meta : pathToFileURL(__filename).href;
-  return new URL(here.endsWith('.ts') ? './pool-worker.ts' : './pool-worker.js', here);
+  return new URL('./pool-worker.ts', import.meta.url);
 }
 
 /**
