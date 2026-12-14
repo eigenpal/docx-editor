@@ -30,6 +30,48 @@ test('a left-aligned paragraph starts on the device grid', async () => {
   expect(onGrid(xs[0]!)).toBe(true);
 });
 
+function numbered(body: string, suffix: 'space' | 'tab'): Uint8Array {
+  const paragraph =
+    '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+    '<w:ind w:left="0" w:firstLine="0"/></w:pPr>' +
+    body +
+    '</w:p>';
+  const content =
+    suffix === 'space'
+      ? paragraph
+      : '<w:tbl><w:tblPr><w:tblW w:w="6300" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+        '<w:tblCellMar><w:left w:type="dxa" w:w="60"/><w:right w:type="dxa" w:w="60"/></w:tblCellMar></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="780"/><w:gridCol w:w="5520"/></w:tblGrid>' +
+        '<w:tr><w:tc><w:tcPr><w:tcW w:w="780" w:type="dxa"/></w:tcPr>' +
+        paragraph +
+        '</w:tc><w:tc><w:tcPr><w:tcW w:w="5520" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>';
+  return docx(content + SECTION, {
+    'word/_rels/document.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
+    'word/numbering.xml':
+      '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
+      `<w:suff w:val="${suffix}"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>` +
+      '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
+      '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+  });
+}
+
+test.each([
+  ['an empty numbered cell', 'tab', '', 66.72],
+  ['a tab before the cell text', 'tab', '<w:r><w:t>X</w:t></w:r>', 66.72],
+  ['a space before the paragraph text', 'space', '<w:r><w:t>X</w:t></w:r>', 63.84],
+] as const)(
+  'the list number keeps its own grid origin with %s',
+  async (_title, suffix, text, x) => {
+    const result = await exportPdf(numbered(text, suffix), { useSystemFonts: false });
+    const positions = await glyphPositions(result.bytes, true);
+    expect(positions.length).toBeGreaterThanOrEqual(2);
+    expect(positions[0]!).toBeCloseTo(x, 3);
+  }
+);
+
 test('body text keeps the authored indent from the rounded margin', async () => {
   const section = SECTION.replace('w:left="1276"', 'w:left="1280"');
   const line = (indent: string, alignment: string) =>

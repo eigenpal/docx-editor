@@ -240,11 +240,15 @@ function fixedCellEdge(
  * Span boxes are relative to the story origin, so the paragraph and line boxes are NOT added:
  * inside a table cell all three carry the same cell offset, and adding them counts it twice.
  */
-export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
+export function paragraphGridOffsetX(visit: SemanticSpanVisit, marker = false): number {
   const alignment = visit.paragraph.alignment;
+  // ECMA-376 Part 1 §17.3.1.19 w:numPr (CT_NumPr) places the marker
+  // before the paragraph text. Round its origin at the paragraph margin.
+  // Neither w:suff (CT_LevelSuffix, §17.9.28) nor the caret in an empty
+  // cell determines where w:lvlText (CT_LevelText, §17.9.11) starts.
   const textX =
     visit.storyOrigin.x +
-    (alignment === 'both' || alignment === 'left'
+    (!marker && (alignment === 'both' || alignment === 'left')
       ? textStartX(visit.line, alignment === 'both')
       : visit.paragraph.box.x);
   const origin = textGridOrigin(visit, textX);
