@@ -38,7 +38,7 @@ import {
   diffTokens,
   tokensOfParagraph,
   tokensOfText,
-  typedStartIn,
+  spliceStartIn,
   type Step,
   type Token,
 } from './paragraph-text-diff.ts';
@@ -817,7 +817,7 @@ export function applyInlinePlan(
   /** The id of the cut this edit pastes (`paragraph-text-cut-moves.ts`). */
   pastedCut?: SharedClipboardMove
 ): InlineWritten {
-  const typed = plan.typed;
+  const splice = plan.splice;
   const embedsAfter = new Set<string>();
   // Block children are records the record pipeline writes; the rest is shared text.
   const writes: (ParagraphWrite<Token> & {
@@ -873,7 +873,7 @@ export function applyInlinePlan(
       text,
       before,
       after: tokens,
-      steps: diffTokens(before, tokens, true, typed && typedStartIn(after, typed)),
+      steps: diffTokens(before, tokens, true, splice && spliceStartIn(after, splice)),
       identities: shown?.identities.ids ?? [],
       shownIdentities: shown?.identities ?? null,
       hidden: shown?.hidden ?? new Set(),

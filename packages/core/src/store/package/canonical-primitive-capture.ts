@@ -203,8 +203,8 @@ export function truncateJournalCapture(mark: number): void {
 let spliceHints: ReadonlyMap<string, number> | null = null;
 
 /**
- * Run an edit with the offset in each text value where it inserts. A text compared before and
- * after cannot tell which of two equal letters is new, so the lowering asks these first.
+ * Run an edit with the offset it names in each text value. Comparing the text
+ * alone cannot tell which of two equal letters the author added or removed.
  */
 export function withTextSpliceHints<T>(hints: ReadonlyMap<string, number>, run: () => T): T {
   const outer = spliceHints;
@@ -216,7 +216,7 @@ export function withTextSpliceHints<T>(hints: ReadonlyMap<string, number>, run: 
   }
 }
 
-/** Where the running edit inserts into a text value, when it said. */
+/** Where the running edit starts in a text value, when it said. */
 export function textSpliceHint(logicalId: string): number | undefined {
   return spliceHints?.get(logicalId);
 }

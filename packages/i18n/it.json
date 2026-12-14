@@ -1376,7 +1376,8 @@
     "trackedChange": "Modifica tracciata",
     "changeAnnouncement": "{change} di {author}: {text}",
     "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata.",
-    "emptyInBalloons": "In questo riquadro non sono visualizzati elementi. Le revisioni visibili si aprono nei fumetti."
+    "emptyInBalloons": "In questo riquadro non sono visualizzati elementi. Le revisioni visibili si aprono nei fumetti.",
+    "commentTargetLost": "La selezione originale è cambiata. Copia la bozza, annullala e seleziona di nuovo il testo."
   },
   "textFormField": {
     "title": "Opzioni campo di testo del modulo",

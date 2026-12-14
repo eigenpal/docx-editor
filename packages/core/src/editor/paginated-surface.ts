@@ -295,7 +295,8 @@ import type {
   ScaleMutableSurface,
   SurfaceEditingMode,
 } from './paginated-surface-contract.ts';
-import type { ExecResult, SelectionPin, ViewScope } from '../contracts/editor.ts';
+import { createSelectionPins } from './surface-selection-pins.ts';
+import type { ExecResult, ViewScope } from '../contracts/editor.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import { suggestingRefusalIn } from './surface-suggesting-structure.ts';
 import { wholeTableDeletionPlan } from './table-select-plan.ts';
@@ -308,7 +309,6 @@ import {
   clampedToDocument,
   collapsedAt,
   cellsPlainText,
-  orderedRangeOf,
   rangePlainText,
   surfaceSelectionMarkRects,
   type RangeDeletionPlan,
@@ -716,49 +716,6 @@ export function mountPaginatedSurface(
   /** Form-fill Tab navigation between editable controls. */
   let formFillMode = false;
 
-  /**
-   * A range pinned to stay VISIBLY selected while the focus is somewhere else.
-   *
-   * A document has one selection. The moment a panel focuses an input of its own, the browser
-   * moves that selection into the input and the text the user highlighted stops looking
-   * highlighted — which is exactly when they most need to see what the panel is about to act
-   * on. The range stays lit; this is how.
-   *
-   * It is a SIBLING of `selection`, not a replacement: the model selection is untouched, so
-   * the op the panel finally runs still addresses the same characters. This only decides what
-   * the overlay draws, and how long the panel is entitled to stay open.
-   */
-  let retainedSelection: SemanticSelection | null = null;
-  const retainedSelections = new Map<SelectionPin, SemanticSelection>();
-
-  function restoreLatestRetainedSelection(): void {
-    retainedSelection = null;
-    for (const retained of retainedSelections.values()) retainedSelection = retained;
-  }
-
-  /** Document-order comparison of two positions: negative, zero or positive. */
-  function comparePositions(a: SemanticPosition, b: SemanticPosition): number {
-    if (a.paragraphId === b.paragraphId) return a.offset - b.offset;
-    const order = paragraphOrder();
-    return order.indexOf(a.paragraphId) - order.indexOf(b.paragraphId);
-  }
-
-  /**
-   * Drop the retained range once the caret leaves it.
-   *
-   * "Leaves" is inclusive of both edges, so clicking at either end of your own selection is
-   * still inside it. A COLLAPSED retained position (Ctrl+K with nothing selected) is left the
-   * moment the caret moves at all, which is the same rule with a zero-width range.
-   */
-  function releaseRetainedIfEscaped(next: SemanticSelection): void {
-    if (!retainedSelection) return;
-    const { from, to } = orderedRangeOf(editingLayout(), retainedSelection);
-    const head = next.head;
-    if (comparePositions(head, from) >= 0 && comparePositions(head, to) <= 0) return;
-    retainedSelections.clear();
-    retainedSelection = null;
-  }
-
   // Stored caret formats are local preferences, anchored to one logical position.
   let pendingFormats: PendingFormat = null;
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
@@ -975,11 +932,22 @@ export function mountPaginatedSurface(
 
   const hfOutsideBox = () => storyOutsideTextbox(textboxEditing, hfScope);
   const paragraphOrder = () => scopedDocumentOrder(editingLayout(), hfOutsideBox(), noteScopeId());
-  const remoteCaret = createRemoteCaret({
-    textOf: (id) => textOf(id),
+  function comparePositions(a: SemanticPosition, b: SemanticPosition): number {
+    if (a.paragraphId === b.paragraphId) return a.offset - b.offset;
+    const order = paragraphOrder();
+    return order.indexOf(a.paragraphId) - order.indexOf(b.paragraphId);
+  }
+  const remotePositions = {
+    textOf: (id: string) => textOf(id),
     order: paragraphOrder,
     carried: () => carriedSelectionOf(collaborationSession),
-  });
+  };
+  const selectionPins = createSelectionPins(
+    comparePositions,
+    remotePositions,
+    collaborationSession
+  );
+  const remoteCaret = createRemoteCaret(remotePositions);
   // Phase timers, one slot per phase rather than a log: the state reports the LAST pass,
   // and a host that wants history samples `onChange`. `performance.now()` where the host
   // has one — monotonic, sub-millisecond — and wall clock where it does not (a bare test
@@ -1910,6 +1878,7 @@ export function mountPaginatedSurface(
     // A peer's edit can delete selected cells: the rectangle keeps the cells left, or ends.
     cellSelection = remapCellSelection(layout, cellSelection);
     const mapped = remoteCaret.map(selection);
+    selectionPins.publish();
     const carried = cellSelection?.text ?? mapped;
     // Peers see this caret move too, or they keep painting it at the old offset. It is a model
     // move: until the next paint, the browser still shows the old caret, which must not win.
@@ -1983,12 +1952,13 @@ export function mountPaginatedSurface(
     readingAnchor.note(modelChange.origin === ORIGIN_IDS.mutationRemote);
     if (modelChange.origin === ORIGIN_IDS.mutationRemote) {
       noteRemoteChange(modelChange);
-      remoteCaret.note(
-        selection,
-        modelChange.dirty,
-        currentLayout.revision === modelChange.fromRevision
-      );
-    } else remoteCaret.noteLocal();
+      const layoutCurrent = currentLayout.revision === modelChange.fromRevision;
+      remoteCaret.note(selection, modelChange.dirty, layoutCurrent);
+      selectionPins.noteRemote(layoutCurrent);
+    } else {
+      remoteCaret.noteLocal();
+      selectionPins.noteLocal();
+    }
     scheduler.notify(modelChange);
     noteOps?.documentChanged();
   });
@@ -3462,7 +3432,7 @@ export function mountPaginatedSurface(
     // Moving the caret discards a stored caret format. Landing back on the
     // exact armed position (the mirror re-adopting the same caret) keeps it.
     reconcilePendingWith(next);
-    releaseRetainedIfEscaped(next);
+    selectionPins.releaseIfEscaped(next);
     const previousActive = contentControlAtCaret()?.id ?? null;
     const previousToc = tocAtPosition(session.part(), selection.head)?.id;
     retireActivationPin();
@@ -3549,7 +3519,7 @@ export function mountPaginatedSurface(
       if (!selectionsEqual(next, selection)) typingContinuation.clear();
       if (!selectionsEqual(next, selection)) clearPromptBoundary();
       reconcilePendingWith(next);
-      releaseRetainedIfEscaped(next);
+      selectionPins.releaseIfEscaped(next);
       retireActivationPin();
       selection = next;
       followOpenNoteToHead(noteOps, editingLayout(), next);
@@ -3993,6 +3963,7 @@ export function mountPaginatedSurface(
     // in a long document otherwise built one element for each paragraph mark of every page.
     // A scroll that materializes other pages paints again (`render`), and draws theirs.
     const pages = materializedSet;
+    const retainedSelection = selectionPins.current();
     const rects = cellSelection
       ? cellSelectionRects(currentLayout, cellSelection.cellIds).filter(
           (rect) => !pages || pages.has(rect.pageIndex)
@@ -4976,18 +4947,14 @@ export function mountPaginatedSurface(
     saveSteps: () => saveSurfaceDocumentSteps(surface, container, () => destroyed),
     isInsideToc: (paragraphId) => paragraphInBodyToc(session.part(), paragraphId),
     retainSelection: () => {
-      const pin = Symbol('selection-pin');
-      retainedSelections.set(pin, selection);
-      retainedSelection = selection;
+      const pin = selectionPins.retain(selection);
       renderOverlay();
       return pin;
     },
     releaseSelection: (pin) => {
-      if (!retainedSelections.delete(pin)) return;
-      restoreLatestRetainedSelection();
-      renderOverlay();
+      if (selectionPins.release(pin)) renderOverlay();
     },
-    retainedSelection: () => retainedSelection,
+    retainedSelection: selectionPins.current,
     publishedLayout: () => currentLayout,
 
     drawingSelectionIntent: () => drawingIntent,
@@ -5329,7 +5296,10 @@ export function mountPaginatedSurface(
     },
 
     caretClientRect: () => {
-      flushLayout();
+      // The compact review card needs the painted line of the comment
+      // (commentRangeStart, CT_MarkupRange, ECMA-376 Part 1, 17.13.4.4).
+      // A geometry read outside readPublished still needs the latest layout.
+      if (publishedReads === 0) flushLayout();
       return caret.clientRect();
     },
     remoteSelectionPending: () => remoteCaret.pending(),

@@ -29,19 +29,7 @@ export const selectCommentMarkers = (snapshot: EditorSnapshot) =>
 export const selectDocumentReadOnly = (snapshot: EditorSnapshot) =>
   snapshot.editingMode === 'viewing';
 
-/** The compose affordance's place in the stacking run. Not a review item; never rendered. */
-export const COMPOSE_KEY = '\u0000compose';
-
-/** What an unmeasured, uncollapsed card reserves in the stacking run, in CSS px. */
-export const DEFAULT_CARD_HEIGHT = 72;
-/** A collapsed card: the head row and its padding, in CSS px. */
-export const COLLAPSED_CARD_HEIGHT = 64;
-/**
- * How far (CSS px) a card may be pushed below its own text before it collapses to a
- * header. Roughly half a viewport: nearer than that the eye still connects card to text;
- * further, a full card reads as annotating whatever happens to be beside it.
- */
-export const COLLAPSE_DISPLACEMENT_PX = 480;
+export { COMPOSE_KEY, DEFAULT_CARD_HEIGHT } from '../review/rail-stack.ts';
 /** A rail marker is a 28 CSS px box; the step keeps 2px of air between stacked markers. */
 export const MARKER_STEP = 30;
 

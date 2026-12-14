@@ -11,7 +11,7 @@ import {
 } from './tree-op-field-edge.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
-import { withInsertionHints } from './tree-op-text-splice-hints.ts';
+import { withTextEditHints } from './tree-op-text-splice-hints.ts';
 import { isStruckControl } from './struck-control-owner.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
 import {
@@ -272,8 +272,7 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
   const mayRemoveBreak = mayRemoveSectionBreak(part, op);
   const run = () =>
     withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
-  const result =
-    op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  const result = withTextEditHints(part, op, run);
   // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
   return withRemovedSectionReferences(part, mayRemoveBreak, result, options);
 }

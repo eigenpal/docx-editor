@@ -1080,7 +1080,8 @@
     "changeAnnouncement": "{author} tarafından {change}: {text}",
     "replyTargetResolved": "Değişiklik çözümlendiği için yanıt gönderilmedi.",
     "compareDocuments": "Belgeleri karşılaştır",
-    "emptyInBalloons": "Bu bölmede hiçbir öğe görünmüyor. Görünür durumdaki izlenen değişiklikler balonlarda açılır."
+    "emptyInBalloons": "Bu bölmede hiçbir öğe görünmüyor. Görünür durumdaki izlenen değişiklikler balonlarda açılır.",
+    "commentTargetLost": "İlk seçim değişti. Taslağınızı kopyalayın, iptal edin ve metni yeniden seçin."
   },
   "imageAltText": {
     "description": "Açıklama",

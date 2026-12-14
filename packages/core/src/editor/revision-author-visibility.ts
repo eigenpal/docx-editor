@@ -1,4 +1,6 @@
 import type { TrackedChangeFilterMode, TrackedChangePredicate } from '../contracts/editor.ts';
+import type { SemanticLayout } from '@docx-editor.dev/core/layout';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import {
   revisionSiteNodeIdsOf,
   type ReviewItem,
@@ -66,6 +68,12 @@ export function createReviewRevisionTicker(input: {
   readonly paneOpen: () => boolean;
   readonly selectionAnchor: () => number | null;
   readonly authorFilterKey: () => string;
+  /**
+   * The published layout’s identity token. Card placements depend on the layout, and pages laid
+   * out in background tasks (a large open, or the pages after the screen after an edit)
+   * publish a new layout without moving a revision, the caret, or the active item.
+   */
+  readonly publishedLayout: () => object | null;
 }): () => number {
   let tick = 0;
   let seenSurface: ReviewRevisionSurface | null = null;
@@ -74,6 +82,7 @@ export function createReviewRevisionTicker(input: {
   let seenPaneOpen = true;
   let seenSelectionAnchor: number | null = null;
   let seenAuthorFilter = '';
+  let seenLayout: object | null = null;
   return () => {
     const surface = input.surface();
     // Both revisions matter: a furniture edit moves only the package revision. Surface
@@ -83,13 +92,15 @@ export function createReviewRevisionTicker(input: {
     const paneOpen = input.paneOpen();
     const selectionAnchor = input.selectionAnchor();
     const authorFilter = input.authorFilterKey();
+    const layout = input.publishedLayout();
     if (
       surface !== seenSurface ||
       revision !== seenRevision ||
       active !== seenActive ||
       paneOpen !== seenPaneOpen ||
       selectionAnchor !== seenSelectionAnchor ||
-      authorFilter !== seenAuthorFilter
+      authorFilter !== seenAuthorFilter ||
+      layout !== seenLayout
     ) {
       seenSurface = surface;
       seenRevision = revision;
@@ -97,10 +108,22 @@ export function createReviewRevisionTicker(input: {
       seenPaneOpen = paneOpen;
       seenSelectionAnchor = selectionAnchor;
       seenAuthorFilter = authorFilter;
+      seenLayout = layout;
       tick += 1;
     }
     return tick;
   };
+}
+
+/**
+ * The published layout that review placements read. Pages that still lay out in background
+ * tasks publish without moving a revision or the caret. A read through `readPublished` while
+ * they are pending makes that publish notify hosts, so a rail reads its placements again.
+ */
+export function publishedReviewLayout(
+  surface: Pick<PaginatedSurface, 'readPublished' | 'publishedLayout'> | null
+): SemanticLayout | null {
+  return surface ? surface.readPublished(() => surface.publishedLayout()) : null;
 }
 
 export function createRevisionAuthorVisibility(

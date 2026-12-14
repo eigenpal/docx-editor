@@ -8,6 +8,7 @@ import type {
   SemanticLayout,
 } from '../../layout/semantic-records.ts';
 import { createAnchorIndex } from '../docx-editor-anchors.ts';
+import { reviewPosition } from '../../layout/review-support.ts';
 
 function fixture(): SemanticLayout {
   const parsed = readOoxmlPart(
@@ -106,3 +107,65 @@ test('changed furniture and notes preserve first-occurrence anchors and old layo
   expect([...read(removed)].sort()).toEqual([...createAnchorIndex()(removed)].sort());
   expect(read(removed).get('header')?.pageIndex).toBe(1);
 });
+
+// A paragraph can cross a page boundary inside a footnote or endnote
+// (CT_FtnEdn, ECMA-376 Part 1, 17.11.10 and 17.11.2).
+for (const kind of ['footnotes', 'endnotes'] as const) {
+  test(`continued ${kind} use the line and origin of the page that holds the range`, () => {
+    const layout = fixture();
+    const area = layout.pages[0]!.footnotes!;
+    const original = area.notes[0]!;
+    const fragment = original.fragments[0] as ParagraphFragmentRecord;
+    const boundary = fragment.lines[0]!.range.end;
+    const pages: SemanticLayout['pages'] = layout.pages.map((page, i) => ({
+      ...page,
+      footnotes: undefined,
+      [kind]: {
+        ...area,
+        kind,
+        notes: [
+          {
+            ...original,
+            noteKind: kind === 'footnotes' ? 'footnote' : 'endnote',
+            box: { ...original.box, y: 600 + 800 * i },
+            fragments: [
+              {
+                ...fragment,
+                lines: fragment.lines.map((line) => ({
+                  ...line,
+                  range: { ...line.range, start: boundary * i, end: boundary * (i + 1) },
+                  box: { ...line.box, y: 5 + i },
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    }));
+    const read = createAnchorIndex();
+    const index = read({ ...layout, pages });
+    expect(reviewPosition(index.get('note')!, 'note', boundary)).toEqual({ pageIndex: 1, y: 1406 });
+    const second = pages[1]!;
+    const next = {
+      ...layout,
+      revision: 3,
+      pages: [
+        pages[0]!,
+        {
+          ...second,
+          [kind]: {
+            ...second[kind]!,
+            notes: second[kind]!.notes.map((note) => ({ ...note, box: { ...note.box, y: 1410 } })),
+          },
+        },
+      ],
+    };
+    for (const result of [read(next), createAnchorIndex()(next)]) {
+      expect(reviewPosition(result.get('note')!, 'note', boundary)).toEqual({
+        pageIndex: 1,
+        y: 1416,
+      });
+    }
+    expect(reviewPosition(index.get('note')!, 'note', boundary).y).toBe(1406);
+  });
+}

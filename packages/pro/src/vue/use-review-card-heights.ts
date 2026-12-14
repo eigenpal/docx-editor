@@ -77,10 +77,13 @@ export function useCardSizer(
   readonly observe: ReviewSlotSizer['observe'];
 } {
   const heights = shallowRef<ReadonlyMap<string, number>>(new Map());
-  const sizer = createReviewSlotSizer((key, height) => {
-    if (heights.value.get(key) === height) return;
-    heights.value = new Map(heights.value).set(key, height);
-  });
+  const sizer = createReviewSlotSizer(
+    (key, height) => {
+      if (heights.value.get(key) === height) return;
+      heights.value = new Map(heights.value).set(key, height);
+    },
+    { deferResize: true }
+  );
   onScopeDispose(sizer.disconnect);
   if (items !== undefined) {
     // After the patch, so a card removed with its item has detached by now.

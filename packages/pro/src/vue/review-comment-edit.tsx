@@ -8,6 +8,7 @@ import {
   defineComponent,
   nextTick,
   onBeforeUnmount,
+  onMounted,
   ref,
   shallowRef,
   watch,
@@ -18,6 +19,7 @@ import { commentEditDrafts, type CommentEditDraft } from '../review/comment-edit
 import type { ReviewItemView } from './useReview.ts';
 import { useCardRail, useReviewLabel } from './review-context.ts';
 import { useReviewStableId } from './stable-id.ts';
+import { rememberReviewFieldFocus, restoreReviewFieldFocus } from '../review/review-field-focus.ts';
 
 export const ReviewCommentText = defineComponent({
   name: 'ReviewCommentText',
@@ -45,7 +47,15 @@ export const ReviewCommentText = defineComponent({
       },
       { immediate: true }
     );
-    onBeforeUnmount(() => unsubscribe?.());
+    onBeforeUnmount(() => {
+      unsubscribe?.();
+      if (editor.value && field.value)
+        rememberReviewFieldFocus(editor.value, props.entry.key, field.value);
+    });
+    onMounted(() => {
+      if (editor.value && field.value)
+        restoreReviewFieldFocus(editor.value, props.entry.key, field.value);
+    });
     const set = (value: CommentEditDraft | null) => {
       if (editor.value) commentEditDrafts(editor.value).set(props.entry.key, value);
     };
@@ -53,8 +63,7 @@ export const ReviewCommentText = defineComponent({
       () => state.value !== null,
       (editing) => {
         if (editing) void nextTick(() => field.value?.focus({ preventScroll: true }));
-      },
-      { immediate: true }
+      }
     );
     const own = () =>
       Boolean(rail.value.draftAuthor && rail.value.draftAuthor === props.entry.author);

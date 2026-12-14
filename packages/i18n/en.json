@@ -1373,6 +1373,7 @@
     "replaced": "Replaced",
     "replacedWith": "with",
     "commentRefused": "Could not add the comment.",
+    "commentTargetLost": "The original selection changed. Copy your draft, cancel it, and select the text again.",
     "replyCount": "Replies: {count}",
     "trackedChange": "Tracked change",
     "changeAnnouncement": "{change} by {author}: {text}",

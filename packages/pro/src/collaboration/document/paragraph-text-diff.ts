@@ -90,22 +90,19 @@ export function tokensOfText(
   return tokens;
 }
 
-/** Characters typed into one text value: a journal that only inserts at one place. */
-export interface TypedSplice {
+/** One insertion or deletion in a single text value. */
+export interface TextSplice {
   readonly textValueId: string;
   readonly utf16Start: number;
 }
 
-/**
- * Where typed characters start among a paragraph's tokens, from the text value the author typed
- * into. Undefined when the paragraph does not hold that value.
- */
-export function typedStartIn(after: OoxmlElement, typed: TypedSplice): number | undefined {
+/** The edit's position among paragraph tokens, if its text value still exists. */
+export function spliceStartIn(after: OoxmlElement, splice: TextSplice): number | undefined {
   const items = linearizeParagraph(after).items;
   for (let at = 0; at < items.length; at += 1) {
     const item = items[at]!;
-    if (item.kind === 'char' && item.attributes.textValueId === typed.textValueId) {
-      return at + typed.utf16Start;
+    if (item.kind === 'char' && item.attributes.textValueId === splice.textValueId) {
+      return at + splice.utf16Start;
     }
   }
   return undefined;
@@ -179,15 +176,15 @@ export function diffTokens(
   after: readonly Token[],
   /** Whether typing at one place skips the full diff. Tests compare both answers. */
   shortcut = true,
-  /** Where typed characters start in `after`, when the edit only typed them. */
-  typedAt?: number
+  /** Where the journal starts a single insertion or deletion, in UTF-16. */
+  spliceAt?: number
 ): Step[] {
   // A character outside the basic plane is two code units, and shared text replaces a half
   // that an edit cuts off with U+FFFD. So the script compares whole code points, and each
   // step on a pair covers both halves.
   const left = codePoints(before);
   const right = codePoints(after);
-  if (left === null && right === null) return diffCodePoints(before, after, shortcut, typedAt);
+  if (left === null && right === null) return diffCodePoints(before, after, shortcut, spliceAt);
   const beforeAt = left?.starts ?? null;
   const afterAt = right?.starts ?? null;
   const unitsOf = (starts: readonly number[] | null, index: number, length: number): number[] => {
@@ -197,7 +194,13 @@ export function diffTokens(
     return end - start === 2 ? [start, start + 1] : [start];
   };
   const steps: Step[] = [];
-  for (const step of diffCodePoints(left?.tokens ?? before, right?.tokens ?? after, shortcut)) {
+  const at =
+    spliceAt === undefined || !right
+      ? spliceAt
+      : spliceAt === after.length
+        ? right.tokens.length
+        : right.starts.indexOf(spliceAt);
+  for (const step of diffCodePoints(left?.tokens ?? before, right?.tokens ?? after, shortcut, at)) {
     if (step.op === 'del') {
       for (const unit of unitsOf(beforeAt, step.before, before.length))
         steps.push({ op: 'del', before: unit });
@@ -268,9 +271,19 @@ function diffCodePoints(
   before: readonly Token[],
   after: readonly Token[],
   shortcut: boolean,
-  typedAt?: number
+  spliceAt?: number
 ): Step[] {
-  const inserted = shortcut ? pureInsertion(before, after, typedAt) : null;
+  // Equal letters in a run (r, CT_R, ECMA-376 Part 1, 17.3.2.25; t, CT_Text,
+  // 17.3.3.31) have separate identities. A retained comment must follow the
+  // surviving letters. Use the edit offset only when every other token matches.
+  if (shortcut && spliceAt !== undefined) {
+    const added = after.length - before.length;
+    if (added > 0 && insertsAt(before, after, spliceAt, added))
+      return spliceSteps(before.length, spliceAt, added);
+    if (added < 0 && insertsAt(after, before, spliceAt, -added))
+      return spliceSteps(before.length, spliceAt, added);
+  }
+  const inserted = shortcut ? pureInsertion(before, after) : null;
   if (inserted) return inserted;
   // Equal strong alignments can differ in what their gaps keep: runs merged by a join give the
   // same letters a new text element, and an early tie can pair letters of one word with those
@@ -329,19 +342,9 @@ function writesAgain(steps: readonly Step[], before: readonly Token[], after: re
  * paragraph's text sees. Where the stretch could stand is decided as the full diff decides
  * it, and a test compares the two answers.
  */
-function pureInsertion(
-  before: readonly Token[],
-  after: readonly Token[],
-  typedAt?: number
-): Step[] | null {
+function pureInsertion(before: readonly Token[], after: readonly Token[]): Step[] | null {
   const added = after.length - before.length;
   if (added <= 0) return null;
-  // Typed beside equal letters, the stretch could stand at several places that keep as much.
-  // Where the author typed it is the one their view shows, so their caret and shared order
-  // agree; a concurrent peer's same letter is then not taken for their own.
-  if (typedAt !== undefined && insertsAt(before, after, typedAt, added)) {
-    return insertionSteps(before.length, typedAt, added);
-  }
   let prefix = 0;
   while (prefix < before.length && before[prefix]!.strong === after[prefix]!.strong) prefix += 1;
   let suffix = 0;
@@ -360,7 +363,7 @@ function pureInsertion(
   const previous = prefix > 0 ? before[prefix - 1]! : null;
   if (previous && previous.key === last.key && previous.strong !== last.strong) return null;
   if (prefix < before.length && before[prefix]!.key === first.key) return null;
-  return insertionSteps(before.length, prefix, added);
+  return spliceSteps(before.length, prefix, added);
 }
 
 /** Whether `after` is `before` with `added` tokens inserted at `at`. */
@@ -380,11 +383,12 @@ function insertsAt(
   return true;
 }
 
-function insertionSteps(length: number, at: number, added: number): Step[] {
+function spliceSteps(length: number, at: number, added: number): Step[] {
   const steps: Step[] = [];
   for (let index = 0; index < at; index += 1) steps.push({ op: 'eq', before: index, after: index });
   for (let index = at; index < at + added; index += 1) steps.push({ op: 'ins', after: index });
-  for (let index = at; index < length; index += 1) {
+  for (let index = at; index < at - added; index += 1) steps.push({ op: 'del', before: index });
+  for (let index = at + Math.max(0, -added); index < length; index += 1) {
     steps.push({ op: 'eq', before: index, after: index + added });
   }
   return steps;

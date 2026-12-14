@@ -41,6 +41,7 @@ import {
   initialsOf,
   markPart,
 } from './review-shared.ts';
+import { cardInRailWindow } from '../review/rail-window.ts';
 import { repliesOf, reviewRootsOf, sameElements } from '../review/review-roots.ts';
 import { ReviewListSlot, type ReviewListTemplate } from './review-list-slot.tsx';
 import {
@@ -153,13 +154,8 @@ export const ReviewList = markPart(
             : entry.anchorY;
           const top =
             anchor === null || anchor === undefined ? null : props.offset + anchor * props.scale;
-          if (
-            top !== null &&
-            props.window &&
-            (top < props.window.top || top > props.window.bottom)
-          ) {
-            return null;
-          }
+          // Keep the focused reply through the transient window change at zoom.
+          if (!entry.isActive && !cardInRailWindow(props.window, top, entry.key)) return null;
           const next = repliesOf(byId.get(entry.id) ?? entry, byId);
           const drawn = drawnReplies.get(entry.key);
           const kept = drawn && sameElements(drawn, next) ? drawn : next;
@@ -218,16 +214,19 @@ export const ReviewMarkers = markPart(
           tops.set(entry.key, top);
           cursor = top + MARKER_STEP;
         }
-        return { roots: entries, stackedTops: tops };
+        return { roots: entries, stackedTops: tops, bottom: Math.max(0, cursor) };
       });
 
       return () => {
         if (props.hidden) return null;
         const { review, authorSlots, authorInfo, setExpandedResolvedKey, commentMarkers } =
           rail.value;
-        const { roots, stackedTops } = stacked.value;
+        const { roots, stackedTops, bottom } = stacked.value;
         return (
-          <div class={`docx-review__markers${props.className ? ` ${props.className}` : ''}`}>
+          <div
+            style={{ minHeight: `${bottom}px` }}
+            class={`docx-review__markers${props.className ? ` ${props.className}` : ''}`}
+          >
             {roots.map((entry) => {
               const top = stackedTops.get(entry.key);
               if (top === undefined) return null;

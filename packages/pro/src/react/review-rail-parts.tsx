@@ -27,6 +27,7 @@ import {
   type ReviewLabelParams,
 } from './review-context.ts';
 import { MARKER_STEP, reviewDateFormat, guardMousedown, initialsOf } from './review-shared.ts';
+import { cardInRailWindow } from '../review/rail-window.ts';
 import { repliesOf, reviewRootsOf } from '../review/review-roots.ts';
 import { ReviewListSlot } from './review-list-slot.tsx';
 import { cloneReviewCard, partitionReviewChildren } from './review-composition.tsx';
@@ -163,9 +164,9 @@ export function ReviewList({
       {roots.map((entry) => {
         const anchor = stack ? (positions?.get(entry.key) ?? entry.anchorY) : entry.anchorY;
         const top = anchor === null || anchor === undefined ? null : offset + anchor * scale;
-        // Outside the window: not rendered at all. A card the reader cannot see costs a
-        // subtree, a measurement and a transition, and two hundred of them cost a frame.
-        if (top !== null && visible && (top < visible.top || top > visible.bottom)) return null;
+        // Zoom can move the window before the page catches up. Keep the active
+        // card's focused input and selection through that transition.
+        if (!entry.isActive && !cardInRailWindow(visible, top, entry.key)) return null;
         return (
           <ReviewListSlot
             key={entry.key}
@@ -201,7 +202,7 @@ export function ReviewMarkers({
   const { review, authorSlots, authorInfo, commentMarkers } = useRail();
   const resolvedDisclosure = useResolvedDisclosure();
   const t = useReviewLabel();
-  const { roots, stackedTops } = useMemo(() => {
+  const { roots, stackedTops, bottom } = useMemo(() => {
     const entries = reviewRootsOf(review.items);
     const tops = new Map<string, number>();
     let cursor = Number.NEGATIVE_INFINITY;
@@ -211,11 +212,14 @@ export function ReviewMarkers({
       tops.set(entry.key, top);
       cursor = top + MARKER_STEP;
     }
-    return { roots: entries, stackedTops: tops };
+    return { roots: entries, stackedTops: tops, bottom: Math.max(0, cursor) };
   }, [review.items, offset, scale]);
   if (hidden) return null;
   return (
-    <div className={`docx-review__markers${className ? ` ${className}` : ''}`}>
+    <div
+      style={{ minHeight: bottom }}
+      className={`docx-review__markers${className ? ` ${className}` : ''}`}
+    >
       {roots.map((entry) => {
         const top = stackedTops.get(entry.key);
         if (top === undefined) return null;

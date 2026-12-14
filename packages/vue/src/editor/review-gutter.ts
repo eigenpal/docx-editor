@@ -240,9 +240,21 @@ export function useReviewGutter(): ShallowRef<ReviewGutter> {
       if (!element) return;
       const win = hostWindowOf(element);
       if (typeof win.ResizeObserver === 'undefined') return;
-      const observer = new win.ResizeObserver(sync);
+      // The gutter changes the padding of the very viewport we observe.
+      // Finish delivering this resize before switching between rail widths.
+      let frame = 0;
+      const observer = new win.ResizeObserver(() => {
+        if (!frame)
+          frame = win.requestAnimationFrame(() => {
+            frame = 0;
+            sync();
+          });
+      });
       observer.observe(element);
-      onCleanup(() => observer.disconnect());
+      onCleanup(() => {
+        observer.disconnect();
+        if (frame) win.cancelAnimationFrame(frame);
+      });
     },
     { immediate: true, flush: 'post' }
   );

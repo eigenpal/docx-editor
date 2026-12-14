@@ -1081,7 +1081,8 @@
     "changeAnnouncement": "{change} מאת {author}: {text}",
     "replyTargetResolved": "השינוי נפתר, ולכן התשובה לא פורסמה.",
     "compareDocuments": "השוואת מסמכים",
-    "emptyInBalloons": "אין פריטים להצגה בחלונית זו. שינויים מסומנים גלויים נפתחים בבלונים."
+    "emptyInBalloons": "אין פריטים להצגה בחלונית זו. שינויים מסומנים גלויים נפתחים בבלונים.",
+    "commentTargetLost": "הבחירה המקורית השתנתה. יש להעתיק את הטיוטה, לבטל אותה ולבחור שוב את הטקסט."
   },
   "imageAltText": {
     "description": "תיאור",

@@ -109,3 +109,23 @@ test('the snapshot carries the open note and its mark, and reads them without a 
   expect(editor.snapshot().activeNote).toBeNull();
   expect(flushingReads).toBe(0);
 });
+
+test('a font change moves the caret page without changing the total or opening a note', async () => {
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: eachPageNoteSource(),
+  });
+  open.push(editor);
+  measureWith(editor, 3);
+  const surface = editor.surface!;
+  const at = { paragraphId: surface.session.paragraphIds()[5]!, offset: 1 };
+  surface.setSelection({ anchor: at, head: at });
+  await Promise.resolve();
+  expect(editor.snapshot().page).toEqual({ current: 1, total: 2 });
+  const pages: number[] = [];
+  editor.on('selectionChange', () => pages.push(editor.snapshot().page.current));
+  measureWith(editor, 6);
+  await Promise.resolve();
+  expect(editor.snapshot().page).toEqual({ current: 2, total: 2 });
+  expect(pages).toEqual([2]);
+});

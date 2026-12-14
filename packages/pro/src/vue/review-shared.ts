@@ -21,12 +21,9 @@ export const selectDocumentReadOnly = (snapshot: EditorSnapshot) =>
   snapshot.editingMode === 'viewing';
 
 export { COMPACT_CARD_WIDTH } from '../review/rail-metrics.ts';
-export const COMPOSE_KEY = '\u0000compose';
+export { COMPOSE_KEY, DEFAULT_CARD_HEIGHT } from '../review/rail-stack.ts';
 export { RAIL_OVERSCAN } from '../review/rail-window.ts';
 export const AUTHOR_SLOTS = 8;
-export const DEFAULT_CARD_HEIGHT = 72;
-export const COLLAPSED_CARD_HEIGHT = 64;
-export const COLLAPSE_DISPLACEMENT_PX = 480;
 export const MARKER_STEP = 30;
 
 export const NO_PLACEMENT_REVIEW_QUERY = Object.freeze({

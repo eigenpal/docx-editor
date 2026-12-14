@@ -54,16 +54,17 @@ export function useRailMetrics(
     const stop = observeReviewRailMetrics(
       rail,
       editor,
-      (next) => {
+      (next, resizing) => {
         const previous = last.current;
         if (sameReviewRailMetrics(previous, next)) return;
         last.current = next;
         const update = () => setMetrics(next);
-        // Layout effects already finish before paint. Only a later browser
-        // notification needs flushSync to keep the column over its anchors.
+        // A synchronous flush inside ResizeObserver can also commit a pending
+        // toolbar resize. Firefox then drops notifications for the new controls.
+        // Let React batch those writes. Keep scroll and mutation updates immediate.
         const moved =
           previous.left !== next.left || previous.top !== next.top || previous.scale !== next.scale;
-        if (fromObserver && moved) flushSync(update);
+        if (fromObserver && !resizing && moved) flushSync(update);
         else update();
       },
       { trackScroll }
