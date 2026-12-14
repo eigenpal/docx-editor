@@ -1,5 +1,11 @@
 # @docx-editor.dev/core
 
+## 2.45.1
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/i18n@2.45.1
+
 ## 2.45.0
 
 ### Minor Changes
