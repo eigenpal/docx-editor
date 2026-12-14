@@ -136,8 +136,8 @@ export interface OpenDocumentForExportOptions {
   /**
    * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
    * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it, as the editor's
-   * hyphenation module option `defaultLanguage` does. Absent, that text keeps its words whole.
-   * A value that is not a language tag is ignored.
+   * hyphenation module option `defaultLanguage` does. Optional hyphens work without a language.
+   * Core ignores invalid language tags. PDF export rejects them with a `TypeError`.
    */
   readonly defaultLanguage?: string;
 }
