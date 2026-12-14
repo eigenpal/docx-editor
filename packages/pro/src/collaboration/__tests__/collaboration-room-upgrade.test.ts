@@ -359,55 +359,49 @@ for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
   });
 }
 
-test.each(['slow', 'stalled'] as const)(
-  'a retry recovers from a %s storage release',
-  async (mode) => {
-    const memory = memoryStorage();
-    const roomId = await storedRoom(memory, 'RETRY');
-    let finishRelease!: () => void;
-    const released = new Promise<void>((resolve) => {
-      finishRelease = resolve;
-    });
-    let first = true;
-    const extension = collaborationServerExtension({
-      holdMs: mode === 'stalled' ? 300 : 30_000,
-      storage: {
-        ...memory.storage,
-        async hold(name, holder, owner) {
-          if (!holder && first) {
-            first = false;
-            if (mode === 'stalled') return new Promise<void>(() => {});
-            await released;
-          }
-          return memory.storage.hold!(name, holder, owner);
-        },
+test('a late release cannot remove a new hold after the old lease expires', async () => {
+  const memory = memoryStorage();
+  const roomId = await storedRoom(memory, 'RETRY');
+  let finishRelease!: () => void;
+  const released = new Promise<void>((resolve) => {
+    finishRelease = resolve;
+  });
+  const extension = collaborationServerExtension({
+    storage: {
+      ...memory.storage,
+      async hold(name, holder, owner) {
+        if (!holder) await released;
+        return memory.storage.hold!(name, holder, owner);
       },
-    });
-    let deny = true;
-    const server = new Hocuspocus({
-      extensions: [extension],
-      quiet: true,
-      async afterLoadDocument() {
-        if (deny) throw new Error('Rejected by host');
-      },
-    });
+    },
+  });
+  let deny = true;
+  const server = new Hocuspocus({
+    extensions: [extension],
+    quiet: true,
+    async afterLoadDocument() {
+      if (deny) throw new Error('Rejected by host');
+    },
+  });
+  try {
+    await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+    deny = false;
+    // Storage would allow a new claim, but the delayed release still carries this server's ID.
+    memory.holders.set(roomId, { ...memory.holders.get(roomId)!, until: Date.now() - 1 });
+    await expect(server.openDirectConnection(roomId)).rejects.toThrow('room-upgrade-pending');
+    finishRelease();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const connection = await server.openDirectConnection(roomId);
     try {
-      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
-      deny = false;
-      const retry = server.openDirectConnection(roomId);
-      if (mode === 'slow') setTimeout(finishRelease, 0);
-      const connection = await retry;
-      try {
-        expect(memory.holders.has(roomId)).toBe(true);
-      } finally {
-        await connection.disconnect();
-      }
+      expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
     } finally {
-      finishRelease();
-      await extension.onDestroy();
+      await connection.disconnect();
     }
+  } finally {
+    finishRelease();
+    await extension.onDestroy();
   }
-);
+});
 
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();

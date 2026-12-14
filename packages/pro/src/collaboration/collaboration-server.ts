@@ -197,10 +197,11 @@ export function collaborationServerExtension(
   const superseded = new Set<string>();
   /** Open rooms this server holds in storage. */
   const held = new Map<string, CollaborationRoomHolder>();
-  // Hocuspocus can start another load before asynchronous cleanup of a rejected hook finishes.
-  const failedReleases = new Map<string, Promise<void>>();
+  // A delayed release or renewal still identifies its owner by serverId after lease expiry.
+  // Never reuse that identity for this room until storage finishes the previous operation.
+  const releasing = new Set<string>();
   const roomNames = new WeakMap<Y.Doc, string>();
-  const renewing = new WeakSet<CollaborationRoomHolder>();
+  const renewing = new Set<string>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
   /** The sockets of each room that hold the upgrade protocol. */
   const capable = new Map<string, Set<string>>();
@@ -261,8 +262,8 @@ export function collaborationServerExtension(
         conflict(roomName);
         continue;
       }
-      if (renewing.has(previous)) continue;
-      renewing.add(previous);
+      if (renewing.has(roomName)) continue;
+      renewing.add(roomName);
       const next = { ...previous, until: Date.now() + holdMs };
       void Promise.resolve()
         .then(() => store.hold?.(roomName, next, serverId))
@@ -274,14 +275,13 @@ export function collaborationServerExtension(
         .catch(() => {
           // Retry only while the last confirmed hold remains valid.
         })
-        .finally(() => renewing.delete(previous));
+        .finally(() => renewing.delete(roomName));
     }
   };
 
   const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
     if (!store.hold || holdMs === 0) return;
-    const releasing = failedReleases.get(roomName);
-    if (releasing) await releasing;
+    if (releasing.has(roomName) || renewing.has(roomName)) throw refusal('room-upgrade-pending');
     const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
     if ((await store.hold(roomName, holder, null)) === false) {
       const current = await store.load(roomName);
@@ -299,32 +299,24 @@ export function collaborationServerExtension(
   const releaseHold = async (roomName: string): Promise<void> => {
     if (!held.delete(roomName)) return;
     if (held.size === 0) stopHolds();
+    releasing.add(roomName);
     try {
       await storage?.hold?.(roomName, null, serverId);
     } catch {
       // Storage expires the hold if a release fails.
+    } finally {
+      releasing.delete(roomName);
     }
   };
 
-  const discardLoad = async (name: string): Promise<void> => {
+  const discardRoom = (name: string): Promise<void> => {
+    exportedAt.delete(name);
+    staleExports.delete(name);
+    unsaved.delete(name);
     lastDigest.delete(name);
+    capable.delete(name);
     superseded.delete(name);
-    const holder = held.get(name);
-    if (!holder) return;
-    // Wait only until this lease expires. Storage still decides whether the next claim succeeds.
-    const wait = Math.max(0, Math.min(holder.until - Date.now(), 2_147_483_647));
-    let timer: ReturnType<typeof setTimeout>;
-    const expired = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, wait);
-    });
-    const release = Promise.race([releaseHold(name), expired]);
-    failedReleases.set(name, release);
-    try {
-      await release;
-    } finally {
-      clearTimeout(timer!);
-      failedReleases.delete(name);
-    }
+    return releaseHold(name);
   };
 
   const stopHolds = (): void => {
@@ -722,9 +714,10 @@ export function collaborationServerExtension(
         // Hocuspocus skips afterUnloadDocument when a later onLoadDocument or
         // afterLoadDocument hook fails. Observe the whole load without awaiting
         // it here, since it waits for this hook. Otherwise the hold renews forever.
-        void instance?.loadingDocuments?.get(name)?.catch(() => discardLoad(name));
+        // The rejected-hook tests cover the Hocuspocus loadingDocuments map we rely on here.
+        void instance?.loadingDocuments?.get(name)?.catch(() => discardRoom(name));
       } catch (error) {
-        await discardLoad(name);
+        void discardRoom(name);
         throw error;
       }
     },
@@ -756,14 +749,7 @@ export function collaborationServerExtension(
       }
     },
     async afterUnloadDocument(payload: { readonly documentName: string }): Promise<void> {
-      const roomName = payload.documentName;
-      exportedAt.delete(roomName);
-      staleExports.delete(roomName);
-      unsaved.delete(roomName);
-      lastDigest.delete(roomName);
-      capable.delete(roomName);
-      superseded.delete(roomName);
-      await releaseHold(roomName);
+      await discardRoom(payload.documentName);
     },
     async onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
       instance = payload.instance;
