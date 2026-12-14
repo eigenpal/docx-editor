@@ -195,8 +195,15 @@ export class Document extends ModelObject {
       () => ({ op: 'setHyphenationSettings', values: pending }),
       (answer) => {
         hydratedApplied(answer, target);
-        for (const [name, written] of Object.entries(pending))
-          this.setLoadedProperty(name, written);
+        for (const [name, written] of Object.entries(pending)) {
+          // ECMA-376 Part 1 §17.15.1.53, w:hyphenationZone (CT_TwipsMeasure).
+          // Mirror the stored twips after the host validates the original point value.
+          const value =
+            name === 'hyphenationZone' && typeof written === 'number'
+              ? Math.round(written * 20) / 20
+              : written;
+          this.setLoadedProperty(name, value);
+        }
       },
       () => {
         if (this.#hyphenation === pending) this.#hyphenation = undefined;
