@@ -752,3 +752,33 @@ test('automatic columns share the remaining width on both sides of a percentage 
     '</w:tr></w:tbl>';
   expect(structureOf(table).columnWidthsPt).toEqual([120, 60, 120]);
 });
+
+describe('fixed percentage widths need a cell that sets a column width', () => {
+  const fixed = (row: string, columns = '') =>
+    structureOf(
+      '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+        columns +
+        '<w:tr>' +
+        row +
+        '</w:tr></w:tbl>'
+    ).columnWidthsPt;
+
+  test('a zero percentage acts like an automatic width', () => {
+    const cells = cell(tcW('1000')) + cell();
+    expect(fixed(cell(tcW('0', 'pct')) + cells)).toEqual(fixed(cell() + cells));
+  });
+
+  test('a percentage below the saved grid width cannot displace an automatic column', () => {
+    const columns = '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol/></w:tblGrid>';
+    expect(fixed(cell(tcW('500', 'pct')) + cell(), columns)).toEqual(
+      fixed(cell() + cell(), columns)
+    );
+  });
+
+  test.each(['gridBefore', 'gridAfter'])('a %s gap is not an automatic cell', (skip) => {
+    const cells = cell(tcW('1250', 'pct')).repeat(2);
+    // A second row reaches all three columns, so the grid cannot trim the skipped edge.
+    const rows = `<w:trPr><w:${skip} w:val="1"/></w:trPr>${cells}</w:tr><w:tr>${cell().repeat(3)}`;
+    expect(fixed(rows)).toEqual([156, 156, 156]);
+  });
+});

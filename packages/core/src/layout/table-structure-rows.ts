@@ -243,6 +243,7 @@ function readRowPlan(
     claims.push({
       start: 0,
       span: gridBefore,
+      skipped: true,
       preferred: readPreferredWidth(properties && childNamed(properties, 'wBefore')),
     });
   }
@@ -270,6 +271,7 @@ function readRowPlan(
     claims.push({
       start: cursor,
       span: Math.min(gridAfter, MAX_TABLE_COLUMNS - cursor),
+      skipped: true,
       preferred: readPreferredWidth(properties && childNamed(properties, 'wAfter')),
     });
   }

@@ -279,6 +279,9 @@ function gridColumnWidthsPt(cols: readonly OoxmlElement[]): readonly (number | u
 
 /** One cell's grid footprint and stated width preference. */
 export interface CellWidthClaim {
+  /** ECMA-376 Part 1, w:gridBefore and w:gridAfter (CT_DecimalNumber, §17.4.15 and §17.4.14).
+   * A gap can carry w:wBefore or w:wAfter (CT_TblWidth, §17.4.86 and §17.4.85). */
+  readonly skipped?: boolean;
   readonly start: number;
   readonly span: number;
   readonly preferred: PreferredWidth;
@@ -621,8 +624,15 @@ export function resolveColumnWidthsPt(input: {
     const shareRemainder =
       input.layoutFixed &&
       statedTableWidth > stated &&
-      input.claims.some((claim) => claim.preferred.type === 'pct' && claim.span === 1) &&
-      !input.claims.some((claim) => claim.preferred.type === 'dxa');
+      !input.claims.some((claim) => claim.skipped || claim.preferred.type === 'dxa') &&
+      // A percentage that lost to a wider grid or cell did not determine this width.
+      input.claims.some(
+        ({ start, span, preferred }) =>
+          span === 1 &&
+          preferred.type === 'pct' &&
+          preferred.value > 0 &&
+          settled[start] === (statedTableWidth * preferred.value) / 100
+      );
     // Otherwise keep an unstated column or a gridBefore gap from taking the whole page.
     const mean =
       stated > 0 ? stated / Math.max(columnCount - unsettled, 1) : available / columnCount;
