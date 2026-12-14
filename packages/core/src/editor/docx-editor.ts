@@ -83,6 +83,7 @@ import {
 import {
   createReviewAuthorCommands,
   createReviewRevisionTicker,
+  publishedReviewLayout,
   createRevisionAuthorVisibility,
 } from './revision-author-visibility.ts';
 import type {
@@ -1584,7 +1585,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     paneOpen: () => reviewPaneOpen,
     selectionAnchor: () => selectionPlacement()?.anchorY ?? null,
     authorFilterKey: () => reviewAuthorVisibility.stateKey,
+    publishedLayout: () => surface?.publishedLayout() ?? null,
   });
+  const reviewLayout = () => publishedReviewLayout(surface);
 
   // The surface derives the active card from its caret and explicit selection pin.
   // Sharing that answer keeps card state and painted highlights consistent.
@@ -1630,7 +1633,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     // untouched, so replying over the activated text still works.
     if (surface && surface.activatedReviewKey() !== null) return null;
     const range = commentTargetRange();
-    const layout = surface?.publishedLayout();
+    const layout = range ? reviewLayout() : null;
     if (!range || !layout) return null;
     const anchor = anchorIndexOf(layout).get(range.from.paragraphId);
     if (!anchor) return null;
@@ -1658,7 +1661,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const withPlacement = query?.placement !== false;
     let anchors: ReadonlyMap<string, ReviewParagraphAnchor> | null = null;
     if (withPlacement && items.length > 0) {
-      const layout = surface?.publishedLayout() ?? null;
+      const layout = reviewLayout();
       if (layout) anchors = anchorIndexOf(layout);
     }
     const activeKeys = litReviewKeys(() => visible, activeReviewKeyNow(), pairedPin.lightsPair());

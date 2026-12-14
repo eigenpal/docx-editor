@@ -564,7 +564,8 @@ export interface Editor
   /**
    * A counter that changes exactly when {@link getReviewItems} would return something new.
    *
-   * Lets a subscriber re-derive on a real change rather than on every event.
+   * Lets a subscriber re-derive on a real change rather than on every event. It also changes
+   * when pages laid out in background tasks are published, because card places come from them.
    */
   getReviewRevision(): number;
 
