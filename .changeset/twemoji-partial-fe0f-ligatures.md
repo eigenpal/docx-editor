@@ -2,4 +2,4 @@
 '@docx-editor.dev/fonts': patch
 ---
 
-Draw an emoji ZWJ sequence that omits one of its two U+FE0F selectors, such as eye in speech bubble or transgender flag, as one color emoji in Safari.
+With `emojiFonts()`, joined emoji render as one color glyph even when a sequence omits one of two U+FE0F selectors.

@@ -1,5 +1,6 @@
 // Document-aware font resolution shared by every headless exporter.
 
+import { symbolDisplayText } from '../store/package/symbol-glyph.ts';
 import { prefersEmojiPresentation } from '../layout/color-font-tables.ts';
 import { drawingPartFontFamilies } from '../store/package/drawing-part-fonts.ts';
 import { textPathFontFamily } from '../store/package/legacy-vml-text-art.ts';
@@ -585,6 +586,10 @@ function throwIfAborted(signal: AbortSignal): void {
 
 function documentFontFamilies(view: HeadlessDocumentView) {
   let emoji = false;
+  const noteText = (text: string): void => {
+    // ECMA-376 Part 1 §17.3.3.31, w:t (CT_Text). A keycap can omit U+FE0F.
+    emoji ||= prefersEmojiPresentation(text) || text.includes('\u20E3');
+  };
   const bodyRoots: OoxmlElement[] = [view.part().root];
   const furnitureRoots: OoxmlElement[] = [];
   const noteRoots: OoxmlElement[] = [];
@@ -619,7 +624,6 @@ function documentFontFamilies(view: HeadlessDocumentView) {
     context: 'body' | 'furniture' | 'note' | 'detached'
   ): void => {
     const fields = synthesizedFieldGlyphIds(roots, context);
-    emoji ||= fields.emoji;
     const rendered = collectRenderedFontFamilyCandidates(
       roots,
       view.stylesRoot(),
@@ -630,11 +634,12 @@ function documentFontFamilies(view: HeadlessDocumentView) {
       roots,
       view.numberingRoot(),
       view.stylesRoot(),
-      theme
+      theme,
+      noteText
     );
     for (const family of [
       ...rendered.direct,
-      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs),
+      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs, noteText),
       ...markerFamilies,
       ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
       ...rendered.inherited,
@@ -673,7 +678,6 @@ function synthesizedFieldGlyphIds(
 ) {
   const ids = new Set<string>();
   const paragraphs = new Set<OoxmlElement>();
-  let emoji = false;
   // Only w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) and w:fldSimple
   // (CT_SimpleField, §17.16.19) can produce field glyphs. Inspect each containing
   // paragraph once. A nested text box starts its own paragraph and field state.
@@ -711,13 +715,10 @@ function synthesizedFieldGlyphIds(
       for (let i = node.children.length - 1; i >= 0; i--) {
         const child = node.children[i]!;
         if (child.kind !== 'textValue') stack.push({ node: child, scope });
-        // ECMA-376 Part 1 §17.3.3.31, w:t (CT_Text). Reuse the story walk. A keycap
-        // can omit U+FE0F, but bare digits and text symbols do not select emoji.
-        else emoji ||= prefersEmojiPresentation(child.value) || child.value.includes('\u20E3');
       }
     }
   }
-  return { ids, paragraphs, emoji };
+  return { ids, paragraphs };
 }
 
 function collectParagraphSynthesizedFieldGlyphIds(
@@ -936,7 +937,8 @@ function revisionWrapperVisibility(node: OoxmlElement): number {
  */
 function layoutSynthesizedFontFamilies(
   roots: readonly OoxmlElement[],
-  fieldParagraphs: ReadonlySet<OoxmlElement>
+  fieldParagraphs: ReadonlySet<OoxmlElement>,
+  noteText: (text: string) => void
 ): readonly string[] {
   const byFold = new Map<string, string>();
   const add = (candidate: string | null): void => {
@@ -957,6 +959,8 @@ function layoutSynthesizedFontFamilies(
         // `symbolFontFamily` is the same rule the editor's own symbol-face collection
         // applies, so both ask for exactly the faces a sink could paint with.
         add(symbolFontFamily(wmlAttributeValue(node, 'font')));
+        // ECMA-376 Part 1 §17.3.3.30, w:sym (CT_Sym) stores its glyph as hex.
+        noteText(symbolDisplayText(node));
       }
       // Text art (a text watermark) paints its string as outlines of the face it names.
       if (node.localName === 'textpath') add(textPathFontFamily(node));
@@ -965,11 +969,12 @@ function layoutSynthesizedFontFamilies(
         add(parseSymbolInstruction(instruction ?? '')?.font ?? null);
       }
       if (fieldParagraphs.has(node)) {
-        for (const family of complexSymbolFieldFonts(node)) add(family);
+        for (const family of complexSymbolFieldFonts(node, noteText)) add(family);
       }
       for (let index = node.children.length - 1; index >= 0; index -= 1) {
         const child = node.children[index]!;
         if (child.kind !== 'textValue') stack.push(child as OoxmlElement);
+        else noteText(child.value);
       }
     }
   }

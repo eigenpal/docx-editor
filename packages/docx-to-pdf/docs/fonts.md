@@ -56,6 +56,8 @@ The default sources need no network access. A resolver that you supply can make 
 
 ## Save emoji fonts for PDF export
 
+If no font covers an emoji, the default export can omit it and report `missing-glyph`. This example uses `fidelityPolicy: 'strict'` to reject incomplete or approximate output.
+
 Call `prepareEmojiFonts()` once at server startup. It saves both fonts and their notices in a writable directory. It reuses verified files on restart. System fonts and packaged substitutes stay enabled.
 
 ```ts
@@ -65,7 +67,7 @@ import { prepareEmojiFonts } from '@docx-editor.dev/fonts/server/node';
 const emoji = await prepareEmojiFonts('./fonts');
 
 export async function generatePdf(docx: Uint8Array) {
-  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji });
+  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji, fidelityPolicy: 'strict' });
   return bytes;
 }
 ```

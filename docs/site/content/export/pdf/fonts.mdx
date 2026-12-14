@@ -79,13 +79,16 @@ Default sources need no network access. A resolver that you supply can make netw
 
 To get the same pages as the browser editor, set `useSystemFonts: false` and pass the browser's font sources through `fonts`. Use absolute URLs, because a relative URL has no page to resolve against. See [Use the same fonts in the browser and on the server](/docs/2.x/guides/fonts#use-the-same-fonts-in-the-browser-and-on-the-server).
 
-A family with no source and no packaged substitute, such as a brand font, renders in a generic substitute. The export renders it and reports a `font-substitution` diagnostic. Set `fidelityPolicy: 'strict'` to refuse the document instead. The `font-substitution` diagnostics in `diagnostics` name the substituted families.
+PDF export reports font substitutions that can change line breaks. Check each `font-substitution` diagnostic in `result.diagnostics`:
 
-PDF export reports the same families as the editor's font notice. A family drawn in a face of other widths gets a `font-substitution` diagnostic, and its family has incomplete coverage. This includes the fallback faces for families without a metric substitute, such as Liberation Serif for Georgia, Noto Sans Math for Cambria Math, and Noto Sans CJK JP for Chinese, Japanese, and Korean families. Strict export refuses such a family; supply the original font, or a substitute with the same widths. The Chinese, Japanese, and Korean, mathematics, symbol, Arabic, and emoji fallback faces are reported as information, and strict export accepts them.
+- `unsupported` means a substitute text font has different character widths. Strict PDF export rejects the document. Supply the original font or a substitute with matching widths.
+- `information` identifies a Chinese, Japanese, Korean, mathematics, symbol, Arabic, or emoji fallback face. Strict PDF export accepts these substitutions. Missing glyphs still cause a strict export to fail.
 
-A substitute from a font source follows the same rule. A substitution with `match: 'similar'` or `match: 'coverage'` is reported. A substitution with no `match` keeps the widths, so strict export accepts it. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
+The converter assumes that a substitute without `match` has the same widths as the original. Set `match: 'similar'` or `match: 'coverage'` for other widths. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
 
 ## Save emoji fonts for PDF export
+
+If no font covers an emoji, the default export can omit it and report `missing-glyph`. This example uses `fidelityPolicy: 'strict'` to reject incomplete or approximate output.
 
 Call `prepareEmojiFonts()` once at server startup. It saves both fonts and their notices in a writable directory. It reuses verified files on restart. System fonts and packaged substitutes stay enabled.
 
@@ -96,7 +99,7 @@ import { prepareEmojiFonts } from '@docx-editor.dev/fonts/server/node';
 const emoji = await prepareEmojiFonts('./fonts');
 
 export async function generatePdf(docx: Uint8Array) {
-  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji });
+  const { bytes } = await exportPdf(docx, { fallbackFonts: emoji, fidelityPolicy: 'strict' });
   return bytes;
 }
 ```
@@ -140,7 +143,7 @@ Font policy and PDF fidelity policy are separate checks:
 | --- | --- | --- |
 | `fontPolicy: 'best-effort'` (default) | Nothing for fonts | Recovered source failures and incomplete coverage |
 | `fontPolicy: 'strict'` | Required source failures and incomplete family coverage, even when a later source supplies the font | Substitutes that complete coverage; a shaping-limit rejection of an optional glyph fallback alone |
-| `fidelityPolicy: 'strict'` | Fallback faces of other widths, substitutes marked `similar` or `coverage`, missing glyphs, and unsupported or approximate output | Packaged metric substitutes and substitutes with the same widths |
+| `fidelityPolicy: 'strict'` | Missing glyphs, text substitutes with different widths, and other unsupported or approximate output | Substitutes with matching widths and fallback faces that generate only informational diagnostics |
 | `fidelityPolicy: 'best-effort'` (default) | Nothing; reports diagnostics | All available output |
 
 An optional glyph fallback is a `glyphFallbacks` family that the document does not request and that is not the default family. `fidelityPolicy: 'strict'` does not turn on strict font policy. The following example sets both:
