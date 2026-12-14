@@ -68,7 +68,7 @@ export async function openExportSession(
   // Charts and DrawingML diagram layout paint in every export. Automatic hyphenation
   // (`w:autoHyphenation`) uses the provider that the host installed with `installHyphenation()`
   // and its `patterns`; the export waits for the patterns that it needs. Without a provider,
-  // words stay whole and the export reports nothing, as for a language without patterns:
+  // automatic hyphenation is off and optional hyphens still work. Check support first:
   // `inspectHyphenationSupport()` tells a host that the document needs hyphenation.
   installDrawing();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;

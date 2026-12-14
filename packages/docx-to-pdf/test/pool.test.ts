@@ -108,6 +108,41 @@ async function until(
 }
 
 describe('PDF export pool', () => {
+  test.each(['de DE', null])(
+    'rejects invalid defaultLanguage %p before dispatch',
+    async (value) => {
+      const invalid = { defaultLanguage: value as string };
+      const message = 'Invalid defaultLanguage';
+      await expect(exportPdf(small, invalid)).rejects.toThrow(message);
+      expect(() => pool({ warmUp: false, defaults: invalid })).toThrow(message);
+      const target = pool({ workers: 1, warmUp: false, defaults: { defaultLanguage: 'de-DE' } });
+      await expect(target.exportPdf(small, invalid)).rejects.toThrow(message);
+      await expect(collect(target.exportMany([small], invalid))).rejects.toThrow(message);
+      expect(target.stats().completed).toBe(0);
+    }
+  );
+
+  test('workers receive the pool language unless the document overrides it', async () => {
+    const target = pool({
+      workers: 1,
+      defaults: { ...OPTIONS, defaultLanguage: 'de-DE' },
+      optionsModule: moduleUrl('pool-language-module.mjs'),
+    });
+    // Only the German loader fails. The diagnostic proves which patterns layout requested.
+    const input = docx(paragraph('Bundesverfassungsgerichtsentscheidung '.repeat(12)), {
+      'word/_rels/document.xml.rels':
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+      'word/settings.xml':
+        '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:autoHyphenation/></w:settings>',
+    });
+    const warning = 'core-hyphenation-patterns-unavailable';
+    const codes = async (defaultLanguage?: string) =>
+      (await target.exportPdf(input, { defaultLanguage })).diagnostics.map((entry) => entry.code);
+    expect(await codes()).toContain(warning);
+    expect(await codes('da-DK')).not.toContain(warning);
+    expect(await codes()).toContain(warning);
+  });
+
   test('a worker gives the bytes and the report of a conversion in the calling thread', async () => {
     const input = docx(paragraph('Pooled'));
     const direct = await exportPdf(input, OPTIONS);

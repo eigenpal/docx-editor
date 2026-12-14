@@ -31,6 +31,7 @@ export type PdfPoolExportOptions = Pick<
   | 'maxPages'
   | 'useSystemFonts'
   | 'displayMode'
+  | 'defaultLanguage'
   | 'documentLigatures'
   | 'fontShaping'
   | 'revisionMarkup'
@@ -515,7 +516,9 @@ export function jobOptions(
   checkNames(options, true);
   const wire: Record<string, unknown> = {};
   for (const name of POOL_JOB_OPTION_NAMES) {
-    const value = options[name] ?? defaults[name];
+    // Only an omitted option inherits the default. Validate explicit nulls as in direct export.
+    const supplied = options[name];
+    const value = supplied === undefined ? defaults[name] : supplied;
     if (value !== undefined) wire[name] = value;
   }
   // The signal is checked as `exportPdf` checks it, and stays out of the wire options.

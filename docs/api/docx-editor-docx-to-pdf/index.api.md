@@ -435,7 +435,7 @@ export class PdfPoolError extends Error {
 export type PdfPoolErrorReason = 'workerOutOfMemory' | 'workerStopped' | 'workerStartFailed' | 'queueWaitTimeout' | 'conversionTimeout' | 'poolClosed' | 'batchStopped';
 
 // @public
-export type PdfPoolExportOptions = Pick<PdfExportOptions, 'fidelityPolicy' | 'fontPolicy' | 'comments' | 'timeoutMs' | 'maxOutputBytes' | 'maxPages' | 'useSystemFonts' | 'displayMode' | 'documentLigatures' | 'fontShaping' | 'revisionMarkup' | 'revisionAuthorSlots' | 'fieldDate' | 'resourceTimeoutMs' | 'fontResolutionTimeoutMs'> & {
+export type PdfPoolExportOptions = Pick<PdfExportOptions, 'fidelityPolicy' | 'fontPolicy' | 'comments' | 'timeoutMs' | 'maxOutputBytes' | 'maxPages' | 'useSystemFonts' | 'displayMode' | 'defaultLanguage' | 'documentLigatures' | 'fontShaping' | 'revisionMarkup' | 'revisionAuthorSlots' | 'fieldDate' | 'resourceTimeoutMs' | 'fontResolutionTimeoutMs'> & {
     readonly signal?: AbortSignal;
 };
 

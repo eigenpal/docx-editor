@@ -455,7 +455,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs, including in footnotes and endnotes. Without patterns, words break only at optional hyphens.',
+      'The hyphenation module uses your language patterns and document settings. Latin words can hyphenate across matching runs, including in footnotes and endnotes. Optional hyphens still work without patterns.',
     docsLink: '/docs/2.x/pro/hyphenation',
   },
 

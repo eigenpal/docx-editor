@@ -73,7 +73,7 @@ const primaryOf = (tag: string) => tag.split(/[-_]/, 1)[0]!.toLowerCase();
 
 /**
  * A provider with the languages in `languages`, keyed by primary language subtag. A tag whose
- * primary subtag has no loader gets no pattern set, so its words stay whole.
+ * primary subtag has no loader gets no pattern set. Optional hyphens still work.
  */
 function createProvider(
   languages: Readonly<Record<string, HyphenationLanguageLoader>>

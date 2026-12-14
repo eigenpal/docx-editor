@@ -493,7 +493,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 ### Automatic hyphenation
 
 - With `w:autoHyphenation` on and the [hyphenation module](/docs/2.x/pro/hyphenation), words hyphenate at line ends in each language that you supply patterns for. The run language (`w:lang`) selects the patterns.
-- Without the module, or for a language without patterns, every word stays whole. The document keeps its hyphenation settings when you save it.
+- Without the module or language patterns, the editor still uses optional hyphens. The document keeps its hyphenation settings when you save it.
 - `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply. `w:hyphenationZone` applies before compatibility mode 15.
 - Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. An optional hyphen limits breaks to the specified positions.
 - A word that does not fit on a full line hyphenates before it is cut at a character.
