@@ -21,16 +21,24 @@ test('mode values classify as legacy, modern or unlisted', () => {
 
 /** Every mode rule and the class it applies in. A missing rule fails typecheck. */
 const MODE_MATRIX = {
+  alignedTabStopsPastIndent: 'legacy',
   anchorOnlyParagraphSeeding: 'modern',
   anchorOnlyParagraphWrapExclusion: 'modern',
   anchorsLayOutInCell: 'modern',
+  autofitMarkClampsIndents: 'modern',
+  autofitMinimumHyphenatesWords: 'modern',
+  autofitMinimumSkipsFirstLine: 'legacy',
+  autofitRefitsNestedCells: 'modern',
+  balancedSpaceShrink: 'modern',
   breakAfterInitialHyphen: 'modern',
   cellFloatMovedDownIndents: 'modern',
   customStopPastMarginOpensLine: 'modern',
   distributedLinesSpreadCharacters: 'legacy',
+  edgeStopKeepsTrailingTabs: 'legacy',
   fixedTableContentEdgeOrigin: 'legacy',
   rowExceptionAlignment: 'legacy',
   firstRowExceptionAlignsTable: 'modern',
+  floatingTableBandHoldsSpaceAfter: 'legacy',
   floatingTableContentOrigin: 'legacy',
   floatingTableTrailingSpace: 'modern',
   floatingTableIndentFrame: 'legacy',
@@ -38,13 +46,24 @@ const MODE_MATRIX = {
   floatingTableOverlapMovesLeft: 'modern',
   headerFooterAnchorsWrapText: 'modern',
   headerRowsKeepWithBody: 'modern',
+  hyphenationIgnoresZone: 'modern',
+  inlineObjectStaysBesideFloat: 'legacy',
   isolatedHeaderKeepsWhole: 'legacy',
   justifiedSpaceShrink: 'modern',
   keepNextGivesTailLines: 'modern',
+  koreanHangingLineFills: 'modern',
+  largestWrapTieLeft: 'modern',
+  leftTabStopsPastMargin: 'legacy',
   legacyFramePassage: 'legacy',
   legacyPercentTableContentWidth: 'legacy',
   legacySharedGridLineSideRules: 'legacy',
   legacySpacedFrameRuleCenters: 'legacy',
+  lineEndPunctuationAtEveryAlignment: 'legacy',
+  noBreakSpacesStretch: 'legacy',
+  noteAreaHoldsLineSpacing: 'modern',
+  noteAreaHoldsSpaceAfter: 'modern',
+  noteAreaKeepsNoticeRoom: 'legacy',
+  openingColumnBreakTakesNoLine: 'legacy',
   modernBidiTableRuleShift: 'modern',
   modernGridLineSideRules: 'modern',
   noteContinuationKeepsSeparator: 'modern',
@@ -70,6 +89,7 @@ const MODE_MATRIX = {
   sectionEndnotesAfterTable: 'legacy',
   sectionMarkAfterTableKeepsLine: 'modern',
   leadingPageBreakTextKeepsSpaceBefore: 'legacy',
+  wrapIgnoresMultipleSpacingExtra: 'modern',
   ownTableKeepsPageTopSpaceBefore: 'legacy',
   columnAlignmentFollowsIndents: 'legacy',
 } as const satisfies Record<ModeRuleName, 'legacy' | 'modern'>;
@@ -125,6 +145,30 @@ const PROFILE_MATRIX: Record<
   keyof typeof PROFILE_RULES,
   { options: string; on: readonly string[]; withoutOptions?: readonly string[] }
 > = {
+  alternateLineEndFit: {
+    options: '<w:useAltKinsokuLineBreakRules/>',
+    on: ['absent', '11', '12', '14', 'refused'],
+  },
+  pageBreakMarkOnNextPage: {
+    options: '<w:splitPgBreakAndParaMark/>',
+    on: ['absent', '11', '12', '14', 'refused'],
+  },
+  suppressTopSpacing: { options: '<w:suppressTopSpacing/>', on: EVERY_MODE },
+  spaceBreaksBeforeClosingMark: {
+    options: '',
+    on: ['absent', '11', '12', 'refused'],
+    withoutOptions: ['absent', '11', '12', 'refused'],
+  },
+  quarterTurnedFloatsLayOutTurned: {
+    options: '',
+    on: ['11', '14', '15', '16'],
+    withoutOptions: ['11', '14', '15', '16'],
+  },
+  zeroHeightLegacyShapesWrap: {
+    options: '',
+    on: ['14', '15', '16'],
+    withoutOptions: ['14', '15', '16'],
+  },
   // No option: the mode value turns it on, in mode 14 and in the modern modes.
   noBreakSpaceJoinsSpaces: {
     options: '',

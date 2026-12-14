@@ -42,6 +42,8 @@ export interface PendingLine {
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
+  /** Height tested against floating objects when a multiple leaves extra room below the line. */
+  wrapHeight?: number;
   /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
   effectDepth?: number;
   /** The part of {@link leading} that is room of text effects (`LineEffectRoom`). */
@@ -523,14 +525,28 @@ export function pendingLineFlowExtent(
   );
 }
 
+/** Keep the line breaker's clearance height when the page moves the line to a different band. */
+export function heightForWrap(line: Pick<PendingLine, 'height' | 'wrapHeight'>): number {
+  return line.wrapHeight ?? line.height;
+}
+
+/**
+ * Keep the same clearance after placement. A w:tblpPr table (CT_TblPPr, ECMA-376
+ * Part 1 §17.4.57) can overlap the extra w:spacing (CT_Spacing, §17.3.1.33)
+ * below a line without moving its anchor to a new page.
+ */
+export function lineBoxForWrap(line: LineRecord): LineRecord['box'] {
+  return line.wrapHeight === undefined ? line.box : { ...line.box, height: line.wrapHeight };
+}
+
 /** Recompute topAndBottom skip at placement time from live page zones and absolute line top. */
 export function pendingLineExclusionSkipAtPlacement(
-  line: Pick<PendingLine, 'height' | 'exclusionSkipBefore'>,
+  line: Pick<PendingLine, 'height' | 'wrapHeight' | 'exclusionSkipBefore'>,
   lineTopY: number,
   zones: readonly ExclusionZone[]
 ): number {
   return Math.max(
-    topAndBottomSkipBeforeLine(lineTopY, line.height, zones),
+    topAndBottomSkipBeforeLine(lineTopY, heightForWrap(line), zones),
     line.exclusionSkipBefore ?? 0
   );
 }
@@ -539,7 +555,7 @@ export function pendingLineFlowExtentAtPlacement(
   lineTopY: number,
   line: Pick<
     PendingLine,
-    'height' | 'trailingSpacing' | 'exclusionSkipBefore' | 'anchorClearanceBefore'
+    'height' | 'wrapHeight' | 'trailingSpacing' | 'exclusionSkipBefore' | 'anchorClearanceBefore'
   >,
   zones: readonly ExclusionZone[],
   tail = 0
@@ -578,6 +594,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
+      ...(line.wrapHeight !== undefined ? { wrapHeight: line.wrapHeight } : {}),
       ...lineEffectRoom(line),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),
       ...(line.characterFillBand ? { characterFillBand: line.characterFillBand } : {}),
@@ -625,6 +642,25 @@ export function lineContentX(
   fallback: number
 ): number {
   return lineContentEdges(spans, drawings)?.left ?? fallback;
+}
+
+/**
+ * A w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) or w:jc (CT_Jc, §17.3.1.13)
+ * can place an empty paragraph mark at or beyond the cell width (w:tcW,
+ * CT_TblWidth, §17.4.71). A click on a shared edge belongs to the next
+ * cell. Keep the caret inside with the one-point minimum used by
+ * cellWidthAfterIndents. Text and inline drawings keep their positions.
+ */
+export function cellLineContentX(
+  spans: readonly StyleSpanRecord[],
+  drawings: readonly InlineDrawingRecord[],
+  fallback: number,
+  left: number,
+  width: number
+): number {
+  const content = lineContentEdges(spans, drawings);
+  if (content) return content.left;
+  return fallback >= left + width ? left + Math.max(0, width - 1) : Math.max(left, fallback);
 }
 
 /**

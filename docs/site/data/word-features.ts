@@ -529,7 +529,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit accounts for negative indents, shared borders, and merged cells. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit accounts for negative indents, shared borders, merged cells, and empty final paragraphs. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -618,7 +618,8 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables can follow their text anchors and keep the full vertical offset from the paragraph top. Equal side borders position centered, fixed-width tables even when interior dividers vary or disappear. You cannot edit floating-table positions from the interface.',
+      'Floating tables keep their vertical offset from the anchor paragraph. In mode 15, they can overlap extra line spacing below the text. You cannot edit floating table positions from the interface.',
+    docsLink: '/docs/2.x/docx-fidelity#floating-tables',
   },
   {
     id: 'tables.text-direction',

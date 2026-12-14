@@ -6,7 +6,7 @@ import {
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { narrowRectangularWrapSkip, type LinePassage } from './narrow-wrap-clearance.ts';
 import { breakClearanceSkip } from './text-wrapping-break-clear.ts';
-import type { PendingLine } from './pending-line.ts';
+import { heightForWrap, type PendingLine } from './pending-line.ts';
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -328,11 +328,17 @@ export function createLineExclusionClearance(context: {
    */
   const finalizeTopAndBottomClearance = (contentHeight = Infinity): void => {
     const line = context.line();
+    // ECMA-376 Part 1 §17.3.1.33 w:spacing (CT_Spacing), §17.18.48 ST_LineSpacingRule.
+    // A multiple advances the next line by the full pitch. A floating table (§17.4.57
+    // w:tblpPr, CT_TblPPr) can occupy the extra space below this line. Save the tested
+    // height even without a band here because placement can move the line to another page.
+    const height = wrapTestHeight(line.height, contentHeight);
+    if (height < line.height) line.wrapHeight = height;
     const zones = context.zones();
     if (zones.length === 0) return;
     const final = topAndBottomSkipBeforeLine(
       context.top(),
-      wrapTestHeight(line.height, contentHeight),
+      height,
       zones,
       context.spaceAbove?.() ?? 0,
       undefined,
@@ -417,8 +423,7 @@ export function createLineExclusionClearance(context: {
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
-  /** `contentHeight` is the line's height before line spacing; see {@link wrapTestHeight}. */
-  const clearEmptyParagraph = (paragraphId: string, contentHeight = Infinity): void => {
+  const clearEmptyParagraph = (paragraphId: string): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
     const line = context.line();
@@ -426,7 +431,7 @@ export function createLineExclusionClearance(context: {
     const zones = context.zones();
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
-    const height = wrapTestHeight(line.height, contentHeight);
+    const height = heightForWrap(line);
     let inherited = narrowRectangularWrapSkip(
       top,
       height,
@@ -507,7 +512,14 @@ export function createLineExclusionClearance(context: {
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
     const left = context.left();
-    const skip = narrowRectangularWrapSkip(top, line.height, zones, left, context.right, width);
+    const skip = narrowRectangularWrapSkip(
+      top,
+      heightForWrap(line),
+      zones,
+      left,
+      context.right,
+      width
+    );
     // Like a text line, it keeps its space before below the floats, applied once.
     if (skip > 0.001) pushTextLineDown(line, skip);
   };

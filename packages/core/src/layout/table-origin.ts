@@ -59,6 +59,10 @@ export function positionedTableOriginX(
   // of the frame. Its grid starts half a side rule inside that frame.
   const frameWidth = width + trailingFrameSpacePt(structure, compatibilityMode);
   const origin = tableFloatOriginX(float, frameWidth, frames, structure.outerRuleOffsetPt);
+  // A shared w:framePr (CT_FramePr, ECMA-376 Part 1 §17.3.1.11) places
+  // its leading edge before the w:tblCellMar (CT_TblCellMar, §17.4.42)
+  // inset. Only a direct w:tblpPr uses the legacy content edge here.
+  if (float.fromTextFrame && (!float.xSpec || float.xSpec === 'left')) return origin;
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||

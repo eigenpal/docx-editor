@@ -66,6 +66,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 - Superscripts and subscripts use the selected font’s measurements and keep the original line height. The editor rounds reduced sizes to half points. Missing measurements use a 65% scale.
 - An explicit `w:position` can increase automatic and minimum line heights. Exact line spacing keeps its height.
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
+- An unrotated inline picture with a stretch fill fits its frame in whole twips. The picture keeps its display proportions. Dimensions smaller than one twip retain their original precision.
 - A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
 - A style separator can join an indented paragraph and text with no left indent. The text keeps the first paragraph's indent on each line. Different alignment or line spacing prevents the join.
 - Justified text can narrow spaces to fit punctuation across runs or part of a hyphenated word or number. In mode 15, wider spaces also take more extra width until each space grows by half. The remaining width divides equally.
@@ -132,6 +133,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 - Copied PDF text keeps a standalone symbol separate from a nearby label in the next cell.
 - The PDF lists body text before floating tables and text frames on each page. Drop caps stay with their paragraphs. PDF readers can choose their own copy order.
+- PDF export rounds the margin or cell inset before applying the paragraph indent. This also applies to centered and right-aligned text in headers and footers.
 - For table placement, row splits, and merged cells, see [Table layout](#table-layout) and [Floating tables](#floating-tables).
 - Press **Tab** or **Shift+Tab** to select the next or previous cell. In the last cell, **Tab** adds a row when the document permits it.
 - To insert a tab character in a cell, press **Option+Tab** or **Ctrl+Tab**. Browsers can reserve **Ctrl+Tab**.
@@ -230,7 +232,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Tab after content whose next stop is a custom left stop past the margin | Starts the next line, also past the text edge of a table cell, away from wrapped objects. | Stays on the line. |
 | No-overlap floating table | Can move left or right of an earlier table. | Moves right only, then below. |
 | Right-aligned floating table in the body | Keeps its position. | Moves right by its right cell margin. |
-| Floating table with an offset or a left alignment | Its outer edge takes the position. | Its first cell content takes the position. |
+| Floating table with an offset or a left alignment | Its outer edge takes the position. | Its first cell content takes the position. A shared text frame places the outer edge instead. |
 | Table indent of a floating table | No effect. | Left-to-right tables only. The indent widens the positioning frame: the table and the text beside it move by it. |
 | `w:doNotBreakWrappedTables` | No effect. | Floating tables never break. A table past the bottom page edge moves up to end there. |
 | Percentage-width tables | A percentage excludes the outer side rules. | Top-level tables measure against the text column plus outer cell margins, and align content with the text edge. |
@@ -335,7 +337,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Tracked text in AutoFit tables | On the same grid, hidden insertions and deletions use the same border space as visible text. |
 | Negative table indents | A left-aligned AutoFit table with automatic width can use space in the left margin. This applies to top-level, inline, left-to-right tables. |
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
-| Empty cell paragraphs | The leading indent can widen the column. A positive end indent needs text or a list marker to increase the width. |
+| Empty cell paragraphs | An empty final paragraph without a list marker does not widen an AutoFit column. Earlier paragraph marks and preserved spaces can increase the width. The caret stays inside the cell. |
 | Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
 | Leading borders in older tables | Left-aligned tables can split a single border into whole twips. The extra twip goes outside the cell. |
 | Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. Centered tables can include skipped columns when the side borders fit inside the cell margins. |
@@ -379,6 +381,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Floating tables
 
+- A later table can cover the first table’s anchor. The later table can then move to the next page alone.
+- In compatibility mode 15, a floating table can overlap the extra space below a line with multiple line spacing. The next line keeps its full spacing. Lines on a document grid still need the full grid height.
 - Centered, fixed-width tables with equal side borders keep their grid when interior dividers change width or disappear.
 - A floating table can extend into the next text column. Text in that column wraps beside the table or moves below it.
 - A square-wrapped picture with a nonnegative offset from the cell margin can increase row height. Vertical alignment includes the picture. Its anchor line can move to the next page, but fixed-height rows clip the picture.
@@ -433,6 +437,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Continuous section | Shares the previous page when page size and orientation match. Widow control and `w:keepLines` apply to the first paragraph on that page. Its header and footer start on the next page. |
 | Odd-page and even-page sections | Can insert an empty sheet. `NUMPAGES` counts it; `SECTIONPAGES` does not. |
 | Empty paragraph that ends a section | Ignores its own page break before and adds no blank page. Text, a tab, hidden text, or a field turns this off. |
+| Paragraph borders at a section break | An empty section mark outside a list has no paragraph border. It can keep its shading before a continuous section. |
 | Vertically centered page | A leading page break does not add a line to the centered area when the paragraph continues. A separate break paragraph keeps its line. |
 | Empty section end after a page break | Stays on the page that the break ends. A click or right-click on its caret keeps the caret after the break, so a paste lands there. |
 | Table at the end of a story | A body, note, or text box gets an empty paragraph after the table. It takes a line and can start a page. Headers and footers add none. |

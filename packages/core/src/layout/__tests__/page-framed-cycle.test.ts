@@ -5,11 +5,13 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import { cycleZones } from '../drawing-exclusion-passes.ts';
 import { observeExclusionLayoutPassesForTest } from '../exclusion-pass-observer.ts';
 import { createLayoutSession, type LayoutSession } from '../layout-session.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { LayoutBox, PageRecord, SemanticLayout } from '../semantic-records.ts';
 import { layoutContext, load, squareAnchorAtLeft } from './anchored-drawing-test-fixtures.ts';
+import { squareWrapZone } from './float-over-table-harness.ts';
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const lines = (count: number, prefix: string) =>
@@ -83,7 +85,12 @@ const table = (tblpPr: string) =>
   '<w:trHeight w:val="1200" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>cell</w:t></w:r>' +
   '</w:p></w:tc></w:tr></w:tbl>';
 /** A body laid out with the fixed measurer. */
-const layTables = (body: string, revision: number, session?: LayoutSession) => {
+const layTables = (
+  body: string,
+  revision: number,
+  session?: LayoutSession,
+  compatibilityMode?: number
+) => {
   const read = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
     name: '/word/document.xml',
     contentType: 'app/xml',
@@ -92,10 +99,79 @@ const layTables = (body: string, revision: number, session?: LayoutSession) => {
   return layoutSemanticDocument(read.part, revision, {
     measurer: createFixedMeasurer(),
     session,
+    compatibilityMode,
   });
 };
 
 describe('page-positioned tables', () => {
+  test('tables in separate horizontal bands do not force one another off the page', () => {
+    const tableZone = (id: string, order: number, left: number, top: number, anchor: number) => ({
+      ...squareWrapZone({
+        anchorParagraphId: id,
+        drawingNodeId: `table:${id}`,
+        left,
+        top,
+        height: 80,
+        width: 120,
+        contentWidth: 240,
+      }),
+      sourceKind: 'table' as const,
+      sourceOrder: order,
+      pageFramedBand: true as const,
+      frameAnchorTop: anchor,
+    });
+    const first = tableZone('first', 1, 0, 80, 60);
+    const next = tableZone('second', 2, 120, 40, 100);
+    const original = new Map([[0, [first, next]]]);
+    const moved = new Map([[1, [first, next]]]);
+    for (const maps of [
+      [original, moved],
+      [moved, original],
+    ]) {
+      const zones = cycleZones(maps);
+      expect(zones.get(1)).toEqual([first, next]);
+      expect(zones.get(0)?.map((zone) => zone.verticalBand.y)).toEqual([60, 100]);
+    }
+  });
+
+  test('a later table can leave the page without taking an earlier table and its anchor', () => {
+    const line = (pt: number, text = '') =>
+      `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:lineRule="exact" w:line="${pt * 20}"/></w:pPr>` +
+      (text ? `<w:r><w:t>${text}</w:t></w:r>` : '') +
+      '</w:p>';
+    const at = (top: number, height: number) =>
+      table(
+        `<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${(40 + top) * 20 + 1}"/>`
+      ).replace('w:val="1200"', `w:val="${height * 20}"`);
+    const source = (height: number) =>
+      line(26, 'Start') +
+      line(18, 'Middle') +
+      line(20, 'End') +
+      at(82, height) +
+      line(12) +
+      line(12) +
+      at(43, 60) +
+      line(12) +
+      line(12, 'Next') +
+      '<w:sectPr><w:pgSz w:w="10960" w:h="7200"/>' +
+      '<w:pgMar w:left="800" w:right="800" w:top="800" w:bottom="800"/></w:sectPr>';
+    const session = createLayoutSession();
+    layTables(source(60), 0, session, 15);
+    for (const [revision, height] of [174, 187].entries()) {
+      const body = source(height);
+      const cold = layTables(body, revision + 1, undefined, 15);
+      const warm = layTables(body, revision + 1, session, 15);
+      expect(placed(warm)).toEqual(placed(cold));
+      expect(cold.pages.map((p) => objectsOn(p).map((box) => Math.round(box.y)))).toEqual([
+        [82],
+        [43],
+      ]);
+      expect(covered(cold)).toEqual([]);
+      // The 12 pt blank line fits in 24 pt after the shorter table. It cannot fit in 11 pt.
+      expect(placed(cold)).toContain(height === 174 ? '1:Next@12.0' : '1:Next@24.0');
+    }
+  });
+
   const long = `Head ${'word '.repeat(40)}`;
   // Both tables are 60pt tall, 578pt down the 648pt text area of a Letter page.
   for (const [name, tblpPr, head, count] of [

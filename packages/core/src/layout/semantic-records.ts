@@ -350,33 +350,23 @@ export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
   /** Distance from the line box top to the text baseline. */
   readonly baseline: number;
   /**
-   * Space ABOVE the glyph band inside {@link box}: exact centering, atLeast growth, and the
-   * room of text effects above the glyphs ({@link LineEffectRoom}).
-   *
-   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in padding-bottom.
-   * {@link baseline} is measured from the line top and includes this above-band when present.
-   *
-   * Published by layout rather than recovered by paint: three paint sites each deriving it
-   * separately is how they came to disagree about where a line's text sits.
+   * Space above the glyphs from exact centering, atLeast growth, and {@link LineEffectRoom}.
+   * The {@link baseline} includes this space. Automatic spacing adds room below the glyphs.
    */
   readonly leading: number;
   /**
-   * Auto line-spacing depth BELOW the glyph band, inside {@link box}.
-   *
-   * The complement of {@link leading}: exact centres the glyphs and atLeast grows the box
-   * above them, while auto leaves the band at the top and grows the box beneath it.
-   * So the band a consumer needs is `box.height - leading - trailingSpacing - effectDepth`
-   * ({@link LineEffectRoom.effectDepth}); `leading` alone is right only under exact and atLeast.
-   *
-   * A line WITH spans carries its band in the span heights too. An empty paragraph carries
-   * nothing, which is why the caret, paint's `padding-bottom` and the content-control
-   * boundary all need this published rather than recovered from the box.
-   *
-   * Zero under exact and atLeast. On a line holding drawings, only an auto multiple above
-   * single spacing sets it: the multiple's extra text band below the drawings.
-   * Absent on lines published before this was measured; treat as zero.
+   * Extra space below the glyphs from automatic line spacing. With drawings, only a
+   * multiple above single spacing adds this depth. Treat an absent value as zero.
+   * Use `box.height - leading - trailingSpacing - effectDepth` for the glyph band.
+   * This also works for the caret and content controls on an empty line with no spans.
    */
   readonly trailingSpacing?: number;
+  /**
+   * @internal
+   * Height that a floating object must clear when the line has extra space below its content.
+   * Absent when the object must clear the full line box.
+   */
+  readonly wrapHeight?: number;
   /**
    * The trailing blank, in points, that punctuation compression (`w:characterSpacingControl`)
    * takes from the full-width mark that ends this line and hangs past its margin
@@ -701,6 +691,8 @@ export interface ListMarkerPictureRecord {
  */
 export interface TableFragmentRecord {
   readonly kind: 'table';
+  /** @internal The text column that positions an aligned inline grid (w:jc, CT_JcTable, ECMA-376 Part 1 §17.4.28). */
+  readonly alignmentFrame?: { readonly alignment: 'center' | 'right'; readonly width: number };
   /** @internal The table has a separate position, even when rows continue in page flow. */
   readonly positioned?: true;
   /** Source and positioning inputs needed to reconstruct wrapping on an incremental pass. */

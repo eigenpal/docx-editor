@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { createFixedMeasurer } from '../../../../core/src/layout/fixed-measurer.ts';
 import { checkPeers } from './document-form-peer-support.ts';
 
 test('both editors move a full-width heading and its anchor together after a table', async () => {
@@ -89,6 +90,24 @@ test('both editors fit an automatic table from its indented edge to the opposite
       expect(table.box.x).toBeCloseTo(-10, 5);
       expect(table.box.width).toBeCloseTo(250, 5);
       expect(table.rows[0]!.cells[1]!.box.x).toBeCloseTo(90, 5);
+    },
+  });
+});
+
+test('a bordered section mark leaves the following table in place in both editors', async () => {
+  const page =
+    '<w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/>';
+  const border = '<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="3"/></w:pBdr>';
+  const source =
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>' +
+    '<w:r><w:t>Lead</w:t></w:r></w:p>' +
+    `<w:p><w:pPr>${border}<w:sectPr>${page}</w:sectPr></w:pPr></w:p>` +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>' +
+    '<w:tr><w:tc><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
+  await checkPeers(source, 15, [['Lead', 'Next']], {
+    checkTable(table) {
+      expect(table.box.y).toBeCloseTo(12, 5);
     },
   });
 });
@@ -211,3 +230,37 @@ test('both editors keep a label on one line beside percentage and automatic cell
     },
   });
 });
+
+test.each([
+  ['an empty final paragraph', '', 20, 720],
+  ['a paragraph on the divider', '', 20, 400],
+  ['a preserved space', '<w:r><w:t xml:space="preserve"> </w:t></w:r>', 36, 720],
+  ['a paragraph mark', '</w:p><w:p>', 36, 720],
+] as const)(
+  'both editors keep the width of a cell with %s',
+  async (_title, content, width, left) => {
+    const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const source =
+      '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="4800"/><w:tblCellMar>' +
+      '<w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="400"/><w:gridCol w:w="4400"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:tcPr><w:tcW w:w="400" w:type="dxa"/></w:tcPr>' +
+      `<w:p><w:pPr><w:ind w:left="${left}"/></w:pPr>${content}</w:p></w:tc>` +
+      '<w:tc><w:tcPr><w:tcW w:w="4400" w:type="dxa"/></w:tcPr>' +
+      `${p('Label')}</w:tc></w:tr></w:tbl>${p('After')}` +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/>' +
+      '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(source, 15, [['Label', 'After']], {
+      measurer: createFixedMeasurer(6, 12),
+      checkTable(table) {
+        const [first, second] = table.rows[0]!.cells;
+        expect(first!.box.width).toBeCloseTo(width, 5);
+        expect(second!.box.x).toBeCloseTo(width, 5);
+        const paragraph = first!.blocks[0]!;
+        if (paragraph.kind !== 'paragraph') throw Error('Missing cell paragraph');
+        if (!content) expect(paragraph.lines[0]!.contentX).toBeLessThan(second!.box.x);
+        else expect(paragraph.lines[0]!.contentX).toBeLessThanOrEqual(second!.box.x);
+      },
+    });
+  }
+);

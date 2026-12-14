@@ -671,16 +671,14 @@ function readTableRows(
   // sets the local margin. Apply w:tblInd (CT_TblWidth, §17.4.50) inside it
   // for leading w:jc (CT_JcTable, §17.4.28). A real w:tblpPr (CT_TblPPr,
   // §17.4.57) positions the table directly. Legacy modes already add the indent.
-  if (
-    float &&
-    !float.xSpec &&
-    readIndentPt !== 0 &&
-    alignment === 'left' &&
-    !bidiVisual &&
-    !hasFrameRule(compatibilityMode) &&
-    tableTextFrame(table)
-  ) {
-    float = { ...float, xPt: float.xPt + readIndentPt };
+  if (float && tableTextFrame(table)) {
+    const addIndent =
+      !float.xSpec && alignment === 'left' && !bidiVisual && !hasFrameRule(compatibilityMode);
+    float = {
+      ...float,
+      fromTextFrame: true,
+      xPt: float.xPt + (addIndent ? readIndentPt : 0),
+    };
   }
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??

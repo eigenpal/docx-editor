@@ -2447,6 +2447,8 @@ export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
     // (undocumented)
     readonly spans: readonly StyleSpanRecord[];
     readonly trailingSpacing?: number;
+    // @internal
+    readonly wrapHeight?: number;
 }
 
 // @public
@@ -5346,6 +5348,11 @@ export function tableContextAt(layout: SemanticLayout, paragraphId: string): Tab
 
 // @public
 export interface TableFragmentRecord {
+    // @internal
+    readonly alignmentFrame?: {
+        readonly alignment: 'center' | 'right';
+        readonly width: number;
+    };
     // (undocumented)
     readonly box: LayoutBox;
     readonly columnEdges: readonly number[];

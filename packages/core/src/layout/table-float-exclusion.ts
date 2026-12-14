@@ -4,6 +4,7 @@ import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { fragmentCitesFootnote } from './note-area-fit.ts';
 import { hardBreakKind } from '../store/package/hard-break.ts';
 import { paragraphBreaksBefore } from './paragraph-style.ts';
+import { lineBoxForWrap } from './pending-line.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import { framedTokenJoin } from './layout-cache.ts';
@@ -490,7 +491,7 @@ function coveredLinesAnchorBand(
   const lineBoxes = placement.earlier.flatMap((block) => {
     if (isOutOfFlowFragment(block) || (block.kind === 'table' && block.floatingWrap)) return [];
     if (block.kind === 'table') return raised ? [] : [block.box];
-    return block.lines.map((line) => line.box).filter(inColumn);
+    return block.lines.map(lineBoxForWrap).filter(inColumn);
   });
   if (lineBoxes.length === 0) return 0;
   const structure = floatTableStructure(anchor.table, width, deps);

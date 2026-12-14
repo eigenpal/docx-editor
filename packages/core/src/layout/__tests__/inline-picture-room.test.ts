@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import { mockReadyImageResource } from '../../store/__tests__/drawing-ready-fixture.ts';
 import { indexInlineDrawingProjectionsInPart } from '../../store/package/drawing-projection.ts';
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
@@ -20,23 +21,18 @@ const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const NS = `xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${DML}" xmlns:pic="${PIC}" xmlns:r="${REL}"`;
 const measurer = createFixedMeasurer(6, 14);
-const resource = Object.freeze({
-  kind: 'ready' as const,
+const resource = mockReadyImageResource({
+  bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   partName: '/word/media/example.png',
-  contentId: 'example',
-  resourceKey: 'example',
-  mime: 'image/png',
   pixelWidth: 800,
   pixelHeight: 100,
-  dpiX: 96,
-  dpiY: 96,
 });
 
 let pictureId = 0;
-function picture(width: number, ppr = ''): string {
+function picture(width: number, ppr = '', height = 30): string {
   pictureId += 1;
-  const cx = width * 12700;
-  const cy = 30 * 12700;
+  const cx = Math.round(width * 12700);
+  const cy = Math.round(height * 12700);
   return (
     `<w:p><w:pPr>${ppr}</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
     `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${pictureId}" name="p"/><wp:cNvGraphicFramePr/>` +
@@ -90,16 +86,20 @@ function cellBoxes(blocks: readonly BlockFragmentRecord[]): number[][] {
   );
 }
 
-/** Painted x ranges of the body's inline pictures and its cell boxes, in text coordinates. */
-function bodyPictures(body: string): { pictures: number[][]; cells: number[][] } {
+function bodyLayout(body: string) {
   const doc = part('/word/document.xml', `<w:document ${NS}><w:body>${body}</w:body></w:document>`);
-  const layout = layoutSemanticDocument(doc, 1, {
+  return layoutSemanticDocument(doc, 1, {
     measurer,
     geometry: { width: 612, height: 792, margin: { top: 72, right: 72, bottom: 72, left: 72 } },
     inlineDrawingLayout: drawingLayout(doc),
     // Mode 15 puts the cell box, not the text, at the margin.
     compatibilityMode: 15,
   });
+}
+
+/** Painted x ranges of the body's inline pictures and its cell boxes, in text coordinates. */
+function bodyPictures(body: string): { pictures: number[][]; cells: number[][] } {
+  const layout = bodyLayout(body);
   return {
     pictures: linesOf(layout)
       .flatMap((line) => line.drawings ?? [])
@@ -107,6 +107,27 @@ function bodyPictures(body: string): { pictures: number[][]; cells: number[][] }
     cells: cellBoxes(layout.pages[0]!.fragments),
   };
 }
+
+test('a picture uses whole twips for line layout and keeps its aspect ratio inside that frame', () => {
+  const render = (width: number, height: number) =>
+    linesOf(bodyLayout(picture(width, '', height) + '<w:p><w:r><w:t>B</w:t></w:r></w:p>'));
+  const aligned = render(50, 30);
+  const fractional = render(50.02, 30.04);
+  const drawing = fractional[0]!.drawings![0]!;
+  expect(drawing.width).toBe(50);
+  expect(drawing.height).toBe(30);
+  expect(fractional[1]!.box.y).toBeCloseTo(aligned[1]!.box.y, 6);
+  expect(drawing.geometry.contentBounds.height).toBeCloseTo(30, 6);
+  expect(drawing.geometry.contentBounds.width).toBeCloseTo((30 * 50.02) / 30.04, 6);
+});
+
+test('a picture can fill the frame width and leave space below its paint', () => {
+  const xml = picture(50.04, '', 30.01);
+  const drawing = linesOf(bodyLayout(xml))[0]!.drawings![0]!;
+  expect(drawing.geometry.contentBounds.width).toBeCloseTo(50, 6);
+  expect(drawing.geometry.contentBounds.height).toBeCloseTo((50 * 30.01) / 50.04, 6);
+  expect(drawing.geometry.contentBounds.y).toBeCloseTo(drawing.paintBounds.y, 6);
+});
 
 /** The painted x range of each inline picture in a header or footer, in story coordinates. */
 function storyPictures(kind: 'hdr' | 'ftr', content: string): number[][] {

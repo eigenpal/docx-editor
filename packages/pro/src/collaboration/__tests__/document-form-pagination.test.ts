@@ -442,16 +442,19 @@ test('two editors keep legacy rows together across a page break', async () => {
   await checkPeers(rows + `<w:sectPr>${page}</w:sectPr>`, 14, [['Lead'], ['First', 'Last']]);
 });
 
-test('both editors wrap tabs that follow a full-width inline picture', async () => {
-  const wide = picture(1, false).replaceAll('cx="254000"', 'cx="3048000"');
-  const form =
-    p('Label') +
-    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
-    wide +
-    '<w:r><w:tab/><w:tab/></w:r></w:p>' +
-    `${p('After')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 14, [['Label', 'After']], { pictures: 'edge' });
-});
+test.each([3048000, 3048437])(
+  'both editors wrap tabs after an inline picture of %i EMUs',
+  async (width) => {
+    const wide = picture(1, false).replaceAll('cx="254000"', `cx="${width}"`);
+    const form =
+      p('Label') +
+      '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
+      wide +
+      '<w:r><w:tab/><w:tab/></w:r></w:p>' +
+      `${p('After')}<w:sectPr>${page}</w:sectPr>`;
+    await checkPeers(form, 14, [['Label', 'After']], { pictures: 'edge' });
+  }
+);
 
 test('two editors place frame pictures and lowered inline pictures after reconnection', async () => {
   const form =

@@ -154,6 +154,8 @@ export interface ExclusionZone {
    * float leaves.
    */
   readonly frameAnchorTop?: number;
+  /** A departing table moves its own anchor without displacing earlier paragraphs. */
+  readonly anchorOnlyTail?: true;
   /**
    * A text-anchored table, beside which text passes, whose band rises above its anchor top: a
    * negative `w:tblpY`, or a `w:topFromText` larger than the offset. The earlier lines on its page
@@ -801,7 +803,7 @@ export function exclusionLayoutToken(
       );
       return [
         exclusionZoneIdentity(zone),
-        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}`,
+        `${zone.sourceKind ?? ''}${zone.earlierSection ? '+earlier' : ''}${zone.footnoteTableId ? '+note' : ''}${zone.anchorOnlyTail ? '+anchor' : ''}`,
         String(zone.sourceOrder),
         String(zone.columnIndex),
         zone.y.toFixed(3),

@@ -103,15 +103,20 @@ function withPages(bytes: Uint8Array, run: (pages: readonly PageRecord[]) => voi
   }
 }
 
-const crosses = (top: number, line: LineRecord, bandTop: number, bandBottom: number) =>
-  top < bandBottom - 0.01 && top + line.box.height > bandTop + 0.01;
+// Mode 15 uses the default 259/240 multiple in this fixture. A table can
+// occupy the extra space below the text, even when it fills the column.
+const textCrosses = (top: number, line: LineRecord, bandTop: number, bandBottom: number) =>
+  top < bandBottom - 0.01 && top + (line.box.height * 240) / 259 > bandTop + 0.01;
 
 describe('body text wraps around a floating header or footer table', () => {
-  test('a table as wide as the column moves body lines below it', () => {
+  test('a full-width table clears the text and keeps the last line that fits above it', () => {
     withPages(docx({ header: floatingTable(150, 9638) + para('Header') }), (pages) => {
       for (const page of pages.slice(0, 2)) {
         const lines = bodyLines(page);
-        expect(lines.some(({ top, line }) => crosses(top, line, 150, 210))).toBe(false);
+        expect(lines.some(({ top, line }) => textCrosses(top, line, 150, 210))).toBe(false);
+        expect(lines.some(({ top, line }) => top < 150 && top + line.box.height > 150.01)).toBe(
+          true
+        );
         expect(lines.some(({ top }) => Math.abs(top - 210) < 0.05)).toBe(true);
       }
     });
@@ -119,14 +124,8 @@ describe('body text wraps around a floating header or footer table', () => {
 
   test('a narrow table keeps body lines beside it', () => {
     withPages(docx({ header: floatingTable(150, 2000, 'left') + para('Header') }), (pages) => {
-      // The default 1.08 multiple adds its extra below the text, and a band ignores that extra.
       const beside = bodyLines(pages[0]!).filter(({ top, line }) =>
-        crosses(
-          top,
-          { ...line, box: { ...line.box, height: (line.box.height * 240) / 259 } },
-          150,
-          210
-        )
+        textCrosses(top, line, 150, 210)
       );
       expect(beside.length).toBeGreaterThan(0);
       // The table is 100pt wide with 9pt to its right.
@@ -137,7 +136,7 @@ describe('body text wraps around a floating header or footer table', () => {
   test('a footer table wraps the body above the footer too', () => {
     withPages(docx({ footer: floatingTable(650, 9638) + para('Footer') }), (pages) => {
       const lines = bodyLines(pages[0]!);
-      expect(lines.some(({ top, line }) => crosses(top, line, 650, 710))).toBe(false);
+      expect(lines.some(({ top, line }) => textCrosses(top, line, 650, 710))).toBe(false);
     });
   });
 
@@ -145,9 +144,10 @@ describe('body text wraps around a floating header or footer table', () => {
     const bytes = docx({ header: floatingTable(150, 9638) + para('Header'), firstPage: true });
     withPages(bytes, (pages) => {
       const first = bodyLines(pages[0]!);
-      expect(first.some(({ top, line }) => crosses(top, line, 150, 210))).toBe(true);
+      expect(first.some(({ top, line }) => textCrosses(top, line, 150, 210))).toBe(true);
       const second = bodyLines(pages[1]!);
-      expect(second.some(({ top, line }) => crosses(top, line, 150, 210))).toBe(false);
+      expect(second.some(({ top, line }) => textCrosses(top, line, 150, 210))).toBe(false);
+      expect(second.some(({ top }) => Math.abs(top - 210) < 0.05)).toBe(true);
     });
   });
 });

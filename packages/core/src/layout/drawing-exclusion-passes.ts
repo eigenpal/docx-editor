@@ -128,25 +128,27 @@ export function exclusionZoneChangeCount(previous: Zones, next: Zones): number {
 }
 
 /**
- * The zones a reflow cycle publishes under: the map the passes came back to (the first of
- * `cycle`, in visit order) plus every page-framed zone (`ExclusionZone.pageFramedBand`, header
- * and footer zones aside) of the cycle's other maps.
- *
- * Why: a page- or margin-positioned object cycles when it covers its own anchor near the page
- * bottom: the anchor moves on and takes the object along, which frees the anchor again. Its
- * vertical place follows only its page, so under every place the cycle puts it, text clears it
- * wherever it paints; the place it does not paint stays a gap, as at the bottom of the page the
- * anchor left. Zones that follow the text (pictures and text frames positioned against their
- * paragraph, text-anchored tables) come from the first map alone: a zone that moves with its
- * paragraph, taken from another phase, would keep text from a place where nothing paints.
+ * A page-positioned object can push its anchor onto the next page, follow
+ * it there, and free the anchor again. Combine the page-framed bands from
+ * all passes except headers and footers. For a known anchor, keep the full
+ * band on its destination page and turn the anchor away on earlier pages.
+ * Use only the first pass for objects that move with their paragraph.
+ * Reserving other positions for these objects would leave empty gaps.
  */
 export function cycleZones(cycle: readonly Zones[]): Zones {
-  const lastPages = lastFramePages(cycle);
+  const { target, anchorOnly } = frameDestinations(cycle);
+  const placed = (zone: ExclusionZone, page: number): ExclusionZone | undefined => {
+    const destination = target.get(zone.drawingNodeId);
+    if (zone.frameAnchorTop === undefined || destination === undefined || destination === page)
+      return zone;
+    if (destination < page) return undefined;
+    return leftFrameTail(zone, zone.frameAnchorTop, anchorOnly.has(zone.drawingNodeId));
+  };
   const merged = new Map<number, readonly ExclusionZone[]>();
   for (const [page, zones] of cycle[0]!)
     merged.set(
       page,
-      zones.map((zone) => leftFrameTail(zone, page, lastPages) ?? zone)
+      zones.map((zone) => placed(zone, page)).filter((zone) => zone !== undefined)
     );
   for (const zonesByPage of cycle.slice(1))
     for (const [page, zones] of zonesByPage) {
@@ -154,22 +156,65 @@ export function cycleZones(cycle: readonly Zones[]): Zones {
       const known = new Set(own.map((zone) => exclusionLayoutToken([zone])));
       const added = zones
         .filter((zone) => zone.pageFramedBand === true && zone.sourceKind !== 'furniture')
-        .map((zone) => leftFrameTail(zone, page, lastPages) ?? zone)
+        .map((zone) => placed(zone, page))
+        .filter((zone) => zone !== undefined)
         .filter((zone) => !known.has(exclusionLayoutToken([zone])));
       if (added.length) merged.set(page, [...own, ...added]);
     }
   return merged;
 }
 
-/** The last page each page-framed text frame or floating table of a cycle reaches, by zone id. */
-function lastFramePages(cycle: readonly Zones[]): ReadonlyMap<string, number> {
-  const last = new Map<string, number>();
+/**
+ * A page- or margin-relative w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57,
+ * ST_VAnchor §17.18.100) follows the page of its anchor. When two tables
+ * alternate pages together, the later table can cover the first anchor
+ * above the first table. Keep the first table on that page if the bands
+ * share horizontal space. A table beside it can wrap text independently.
+ * Only the later anchor must leave. Intervening lines can still fit under
+ * the earlier table, even past the later anchor's old position.
+ */
+function frameDestinations(cycle: readonly Zones[]) {
+  const target = new Map<string, number>();
+  const anchorOnly = new Set<string>();
   for (const zonesByPage of cycle)
     for (const [page, zones] of zonesByPage)
       for (const zone of zones)
         if (zone.frameAnchorTop !== undefined)
-          last.set(zone.drawingNodeId, Math.max(page, last.get(zone.drawingNodeId) ?? page));
-  return last;
+          target.set(zone.drawingNodeId, Math.max(page, target.get(zone.drawingNodeId) ?? page));
+  if (target.size < 2) return { target, anchorOnly };
+  for (const zonesByPage of cycle) {
+    for (const [page, zones] of zonesByPage) {
+      let earlier: ExclusionZone | undefined;
+      for (const zone of zones) {
+        if (
+          zone.sourceKind !== 'table' ||
+          zone.continuedTablePart ||
+          zone.frameAnchorTop === undefined ||
+          (target.get(zone.drawingNodeId) ?? page) <= page
+        )
+          continue;
+        const top = earlier?.frameAnchorTop;
+        const band = zone.verticalBand;
+        if (
+          earlier &&
+          top !== undefined &&
+          earlier.columnIndex === zone.columnIndex &&
+          earlier.sourceOrder < zone.sourceOrder &&
+          earlier.verticalBand.x < band.x + band.width &&
+          band.x < earlier.verticalBand.x + earlier.verticalBand.width &&
+          top < zone.frameAnchorTop &&
+          top < earlier.verticalBand.y &&
+          band.y <= top &&
+          top < band.y + band.height
+        ) {
+          target.set(earlier.drawingNodeId, page);
+          anchorOnly.add(zone.drawingNodeId);
+        }
+        earlier = zone;
+      }
+    }
+  }
+  return { target, anchorOnly };
 }
 
 /**
@@ -178,16 +223,11 @@ function lastFramePages(cycle: readonly Zones[]): ReadonlyMap<string, number> {
  * the anchor, with the frame, starts on the later page. So its zone here is only the band from
  * the anchor top down, which turns the anchor away.
  */
-function leftFrameTail(
-  zone: ExclusionZone,
-  page: number,
-  lastPages: ReadonlyMap<string, number>
-): ExclusionZone | undefined {
-  const top = zone.frameAnchorTop;
-  if (top === undefined || (lastPages.get(zone.drawingNodeId) ?? page) <= page) return undefined;
+function leftFrameTail(zone: ExclusionZone, top: number, anchorOnly: boolean): ExclusionZone {
   const band = { x: zone.verticalBand.x, y: top, width: zone.verticalBand.width, height: 1e4 };
   return {
     ...zone,
+    ...(anchorOnly ? { anchorOnlyTail: true as const } : {}),
     y: top,
     verticalBand: band,
     input: { ...zone.input, mode: 'topAndBottom', contentBounds: band, polygon: null },

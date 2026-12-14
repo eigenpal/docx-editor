@@ -215,11 +215,12 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   const { context, view } = inputs;
   const { measurer } = context;
   const { styleCascade, displayMode } = view;
+  const listItem = context.listItems?.get(paragraph.id);
   const layoutInputs = resolveParagraphLayoutInputs(
     paragraph,
     Number.MAX_SAFE_INTEGER,
     styleCascade,
-    context.listItems?.get(paragraph.id),
+    listItem,
     inputs.tableCellStyle,
     true
   );
@@ -266,7 +267,6 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   const nextTabStop = (at: number): number => nextAutofitTabStop(tabs, at);
   // Where each line starts: the first one shifted by its first-line indent or hanging. A list
   // item's hanging slot belongs to its marker; its text starts back at the left indent.
-  const listItem = context.listItems?.get(paragraph.id);
   const firstShift = listItem ? Math.max(0, firstLine) : hanging > 0 ? -hanging : firstLine;
   // In legacy modes a word too wide for the first line breaks there, so the minimum leaves a
   // positive first-line indent out. A list item's marker slot still counts.
@@ -444,13 +444,18 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   }
   close();
   endLine();
-  // w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) measures the end indent from the text.
-  // With no text or marker, only the caret's leading offset sets the content minimum
-  // for w:tcW (CT_TblWidth, §17.4.71) under AutoFit (ST_TblLayoutType, §17.18.87).
-  // A negative end indent can still cancel part of the leading indent.
-  const emptySides = listItem ? left + right : Math.min(left + right, rtl ? right : left);
-  const emptyShift = listItem ? firstShift : Math.min(0, firstShift);
-  const min = widest > 0 ? widest : Math.max(0, emptySides + emptyShift);
+  // For AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1 §17.4.52,
+  // ST_TblLayoutType §17.18.87), a paragraph mark or preserved space can
+  // carry both w:ind offsets (CT_Ind, §17.3.1.12). Mode 15 measures each
+  // side separately after the first-line shift. Earlier modes add them.
+  let min = widest;
+  if (min === 0) {
+    min =
+      !listItem && hasCompatibilityRule(context.compatibilityMode, 'autofitMarkClampsIndents')
+        ? Math.max(0, (rtl ? right : left) + minimumShift) + Math.max(0, rtl ? left : right)
+        : Math.max(0, left + right + minimumShift);
+    if (!pieces.length && !listItem) return { min: 0, minWidened: 0, max: 0, markWidth: min };
+  }
   const minWidened = Math.max(min, widestWidened);
   return { min, max: Math.max(minWidened, longest), minWidened };
 }
@@ -676,9 +681,13 @@ export function autofitColumnMinimumsPt(
             view,
             tableCellStyle: cell.styleFormatting,
           });
-          least = Math.max(least, widths.min);
-          leastWidened = Math.max(leastWidened, widths.minWidened);
-          most = Math.max(most, widths.max);
+          // A final empty w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) ends
+          // the w:tc (CT_Tc, §17.4.65). Its end mark adds no width.
+          // Decide here so the paragraph cache stays independent of order.
+          const mark = block === cell.blocks.at(-1) ? 0 : (widths.markWidth ?? 0);
+          least = Math.max(least, widths.min, mark);
+          leastWidened = Math.max(leastWidened, widths.minWidened, mark);
+          most = Math.max(most, widths.max, mark);
         }
         const widened = widenedCellInsets(cell, collapsed, insets, widenedRow?.cells[cellIndex]);
         return {

@@ -5,12 +5,7 @@ import {
   readOoxmlPart,
   type OoxmlPart,
 } from '../../store/package/ooxml-tree.ts';
-import {
-  DEFAULT_DRAWING_PROJECTION_LIMITS,
-  indexInlineDrawingProjectionsInPart,
-  projectDrawing,
-} from '../../store/package/drawing-projection.ts';
-import type { ImageResourceState } from '../../store/package/image-resources.ts';
+import { layoutContext } from './anchored-drawing-test-fixtures.ts';
 import { layoutHeaderFooterStory } from '../hf-layout.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import {
@@ -18,8 +13,9 @@ import {
   createLayoutSession,
   layoutSemanticDocument,
   layoutSemanticDocumentSteps,
+  type PageFurniture,
 } from '../semantic-layout.ts';
-import type { PageFurniture, PageRecord, SemanticLayout } from '../semantic-records.ts';
+import type { PageRecord, SemanticLayout } from '../semantic-records.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -350,17 +346,6 @@ describe('section vertical alignment', () => {
 });
 
 describe('section vertical alignment with furniture and drawings', () => {
-  const READY: ImageResourceState = Object.freeze({
-    kind: 'ready',
-    partName: '/word/media/image1.png',
-    contentId: 'image1',
-    resourceKey: 'k1',
-    mime: 'image/png',
-    pixelWidth: 100,
-    pixelHeight: 100,
-    dpiX: 96,
-    dpiY: 96,
-  });
   /** A 36pt square picture, positioned from `frame`, behind the text or wrapped square. */
   const picture = (frame: string, wrap: 'none' | 'square', offsetEmu = 0) =>
     '<w:p><w:r><w:drawing>' +
@@ -378,18 +363,10 @@ describe('section vertical alignment with furniture and drawings', () => {
     '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
   function withDrawing(body: string): SemanticLayout {
     const source = part(body);
-    const projections = indexInlineDrawingProjectionsInPart(source);
     return layoutSemanticDocument(source, 1, {
       measurer,
       geometry,
-      inlineDrawingLayout: {
-        ownerPartName: OWNER,
-        projectionForAtom: (atomId) => projections.get(atomId) ?? null,
-        project: (node) =>
-          projections.get(node.id) ??
-          projectDrawing(node, { ownerPartName: OWNER, limits: DEFAULT_DRAWING_PROJECTION_LIMITS }),
-        resourceOf: () => READY,
-      },
+      inlineDrawingLayout: layoutContext(source),
     });
   }
   const drawingTop = (value: SemanticLayout) => value.pages[0]!.anchoredDrawings![0]!.y;
@@ -461,6 +438,15 @@ describe('section vertical alignment with furniture and drawings', () => {
     expect(centered[0]!).toBeGreaterThan(top[0]!);
   });
 
+  test('unused space inside a fitted picture does not prevent vertical centering', () => {
+    const centered = (picture: string) =>
+      tops(withDrawing(p('before') + picture + sectPr('center')));
+    const square = inlinePicture('');
+    // Both frames occupy 36pt. The taller source leaves a fraction of a twip unpainted on the right.
+    const taller = square.replaceAll('cy="457200"', 'cy="457581"');
+    expect(centered(taller)).toEqual(centered(square));
+  });
+
   test('a page with an inline picture cut by its line stays top-aligned', () => {
     const exact = '<w:spacing w:line="280" w:lineRule="exact"/>';
     // Wide effect extents paint past the extent sideways while the line cuts it vertically.
@@ -492,7 +478,6 @@ describe('section vertical alignment with furniture and drawings', () => {
       { name: '/word/header1.xml', contentType: 'application/xml' }
     );
     if (!read.ok) throw new Error(read.reason);
-    const projections = indexInlineDrawingProjectionsInPart(read.part);
     const story = layoutHeaderFooterStory(
       read.part,
       160,
@@ -504,17 +489,7 @@ describe('section vertical alignment with furniture and drawings', () => {
       undefined,
       undefined,
       undefined,
-      {
-        ownerPartName: '/word/header1.xml',
-        projectionForAtom: (atomId) => projections.get(atomId) ?? null,
-        project: (node) =>
-          projections.get(node.id) ??
-          projectDrawing(node, {
-            ownerPartName: '/word/header1.xml',
-            limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
-          }),
-        resourceOf: () => READY,
-      }
+      layoutContext(read.part, read.part.name)
     );
     const furniture: PageFurniture = {
       titlePage: false,

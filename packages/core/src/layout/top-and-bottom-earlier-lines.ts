@@ -8,12 +8,12 @@
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { TocParagraphFlowOptions } from './paragraph-flow-options.ts';
-import type { PendingLine } from './pending-line.ts';
+import { heightForWrap, type PendingLine } from './pending-line.ts';
 import { topAndBottomSkipBeforeLine } from './top-and-bottom-clearance.ts';
 
 const FIT_TOLERANCE_PT = 0.01;
 
-type LineExtent = Pick<PendingLine, 'end' | 'height' | 'exclusionSkipBefore'>;
+type LineExtent = Pick<PendingLine, 'end' | 'height' | 'wrapHeight' | 'exclusionSkipBefore'>;
 
 /** Story y of each line's top: the extent of the lines before it, then its own skip. */
 function lineTopsOf(lines: readonly LineExtent[], paragraphStartY: number): number[] {
@@ -83,7 +83,7 @@ export function ownBandsCrossingEarlierLines(options: {
     for (let earlier = 0; earlier < index; earlier += 1) {
       const spaceAbove = earlier === 0 ? options.spaceBefore : 0;
       const line = lines[earlier]!;
-      if (topAndBottomSkipBeforeLine(tops[earlier]!, line.height, [zone], spaceAbove) > 0) {
+      if (topAndBottomSkipBeforeLine(tops[earlier]!, heightForWrap(line), [zone], spaceAbove) > 0) {
         (crossing ??= new Set()).add(zone.anchorModelStart);
         break;
       }

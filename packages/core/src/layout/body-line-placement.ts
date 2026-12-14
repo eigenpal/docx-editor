@@ -308,6 +308,7 @@ function place(placement: BodyLinePlacement): PlacedBodyLine {
     baseline: pendingLine.baseline,
     leading: pendingLine.leading,
     trailingSpacing: pendingLine.trailingSpacing,
+    ...(pendingLine.wrapHeight !== undefined ? { wrapHeight: pendingLine.wrapHeight } : {}),
     ...lineEffectRoom(pendingLine),
     ...lineMarkerDrop(pendingLine),
     ...(pendingLine.hangingMarkBlank ? { hangingMarkBlank: pendingLine.hangingMarkBlank } : {}),

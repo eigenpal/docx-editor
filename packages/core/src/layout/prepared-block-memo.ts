@@ -23,9 +23,8 @@ export interface PreparedBlockMemo {
   readonly contentWidth: number;
   readonly frameMode: 'off' | 'body' | 'page';
   /**
-   * Whether the section that follows opens a new page, so a bare section mark drops its borders
-   * and shading. A mark before a continuous section keeps them; the section type can change
-   * without touching the mark paragraph.
+   * Whether the following section opens a page and suppresses shading on a bare section mark.
+   * The section type can change without an edit to the mark paragraph.
    */
   readonly marksPageBreak: boolean;
   readonly producer: string;

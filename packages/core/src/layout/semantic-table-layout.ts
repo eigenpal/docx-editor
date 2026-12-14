@@ -24,7 +24,7 @@ import { anchorsAnyDrawing } from './drawing-placement-exclusion.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { tocLinkRangesOf } from './toc-link-formatting.ts';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
-import { lineContentX, pendingLineExclusionSkipAtPlacement } from './pending-line.ts';
+import { cellLineContentX, pendingLineExclusionSkipAtPlacement } from './pending-line.ts';
 import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 // Table row and cell layout over the canonical tree.
 //
@@ -658,7 +658,13 @@ function placeCellParagraph(
         // caret until something is typed into it, which un-collapses it.
         height: collapsed ? 0 : pendingLine.height,
       },
-      contentX: lineContentX(alignedSpans, alignedDrawings, lineIndent + alignOffset),
+      contentX: cellLineContentX(
+        alignedSpans,
+        alignedDrawings,
+        lineIndent + alignOffset,
+        originX,
+        cellContentWidth
+      ),
       baseline: collapsed
         ? Math.max(0, Math.min(pendingLine.baseline, options?.contentAbove ?? 0))
         : pendingLine.baseline,

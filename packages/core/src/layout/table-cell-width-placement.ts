@@ -7,7 +7,7 @@ import { cellFlowBox } from './table-cell-text-direction.ts';
 import { sumCols } from './table-cell-spacing.ts';
 import { MIN_CELL_BOX_PT } from './semantic-table-layout.ts';
 import { lineAlignOffset, lineAlignmentMeasure, type Alignment } from './paragraph-alignment.ts';
-import { lineContentX, type PendingLine } from './pending-line.ts';
+import { cellLineContentX, type PendingLine } from './pending-line.ts';
 import { lineTiedToPlacement, LINE_HOLD_TOLERANCE_PT } from './paragraph-cache-width-reuse.ts';
 import type { CellWidthConstraint } from './table-width-fit-envelope.ts';
 import type { TableCellFragmentRecord } from './semantic-records.ts';
@@ -144,7 +144,13 @@ export function placeCellFromWidthRecipe(
     movedLines.push({
       ...old,
       spans,
-      contentX: lineContentX(spans, [], lineIndent + offset),
+      contentX: cellLineContentX(
+        spans,
+        [],
+        lineIndent + offset,
+        flow.flowLeft,
+        flow.flowRight - flow.flowLeft
+      ),
       box: { ...old.box, x: flow.flowLeft + c.indentLeft, width: available },
     });
   }

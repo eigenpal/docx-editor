@@ -92,7 +92,7 @@ import {
   groupOpeningGapPt,
   paragraphFragmentBorders,
 } from './paragraph-fragment-borders.ts';
-import { holdsOnlyPageBreak } from './pending-line.ts';
+import { heightForWrap, holdsOnlyPageBreak } from './pending-line.ts';
 import {
   interimSectionAligner,
   publishLayoutPass,
@@ -839,10 +839,12 @@ function* layoutBlocksPass(
         inheritedRunProperties,
         markRunProperties,
       } = preparedParagraph;
-      // Before a section that opens a page, a bare section mark paints no borders or shading.
-      const bareMark = marksPageBreak && !listItem && isBareSectionMark(block);
+      // ECMA-376 Part 1 §17.6.18 w:sectPr (CT_SectPr), §17.3.1.24 w:pBdr (CT_PBdr)
+      // and §17.3.1.31 w:shd (CT_Shd). A bare mark has no paragraph border. When a
+      // continuous section follows (§17.6.22 w:type, CT_SectType), its line can retain shading.
+      const bareMark = !listItem && isBareSectionMark(block);
       const borders = bareMark ? {} : preparedParagraph.borders;
-      const shading = bareMark ? undefined : preparedParagraph.shading;
+      const shading = bareMark && marksPageBreak ? undefined : preparedParagraph.shading;
       const { tabStops, properties: breakProperties } = prepareParagraphBreakInputs(
         preparedParagraph,
         defaultTabStopPt,
@@ -922,7 +924,7 @@ function* layoutBlocksPass(
     options.projectionTokenForParagraph !== undefined && options.projectionEpoch === undefined
       ? null
       : (options.projectionEpoch ?? '');
-  // A bare section mark's borders depend on the next section's break (`marksPageBreak`).
+  // A bare section mark's shading depends on the next section's break (`marksPageBreak`).
   const framePolicy =
     sectionPrep.framePolicy(columns.count, options.disabledParagraphFrameIds) +
     `|${options.paragraphLineUnitPt ?? '-'}|${options.sectionMarkCollapses === true ? 'c' : 'p'}`;
@@ -2681,7 +2683,7 @@ function* layoutBlocksPass(
           flowColumnIndex,
           paragraphId,
           cursorY,
-          pendingLine.height + bandAfter,
+          heightForWrap(pendingLine) + bandAfter,
           skipBefore,
           pageExclusionZones()
         );

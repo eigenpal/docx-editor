@@ -45,7 +45,7 @@ import {
   tokenLineHoldsAtWidth,
 } from './paragraph-cache-width-reuse.ts';
 import {
-  lineContentX,
+  cellLineContentX,
   pendingLineExclusionSkipAtPlacement,
   type PendingLine,
 } from './pending-line.ts';
@@ -581,7 +581,13 @@ function moveCellParagraph(
       movedLines.push({
         ...old,
         spans: content.spans,
-        contentX: lineContentX(content.spans, [], lineIndent + content.offset),
+        contentX: cellLineContentX(
+          content.spans,
+          [],
+          lineIndent + content.offset,
+          flowLeft,
+          contentWidth
+        ),
         box: { ...old.box, x: lineIndent, y: lineTop, width: available },
       });
       probeY += skip + pending.height;
@@ -700,7 +706,7 @@ function moveCellParagraph(
   const line = {
     ...old,
     spans,
-    contentX: lineContentX(spans, [], lineIndent + content.offset),
+    contentX: cellLineContentX(spans, [], lineIndent + content.offset, flowLeft, contentWidth),
     box:
       rowTop === undefined
         ? { ...old.box, x: flowLeft + indent.left, width: available }

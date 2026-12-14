@@ -72,16 +72,17 @@ test('a table that fits its exact text frame can reach into the bottom margin', 
 
 /** The first line box of each text, with its page. */
 function linesByText(
-  body: string
+  body: string,
+  compatibilityMode = 15
 ): Map<string, { page: number; x: number; y: number; textX: number }> {
   const layout = layoutSemanticDocument(load(body), 1, {
     measurer: createFixedMeasurer(6, 12),
-    compatibilityMode: 15,
+    compatibilityMode,
     geometry: { width: 400, height: 400, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
   });
   const boxes = new Map<string, { page: number; x: number; y: number; textX: number }>();
   layout.pages.forEach((page, index) => {
-    for (const line of linesOf({ pages: [page] } as typeof layout)) {
+    for (const line of linesOf({ ...layout, pages: [page] })) {
       const text = line.spans.map((span) => span.text).join('');
       if (!boxes.has(text))
         boxes.set(text, {
@@ -102,6 +103,21 @@ test('a table inside one page-anchored text frame floats at the frame position',
   expect(boxes.get('Right')!.x).toBeCloseTo(180, 3);
   // The table takes no room in the flow: the next paragraph sits right below the lead.
   expect(boxes.get('After')!.y).toBeCloseTo(12, 3);
+});
+
+test('a shared frame positions the table edge before its cell margin in every mode', () => {
+  const frame = table(FRAME).replace('<w:left w:w="0"', '<w:left w:w="108"');
+  const aligned = frame.replaceAll('w:x="2400"', 'w:xAlign="left"');
+  const direct = frame.replace(
+    '<w:tblPr>',
+    '<w:tblPr><w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="2401" w:tblpY="2001"/>'
+  );
+  for (const mode of [11, 14, 15]) {
+    const first = (t: string) => linesByText(t + paragraph('After'), mode).get('Left')!.x;
+    expect(first(frame)).toBeCloseTo(125.4, 3);
+    expect(first(aligned)).toBeCloseTo(5.4, 3);
+    expect(first(direct)).toBeCloseTo(mode < 15 ? 120 : 125.4, 3);
+  }
 });
 
 test('a text-relative frame keeps the signed Y offset when converted to a floating table', () => {
