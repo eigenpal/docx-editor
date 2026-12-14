@@ -700,3 +700,24 @@ describe('a complete grid at the width of a percentage table', () => {
     ]);
   });
 });
+
+test('fixed tables give automatic columns the remainder after a percentage preference', () => {
+  const widths = (width: string, columns: string) =>
+    structureOf(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+        width +
+        '</w:tblPr>' +
+        columns +
+        '<w:tr>' +
+        cell('<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>') +
+        '</w:tr>' +
+        '<w:tr>' +
+        cell(tcW('1250', 'pct')) +
+        cell() +
+        '</w:tr></w:tbl>'
+    ).columnWidthsPt;
+  const full = '<w:tblW w:w="5000" w:type="pct"/>';
+  expect(widths(full, '<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>')).toEqual([117, 351]);
+  expect(widths('<w:tblW w:w="4800" w:type="dxa"/>', '')).toEqual([60, 180]);
+  expect(widths(full, grid(4680, 4680))).toEqual([234, 234]);
+});

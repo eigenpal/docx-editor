@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Fixed columns could divide the table width equally.",
+  "after": "Automatic columns share the space left by percentage cells.",
+  "reason": "Both editors compute widths locally from unchanged table properties.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-framed-table-indent.test.ts"
+  ],
+  "changeset": "fixed-column-percentage",
+  "migration": null
+}
