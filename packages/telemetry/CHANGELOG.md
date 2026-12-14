@@ -1,5 +1,9 @@
 # @docx-editor.dev/telemetry
 
+## 2.45.1
+
+No changes in this release.
+
 ## 2.45.0
 
 ### Patch Changes

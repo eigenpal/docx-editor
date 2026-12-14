@@ -1,5 +1,12 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.45.1
+
+### Patch Changes
+
+- ff32ed9: Next.js builds with Turbopack succeed again when they import the converter. In 2.45.0, the worker pool named its worker file in a form that made Turbopack read the package's type declarations as code, so `next build` failed.
+- Updated dependencies: @docx-editor.dev/fonts@2.45.1, @docx-editor.dev/pro@2.45.1
+
 ## 2.45.0
 
 ### Minor Changes
