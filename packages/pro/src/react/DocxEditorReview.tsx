@@ -70,7 +70,7 @@ import { ResolvedDisclosureProvider } from './review-comment-resolution.tsx';
 import { hasFormattingBalloon } from './review-balloon-anchor.ts';
 import { listenForCommentClicks } from '../review/comment-click-opens-pane.ts';
 import type { ReviewProps } from './review-types.ts';
-import { compactCardTop, stackRailCards, withDraftSlot } from '../review/rail-stack.ts';
+import { compactCardTop, stackReviewColumn } from '../review/rail-stack.ts';
 import {
   ReviewCardRailContext,
   ReviewContext,
@@ -89,8 +89,6 @@ import { ReviewRenderedCard } from './review-list-slot.tsx';
 import { ReviewRailMetricsContext } from './useReviewRailMetrics.ts';
 import { isCompactReviewColumn } from '../review/rail-metrics.ts';
 import {
-  COLLAPSED_CARD_HEIGHT,
-  COLLAPSE_DISPLACEMENT_PX,
   COMPOSE_KEY,
   DEFAULT_CARD_HEIGHT,
   NO_PLACEMENT_REVIEW_QUERY,
@@ -396,42 +394,15 @@ function ReviewRoot({
   // card's anchor, so nothing about its own position could have avoided the collision. The
   // BUTTON does not stack — it sits against the page instead, where nothing else is.
   const composeAnchorY = draftAnchorY ?? review.selectionAnchorY;
-  const stackInput = useMemo(
-    () => withDraftSlot(roots, COMPOSE_KEY, draftAnchorY),
-    [roots, draftAnchorY]
+  const {
+    positions: stacked,
+    collapsed: collapsedKeys,
+    overflow,
+    bottom,
+  } = useMemo(
+    () => stackReviewColumn(roots, { expanded, draftAnchorY, heights, gap, scale: metrics.scale }),
+    [roots, expanded, draftAnchorY, heights, gap, metrics.scale]
   );
-
-  // An unmeasured card — below the virtualization window, or in its first frame — reserves
-  // an estimate derived from ITS OWN text, not a flat constant. The estimate's error is the
-  // distance every card below it jumps at the moment the real measurement lands, and with
-  // hundreds of cards those corrections during a scroll compounded into the rail visibly
-  // sliding against the page. Card chrome (padding, head, gaps) is ~64px; summary lines
-  // wrap at roughly 36 characters of 20px line height.
-  const estimatedHeights = useMemo(() => {
-    const merged = new Map(heights);
-    for (const entry of roots) {
-      if (merged.has(entry.key)) continue;
-      const textLength =
-        entry.text.length + (entry.kind === 'revision' ? (entry.replacedText?.length ?? 0) : 0);
-      const lines = Math.min(6, Math.max(1, Math.ceil(textLength / 36)));
-      merged.set(entry.key, 64 + lines * 20);
-    }
-    return merged;
-  }, [heights, roots]);
-
-  // The open card stays beside its text; see `stackRailCards`.
-  const { stacked, collapsedKeys, overflow, bottom } = useMemo(() => {
-    const { positions, collapsed, overflow, bottom } = stackRailCards(stackInput, {
-      gap,
-      scale: metrics.scale,
-      collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
-      measuredHeights: heights,
-      heightOf: (key, folded) =>
-        folded ? COLLAPSED_CARD_HEIGHT : (estimatedHeights.get(key) ?? DEFAULT_CARD_HEIGHT),
-      collapsible: (entry) => entry.key !== COMPOSE_KEY,
-    });
-    return { stacked: positions, collapsedKeys: collapsed, overflow, bottom };
-  }, [stackInput, heights, estimatedHeights, gap, metrics.scale]);
   const [space] = useState(createRailOverflow);
   useBeforePaintEffect(() => {
     const rail = expanded && stack && !documentAbsent && !hidden ? railRef.current : null;
@@ -441,14 +412,11 @@ function ReviewRoot({
   useBeforePaintEffect(() => {
     revealFocusedReviewField(railRef.current);
   }, [metrics.scale, compact, draftAnchorY]);
-  // Compact takes the RAW anchor: the stacking run pushes the box below the estimated
-  // heights of cards that, compact, render as small markers — phantom content, so a box
-  // stacked below it floated far under the selection it is about.
+  // Only an expanded draft has a slot. Markers leave the draft at its selection.
   const composeTop =
     composeAnchorY === null
       ? null
-      : metrics.top +
-        (compact ? composeAnchorY : (stacked.get(COMPOSE_KEY) ?? composeAnchorY)) * metrics.scale;
+      : metrics.top + (stacked.get(COMPOSE_KEY) ?? composeAnchorY) * metrics.scale;
 
   const cardClassName = card?.className;
   // The facade's resolved roster (reference-stable, live through `setRevisionStyles`),

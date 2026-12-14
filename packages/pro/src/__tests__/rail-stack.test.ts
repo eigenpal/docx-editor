@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   compactCardTop,
   stackRailCards,
+  stackReviewColumn,
   stackReviewPositions,
   withDraftSlot,
   type RailStackEntry,
@@ -17,7 +18,7 @@ const options = (collapseAfterPx = 1000) => ({
   gap: 10,
   scale: 1,
   collapseAfterPx,
-  heightOf: (_key: string, folded: boolean) => (folded ? 20 : 100),
+  heightOf: (_entry: RailStackEntry, folded: boolean) => (folded ? 20 : 100),
   collapsible: (entry: RailStackEntry) => entry.key !== 'compose',
 });
 
@@ -25,6 +26,58 @@ const tops = (entries: readonly RailStackEntry[], collapseAfterPx?: number) => {
   const { positions } = stackRailCards(entries, options(collapseAfterPx));
   return entries.map((entry) => positions.get(entry.key));
 };
+
+describe('stackReviewColumn', () => {
+  const column = {
+    expanded: true,
+    gap: 8,
+    scale: 1,
+    heights: new Map<string, number>(),
+    draftAnchorY: null,
+  };
+
+  test('a marker strip skips the entire stack, including its draft', () => {
+    const item = {
+      key: 'hidden',
+      get anchorY(): number {
+        throw new Error('A hidden column read a card position');
+      },
+    };
+    expect(stackReviewColumn([item], { ...column, expanded: false, draftAnchorY: 0 })).toEqual({
+      positions: new Map(),
+      collapsed: new Set(),
+      overflow: 0,
+      bottom: 0,
+    });
+  });
+
+  test('only an unmeasured, unfolded slot needs an estimate from its text', () => {
+    const measured = {
+      key: 'known',
+      anchorY: 0,
+      get text(): string {
+        throw new Error('An existing height must take precedence');
+      },
+    };
+    const entries = [
+      measured,
+      { key: 'replacement', anchorY: 0, text: 'a', replacedText: 'x'.repeat(36) },
+      { key: 'long', anchorY: 0, text: 'x'.repeat(400) },
+      {
+        key: 'folded',
+        anchorY: 0,
+        get text(): string {
+          throw new Error('A folded slot needs no estimate');
+        },
+      },
+    ];
+    const result = stackReviewColumn(entries, { ...column, heights: new Map([['known', 210]]) });
+    // The replacement occupies two lines. The long summary stops at six.
+    expect([...result.positions.values()]).toEqual([0, 218, 330, 522]);
+    expect([...result.collapsed]).toEqual(['folded']);
+    expect(result.bottom).toBe(586);
+  });
+});
 
 describe('stackRailCards', () => {
   test('without an open card, cards run top-down from their text', () => {
@@ -79,7 +132,7 @@ describe('stackRailCards', () => {
     // The rail measures the folded card and reports that height as its full one.
     const second = stackRailCards(entries, {
       ...options(100),
-      heightOf: (key, folded) => (folded || first.collapsed.has(key) ? 20 : 100),
+      heightOf: ({ key }, folded) => (folded || first.collapsed.has(key) ? 20 : 100),
     });
     expect([...second.collapsed]).toEqual([...first.collapsed]);
     expect(second.positions).toEqual(first.positions);

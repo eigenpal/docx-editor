@@ -5,12 +5,24 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Where the review pane's cards sit, shared so the React and Vue rails cannot drift.
 
+/** A draft has a slot but no review item until submission. */
+export const COMPOSE_KEY = '\u0000compose';
+/** Reserve this many CSS pixels before the first measurement of a draft or floating card. */
+export const DEFAULT_CARD_HEIGHT = 72;
+/** A folded card shows only the header and its padding. */
+const COLLAPSED_CARD_HEIGHT = 64;
+/** Fold a card when it moves about half a viewport away from its text. */
+const COLLAPSE_DISPLACEMENT_PX = 480;
+
 /** One card slot in document order. `anchorY` is in layout points, null before placement. */
 export interface RailStackEntry {
   readonly key: string;
   readonly anchorY: number | null;
   /** The open card stays at its own text; the cards around it make room. */
   readonly isActive?: boolean;
+  /** Only unmeasured, unfolded cards need a text estimate. */
+  readonly text?: string;
+  readonly replacedText?: string;
 }
 
 /**
@@ -42,7 +54,7 @@ export interface RailStackOptions {
   /** A card pushed further than this from its text, in CSS pixels, collapses. */
   readonly collapseAfterPx: number;
   /** A card's height in CSS pixels, full or collapsed. */
-  readonly heightOf: (key: string, collapsed: boolean) => number;
+  readonly heightOf: (entry: RailStackEntry, collapsed: boolean) => number;
   /** A host card can stay taller than the standard header even when folded. */
   readonly measuredHeights?: ReadonlyMap<string, number>;
   /** Whether this card may collapse at all. The open card never does. */
@@ -58,6 +70,50 @@ export interface RailStack {
   readonly overflow: number;
   /** Bottom of the last slot, in CSS pixels from the first page. */
   readonly bottom: number;
+}
+
+const NO_COLUMN: RailStack = {
+  positions: new Map(),
+  collapsed: new Set(),
+  overflow: 0,
+  bottom: 0,
+};
+
+/**
+ * Only the expanded column stacks a card for every comment (CT_Comment,
+ * ECMA-376 Part 1, 17.13.4.2) or insertion (ins, CT_RunTrackChange, 17.13.5.18).
+ * A marker strip has at most one floating card, placed by compactCardTop.
+ */
+export function stackReviewColumn(
+  roots: readonly RailStackEntry[],
+  options: {
+    readonly expanded: boolean;
+    readonly draftAnchorY: number | null;
+    readonly heights: ReadonlyMap<string, number>;
+    readonly gap: number;
+    readonly scale: number;
+  }
+): RailStack {
+  if (!options.expanded) return NO_COLUMN;
+  const { draftAnchorY, heights, gap, scale } = options;
+  return stackRailCards(withDraftSlot(roots, COMPOSE_KEY, draftAnchorY), {
+    gap,
+    scale,
+    collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
+    measuredHeights: heights,
+    heightOf(entry, folded) {
+      if (folded) return COLLAPSED_CARD_HEIGHT;
+      const measured = heights.get(entry.key);
+      if (measured !== undefined) return measured;
+      const text = entry.text;
+      if (text === undefined) return DEFAULT_CARD_HEIGHT;
+      // Estimate only the slots that need it. The summary wraps at about
+      // 36 characters per line. Its header and padding occupy 64 CSS pixels.
+      const length = text.length + (entry.replacedText?.length ?? 0);
+      return COLLAPSED_CARD_HEIGHT + 20 * Math.min(6, Math.max(1, Math.ceil(length / 36)));
+    },
+    collapsible: (entry) => entry.key !== COMPOSE_KEY,
+  });
 }
 
 /**
@@ -82,8 +138,8 @@ export function stackRailCards(
   // Reserve at least the measured height for a folded slot in either direction.
   const slotHeight = (entry: RailStackEntry, folded: boolean) =>
     folded
-      ? Math.max(options.heightOf(entry.key, true), options.measuredHeights?.get(entry.key) ?? 0)
-      : options.heightOf(entry.key, false);
+      ? Math.max(options.heightOf(entry, true), options.measuredHeights?.get(entry.key) ?? 0)
+      : options.heightOf(entry, false);
   const folds = (entry: RailStackEntry, top: number) =>
     entry.anchorY !== null &&
     Math.abs(top - entry.anchorY) * scale > options.collapseAfterPx &&
@@ -120,7 +176,7 @@ export function stackRailCards(
     // drawn, so a folded card reports its folded height as its full one on the next pass. A
     // decision from that height unfolded the card, which then measured full and folded
     // again, until React gave up on the loop.
-    const folded = folds(entry, place(options.heightOf(entry.key, true)));
+    const folded = folds(entry, place(options.heightOf(entry, true)));
     if (folded) collapsed.add(entry.key);
     positions.set(entry.key, place(slotHeight(entry, folded)));
   }
@@ -152,7 +208,7 @@ export function stackReviewPositions(
       gap: options.gap,
       scale: options.scale,
       collapseAfterPx: Number.POSITIVE_INFINITY,
-      heightOf: (key) => heights.get(key) ?? options.defaultHeight,
+      heightOf: ({ key }) => heights.get(key) ?? options.defaultHeight,
       collapsible: () => false,
     }
   ).positions;

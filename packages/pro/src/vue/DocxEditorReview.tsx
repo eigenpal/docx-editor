@@ -62,8 +62,6 @@ import {
 } from './review-composition.ts';
 import { hasFormattingBalloon } from './review-balloon-anchor.ts';
 import {
-  COLLAPSE_DISPLACEMENT_PX,
-  COLLAPSED_CARD_HEIGHT,
   COMPACT_CARD_WIDTH,
   COMPOSE_KEY,
   DEFAULT_CARD_HEIGHT,
@@ -93,7 +91,7 @@ import {
 } from './review-context.ts';
 import { reviewRootsOf, sameEntries, sameFields } from '../review/review-roots.ts';
 import type { ReviewActions } from './review-types.ts';
-import { compactCardTop, stackRailCards, withDraftSlot } from '../review/rail-stack.ts';
+import { compactCardTop, stackReviewColumn } from '../review/rail-stack.ts';
 import { useCardSizer } from './use-review-card-heights.ts';
 import { resolveReviewAuthorInfo } from './review-author-styles.ts';
 import {
@@ -502,33 +500,15 @@ const ReviewRoot = defineComponent({
 
     const composeAnchorY = computed(() => draftAnchorY.value ?? reviewHook.selectionAnchorY.value);
 
-    const stackInput = computed(() => withDraftSlot(roots.value, COMPOSE_KEY, draftAnchorY.value));
-
-    const estimatedHeights = computed(() => {
-      const merged = new Map(heights.value);
-      for (const entry of roots.value) {
-        if (merged.has(entry.key)) continue;
-        const textLength =
-          entry.text.length + (entry.kind === 'revision' ? (entry.replacedText?.length ?? 0) : 0);
-        const lines = Math.min(6, Math.max(1, Math.ceil(textLength / 36)));
-        merged.set(entry.key, 64 + lines * 20);
-      }
-      return merged;
-    });
-
-    // The open card stays beside its text; see `stackRailCards`.
-    const stackedLayout = computed(() => {
-      const { positions, collapsed, overflow, bottom } = stackRailCards(stackInput.value, {
+    const stackedLayout = computed(() =>
+      stackReviewColumn(roots.value, {
+        expanded: expanded.value,
+        draftAnchorY: draftAnchorY.value,
+        heights: heights.value,
         gap: props.gap,
         scale: metrics.value.scale,
-        collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
-        measuredHeights: heights.value,
-        heightOf: (key, folded) =>
-          folded ? COLLAPSED_CARD_HEIGHT : (estimatedHeights.value.get(key) ?? DEFAULT_CARD_HEIGHT),
-        collapsible: (entry) => entry.key !== COMPOSE_KEY,
-      });
-      return { stacked: positions, collapsedKeys: collapsed, overflow, bottom };
-    });
+      })
+    );
 
     const space = createRailOverflow();
     watch(
@@ -553,9 +533,7 @@ const ReviewRoot = defineComponent({
       if (composeAnchorY.value === null) return null;
       return (
         metrics.value.top +
-        (compact.value
-          ? composeAnchorY.value
-          : (stackedLayout.value.stacked.get(COMPOSE_KEY) ?? composeAnchorY.value)) *
+        (stackedLayout.value.positions.get(COMPOSE_KEY) ?? composeAnchorY.value) *
           metrics.value.scale
       );
     });
@@ -699,8 +677,8 @@ const ReviewRoot = defineComponent({
 
       const listProps = {
         stack: props.stack,
-        positions: stackedLayout.value.stacked,
-        collapsed: stackedLayout.value.collapsedKeys,
+        positions: stackedLayout.value.positions,
+        collapsed: stackedLayout.value.collapsed,
         scale: metrics.value.scale,
         offset: metrics.value.top,
         window: cardWindow.value,
