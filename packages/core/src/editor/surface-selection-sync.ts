@@ -623,6 +623,15 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     },
 
     noteSelectionSettled() {
+      // A committed w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) can still lack painted
+      // offsets. Before a w:drawing (CT_Drawing, §17.3.3.9) with wp:inline (CT_Inline,
+      // §20.4.2.8), the old offsets can put the caret on the far side of the picture.
+      // Paint before mirroring a deliberate move. An active composition owns its nodes.
+      const shown = composed.unpainted();
+      if (!composing && shown && !shown.queued) {
+        modelMoved = true;
+        deps.flushToPaint();
+      }
       // SEPARATE from `mirrorToDom`, which is where this obviously belongs and where it
       // would be wrong: the mirror refuses to write when this surface does not own the
       // selection, and in that case the model IS still the newer of the two. The flag is

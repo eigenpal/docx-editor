@@ -192,6 +192,10 @@ if (editor.can({ type: 'setImageWrapType', target: 'square' }).ok) {
 
 `snapshot().image.shapeFormat` reads the selected shape's fill and outline, or `null` for a picture. Each shape command is one undo step. Each completed drag or resize gesture is one undo step. Alternative text reads `@descr`, then `@title`. A picture with neither is decorative.
 
+## Type before an inline picture
+
+In a left-to-right paragraph, compose `카노` before an inline picture. Press **Left Arrow** as you finish the second syllable. Type `부` to insert it between the two syllables. The picture follows `카부노`.
+
 ## Use the keyboard on a selected drawing
 
 The pages keep the keyboard while a drawing is selected. The selection frame takes the keys that act on the drawing itself. An inline drawing (`wp:inline`) holds one position in its paragraph, so the caret keys leave it:
