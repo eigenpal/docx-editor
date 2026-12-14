@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { collaborationModule, reviewModule } from '../../index.ts';
+import { ROW_SOURCE, typeInto } from '../../__tests__/review-balloons-harness.ts';
 import { installRailGeometry } from '../../__tests__/review-rail-metrics-harness.ts';
 import {
   cardOf,
@@ -44,6 +45,43 @@ afterEach(() => {
   unmountRails();
   unmountRemoteEditors();
   harness.cleanup();
+});
+
+test('a remote accept keeps the reply draft opened through Next Change', async () => {
+  const pair = await harness.pair(ROW_SOURCE);
+  pair.alice.detach();
+  pair.bob.detach();
+  const { container, editor: alice } = await mountCountingRail({
+    source: pair.alice.room.document,
+    ready: 'review-rail',
+    modules: [
+      reviewModule({ pane: { revisionsIn: 'balloons' } }),
+      collaborationModule({ session: pair.alice.room.session }),
+    ],
+  });
+  const bob = mountRemoteEditor(pair.bob);
+  expect(alice.exec({ type: 'navigateReviewChange', direction: 'next' }).ok).toBe(true);
+  await settle();
+  const line = () =>
+    container.querySelector<HTMLInputElement>('[data-testid="review-reply-input"]');
+  line()!.focus();
+  typeInto(line()!, 'Half a thought');
+  await settle();
+  expect(bob.acceptReviewItem(alice.getActivatedReviewItemKey()!).ok).toBe(true);
+  pair.bob.room.session.flushPendingJournals();
+  pair.alice.room.session.flushPendingJournals();
+  await settle();
+  expect(line()?.value).toBe('Half a thought');
+  expect(
+    container.querySelector('[data-testid="review-reply-orphaned"]')?.getAttribute('role')
+  ).toBe('alert');
+  container.querySelector<HTMLButtonElement>('[data-testid="review-reply-cancel"]')!.click();
+  await settle();
+  expect(line() === null).toBe(true);
+  expect(container.querySelector('.docx-pages')?.contains(document.activeElement)).toBe(true);
+  expect(packageFingerprint(alice.surface!.session.currentPackage())).toBe(
+    packageFingerprint(bob.surface!.session.currentPackage())
+  );
 });
 
 test('a remote reply and a remote edit of it render only the card they belong to', async () => {

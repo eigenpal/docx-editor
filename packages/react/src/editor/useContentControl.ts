@@ -18,7 +18,7 @@ import {
 import type { ContentControlSummary, ContentControlType } from '@docx-editor.dev/core';
 import type { CanResult, EditorSnapshot, ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { useDocxEditor } from './context';
-import { useEditorState } from './useEditorState';
+import { useEditorState, useMirroredState } from './useEditorState';
 
 /**
  * OOXML content-control lock axis, mirrored from layout boundary records for the
@@ -143,8 +143,8 @@ function useContentControlState(active: boolean): UseContentControlResult {
   // Show-all / form-fill live on the surface and often move without a document revision or
   // caret change, so the editor snapshot tick alone is not a reliable store signal. Keep
   // React-owned mirrors updated by the setters (and re-synced when a tick does arrive).
-  const [showAll, setShowAllState] = useState(false);
-  const [formFill, setFormFillState] = useState(false);
+  const [showAll, syncShowAll] = useMirroredState(false);
+  const [formFill, syncFormFill] = useMirroredState(false);
 
   // Snapshot is the change signal; surface content-control state moves with it.
   const tick = useEditorState(active ? selectSnapshot : selectNothing);
@@ -154,9 +154,11 @@ function useContentControlState(active: boolean): UseContentControlResult {
 
   useEffect(() => {
     void tick;
-    setShowAllState(cc?.showAll() ?? surface?.state().contentControls.showAll ?? false);
-    setFormFillState(cc?.formFill() ?? surface?.state().contentControls.formFill ?? false);
-  }, [tick, cc, surface]);
+    // ECMA-376 w:sdt (CT_SdtBlock §17.5.2.29, CT_SdtRow §17.5.2.30,
+    // CT_SdtRun §17.5.2.31, CT_SdtCell §17.5.2.32). These modes belong to the UI.
+    syncShowAll(cc?.showAll() ?? surface?.state().contentControls.showAll ?? false);
+    syncFormFill(cc?.formFill() ?? surface?.state().contentControls.formFill ?? false);
+  }, [tick, cc, surface, syncShowAll, syncFormFill]);
 
   // Both reads run on every editor change and build new objects. The previous object stays
   // while every value is the same, so this context does not re-render its consumers on
@@ -230,17 +232,17 @@ function useContentControlState(active: boolean): UseContentControlResult {
   const setShowAll = useCallback(
     (show: boolean) => {
       cc?.setShowAll(show);
-      setShowAllState(show);
+      syncShowAll(show);
     },
-    [cc]
+    [cc, syncShowAll]
   );
 
   const setFormFill = useCallback(
     (on: boolean) => {
       cc?.setFormFill(on);
-      setFormFillState(on);
+      syncFormFill(on);
     },
-    [cc]
+    [cc, syncFormFill]
   );
 
   const toggleShowAll = useCallback(() => setShowAll(!showAll), [setShowAll, showAll]);

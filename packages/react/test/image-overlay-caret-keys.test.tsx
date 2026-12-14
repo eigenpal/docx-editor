@@ -20,6 +20,7 @@ import {
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
+import { repeatKey } from './repeat-key';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -412,6 +413,31 @@ describe('keys on the pages with a drawing selected', () => {
     expect(editor.getSelectedImage()).not.toBeNull();
     expect(editor.surface!.session.packageRevision()).toBeGreaterThan(revision);
   });
+
+  for (const anchored of [false, true]) {
+    test(
+      anchored
+        ? 'holding Right Arrow moves a floating picture'
+        : 'holding Alt+Right Arrow resizes an inline picture',
+      async () => {
+        const { editor, view } = await mountPressed(pictureDocument({ anchored }));
+        const before = editor.getSelectedImage()!;
+        const repeats = 60;
+        await repeatKey(view.container, 'ArrowRight', repeats, { altKey: !anchored });
+        const after = editor.getSelectedImage()!;
+        expect(after.id).toBe(before.id);
+        // One point per key, in EMUs.
+        if (anchored) {
+          expect(after.position?.horizontalEmu).toBe(
+            before.position!.horizontalEmu! + repeats * 12_700
+          );
+          expect(after.widthEmu).toBe(before.widthEmu);
+        } else {
+          expect(after.widthEmu).toBe(before.widthEmu + repeats * 12_700);
+        }
+      }
+    );
+  }
 });
 
 test('a key on the pages during a resize leaves the document as it is', async () => {

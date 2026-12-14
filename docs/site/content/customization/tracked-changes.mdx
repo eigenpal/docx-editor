@@ -309,7 +309,9 @@ For replacement pairing, see [Show a replacement as one item](/docs/2.x/pro/trac
 
 - Tracked change balloons open only in **All Markup**.
 - Moving the caret into a change does not open its balloon. Do not open your balloon from `activeKey`, which follows the caret.
-- Escape, typing in the document, or a click elsewhere closes the built-in balloon.
+- Press **Escape**, type in the document, or click elsewhere to close the built-in balloon. **Escape** also cancels a balloon before it opens.
+- If **Next Change** or **Previous Change** returns to the same change, the balloon keeps your unsent reply.
+- If another reviewer resolves the change, you can copy your reply. Select **Cancel** to discard it.
 - With `revisionsIn: 'balloons'`, a document with tracked changes and no comments does not open the pane.
 - Switching to `'balloons'` closes an open pane that has nothing left to list.
 - With `opening: 'manual'`, **Next Change** and **Previous Change** do not open the pane.

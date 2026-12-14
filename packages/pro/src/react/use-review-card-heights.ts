@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createReviewSlotSizer, withoutKeys } from '../review/slot-sizing.ts';
+import { useBeforePaintEffect } from './use-rail-window.ts';
 
 /**
  * What {@link useReviewCardHeights} returns.
@@ -78,8 +79,11 @@ export function useCardSizer(
     sizer.reconnect();
     return sizer.disconnect;
   }, [sizer]);
-  // After the commit, so a card removed with its item has detached by now.
-  useEffect(() => {
+  // A deleted w:comment (ECMA-376 CT_Comment §17.13.4.2) or an accepted
+  // w:ins or w:del (CT_RunTrackChange §17.13.5.18 and §17.13.5.14) loses
+  // its card. Drop its height after refs detach, before paint. A passive
+  // update would leave work pending after each repeated review action.
+  useBeforePaintEffect(() => {
     if (!items) return;
     const forgotten = sizer.retain(new Set(items.map((item) => item.key)));
     if (forgotten.length > 0) setHeights((previous) => withoutKeys(previous, forgotten));
