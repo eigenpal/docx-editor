@@ -27,14 +27,15 @@ afterEach(() => {
   harness.cleanup();
 });
 
-function fixture(shared = false, textRPr = '') {
+function fixture(shared = false, textRPr = '', numberOnly = false) {
   const reference = (kind: string) =>
     `<w:p><w:r>${textRPr}<w:t>Text</w:t></w:r><w:r>` +
     `<w:rPr><w:rStyle w:val="${kind}Reference"/><w:vertAlign w:val="superscript"/></w:rPr>` +
     `<w:${kind}Reference w:id="1"/>${shared ? '<w:t>tail</w:t>' : ''}</w:r></w:p>`;
   const notes = (kind: string) =>
     `<w:${kind}s xmlns:w="${W}" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w:${kind} w:id="1">` +
-    `<w:p w14:paraId="${kind === 'footnote' ? '00000011' : '00000022'}"><w:r><w:${kind}Ref/></w:r><w:r><w:t>Note body</w:t></w:r></w:p>` +
+    `<w:p w14:paraId="${kind === 'footnote' ? '00000011' : '00000022'}"><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Ref/></w:r>` +
+    `${numberOnly ? '' : '<w:r><w:t>Note body</w:t></w:r>'}</w:p>` +
     `</w:${kind}></w:${kind}s>`;
   return zipDocument(reference('footnote') + reference('endnote') + '<w:sectPr/>', {
     overrides: ['footnote', 'endnote']
@@ -318,5 +319,26 @@ for (const tracked of [false, true]) {
     const reopened = typedFaces(restored, 0);
     expect(reopened.length).toBeGreaterThan(0);
     for (const face of reopened) expect(face).toEqual(['i']);
+  });
+}
+
+for (const noteKind of ['footnote', 'endnote'] as const) {
+  test(`typing after the ${noteKind} mark keeps its own formatting on both editors`, async () => {
+    const peers = await harness.pair(fixture(false, '', true));
+    const alice = mount(peers.alice, 'Alice', false);
+    const bob = mount(peers.bob, 'Bob', false);
+    const scope = `${noteKind}:1` as const;
+    expect(alice.surface!.enterNote(scope)).toBe(true);
+    alice.surface!.type('Again');
+    peers.alice.room.session.flushPendingJournals();
+    expect(bob.surface!.enterNote(scope)).toBe(true);
+    const remote = bob.surface!;
+    expect(remote.session.storyText({ kind: 'notesPart', noteKind })).toContain('Again');
+    const caret = { ...remote.state().selection.head, offset: 2 };
+    remote.setSelection({ anchor: caret, head: caret });
+    expect(remote.formatting().superscript).toBe(false);
+    expect(saveReopenDigest(remote.session.currentPackage())).toEqual(
+      saveReopenDigest(alice.surface!.session.currentPackage())
+    );
   });
 }

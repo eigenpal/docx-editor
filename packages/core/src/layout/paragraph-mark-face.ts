@@ -8,8 +8,10 @@ import { propertyContainer } from '../store/store/direct-properties.ts';
 import {
   buildStyleCascadeTable,
   cascadeParagraphFormatting,
+  cascadeRunProperties,
   type StyleCascadeTable,
 } from './style-cascade.ts';
+import { runPropertiesOf } from './field-run-text.ts';
 
 const absent = {};
 const tables = new WeakMap<object, WeakMap<object, StyleCascadeTable>>();
@@ -39,4 +41,19 @@ export function paragraphMarkFace(
     cascadeTableFor(styles, settings),
     propertyContainer(paragraph, 'paragraphProperties', 'pPr')
   ).markRunProperties;
+}
+
+/** An empty text run after a note number has no painted span to read. */
+export function emptyRunFace(
+  paragraph: OoxmlNode,
+  run: OoxmlNode,
+  styles: OoxmlElement | null,
+  settings: OoxmlElement | null
+): readonly OoxmlProperty[] {
+  const table = cascadeTableFor(styles, settings);
+  const inherited = cascadeParagraphFormatting(
+    table,
+    propertyContainer(paragraph, 'paragraphProperties', 'pPr')
+  ).runProperties;
+  return cascadeRunProperties(inherited, runPropertiesOf(run, []), table);
 }
