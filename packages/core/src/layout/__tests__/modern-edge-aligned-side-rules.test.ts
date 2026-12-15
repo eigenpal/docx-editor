@@ -358,10 +358,18 @@ test('a borderless first row after a gap keeps the mode 15 grid at its indent', 
   }
 });
 
-test('a visible leading edge after a gap keeps the half-border offset', () => {
-  const { part, table } = insetFirstRow('single', true);
-  expect(read(table, 15).outerRuleOffsetPt).toBe(0.75);
-  expect(firstTable(layout(part, 15)).box.x).toBeCloseTo(-2.25);
+test('a narrow first border after a gap sets the offset for both rows in mode 15', () => {
+  for (const fixed of [true, false]) {
+    const { part, table } = insetFirstRow('single', fixed);
+    // The title has a 0.5pt border. The 1.5pt border below it does not move the grid.
+    expect(read(table, 15).outerRuleOffsetPt).toBe(0.25);
+    const result = layout(part, 15);
+    const fragment = firstTable(result);
+    expect(fragment.box.x).toBeCloseTo(-2.75);
+    expect(fragment.rows[0]!.cells[0]!.box.x).toBeCloseTo(15.25);
+    expect(fragment.rows[1]!.cells[0]!.box.x).toBeCloseTo(-2.75);
+    expect(contentEdges(result).left).toBeCloseTo(5.4);
+  }
 });
 
 test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
@@ -376,16 +384,14 @@ test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
   expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
 });
 
-test('mode 15 takes the outer rule from a row that reaches the grid edge', () => {
-  // The first row starts after grid column 0 (17.4.15), so its 6pt left rule is an inner
-  // rule. The grid moves in by half the 0.5pt outer rule of the row that reaches the edge.
+test('a wider first border after a gap sets the grid offset in mode 15', () => {
   const cell = (borders = '') =>
     `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/>${borders}</w:tcPr><w:p/></w:tc>`;
   const rows =
     `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell('<w:tcBorders><w:left w:val="single" w:sz="48"/></w:tcBorders>')}</w:tr>` +
     `<w:tr>${cell()}${cell()}</w:tr>`;
   const structure = read(source({ sz: 4, cols: [1440, 1440], rows, fixed: false }).table, 15);
-  expect(structure.outerRuleOffsetPt).toBe(0.25);
+  expect(structure.outerRuleOffsetPt).toBe(3);
   expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
 });
 

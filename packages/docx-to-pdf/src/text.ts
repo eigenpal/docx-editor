@@ -117,7 +117,13 @@ export class TextWriter {
     const { line, paragraph } = visit;
     const known = this.lineBaselines.get(line);
     if (known && known.top === top && known.paragraph === paragraph) return known.units;
-    const units = paintedBaselineUnits(top - frameGridInset(visit, 'y'), line, face, paragraph);
+    const units = paintedBaselineUnits(
+      top - frameGridInset(visit, 'y'),
+      line,
+      face,
+      paragraph,
+      visit.page
+    );
     this.lineBaselines.set(line, { top, paragraph, units });
     return units;
   }

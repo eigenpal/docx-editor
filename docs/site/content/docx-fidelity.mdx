@@ -80,6 +80,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 - PDF export counts the opening or shared paragraph border above the first line. It counts the closing border below the last line. Each border includes its gap from the text.
 - PDF export positions each baseline without rounding the line height for the next line. On minimum-height lines, extra height can combine with paragraph spacing above the text. With space below the text, export balances rounding above and below the baseline.
+- For exact line spacing at the page start, PDF export measures line heights and paragraph gaps separately. This affects baselines halfway between two positions on the PDF grid.
 - When `w:textAlignment` is `center`, PDF export centers characters without including the font’s extra line gap. Wrapped text keeps its rounded ascent when both rounded parts exceed the line height. Exact line spacing keeps its specified height.
 - The style list shows quick styles first. It hides hidden and semi-hidden styles unless your selection uses them.
 - A file can request style updates without naming a template. In this case, layout uses the built-in Normal style. The editor preserves saved styles and does not load external templates.
@@ -351,7 +352,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Fitted percentage grids in mode 15 | A complete grid can preserve column boundaries when cells span columns or use rounded percentages. The grid must match the table width to the nearest twip. |
 | Percentage widths in mode 15 | A cell spanning all columns can omit both side borders without shifting the grid. The rows above and below must use the same side borders. |
 | Inline percentage tables in mode 15 | Top-level left-to-right tables use the first outer borders to size and align the grid. Simple inner borders share the grid lines. An open edge adds no offset. |
-| Partial table borders in mode 15 | The first row's leading border aligns the grid even if later rows omit that border. A left-aligned grid keeps its indent when the first row skips columns and has no leading border. |
+| Partial table borders in mode 15 | In left-aligned tables, the first row's leading border aligns the grid even when that row skips columns. A wider or narrower border in a later row does not move the grid. Without a leading border, the first row keeps the table indent. |
 | AutoFit tables with merged cells | Absolute cell widths can define a column across multiple rows. The rows must agree on every boundary. |
 | Fixed tables with percentage cells | When the table specifies a width, automatic columns share the space left by single-column percentage cells. Absolute cell widths or skipped columns keep the proportional fit. |
 | Fixed tables with merged cells | A spanning cell can supply one missing column width before the columns shrink to the table width. |

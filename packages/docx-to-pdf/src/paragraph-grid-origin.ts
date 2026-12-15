@@ -11,7 +11,7 @@ import type {
   TableCellFragmentRecord,
   TableFragmentRecord,
 } from '@docx-editor.dev/core/layout';
-import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
+import { fixed, FIXED_UNITS_PER_PT, PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
 interface CellEdge {
   readonly x: number;
@@ -100,11 +100,6 @@ function textGridOrigin(visit: SemanticSpanVisit, start: number): number {
     Math.abs(start - base - extra) < 1e-6;
   return Math.abs(start - base) < 1e-6 || atFirstIndent ? base - left : start;
 }
-
-// Model the measured tie direction with 16 fractional bits per point.
-// This precision is a paint convention, not a document unit.
-const FIXED_UNITS_PER_PT = 65536;
-const fixed = (pt: number): number => Math.round(pt * FIXED_UNITS_PER_PT);
 
 /**
  * w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the table within

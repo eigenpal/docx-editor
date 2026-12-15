@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
+      'Choose single, multiple, minimum, or exact line spacing, including fractional paragraph gaps for exact lines in PDF export. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
   },
   {
     id: 'paragraphs.pagination',
@@ -563,7 +563,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill in both adapters. Cell resets preserve table borders, spaced cells keep separate shading, and PDF export aligns text across different border widths. Diagonal borders display, but you cannot edit or copy them through HTML.',
+      'Edit cell borders and fill in both adapters. Cell resets preserve table borders, spaced cells keep separate shading, and PDF export aligns inset rows across different border widths. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',

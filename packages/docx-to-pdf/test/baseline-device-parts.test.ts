@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import { collectLines, unitsOf } from '../scripts/lib/layout-lines.ts';
 import { paintedBaselineUnits, shiftedBaselinePt } from '../src/baseline-grid.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
@@ -447,6 +448,27 @@ const lines = (count: number): string =>
     { length: count },
     (_, i) => `<w:r>${i ? '<w:br/>' : ''}<w:t xml:space="preserve">L${i}</w:t></w:r>`
   ).join('');
+
+test.each([0, 120])(
+  'exact lines keep the preceding gap separate at a tie with %i twips after',
+  async (after) => {
+    const paragraph = (label: string, height: number, gap: number) =>
+      `<w:p><w:pPr><w:spacing w:before="0" w:after="${gap}" w:line="${height}" w:lineRule="exact"/>` +
+      `</w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>`;
+    const second = async (gap: number) => {
+      const body = paragraph('L0', 732 - gap, gap) + paragraph('L1', 240, after);
+      const input = docx(body + SECTION);
+      const painted = (await itemsOf(input)).find((item) => item.text === 'L1')!.units;
+      const report = await collectLines(input, { useSystemFonts: false });
+      expect(unitsOf(report.lines[1]!.painted)).toBeCloseTo(painted);
+      return painted;
+    };
+    // Both second lines start at 108.6pt. The two measured advances
+    // (20.65pt and 15.95pt) fall just below the tie for a single 36.6pt advance.
+    expect(await second(0)).toBe(493);
+    expect(await second(319)).toBe(492);
+  }
+);
 
 // End to end, on the faces the package ships. Five single-spaced 12pt lines from a 72pt
 // margin: the first baseline is 47 units under the margin, and the lines advance 57.495.
