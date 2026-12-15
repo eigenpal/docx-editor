@@ -108,6 +108,7 @@ test('a table inside one page-anchored text frame floats at the frame position',
 test('a shared frame positions the table edge before its cell margin in every mode', () => {
   const frame = table(FRAME).replace('<w:left w:w="0"', '<w:left w:w="108"');
   const aligned = frame.replaceAll('w:x="2400"', 'w:xAlign="left"');
+  const inside = frame.replaceAll('w:x="2400"', 'w:xAlign="inside"');
   const direct = frame.replace(
     '<w:tblPr>',
     '<w:tblPr><w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="2401" w:tblpY="2001"/>'
@@ -116,6 +117,7 @@ test('a shared frame positions the table edge before its cell margin in every mo
     const first = (t: string) => linesByText(t + paragraph('After'), mode).get('Left')!.x;
     expect(first(frame)).toBeCloseTo(125.4, 3);
     expect(first(aligned)).toBeCloseTo(5.4, 3);
+    expect(first(inside)).toBeCloseTo(first(aligned), 3);
     expect(first(direct)).toBeCloseTo(mode < 15 ? 120 : 125.4, 3);
   }
 });

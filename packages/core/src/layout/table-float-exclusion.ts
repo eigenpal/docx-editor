@@ -20,6 +20,7 @@ import {
   floatingTableZone,
   leavesNoPassage,
   raisedAboveText,
+  withTableAnchor,
 } from './table-wrap-zone.ts';
 import {
   positionedTablesByAnchor,
@@ -153,18 +154,16 @@ export function addFloatingTableExclusions(
         inBodyFlow && fragmentCitesFootnote(block)
           ? { ...wrap, footnoteTableId: block.tableId }
           : wrap;
-      const anchorTop = page.fragments.find(
+      const anchor = page.fragments.find(
         (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === metadata.anchorId
-      )?.box.y;
+      );
       if (!pageZones) {
         result ??= new Map(drawingZones);
         pageZones = [...(drawingZones.get(pageIndex) ?? [])];
         result.set(pageIndex, pageZones);
       }
       pageZones.push(
-        inBodyFlow && metadata.float.vertAnchor !== 'text' && anchorTop !== undefined
-          ? { ...zone, frameAnchorTop: anchorTop }
-          : zone
+        zone.pageFramedBand && anchor?.kind === 'paragraph' ? withTableAnchor(zone, anchor) : zone
       );
     }
   }

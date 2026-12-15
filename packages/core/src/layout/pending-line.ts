@@ -42,7 +42,7 @@ export interface PendingLine {
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
-  /** Height tested against floating objects when a multiple leaves extra room below the line. */
+  /** Height that floating objects must clear after line spacing and marker alignment. */
   wrapHeight?: number;
   /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
   effectDepth?: number;
@@ -644,23 +644,34 @@ export function lineContentX(
   return lineContentEdges(spans, drawings)?.left ?? fallback;
 }
 
+/** The last column of w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1 §17.4.17)
+ * has a shared edge when w:tblGrid (CT_TblGrid, §17.4.48) has another column. */
+export interface CellLineBounds {
+  readonly left: number;
+  readonly right: number;
+  readonly sharedRight: boolean;
+  readonly sharedLeft?: boolean;
+}
+
 /**
- * A w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) or w:jc (CT_Jc, §17.3.1.13)
- * can place an empty paragraph mark at or beyond the cell width (w:tcW,
- * CT_TblWidth, §17.4.71). A click on a shared edge belongs to the next
- * cell. Keep the caret inside with the one-point minimum used by
- * cellWidthAfterIndents. Text and inline drawings keep their positions.
+ * A negative w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) can put the mark
+ * inside w:tcMar (CT_TcMar, §17.4.68) or w:tblCellMar (CT_TblCellMar, §17.4.42).
+ * Test the physical cell edges. If w:jc (CT_Jc, §17.3.1.13)
+ * puts the mark on a shared edge, a click would select the next cell.
  */
 export function cellLineContentX(
   spans: readonly StyleSpanRecord[],
   drawings: readonly InlineDrawingRecord[],
   fallback: number,
-  left: number,
-  width: number
+  cell: CellLineBounds | undefined
 ): number {
   const content = lineContentEdges(spans, drawings);
   if (content) return content.left;
-  return fallback >= left + width ? left + Math.max(0, width - 1) : Math.max(left, fallback);
+  if (!cell) return fallback;
+  if (fallback <= cell.left)
+    return cell.sharedLeft ? Math.min(cell.right, cell.left + 1) : cell.left;
+  if (fallback < cell.right || (fallback === cell.right && !cell.sharedRight)) return fallback;
+  return Math.max(cell.left, cell.right - 1);
 }
 
 /**

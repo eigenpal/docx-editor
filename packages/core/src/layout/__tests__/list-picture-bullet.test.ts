@@ -50,10 +50,10 @@ function listDefinition(levelExtras: string, markerHalfPoints = 24): string {
   );
 }
 
-function bodyPart(): OoxmlPart {
+function bodyPart(before = '', spacing = ''): OoxmlPart {
   const part = readOoxmlPart(
-    `<w:document xmlns:w="${W}"><w:body><w:p><w:pPr><w:numPr>` +
-      `<w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>` +
+    `<w:document xmlns:w="${W}"><w:body>${before}<w:p><w:pPr><w:numPr>` +
+      `<w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>${spacing}</w:pPr>` +
       `<w:r><w:t>Item</w:t></w:r></w:p></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
@@ -190,6 +190,71 @@ describe('picture bullet markers in layout', () => {
   const declared =
     picBullet('0', 'width:24pt;height:24pt') + listDefinition('<w:lvlPicBulletId w:val="0"/>');
   const DRAWN = 40;
+  function listByTable(numbering: string, top: number, line: number, alignment = '') {
+    const table =
+      `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${top * 20 + 1}"/>` +
+      '<w:tblW w:w="2400" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>' +
+      '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
+      '<w:tc><w:p/></w:tc></w:tr></w:tbl>';
+    const spacing = `<w:spacing w:before="0" w:after="0" w:lineRule="auto" w:line="${line}"/>`;
+    const layout = layoutSemanticDocument(bodyPart(table, spacing + alignment), 1, {
+      measurer,
+      numberingIndex: buildNumberingIndex(numberingPart(numbering).root),
+      inlineDrawingLayout: drawingContext(PENDING),
+      compatibilityMode: 15,
+      geometry: { width: 120, height: 400, margin: { left: 0, right: 0, top: 0, bottom: 0 } },
+    });
+    const page = layout.pages[0]!;
+    return paragraphFragmentsOf(page).find((block) => block.marker)!;
+  }
+
+  test.each([240, 259, 480])(
+    'a tall picture marker clears a floating table at auto spacing %i',
+    (line) => {
+      const item = listByTable(declared, 18, line);
+      expect(item.marker!.picture!.box.y).toBeCloseTo(58, 5);
+    }
+  );
+
+  function letterMarker(size: number, position: string): string {
+    return listDefinition('', size)
+      .replace('w:start w:val="1"', 'w:start w:val="7"')
+      .replace('w:val="bullet"', 'w:val="lowerLetter"')
+      .replace('•', '%1.')
+      .replace('<w:sz', position + '<w:sz');
+  }
+
+  test.each([
+    ['large', 72, 40, '', ''],
+    ['centered', 72, 36, '<w:textAlignment w:val="center"/>', ''],
+    ['lowered', 22, 18, '', '<w:position w:val="-20"/>'],
+    [
+      'centered and lowered',
+      72,
+      36,
+      '<w:textAlignment w:val="center"/>',
+      '<w:position w:val="-20"/>',
+    ],
+  ] as const)(
+    'a %s marker clears the table without adding to line spacing',
+    (_name, size, top, alignment, position) => {
+      const numbering = letterMarker(size, position);
+      const item = listByTable(numbering, top, 480, alignment);
+      const clear = listByTable(numbering, 90, 480, alignment);
+      expect(item.marker!.text).toBe('g.');
+      expect(item.lines[0]!.box.y).toBeCloseTo(top + 40, 5);
+      expect(clear.lines[0]!.box.y).toBeCloseTo(0, 5);
+      expect(item.lines[0]!.box.height).toBeCloseTo(clear.lines[0]!.box.height, 5);
+    }
+  );
+
+  test('a lowered marker does not extend table clearance past the full line height', () => {
+    const numbering = letterMarker(72, '<w:position w:val="-20"/>');
+    const item = listByTable(numbering, 50, 480, '<w:textAlignment w:val="center"/>');
+    expect(item.lines[0]!.box.height).toBeLessThan(50);
+    expect(item.lines[0]!.box.y).toBeCloseTo(0, 5);
+  });
+
   /** The height this list item's line takes with an ordinary text marker. */
   const textLineHeight = paragraphFragmentsOf(
     layoutOf(listDefinition(''), drawingContext(PENDING)).pages[0]!

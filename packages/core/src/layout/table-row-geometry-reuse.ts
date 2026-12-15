@@ -428,6 +428,7 @@ function moveCellParagraph(
   );
   const { flowLeft, flowRight } = flowBox;
   const contentWidth = Math.max(1, flowRight - flowLeft);
+  const bounds = { left: x, right: x + width, sharedRight: gridColumn + gridSpan < cols.length };
   // A move reads the memo without replacing it: only `available` depends on width.
   const inputs =
     memoizedCellParagraphInputs(
@@ -581,13 +582,7 @@ function moveCellParagraph(
       movedLines.push({
         ...old,
         spans: content.spans,
-        contentX: cellLineContentX(
-          content.spans,
-          [],
-          lineIndent + content.offset,
-          flowLeft,
-          contentWidth
-        ),
+        contentX: cellLineContentX(content.spans, [], lineIndent + content.offset, bounds),
         box: { ...old.box, x: lineIndent, y: lineTop, width: available },
       });
       probeY += skip + pending.height;
@@ -706,7 +701,7 @@ function moveCellParagraph(
   const line = {
     ...old,
     spans,
-    contentX: cellLineContentX(spans, [], lineIndent + content.offset, flowLeft, contentWidth),
+    contentX: cellLineContentX(spans, [], lineIndent + content.offset, bounds),
     box:
       rowTop === undefined
         ? { ...old.box, x: flowLeft + indent.left, width: available }

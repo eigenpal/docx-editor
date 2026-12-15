@@ -16,7 +16,7 @@ import {
 } from '../index.ts';
 import { everyStoryOrder } from '../document-order.ts';
 import { buildNumberingIndex } from '../numbering-index.ts';
-import { listMarkerAscent } from '../list-marker-geometry.ts';
+import { listMarkerExtents } from '../list-marker-geometry.ts';
 import { resolveStoryListItems } from '../list-resolve.ts';
 import { glyphSizeFactorOf, type ResolvedRunStyle } from '../run-style.ts';
 import { paragraphRangeRects } from '../paragraph-range-rects.ts';
@@ -272,7 +272,7 @@ function listLine(labelRPr: string, content: string) {
 
 test('a shadowed list label raises the line above the text only', () => {
   const { line, item } = listLine(`<w:sz w:val="28"/>${shadow(8)}`, run('Item'));
-  expect(listMarkerAscent(item, measurer)).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
+  expect(listMarkerExtents(item, measurer).ascent).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
   expect(line.baseline).toBeCloseTo(PLAIN.baseline + reach(14) * 8, 5);
   expect(line.box.height).toBeCloseTo(PLAIN.height + reach(14) * 8, 5);
   // The room of the label is space above the glyphs of the label and of the text.

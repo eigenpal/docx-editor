@@ -10,7 +10,9 @@ import { groupSpacePlacement } from './drawing-group-members.ts';
 import { groupPictureFrame } from './drawing-group-picture-outline.ts';
 import { shapeClipLeftOut } from './drawing-shape-clip-ring.ts';
 import { projectMemberPicture, type GroupPictureProjection } from './drawing-group-picture.ts';
-import { groupFillOf } from './drawing-group-fill.ts';
+import { groupFillOf, groupFillSpansMembers, ownFillIsPicture } from './drawing-group-fill.ts';
+import { visitPathBounds } from './drawing-vector-point.ts';
+import type { RelationshipTargetResolver } from './hyperlink.ts';
 import {
   findGraphicData,
   isGroupPropertyChild,
@@ -64,6 +66,7 @@ export interface CanvasProjection {
 }
 
 interface CanvasContext {
+  readonly resolveRelationship?: RelationshipTargetResolver;
   readonly resolveSchemeColor?: ShapeSchemeColorResolver;
   readonly resolveStyleMatrixReference?: ShapeStyleMatrixResolver;
 }
@@ -82,6 +85,8 @@ interface CanvasOutput {
   readonly components: VectorShapeComponent[];
   readonly texts: GroupTextboxProjection[];
   members: number;
+  /** A mixed canvas must preserve all existing layers when it replaces a saved alternate. */
+  needsAlternate: boolean;
 }
 
 function child(parent: OoxmlElement | null, namespaceUri: string, localName: string) {
@@ -167,6 +172,8 @@ function projectMember(
 ): boolean {
   const shape = childTransform(member);
   if (!shape) return false;
+  const properties = child(member, WPS_NAMESPACE_URI, 'spPr');
+  if (properties && !supportedCanvasFrame(properties, groupFill)) out.needsAlternate = true;
   // The member box maps into the canvas first, and its geometry is evaluated at that size, as
   // for a member of a group: a nested group that scales its axes unevenly never skews it.
   const place = groupMemberPlacement(
@@ -188,7 +195,9 @@ function projectMember(
   if (components === null) return false;
   const origin = { x: placement.x + place.offset.x, y: placement.y + place.offset.y };
   for (const component of components) {
-    out.components.push(transformComponent(component, origin, place.scaleX, place.scaleY));
+    const placed = transformComponent(component, origin, place.scaleX, place.scaleY);
+    if (out.texts.length && componentCoversText(placed, out.texts)) out.needsAlternate = true;
+    out.components.push(placed);
   }
   const rotationDegrees = memberTextRotation(member);
   if (rotationDegrees === null) return true;
@@ -223,6 +232,76 @@ function projectMember(
   return true;
 }
 
+// a:xfrm (CT_Transform2D, ECMA-376 Part 1 §20.1.7.6) turns the member around
+// its center. Use the enclosing rectangle for a conservative overlap test.
+function canvasBounds(frame: GroupTextboxProjection['frameEmu'], degrees: number) {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const x = frame.x + frame.cx / 2;
+  const y = frame.y + frame.cy / 2;
+  const dx = (frame.cx * cos + frame.cy * sin) / 2;
+  const dy = (frame.cx * sin + frame.cy * cos) / 2;
+  return { left: x - dx, right: x + dx, top: y - dy, bottom: y + dy };
+}
+
+// Both outputs paint w:txbxContent (CT_TxbxContent, §20.4.2.38) last. Keep
+// the alternate when a later layer would have to cover an earlier text box.
+function coversText(
+  bounds: ReturnType<typeof canvasBounds>,
+  texts: readonly GroupTextboxProjection[]
+) {
+  return texts.some((text) => {
+    const box = canvasBounds(text.frameEmu, text.rotationDegrees);
+    return (
+      box.left < bounds.right &&
+      bounds.left < box.right &&
+      box.top < bounds.bottom &&
+      bounds.top < box.bottom
+    );
+  });
+}
+
+// A callout can extend outside a:prstGeom (CT_PresetGeometry2D, §20.1.9.18)
+// or the a:custGeom box (CT_CustomGeometry2D, §20.1.9.8). Include arrowheads
+// and peaks of a:cubicBezTo (CT_Path2DCubicBezierTo, §20.1.9.7).
+function componentCoversText(
+  component: VectorShapeComponent,
+  texts: readonly GroupTextboxProjection[]
+) {
+  const stroke = component.strokeHex !== null && component.strokeAlpha > 0;
+  if (!stroke && (component.fillHex === null || component.fillAlpha === 0)) return false;
+  const pad = stroke && !component.strokeInset ? component.strokeWidthEmu / 2 : 0;
+  const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  const include = (x: number, y: number) => {
+    bounds.left = Math.min(bounds.left, x - pad);
+    bounds.right = Math.max(bounds.right, x + pad);
+    bounds.top = Math.min(bounds.top, y - pad);
+    bounds.bottom = Math.max(bounds.bottom, y + pad);
+  };
+  for (const path of component.subpathsEmu) visitPathBounds(path, include);
+  for (const path of component.arrowheadsEmu ?? []) visitPathBounds(path, include);
+  return coversText(bounds, texts);
+}
+
+// A second a:blipFill (CT_BlipFillProperties, §20.1.8.14) on pic:spPr
+// (CT_ShapeProperties, §20.2.2.6) or inherited through a:grpFill
+// (CT_GroupFillProperties, §20.1.8.35) needs its own raster layer.
+function supportedCanvasFrame(properties: OoxmlElement, groupFill: OoxmlElement | null) {
+  if (ownFillIsPicture(properties) || groupFillSpansMembers(properties, groupFill)) return false;
+  // The frame cannot apply a color mode (ST_BlackWhiteMode, §20.1.10.10),
+  // a:effectLst (CT_EffectList, §20.1.8.26), a:effectDag (CT_EffectContainer,
+  // §20.1.8.25), a:scene3d (CT_Scene3D, §20.1.4.1.26), or a:sp3d (CT_Shape3D, §20.1.5.12).
+  const mode = schemaAttributeValue(properties.attributes, 'bwMode');
+  if (mode && mode !== 'auto' && mode !== 'clr') return false;
+  return (
+    !child(properties, A, 'effectLst')?.children.some(isElement) &&
+    !child(properties, A, 'effectDag') &&
+    !child(properties, A, 'scene3d') &&
+    !child(properties, A, 'sp3d')
+  );
+}
+
 // The canvas extension uses a:graphicData (CT_GraphicalObjectData, ECMA-376 Part 1
 // §20.1.2.2.17). Its direct members use the coordinates of wp:extent (CT_PositiveSize2D,
 // §20.4.2.7). A nested group's placement already includes the child origin and scale.
@@ -231,7 +310,8 @@ function addPicture(
   placement: Placement,
   out: CanvasOutput,
   pointBudget: { remaining: number },
-  context: CanvasContext
+  context: CanvasContext,
+  groupFill: OoxmlElement | null
 ): boolean {
   // A hidden pic:cNvPr (CT_NonVisualDrawingProps, §20.2.2.3) hides this member only.
   const info = child(child(member, PIC_NAMESPACE_URI, 'nvPicPr'), PIC_NAMESPACE_URI, 'cNvPr');
@@ -246,21 +326,21 @@ function addPicture(
     scaleX: placement.scaleX,
     scaleY: placement.scaleY,
   };
-  const picture = projectMemberPicture(member, space, out.extent);
   const box = childTransform(member);
   const properties = child(member, PIC_NAMESPACE_URI, 'spPr');
-  if (
-    !picture?.embeddedRelationshipId ||
-    !box ||
-    !properties ||
-    shapeClipLeftOut(properties, box.extent)
-  )
-    return false;
+  if (!box || !properties || !supportedCanvasFrame(properties, groupFill)) return false;
+  const turn = shapeRotationDegrees(shapeTransformElement(member)) ?? 0;
+  const place = groupSpacePlacement(box, space, turn);
+  const picture = projectMemberPicture(member, space, out.extent, place.extent);
+  if (!picture?.embeddedRelationshipId || shapeClipLeftOut(properties, place.extent)) return false;
+  // a:blip/@r:embed (CT_Blip, ECMA-376 Part 1 §20.1.8.13) requires a local target.
+  if (context.resolveRelationship) {
+    const target = context.resolveRelationship(picture.embeddedRelationshipId);
+    if (!target || target.external || !target.target) return false;
+  }
 
   // pic:spPr (CT_ShapeProperties, §20.2.2.6) supplies the fill under the image
   // and a:ln (CT_LineProperties, §20.1.2.2.24) supplies its outline above it.
-  const turn = shapeRotationDegrees(shapeTransformElement(member)) ?? 0;
-  const place = groupSpacePlacement(box, space, turn);
   const frame = groupPictureFrame(
     member,
     place.extent,
@@ -268,11 +348,37 @@ function addPicture(
     context.resolveSchemeColor,
     undefined,
     {
-      project: projectShapeComponents,
+      // a:grpFill (CT_GroupFillProperties, §20.1.8.35) inherits the parent fill.
+      project: (node, size, budget, colors, styles) =>
+        projectShapeComponents(node, size, budget, colors, styles, true, groupFill),
       place: (component) => transformComponent(component, place.offset, place.scaleX, place.scaleY),
     }
   );
   if (!frame) return false;
+  // Include the frame behind cropped pictures and paths that leave its box.
+  if (out.texts.length) {
+    // A centered outline extends half its width beyond the member. An inset
+    // outline stays inside (ST_PenAlignment, §20.1.10.39, ST_LineWidth, §20.1.10.35).
+    // Each band of a:ln/@cmpd (ST_CompoundLine, §20.1.10.15) has its own offset.
+    let outset = 0;
+    for (const component of frame.over) {
+      if (component.strokeInset) continue;
+      outset = Math.max(outset, (component.strokeOutsetEmu ?? 0) + component.strokeWidthEmu / 2);
+    }
+    const bounds = canvasBounds(
+      {
+        x: place.offset.x - outset,
+        y: place.offset.y - outset,
+        cx: place.extent.cx + 2 * outset,
+        cy: place.extent.cy + 2 * outset,
+      },
+      turn
+    );
+    if (coversText(bounds, out.texts)) return false;
+    for (const layer of [frame.under, frame.over]) {
+      if (layer.some((component) => componentCoversText(component, out.texts))) return false;
+    }
+  }
   out.components.push(...frame.under);
 
   // Each picture closes the preceding run of vector components. The final run
@@ -304,7 +410,7 @@ function projectMembers(
     out.members += 1;
     if (out.members > MAX_CANVAS_MEMBERS) return false;
     if (node.namespaceUri === PIC_NAMESPACE_URI && node.localName === 'pic') {
-      if (!addPicture(node, placement, out, pointBudget, context)) return false;
+      if (!addPicture(node, placement, out, pointBudget, context, groupFill)) return false;
       continue;
     }
     if (node.namespaceUri === WPS_NAMESPACE_URI && node.localName === 'wsp') {
@@ -315,6 +421,9 @@ function projectMembers(
       continue;
     }
     if (node.namespaceUri === WPG_NAMESPACE_URI && node.localName === 'wgp' && depth < 4) {
+      // A hidden cNvPr (CT_NonVisualDrawingProps, §20.1.2.2.8) hides the entire group.
+      const info = child(node, WPG_NAMESPACE_URI, 'cNvPr');
+      if (info && !schemaFlagIsUnset(schemaAttributeValue(info.attributes, 'hidden'))) continue;
       const nested = groupPlacement(node, placement);
       if (
         !nested ||
@@ -347,12 +456,32 @@ export function projectCanvas(
   if (!data || schemaAttributeValue(data.attributes, 'uri') !== WPC_GRAPHIC_DATA_URI) return null;
   const canvas = child(data, WPC_NAMESPACE_URI, 'wpc');
   if (!canvas) return null;
-  const out: CanvasOutput = { extent, pictures: [], components: [], texts: [], members: 0 };
+  const out: CanvasOutput = {
+    extent,
+    pictures: [],
+    components: [],
+    texts: [],
+    members: 0,
+    needsAlternate: false,
+  };
   const background = backgroundComponent(canvas, extent, context);
   if (background) out.components.push(background);
   const pointBudget = { remaining: MAX_CANVAS_POINTS };
   const origin: Placement = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
   if (!projectMembers(canvas, origin, 0, out, pointBudget, context)) return null;
+  if (out.pictures.length) {
+    const bg = child(canvas, WPC_NAMESPACE_URI, 'bg');
+    // The background component paints only a:solidFill (CT_SolidColorFillProperties,
+    // §20.1.8.54). Preserve a:gradFill (CT_GradientFillProperties, §20.1.8.33)
+    // and a:pattFill (CT_PatternFillProperties, §20.1.8.47) in the alternate.
+    if (
+      out.needsAlternate ||
+      ownFillIsPicture(bg) ||
+      child(bg, A, 'gradFill') ||
+      child(bg, A, 'pattFill')
+    )
+      return null;
+  }
   if (out.components.length === 0 && out.texts.length === 0 && out.pictures.length === 0)
     return null;
   const subpathsEmu: (readonly Readonly<{ x: number; y: number }>[])[] = [];

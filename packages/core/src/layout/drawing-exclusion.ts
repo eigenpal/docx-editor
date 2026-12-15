@@ -154,6 +154,8 @@ export interface ExclusionZone {
    * float leaves.
    */
   readonly frameAnchorTop?: number;
+  /** Bottom of the anchor paragraph when it fits above its page-framed table. */
+  readonly frameAnchorBottom?: number;
   /** A departing table moves its own anchor without displacing earlier paragraphs. */
   readonly anchorOnlyTail?: true;
   /**

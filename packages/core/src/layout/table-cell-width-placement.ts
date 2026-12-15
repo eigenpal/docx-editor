@@ -144,13 +144,11 @@ export function placeCellFromWidthRecipe(
     movedLines.push({
       ...old,
       spans,
-      contentX: cellLineContentX(
-        spans,
-        [],
-        lineIndent + offset,
-        flow.flowLeft,
-        flow.flowRight - flow.flowLeft
-      ),
+      contentX: cellLineContentX(spans, [], lineIndent + offset, {
+        left: x,
+        right: x + width,
+        sharedRight: c.gridColumn + c.gridSpan < columns.length,
+      }),
       box: { ...old.box, x: flow.flowLeft + c.indentLeft, width: available },
     });
   }

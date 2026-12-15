@@ -739,7 +739,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Drawing canvases display supported embedded pictures, shapes, and text. PDF export preserves curves, and you can restyle, move, resize, wrap, and delete upright shapes, lines, and groups. Rotation, shape text, gradients, and patterns are read-only, and groups without visible supported members show a placeholder.',
+      'Canvases display embedded pictures, shapes, and text when the editor can preserve their effects and stacking order. PDF export preserves curves, and you can restyle, move, resize, wrap, and delete upright shapes, lines, and groups. Rotation, shape text, gradients, and patterns are read-only, and groups without visible supported members show a placeholder.',
   },
   {
     id: 'images.legacy-vml',

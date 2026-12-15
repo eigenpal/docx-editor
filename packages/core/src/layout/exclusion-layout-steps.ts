@@ -8,6 +8,7 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import {
   createDrawingExclusionPasses,
   exclusionZoneChangeCount,
+  type CyclePlacement,
 } from './drawing-exclusion-passes.ts';
 import {
   collectExclusionZonesByPage,
@@ -149,6 +150,11 @@ function onlyUnreadTablesRemoved(
 // A cycle can publish displaced tables under a map different from the
 // final positions. Only a fixed point proves the kept checkpoints.
 const settledCheckpoints = new WeakSet<LayoutSession['checkpoints']>();
+// When a cycle separates two w:tblpPr tables (CT_TblPPr, ECMA-376 Part 1
+// §17.4.57), their final pages omit the temporary band that moved the later
+// anchor. Reusing those pages after an edit can keep the earlier table on
+// a page where its anchor no longer fits.
+const splitTableCheckpoints = new WeakSet<LayoutSession['checkpoints']>();
 // The frame check reads only immutable page boxes and their paragraph fragments.
 const admittedFrames = new WeakSet<readonly PageRecord[]>();
 
@@ -280,6 +286,7 @@ function* settleExclusionLayout(
   let zonesByPage: ReadonlyMap<number, readonly ExclusionZone[]> = new Map();
   let result: BlockLayoutResult | null = null;
   let converged = false;
+  let cycleFallback: CyclePlacement['fallback'];
   const exclusionPasses = createDrawingExclusionPasses(
     bodies,
     options.inlineDrawingLayout,
@@ -362,6 +369,7 @@ function* settleExclusionLayout(
       limits,
     });
   const provenSeed = options.session && settledCheckpoints.has(options.session.checkpoints);
+  const splitTables = options.session && splitTableCheckpoints.has(options.session.checkpoints);
   function settled(value: BlockLayoutResult): BlockLayoutResult {
     if (options.session) settledCheckpoints.add(options.session.checkpoints);
     return value;
@@ -398,7 +406,7 @@ function* settleExclusionLayout(
       return result;
     }
     // An unsettled layout is no fixed point to seed from (`unsettled-exclusion-layout.ts`).
-    if (previousUnsettled) return yield* settleFresh();
+    if (previousUnsettled || splitTables) return yield* settleFresh();
     const nextZones = collectZones(result.pages, true);
     // The seeded pass moves no zone: no pass before it in this settle recorded a prediction.
     if (exclusionMapsEqual(zonesByPage, nextZones)) return provenSeed ? settled(result) : result;
@@ -434,20 +442,24 @@ function* settleExclusionLayout(
     return candidate;
   };
   function* publishConverged(
-    zones: ReadonlyMap<number, readonly ExclusionZone[]>
+    zones: ReadonlyMap<number, readonly ExclusionZone[]>,
+    fallback?: CyclePlacement['fallback']
   ): LayoutSteps<BlockLayoutResult> {
     // The caller's session still owns pre-relay pages; resuming it could replay the seeded
     // geometry. Build the converged result cold, then replace the session atomically.
     const candidateSession = options.session ? createLayoutSession() : undefined;
-    return publishCandidate(
-      yield* layoutExclusionCandidate({
-        ...options,
-        session: candidateSession,
-        drawingExclusionConverged: true,
-        drawingExclusionZonesByPage: zones,
-      }),
-      candidateSession
-    );
+    const candidate = yield* layoutExclusionCandidate({
+      ...options,
+      session: candidateSession,
+      drawingExclusionConverged: true,
+      drawingExclusionZonesByPage: zones,
+    });
+    if (fallback) {
+      const retry = fallback(collectZones(candidate.pages), candidate.pages);
+      if (retry) return yield* publishConverged(retry);
+      if (candidateSession) splitTableCheckpoints.add(candidateSession.checkpoints);
+    }
+    return publishCandidate(candidate, candidateSession);
   }
   // A reflow that keeps reaching a new low of changed zones is still settling, even when one
   // pass moves a few more zones than the pass before it.
@@ -482,6 +494,7 @@ function* settleExclusionLayout(
     if (transition.kind === 'stable') return 'stable';
     noteChanges(zonesByPage, nextZones);
     if (transition.kind === 'cycle' && previousPages) return 'fresh';
+    if (transition.kind === 'cycle') cycleFallback = transition.fallback;
     zonesByPage = transition.kind === 'cycle' ? transition.zones : new Map(nextZones);
     return transition.kind;
   };
@@ -575,5 +588,5 @@ function* settleExclusionLayout(
     if (options.session) markSessionUnsettled(options.session);
     return published;
   }
-  return yield* publishConverged(zonesByPage);
+  return yield* publishConverged(zonesByPage, cycleFallback);
 }

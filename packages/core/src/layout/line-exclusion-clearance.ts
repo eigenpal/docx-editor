@@ -323,10 +323,11 @@ export function createLineExclusionClearance(context: {
     return true;
   };
   /**
-   * `contentHeight` is the line's height before line spacing. A modern mode tests a band against
-   * that content only, not against the extra that an `auto` multiple adds (`wrapsContentOnly`).
+   * An automatic multiple can cross the band where it adds blank space.
+   * A lowered w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11) uses
+   * that space up to the full line height. It cannot extend the pitch.
    */
-  const finalizeTopAndBottomClearance = (contentHeight = Infinity): void => {
+  const finalizeTopAndBottomClearance = (contentHeight: number): void => {
     const line = context.line();
     // ECMA-376 Part 1 §17.3.1.33 w:spacing (CT_Spacing), §17.18.48 ST_LineSpacingRule.
     // A multiple advances the next line by the full pitch. A floating table (§17.4.57

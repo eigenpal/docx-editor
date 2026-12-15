@@ -324,7 +324,8 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
     const joined = BREAK_AFTER_DASH.has(piece.text[0] ?? '') || cjkBreaks?.opens(piece) === false;
     if (dashPending && !joined) close();
     dashPending = false;
-    // A table cell lays out as though page breaks were absent: the words around one join.
+    // A page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) joins the surrounding
+    // words in a cell. It still makes the paragraph nonempty for the indent minimum.
     if (piece.text === PAGE_BREAK_CHAR) continue;
     if (piece.text === '\n') {
       // A break ends the first line, and with it the first-line indent.
@@ -448,12 +449,16 @@ function measureParagraphWidths(paragraph: OoxmlElement, inputs: MinimumInputs):
   // ST_TblLayoutType §17.18.87), a paragraph mark or preserved space can
   // carry both w:ind offsets (CT_Ind, §17.3.1.12). Mode 15 measures each
   // side separately after the first-line shift. Earlier modes add them.
-  let min = widest;
-  if (min === 0) {
-    min =
-      !listItem && hasCompatibilityRule(context.compatibilityMode, 'autofitMarkClampsIndents')
-        ? Math.max(0, (rtl ? right : left) + minimumShift) + Math.max(0, rtl ? left : right)
-        : Math.max(0, left + right + minimumShift);
+  // Keep the trailing indent when a short first word starts outside the
+  // cell. Typing one more character must not remove the mark's minimum.
+  const separate =
+    !listItem && hasCompatibilityRule(context.compatibilityMode, 'autofitMarkClampsIndents');
+  const trailing = Math.max(0, rtl ? left : right);
+  let min = separate ? Math.max(widest, trailing) : widest;
+  if (widest === 0) {
+    min = separate
+      ? Math.max(0, (rtl ? right : left) + minimumShift) + trailing
+      : Math.max(0, left + right + minimumShift);
     if (!pieces.length && !listItem) return { min: 0, minWidened: 0, max: 0, markWidth: min };
   }
   const minWidened = Math.max(min, widestWidened);

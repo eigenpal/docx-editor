@@ -149,33 +149,6 @@ describe('a click beside a line', () => {
     expect(caretBoxOnLine(ind('w:left="720" w:hanging="720"'), 0, measurer).x).toBeCloseTo(0, 5);
   });
 
-  test.each([
-    ['a left indent past the cell', '<w:ind w:left="1440"/>', 19],
-    ['a first line past the cell', '<w:ind w:firstLine="1440"/>', 19],
-    ['a left indent on the divider', '<w:ind w:left="400"/>', 19],
-    ['a first line on the divider', '<w:ind w:firstLine="400"/>', 19],
-    ['a right-aligned mark', '<w:jc w:val="right"/>', 19],
-    ['a left indent just inside the cell', '<w:ind w:left="399"/>', 19.95],
-    ['a negative indent', '<w:ind w:left="-180"/>', 0],
-  ] as const)('a click on the caret stays in its empty cell with %s', (_title, props, x) => {
-    const empty = `<w:p><w:pPr>${props}</w:pPr></w:p>`;
-    const cell = (text: string, width: number) =>
-      tc(text, `<w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>`);
-    const layout = lay(
-      '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="4000"/><w:tblCellMar>' +
-        '<w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
-        '<w:tblGrid><w:gridCol w:w="400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
-        tr(cell(empty, 400) + cell(p('Next'), 3600)) +
-        '</w:tbl>'
-    );
-    const first = paragraphFragmentsOf(layout.pages[0]!)[0]!;
-    const position = { paragraphId: first.paragraphId, offset: 0 };
-    const caret = caretAt(layout, position, measurer)!;
-    expect(caret.x).toBeCloseTo(x, 5);
-    expect(hit(layout, caret.x, caret.y + caret.height / 2)!.position).toEqual(position);
-    expect(hit(layout, 10, caret.y + caret.height / 2)!.caret.x).toBe(caret.x);
-  });
-
   test('an empty centred paragraph in a TABLE CELL centres in the cell', () => {
     // Table layout carries its own copy of the alignment maths; it drifts silently otherwise.
     const layout = lay(

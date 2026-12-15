@@ -320,7 +320,11 @@ if (object && !object.replaceable) {
 
 ## View a drawing canvas
 
-Drawing canvases display supported embedded pictures alongside shapes, lines, and text. The editor preserves picture offsets, crops, fills, and outlines in the canvas. A canvas with an unsupported member, such as a tiled picture or a nested canvas, keeps its placeholder.
+Drawing canvases display supported embedded pictures alongside shapes, lines, and text. The editor preserves picture offsets, crops, fills, and outlines. Hidden groups stay hidden.
+
+Negative crop values leave space around the picture. A picture can stay upright when its frame rotates.
+
+The editor uses the saved alternate picture or a placeholder for tiled pictures, empty crops, and nested canvases. It does the same for missing images, unsupported effects, and picture fills that need another image layer. A canvas with pictures also needs an alternate when a later shape or picture covers earlier text.
 
 ## Format a shape
 

@@ -363,8 +363,8 @@ export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
   readonly trailingSpacing?: number;
   /**
    * @internal
-   * Height that a floating object must clear when the line has extra space below its content.
-   * Absent when the object must clear the full line box.
+   * Height that floating objects must clear after line spacing and marker alignment.
+   * Absent when this equals the full line height.
    */
   readonly wrapHeight?: number;
   /**

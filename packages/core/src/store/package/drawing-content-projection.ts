@@ -23,8 +23,10 @@ import { projectPictureFrame, type PictureFrameEffects } from './drawing-picture
 import { projectTextboxChrome } from './drawing-textbox-chrome.ts';
 import { readShapePictureFill } from './drawing-shape-picture-fill.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
+import type { RelationshipTargetResolver } from './hyperlink.ts';
 
 export interface DrawingContentContext {
+  readonly resolveRelationship?: RelationshipTargetResolver;
   readonly resolveSchemeColor?: ShapeSchemeColorResolver;
   readonly resolveStyleMatrixReference?: ShapeStyleMatrixResolver;
   readonly resolveDiagramParts?: DiagramPartResolver;

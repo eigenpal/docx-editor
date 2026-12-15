@@ -802,7 +802,7 @@ export function breakParagraph(
     markSyntheticBoldSpans(line, measurer);
     syncPendingDrawingBaselines(line, pageBreaksIgnored);
     growPendingLineDrawingExtent(line);
-    const naturalHeight = spacePendingLine(line, lineSpacing, measurer, {
+    const contentHeight = spacePendingLine(line, lineSpacing, measurer, {
       fallbackBand: pictureRunBand?.height ?? metrics.height,
       pageBreaksIgnored,
       empty,
@@ -810,7 +810,16 @@ export function breakParagraph(
       markerFloor: firstLine && lineSpacing.rule !== 'exact' ? markerBaselineFloor : 0,
       glyphBaseline,
     });
-    finalizeTopAndBottomClearance(naturalHeight);
+    // A large w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11) can extend
+    // below the paragraph font. Clear its descent without changing w:spacing
+    // (CT_Spacing, §17.3.1.33) or moving the next line.
+    // w:textAlignment (CT_TextAlignment, §17.3.1.39) can lower the marker further.
+    const markerDepth = firstLine
+      ? (flow?.firstLineMarkerDescent ?? 0) + (line.markerDrop ?? 0)
+      : 0;
+    finalizeTopAndBottomClearance(
+      markerDepth > 0 ? Math.max(contentHeight, line.baseline + markerDepth) : contentHeight
+    );
     commitBreakClearance();
     if (empty && (wrapAnchorStarts.size > 0 || topAndBottomAnchorStarts.size > 0))
       clearEmptyParagraph(paragraphId);

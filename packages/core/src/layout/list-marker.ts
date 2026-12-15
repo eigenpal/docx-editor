@@ -11,7 +11,7 @@ import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import {
   firstLineShift,
   listMarkerBox,
-  listMarkerAscent,
+  listMarkerExtents,
   listMarkerCenter,
   listMarkerEffectRoom,
   listMarkerWidth,
@@ -93,18 +93,20 @@ export function listMarkerFirstLineMetrics(
 ): {
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerDescent?: number;
   readonly firstLineMarkerEffectRoom?: number;
   readonly firstLineMarkerCenter?: number;
 } {
   if (!item) return {};
   // A picture bullet REPLACES `w:lvlText`, so the glyph metrics never apply beside it.
   if (item.picBullet) return { firstLineMinimumBaseline: item.picBullet.height };
-  const baseline = listMarkerAscent(item, measurer);
+  const { ascent: baseline, descent } = listMarkerExtents(item, measurer);
   if (!(baseline > 0)) return {};
   const room = listMarkerEffectRoom(item);
   const center = listMarkerCenter(item, measurer);
   return {
     firstLineMarkerAscent: baseline,
+    firstLineMarkerDescent: descent,
     ...(room > 0 ? { firstLineMarkerEffectRoom: room } : {}),
     ...(center === undefined ? {} : { firstLineMarkerCenter: center }),
   };
@@ -140,6 +142,7 @@ export function createListFirstLineMetrics(
   readonly firstLineOffset: number;
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerDescent?: number;
   readonly firstLineMarkerEffectRoom?: number;
   readonly firstLineAfterLeadingBreaks?: true;
 } {

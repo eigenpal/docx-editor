@@ -11,7 +11,7 @@ import {
   type TabStop,
 } from './paragraph-tabs.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
-import { displayText, type ResolvedRunStyle } from './run-style.ts';
+import { baselineShiftPtOf, displayText, type ResolvedRunStyle } from './run-style.ts';
 import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import { lineGapOf } from './shaped-line-metrics.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -42,19 +42,28 @@ export function listSuffixSpaceWidth(style: ResolvedRunStyle): number {
   );
 }
 
-/** The ascent of the marker glyphs as they paint, or 0 for an empty or hidden marker. */
-export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer): number {
-  if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
-  // Right-to-left characters in the complex-script face raise the line by that face's ascent.
+// w:position (CT_SignedHpsMeasure, ECMA-376 Part 1 §17.3.2.24) and w:vertAlign
+// (CT_VerticalAlignRun, §17.3.2.42) shift the marker relative to the line.
+// Only table clearance needs the shifted depth. Keep the line's original ascent.
+function markerExtents(text: string, style: ResolvedRunStyle, measurer: TextMeasurer) {
+  const box = lineBoxMetrics(measurer, style, text);
+  return { ascent: box.baseline, descent: box.height - box.baseline - baselineShiftPtOf(style) };
+}
+
+/** The line ascent and painted depth of visible w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11). */
+export function listMarkerExtents(item: ResolvedListItem, measurer: TextMeasurer) {
+  if (item.markerText.length === 0 || item.markerStyle.hidden) return { ascent: 0, descent: 0 };
   const runs = complexFaceRuns(item);
-  if (runs) {
-    return Math.max(
-      ...runs.map(
-        (run) => lineBoxMetrics(measurer, run.style, displayText(run.text, run.style)).baseline
-      )
-    );
+  if (!runs) return markerExtents(listMarkerDisplayText(item), item.markerStyle, measurer);
+  // The tallest ascent and deepest descent can belong to different runs.
+  let ascent = 0;
+  let descent = 0;
+  for (const run of runs) {
+    const box = markerExtents(displayText(run.text, run.style), run.style, measurer);
+    ascent = Math.max(ascent, box.ascent);
+    descent = Math.max(descent, box.descent);
   }
-  return lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item)).baseline;
+  return { ascent, descent };
 }
 
 /**
@@ -76,7 +85,7 @@ function complexFaceRuns(item: ResolvedListItem) {
   return complex ? rtlMarkerRuns(item.markerText, item.markerStyle, complex) : undefined;
 }
 
-/** The part of {@link listMarkerAscent} that is room for the marker's text effects, or 0. */
+/** The part of the marker's ascent reserved for text effects, or 0. */
 export function listMarkerEffectRoom(item: ResolvedListItem): number {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return 0;
   return textEffectLineBox({ height: 0, baseline: 0 }, item.markerStyle).baseline;

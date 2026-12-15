@@ -61,8 +61,10 @@ export function positionedTableOriginX(
   const origin = tableFloatOriginX(float, frameWidth, frames, structure.outerRuleOffsetPt);
   // A shared w:framePr (CT_FramePr, ECMA-376 Part 1 §17.3.1.11) places
   // its leading edge before the w:tblCellMar (CT_TblCellMar, §17.4.42)
-  // inset. Only a direct w:tblpPr uses the legacy content edge here.
-  if (float.fromTextFrame && (!float.xSpec || float.xSpec === 'left')) return origin;
+  // inset. The inside alignment (ST_XAlign, §22.9.2.18) uses the left
+  // edge here, as it does in tableFloatOriginX.
+  if (float.fromTextFrame && (!float.xSpec || float.xSpec === 'left' || float.xSpec === 'inside'))
+    return origin;
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||

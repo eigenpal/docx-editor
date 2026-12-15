@@ -130,6 +130,23 @@ test('the trailing indent needs content before it can widen a cell', () => {
   expect(middle(tableOf(both, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
 });
 
+test('a page break reserves the trailing indent without starting a second line in a cell', () => {
+  const content = '<w:pPr><w:ind w:right="1440"/></w:pPr><w:r><w:br w:type="page"/></w:r>';
+  const cell = middle(tableOf(content, 400), fixed, 15)[1]!;
+  expect(cell.width).toBeCloseTo(72, 6);
+  expect(cell.lines).toHaveLength(1);
+});
+
+test.each(['w:left="-1440"', 'w:hanging="1440"'])(
+  'typing past a negative first-line offset keeps the trailing indent with %s',
+  (start) => {
+    const props = `<w:pPr><w:ind ${start} w:right="1080"/></w:pPr>`;
+    for (const text of [' ', 'abc', 'abcd']) {
+      expect(middle(tableOf(props + run(text), 400), fixed, 15)[1]!.width).toBeCloseTo(54, 6);
+    }
+  }
+);
+
 test('a negative end indent reduces the minimum of a preserved space in mode 14', () => {
   const props = '<w:pPr><w:ind w:start="1440" w:end="-720"/></w:pPr>';
   expect(middle(tableOf(props, 400), fixed, 14)[1]!.width).toBeCloseTo(20, 6);

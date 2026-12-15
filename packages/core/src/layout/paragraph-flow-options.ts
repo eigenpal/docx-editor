@@ -83,6 +83,8 @@ export interface ParagraphFlowOptions {
    * The marker never deepens the line below its baseline ({@link listMarkerFirstLineMetrics}).
    */
   readonly firstLineMarkerAscent?: number;
+  /** Marker depth for floating object clearance only. It does not change the line pitch. */
+  readonly firstLineMarkerDescent?: number;
   /** The part of {@link firstLineMarkerAscent} that is room for the marker's text effects. */
   readonly firstLineMarkerEffectRoom?: number;
   /**

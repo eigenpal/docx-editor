@@ -391,21 +391,237 @@ describe('drawing canvases', () => {
     expect(item?.groupTextboxes?.map((m) => m.frameEmu.x)).toEqual([0, 3700000]);
   });
 
+  const cropped = (edges: string, stretch = '<a:stretch/>') =>
+    picture(2, 0).replace('<a:stretch/>', `<a:srcRect ${edges}/>${stretch}`);
+
+  test('canvas source outsets leave space in the frame and compose with stretching', () => {
+    const project = (edges: string, stretch?: string) =>
+      projectDrawingsInPart(parsePart(canvas(cropped(edges, stretch))))[0]!.groupPicture!;
+    for (const left of ['-25%', '-25000']) {
+      const photo = project(`l="${left}"`);
+      expect(photo.frameEmu).toEqual({ x: 100000, y: 50000, cx: 400000, cy: 200000 });
+      expect(photo.crop).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
+    }
+    const inset = project('l="25%" r="-25%" t="-50%" b="-50%"');
+    expect(inset.frameEmu).toEqual({ x: 0, y: 100000, cx: 375000, cy: 100000 });
+    expect(inset.crop.left).toBe(0.25);
+    const stretched = project('l="-25%"', '<a:stretch><a:fillRect r="50%"/></a:stretch>');
+    expect(stretched.frameEmu).toEqual({ x: 50000, y: 50000, cx: 200000, cy: 200000 });
+    expect(project('l="25000"').crop.left).toBe(0.25);
+  });
+
+  function withAlternate(content: string) {
+    const drawing = content.slice('<w:p><w:r>'.length, -'</w:r></w:p>'.length);
+    const body =
+      `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wpc">${drawing}</mc:Choice>` +
+      '<mc:Fallback><w:pict><v:shape type="#_x0000_t75" style="width:480pt;height:64pt">' +
+      `<v:imagedata xmlns:r="${RELATIONSHIPS_NAMESPACE_URI}" r:id="rRaster"/>` +
+      '</v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>';
+    const [item] = indexInlineDrawingProjectionsInPart(parsePart(body), {
+      resolveRelationship: (id) =>
+        id === 'missing' ? null : { target: 'media/photo.png', external: id === 'outside' },
+    }).values();
+    return item!;
+  }
+
+  test('invalid or empty canvas rectangles keep the saved alternate picture', () => {
+    for (const edges of ['l="bad"', 't="60%" b="40%"', 'l="100000" r="-50%"', 'l="30%" r="70%"']) {
+      expect(withAlternate(canvas(cropped(edges))).picture?.embeddedRelationshipId).toBe('rRaster');
+    }
+    for (const split of ['l="30%" r="70%"', 't="70000" b="30000"']) {
+      const empty = cropped('l="0"', `<a:stretch><a:fillRect ${split}/></a:stretch>`);
+      expect(withAlternate(canvas(empty)).picture?.embeddedRelationshipId).toBe('rRaster');
+    }
+  });
+
+  test('a canvas requires each embedded picture to resolve locally when a resolver is available', () => {
+    const photo = picture(2, 0);
+    for (const id of ['missing', 'outside']) {
+      expect(withAlternate(canvas(photo.replace('rId2', id))).picture?.embeddedRelationshipId).toBe(
+        'rRaster'
+      );
+    }
+    expect(withAlternate(canvas(photo)).groupPicture?.embeddedRelationshipId).toBe('rId2');
+  });
+
+  test('a canvas keeps its alternate when the image renderer cannot apply every effect', () => {
+    const project = (effects: string) =>
+      withAlternate(
+        canvas(
+          picture(2, 0).replace(
+            '<a:blip r:embed="rId2"/>',
+            `<a:blip r:embed="rId2">${effects}</a:blip>`
+          )
+        )
+      );
+    const transparent = '<a:alphaModFix amt="0%"/>';
+    for (const effects of [
+      '<a:alphaRepl a="0%"/>',
+      '<a:alphaModFix amt="200%"/>',
+      transparent + '<a:alphaModFix amt="50%"/>',
+      '<a:lum bright="-50%"/><a:lum contrast="20%"/>',
+      '<a:biLevel thresh="30%"/><a:lum bright="20%"/>',
+      '<a:extLst><a:ext uri="urn:effects"><fx:imgProps xmlns:fx="urn:example"/></a:ext></a:extLst>',
+    ])
+      expect(project(effects).picture?.embeddedRelationshipId).toBe('rRaster');
+    expect(project(transparent).groupPicture?.effects?.opacity).toBe(0);
+    expect(project('<a:alphaModFix/>').groupPicture?.embeddedRelationshipId).toBe('rId2');
+    expect(
+      project(
+        '<a:extLst><a:ext uri="urn:metadata"><x:useLocalDpi xmlns:x="urn:example" val="0"/></a:ext></a:extLst>'
+      ).groupPicture?.embeddedRelationshipId
+    ).toBe('rId2');
+    expect(project('<a:grayscl/><a:alphaModFix amt="50%"/>').groupPicture?.effects).toMatchObject({
+      opacity: 0.5,
+      grayscale: true,
+    });
+    expect(project('<a:lum bright="5%"/>').groupPicture?.effects?.brightness).toBe(5);
+    expect(project('<a:biLevel thresh="30%"/>').groupPicture?.effects?.bilevel).toBe(0.3);
+  });
+
+  test('a canvas picture can stay upright while its frame turns', () => {
+    const project = (flag: string, turn = ' rot="5400000"') => {
+      const member = picture(2, 0)
+        .replace('<pic:blipFill>', `<pic:blipFill${flag}>`)
+        .replace('<a:xfrm>', `<a:xfrm${turn}>`);
+      return projectDrawingsInPart(parsePart(canvas(member)))[0]!.groupPicture!;
+    };
+    for (const flag of ['0', 'false']) {
+      const photo = project(` rotWithShape="${flag}"`);
+      expect(photo.rotationDegrees).toBeUndefined();
+      expect(photo.frameEmu.x).toBeCloseTo(150000);
+      expect(photo.frameEmu.y).toBeCloseTo(-100000);
+      expect(photo.frameEmu.cx).toBeCloseTo(200000);
+      expect(photo.frameEmu.cy).toBeCloseTo(500000);
+    }
+    expect(project(' rotWithShape="0"', '').memberClipUnit).toBeUndefined();
+    expect(project(' rotWithShape="1"').rotationDegrees).toBe(90);
+    expect(project('').rotationDegrees).toBe(90);
+  });
+
+  const nested = (member: string, fill = '', hidden = false) =>
+    '<wpg:wgp>' +
+    (hidden ? '<wpg:cNvPr id="9" name="Group" hidden="1"/><wpg:cNvGrpSpPr/>' : '') +
+    '<wpg:grpSpPr><a:xfrm>' +
+    '<a:off x="1000000" y="50000"/><a:ext cx="2000000" cy="600000"/>' +
+    '<a:chOff x="50000" y="25000"/><a:chExt cx="1000000" cy="300000"/>' +
+    `</a:xfrm>${fill}</wpg:grpSpPr>${member}</wpg:wgp>`;
+
+  test('a canvas never drops a second picture fill or frame effect to show its first picture', () => {
+    const fill = `<a:blipFill><a:blip xmlns:r="${RELATIONSHIPS_NAMESPACE_URI}" r:embed="rImage"/><a:stretch/></a:blipFill>`;
+    const photo = picture(2, 2000000);
+    const frame = (part: string) => photo.replace('</pic:spPr>', part + '</pic:spPr>');
+    const label = box(3, 0, 'Label').replace(
+      '<a:solidFill><a:srgbClr val="DCE6F2"/></a:solidFill>',
+      fill
+    );
+    for (const drawing of [
+      canvas(frame(fill)),
+      canvas(label + photo),
+      canvas(photo + label),
+      canvas(photo, `<wpc:bg>${fill}</wpc:bg><wpc:whole/>`),
+      canvas(nested(picture(2, 100000).replace('</pic:spPr>', '<a:grpFill/></pic:spPr>'), fill)),
+      canvas(frame('<a:effectLst><a:softEdge rad="200000"/></a:effectLst>')),
+      canvas(photo.replace('<pic:spPr>', '<pic:spPr bwMode="hidden">')),
+    ])
+      expect(withAlternate(drawing).picture?.embeddedRelationshipId).toBe('rRaster');
+  });
+
+  test('a picture callout can reach earlier text beyond its nominal box', () => {
+    const photo = picture(2, 1600000)
+      .replace('y="50000"', 'y="300000"')
+      .replace(
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>',
+        '<a:prstGeom prst="wedgeRectCallout"><a:avLst><a:gd name="adj1" fmla="val -360000"/>' +
+          '<a:gd name="adj2" fmla="val 0"/></a:avLst></a:prstGeom>' +
+          '<a:solidFill><a:srgbClr val="000000"/></a:solidFill>'
+      );
+    const label = box(3, 0, 'Label');
+    expect(withAlternate(canvas(label + photo)).picture?.embeddedRelationshipId).toBe('rRaster');
+    expect(withAlternate(canvas(photo + label)).groupPicture?.embeddedRelationshipId).toBe('rId2');
+  });
+
+  test('a later shape cannot cover earlier text in a mixed canvas', () => {
+    const photo = picture(2, 2000000);
+    const label = box(3, 0, 'Label');
+    const cover = box(4, 0, '').replace(/<wps:txbx>.*?<\/wps:txbx>/, '');
+    expect(withAlternate(canvas(photo + label + cover)).picture?.embeddedRelationshipId).toBe(
+      'rRaster'
+    );
+    expect(withAlternate(canvas(photo + cover + label)).groupPicture?.embeddedRelationshipId).toBe(
+      'rId2'
+    );
+  });
+
   test('a picture in a nested group maps from child space to canvas space once', () => {
-    const nested =
-      '<wpg:wgp><wpg:grpSpPr><a:xfrm>' +
-      '<a:off x="1000000" y="50000"/><a:ext cx="2000000" cy="600000"/>' +
-      '<a:chOff x="50000" y="25000"/><a:chExt cx="1000000" cy="300000"/>' +
-      '</a:xfrm></wpg:grpSpPr>' +
-      picture(2, 100000) +
-      '</wpg:wgp>';
-    const [item] = projectDrawingsInPart(parsePart(canvas(nested)));
+    const [item] = projectDrawingsInPart(parsePart(canvas(nested(picture(2, 100000)))));
     expect(item?.groupPicture?.frameEmu).toEqual({
       x: 1100000,
       y: 100000,
       cx: 1000000,
       cy: 400000,
     });
+  });
+
+  test('a canvas picture inherits a group fill only when it requests one', () => {
+    const fill = '<a:solidFill><a:srgbClr val="123456"/></a:solidFill>';
+    const under = (style: string) => {
+      const photo = picture(2, 100000).replace('</pic:spPr>', style + '</pic:spPr>');
+      const [item] = projectDrawingsInPart(parsePart(canvas(nested(photo, fill))));
+      expect(item?.groupPicture?.embeddedRelationshipId).toBe('rId2');
+      return item?.vectorShape?.components[0];
+    };
+    expect(under('<a:grpFill/>')).toMatchObject({ picturesBelow: 0, fillHex: '123456' });
+    expect(under('<a:noFill/>')).toBeUndefined();
+    expect(under('')).toBeUndefined();
+  });
+
+  test('an uneven group scale keeps a rounded picture clip on its outline', () => {
+    const photo = picture(3, 50000)
+      .replace('prst="rect"', 'prst="roundRect"')
+      .replace(
+        '</pic:spPr>',
+        '<a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></pic:spPr>'
+      );
+    const group = nested(photo).replace('cx="2000000" cy="600000"', 'cx="4000000" cy="300000"');
+    const [item] = projectDrawingsInPart(parsePart(canvas(group)));
+    const pictureLayer = item!.groupPicture!;
+    const frame = pictureLayer.frameEmu;
+    const clip = pictureLayer.memberClipUnit!;
+    const outline = item!.vectorShape!.components.at(-1)!.subpathsEmu[0]!;
+    expect(clip.length).toBeGreaterThan(3);
+    expect(clip).toHaveLength(outline.length);
+    for (const [i, point] of clip.entries()) {
+      expect(frame.x + point.x * frame.cx).toBeCloseTo(outline[i]!.x, 3);
+      expect(frame.y + point.y * frame.cy).toBeCloseTo(outline[i]!.y, 3);
+    }
+  });
+
+  test('a hidden canvas group omits its members and keeps visible siblings', () => {
+    const group = nested(picture(2, 100000) + box(3, 0, 'Hidden'), '', true);
+    const [item] = projectDrawingsInPart(parsePart(canvas(group + box(4, 3200000, 'Visible'))));
+    expect(item?.diagnostics).toEqual([]);
+    expect(item?.groupPicture).toBeNull();
+    expect(item?.groupTextboxes?.map((text) => text.frameEmu.x)).toEqual([3200000]);
+  });
+
+  test('a picture over earlier canvas text keeps the placeholder, including after a transform', () => {
+    const label = box(2, 0, 'Label');
+    const cover = picture(3, 0);
+    const turned = picture(3, 1100000)
+      .replace('<a:xfrm>', '<a:xfrm rot="5400000">')
+      .replace('y="50000"', 'y="710000"');
+    for (const later of [cover, nested(picture(3, 100000)), turned]) {
+      const [item] = projectDrawingsInPart(parsePart(canvas(label + later)));
+      expect(item?.groupPicture).toBeNull();
+      expect(item?.groupTextboxes).toBeUndefined();
+      expect(item?.vectorShape).toBeNull();
+    }
+    for (const members of [cover + label, label + picture(3, 1400000)]) {
+      const [item] = projectDrawingsInPart(parsePart(canvas(members)));
+      expect(item?.groupPicture?.embeddedRelationshipId).toBe('rId3');
+      expect(item?.groupTextboxes).toHaveLength(1);
+    }
   });
 
   test('a canvas picture places its fill below the raster and its outline above it', () => {
@@ -419,6 +635,24 @@ describe('drawing canvases', () => {
     expect(under).toMatchObject({ picturesBelow: 0, fillHex: '123456', strokeHex: null });
     expect(over).toMatchObject({ fillHex: null, strokeHex: '001122' });
     expect(over?.picturesBelow).toBeUndefined();
+  });
+
+  test('only the outside half of a centered outline can cover earlier text', () => {
+    const label = box(2, 0, 'Label');
+    const project = (x: number, alignment: 'ctr' | 'in', compound = 'sng', width = 254000) => {
+      const line = `<a:ln w="${width}" algn="${alignment}" cmpd="${compound}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`;
+      const photo = picture(3, x).replace('</pic:spPr>', line + '</pic:spPr>');
+      return projectDrawingsInPart(parsePart(canvas(label + photo)))[0]!;
+    };
+    expect(project(1400000, 'ctr').groupPicture).toBeNull();
+    expect(project(1400000, 'in').groupPicture?.embeddedRelationshipId).toBe('rId3');
+    expect(project(1527000, 'ctr').groupPicture?.embeddedRelationshipId).toBe('rId3');
+    for (const style of ['dbl', 'tri', 'thickThin', 'thinThick']) {
+      expect(project(1500000, 'ctr', style, 508000).groupPicture).toBeNull();
+      expect(project(1654000, 'ctr', style, 508000).groupPicture?.embeddedRelationshipId).toBe(
+        'rId3'
+      );
+    }
   });
 
   test('a hidden picture does not hide a visible canvas label', () => {

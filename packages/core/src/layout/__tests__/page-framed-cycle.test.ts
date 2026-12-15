@@ -128,33 +128,65 @@ describe('page-positioned tables', () => {
       [original, moved],
       [moved, original],
     ]) {
-      const zones = cycleZones(maps);
+      const { zones } = cycleZones(maps);
       expect(zones.get(1)).toEqual([first, next]);
       expect(zones.get(0)?.map((zone) => zone.verticalBand.y)).toEqual([60, 100]);
     }
   });
 
-  test('a later table can leave the page without taking an earlier table and its anchor', () => {
-    const line = (pt: number, text = '') =>
-      `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:lineRule="exact" w:line="${pt * 20}"/></w:pPr>` +
+  function twoTables(
+    top: number,
+    height: number,
+    laterHeight: number,
+    anchor = '',
+    after = 0,
+    rows = 12
+  ) {
+    const line = (pt: number, text = '', gap = 0) =>
+      `<w:p><w:pPr><w:spacing w:before="0" w:after="${gap * 20}" w:lineRule="exact" w:line="${pt * 20}"/></w:pPr>` +
       (text ? `<w:r><w:t>${text}</w:t></w:r>` : '') +
       '</w:p>';
     const at = (top: number, height: number) =>
       table(
         `<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${(40 + top) * 20 + 1}"/>`
       ).replace('w:val="1200"', `w:val="${height * 20}"`);
-    const source = (height: number) =>
+    return (
       line(26, 'Start') +
       line(18, 'Middle') +
       line(20, 'End') +
-      at(82, height) +
-      line(12) +
-      line(12) +
-      at(43, 60) +
-      line(12) +
+      at(top, height) +
+      line(anchor.includes('\n') ? 16 : 12, anchor.replace('\n', '</w:t><w:br/><w:t>'), after) +
+      line(12, anchor ? 'B' : '') +
+      at(43, laterHeight) +
+      line(12, anchor ? 'C' : '') +
       line(12, 'Next') +
+      (anchor ? Array.from({ length: rows }, (_, i) => line(12, `Row${i}`)).join('') : '') +
       '<w:sectPr><w:pgSz w:w="10960" w:h="7200"/>' +
-      '<w:pgMar w:left="800" w:right="800" w:top="800" w:bottom="800"/></w:sectPr>';
+      '<w:pgMar w:left="800" w:right="800" w:top="800" w:bottom="800"/></w:sectPr>'
+    );
+  }
+
+  test.each([
+    [74, 202, 'A'],
+    [76, 202, 'A'],
+    [80, 187, 'A\nMore'],
+  ] as const)(
+    'a table at %i pt still clears text if its anchor cannot fit above it',
+    (top, height, anchor) => {
+      const body = twoTables(top, height, 30, anchor);
+      const session = createLayoutSession();
+      layTables(twoTables(82, 174, 60, 'A'), 0, session, 15);
+      const cold = layTables(body, 1, undefined, 15);
+      const warm = layTables(body, 1, session, 15);
+      expect(placed(warm)).toEqual(placed(cold));
+      expect(cold.pages.flatMap(objectsOn)).toHaveLength(2);
+      expect(covered(cold)).toEqual([]);
+      expect(covered(warm)).toEqual([]);
+    }
+  );
+
+  test('a later table can leave the page without taking an earlier table and its anchor', () => {
+    const source = (height: number) => twoTables(82, height, 60);
     const session = createLayoutSession();
     layTables(source(60), 0, session, 15);
     for (const [revision, height] of [174, 187].entries()) {
@@ -170,6 +202,43 @@ describe('page-positioned tables', () => {
       // The 12 pt blank line fits in 24 pt after the shorter table. It cannot fit in 11 pt.
       expect(placed(cold)).toContain(height === 174 ? '1:Next@12.0' : '1:Next@24.0');
     }
+  });
+
+  test.each([
+    ['ordinary', '<w:t>B</w:t>'],
+    ['lowered', '<w:rPr><w:position w:val="-6"/><w:sz w:val="28"/></w:rPr><w:t>ggg</w:t>'],
+  ] as const)('a retained table leaves room for %s text between anchors', (_name, run) => {
+    const body = twoTables(88, 174, 60, 'A').replace('<w:t>B</w:t>', run);
+    const session = createLayoutSession();
+    layTables(twoTables(82, 174, 60, 'A'), 0, session, 15);
+    const cold = layTables(body, 1, undefined, 15);
+    const warm = layTables(body, 1, session, 15);
+    expect(covered(cold)).toEqual([]);
+    expect(covered(warm)).toEqual([]);
+    expect(placed(warm)).toEqual(placed(cold));
+    expect(cold.pages.flatMap(objectsOn)).toHaveLength(2);
+  });
+
+  test('a third table can still displace the earlier anchor and its table', () => {
+    const early = table(
+      '<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="2141"/>'
+    ).replace('w:val="1200"', 'w:val="500"');
+    const body = early + twoTables(82, 187, 60, 'A');
+    const session = createLayoutSession();
+    layTables(twoTables(82, 187, 60, 'A'), 0, session, 15);
+    const cold = layTables(body, 1, undefined, 15);
+    const warm = layTables(body, 1, session, 15);
+    expect(placed(warm)).toEqual(placed(cold));
+    expect(cold.pages.flatMap(objectsOn)).toHaveLength(3);
+    expect(covered(cold)).toEqual([]);
+    expect(covered(warm)).toEqual([]);
+  });
+
+  test.each([11, 14])('trailing space can move the anchor and its table in mode %i', (mode) => {
+    const body = twoTables(82, 187, 60, 'A', 12, 1);
+    const layout = layTables(body, 0, undefined, mode);
+    expect(layout.pages.flatMap(objectsOn)).toHaveLength(2);
+    expect(covered(layout)).toEqual([]);
   });
 
   const long = `Head ${'word '.repeat(40)}`;

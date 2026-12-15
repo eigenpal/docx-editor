@@ -230,15 +230,15 @@ export interface DrawingProjection {
   }> | null;
   readonly picture: PictureProjection | null;
   readonly vectorShape: VectorShapeProjection | null;
-  /** The picture member of a `wpg:wgp` group; `picture` stays null for a group. */
+  /** The first visible picture in a drawing group or canvas. */
   readonly groupPicture: GroupPictureProjection | null;
   /**
-   * The group's other picture members, in document order. Each paints above `groupPicture`
-   * and the ones before it, and below `vectorShape`. Absent when the group has one picture.
+   * Other pictures in document order. Each vector component's `picturesBelow`
+   * gives the number of pictures painted before that component.
    */
   readonly groupPictureLayers?: readonly GroupPictureProjection[];
   readonly textboxStory: TextboxStoryProjection | null;
-  /** Text box members of a `wpg:wgp` group, laid out read-only; absent when none has text. */
+  /** Read-only text boxes in a drawing group or canvas. Absent when none has text. */
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
   /**
    * With a member of `groupTextboxes` that fits its text (`fitsText`): the bottom, in extent
