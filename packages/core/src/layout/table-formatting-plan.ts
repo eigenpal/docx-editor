@@ -2,8 +2,11 @@ import {
   flattenContentControls,
   healedTableView,
   type OoxmlElement,
+  type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import {
+  WML_NAMESPACE_URI,
+  isWmlElement,
   wmlAttributeValue as attributeValue,
   wmlChildNamed as childNamed,
 } from '../store/store/tree-op-table-shared.ts';
@@ -25,7 +28,14 @@ import {
 import { reachedGrid } from './table-reached-grid.ts';
 import { tableRowIsHeader } from './table-row-header-style.ts';
 import { planTableRow, type TableRowPlan } from './table-structure-rows.ts';
-import { gridColumnElements, type CellWidthClaim } from './table-widths.ts';
+import {
+  MAX_TABLE_COLUMNS,
+  gridColumnElements,
+  gridColumnWidthsPt,
+  type CellWidthClaim,
+} from './table-widths.ts';
+import { readOnOffChild } from '../store/package/ooxml-shared.ts';
+import { isTableWrapper } from '../store/store/revision-table-children.ts';
 
 /** Bound conditional cell formatting per immutable resolved table style. */
 const MAX_CELL_CONDITION_SETS = 256;
@@ -98,20 +108,43 @@ export function planTableFormatting(
   // its cells (`CT_SdtCell`). It is a label on that row or cell, not a box around it, so it is
   // unwrapped HERE — before the kind filter — and the grid pass, the cell pass and pagination all
   // see the same row and cell lists they would see in a table that carried no controls at all.
-  for (const rowNode of flattenContentControls(table.children)) {
-    if (rowNode.kind !== 'tableRow') continue;
+  const rows = flattenContentControls(table.children);
+  const authoredGrid = gridColumnElements(table);
+  const gridWidths = gridColumnWidthsPt(authoredGrid);
+  const mergesAreClear = table.children.every(subtreeIsPlain);
+  let certainHeads = new Map<number, CellWidthClaim>();
+  for (const rowNode of rows) {
+    if (rowNode.kind !== 'tableRow') {
+      if (rowNode.kind !== 'textValue') certainHeads = new Map();
+      continue;
+    }
     const plan = planTableRow(rowNode, displayMode, authorFilter);
     if (!plan) {
       hasOmittedRows = true;
       continue;
     }
-    for (const claim of plan.claims) claims.push(claim);
+    const cells = plan.cells.filter((node): node is OoxmlElement => node.kind === 'tableCell');
+    const below = new Map<number, CellWidthClaim>();
+    // A row that reaches the last grid column may have had its cells clamped into place.
+    const rowIsCertain = mergesAreClear && plan.gridColumns < MAX_TABLE_COLUMNS;
+    let cell = 0;
+    for (const claim of plan.claims) {
+      const merge = claim.skipped ? 'none' : statedVMerge(childNamed(cells[cell++]!, 'tcPr'));
+      const head = certainHeads.get(claim.start);
+      if (rowIsCertain && merge === 'restart') below.set(claim.start, claim);
+      if (rowIsCertain && merge === 'continue' && head?.span === claim.span) {
+        below.set(claim.start, head);
+        // Measured Word tables give a certain continuation's w:tcW (Part 1, 17.4.71) no width.
+        if (mergeColumnsHaveWidth(head, gridWidths)) continue;
+      }
+      claims.push(claim);
+    }
+    certainHeads = below;
     if (plan.gridColumns > derivedColumns) derivedColumns = plan.gridColumns;
     if (plan.cellEnd > cellEnd) cellEnd = plan.cellEnd;
     plans.push(plan);
   }
 
-  const authoredGrid = gridColumnElements(table);
   const { lead, gridCols } = reachedGrid(authoredGrid, plans, claims, cellEnd, hasOmittedRows);
   const columnCount = gridCols.length > 0 ? gridCols.length : derivedColumns - lead;
   // Table style conditions, such as the last column, count the authored grid.
@@ -147,4 +180,74 @@ export function planTableFormatting(
     rowConditionsFor,
     headerRows,
   };
+}
+
+/** w:vMerge (CT_VMerge, Part 1, 17.4.84), with an unknown value read as no merge. */
+function statedVMerge(tcPr: OoxmlElement | undefined): 'none' | 'restart' | 'continue' {
+  const vMerge = tcPr && childNamed(tcPr, 'vMerge');
+  const value = vMerge && attributeValue(vMerge, 'val');
+  if (vMerge && (value === undefined || value === 'continue')) return 'continue';
+  return value === 'restart' ? 'restart' : 'none';
+}
+
+/** A spanning head or a percentage head can leave a merged column with no width. */
+function mergeColumnsHaveWidth(
+  head: CellWidthClaim,
+  gridWidths: readonly (number | undefined)[]
+): boolean {
+  const covered = gridWidths.slice(head.start, head.start + head.span);
+  if (covered.length === head.span && covered.every((width) => width !== undefined && width > 0))
+    return true;
+  return head.span === 1 && head.preferred.type === 'dxa' && head.preferred.value > 0;
+}
+
+const REVISION_ELEMENTS = new Set([
+  'ins',
+  'del',
+  'moveFrom',
+  'moveTo',
+  'moveFromRangeStart',
+  'moveFromRangeEnd',
+  'moveToRangeStart',
+  'moveToRangeEnd',
+  'cellIns',
+  'cellDel',
+  'cellMerge',
+]);
+const plainSubtrees = new WeakMap<OoxmlNode, boolean>();
+
+/** Revisions (Part 1, 17.13.5), hidden rows and wrapped cells make Word's merges uncertain. */
+function subtreeIsPlain(root: OoxmlNode): boolean {
+  if (root.kind === 'textValue') return true;
+  const known = plainSubtrees.get(root);
+  if (known !== undefined) return known;
+  let plain = true;
+  const pending: OoxmlNode[] = [root];
+  while (plain && pending.length > 0) {
+    const node = pending.pop()!;
+    if (node.kind === 'textValue' || (node !== root && isWmlElement(node, 'tbl'))) continue;
+    plain = !isRevision(node) && (node.kind !== 'tableRow' || rowIsPlain(node));
+    for (const child of node.children) pending.push(child);
+  }
+  plainSubtrees.set(root, plain);
+  return plain;
+}
+
+function isRevision(node: OoxmlElement): boolean {
+  const name = node.localName;
+  if (name.startsWith('conflict') || (name.startsWith('customXml') && name.includes('Range')))
+    return true;
+  return (
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (REVISION_ELEMENTS.has(name) || name.endsWith('Change'))
+  );
+}
+
+/** w:hidden is a CT_OnOff (Part 1, 17.4.20), so `w:val="0"` leaves the row shown. */
+function rowIsPlain(row: OoxmlElement): boolean {
+  const trPr = childNamed(row, 'trPr');
+  if (trPr && readOnOffChild(trPr, 'hidden')) return false;
+  return flattenContentControls(row.children).every(
+    (cell) => cell.kind === 'textValue' || cell.kind === 'tableCell' || !isTableWrapper(cell)
+  );
 }
