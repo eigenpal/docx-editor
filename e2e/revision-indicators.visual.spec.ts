@@ -49,3 +49,25 @@ for (const theme of ['light', 'dark', 'igloo']) {
     );
   });
 }
+
+test('the dark page filter adjusts paragraph marks and formatting underlines once', async ({
+  page,
+}) => {
+  await page.setContent(`
+    <div class="docx-editor docx-show-paragraph-marks">
+      <div class="docx-page">
+        <div class="docx-page-content">
+          <span class="docx-paragraph-mark" data-docx-marker-text="¶" style="color:var(--doc-revision-format)"></span>
+          <span class="docx-revision-format">Text</span>
+        </div>
+      </div>
+    </div>`);
+  await page.addStyleTag({ content: css });
+  const mark = page.locator('.docx-paragraph-mark');
+  const ink = () => mark.evaluate((el) => getComputedStyle(el, '::before').color);
+  const light = await ink();
+  await page.locator('.docx-editor').evaluate((el) => el.classList.add('dark'));
+  await expect(page.locator('.docx-page-content')).toHaveCSS('filter', /invert\(1\)/);
+  expect(await ink()).toBe(light);
+  await expect(page.locator('.docx-revision-format')).toHaveCSS('text-decoration-color', light);
+});
