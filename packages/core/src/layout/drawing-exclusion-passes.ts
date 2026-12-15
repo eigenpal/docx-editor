@@ -182,7 +182,12 @@ function coversBodyContent(table: LayoutBox, page: PageRecord): boolean {
     box.y - rise < table.y + table.height - WRAP_EDGE_TOUCH_PT &&
     box.y + box.height - rise > table.y + WRAP_EDGE_TOUCH_PT;
   for (const block of page.fragments) {
-    if (block.kind === 'table') continue;
+    if (block.kind === 'table') {
+      // A w:tbl (CT_Tbl, §17.4.37) without w:tblpPr stays in the text flow.
+      // The positioned fragments include the floating table we are checking.
+      if (!block.positioned && overlaps(block.box)) return true;
+      continue;
+    }
     if (block.marker && overlaps(block.marker.picture?.box ?? block.marker.box)) return true;
     for (const line of block.lines) {
       for (const span of line.spans) {

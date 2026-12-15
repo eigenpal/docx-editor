@@ -14,7 +14,8 @@ import { readBlipEffects, type DrawingImageEffects } from './drawing-image-effec
 import { freezeVectorShapeComponent } from './drawing-vector-freeze.ts';
 import { hostsTextboxStory, type GroupTextboxProjection } from './group-textbox-projection.ts';
 import { HYPERLINK_RELATIONSHIP_TYPE, type RelationshipTargetResolver } from './hyperlink.ts';
-import { resolveRelationship } from './relationships.ts';
+import { resolveContentType } from './content-types.ts';
+import { IMAGE_RELATIONSHIP_TYPE, resolveRelationship } from './relationships.ts';
 import { mergedDrawingLocks, shapeLocksOf } from './drawing-shape-locks.ts';
 import {
   MAX_XML_DEPTH,
@@ -381,7 +382,7 @@ interface ProjectionContext {
   readonly resolveDiagramParts?: DiagramPartResolver;
 }
 
-/** Resolve `(ownerPartName, r:id)` against a package's relationship records. */
+/** Resolve a drawing's external hyperlink or embedded picture in its owning part. */
 export function createDrawingRelationshipResolver(
   pkg: OoxmlPackage,
   ownerPartName: string
@@ -407,6 +408,17 @@ export function createDrawingRelationshipResolver(
           sinkSafe: resolved.sinkSafe.ok,
         };
       }
+      // a:blip/@r:embed (CT_Blip, ECMA-376 Part 1 §20.1.8.13) requires an
+      // Image Part (§15.2.14). A dangling target cannot replace a saved alternate.
+      if (record.type !== IMAGE_RELATIONSHIP_TYPE || !resolved.target.ok) return null;
+      const { partName } = resolved.target;
+      const content = resolveContentType(pkg.contentTypes, partName);
+      if (
+        !content.ok ||
+        !content.contentType.toLowerCase().startsWith('image/') ||
+        !pkg.partBytes.get(partName)?.byteLength
+      )
+        return null;
       return { target: record.rawTarget, external: false };
     }
     return null;

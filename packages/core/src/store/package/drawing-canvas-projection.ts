@@ -288,13 +288,29 @@ function componentCoversText(
 // (CT_ShapeProperties, §20.2.2.6) or inherited through a:grpFill
 // (CT_GroupFillProperties, §20.1.8.35) needs its own raster layer.
 function supportedCanvasFrame(properties: OoxmlElement, groupFill: OoxmlElement | null) {
-  if (ownFillIsPicture(properties) || groupFillSpansMembers(properties, groupFill)) return false;
-  // The frame cannot apply a color mode (ST_BlackWhiteMode, §20.1.10.10),
+  return (
+    !ownFillIsPicture(properties) &&
+    !groupFillSpansMembers(properties, groupFill) &&
+    supportedCanvasStyle(properties)
+  );
+}
+
+// The background and a:ln (CT_LineProperties, §20.1.2.2.24) can paint a:solidFill
+// (CT_SolidColorFillProperties, §20.1.8.54). Preserve a:gradFill (CT_GradientFillProperties,
+// §20.1.8.33) and a:pattFill (CT_PatternFillProperties, §20.1.8.47) in the alternate.
+function needsFillAlternate(node: OoxmlElement | null): boolean {
+  return ownFillIsPicture(node) || !!child(node, A, 'gradFill') || !!child(node, A, 'pattFill');
+}
+
+function supportedCanvasStyle(properties: OoxmlElement | null) {
+  if (!properties) return true;
+  // The canvas cannot apply a color mode (ST_BlackWhiteMode, §20.1.10.10),
   // a:effectLst (CT_EffectList, §20.1.8.26), a:effectDag (CT_EffectContainer,
   // §20.1.8.25), a:scene3d (CT_Scene3D, §20.1.4.1.26), or a:sp3d (CT_Shape3D, §20.1.5.12).
   const mode = schemaAttributeValue(properties.attributes, 'bwMode');
   if (mode && mode !== 'auto' && mode !== 'clr') return false;
   return (
+    !needsFillAlternate(child(properties, A, 'ln')) &&
     !child(properties, A, 'effectLst')?.children.some(isElement) &&
     !child(properties, A, 'effectDag') &&
     !child(properties, A, 'scene3d') &&
@@ -424,6 +440,10 @@ function projectMembers(
       // A hidden cNvPr (CT_NonVisualDrawingProps, §20.1.2.2.8) hides the entire group.
       const info = child(node, WPG_NAMESPACE_URI, 'cNvPr');
       if (info && !schemaFlagIsUnset(schemaAttributeValue(info.attributes, 'hidden'))) continue;
+      // grpSpPr (CT_GroupShapeProperties, §20.4.2.33) applies effects across members.
+      // Only members with a:grpFill inherit the group's fill.
+      if (!supportedCanvasStyle(child(node, WPG_NAMESPACE_URI, 'grpSpPr')))
+        out.needsAlternate = true;
       const nested = groupPlacement(node, placement);
       if (
         !nested ||
@@ -471,14 +491,14 @@ export function projectCanvas(
   if (!projectMembers(canvas, origin, 0, out, pointBudget, context)) return null;
   if (out.pictures.length) {
     const bg = child(canvas, WPC_NAMESPACE_URI, 'bg');
-    // The background component paints only a:solidFill (CT_SolidColorFillProperties,
-    // §20.1.8.54). Preserve a:gradFill (CT_GradientFillProperties, §20.1.8.33)
-    // and a:pattFill (CT_PatternFillProperties, §20.1.8.47) in the alternate.
+    // bg (CT_BackgroundFormatting, §20.4.2.21) and whole (CT_WholeE2oFormatting,
+    // §20.4.2.40) can each apply effects outside the individual member frames.
+    const whole = child(canvas, WPC_NAMESPACE_URI, 'whole');
     if (
       out.needsAlternate ||
-      ownFillIsPicture(bg) ||
-      child(bg, A, 'gradFill') ||
-      child(bg, A, 'pattFill')
+      !supportedCanvasStyle(bg) ||
+      !supportedCanvasStyle(whole) ||
+      needsFillAlternate(bg)
     )
       return null;
   }

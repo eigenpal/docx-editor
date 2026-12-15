@@ -3,12 +3,15 @@
 
 import { describe, expect, test } from 'bun:test';
 import { PIC_NAMESPACE_URI, RELATIONSHIPS_NAMESPACE_URI } from '../package/ooxml-tree.ts';
-import { readOoxmlPart, WML_NAMESPACE_URI } from '../index.ts';
+import { readOoxmlPackage, readOoxmlPart, WML_NAMESPACE_URI } from '../index.ts';
 import {
   indexInlineDrawingProjectionsInPart,
+  projectDrawingsInPackage,
   projectDrawingsInPart,
 } from '../package/drawing-projection.ts';
 import type { VectorShapeProjection } from '../package/drawing-shape-projection.ts';
+import { IMAGE_RELATIONSHIP_TYPE } from '../package/relationships.ts';
+import { PNG, zipDoc } from './canonical-primitive-journal-coverage-support.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -410,14 +413,18 @@ describe('drawing canvases', () => {
     expect(project('l="25000"').crop.left).toBe(0.25);
   });
 
-  function withAlternate(content: string) {
+  function alternateBody(content: string) {
     const drawing = content.slice('<w:p><w:r>'.length, -'</w:r></w:p>'.length);
-    const body =
+    return (
       `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wpc">${drawing}</mc:Choice>` +
       '<mc:Fallback><w:pict><v:shape type="#_x0000_t75" style="width:480pt;height:64pt">' +
       `<v:imagedata xmlns:r="${RELATIONSHIPS_NAMESPACE_URI}" r:id="rRaster"/>` +
-      '</v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>';
-    const [item] = indexInlineDrawingProjectionsInPart(parsePart(body), {
+      '</v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>'
+    );
+  }
+
+  function withAlternate(content: string) {
+    const [item] = indexInlineDrawingProjectionsInPart(parsePart(alternateBody(content)), {
       resolveRelationship: (id) =>
         id === 'missing' ? null : { target: 'media/photo.png', external: id === 'outside' },
     }).values();
@@ -442,6 +449,37 @@ describe('drawing canvases', () => {
       );
     }
     expect(withAlternate(canvas(photo)).groupPicture?.embeddedRelationshipId).toBe('rId2');
+  });
+
+  test('a canvas label cannot displace the alternate without a local image part', () => {
+    const body = alternateBody(canvas(picture(2, 0) + box(3, 1500000, 'Label')));
+    const project = (type: string, bytes?: Uint8Array, mime = 'image/png') => {
+      const pkg = readOoxmlPackage(
+        zipDoc({
+          body,
+          extraXmlns: `xmlns:mc="${MC}" xmlns:v="${V}" xmlns:wpc="${WPC}" xmlns:wps="${WPS}"`,
+          overrides: `<Override PartName="/word/media/part.png" ContentType="${mime}"/>`,
+          rels:
+            `<Relationship Id="rRaster" Type="${IMAGE_RELATIONSHIP_TYPE}" Target="media/saved.png"/>` +
+            `<Relationship Id="rId2" Type="${type}" Target="media/part.png"/>`,
+          extraBytes: {
+            'word/media/saved.png': PNG,
+            ...(bytes && { 'word/media/part.png': bytes }),
+          },
+        })
+      );
+      if (!pkg.ok) throw new Error(pkg.reason);
+      return projectDrawingsInPackage(pkg.package)[0]!;
+    };
+    expect(project(IMAGE_RELATIONSHIP_TYPE).picture?.embeddedRelationshipId).toBe('rRaster');
+    expect(project(IMAGE_RELATIONSHIP_TYPE, new Uint8Array()).picture?.embeddedRelationshipId).toBe(
+      'rRaster'
+    );
+    expect(project('urn:other', PNG).picture?.embeddedRelationshipId).toBe('rRaster');
+    expect(
+      project(IMAGE_RELATIONSHIP_TYPE, PNG, 'text/plain').picture?.embeddedRelationshipId
+    ).toBe('rRaster');
+    expect(project(IMAGE_RELATIONSHIP_TYPE, PNG).groupPicture?.embeddedRelationshipId).toBe('rId2');
   });
 
   test('a canvas keeps its alternate when the image renderer cannot apply every effect', () => {
@@ -525,6 +563,41 @@ describe('drawing canvases', () => {
       canvas(photo.replace('<pic:spPr>', '<pic:spPr bwMode="hidden">')),
     ])
       expect(withAlternate(drawing).picture?.embeddedRelationshipId).toBe('rRaster');
+  });
+
+  test('a canvas keeps its alternate for visible group, background, and whole-canvas effects', () => {
+    const photo = picture(2, 100000);
+    const effect = '<a:effectLst><a:softEdge rad="200000"/></a:effectLst>';
+    for (const drawing of [
+      canvas(nested(photo, effect)),
+      canvas(nested(photo).replace('<wpg:grpSpPr>', '<wpg:grpSpPr bwMode="hidden">')),
+      canvas(photo, `<wpc:bg>${FILL}${effect}</wpc:bg><wpc:whole/>`),
+      canvas(photo, `<wpc:bg/><wpc:whole>${effect}</wpc:whole>`),
+      canvas(photo, '<wpc:bg/><wpc:whole><a:effectDag/></wpc:whole>'),
+    ])
+      expect(withAlternate(drawing).picture?.embeddedRelationshipId).toBe('rRaster');
+    for (const drawing of [
+      canvas(nested(photo, '<a:effectLst/>')),
+      canvas(nested(picture(3, 0), effect, true) + photo),
+      canvas(photo, '<wpc:bg/><wpc:whole><a:effectLst/></wpc:whole>'),
+    ])
+      expect(withAlternate(drawing).groupPicture?.embeddedRelationshipId).toBe('rId2');
+  });
+
+  test('a canvas keeps its alternate for patterned and gradient outlines', () => {
+    const photo = picture(2, 0);
+    for (const fill of [
+      '<a:pattFill prst="pct50"><a:fgClr><a:srgbClr val="000000"/></a:fgClr>' +
+        '<a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>',
+      '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs>' +
+        '<a:gs pos="100000"><a:srgbClr val="FFFF00"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>',
+    ]) {
+      const line = `<a:ln w="50800">${fill}</a:ln>`;
+      const framed = photo.replace('</pic:spPr>', line + '</pic:spPr>');
+      const outlined = canvas(photo, `<wpc:bg/><wpc:whole>${line}</wpc:whole>`);
+      expect(withAlternate(canvas(framed)).picture?.embeddedRelationshipId).toBe('rRaster');
+      expect(withAlternate(outlined).picture?.embeddedRelationshipId).toBe('rRaster');
+    }
   });
 
   test('a picture callout can reach earlier text beyond its nominal box', () => {

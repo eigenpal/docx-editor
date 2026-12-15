@@ -78,11 +78,11 @@ const headOf = (layout: SemanticLayout) => {
 };
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-/** A 468pt-wide floating table of one exact 60pt row. */
-const table = (tblpPr: string) =>
+/** A 468 pt wide table with one fixed-height row. */
+const table = (tblpPr: string, height = 60) =>
   `<w:tbl><w:tblPr>${tblpPr}<w:tblW w:type="dxa" w:w="9360"/></w:tblPr>` +
   '<w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid><w:tr><w:trPr>' +
-  '<w:trHeight w:val="1200" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>cell</w:t></w:r>' +
+  `<w:trHeight w:val="${height * 20}" w:hRule="exact"/></w:trPr><w:tc><w:p><w:r><w:t>cell</w:t></w:r>` +
   '</w:p></w:tc></w:tr></w:tbl>';
 /** A body laid out with the fixed measurer. */
 const layTables = (
@@ -134,6 +134,11 @@ describe('page-positioned tables', () => {
     }
   });
 
+  const line = (pt: number, text = '', gap = 0) =>
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="${gap * 20}" w:lineRule="exact" w:line="${pt * 20}"/></w:pPr>` +
+    (text ? `<w:r><w:t>${text}</w:t></w:r>` : '') +
+    '</w:p>';
+
   function twoTables(
     top: number,
     height: number,
@@ -142,14 +147,11 @@ describe('page-positioned tables', () => {
     after = 0,
     rows = 12
   ) {
-    const line = (pt: number, text = '', gap = 0) =>
-      `<w:p><w:pPr><w:spacing w:before="0" w:after="${gap * 20}" w:lineRule="exact" w:line="${pt * 20}"/></w:pPr>` +
-      (text ? `<w:r><w:t>${text}</w:t></w:r>` : '') +
-      '</w:p>';
     const at = (top: number, height: number) =>
       table(
-        `<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${(40 + top) * 20 + 1}"/>`
-      ).replace('w:val="1200"', `w:val="${height * 20}"`);
+        `<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${(40 + top) * 20 + 1}"/>`,
+        height
+      );
     return (
       line(26, 'Start') +
       line(18, 'Middle') +
@@ -219,10 +221,29 @@ describe('page-positioned tables', () => {
     expect(cold.pages.flatMap(objectsOn)).toHaveLength(2);
   });
 
+  test('a retained table leaves room for an inline table between anchors', () => {
+    const source = twoTables(80, 195, 30, 'A', 0, 4);
+    const body = source.replace(line(12, 'B'), table('', 14));
+    const session = createLayoutSession();
+    layTables(source, 0, session, 15);
+    const cold = layTables(body, 1, undefined, 15);
+    const warm = layTables(body, 1, session, 15);
+    expect(placed(warm)).toEqual(placed(cold));
+    expect(cold.pages.flatMap(objectsOn)).toHaveLength(3);
+    for (const page of cold.pages) {
+      const tables = page.fragments.filter((block) => block.kind === 'table');
+      const inline = tables.find((block) => !block.positioned);
+      if (!inline) continue;
+      for (const block of tables) {
+        if (!block.positioned) continue;
+        const [upper, lower] = block.box.y < inline.box.y ? [block, inline] : [inline, block];
+        expect(upper.box.y + upper.box.height).toBeLessThanOrEqual(lower.box.y);
+      }
+    }
+  });
+
   test('a third table can still displace the earlier anchor and its table', () => {
-    const early = table(
-      '<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="2141"/>'
-    ).replace('w:val="1200"', 'w:val="500"');
+    const early = table('<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="2141"/>', 25);
     const body = early + twoTables(82, 187, 60, 'A');
     const session = createLayoutSession();
     layTables(twoTables(82, 187, 60, 'A'), 0, session, 15);
