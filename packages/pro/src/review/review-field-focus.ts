@@ -41,7 +41,15 @@ function revealReviewField(field: Element, heightChange?: number) {
     const slot = field.closest('.docx-review__slot');
     if (!scroller || !slot || !scroller.clientHeight) return;
     const top = scroller.getBoundingClientRect().top + scroller.clientTop;
-    const bottom = top + scroller.clientHeight;
+    // Honor the host's scroll padding when revealing a comment (w:comment,
+    // CT_Comment, ECMA-376 Part 1, 17.13.4.2) above floating controls.
+    const padding = hostWindowOf(scroller).getComputedStyle(scroller).scrollPaddingBottom;
+    const insetBottom = padding?.endsWith('px') ? parseFloat(padding) : 0;
+    const height =
+      insetBottom < scroller.clientHeight
+        ? scroller.clientHeight - insetBottom
+        : scroller.clientHeight;
+    const bottom = top + height;
     if (heightChange !== undefined) {
       // Replies appear above the field. If the reader had already scrolled
       // past it, another participant's reply must not move the page back.
@@ -51,12 +59,12 @@ function revealReviewField(field: Element, heightChange?: number) {
     // A long comment (CT_Comment, ECMA-376 Part 1, 17.13.4.2) can exceed
     // the viewport. Keep the send button with its input when both fit.
     let target = slot.getBoundingClientRect();
-    if (target.height > scroller.clientHeight) {
+    if (target.height > height) {
       const box = field.closest('.docx-review__reply-box')?.getBoundingClientRect();
-      target = box && box.height <= scroller.clientHeight ? box : field.getBoundingClientRect();
+      target = box && box.height <= height ? box : field.getBoundingClientRect();
     }
     // Keep an edge clear of the viewport, including fractional page positions at zoom.
-    const inset = Math.min(8, Math.max(0, (scroller.clientHeight - target.height) / 2));
+    const inset = Math.min(8, Math.max(0, (height - target.height) / 2));
     if (target.bottom > bottom - inset)
       scroller.scrollTop += Math.ceil(target.bottom - bottom + inset);
     else if (target.top < top + inset) scroller.scrollTop -= Math.ceil(top - target.top + inset);

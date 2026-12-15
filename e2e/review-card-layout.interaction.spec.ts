@@ -4,7 +4,7 @@ import {
   lateCommentDocx,
   reviewDocument,
 } from '../packages/pro/src/__tests__/review-late-card-fixture';
-import { closeDemoPanel } from './demo-settings';
+import { closeDemoPanel, openReviewColumn } from './demo-settings';
 import { recordResizeErrors } from './review-resize-errors';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
@@ -57,7 +57,8 @@ async function checkStack(page: Page) {
         if (cards.some((card) => card.right > frame.right + 1 || card.left < target.right))
           return 'horizontal clipping';
         if (cards.some((card, i) => i > 0 && card.top - cards[i - 1]!.bottom < 7)) return 'overlap';
-        if (cards.at(-1)!.bottom > frame.bottom + 1) return 'last card unreachable';
+        const zoom = scroller.ownerDocument.querySelector('.demo-zoombar')!.getBoundingClientRect();
+        if (cards.at(-1)!.bottom > zoom.top + 1) return 'last card unreachable';
         return 'aligned';
       })
     )
@@ -106,6 +107,33 @@ async function mountCustomCards(page: Page, port: number, adapter: string, docum
 }
 
 for (const adapter of ['react', 'vue']) {
+  test(`${adapter} shows the page down to the window edge`, async ({ page }, info) => {
+    await open(page, info.project.metadata[adapter + 'Port'], firstPageComments(2));
+    const viewport = page.getByTestId('docx-editor-scroll');
+    await openReviewColumn(page);
+    for (const mode of ['open', 'closed', 'compact']) {
+      if (mode !== 'open')
+        await page.locator('.docx-toolbar [data-slot="review.comments"]').first().click();
+      const width = mode === 'compact' ? 980 : 1720;
+      await page.setViewportSize({ width, height: 768 });
+      await expect(viewport).toHaveAttribute(
+        'data-review-pane',
+        mode === 'closed' ? 'closed' : 'open'
+      );
+      if (mode === 'compact')
+        await expect(page.getByTestId('review-rail')).toHaveAttribute('data-compact', '');
+      await expect
+        .poll(() =>
+          viewport.evaluate((el) => {
+            const sheet = el.querySelector('.docx-page')!.getBoundingClientRect();
+            const x = sheet.left + sheet.width / 2;
+            return !!document.elementFromPoint(x, window.innerHeight - 1)?.closest('.docx-page');
+          })
+        )
+        .toBe(true);
+    }
+  });
+
   test(`${adapter} positions the last custom card without a click or scroll`, async ({
     page,
   }, info) => {
@@ -425,8 +453,13 @@ for (const adapter of ['react', 'vue']) {
     await page.setViewportSize({ width: 980, height: 850 });
     await expect(rail).toHaveAttribute('data-compact', '');
     const text = line(page, 'After comments');
+    await text.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const zoom = page.locator('.demo-zoombar');
+    const corner = await zoom.boundingBox();
     await text.dblclick({ position: { x: 8, y: 7 } });
     const add = page.getByTestId('review-add-comment');
+    await expect(add).toBeVisible();
+    expect(await zoom.boundingBox()).toEqual(corner);
     await add.evaluate((el) => {
       const scroller = el.closest('.docx-editor__scroll-container')!;
       scroller.scrollTop +=
@@ -440,7 +473,11 @@ for (const adapter of ['react', 'vue']) {
         );
       });
     await expect.poll(() => canClick(add)).toBe(true);
+    await expect
+      .poll(() => canClick(zoom.getByRole('button', { name: 'Zoom in', exact: true })))
+      .toBe(true);
     await add.click();
+    await expect.poll(() => zoom.boundingBox()).toEqual(corner);
     const draft = page.getByTestId('review-draft');
     await expect(page.getByTestId('review-draft-input')).toBeFocused();
     await page.keyboard.type('Mobile note');

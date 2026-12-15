@@ -33,3 +33,54 @@ export function saveRulers(show: boolean): void {
     // Storage can be blocked; the choice then lasts for this page only.
   }
 }
+
+/** Move zoom only when the add-comment button reaches its corner. Observe the
+ * original corner, so moving zoom cannot trigger another collision. */
+export function watchZoomCorner(pane: HTMLElement | null) {
+  if (!pane) return;
+  const viewport = pane.querySelector<HTMLElement>('.demo-viewport');
+  const zoom = pane.querySelector<HTMLElement>('.demo-zoombar');
+  if (!viewport || !zoom) return;
+  let corner: IntersectionObserver | undefined;
+  let button: Element | null = null;
+  const measure = () => {
+    corner?.disconnect();
+    corner = undefined;
+    if (!button) return;
+    const top = zoom.offsetTop;
+    const left = zoom.offsetLeft;
+    const right = pane.clientWidth - left - zoom.offsetWidth;
+    const bottom = pane.clientHeight - top - zoom.offsetHeight;
+    corner = new IntersectionObserver(
+      ([entry], observer) => {
+        if (observer === corner) zoom.toggleAttribute('data-overlap', entry.isIntersecting);
+      },
+      { root: pane, rootMargin: `${-top}px ${-right}px ${-bottom}px ${-left}px` }
+    );
+    corner.observe(button);
+  };
+  // Watch only the viewport and the rail, never the pages that repaint on every edit.
+  const children = new MutationObserver(() => sync());
+  const sync = () => {
+    children.disconnect();
+    children.observe(viewport, { childList: true });
+    const rail = viewport.querySelector(':scope > .docx-review');
+    if (rail) children.observe(rail, { childList: true });
+    const next = rail?.querySelector(':scope > .docx-review__add') ?? null;
+    if (next === button) return;
+    button = next;
+    zoom.removeAttribute('data-overlap');
+    measure();
+  };
+  const size = new ResizeObserver(measure);
+  size.observe(pane);
+  size.observe(zoom);
+  sync();
+  return () => {
+    children.disconnect();
+    size.disconnect();
+    corner?.disconnect();
+    corner = undefined;
+    zoom.removeAttribute('data-overlap');
+  };
+}
