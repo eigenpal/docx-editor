@@ -1,17 +1,57 @@
 import { quarterTurned } from '../store/package/drawing-group-transform.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 
-/** Quarter-turn inline pictures occupy the rotated extent, before effect insets. */
+const EMU_PER_POINT = 12_700;
+const EMU_PER_TWIP = EMU_PER_POINT / 20;
+
+function hasFractionalPictureFrame(projection: DrawingProjection): boolean {
+  const { cx, cy } = projection.extentEmu;
+  return (
+    projection.kind === 'inline' &&
+    projection.picture?.fillMode === 'stretch' &&
+    projection.picture.transform.rotationDegrees === 0 &&
+    !projection.groupPicture &&
+    cx >= EMU_PER_TWIP &&
+    cy >= EMU_PER_TWIP &&
+    (cx % EMU_PER_TWIP !== 0 || cy % EMU_PER_TWIP !== 0)
+  );
+}
+
+/**
+ * wp:inline (CT_Inline, ECMA-376 Part 1 §20.4.2.8) reserves wp:extent
+ * (CT_PositiveSize2D, §20.4.2.7) on the line. Measured picture frames use
+ * whole twips before effect insets. Preserve sub-twip pictures and keep
+ * the original EMUs in the projection for paint and serialization.
+ */
 export function inlinePictureExtent(projection: DrawingProjection): DrawingProjection['extentEmu'] {
   const rotation = projection.picture?.transform.rotationDegrees;
+  const { cx, cy } = projection.extentEmu;
   if (projection.kind === 'inline' && rotation !== undefined && Math.abs(rotation % 180) === 90) {
-    const { cx, cy } = projection.extentEmu;
     return { cx: cy, cy: cx };
+  }
+  if (hasFractionalPictureFrame(projection)) {
+    return { cx: cx - (cx % EMU_PER_TWIP), cy: cy - (cy % EMU_PER_TWIP) };
   }
   return projection.extentEmu;
 }
 
-const EMU_PER_POINT = 12_700;
+/**
+ * Preserve the display ratio of wp:extent (CT_PositiveSize2D, ECMA-376
+ * Part 1 §20.4.2.7) when its two sides lose different fractions of a twip.
+ * Fit pic:pic (CT_Picture, §20.2.2.5) from the top left. The whole frame
+ * still contributes to the line and the next caret position.
+ */
+export function inlinePicturePaintSize(
+  projection: DrawingProjection,
+  width: number,
+  height: number
+) {
+  if (!hasFractionalPictureFrame(projection)) return { width, height };
+  const { cx, cy } = projection.extentEmu;
+  return width * cy > height * cx
+    ? { width: (height * cx) / cy, height }
+    : { width, height: (width * cy) / cx };
+}
 
 /**
  * How far the turned box of a shape of `width` by `height` reaches past its extent at the top

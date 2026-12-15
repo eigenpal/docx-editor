@@ -23,8 +23,10 @@ import { projectPictureFrame, type PictureFrameEffects } from './drawing-picture
 import { projectTextboxChrome } from './drawing-textbox-chrome.ts';
 import { readShapePictureFill } from './drawing-shape-picture-fill.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
+import type { RelationshipTargetResolver } from './hyperlink.ts';
 
 export interface DrawingContentContext {
+  readonly resolveRelationship?: RelationshipTargetResolver;
   readonly resolveSchemeColor?: ShapeSchemeColorResolver;
   readonly resolveStyleMatrixReference?: ShapeStyleMatrixResolver;
   readonly resolveDiagramParts?: DiagramPartResolver;
@@ -111,7 +113,6 @@ export function projectDrawingContent(
     omittedMembers
   );
   const groupPicture = groupRead?.picture ?? null;
-  const groupPictureLayers = groupRead?.pictures.slice(1) ?? [];
   const vectorShape = vectorMembers;
   let chartSummary: DrawingChartSummary | null = null;
   if (!groupPicture && !vectorShape) {
@@ -126,14 +127,15 @@ export function projectDrawingContent(
         resolveChartPart: ctx.resolveDiagramParts?.chart,
         resolveChartexPart: ctx.resolveDiagramParts?.chartex,
         resolveSchemeColor: ctx.resolveSchemeColor,
-      }) ??
-      projectCanvas(anchor, extent, ctx);
-    if (diagram) {
+      });
+    const canvas = diagram ? null : projectCanvas(anchor, extent, ctx);
+    const artwork = diagram ?? canvas;
+    if (artwork) {
       return {
-        groupPicture: null,
-        vectorShape: diagram.vectorShape,
+        ...pictureLayers(canvas?.pictures),
+        vectorShape: artwork.vectorShape,
         textboxStory: null,
-        ...(diagram.groupTextboxes ? { groupTextboxes: diagram.groupTextboxes } : {}),
+        ...(artwork.groupTextboxes ? { groupTextboxes: artwork.groupTextboxes } : {}),
         paints: true,
         ...(chartSummary ? { chartSummary: { ...chartSummary, shownAs: 'chart' as const } } : {}),
       };
@@ -156,16 +158,23 @@ export function projectDrawingContent(
         )
       : null;
   return {
-    groupPicture,
-    ...(groupPictureLayers.length > 0
-      ? { groupPictureLayers: Object.freeze(groupPictureLayers) }
-      : {}),
+    ...pictureLayers(groupRead?.pictures),
     vectorShape: vectorShape ?? chrome,
     textboxStory: chrome && textboxStory ? { ...textboxStory, chromeByVector: true } : textboxStory,
     ...groupTextboxesField(anchor, extent, { picture: null }, ctx),
     paints: groupPicture !== null || vectorShape !== null,
     ...(chartSummary ? { chartSummary } : {}),
     ...(omittedMembers.length > 0 ? { omittedGroupMembers: Object.freeze(omittedMembers) } : {}),
+  };
+}
+
+/** Groups and canvases share one paint order for picture and vector layers. */
+function pictureLayers(pictures: readonly GroupPictureProjection[] | undefined) {
+  return {
+    groupPicture: pictures?.[0] ?? null,
+    ...(pictures && pictures.length > 1
+      ? { groupPictureLayers: Object.freeze(pictures.slice(1)) }
+      : {}),
   };
 }
 

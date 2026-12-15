@@ -143,7 +143,7 @@ export function sectionMarksJoiningBreakSheet(
 
 /**
  * Whether a paragraph is a bare section mark: it carries a paragraph-level `w:sectPr` and holds
- * nothing but inert content. Such a mark paints neither its borders nor its shading.
+ * nothing but inert content. Such a mark has no paragraph borders.
  */
 export function isBareSectionMark(paragraph: OoxmlElement): boolean {
   return paragraphSectionNode(paragraph) !== undefined && holdsOnlyInertContent(paragraph);

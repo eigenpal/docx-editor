@@ -4,6 +4,7 @@ import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { fragmentCitesFootnote } from './note-area-fit.ts';
 import { hardBreakKind } from '../store/package/hard-break.ts';
 import { paragraphBreaksBefore } from './paragraph-style.ts';
+import { lineBoxForWrap } from './pending-line.ts';
 import { tableTextFrame } from './framed-table-float.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import { framedTokenJoin } from './layout-cache.ts';
@@ -19,6 +20,7 @@ import {
   floatingTableZone,
   leavesNoPassage,
   raisedAboveText,
+  withTableAnchor,
 } from './table-wrap-zone.ts';
 import {
   positionedTablesByAnchor,
@@ -152,18 +154,16 @@ export function addFloatingTableExclusions(
         inBodyFlow && fragmentCitesFootnote(block)
           ? { ...wrap, footnoteTableId: block.tableId }
           : wrap;
-      const anchorTop = page.fragments.find(
+      const anchor = page.fragments.find(
         (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === metadata.anchorId
-      )?.box.y;
+      );
       if (!pageZones) {
         result ??= new Map(drawingZones);
         pageZones = [...(drawingZones.get(pageIndex) ?? [])];
         result.set(pageIndex, pageZones);
       }
       pageZones.push(
-        inBodyFlow && metadata.float.vertAnchor !== 'text' && anchorTop !== undefined
-          ? { ...zone, frameAnchorTop: anchorTop }
-          : zone
+        zone.pageFramedBand && anchor?.kind === 'paragraph' ? withTableAnchor(zone, anchor) : zone
       );
     }
   }
@@ -490,7 +490,7 @@ function coveredLinesAnchorBand(
   const lineBoxes = placement.earlier.flatMap((block) => {
     if (isOutOfFlowFragment(block) || (block.kind === 'table' && block.floatingWrap)) return [];
     if (block.kind === 'table') return raised ? [] : [block.box];
-    return block.lines.map((line) => line.box).filter(inColumn);
+    return block.lines.map(lineBoxForWrap).filter(inColumn);
   });
   if (lineBoxes.length === 0) return 0;
   const structure = floatTableStructure(anchor.table, width, deps);

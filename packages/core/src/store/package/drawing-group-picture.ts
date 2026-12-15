@@ -1,6 +1,10 @@
 import { transformPath, visitPathBounds, type VectorShapePoint } from './drawing-vector-point.ts';
 import { visiblePictureMember } from './drawing-group-picture-admission.ts';
-import { readBlipEffects, type DrawingImageEffects } from './drawing-image-effects.ts';
+import {
+  readBlipEffects,
+  supportedCanvasEffects,
+  type DrawingImageEffects,
+} from './drawing-image-effects.ts';
 import { shapeClipRing } from './drawing-shape-clip-ring.ts';
 // The picture member of a `wpg:wgp` drawing group. A group can hold a raster picture beside
 // its vector members, for example a scanned page with ruled lines drawn over it. The vector
@@ -29,7 +33,11 @@ import {
   parseDrawingPercentage,
   parseEmu,
 } from './drawing-shape-readers.ts';
-import { schemaAttributeValue, WPS_NAMESPACE_URI } from './ooxml-drawing-rules.ts';
+import {
+  parseSchemaBoolean,
+  schemaAttributeValue,
+  WPS_NAMESPACE_URI,
+} from './ooxml-drawing-rules.ts';
 import {
   DRAWINGML_MAIN_NAMESPACE_URI,
   PIC_NAMESPACE_URI,
@@ -99,14 +107,14 @@ function memberFrameIsBounded(
 }
 
 /**
- * Whether a shape's picture fill stays upright when the shape turns: `a:blipFill/@rotWithShape`
- * is false (CT_BlipFillProperties; ECMA-376 Part 1, 20.1.8.14). A `pic:blipFill` always turns
- * with its picture.
+ * A false rotWithShape keeps a:blipFill or a canvas pic:blipFill upright
+ * (CT_BlipFillProperties, ECMA-376 Part 1 §§20.1.8.14, 20.2.2.1).
+ * Ordinary group pictures keep their existing orientation.
  */
-function fillStaysUpright(blipFill: OoxmlElement): boolean {
-  if (blipFill.namespaceUri !== DRAWINGML_MAIN_NAMESPACE_URI) return false;
+function fillStaysUpright(blipFill: OoxmlElement, canvas: boolean): boolean {
+  if (!canvas && blipFill.namespaceUri !== DRAWINGML_MAIN_NAMESPACE_URI) return false;
   const raw = schemaAttributeValue(blipFill.attributes, 'rotWithShape');
-  return raw === '0' || raw === 'false';
+  return parseSchemaBoolean(raw) === false;
 }
 
 export interface GroupPictureRead {
@@ -177,12 +185,26 @@ export function readGroupPicture(
   if (!flattened) return null;
   const pictures: GroupPictureProjection[] = [];
   for (const { member, space } of flattened) {
-    const source = pictureSourceOf(member);
-    const picture = source ? readPictureMember(member, source, space, extent) : null;
+    const picture = projectMemberPicture(member, space, extent);
     if (picture) pictures.push(picture);
   }
   if (pictures.length === 0) return null;
   return { picture: pictures[0]!, pictures: Object.freeze(pictures) };
+}
+
+/**
+ * Use the same transform and bounds for a picture in a group or a canvas.
+ * ECMA-376 Part 1 §20.2.2.5 pic:pic (CT_Picture), §20.2.2.1 pic:blipFill
+ * (CT_BlipFillProperties), §20.1.8.13 a:blip (CT_Blip).
+ */
+export function projectMemberPicture(
+  member: OoxmlElement,
+  space: GroupSpace,
+  extent: Readonly<{ cx: number; cy: number }>,
+  canvasExtent?: Readonly<{ cx: number; cy: number }>
+): GroupPictureProjection | null {
+  const source = pictureSourceOf(member);
+  return source ? readPictureMember(member, source, space, extent, canvasExtent) : null;
 }
 
 /** The picture fill of a member and the shape properties that place it. */
@@ -264,6 +286,18 @@ function signedFraction(node: OoxmlElement | null, name: string): number | null 
   return value === null || Math.abs(value) > 999_999_999 ? null : value / 100_000;
 }
 
+// A negative a:srcRect edge (CT_RelativeRect, ECMA-376 Part 1 §20.1.8.55)
+// puts part of the source outside the bitmap. Map just the visible source
+// into a:fillRect (CT_RelativeRect, §20.1.8.30) before clipping to the frame.
+function canvasImageAxis(start: number, end: number, from: number | null, to: number | null) {
+  if (from === null || to === null || from >= 1 || to >= 1 || from + to >= 1) return null;
+  const scale = (end - start) / (1 - from - to);
+  return {
+    start: start + Math.max(0, -from) * scale,
+    end: end - Math.max(0, -to) * scale,
+  };
+}
+
 /**
  * One picture member, or null when paint cannot place it.
  *
@@ -287,10 +321,12 @@ function readPictureMember(
   member: OoxmlElement,
   { blipFill, shapeProperties }: PictureSource,
   space: GroupSpace,
-  extent: Readonly<{ cx: number; cy: number }>
+  extent: Readonly<{ cx: number; cy: number }>,
+  canvasExtent?: Readonly<{ cx: number; cy: number }>
 ): GroupPictureProjection | null {
   const blip = drawingMl(blipFill, 'blip');
   if (!blip || drawingMl(blipFill, 'tile')) return null;
+  if (canvasExtent && !supportedCanvasEffects(blip)) return null;
   const embeddedRelationshipId = relationshipId(blip, 'embed');
   const linkedRelationshipId = relationshipId(blip, 'link');
   if (embeddedRelationshipId === null && linkedRelationshipId === null) return null;
@@ -324,16 +360,19 @@ function readPictureMember(
     y: place.offset.y + shapeCy / 2,
   });
   const shapeFacing = composedPictureTurn(turn, space);
-  // The ring flattens at the size that the member paints at, so a group with small child
-  // units keeps a smooth ring. The proportions stay those of the member's own extent.
+  // A canvas resolves a:prstGeom (CT_PresetGeometry2D, ECMA-376 Part 1
+  // §20.1.9.18) at the outline's extent after a:xfrm (CT_GroupTransform2D,
+  // §20.1.7.5). Unequal axis scales otherwise give the clip a different radius.
+  // Other groups retain the member proportions and use finer sampling when enlarged.
   const fine = Math.max(1, space.scaleX, space.scaleY);
-  // A ring with too many points at that size keeps the ring of the member's own extent.
-  const shapeRing =
-    shapeClipRing(shapeProperties, { cx: cx * fine, cy: cy * fine }) ??
-    (fine > 1 ? shapeClipRing(shapeProperties, { cx, cy }) : null);
+  const shapeRing = canvasExtent
+    ? shapeClipRing(shapeProperties, canvasExtent)
+    : (shapeClipRing(shapeProperties, { cx: cx * fine, cy: cy * fine }) ??
+      (fine > 1 ? shapeClipRing(shapeProperties, { cx, cy }) : null));
   // An upright fill takes the bounding box of the turned geometry as its box.
   const uprightFill =
-    fillStaysUpright(blipFill) && (shapeFacing.rotationDegrees !== 0 || shapeFacing.flipH);
+    fillStaysUpright(blipFill, !!canvasExtent) &&
+    (shapeFacing.rotationDegrees !== 0 || shapeFacing.flipH);
   const turnedRing = uprightFill
     ? turnedShapeRing(shapeRing ?? UNIT_SQUARE, shapeCx, shapeCy, shapeFacing)
     : null;
@@ -355,12 +394,26 @@ function readPictureMember(
   // An inset that does not read leaves the picture's rectangle unknown.
   if (insets.some((inset) => inset === null)) return null;
   const [insetLeft, insetTop, insetRight, insetBottom] = insets as number[];
+  // Test opposing a:fillRect edges (CT_RelativeRect, §20.1.8.30) together.
+  // Subtracting 70% from one first can leave a sliver beside a 30% inset.
+  if (canvasExtent && (insetLeft! + insetRight! >= 1 || insetTop! + insetBottom! >= 1)) return null;
   const image = {
     left: insetLeft!,
     top: insetTop!,
     right: 1 - insetRight!,
     bottom: 1 - insetBottom!,
   };
+  const srcRect = drawingMl(blipFill, 'srcRect');
+  if (canvasExtent && srcRect) {
+    const edge = (name: string) => signedFraction(srcRect, name);
+    const x = canvasImageAxis(image.left, image.right, edge('l'), edge('r'));
+    const y = canvasImageAxis(image.top, image.bottom, edge('t'), edge('b'));
+    if (!x || !y) return null;
+    image.left = x.start;
+    image.right = x.end;
+    image.top = y.start;
+    image.bottom = y.end;
+  }
   const shown = {
     left: Math.max(0, image.left),
     top: Math.max(0, image.top),
@@ -412,7 +465,7 @@ function readPictureMember(
 
   // `a:srcRect` (Part 1, 20.1.8.55) picks the part of the source that stretches over the
   // picture's rectangle. The box then cuts a further part of that.
-  const srcRect = drawingMl(blipFill, 'srcRect');
+  // The frame already accounts for outsets. Only positive edges crop pixels.
   const source = (name: string): number =>
     srcRect ? parseCropPercent(schemaAttributeValue(srcRect.attributes, name)) : 0;
   const sourceWidth = Math.max(0, 1 - source('l') - source('r'));

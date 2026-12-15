@@ -16,7 +16,7 @@ import { framedTokenJoin } from './framed-token.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
 import { markerComplexStyle } from './list-marker-complex-face.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
-import { listMarkerAscent, listMarkerWidth } from './list-marker-geometry.ts';
+import { listMarkerExtents, listMarkerWidth } from './list-marker-geometry.ts';
 import { carryPageLines } from './paragraph-lines.ts';
 import { carryPagePlacedIds } from './paragraph-range-rects.ts';
 import { carryPageTableContributions } from './table-caret-context.ts';
@@ -59,11 +59,11 @@ export function registerListGeometry(
     if (item.picBullet || geometryTokens.get(item)?.measurer === measurer) continue;
     const shape = shapeTokens.get(item);
     if (shape === undefined) continue;
-    const ascent = listMarkerAscent(item, measurer);
+    const { ascent, descent } = listMarkerExtents(item, measurer);
     const width = listMarkerWidth(item, measurer);
     geometryTokens.set(item, {
       measurer,
-      token: framedTokenJoin(['geometry', shape, String(width), String(ascent)]),
+      token: framedTokenJoin(['geometry', shape, String(width), String(ascent), String(descent)]),
     });
   }
 }

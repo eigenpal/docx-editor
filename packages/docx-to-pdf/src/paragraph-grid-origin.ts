@@ -11,13 +11,18 @@ import type {
   TableCellFragmentRecord,
   TableFragmentRecord,
 } from '@docx-editor.dev/core/layout';
-import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
+import { fixed, FIXED_UNITS_PER_PT, PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
-type CellEdges = WeakMap<ParagraphFragmentRecord, number | 'leading-half-twip'>;
+interface CellEdge {
+  readonly x: number;
+  readonly fixedX: number;
+}
+type CellEdges = WeakMap<ParagraphFragmentRecord, CellEdge | 'leading-half-twip'>;
+type TablePosition = NonNullable<TableFragmentRecord['floatingWrap']>['float'];
 interface CellGrid {
   readonly edges: CellEdges;
   readonly labelGaps: WeakMap<StyleSpanRecord, number>;
-  readonly framed: WeakSet<ParagraphFragmentRecord>;
+  readonly positions: WeakMap<ParagraphFragmentRecord, TablePosition>;
 }
 const cellGrids = new WeakMap<StoryDrawingHost, CellGrid>();
 
@@ -79,12 +84,13 @@ export function cellLabelGap(visit: SemanticSpanVisit): number {
  * available margin. Use w:pgMar (CT_PageMar, 17.6.11) in the first column.
  * In a cell, w:tcMar (CT_TcMar, 17.4.68) or w:tblCellMar (CT_TblCellMar,
  * 17.4.42) sets the inset. Round that origin once and keep the exact indent.
+ * Apply the same rule to w:hdr and w:ftr (CT_HdrFtr, §§17.10.4 and 17.10.3).
  * A picture or wrap boundary can move the first text away from this position.
  */
 function textGridOrigin(visit: SemanticSpanVisit, start: number): number {
-  const { paragraph, line } = visit;
-  if (visit.story !== 'body' || paragraph.clipToBox) return start;
-  if (paragraph.alignment !== 'left' && paragraph.alignment !== 'both') return start;
+  const { paragraph, line, story } = visit;
+  if (story !== 'body' && story !== 'header' && story !== 'footer') return start;
+  if (paragraph.clipToBox) return start;
   const { left, firstLine, hanging } = paragraph.indent;
   const base = visit.storyOrigin.x + paragraph.box.x;
   const extra = hanging > 0 ? -hanging : firstLine;
@@ -93,6 +99,25 @@ function textGridOrigin(visit: SemanticSpanVisit, start: number): number {
     paragraph.lines[0] === line &&
     Math.abs(start - base - extra) < 1e-6;
   return Math.abs(start - base) < 1e-6 || atFirstIndent ? base - left : start;
+}
+
+/**
+ * w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the table within
+ * the column. Retain the difference of the two rounded widths. At the
+ * center, divide the space outside w:tblBorders (CT_TblBorders, §17.4.38)
+ * toward zero, even when the borders extend into the margins.
+ */
+function gridAlignment(table: TableFragmentRecord): CellEdge {
+  const frame = table.alignmentFrame;
+  if (!frame) return { x: 0, fixedX: 0 };
+  const room = frame.width - table.box.width;
+  const fixedRoom = fixed(frame.width) - fixed(table.box.width);
+  if (frame.alignment === 'right') return { x: room, fixedX: fixedRoom };
+  const cells = table.rows[0]?.cells;
+  const left = cells?.[0]?.borders?.left?.widthPt ?? 0;
+  const right = cells?.at(-1)?.borders?.right?.widthPt ?? 0;
+  const stroke = (left + right) / 2;
+  return { x: (room - stroke) / 2, fixedX: Math.trunc((fixedRoom - fixed(stroke)) / 2) };
 }
 
 /**
@@ -107,12 +132,13 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
   const known = cellGrids.get(host);
   if (known) return known;
   const edges: CellEdges = new WeakMap();
-  const framed = new WeakSet<ParagraphFragmentRecord>();
+  const positions: CellGrid['positions'] = new WeakMap();
   const labelGaps: CellGrid['labelGaps'] = new WeakMap();
   const tables: TableFragmentRecord[] = host.fragments.filter((block) => block.kind === 'table');
   while (tables.length) {
     const table = tables.pop()!;
-    const inFrame = table.positioned && table.floatingWrap?.float.fromTextFrame;
+    const alignment = gridAlignment(table);
+    const position = table.positioned && table.floatingWrap?.float;
     // A wide opening stroke (w:tcBorders, CT_TcBorders, ECMA-376 Part 1,
     // 17.4.66) can set the leading edge of w:tblGrid (CT_TblGrid, 17.4.48).
     // Keep its half-twip rounding for narrower strokes on that same edge.
@@ -138,19 +164,23 @@ function sharedCellGrid(host: StoryDrawingHost): CellGrid {
               halfWidthTwips < openingHalfTwips &&
               first?.gridColumn === 0 &&
               Math.abs(first.box.x - cell.box.x) < 0.001));
+        const edge = shared && {
+          x: cell.box.x,
+          fixedX: alignment.fixedX + fixed(cell.box.x - alignment.x),
+        };
         for (const block of cell.blocks) {
           if (block.kind === 'table') {
             tables.push(block);
             continue;
           }
-          if (inFrame) framed.add(block);
+          if (position) positions.set(block, position);
           if (leadingHalfTwip) edges.set(block, 'leading-half-twip');
-          else if (shared) edges.set(block, cell.box.x);
+          else if (edge) edges.set(block, edge);
         }
       }
     }
   }
-  const grid = { edges, labelGaps, framed };
+  const grid = { edges, labelGaps, positions };
   cellGrids.set(host, grid);
   return grid;
 }
@@ -167,9 +197,28 @@ export function frameGridInset(visit: SemanticSpanVisit, axis: 'x' | 'y'): numbe
   const frame = paragraph.props.find((prop) => prop.localName === 'framePr')?.attributes;
   if (!frame || !(Number(frame[axis]) > 0) || frame[axis + 'Align'] !== undefined) return 0;
   if (axis === 'y' && (frame.vAnchor ?? 'text') === 'text') return 0;
-  return paragraph.positionedFrame || sharedCellGrid(visit.root.host).framed.has(paragraph)
+  return paragraph.positionedFrame ||
+    sharedCellGrid(visit.root.host).positions.get(paragraph)?.fromTextFrame
     ? 1 / 20
     : 0;
+}
+
+/**
+ * A numeric w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) or shared
+ * w:framePr (CT_FramePr, §17.3.1.11) measures its offset from its own
+ * horizontal anchor (ST_HAnchor, §17.18.35). Round that offset separately
+ * from the remaining distance to the w:tblGrid edge (CT_TblGrid, §17.4.48).
+ */
+function fixedCellEdge(
+  position: TablePosition | undefined,
+  page: number,
+  inset: number,
+  edge: CellEdge
+): number {
+  if (!position || position.xSpec) return fixed(page) + edge.fixedX;
+  const anchor = position.horzAnchor === 'page' ? 0 : page;
+  const offset = position.xPt;
+  return fixed(anchor) + fixed(offset - inset) + fixed(page + edge.x - anchor - offset);
 }
 
 /**
@@ -179,24 +228,27 @@ export function frameGridInset(visit: SemanticSpanVisit, axis: 'x' | 'y'): numbe
  * advances from there by exact widths. Returning one offset per line, rather
  * than rounding each span, keeps the spacing inside a line exact.
  *
- * For left-aligned and justified text, round the margin before applying an indent.
- * Where the line wraps around a float, round the leftmost text span instead.
- *
- * For a centered or right-aligned line only the paragraph EDGE rounds, and alignment is
- * measured from there without rounding again.
+ * Round the margin before applying an indent. w:jc (CT_Jc, ECMA-376 Part 1
+ * §17.3.1.13) aligns text inside the indented area. A center or right edge
+ * keeps that exact alignment. A line displaced by a float starts its own grid.
  *
  * Span boxes are relative to the story origin, so the paragraph and line boxes are NOT added:
  * inside a table cell all three carry the same cell offset, and adding them counts it twice.
  */
-export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
+export function paragraphGridOffsetX(visit: SemanticSpanVisit, marker = false): number {
   const alignment = visit.paragraph.alignment;
+  // ECMA-376 Part 1 §17.3.1.19 w:numPr (CT_NumPr) places the marker
+  // before the paragraph text. Round its origin at the paragraph margin.
+  // Neither w:suff (CT_LevelSuffix, §17.9.28) nor the caret in an empty
+  // cell determines where w:lvlText (CT_LevelText, §17.9.11) starts.
   const textX =
     visit.storyOrigin.x +
-    (alignment === 'both' || alignment === 'left'
+    (!marker && (alignment === 'both' || alignment === 'left')
       ? textStartX(visit.line, alignment === 'both')
       : visit.paragraph.box.x);
   const origin = textGridOrigin(visit, textX);
-  const units = (origin - frameGridInset(visit, 'x')) / PDF_PAINT_GRID_PT;
+  const frameInset = frameGridInset(visit, 'x');
+  const units = (origin - frameInset) / PDF_PAINT_GRID_PT;
   const snapped = snapToGrid(units);
   const fraction = snapped - Math.floor(snapped);
   // wp:positionH (CT_PosH, ECMA-376 Part 1, 20.4.2.10) locates the anchor.
@@ -207,16 +259,23 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
     const part = point - Math.floor(point);
     if (part > 0 && part < 0.5) return Math.floor(snapped) * PDF_PAINT_GRID_PT - origin;
   }
-  // ECMA-376 Part 1 §17.4.42 w:tblCellMar (CT_TblCellMar) and §17.4.68
-  // w:tcMar (CT_TcMar) place text inward from the cell edge. On a grid-aligned
-  // edge, round a fractional half-unit inset toward that edge. Whole-point
-  // origins and free text keep the page rule. This affects only PDF painting.
-  if (fraction === 0.5 && !Number.isInteger(snapToGrid(origin)) && !visit.textboxDepth) {
-    const edge = sharedCellGrid(visit.root.host).edges.get(visit.paragraph);
-    if (typeof edge === 'number') {
-      const start = visit.storyOrigin.x + edge;
-      if (start < origin && Number.isInteger(snapToGrid(start / PDF_PAINT_GRID_PT)))
-        return Math.floor(snapped) * PDF_PAINT_GRID_PT - origin;
+  // At a tie, keep w:pgMar (CT_PageMar, ECMA-376 Part 1 §17.6.11),
+  // w:tblGrid (CT_TblGrid, §17.4.48), and the w:tblCellMar (CT_TblCellMar,
+  // §17.4.42) or w:tcMar (CT_TcMar, §17.4.68) inset separate. Their
+  // individual rounding determines which side of the midpoint wins.
+  // A line displaced by a float does not start at the cell margin.
+  if (fraction === 0.5 && !visit.textboxDepth) {
+    const grid = sharedCellGrid(visit.root.host);
+    const edge = grid.edges.get(visit.paragraph);
+    if (edge && edge !== 'leading-half-twip') {
+      const page = visit.storyOrigin.x;
+      const margin = visit.paragraph.box.x - visit.paragraph.indent.left;
+      const inset = margin - edge.x;
+      if (inset >= -1e-6 && Math.abs(page + margin - origin) < 1e-6) {
+        const base = fixedCellEdge(grid.positions.get(visit.paragraph), page, frameInset, edge);
+        const x = (base + fixed(inset)) / FIXED_UNITS_PER_PT;
+        return Math.round(snapToGrid(x / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT - origin;
+      }
     }
   }
   // For an outer stroke centered between twips, round the first cell's

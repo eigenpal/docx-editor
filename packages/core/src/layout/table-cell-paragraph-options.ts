@@ -1,12 +1,15 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { HeldCellBreak } from './cell-continuation-lines.ts';
+import type { CellLineBounds } from './pending-line.ts';
 import type { TableCellStyleFormatting } from './style-cascade.ts';
 
 /** Placement context for a cell paragraph, including its structural end marker. */
 export interface CellParagraphPlacementOptions {
   /** A real `w:tc`, not a header, footer, note or text-box story reusing cell flow. */
   readonly inTableCell?: boolean;
+  /** Cell edges in the line's coordinate space, including the margins. */
+  readonly cellBounds?: CellLineBounds | undefined;
   readonly fixedSquares?: ReadonlySet<ExclusionZone> | undefined;
   readonly cellEndMark?: boolean;
   readonly hideEndMark?: boolean;

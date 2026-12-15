@@ -9,7 +9,7 @@ import {
   synthesizeParagraphTopAndBottomZones,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
-import { lineHoldsContent, type PendingLine } from './pending-line.ts';
+import { heightForWrap, lineHoldsContent, type PendingLine } from './pending-line.ts';
 import { lineBandSkip } from './table-band-space-after.ts';
 import { holdsClearingBreak } from './text-wrapping-break-clear.ts';
 
@@ -305,7 +305,7 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
         square ? (pendingLine.exclusionSkipBefore ?? 0) : 0,
         lineBandSkip(
           story.cursorY() - spaceBefore,
-          pendingLine.height + spaceBefore,
+          heightForWrap(pendingLine) + spaceBefore,
           tables,
           0,
           bandAfter
@@ -325,7 +325,7 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
     const above = lineIndex === fragmentFirstLine ? spaceBefore : 0;
     const live =
       zones.length > 0
-        ? lineBandSkip(story.cursorY(), pendingLine.height, zones, above, bandAfter, {
+        ? lineBandSkip(story.cursorY(), heightForWrap(pendingLine), zones, above, bandAfter, {
             id: entry.paragraph.id,
             spaceAbove: lineIndex === fragmentFirstLine ? ownBefore : 0,
           })

@@ -117,7 +117,13 @@ export class TextWriter {
     const { line, paragraph } = visit;
     const known = this.lineBaselines.get(line);
     if (known && known.top === top && known.paragraph === paragraph) return known.units;
-    const units = paintedBaselineUnits(top - frameGridInset(visit, 'y'), line, face, paragraph);
+    const units = paintedBaselineUnits(
+      top - frameGridInset(visit, 'y'),
+      line,
+      face,
+      paragraph,
+      visit.page
+    );
     this.lineBaselines.set(line, { top, paragraph, units });
     return units;
   }
@@ -205,7 +211,7 @@ export class TextWriter {
     const horizontal = style.horizontalScalePercent / 100;
     const paintedScale = paintedGlyphScale(face.font, size, style.horizontalScalePercent);
     const scale = factor / shaped.fixedPointScale;
-    const gridOffset = paragraphGridOffsetX(visit);
+    const gridOffset = paragraphGridOffsetX(visit, marker);
     const x = absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + gridOffset;
     // Every text baseline goes on a 0.24pt grid measured from the page top:
     // 109.44, 126.00, 141.84 and 168.72 are 456, 525, 591 and 703 units exactly.

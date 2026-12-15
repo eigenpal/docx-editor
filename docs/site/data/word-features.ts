@@ -378,7 +378,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose single, multiple, exact, or minimum line spacing. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
+      'Choose single, multiple, minimum, or exact line spacing, including fractional paragraph gaps for exact lines in PDF export. Contextual spacing suppresses a paragraph’s own gap between matching styles and preserves independent fixed gaps. For automatic spacing, the last space or tab sets a wrapped blank line’s height.',
   },
   {
     id: 'paragraphs.pagination',
@@ -493,7 +493,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. Numbering follows the document style rules. PDF export preserves gaps after left-to-right list markers when you copy text.',
+      'Apply styles with custom numbering definitions. PDF export positions list numbers from the paragraph margin. It preserves gaps after left-to-right list markers when you copy text.',
   },
   {
     id: 'lists.continuation',
@@ -529,7 +529,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'AutoFit accounts for negative indents, shared borders, and merged cells. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'AutoFit accounts for negative indents, shared borders, merged cells, and empty final paragraphs. Fixed tables can mix percentage and automatic widths, with limits for skipped columns, spans, and absolute widths. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -563,7 +563,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit cell borders and fill in both adapters. Cell resets preserve table borders, spaced cells keep separate shading, and PDF export aligns text across different border widths. Diagonal borders display, but you cannot edit or copy them through HTML.',
+      'Edit cell borders and fill in both adapters. Cell resets preserve table borders, spaced cells keep separate shading, and PDF export aligns inset rows across different border widths. Diagonal borders display, but you cannot edit or copy them through HTML.',
   },
   {
     id: 'tables.merge',
@@ -618,7 +618,8 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables can follow their text anchors and keep the full vertical offset from the paragraph top. Equal side borders position centered, fixed-width tables even when interior dividers vary or disappear. You cannot edit floating-table positions from the interface.',
+      'Floating tables keep their vertical offset from the anchor paragraph. In mode 15, they can overlap extra line spacing below the text. You cannot edit floating table positions from the interface.',
+    docsLink: '/docs/2.x/docx-fidelity#floating-tables',
   },
   {
     id: 'tables.text-direction',
@@ -738,7 +739,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported shapes and groups display fills, outlines, outer shadows, rotation, and flips. PDF export preserves curves, and you can restyle, move, resize, wrap, and delete upright shapes, lines, and groups. Rotation, shape text, gradients, and patterns stay read-only, and groups without visible members show placeholders.',
+      'Canvases display embedded pictures, shapes, and text when the editor can preserve their effects and stacking order. PDF export preserves curves, and you can restyle, move, resize, wrap, and delete upright shapes, lines, and groups. Rotation, shape text, gradients, and patterns are read-only, and groups without visible supported members show a placeholder.',
   },
   {
     id: 'images.legacy-vml',

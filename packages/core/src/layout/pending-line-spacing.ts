@@ -29,7 +29,7 @@ export interface PendingLineSpacingInputs {
   readonly glyphBaseline: number;
 }
 
-/** Space `line` by `lineSpacing`, in place. Returns the line's height before spacing. */
+/** Apply line spacing and return the height of the content that must clear floating objects. */
 export function spacePendingLine(
   line: PendingLine,
   lineSpacing: ParagraphLineSpacing,
@@ -107,5 +107,8 @@ export function spacePendingLine(
     height: naturalHeight,
     baseline: naturalBaseline,
   });
-  return naturalHeight;
+  // A picture marker (w:lvlPicBulletId, CT_DecimalNumber, ECMA-376 Part 1 §17.9.9)
+  // raises the baseline after w:spacing (CT_Spacing, §17.3.1.33). That rise belongs
+  // to the content, even when the extra space below the line can cross a table.
+  return naturalHeight + markerFloor;
 }

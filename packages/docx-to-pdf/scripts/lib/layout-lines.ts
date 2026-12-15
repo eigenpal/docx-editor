@@ -104,7 +104,7 @@ export async function collectLines(
             top,
             baseline: top + line.baseline,
             painted: face
-              ? paintedBaselineFromTop(top, line, face, visit.paragraph)
+              ? paintedBaselineFromTop(top, line, face, visit.paragraph, 0, page)
               : top + line.baseline,
             height: line.box.height,
             leading: line.leading ?? 0,

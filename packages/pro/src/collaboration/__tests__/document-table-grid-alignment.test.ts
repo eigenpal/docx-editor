@@ -48,24 +48,32 @@ test('both editors clear the widest bottom border after a vertical merge', async
   });
 });
 
-test('both editors keep an inset title and a bordered row on the same grid', async () => {
-  const source =
-    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
-    '<w:tblInd w:type="dxa" w:w="-60"/></w:tblPr>' +
-    '<w:tblGrid><w:gridCol w:w="360"/><w:gridCol w:w="1440"/></w:tblGrid>' +
-    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' +
-    '<w:tc><w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>' +
-    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
-    '<w:left w:val="single" w:sz="12"/><w:right w:val="single" w:sz="12"/>' +
-    '</w:tcBorders></w:tcPr><w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
-  await checkPeers(source, 15, [['Title', 'Details']], {
-    checkTable(table) {
-      expect(table.box.x).toBeCloseTo(-3);
-      expect(table.rows[0]!.cells[0]!.box.x).toBeCloseTo(15);
-      expect(table.rows[1]!.cells[0]!.box.x).toBeCloseTo(-3);
-    },
-  });
-});
+test.each(['absent', 'narrow'])(
+  'both editors align the grid when the inset title’s leading border is %s',
+  async (border) => {
+    const titleProperties =
+      border === 'absent'
+        ? ''
+        : '<w:tcPr><w:tcBorders><w:left w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>';
+    const gridX = border === 'absent' ? -3 : -2.75;
+    const source =
+      '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
+      '<w:tblInd w:type="dxa" w:w="-60"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="360"/><w:gridCol w:w="1440"/></w:tblGrid>' +
+      '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' +
+      `<w:tc>${titleProperties}<w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>` +
+      '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
+      '<w:left w:val="single" w:sz="12"/><w:right w:val="single" w:sz="12"/>' +
+      '</w:tcBorders></w:tcPr><w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+    await checkPeers(source, 15, [['Title', 'Details']], {
+      checkTable(table) {
+        expect(table.box.x).toBeCloseTo(gridX);
+        expect(table.rows[0]!.cells[0]!.box.x).toBeCloseTo(gridX + 18);
+        expect(table.rows[1]!.cells[0]!.box.x).toBeCloseTo(gridX);
+      },
+    });
+  }
+);
 
 test('both editors keep labels in the same columns as the bordered row above', async () => {
   const rules = ['left', 'right', 'insideV']

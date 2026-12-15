@@ -47,6 +47,8 @@ export interface ParagraphWidths extends ContentWidths {
    * start the next line, which decides whether the column widens at all.
    */
   readonly minWidened: number;
+  /** Applies only if another block follows this empty paragraph in the cell. */
+  readonly markWidth?: number;
 }
 
 function minimumKey(paragraph: OoxmlElement, inputs: MinimumInputs): MinimumKey | null {

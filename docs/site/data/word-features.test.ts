@@ -62,6 +62,7 @@ describe('word-features — images lane honesty', () => {
     expect(row.rendering).toBe('partial');
     expect(row.roundTrip).toBe('preserved');
     expect(row.notes).toMatch(/resize/);
+    expect(row.notes).toMatch(/canvases.*embedded pictures/i);
     expect(row.notes).toMatch(/read-only/);
     expect(row.notes?.toLowerCase()).toMatch(/placeholder/);
   });

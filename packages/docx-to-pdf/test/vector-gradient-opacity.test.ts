@@ -29,6 +29,21 @@ async function paint(alphas: readonly number[]) {
   return { doc, ops, states: resources.lookupMaybe(PDFName.of('ExtGState'), PDFDict) };
 }
 
+test('gradient and mask names stay local to each document across interleaved exports', async () => {
+  const first = await paint([1, 0]);
+  const second = await paint([1, 0]);
+  expect(second.ops).toBe(first.ops);
+
+  const addFade = (doc: PDFDocument) =>
+    gradientShading(doc, doc.getPage(0), gradient([0, 1]), 12700);
+  const next = addFade(first.doc);
+  expect(addFade(second.doc)).toBe(next);
+  expect(next).not.toBe(first.ops);
+  const resources = first.doc.getPage(0).node.normalizedEntries().Resources;
+  expect(resources.lookup(PDFName.of('Shading'), PDFDict).keys()).toHaveLength(2);
+  expect(first.states!.keys()).toHaveLength(2);
+});
+
 test('stops of one opacity need no mask', async () => {
   const { ops, states } = await paint([0.5, 0.5]);
   expect(ops).not.toContain(' gs ');

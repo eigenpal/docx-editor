@@ -328,20 +328,22 @@ function holdsClippedInlineDrawing(blocks: readonly BlockFragmentRecord[]): bool
 }
 
 /**
- * Whether an inline drawing may be cut: its extent reaches past its line (an exact line height
- * cuts it there, at any rotation), or, upright, its painted bounds do not cover its extent.
- * Effects and flips only grow the painted bounds around the extent.
+ * w:vAlign (CT_VerticalJc, ECMA-376 Part 1 §17.6.23) moves the whole body.
+ * Check the line against wp:extent (CT_PositiveSize2D, §20.4.2.7), then
+ * check the visible bounds against the fitted content. An upright picture
+ * can leave space inside its frame without losing any of its content.
  */
 function inlineDrawingClipped(drawing: InlineDrawingRecord, line: LayoutBox): boolean {
   if (drawing.y < line.y - 0.01 || drawing.y + drawing.height > line.y + line.height + 0.01)
     return true;
   if (drawing.transform.rotationDegrees % 180 !== 0) return false;
   const paint = drawing.paintBounds;
+  const content = drawing.geometry.contentBounds;
   return (
-    paint.y > drawing.y + 0.01 ||
-    paint.y + paint.height < drawing.y + drawing.height - 0.01 ||
-    paint.x > drawing.x + 0.01 ||
-    paint.x + paint.width < drawing.x + drawing.width - 0.01
+    paint.y > content.y + 0.01 ||
+    paint.y + paint.height < content.y + content.height - 0.01 ||
+    paint.x > content.x + 0.01 ||
+    paint.x + paint.width < content.x + content.width - 0.01
   );
 }
 

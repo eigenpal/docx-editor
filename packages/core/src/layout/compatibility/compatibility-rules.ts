@@ -50,6 +50,10 @@ const legacy = (behavior: string, source: string): ModeRule => ({
 
 /** Rules that depend only on the mode. */
 export const MODE_RULES = {
+  autofitMarkClampsIndents: modern(
+    'AutoFit measures each side of a paragraph mark from its cell edge and ignores negative distances',
+    'ECMA-376 Part 1 §17.3.1.12 ind (CT_Ind), §17.18.87 ST_TblLayoutType'
+  ),
   autofitMinimumSkipsFirstLine: legacy(
     'An autofit column minimum leaves out a positive first-line indent: a word too wide for the first line breaks there',
     'ECMA-376 Part 1 §17.3.1.12 ind'

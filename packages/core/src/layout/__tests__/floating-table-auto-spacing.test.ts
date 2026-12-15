@@ -29,10 +29,13 @@ const table = (floating: boolean) =>
   `<w:tr><w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr>${paragraph('Cell')}</w:tc></w:tr></w:tbl>`;
 
 /** The first line box of each text. */
-function linesByText(body: string): Map<string, { y: number; height: number }> {
+function linesByText(
+  body: string,
+  compatibilityMode = 15
+): Map<string, { y: number; height: number }> {
   const layout = layoutSemanticDocument(load(body), 1, {
     measurer: createFixedMeasurer(6, 12),
-    compatibilityMode: 15,
+    compatibilityMode,
     geometry: { width: 120, height: 400, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
   });
   const boxes = new Map<string, { y: number; height: number }>();
@@ -42,6 +45,49 @@ function linesByText(body: string): Map<string, { y: number; height: number }> {
   }
   return boxes;
 }
+
+// A numeric table position encodes its offset plus one twip.
+const bandAt = (topPt: number) =>
+  '<w:tbl><w:tblPr>' +
+  `<w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="${topPt * 20 + 1}"/>` +
+  '<w:tblW w:w="2400" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>' +
+  '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
+  `<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>${paragraph('Cell')}</w:tc></w:tr></w:tbl>`;
+const DOUBLE = '<w:spacing w:before="0" w:after="0" w:lineRule="auto" w:line="480"/>';
+
+test('a floating table can use the space below a double-spaced line', () => {
+  // The table starts inside the extra space below the text.
+  for (const text of ['Target', '']) {
+    const body = bandAt(18) + paragraph(text, DOUBLE) + paragraph('Next');
+    const lines = linesByText(body);
+    expect(lines.get(text)!.y).toBeCloseTo(0, 6);
+    const single = linesByText(paragraph(text)).get(text)!;
+    expect(lines.get(text)!.height).toBeCloseTo(2 * single.height, 6);
+    expect(lines.get('Next')!.y).toBeCloseTo(58, 6);
+    expect(linesByText(body, 14).get(text)!.y).toBeCloseTo(58, 6);
+  }
+});
+
+test('the table moves a line that crosses its top, including an exact line', () => {
+  const exact = '<w:spacing w:before="0" w:after="0" w:lineRule="exact" w:line="480"/>';
+  expect(linesByText(bandAt(10) + paragraph('Target', DOUBLE)).get('Target')!.y).toBeCloseTo(50, 6);
+  expect(linesByText(bandAt(18) + paragraph('Target', exact)).get('Target')!.y).toBeCloseTo(58, 6);
+});
+
+test('a later table anchor counts only the lines that must move below the table', () => {
+  const body = paragraph('Above', DOUBLE) + paragraph('Below') + bandAt(18) + paragraph('Anchor');
+  const layout = layoutSemanticDocument(load(body), 1, {
+    measurer: createFixedMeasurer(6, 12),
+    compatibilityMode: 15,
+    geometry: { width: 120, height: 90, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
+  });
+  expect(layout.pages).toHaveLength(1);
+  const lines = [...linesOf(layout)];
+  const line = (text: string) => lines.find((row) => row.spans[0]?.text === text)!.box;
+  expect(line('Above').y).toBeCloseTo(0, 6);
+  expect(line('Below').y).toBeCloseTo(58, 6);
+  expect(line('Anchor').y).toBeCloseTo(line('Below').y + line('Below').height, 6);
+});
 
 /** The space between the bottom of `above` and the top of `below`. */
 function gap(body: string, above: string, below: string): number {

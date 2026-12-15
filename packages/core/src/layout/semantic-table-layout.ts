@@ -24,7 +24,7 @@ import { anchorsAnyDrawing } from './drawing-placement-exclusion.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { tocLinkRangesOf } from './toc-link-formatting.ts';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
-import { lineContentX, pendingLineExclusionSkipAtPlacement } from './pending-line.ts';
+import { cellLineContentX, pendingLineExclusionSkipAtPlacement } from './pending-line.ts';
 import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 // Table row and cell layout over the canonical tree.
 //
@@ -658,7 +658,12 @@ function placeCellParagraph(
         // caret until something is typed into it, which un-collapses it.
         height: collapsed ? 0 : pendingLine.height,
       },
-      contentX: lineContentX(alignedSpans, alignedDrawings, lineIndent + alignOffset),
+      contentX: cellLineContentX(
+        alignedSpans,
+        alignedDrawings,
+        lineIndent + alignOffset,
+        options?.cellBounds
+      ),
       baseline: collapsed
         ? Math.max(0, Math.min(pendingLine.baseline, options?.contentAbove ?? 0))
         : pendingLine.baseline,
@@ -975,8 +980,8 @@ function flowBlocksInBoxBounded(
   deps: TableFlowDeps,
   cursor: CellPlaceCursor,
   tableCellStyle?: TableCellStyleFormatting,
-  /** True for a `w:tc`: its last block may be the empty terminator a nested table forces. */
-  inTableCell = false,
+  /** Only a w:tc has a cell divider. Other stories use the same flow without one. */
+  cellBounds?: CellParagraphPlacementOptions['cellBounds'],
   cellEndMarkMinBottom?: number,
   hideEndMark = false,
   applyWidowControl = true,
@@ -990,6 +995,7 @@ function flowBlocksInBoxBounded(
   readonly nestedSplitBlocked: boolean;
 } {
   const fragments: BlockFragmentRecord[] = [];
+  const inTableCell = cellBounds !== undefined;
   let y = top;
   let previousSpaceAfter = cursor.previousSpaceAfter;
   let blockIndex = cursor.blockIndex;
@@ -1033,6 +1039,7 @@ function flowBlocksInBoxBounded(
       spaceAfter,
       {
         inTableCell,
+        cellBounds,
         fixedSquares,
         lineStart,
         startOffset: offset,
@@ -1447,7 +1454,18 @@ export function layoutRowFragmentBounded(
         relayout ? withoutAnchorSinks(cellDeps) : cellDeps,
         cursor,
         cell.styleFormatting,
-        true,
+        // w:textDirection (CT_TextDirection, ECMA-376 Part 1 §17.4.72)
+        // turns the row bottom into a line edge. Restore the end margin
+        // removed by cellFlowBox and layOutWaitingVerticalCells (w:bottom
+        // and w:top, CT_TblWidth, §§17.4.5, 17.4.75).
+        vertical
+          ? {
+              left: cellX,
+              right: right + (cell.textDirection === 'tbRl' ? insets.bottom : insets.top),
+              sharedRight: cell.textDirection === 'tbRl',
+              sharedLeft: cell.textDirection === 'btLr',
+            }
+          : { left: cellX, right: cellX + cellW, sharedRight: gridColumn + span < cols.length },
         vertical
           ? undefined
           : rowTop + Math.min(markFloor, exactHeightPt ?? Infinity) - insets.bottom,

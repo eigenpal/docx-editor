@@ -28,6 +28,7 @@ import {
   settle,
 } from './image-decode-harness.ts';
 import { observeUnsupportedElements, type UnsupportedElement } from '../index.ts';
+import { WPC_NAMESPACE_URI } from '../../store/package/drawing-canvas-projection.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
 import {
   furnitureHasHiddenWrap,
@@ -84,9 +85,16 @@ function bar(x: number, y: number, hex: string): string {
 }
 
 /** A page-anchored group at (36pt, 18pt), 400pt x 200pt, with child space in EMU. */
-function docx(members: string, body?: string): Uint8Array {
+function docx(members: string, body?: string, kind: 'group' | 'canvas' = 'group'): Uint8Array {
   const cx = 400 * PT;
   const cy = 200 * PT;
+  const graphic =
+    kind === 'canvas'
+      ? `<a:graphicData uri="${WPC_NAMESPACE_URI}"><wpc:wpc xmlns:wpc="${WPC_NAMESPACE_URI}"><wpc:bg/><wpc:whole/>${members}</wpc:wpc></a:graphicData>`
+      : `<a:graphicData uri="${WPG}"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr>` +
+        `<a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/>` +
+        `<a:chOff x="0" y="0"/><a:chExt cx="${cx}" cy="${cy}"/></a:xfrm>` +
+        `</wpg:grpSpPr>${members}</wpg:wgp></a:graphicData>`;
   const drawing =
     '<w:r><w:drawing>' +
     '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="10" ' +
@@ -95,10 +103,7 @@ function docx(members: string, body?: string): Uint8Array {
     '<wp:positionV relativeFrom="page"><wp:posOffset>228600</wp:posOffset></wp:positionV>' +
     `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>` +
     '<wp:wrapNone/><wp:docPr id="1" name="Group 1"/>' +
-    `<a:graphic><a:graphicData uri="${WPG}"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr>` +
-    `<a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/>` +
-    `<a:chOff x="0" y="0"/><a:chExt cx="${cx}" cy="${cy}"/></a:xfrm>` +
-    `</wpg:grpSpPr>${members}</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+    `<a:graphic>${graphic}</a:graphic></wp:anchor></w:drawing></w:r>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT_NS}">` +
@@ -131,12 +136,12 @@ function docx(members: string, body?: string): Uint8Array {
 
 /** A decode port that fails every picture of one format. */
 function portFailing(mime: string): ImageDecodePort {
-  return Object.freeze({
-    async decode(bytes: Uint8Array, format: string) {
+  return Object.freeze<ImageDecodePort>({
+    async decode(bytes, format) {
       if (format === mime) throw new Error('decode failed');
       return Object.freeze({ ...decodeBytes(bytes, format), dpiX: 96, dpiY: 96 });
     },
-  }) as ImageDecodePort;
+  });
 }
 
 async function withMounted(
@@ -207,6 +212,19 @@ describe('the members of a drawing group', () => {
         { left: 0, top: 20, width: 100, height: 50 },
         { left: 150, top: 60, width: 100, height: 50 },
       ]);
+    });
+  });
+
+  test('a canvas paints the decoded picture in its frame and between its shapes', async () => {
+    const members = bar(0, 0, '111111') + picture(20, 35) + bar(0, 40, '222222');
+    await withMounted(docx(members, undefined, 'canvas'), (surface, container) => {
+      const record = groupRecord(surface);
+      expect(record.resource.kind).toBe('ready');
+      expect(record.groupPicture).toBeDefined();
+      const layers = layersOf(container);
+      expect(layers.map(kindOf)).toEqual(['#111111', 'picture', '#222222']);
+      const frame = layers[1]!.style;
+      expect([frame.left, frame.top, frame.width, frame.height].map(px)).toEqual([20, 35, 100, 50]);
     });
   });
 

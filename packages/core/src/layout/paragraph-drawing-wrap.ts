@@ -285,6 +285,7 @@ export function createParagraphDrawingWrap(options: {
         .filter((zone) => {
           if (zone.anchorParagraphId === omittedAnchor) return false;
           if (zone.sourceKind === 'furniture' || zone.earlierSection) return true;
+          if (zone.anchorOnlyTail && zone.anchorParagraphId !== entry.paragraph.id) return false;
           const entryOrder = options.paragraphOrder.get(entry.paragraph.id);
           const anchorOrder = options.paragraphOrder.get(zone.anchorParagraphId);
           // A page- or margin-framed band does not move when the text before it reflows, so it

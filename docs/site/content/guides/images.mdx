@@ -318,7 +318,17 @@ if (object && !object.replaceable) {
 
 - In a collaboration session, the new parts and the new markup reach every participant.
 
+## View a drawing canvas
+
+Drawing canvases display supported embedded pictures alongside shapes, lines, and text. The editor preserves picture offsets, crops, fills, and solid-color outlines. Hidden groups stay hidden.
+
+Negative crop values leave space around the picture. A picture can stay upright when its frame rotates.
+
+The editor uses the saved alternate picture or a placeholder for tiled pictures, empty crops, and nested canvases. Missing image parts, unsupported effects, patterned or gradient outlines, and extra image layers also require an alternate. A canvas with pictures also needs an alternate when a later shape or picture covers earlier text.
+
 ## Format a shape
+
+Rotation, shape text, gradients, and patterns are read-only. A group with no visible supported member displays a placeholder.
 
 The **Format shape** pane sets the fill and outline of the selected shape, text box, line, or group. Open it with **Format shape** on the toolbar or in the context menu. A double-click on a text box still edits its text.
 

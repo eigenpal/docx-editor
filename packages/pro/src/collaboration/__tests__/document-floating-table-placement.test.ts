@@ -60,6 +60,80 @@ test.each(['page', 'text'])(
   }
 );
 
+test('both editors move only the later table when it covers the first anchor', async () => {
+  const table = (label: string, top: number, height: number) =>
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" ' +
+    `w:tblpY="${(40 + top) * 20 + 1}"/><w:tblW w:type="dxa" w:w="9360"/></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid><w:tr><w:trPr>' +
+    `<w:trHeight w:hRule="exact" w:val="${height * 20}"/></w:trPr>` +
+    `<w:tc>${paragraph(label)}</w:tc></w:tr></w:tbl>`;
+  const source =
+    paragraph('Start', 520) +
+    paragraph('Middle', 360) +
+    paragraph('Finish', 400) +
+    table('First', 82, 174) +
+    paragraph('') +
+    paragraph('') +
+    table('Second', 43, 60) +
+    paragraph('') +
+    paragraph('Next') +
+    '<w:sectPr><w:pgSz w:w="10960" w:h="7200"/>' +
+    '<w:pgMar w:left="800" w:right="800" w:top="800" w:bottom="800"/></w:sectPr>';
+  await checkPeers(
+    source,
+    15,
+    [
+      ['Start', 'Middle', 'Finish', 'First'],
+      ['Second', 'Next'],
+    ],
+    {
+      measurer: createFixedMeasurer(6, 12),
+      checkTable(first) {
+        expect(first.box.y).toBeCloseTo(82, 5);
+      },
+    }
+  );
+});
+
+test('both editors keep a double-spaced line above a table that starts in its extra space', async () => {
+  const table =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpY="961"/>' +
+    '<w:tblW w:w="4800" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
+    `<w:tc>${paragraph('Cell')}</w:tc></w:tr></w:tbl>`;
+  const source =
+    table +
+    paragraph('Above', 480).replace('w:lineRule="exact"', 'w:lineRule="auto"') +
+    paragraph('Below') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['Above', 'Cell', 'Below']], {
+    measurer: createFixedMeasurer(6, 12),
+    checkTable(placed, page) {
+      const [above, below] = page.fragments.filter((f) => f.kind === 'paragraph');
+      expect(placed.box.y).toBeCloseTo(18, 5);
+      expect(above!.lines[0]!.box.y).toBeCloseTo(0, 5);
+      expect(below!.lines[0]!.box.y).toBeCloseTo(58, 5);
+    },
+  });
+});
+
+test('both editors keep the cell margin inside a shared frame in mode 14', async () => {
+  const position = '<w:framePr w:hAnchor="page" w:vAnchor="page" w:x="900" w:y="1200"/>';
+  const cell = paragraph('Content').replace('<w:pPr>', '<w:pPr>' + position);
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="108"/></w:tblCellMar></w:tblPr>' +
+    `<w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>${cell}</w:tc></w:tr></w:tbl>` +
+    paragraph('After') +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 14, [['Content', 'After']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(15, 5);
+      expect(table.rows[0]!.cells[0]!.blocks[0]!.box.x).toBeCloseTo(20.4, 5);
+    },
+  });
+});
+
 test('both editors place successive full-width floating tables on separate pages when needed', async () => {
   const table = (label: string) =>
     '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="text" w:tblpX="1" w:tblpY="101"/>' +

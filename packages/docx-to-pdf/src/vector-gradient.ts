@@ -51,8 +51,6 @@ function stopFunction(doc: PDFDocument, gradient: VectorGradient, value: (stop: 
   });
 }
 
-let nextShading = 0;
-
 /**
  * Register `gradient` as a page shading and return the operators that paint it inside the
  * current clip. `unit` converts the component's EMU space to the painter's user space.
@@ -82,8 +80,12 @@ export function gradientShading(
   const resources = page.node.normalizedEntries().Resources;
   const shadings = resources.lookupMaybe(PDFName.of('Shading'), PDFDict) ?? doc.context.obj({});
   resources.set(PDFName.of('Shading'), shadings);
-  const name = `ShapeShade${++nextShading}`;
-  shadings.set(PDFName.of(name), shadingOf('DeviceRGB', channels));
+  // For a:gradFill (CT_GradientFillProperties, ECMA-376 Part 1 §20.1.8.33),
+  // use the shading's PDF object number for both resource names. Exports
+  // in the same worker must not affect each other's resource dictionaries.
+  const shading = shadingOf('DeviceRGB', channels);
+  const name = `ShapeShade${shading.objectNumber}`;
+  shadings.set(PDFName.of(name), shading);
   const [a, b, c, d, e, f] = gradient.matrix;
   const linear = gradient.kind === 'linear' ? 1 : unit;
   const matrix = [a / linear, b / linear, c / linear, d / linear, e / unit, f / unit];
@@ -103,7 +105,7 @@ export function gradientShading(
   );
   const states = resources.lookupMaybe(PDFName.of('ExtGState'), PDFDict) ?? doc.context.obj({});
   resources.set(PDFName.of('ExtGState'), states);
-  const state = `ShapeShadeMask${nextShading}`;
+  const state = `ShapeShadeMask${shading.objectNumber}`;
   states.set(
     PDFName.of(state),
     doc.context.obj({ Type: 'ExtGState', ca: 1, SMask: { Type: 'Mask', S: 'Luminosity', G: mask } })

@@ -1,4 +1,8 @@
-import { inlineEffectInsetsPt, inlinePictureExtent } from './inline-picture-extent.ts';
+import {
+  inlineEffectInsetsPt,
+  inlinePictureExtent,
+  inlinePicturePaintSize,
+} from './inline-picture-extent.ts';
 import { placeFloatLayoutBox } from './float-placement.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
 import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
@@ -1282,12 +1286,13 @@ export function buildInlineDrawingRecord(options: {
       ? layoutTextArt(art, measure.width, measure.height, options.measurer)
       : null;
   const extentX = options.slotX + measure.distL + measure.effectL;
+  const paintSize = inlinePicturePaintSize(options.input.projection, measure.width, measure.height);
   const geometry = drawingGeometryFromProjection({
     projection: options.input.projection,
     anchorX: extentX,
     anchorY: options.y,
-    extentWidth: measure.width,
-    extentHeight: measure.height,
+    extentWidth: paintSize.width,
+    extentHeight: paintSize.height,
   });
   // A turned, shadowed or outlined text box, or turned text art, reaches past its extent; the
   // clip keeps that reach.

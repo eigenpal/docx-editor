@@ -781,23 +781,23 @@ function sharedGridLineDecision(
     // geometry; an automatic width, or a grid that only widens for its content, does not.
     const statedOverflow = table.statedWidthPt !== undefined && room(table.statedWidthPt);
     if (!table.layoutFixed && room(gridWidth) && !statedOverflow) return null;
-    // A first cell after w:gridBefore (CT_DecimalNumber in CT_TrPrBase,
-    // ECMA-376 Part 1 §17.4.15) can have no visible w:start (CT_Border,
-    // §§17.4.33, 17.4.36). In measured left-aligned tables, a later border
-    // still counts toward fit but does not shift the shared w:tblGrid
-    // (CT_TblGrid, §17.4.48) away from w:tblInd (CT_TblWidth, §17.4.50).
+    // After w:gridBefore (CT_DecimalNumber, ECMA-376 Part 1 §17.4.15),
+    // measured mode 15 tables offset w:tblGrid (CT_TblGrid, §17.4.48)
+    // from w:tblInd (CT_TblWidth, §17.4.50) by half the first cell's
+    // w:start (CT_Border, §17.4.33). A later border at column zero
+    // still counts toward fit. A missing first border adds no offset.
     const first = rows[0]?.cells[0];
-    const borderlessStart =
-      left &&
-      first &&
-      first.gridColumn > 0 &&
-      (first.contentBorders ?? first.borders).left.state !== 'edge';
-    const edgeOffset = left ? outerRule / 2 : table.textBox ? undefined : -outerRule / 2;
+    let offsetRule = outerRule;
+    if (left && first && first.gridColumn > 0) {
+      const start = (first.contentBorders ?? first.borders).left;
+      offsetRule = start.state === 'edge' ? (simpleSideRuleWidth(start) ?? outerRule) : 0;
+    }
+    const edgeOffset = left ? offsetRule / 2 : table.textBox ? undefined : -outerRule / 2;
     return {
       legacyMode,
       modernGridWidth: true,
       unequalSides: true,
-      ...(edgeOffset && !borderlessStart ? { outerRuleOffsetPt: edgeOffset } : {}),
+      ...(edgeOffset ? { outerRuleOffsetPt: edgeOffset } : {}),
     };
   }
   // A left w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the shared w:tblGrid

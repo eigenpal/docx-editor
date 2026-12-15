@@ -45,7 +45,7 @@ import {
   tokenLineHoldsAtWidth,
 } from './paragraph-cache-width-reuse.ts';
 import {
-  lineContentX,
+  cellLineContentX,
   pendingLineExclusionSkipAtPlacement,
   type PendingLine,
 } from './pending-line.ts';
@@ -428,6 +428,7 @@ function moveCellParagraph(
   );
   const { flowLeft, flowRight } = flowBox;
   const contentWidth = Math.max(1, flowRight - flowLeft);
+  const bounds = { left: x, right: x + width, sharedRight: gridColumn + gridSpan < cols.length };
   // A move reads the memo without replacing it: only `available` depends on width.
   const inputs =
     memoizedCellParagraphInputs(
@@ -581,7 +582,7 @@ function moveCellParagraph(
       movedLines.push({
         ...old,
         spans: content.spans,
-        contentX: lineContentX(content.spans, [], lineIndent + content.offset),
+        contentX: cellLineContentX(content.spans, [], lineIndent + content.offset, bounds),
         box: { ...old.box, x: lineIndent, y: lineTop, width: available },
       });
       probeY += skip + pending.height;
@@ -700,7 +701,7 @@ function moveCellParagraph(
   const line = {
     ...old,
     spans,
-    contentX: lineContentX(spans, [], lineIndent + content.offset),
+    contentX: cellLineContentX(spans, [], lineIndent + content.offset, bounds),
     box:
       rowTop === undefined
         ? { ...old.box, x: flowLeft + indent.left, width: available }

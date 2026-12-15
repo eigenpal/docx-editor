@@ -251,8 +251,7 @@ export function* paginateTableInFlowSteps(
     const frameBottom = pageBottom();
     bandTop = 0;
     firstFragmentBottom = undefined;
-    // Every close is a break or the table's end: rows past it are on another sheet. The end
-    // waits for this fragment's finalize, which republishes its floats through the pin.
+    // At a break or the table's end, finalize the fragment and republish floats before unpinning.
     if (rows.length === 0) {
       floats?.end();
       pendingStart = undefined;
@@ -267,6 +266,7 @@ export function* paginateTableInFlowSteps(
       completeSourceRows,
       occurrenceInsets,
       left: tableLeft,
+      columnWidth: columnWidth(),
       top: fragmentTop,
       bottom: contentHeight(),
       frameBottom,

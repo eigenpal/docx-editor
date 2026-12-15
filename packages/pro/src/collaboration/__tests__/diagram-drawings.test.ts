@@ -41,6 +41,20 @@ const DIAGRAM =
   `<dgm:relIds xmlns:dgm="${DGM}" xmlns:r="${R}" r:dm="rId10" r:lo="rId11" r:qs="rId12" r:cs="rId13"/>` +
   '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
 
+const PNG_1X1 = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  ),
+  (character) => character.charCodeAt(0)
+);
+
+const PHOTO =
+  `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="${R}">` +
+  '<pic:nvPicPr><pic:cNvPr id="4" name="Photo"/><pic:cNvPicPr/></pic:nvPicPr>' +
+  '<pic:blipFill><a:blip r:embed="rIdPhoto"/><a:stretch/></pic:blipFill>' +
+  '<pic:spPr><a:xfrm><a:off x="1600000" y="0"/><a:ext cx="600000" cy="600000"/></a:xfrm>' +
+  '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>';
+
 const CANVAS =
   `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="2600000" cy="600000"/>` +
   '<wp:docPr id="2" name="Canvas 2"/>' +
@@ -49,7 +63,9 @@ const CANVAS =
   '<a:xfrm><a:off x="0" y="0"/><a:ext cx="1200000" cy="600000"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>' +
   '<a:solidFill><a:srgbClr val="DCE6F2"/></a:solidFill></wps:spPr>' +
   `<wps:txbx><w:txbxContent><w:p><w:r><w:t>Canvas text</w:t></w:r></w:p></w:txbxContent></wps:txbx>` +
-  '<wps:bodyPr anchor="ctr"/></wps:wsp></wpc:wpc></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  '<wps:bodyPr anchor="ctr"/></wps:wsp>' +
+  PHOTO +
+  '</wpc:wpc></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
 
 function relationships(entries: readonly (readonly [string, string, string])[]): string {
   return (
@@ -82,6 +98,7 @@ function fixture(): Uint8Array {
     '[Content_Types].xml': strToU8(
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="png" ContentType="image/png"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
         '<Override PartName="/word/diagrams/drawing1.xml" ContentType="application/vnd.ms-office.drawingml.diagramDrawing+xml"/>' +
@@ -90,6 +107,7 @@ function fixture(): Uint8Array {
     '_rels/.rels': strToU8(relationships([['rId1', `${R}/officeDocument`, 'word/document.xml']])),
     'word/_rels/document.xml.rels': strToU8(
       relationships([
+        ['rIdPhoto', `${R}/image`, 'media/photo.png'],
         ['rId10', `${R}/diagramData`, 'diagrams/data1.xml'],
         ['rId11', `${R}/diagramLayout`, 'diagrams/layout1.xml'],
         ['rId12', `${R}/diagramQuickStyle`, 'diagrams/quickStyle1.xml'],
@@ -102,6 +120,7 @@ function fixture(): Uint8Array {
       ])
     ),
     'word/document.xml': strToU8(document),
+    'word/media/photo.png': PNG_1X1,
     'word/diagrams/data1.xml': strToU8(DATA_MODEL),
     'word/diagrams/drawing1.xml': strToU8(DRAWING),
     'word/diagrams/layout1.xml': strToU8(
@@ -163,6 +182,18 @@ async function saved(peer: Peer) {
   return loaded.package;
 }
 
+function canvasPictures(peer: Peer) {
+  return peer.editor
+    .surface!.layout()
+    .pages.flatMap((page) =>
+      page.fragments.flatMap((block) =>
+        block.kind === 'table'
+          ? []
+          : block.lines.flatMap((line) => (line.drawings ?? []).filter((d) => d.groupPicture))
+      )
+    );
+}
+
 async function verify(a: Peer, b: Peer, drawings: number) {
   const [left, right] = [await saved(a), await saved(b)];
   const main = (pkg: typeof left) => pkg.parts.get(pkg.mainDocumentPart)!;
@@ -171,9 +202,14 @@ async function verify(a: Peer, b: Peer, drawings: number) {
     // The diagram parts travel with the package unchanged, whatever happens to the drawing.
     expect(pkg.parts.get('/word/diagrams/drawing1.xml')).toBeTruthy();
     expect(pkg.parts.get('/word/diagrams/data1.xml')).toBeTruthy();
+    expect(pkg.partBytes.get('/word/media/photo.png')).toEqual(PNG_1X1);
   }
   for (const client of [a, b]) {
-    expect(client.container.querySelectorAll('.docx-drawing-shape').length).toBe(drawings);
+    expect(client.container.querySelectorAll('.docx-drawing')).toHaveLength(drawings);
+    const pictures = canvasPictures(client);
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0]?.groupTextboxStories).toHaveLength(1);
+    expect(textOf(client)).toContain('Canvas text');
     expect(client.container.querySelectorAll('.docx-drawing-placeholder').length).toBe(0);
   }
 }
@@ -200,7 +236,7 @@ test('two editors render read-only diagrams and canvases through edits, deletion
   let rejoined: Peer | undefined;
   try {
     for (const client of [a, b]) {
-      expect(client.container.querySelectorAll('.docx-drawing-shape').length).toBe(2);
+      expect(client.container.querySelectorAll('.docx-drawing')).toHaveLength(2);
       expect(textOf(client)).toContain('First step');
       expect(textOf(client)).toContain('Second step');
       expect(textOf(client)).toContain('Canvas text');
@@ -241,6 +277,31 @@ test('two editors render read-only diagrams and canvases through edits, deletion
     expect(textOf(rejoined)).toContain('Second step');
   } finally {
     rejoined?.destroy();
+    a.destroy();
+    b.destroy();
+  }
+});
+
+test('deleting and restoring a canvas keeps its picture together with its text', async () => {
+  const a = await peer('Alice'),
+    b = await peer('Bob', a);
+  try {
+    const surface = a.editor.surface!;
+    const paragraphId = surface.session.paragraphIds()[3]!;
+    surface.setSelection({ anchor: { paragraphId, offset: 0 }, head: { paragraphId, offset: 1 } });
+    expect(surface.deleteSelection()).toBe(true);
+    caretAt(b, 2, 0);
+    expect(b.editor.exec({ type: 'insertText', text: 'Before ' })).toMatchObject({ changed: true });
+    sync(a, b);
+    for (const client of [a, b]) {
+      expect(canvasPictures(client)).toHaveLength(0);
+      expect(textOf(client)).not.toContain('Canvas text');
+      expect(textOf(client)).toContain('First step');
+    }
+    expect(a.editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    sync(a, b);
+    await verify(a, b, 2);
+  } finally {
     a.destroy();
     b.destroy();
   }

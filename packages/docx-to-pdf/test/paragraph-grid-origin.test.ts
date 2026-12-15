@@ -30,6 +30,48 @@ test('a left-aligned paragraph starts on the device grid', async () => {
   expect(onGrid(xs[0]!)).toBe(true);
 });
 
+function numbered(body: string, suffix: 'space' | 'tab'): Uint8Array {
+  const paragraph =
+    '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+    '<w:ind w:left="0" w:firstLine="0"/></w:pPr>' +
+    body +
+    '</w:p>';
+  const content =
+    suffix === 'space'
+      ? paragraph
+      : '<w:tbl><w:tblPr><w:tblW w:w="6300" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+        '<w:tblCellMar><w:left w:type="dxa" w:w="60"/><w:right w:type="dxa" w:w="60"/></w:tblCellMar></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="780"/><w:gridCol w:w="5520"/></w:tblGrid>' +
+        '<w:tr><w:tc><w:tcPr><w:tcW w:w="780" w:type="dxa"/></w:tcPr>' +
+        paragraph +
+        '</w:tc><w:tc><w:tcPr><w:tcW w:w="5520" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>';
+  return docx(content + SECTION, {
+    'word/_rels/document.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
+    'word/numbering.xml':
+      '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
+      `<w:suff w:val="${suffix}"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>` +
+      '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
+      '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+  });
+}
+
+test.each([
+  ['an empty numbered cell', 'tab', '', 66.72],
+  ['a tab before the cell text', 'tab', '<w:r><w:t>X</w:t></w:r>', 66.72],
+  ['a space before the paragraph text', 'space', '<w:r><w:t>X</w:t></w:r>', 63.84],
+] as const)(
+  'the list number keeps its own grid origin with %s',
+  async (_title, suffix, text, x) => {
+    const result = await exportPdf(numbered(text, suffix), { useSystemFonts: false });
+    const positions = await glyphPositions(result.bytes, true);
+    expect(positions.length).toBeGreaterThanOrEqual(2);
+    expect(positions[0]!).toBeCloseTo(x, 3);
+  }
+);
+
 test('body text keeps the authored indent from the rounded margin', async () => {
   const section = SECTION.replace('w:left="1276"', 'w:left="1280"');
   const line = (indent: string, alignment: string) =>
@@ -46,10 +88,48 @@ test('body text keeps the authored indent from the rounded margin', async () => 
   expect(xs.map((x) => Number(x.toFixed(4)))).toEqual([72.08, 72.08, 72.08, 64.08, 59.08, 59.08]);
 });
 
-function cell(text: string, properties = '', indent = ''): string {
+test('the left indent moves the center by half its width and leaves the right edge fixed', async () => {
+  const paragraph = (alignment: string, left: number) =>
+    `<w:p><w:pPr><w:ind w:left="${left}"/><w:jc w:val="${alignment}"/></w:pPr>` +
+    '<w:r><w:t>A</w:t></w:r></w:p>';
+  const body =
+    paragraph('center', 0) +
+    paragraph('center', 103) +
+    paragraph('right', 0) +
+    paragraph('right', 103);
+  const pdf = await exportPdf(docx(body + SECTION), { useSystemFonts: false });
+  const xs = await glyphPositions(pdf.bytes);
+  expect(xs).toHaveLength(4);
+  expect(xs[1]! - xs[0]!).toBeCloseTo(103 / 40, 4);
+  expect(xs[3]).toBeCloseTo(xs[2]!, 4);
+});
+
+test('headers and footers apply the same exact indent after rounding the page margin', async () => {
+  const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const paragraph = '<w:p><w:pPr><w:ind w:left="103"/></w:pPr><w:r><w:t>A</w:t></w:r></w:p>';
+  const section = SECTION.replace(
+    '<w:sectPr>',
+    '<w:sectPr><w:headerReference w:type="default" r:id="h"/><w:footerReference w:type="default" r:id="f"/>'
+  );
+  const input = docx('<w:p/>' + section, {
+    'word/header1.xml': `<w:hdr xmlns:w="${w}">${paragraph}</w:hdr>`,
+    'word/footer1.xml': `<w:ftr xmlns:w="${w}">${paragraph}</w:ftr>`,
+    'word/_rels/document.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="h" Type="${rel}/header" Target="header1.xml"/>` +
+      `<Relationship Id="f" Type="${rel}/footer" Target="footer1.xml"/></Relationships>`,
+  });
+  const pdf = await exportPdf(input, { useSystemFonts: false });
+  const xs = await glyphPositions(pdf.bytes);
+  expect(xs).toHaveLength(2);
+  for (const x of xs) expect(x).toBeCloseTo(63.84 + 103 / 20, 4);
+});
+
+function cell(text: string, properties = '', indent = '', width = 2880): string {
   const paragraph = indent ? `<w:pPr><w:ind ${indent}/></w:pPr>` : '';
   return (
-    `<w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/>${properties}</w:tcPr>` +
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${properties}</w:tcPr>` +
     `<w:p>${paragraph}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`
   );
 }
@@ -100,8 +180,11 @@ test('fractional half units in adjacent cells round toward the cell edge', async
   expect(shifted[1]! - shifted[0]!).toBeCloseTo(xs[1]! - xs[0]!, 4);
 });
 
-async function tableGlyphs(table: string): Promise<number[]> {
-  const source = docx(table + SECTION.replace('w:left="1276"', 'w:left="720"'), {
+async function tableGlyphs(
+  table: string,
+  section = SECTION.replace('w:left="1276"', 'w:left="720"')
+): Promise<number[]> {
+  const source = docx(table + section, {
     'word/settings.xml':
       '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`,
@@ -113,6 +196,34 @@ async function tableGlyphs(table: string): Promise<number[]> {
   expect(result.diagnostics).toEqual([]);
   return glyphPositions(result.bytes);
 }
+
+test('equal half-unit remainders can round in opposite directions on one grid', async () => {
+  const margin = '<w:tcMar><w:left w:type="dxa" w:w="132"/></w:tcMar>';
+  const xs = await cellPositions(cell('A', margin) + cell('B'));
+  // 36 + 6.6 and 180 + 5.4 both fall halfway between device units.
+  expect(xs[0]).toBeCloseTo(42.72, 4);
+  expect(xs[1]).toBeCloseTo(185.28, 4);
+});
+
+test('a shared edge keeps the page margin, alignment, and cell inset separate at a tie', async () => {
+  const section = SECTION.replace('12240', '11906').replaceAll('1276', '1134');
+  for (const alignment of ['center', 'right']) {
+    // Both tables start 356 twips into a 9638 twip column.
+    const width = alignment === 'center' ? 8926 : 9282;
+    const first = 3119;
+    const second = width - first;
+    const table =
+      `<w:tbl><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:jc w:val="${alignment}"/>` +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:type="dxa" w:w="107"/>' +
+      '</w:tblCellMar></w:tblPr>' +
+      `<w:tblGrid><w:gridCol w:w="${first}"/><w:gridCol w:w="${second}"/></w:tblGrid><w:tr>` +
+      cell('A', '', '', first) +
+      cell('B', '', '', second) +
+      '</w:tr></w:tbl>';
+    const xs = await tableGlyphs(table, section);
+    expect(xs[1]).toBeCloseTo(235.68, 4);
+  }
+});
 
 test('the first cell rounds a half-twip side rule before the device grid', async () => {
   const borders =
@@ -251,12 +362,21 @@ async function positionedCell(offsets: string, tablePosition = '') {
   };
 }
 
-test('a shared frame rounds positive text offsets from one twip on both axes', async () => {
-  // At 1443 twips, 72.15 pt rounds to 72.24 but 72.10 pt rounds to 72.
+test('a shared frame rounds positive text offsets from one twip and keeps the cell inset', async () => {
+  // The text starts at (1443 - 1 + 108) twips. The vertical offset has no cell inset.
   const { xs, ys } = await positionedCell('w:x="1443" w:y="1443"');
-  expect(xs).toEqual([72, 216]);
+  expect(xs).toHaveLength(2);
+  expect(xs[0]).toBeCloseTo(77.52, 4);
+  expect(xs[1]).toBeCloseTo(221.52, 4);
   expect(ys).toHaveLength(2);
   for (const y of ys) expect(y).toBeCloseTo(708.48, 4);
+});
+
+test('a device tie in a table uses the frame offset before the cell inset', async () => {
+  const { xs } = await positionedCell('w:x="1441" w:y="1443"');
+  expect(xs).toHaveLength(2);
+  expect(xs[0]).toBeCloseTo(77.28, 4);
+  expect(xs[1]).toBeCloseTo(221.28, 4);
 });
 
 test('direct table positioning takes precedence over cell frames', async () => {
@@ -266,6 +386,20 @@ test('direct table positioning takes precedence over cell frames', async () => {
   );
   expect(xs[0]).toBeCloseTo(72.24, 4);
   expect(ys[0]).toBeCloseTo(708.24, 4);
+});
+
+test('a numeric table offset rounds separately from a leading cell margin', async () => {
+  const position =
+    '<w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="1573" w:tblpY="1444"/>';
+  // The legacy table places the first content edge at 78.6 pt.
+  const { xs } = await positionedCell('w:x="1443" w:y="1443"', position);
+  expect(xs[0]).toBeCloseTo(78.72, 4);
+  expect(xs[1]).toBeCloseTo(222.72, 4);
+  // In mode 15 the table edge moves to the anchor. The cell margin follows.
+  const cells = cell('A') + cell('B');
+  const modern = await tableGlyphs(cellTable(cells, position.replace('1573', '1441')) + '<w:p/>');
+  expect(modern[0]).toBeCloseTo(77.28, 4);
+  expect(modern[1]).toBeCloseTo(221.28, 4);
 });
 
 test('a frame alignment ignores the offset on the same axis', async () => {

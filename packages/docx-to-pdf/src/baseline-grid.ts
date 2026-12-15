@@ -10,6 +10,10 @@ import type { EmbeddedFace } from './fonts.ts';
 /** Grid that painted baselines sit on. Paint only; layout never sees it. */
 export const PDF_PAINT_GRID_PT = 0.24;
 
+// Measured paint positions use 16 fractional bits per point to break ties.
+export const FIXED_UNITS_PER_PT = 65536;
+export const fixed = (pt: number): number => Math.round(pt * FIXED_UNITS_PER_PT);
+
 /**
  * A device-unit count with its accumulated representation error removed.
  *
@@ -37,6 +41,62 @@ const FRACTION_TOLERANCE = 1e-6;
  * core). A line with this split and no slack below is an `exact` line.
  */
 const EXACT_LINE_ASCENT_SHARE = 0.8;
+
+type Line = SemanticSpanVisit['line'];
+type Page = SemanticSpanVisit['page'];
+
+function isExactLine(line: Line): boolean {
+  return (
+    (line.trailingSpacing ?? 0) === 0 &&
+    Math.abs(line.baseline - EXACT_LINE_ASCENT_SHARE * line.box.height) <= FRACTION_TOLERANCE
+  );
+}
+
+const exactTops = new WeakMap<Page, WeakMap<Line, number>>();
+
+/**
+ * For an exact w:spacing (CT_Spacing, ECMA-376 Part 1 §17.3.1.33,
+ * ST_LineSpacingRule, §17.18.48), measured exports add each line height
+ * and paragraph gap separately from w:pgMar (CT_PageMar, §17.6.11).
+ * Keep the fixed-point sum only for ties. Stop at the first break in
+ * exact body flow, where a different rule can set the next line's top.
+ */
+function exactLineTops(page: Page): WeakMap<Line, number> {
+  const known = exactTops.get(page);
+  if (known) return known;
+  const tops = new WeakMap<Line, number>();
+  let position = fixed(page.contentBox.y - page.box.y);
+  let previous = 0;
+  const advance = (y: number) => {
+    position += fixed(y - previous);
+    previous = y;
+  };
+  for (const block of page.fragments) {
+    if (
+      block.kind !== 'paragraph' ||
+      block.outOfFlow ||
+      Math.abs(block.box.y - previous) > FRACTION_TOLERANCE
+    )
+      break;
+    if (!block.lines.every(isExactLine)) break;
+    for (const line of block.lines) {
+      advance(line.box.y);
+      tops.set(line, position);
+      advance(line.box.y + line.box.height);
+    }
+    advance(block.box.y + block.box.height);
+  }
+  exactTops.set(page, tops);
+  return tops;
+}
+
+function gridEdge(units: number, page: Page | undefined, line: Line, offsetPt: number): number {
+  const edge = snapToGrid(units);
+  if (!page || fraction(edge) !== 0.5) return edge;
+  const top = exactLineTops(page).get(line);
+  if (top === undefined) return edge;
+  return snapToGrid((top + fixed(offsetPt)) / FIXED_UNITS_PER_PT / PDF_PAINT_GRID_PT);
+}
 
 /**
  * For an exact pitch (w:spacing, CT_Spacing, ECMA-376 Part 1 §17.3.1.33,
@@ -129,7 +189,8 @@ export function paintedBaselineUnits(
   lineTop: number,
   line: SemanticSpanVisit['line'],
   face: Pick<EmbeddedFace, 'font'>,
-  paragraph: SemanticSpanVisit['paragraph']
+  paragraph: SemanticSpanVisit['paragraph'],
+  page?: Page
 ): number {
   const top = lineTop / PDF_PAINT_GRID_PT;
   const height = line.box.height / PDF_PAINT_GRID_PT;
@@ -137,11 +198,9 @@ export function paintedBaselineUnits(
   const trailing = (line.trailingSpacing ?? 0) / PDF_PAINT_GRID_PT;
   const box = roundUnits(height);
   const ascentUnits = roundUnits(ascent);
-  const bottom = roundUnits(top + height);
-
-  const exact =
-    trailing === 0 &&
-    Math.abs(line.baseline - EXACT_LINE_ASCENT_SHARE * line.box.height) <= FRACTION_TOLERANCE;
+  const exact = isExactLine(line);
+  const exactPage = exact ? page : undefined;
+  const bottom = roundUnits(gridEdge(top + height, exactPage, line, line.box.height));
   // Layout centers the glyphs of an `exact` line and reports the space above them as leading.
   // That space is not slack on the device grid. Neither is the room a text effect takes above
   // the glyphs: it is part of the line's ascent.
@@ -161,9 +220,11 @@ export function paintedBaselineUnits(
   if (!(descent > 0)) return Math.min(roundUnitsTowardTop(top) + box, bottom) - (box - ascentUnits);
 
   const descentUnits = exact ? exactDescentUnits(line, top + ascent, descent) : roundUnits(descent);
-  const before = spaceBeforeLine(line, paragraph) / PDF_PAINT_GRID_PT;
+  const beforePt = spaceBeforeLine(line, paragraph);
+  const before = beforePt / PDF_PAINT_GRID_PT;
   const after = spaceAfterLine(line, paragraph) / PDF_PAINT_GRID_PT;
   const slackBelow = trailing + after;
+  const origin = gridEdge(top - before, exactPage, line, -beforePt);
   if (slackBelow > 0) {
     // With room below, the extra height of a minimum line joins the space
     // before it. Round the glyph ascent separately. See w:spacing (CT_Spacing,
@@ -172,7 +233,6 @@ export function paintedBaselineUnits(
     const fromBottom = roundUnits(before + height + after) - descentUnits - roundUnits(slackBelow);
     // Four separately rounded parts can miss the frame by two units.
     // Split that difference equally. A single unit still favors the lower baseline.
-    const origin = snapToGrid(top - before);
     const offset = (fromTop + fromBottom) / 2;
     // With a closing rule on a single-spaced line, two half units form
     // one whole unit. Rounding both up would shift the text past its baseline.
@@ -185,7 +245,7 @@ export function paintedBaselineUnits(
       return Math.round(origin + offset);
     return roundUnits(origin) + Math.round(offset);
   }
-  const frameBottom = Math.min(roundUnits(top - before) + roundUnits(before + height), bottom);
+  const frameBottom = Math.min(roundUnits(origin) + roundUnits(before + height), bottom);
   // Only a face that sets the line height can supply its glyph center.
   // Resolve a surplus or a shortfall using the line rules below.
   if (natural && ascentUnits + descentUnits === box) {
@@ -270,16 +330,19 @@ export function shiftedBaselinePt(lineUnits: number, baselineShiftPt = 0): numbe
 }
 
 /**
- * The baseline of a run in points from the page top, given the line's top from the page, a
- * face and paragraph, and the run's baseline shift. The development tools call this to report
- * what the PDF carries rather than what layout published before the grid.
+ * The painted baseline of a run, in points from the page top.
+ * Pass the page so diagnostics resolve exact line spacing ties like the writer.
  */
 export function paintedBaselineFromTop(
   lineTop: number,
   line: SemanticSpanVisit['line'],
   face: Pick<EmbeddedFace, 'font'>,
   paragraph: SemanticSpanVisit['paragraph'],
-  baselineShiftPt = 0
+  baselineShiftPt = 0,
+  page?: Page
 ): number {
-  return shiftedBaselinePt(paintedBaselineUnits(lineTop, line, face, paragraph), baselineShiftPt);
+  return shiftedBaselinePt(
+    paintedBaselineUnits(lineTop, line, face, paragraph, page),
+    baselineShiftPt
+  );
 }
