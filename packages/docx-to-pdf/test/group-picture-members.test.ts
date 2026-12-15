@@ -209,15 +209,108 @@ test('shapes paint in bands between the pictures, in document order', async () =
   expect(commands.match(/ rg\n\d+ \d+ m 100 /g)).toHaveLength(3);
 });
 
+/** A rotated ellipse centered on the 100pt by 200pt group. Radii are in EMUs. */
+function centeredEllipse(rx: number, ry: number, degrees: number, fill: string): string {
+  return (
+    '<wps:wsp><wps:cNvSpPr/><wps:spPr>' +
+    `<a:xfrm rot="${degrees * 60000}"><a:off x="${50 * PT - rx}" y="${100 * PT - ry}"/>` +
+    `<a:ext cx="${2 * rx}" cy="${2 * ry}"/></a:xfrm><a:prstGeom prst="ellipse"/>` +
+    `${fill}</wps:spPr><wps:bodyPr/></wps:wsp>`
+  );
+}
+
+test('a rotated circle at the group reach limit stays visible beside a picture', async () => {
+  const fill = '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>';
+  const circle = (radius: number, turn: number) =>
+    input(picture(20) + centeredEllipse(radius, radius, turn, fill));
+  const { commands } = await exported(circle(150 * PT, 10));
+  expect(commands).toContain('1 0 0 rg');
+  expect(commands).toContain(' c h');
+  // Keep the exact limit for samples, and reject a peak outside the arc error bound
+  // even when both neighboring samples still fit.
+  for (const [extra, turn] of [
+    [1, 0],
+    [100, 10],
+  ] as const) {
+    const oversized = circle(150 * PT + extra, turn);
+    await expect(
+      exportPdf(oversized, { useSystemFonts: false, fidelityPolicy: 'strict' })
+    ).rejects.toBeInstanceOf(PdfFidelityError);
+  }
+});
+
+test('an upright picture fill fits when its rotated ellipse reaches the group limit', async () => {
+  const fill =
+    '<a:blipFill rotWithShape="0"><a:blip r:embed="rIdImg"/>' +
+    '<a:stretch><a:fillRect/></a:stretch></a:blipFill>';
+  // At 30 degrees the horizontal radius is sqrt(3 * rx² + ry²) / 2.
+  const rx = 165 * PT;
+  const ry = Math.floor(Math.sqrt(4 * (150 * PT) ** 2 - 3 * rx ** 2));
+  const { commands } = await exported(input(centeredEllipse(rx, ry, 30, fill)));
+  expect(commands).toContain(' c h W n');
+  expect(commands).toMatch(/cm \/Im\d+ Do Q/);
+  await expect(
+    exportPdf(input(centeredEllipse(rx + 100, ry, 30, fill)), {
+      useSystemFonts: false,
+      fidelityPolicy: 'strict',
+    })
+  ).rejects.toBeInstanceOf(PdfFidelityError);
+});
+
+test('a standalone ellipse clips the image with curves before the image transform', async () => {
+  const bytes = docx(
+    `<w:p><w:r><w:drawing ${NAMESPACES}><wp:inline><wp:extent cx="1270000" cy="635000"/>
+      <wp:docPr id="1" name="Oval"/><a:graphic>
+      <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+        ${picture(0, 'rIdImg', 'ellipse')}
+      </a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
+    {
+      'word/_rels/document.xml.rels': relationships({ rIdImg: 'media/image1.png' }),
+      'word/media/image1.png': PNG_1X1,
+    }
+  );
+  const { commands } = await exported(bytes);
+  expect(commands).toMatch(/ c h W n 100 0 0 50 [\d.]+ [\d.]+ cm \/Im\d+ Do Q/);
+});
+
+test('a page cut preserves the full curve and crop of a picture-filled shape', async () => {
+  const bytes = docx(
+    `<w:p><w:r><w:drawing ${NAMESPACES}>
+      <wp:anchor simplePos="0" relativeHeight="1" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">
+        <wp:simplePos x="0" y="0"/>
+        <wp:positionH relativeFrom="page"><wp:posOffset>-635000</wp:posOffset></wp:positionH>
+        <wp:positionV relativeFrom="page"><wp:posOffset>914400</wp:posOffset></wp:positionV>
+        <wp:extent cx="1270000" cy="1270000"/><wp:wrapNone/><wp:docPr id="1" name="Circle"/>
+        <a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">
+          <wps:wsp><wps:cNvSpPr/><wps:spPr>
+            <a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></a:xfrm>
+            <a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>
+            <a:blipFill><a:blip r:embed="rIdImg"/><a:srcRect l="10000" r="10000"/>
+              <a:stretch><a:fillRect/></a:stretch>
+            </a:blipFill>
+          </wps:spPr><wps:bodyPr/></wps:wsp>
+        </a:graphicData></a:graphic>
+      </wp:anchor></w:drawing></w:r></w:p>`,
+    {
+      'word/_rels/document.xml.rels': relationships({ rIdImg: 'media/image1.png' }),
+      'word/media/image1.png': PNG_1X1,
+    }
+  );
+  const { commands } = await exported(bytes);
+  expect(commands).toContain('0 620 m 0 720 l 50 720 l 50 620 l h W n -50 670 m');
+  expect(commands).toContain('-50 670 c h W n -50 720 m 50 720 l 50 620 l -50 620 l h W n');
+  expect(commands).toContain('125 0 0 100 -62.5 620 cm');
+});
+
 // The ring clips the picture to the member's geometry, and the frame clips the cropped part
 // of the image. Both apply.
 test('an ellipse picture member clips its picture to its ring and its frame', async () => {
   const { commands } = await exported(input(picture(10, 'rIdImg', 'ellipse')));
   const match = commands.match(
-    /q 72 720 m 172 720 l 172 520 l 72 520 l h W n ((?:[\d.]+ [\d.]+ [ml] )+)h W n 72 710 m 172 710 l 172 660 l 72 660 l h W n 100 0 0 50 72 660 cm \/Im\d+ Do Q/
+    /q 72 720 m 172 720 l 172 520 l 72 520 l h W n ([\d.]+ [\d.]+ m (?:[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ c )+)h W n 72 710 m 172 710 l 172 660 l 72 660 l h W n 100 0 0 50 72 660 cm \/Im\d+ Do Q/
   );
   expect(match).not.toBeNull();
-  const ring = Array.from(match![1]!.matchAll(/([\d.]+) ([\d.]+) [ml]/g), (point) => ({
+  const ring = Array.from(match![1]!.matchAll(/([\d.]+) ([\d.]+) [mc]/g), (point) => ({
     x: Number(point[1]),
     y: Number(point[2]),
   }));

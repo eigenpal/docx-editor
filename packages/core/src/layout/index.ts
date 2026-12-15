@@ -282,6 +282,7 @@ export type {
   VectorShapeComponent,
   VectorShapeProjection,
 } from '../store/package/drawing-shape-projection.ts';
+export type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 export type {
   AffineMatrix,
   GradientStop,

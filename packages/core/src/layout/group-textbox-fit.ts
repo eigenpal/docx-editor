@@ -10,6 +10,7 @@
 // The group keeps its child-to-extent scale: only the bottom of the extent moves, every other
 // member keeps its place and size, and the fitted member's own outline and fill follow its box.
 
+import { transformPath } from '../store/package/drawing-vector-point.ts';
 import type {
   DrawingProjection,
   GroupPictureProjection,
@@ -115,7 +116,10 @@ export function fitGroupTextboxes(
       ? Object.freeze({
           ...picture,
           clipUnit: Object.freeze(
-            picture.clipUnit.map((point) => Object.freeze({ x: point.x, y: point.y * ringScale }))
+            transformPath(picture.clipUnit, (point) => ({
+              x: point.x,
+              y: point.y * ringScale,
+            })).map((point) => Object.freeze(point))
           ),
         })
       : picture;

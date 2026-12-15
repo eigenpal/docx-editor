@@ -130,8 +130,30 @@ describe('line ends', () => {
     expect([Math.min(...acrosses), Math.max(...acrosses)]).toEqual([-10, 10]);
   });
 
+  test('a group moves the oval controls with its centre and keeps both radii', () => {
+    const component = lineComponent('<a:tailEnd type="oval" w="lg" len="sm"/>');
+    const grouped = transformComponent(component, { x: 100, y: 200 }, 2, 0);
+    const source = component.arrowheadsEmu![0]!;
+    const outline = grouped.arrowheadsEmu![0]!;
+    expect(outline[0]).toEqual({ x: 100 + 2 * LENGTH, y: 200 });
+    expect(outline.filter((point) => point.cubicTo)).toHaveLength(8);
+    for (const [index, point] of source.entries()) {
+      const curve = point.cubicTo;
+      if (!curve) continue;
+      const moved = outline[index]!.cubicTo!;
+      expect(moved.steps).toBe(curve.steps);
+      expect(moved.x1).toBeCloseTo(curve.x1 + LENGTH + 100);
+      expect(moved.y1).toBeCloseTo(curve.y1 + 200);
+      expect(moved.x2).toBeCloseTo(curve.x2 + LENGTH + 100);
+      expect(moved.y2).toBeCloseTo(curve.y2 + 200);
+    }
+  });
+
   test('an open arrow has its outer point on the line end and round arm ends', () => {
     const component = lineComponent('<a:tailEnd type="arrow" w="sm" len="sm"/>', 28_575);
+    const curves = component.arrowheadsEmu![0]!.filter((point) => point.cubicTo);
+    expect(curves).toHaveLength(12);
+    expect(curves.every((point) => point.cubicTo!.steps === 1)).toBe(true);
     const points = tailPoints(component);
     expect(points[0]).toEqual({ along: 0, across: 0 });
     const alongs = points.map((point) => point.along);

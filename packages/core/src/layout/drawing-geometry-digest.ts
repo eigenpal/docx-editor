@@ -1,6 +1,7 @@
 // Digests of drawing geometry for the drawing layout reuse token. Split from
 // inline-drawing-source.ts, which joins these digests with the projection's scalar fields.
 
+import type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 
 // Scratch view used to fold a coordinate in by its exact IEEE-754 bits. Coordinates are not
@@ -45,6 +46,9 @@ export function vectorShapeLayoutToken(
       // Line ends and joins change the painted outline and its ink clip, not the points.
       component.strokeCap ?? '',
       component.strokeJoin ?? '',
+      // ECMA-376 Part 1, a:miter (20.1.8.43, CT_LineJoinMiterProperties).
+      // Changing only the limit can switch a sharp join to a bevel.
+      String(component.strokeMiterLimit ?? ''),
       // Gradient stops and placement are file-derived numbers and names: JSON is stable.
       component.fillGradient ? JSON.stringify(component.fillGradient) : '',
       component.fillPattern ? JSON.stringify(component.fillPattern) : '',
@@ -92,7 +96,7 @@ export function vectorShapeLayoutToken(
 /** The two FNV-1a accumulators {@link vectorShapeLayoutToken} folds every point stream into. */
 const HASH_SCRATCH = new Uint32Array(2);
 
-type EmuPoints = readonly Readonly<{ x: number; y: number }>[];
+type EmuPoints = readonly VectorShapePoint[];
 
 /** A standalone digest of one point list, for the wrap polygon. */
 export function pointsDigest(points: EmuPoints): string {
@@ -107,6 +111,18 @@ function foldPointsInto(points: EmuPoints, hash: Uint32Array): void {
   let hashA = hash[0]!;
   let hashB = hash[1]!;
   for (const point of points) {
+    // A short curve can have the same samples as a line. Include its controls so
+    // an edit cannot reuse a drawing with different vector output.
+    const curve = point.cubicTo;
+    if (curve) {
+      hashA = Math.imul(hashA ^ curve.steps, 0x0100_0193);
+      hashB = Math.imul(hashB ^ curve.steps, 0x0100_01b3);
+      for (const value of [curve.x1, curve.y1, curve.x2, curve.y2]) {
+        COORDINATE_SCRATCH[0] = value;
+        hashA = Math.imul(hashA ^ COORDINATE_BITS[0]!, 0x0100_0193);
+        hashB = Math.imul(hashB ^ COORDINATE_BITS[1]!, 0x0100_01b3);
+      }
+    }
     COORDINATE_SCRATCH[0] = point.x;
     hashA = Math.imul(hashA ^ COORDINATE_BITS[0]!, 0x0100_0193);
     hashB = Math.imul(hashB ^ COORDINATE_BITS[1]!, 0x0100_01b3);

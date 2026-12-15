@@ -1,3 +1,4 @@
+import { transformPath } from './drawing-vector-point.ts';
 import type { SourceCrop } from './drawing-projection.ts';
 import { RELATIONSHIPS_NAMESPACE_URI, type OoxmlElement } from './ooxml-tree.ts';
 import { legacyChromaKeyFilter } from './legacy-vml-chromakey.ts';
@@ -484,7 +485,12 @@ export function legacyBoxShape(
   const strokeHex = stroked ? ink.stroke.slice(1).toUpperCase() : null;
   const component = freezeVectorShapeComponent({
     subpathsEmu: outline.subpaths.map((subpath) =>
-      subpath.points.map((point) => ({ x: Math.round(point.x + dx), y: Math.round(point.y + dy) }))
+      // ECMA-376 Part 4, v:oval (19.1.2.13, CT_Oval) and v:roundrect (19.1.2.17,
+      // CT_RoundRect). Translate the ellipse and rounded corners with the box.
+      transformPath(subpath.points, (point) => ({
+        x: Math.round(point.x + dx),
+        y: Math.round(point.y + dy),
+      }))
     ),
     subpathsClosed: outline.subpaths.map((subpath) => subpath.closed),
     fillHex,

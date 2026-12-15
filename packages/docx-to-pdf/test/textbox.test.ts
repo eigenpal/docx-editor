@@ -75,6 +75,14 @@ async function exported(body: string) {
   }
 }
 
+test('a DrawingML ellipse keeps its curved text box outline', async () => {
+  const fill = '<a:solidFill><a:srgbClr val="2F1D79"/></a:solidFill>';
+  const oval = textbox(paragraph('Oval'), false, fill).replace('prst="rect"', 'prst="ellipse"');
+  const { stream, text } = await exported(`<w:p><w:r>${oval}</w:r></w:p>`);
+  expect(stream).toContain(' c h f');
+  expect(text).toContain('Oval');
+});
+
 test('a textbox paints its fill, then its clipped text, at its place in the drawing order', async () => {
   const fill = '<a:solidFill><a:srgbClr val="2F1D79"/></a:solidFill>';
   const { result, stream, text } = await exported(

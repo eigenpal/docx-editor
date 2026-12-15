@@ -9,8 +9,6 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
 import { flateStream, number as n, pageHeight } from './context.ts';
 
-type Point = Readonly<{ x: number; y: number }>;
-
 /** Bands of a soft edge, as shares of its radius from the edge, and their opacity. */
 const SOFT_EDGE_BANDS = 8;
 const SOFT_EDGE_REACH = 1.8;
@@ -50,18 +48,19 @@ function maskState(doc: PDFDocument, page: PDFPage, content: string, shading?: P
 }
 
 /**
- * A soft mask that fades the picture out over `radius` points inside the outline `clip`, in
+ * A soft mask that fades the picture out over `radius` points inside the outline `path`, in
  * page space: clear at the edge, half at nine tenths of the radius, whole beyond it, drawn as
  * nested bands of the outline stroked in grey.
  */
 export function softEdgeMask(
   doc: PDFDocument,
   page: PDFPage,
-  clip: readonly Point[],
+  path: string,
   radius: number
 ): string {
-  if (!(radius > 0) || clip.length < 3) return '';
-  const path = clip.map((v, i) => `${n(v.x)} ${n(v.y)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h';
+  // ECMA-376 Part 1, a:softEdge (20.1.8.53, CT_SoftEdgesEffect). Fade along
+  // the same outline used to clip the image, independent of page or cell cuts.
+  if (!(radius > 0) || !path) return '';
   const out = [`${path} W n 1 g ${path} f 1 j`];
   const sigma = 0.32 * radius;
   for (let band = SOFT_EDGE_BANDS - 1; band >= 0; band -= 1) {

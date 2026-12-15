@@ -1,3 +1,4 @@
+import type { VectorShapePoint } from './drawing-vector-point.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
 import type { DrawingChartSummary } from './chart-summary.ts';
 import { projectLegacyVml, type LegacyGraphicProjection } from './legacy-vml-projection.ts';
@@ -11,8 +12,7 @@ import { sanitizeHref } from './sinks.ts';
 import { readDistances } from './drawing-distances.ts';
 import { readBlipEffects, type DrawingImageEffects } from './drawing-image-effects.ts';
 import { freezeVectorShapeComponent } from './drawing-vector-freeze.ts';
-import { hostsTextboxStory } from './group-textbox-projection.ts';
-import type { GroupTextboxProjection } from './group-textbox-projection.ts';
+import { hostsTextboxStory, type GroupTextboxProjection } from './group-textbox-projection.ts';
 import { HYPERLINK_RELATIONSHIP_TYPE, type RelationshipTargetResolver } from './hyperlink.ts';
 import { resolveRelationship } from './relationships.ts';
 import { mergedDrawingLocks, shapeLocksOf } from './drawing-shape-locks.ts';
@@ -321,7 +321,7 @@ export interface PictureProjection {
   readonly transform: DrawingTransform;
   readonly presetGeometry: string | null;
   /** The clip ring of non-rectangular geometry, in the unit square of the extent. */
-  readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly clipUnit?: readonly VectorShapePoint[];
   /** Effects that change how the picture itself paints: a reflection, soft edges. */
   readonly frameEffects?: import('./drawing-picture-frame.ts').PictureFrameEffects;
 }

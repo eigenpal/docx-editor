@@ -16,7 +16,10 @@ const PNG_1X1 = Uint8Array.from(
   (c) => c.charCodeAt(0)
 );
 
-function input(spPrTail: string): Uint8Array {
+function input(
+  spPrTail: string,
+  geometry = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+): Uint8Array {
   const drawing = `<w:drawing
     xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
     xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -27,7 +30,7 @@ function input(spPrTail: string): Uint8Array {
     <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr>
     <pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
     <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm>
-    <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${spPrTail}</pic:spPr></pic:pic>
+    ${geometry}${spPrTail}</pic:spPr></pic:pic>
     </a:graphicData></a:graphic></wp:inline></w:drawing>`;
   return docx(`<w:p><w:r>${drawing}</w:r></w:p>`, {
     'word/_rels/document.xml.rels':
@@ -37,7 +40,7 @@ function input(spPrTail: string): Uint8Array {
   });
 }
 
-async function commandsOf(bytes: Uint8Array): Promise<string> {
+async function streamsOf(bytes: Uint8Array): Promise<string[]> {
   const result = await exportPdf(bytes, { useSystemFonts: false });
   expect(result.diagnostics).toEqual([]);
   const pdf = await PDFDocument.load(result.bytes);
@@ -47,9 +50,11 @@ async function commandsOf(bytes: Uint8Array): Promise<string> {
       value instanceof PDFRawStream
         ? [new TextDecoder().decode(decodePDFRawStream(value).decode())]
         : []
-    )
-    .filter((text) => text.includes(' Do'))
-    .join('\n');
+    );
+}
+
+async function commandsOf(bytes: Uint8Array): Promise<string> {
+  return (await streamsOf(bytes)).filter((text) => text.includes(' Do')).join('\n');
 }
 
 test('soft edges and a reflection paint through soft masks', async () => {
@@ -64,6 +69,42 @@ test('soft edges and a reflection paint through soft masks', async () => {
   // The picture through its soft edge, then its mirror image through the fade.
   expect(draws).toHaveLength(2);
   expect(draws[1]).toMatch(/ -\d+(\.\d+)? [\d.-]+ [\d.-]+ cm/);
+});
+
+test('a picture, its soft edge, and its reflection use the same curved outline', async () => {
+  const streams = await streamsOf(
+    input(
+      '<a:effectLst><a:softEdge rad="1270"/>' +
+        '<a:reflection stA="50000" endPos="40000" dir="5400000" sy="-100000" algn="bl"/>' +
+        '</a:effectLst>',
+      '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>'
+    )
+  );
+  const mask = streams.find((stream) => stream.includes('W n 1 g '))!;
+  const outline = mask.split(' W n ')[0]!;
+  expect(outline).toContain(' c h');
+  expect(mask).not.toContain(' l ');
+  expect(mask.split('\n').every((band) => band.includes(outline))).toBe(true);
+  const page = streams.find((stream) => stream.includes('/PictureMask'))!;
+  expect(page).toContain(`${outline} W n`);
+  expect(page.match(/ c h W n/g)).toHaveLength(2);
+  expect(page.match(/\/Im\d+ Do/g)).toHaveLength(2);
+});
+
+test('an outset picture stroke includes the peak between two samples', async () => {
+  const commands = await commandsOf(
+    input(
+      '<a:ln w="101600"><a:solidFill><a:srgbClr val="262626"/></a:solidFill></a:ln>',
+      `<a:custGeom><a:pathLst><a:path w="15" h="15">
+        <a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="12" y="0"/></a:lnTo>
+        <a:cubicBezTo><a:pt x="16" y="5"/><a:pt x="16" y="10"/><a:pt x="12" y="15"/></a:cubicBezTo>
+        <a:lnTo><a:pt x="0" y="15"/></a:lnTo><a:close/>
+      </a:path></a:pathLst></a:custGeom>`
+    )
+  );
+  // The curve reaches x = 15 at t = 1/2. The 8 pt outline lies outside the 100 pt picture.
+  const match = /q (\S+) \S+ (\S+) \S+ re W n/.exec(commands)!;
+  expect(Number(match[1]) + Number(match[2])).toBeCloseTo(72 + 100 + 8, 5);
 });
 
 test('a picture paints its shadow before the image and its outline after it', async () => {

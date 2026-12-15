@@ -2,6 +2,7 @@
 // transform, effects, hyperlink, vector shape, and the placeholder kind of a graphic that
 // does not render.
 
+import type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 import type { DrawingChartSummary } from '../store/package/chart-summary.ts';
 import type { DrawingImageEffects } from '../store/package/drawing-image-effects.ts';
 import type {
@@ -28,7 +29,7 @@ export interface DrawingGroupPictureRecord {
    * The ring that clips the picture, in the unit square of the picture's own frame, before the
    * picture flips and turns: the geometry of the member. Absent for a box.
    */
-  readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly clipUnit?: readonly VectorShapePoint[];
 }
 
 /**

@@ -1,13 +1,19 @@
+import {
+  recordArc,
+  transformPath,
+  visitStrokeSegments,
+  type VectorShapePoint,
+} from './drawing-vector-point.ts';
 import { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 import { DRAWINGML_MAIN_NAMESPACE_URI, type OoxmlElement } from './ooxml-tree.ts';
 
-type Point = Readonly<{ x: number; y: number }>;
+type Point = VectorShapePoint;
 type EndType = 'triangle' | 'stealth' | 'diamond' | 'oval' | 'arrow';
 type End = { type: EndType; width: Size; length: Size };
 type Size = 'sm' | 'med' | 'lg';
 
 const END_TYPES: ReadonlySet<string> = new Set(['triangle', 'stealth', 'diamond', 'oval', 'arrow']);
-/** Vertices of an oval line end; enough for a smooth outline at line-end sizes. */
+/** Samples of an oval line end for bounds and hit testing. */
 const OVAL_POINTS = 16;
 /** Segments of the round cap on each arm of an open arrow. */
 const CAP_SEGMENTS = 6;
@@ -59,12 +65,18 @@ function endOutline(tip: Point, ux: number, uy: number, end: End, strokeWidth: n
         at(length / 2, 0),
       ];
     case 'oval': {
-      const points: Point[] = [tip];
+      // ECMA-376 Part 1, a:headEnd (20.1.8.38) and a:tailEnd (20.1.8.57),
+      // CT_LineEndProperties. Draw the oval (20.1.10.33, ST_LineEndType)
+      // about the line end, then turn its samples and controls together.
+      const points: Point[] = [{ x: 0, y: 0 }];
+      const step = (2 * Math.PI) / OVAL_POINTS;
       for (let index = 0; index <= OVAL_POINTS; index += 1) {
-        const angle = (index / OVAL_POINTS) * Math.PI * 2;
-        points.push(at((Math.cos(angle) * length) / 2, Math.sin(angle) * half));
+        const angle = index * step;
+        points.push({ x: (Math.cos(angle) * length) / 2, y: Math.sin(angle) * half });
+        if (index && index % 2 === 0)
+          recordArc(points, 2, length / 2, half, angle - 2 * step, angle);
       }
-      return points;
+      return transformPath(points, ({ x, y }) => at(x, y));
     }
     case 'arrow':
       return openArrow(
@@ -143,22 +155,23 @@ function openArrow(
   const nAlong = spread / arm;
   const nAcross = reach / arm;
   const cap = (sign: 1 | -1, outerFirst: boolean): Point[] => {
+    // ECMA-376 Part 1, ST_LineEndType (20.1.10.33). The open arrow has two
+    // round arm ends. Trace each semicircle in the direction of its outline.
     const centreAlong = -miter - reach;
     const centreAcross = sign * spread;
     const points: Point[] = [];
+    const step = (outerFirst ? 1 : -1) * (Math.PI / CAP_SEGMENTS);
     for (let index = 0; index <= CAP_SEGMENTS; index += 1) {
-      const step = outerFirst ? index : CAP_SEGMENTS - index;
-      const angle = (step / CAP_SEGMENTS) * Math.PI;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      points.push(
-        at(
-          centreAlong + radius * (cos * nAlong + sin * dAlong),
-          centreAcross + sign * radius * (cos * nAcross + sin * dAcross)
-        )
-      );
+      const angle = ((outerFirst ? index : CAP_SEGMENTS - index) / CAP_SEGMENTS) * Math.PI;
+      points.push({ x: Math.cos(angle), y: Math.sin(angle) });
+      if (index) recordArc(points, 1, 1, 1, angle - step, angle);
     }
-    return points;
+    return transformPath(points, ({ x, y }) =>
+      at(
+        centreAlong + radius * (x * nAlong + y * dAlong),
+        centreAcross + sign * radius * (x * nAcross + y * dAcross)
+      )
+    );
   };
   return [at(0, 0), ...cap(1, true), at(-2 * miter, 0), ...cap(-1, false)];
 }
@@ -172,13 +185,14 @@ export interface LineEndProjection {
 
 /**
  * Bounded line ends of the supported types. Unknown visible decorations refuse the shape.
- * The returned paths are for stroking only: a filled path keeps its own outline.
+ * Only a stroke-only path stops short. A filled path keeps its own outline.
  */
 export function projectLineArrowheads(
   paths: readonly (readonly Point[])[],
   closed: readonly boolean[],
   line: OoxmlElement | null,
-  strokeWidth: number
+  strokeWidth: number,
+  strokeOnly: boolean
 ): LineEndProjection | null {
   const ends: { head?: End; tail?: End } = {};
   const size = (value: string | undefined): Size | null =>
@@ -215,29 +229,34 @@ export function projectLineArrowheads(
       continue;
     }
     let trimmed = points;
+    if (strokeOnly && ends.head)
+      trimmed = shortenStart(trimmed, endSetback(ends.head, strokeWidth));
+    const tailSetback = strokeOnly && ends.tail ? endSetback(ends.tail, strokeWidth) : 0;
+    if (tailSetback > 0) {
+      const reversed = [...trimmed].reverse();
+      const shortened = shortenStart(reversed, tailSetback);
+      if (shortened !== reversed) trimmed = [...shortened].reverse();
+    }
+    // ECMA-376 Part 1, a:headEnd (20.1.8.38) and a:tailEnd (20.1.8.57),
+    // CT_LineEndProperties. Follow the painted tangent at each end. A shortened
+    // shaft uses samples. Its original curve no longer ends at the trimmed point.
+    const normals: { head?: Point; tail?: Point } = {};
+    visitStrokeSegments(points, false, trimmed === points, (_a, _b, entry, exit) => {
+      normals.head ??= entry;
+      normals.tail = exit;
+    });
     for (const side of ['head', 'tail'] as const) {
       const end = ends[side];
-      if (!end) continue;
-      const ordered = side === 'head' ? points : [...points].reverse();
-      const tip = ordered[0]!;
-      const next = ordered.find((point) => point.x !== tip.x || point.y !== tip.y);
-      if (!next) continue;
-      const distance = Math.hypot(tip.x - next.x, tip.y - next.y);
-      const outline = endOutline(
-        tip,
-        (tip.x - next.x) / distance,
-        (tip.y - next.y) / distance,
-        end,
-        strokeWidth
-      );
+      const normal = normals[side];
+      if (!end || !normal) continue;
+      const point = side === 'head' ? points[0]! : points[points.length - 1]!;
+      const sign = side === 'head' ? -1 : 1;
+      // The tip starts a separate path. Never copy a shaft's curve onto it.
+      const tip = { x: point.x, y: point.y };
+      const outline = endOutline(tip, sign * normal.y, -sign * normal.x, end, strokeWidth);
       if (!outline.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y)))
         return null;
       arrows.push(outline);
-      const setback = endSetback(end, strokeWidth);
-      trimmed =
-        side === 'head'
-          ? shortenStart(trimmed, setback)
-          : [...shortenStart([...trimmed].reverse(), setback)].reverse();
     }
     stroked.push(trimmed);
   }

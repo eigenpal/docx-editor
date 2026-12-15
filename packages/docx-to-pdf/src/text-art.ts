@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { PDFDocument, PDFName, type PDFPage } from 'pdf-lib';
 import type { SemanticDrawingVisit } from '@docx-editor.dev/core/layout';
 import { color, number as n, pageHeight, rect, Commands, Work } from './context.ts';
+import { vectorPathWriter } from './vector-path.ts';
 import { vectorComponentOps } from './vector-shapes.ts';
 
 const ARITY: Readonly<Record<string, number>> = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
@@ -94,15 +95,7 @@ export function paintTextArt(
   if (art.components) {
     // An installed text art layout drew the text as vector components in box EMU.
     const unit = 12700;
-    const path = (points: readonly Readonly<{ x: number; y: number }>[], closed: boolean) => {
-      const commands: string[] = [];
-      for (const [index, point] of points.entries()) {
-        work.tick();
-        commands.push(`${n(point.x / unit)} ${n(point.y / unit)} ${index === 0 ? 'm' : 'l'}`);
-      }
-      if (closed && points.length) commands.push('h');
-      return commands.join(' ');
-    };
+    const path = vectorPathWriter(work, unit);
     const states = new Map<string, string>();
     const out = new Commands(work);
     out.push(clip, turn, '0 J 0 j 4 M [] 0 d');

@@ -3,6 +3,7 @@
 // flow. It reuses the frame a legacy text box paints with, so layout and both painters treat
 // the two the same way.
 
+import { transformPath, type VectorShapePoint } from './drawing-vector-point.ts';
 import type { TextboxLegacyFrame } from './drawing-shape-projection.ts';
 import { readShapeGeometry, shapeRotationDegrees } from './drawing-shape-geometry.ts';
 import { findDirectChild } from './drawing-shape-readers.ts';
@@ -110,7 +111,7 @@ export function drawingTextboxFrame(
   if (!rectangle) {
     const geometry = readShapeGeometry(spPr, extent);
     if (!geometry) return null;
-    const subpaths: { x: number; y: number }[][] = [];
+    const subpaths: VectorShapePoint[][] = [];
     let points = 0;
     for (const path of geometry.paths) {
       if (path.fill === 'none') continue;
@@ -118,7 +119,7 @@ export function drawingTextboxFrame(
         points += subpath.points.length;
         if (points > MAX_OUTLINE_POINTS) return null;
         subpaths.push(
-          subpath.points.map((point) => ({
+          transformPath(subpath.points, (point) => ({
             x: flipH ? 1 - point.x / cx : point.x / cx,
             y: flipV ? 1 - point.y / cy : point.y / cy,
           }))

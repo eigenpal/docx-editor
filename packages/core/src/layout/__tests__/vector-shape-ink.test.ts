@@ -21,6 +21,7 @@ function record(
     readonly paintBounds?: LayoutBox;
     readonly closed?: boolean;
     readonly stroke?: boolean;
+    readonly miterLimit?: number;
     readonly arrowheads?: readonly Path[];
   } = {}
 ): InlineDrawingRecord {
@@ -37,6 +38,9 @@ function record(
           strokeHex: options.stroke === false ? null : '000000',
           strokeAlpha: 1,
           strokeWidthEmu: 9525,
+          ...(options.miterLimit
+            ? { strokeJoin: 'miter', strokeMiterLimit: options.miterLimit }
+            : {}),
           ...(options.arrowheads ? { arrowheadsEmu: options.arrowheads } : {}),
         },
       ],
@@ -124,6 +128,7 @@ describe('vectorShapeInkClip', () => {
       { x: EXTENT / 2 + EXTENT / 4, y: (EXTENT / 4) * Math.sqrt(3) },
     ];
     expect(growth(record([apex])).top).toBeCloseTo(2 * HALF_STROKE, 9);
+    expect(growth(record([apex], { miterLimit: 1 })).top).toBeCloseTo(HALF_STROKE / 2, 9);
     // A 10 degree apex exceeds the limit and is bevelled: the segment edges bound it.
     const spike: Path = [
       { x: EXTENT / 2 - EXTENT * Math.sin(Math.PI / 36), y: EXTENT * Math.cos(Math.PI / 36) },

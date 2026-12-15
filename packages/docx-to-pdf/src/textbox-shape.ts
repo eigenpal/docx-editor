@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // negative angle in PDF space, about the same point.
 
 import type { LayoutBox, TextboxOutlineProjection } from '@docx-editor.dev/core/layout';
+import { pathWriter } from './vector-path.ts';
 import { number as n } from './context.ts';
 
 /** Control distance of a cubic quarter circle, as a share of its radius. */
@@ -51,10 +52,14 @@ export function outlinePath(
     sin = Math.sin(radians);
   const cx = box.x + box.width / 2,
     cy = box.y + box.height / 2;
-  const P = (x: number, y: number) => {
+  const project = (x: number, y: number) => {
     const dx = left + x - cx,
       dy = top + y - cy;
-    return `${n(cx + dx * cos - dy * sin)} ${n(pageHeight - (cy + dx * sin + dy * cos))}`;
+    return [cx + dx * cos - dy * sin, pageHeight - (cy + dx * sin + dy * cos)] as const;
+  };
+  const P = (x: number, y: number) => {
+    const [px, py] = project(x, y);
+    return `${n(px)} ${n(py)}`;
   };
   if (outline.kind === 'ellipse') {
     const rx = width / 2,
@@ -88,11 +93,7 @@ export function outlinePath(
       `${P(k, height)} ${P(0, height - k)} ${P(0, height - r)} c h`,
     ].join(' ');
   }
-  // Polygon points are shares of the box; every subpath is closed.
-  return outline.subpaths
-    .map(
-      (points) =>
-        points.map((p, k) => `${P(p.x * width, p.y * height)} ${k ? 'l' : 'm'}`).join(' ') + ' h'
-    )
-    .join(' ');
+  // Coordinates and controls are shares of the box. All text box outlines close.
+  const path = pathWriter((x, y) => project(x * width, y * height));
+  return outline.subpaths.map((points) => path(points, true)).join(' ');
 }

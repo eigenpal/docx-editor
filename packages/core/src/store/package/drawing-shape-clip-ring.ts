@@ -1,6 +1,8 @@
 // The ring that the geometry of a shape clips a picture to: a shape with a picture fill, or
 // a picture member of a group.
 
+import { transformPath, type VectorShapePoint } from './drawing-vector-point.ts';
+import type { EvaluatedGeometry } from './drawing-geometry-engine.ts';
 import { readShapeGeometry } from './drawing-shape-geometry.ts';
 import { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 import { DRAWINGML_MAIN_NAMESPACE_URI, type OoxmlElement } from './ooxml-tree.ts';
@@ -13,20 +15,32 @@ const MAX_CLIP_POINTS = 1024;
 export function shapeClipRing(
   spPr: OoxmlElement,
   extent: Readonly<{ cx: number; cy: number }>
-): readonly Readonly<{ x: number; y: number }>[] | null {
+): readonly VectorShapePoint[] | null {
   const geometry = readShapeGeometry(spPr, extent);
-  if (!geometry) return null;
+  return geometry ? geometryClipRing(geometry, extent) : null;
+}
+
+/** ECMA-376 Part 1, a:blipFill (20.1.8.14, CT_BlipFillProperties). A picture and
+ * a picture-filled shape use the same normalized outline, including curve controls. */
+export function geometryClipRing(
+  geometry: EvaluatedGeometry,
+  extent: Readonly<{ cx: number; cy: number }>
+): readonly VectorShapePoint[] | null {
   const outlines = geometry.paths
     .filter((path) => path.fill !== 'none')
     .flatMap((path) => path.subpaths);
   if (outlines.length !== 1) return null;
   const points = outlines[0]!.points;
   if (points.length < 3 || points.length > MAX_CLIP_POINTS) return null;
-  const ring = points.map((point) =>
-    Object.freeze({ x: point.x / extent.cx, y: point.y / extent.cy })
-  );
+  const ring = transformPath(points, (point) => ({
+    x: point.x / extent.cx,
+    y: point.y / extent.cy,
+  }));
+  if (!ring.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))) return null;
+  for (const point of ring) Object.freeze(point);
   const rectangle =
     ring.length === 4 &&
+    !ring.some((point) => point.cubicTo) &&
     ring.every((point) => (point.x === 0 || point.x === 1) && (point.y === 0 || point.y === 1));
   return rectangle ? null : Object.freeze(ring);
 }
