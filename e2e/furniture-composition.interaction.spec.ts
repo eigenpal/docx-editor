@@ -207,3 +207,28 @@ test.describe('composition beside non-editable painted text (#2227)', () => {
     await expect.poll(() => bodyTexts(page)).toEqual([`${TEXT}1hello`]);
   });
 });
+
+for (const [kind, tab, text] of [
+  ['custom', '<w:tab/>', '\t'],
+  ['absolute', '<w:ptab w:alignment="right" w:relativeTo="margin" w:leader="dot"/>', ''],
+] as const) {
+  test(`composition at the start of a line with ${kind} tab leaders stays in that paragraph`, async ({
+    page,
+  }, testInfo) => {
+    const tabs = '<w:tabs><w:tab w:val="right" w:pos="6000" w:leader="dot"/></w:tabs>';
+    await open(
+      page,
+      testInfo.config.metadata.reactPort ?? 5273,
+      `<w:p>${run(TEXT)}</w:p><w:p><w:pPr>${tabs}</w:pPr>${run('Title')}<w:r>${tab}</w:r>${run('1')}</w:p>`
+    );
+    const bounds = await fragmentBox(page, 1);
+    await page.mouse.click(bounds.x + 4, bounds.y + bounds.height / 2);
+    await page.keyboard.press('Home');
+    await composeKorean(page);
+    await expect.poll(() => bodyTexts(page)).toEqual([TEXT, `안녕하세요Title${text}1`]);
+    const leader = page.locator('[data-docx-tab-leader] > span');
+    await expect(leader).toBeVisible();
+    await expect(leader).toHaveText('');
+    await expect(leader).toHaveAttribute('data-docx-marker-text', /^\.+$/);
+  });
+}

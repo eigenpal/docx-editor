@@ -261,7 +261,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type and format Chinese, Japanese, and Korean text with your operating system input method. Backspace clears the last letter of a Korean composition before it deletes preceding text. Vertical text displays only in table cells.',
+      'Use your input method for Chinese, Japanese, and Korean text, including on lines with tab leaders. Backspace clears the last letter of a Korean composition before it deletes preceding text. Vertical text displays only in table cells.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {

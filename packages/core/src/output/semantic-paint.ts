@@ -1283,7 +1283,7 @@ function paintTabLeader(
   fragment: ParagraphFragmentRecord,
   line: LineRecord,
   span: StyleSpanRecord,
-  ctx: PaintContext
+  ctx: DrawingPaintHostContext
 ): HTMLElement | null {
   const glyph = span.tabLeader ? TAB_LEADER_GLYPH.get(span.tabLeader) : undefined;
   if (!glyph || span.box.width <= 0) return null;
@@ -1361,7 +1361,11 @@ function paintTabLeader(
     advancePt
   );
   glyphs.style.marginLeft = `${pattern.offsetPt * scale}px`;
-  glyphs.textContent = glyph.repeat(pattern.count); // SAFE: textContent, never innerHTML
+  // ECMA-376 Part 1 §17.3.1.37 w:tab (CT_TabStop), §17.18.85 leader (ST_TabTlc).
+  // Both w:tab (CT_Empty, §17.3.3.32) and w:ptab (CT_PTab, §17.3.3.23,
+  // ST_PTabLeader §17.18.72) can have leaders. A text node for the leader
+  // can interrupt composition at the start of the line.
+  setFurnitureText(glyphs, glyph.repeat(pattern.count), ctx.furnitureTextAsAttribute);
   // No tracking on top of the glyph's own advance — the leader is plain repeated
   // punctuation, and inherited letter-spacing would re-space it.
   glyphs.style.letterSpacing = '0';
@@ -1894,7 +1898,7 @@ export function paintSemanticLayout(
  *
  * Internal editor-to-output seam. Standalone consumers use {@link paintSemanticLayout}.
  *
- * The editing surface puts the text of list markers, paragraph and line-break marks, and
+ * The editing surface puts the text of tab leaders, list markers, paragraph and line-break marks, and
  * break labels in an attribute that the engine sheet draws (see `setFurnitureText`). Such a
  * text node near an empty editable line makes the browser lose an input-method composition
  * there (#2227). Standalone paint keeps the text nodes.
