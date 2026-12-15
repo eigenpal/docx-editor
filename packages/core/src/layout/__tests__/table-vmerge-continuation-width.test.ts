@@ -293,19 +293,43 @@ describe.each([
     ['w:moveFromRangeStart', beforeRows(`<w:moveFromRangeStart ${REVISION} w:name="m"/>`)],
     ['w:moveToRangeEnd', beforeRows('<w:moveToRangeEnd w:id="1"/>')],
     ['w:customXmlInsRangeStart', beforeRows(`<w:customXmlInsRangeStart ${REVISION}/>`)],
-    ['w:moveTo', aroundC('moveTo')],
+  ])('keeps the width of a continuation in a table with %s', (_markup, mark) => {
+    const xml = mark(table([head(), continuation(4000), plain()], fixed));
+    expect(unmergedLastRowWidths(tableFragment(xml))).toEqual([200, 100]);
+  });
+
+  // Revisions and ranges in paragraph content leave the rows and cells of the merge as they are.
+  test.each<[string, (xml: string) => string]>([
+    ['w:moveTo in a paragraph', aroundC('moveTo')],
     ['w:ins in a paragraph', aroundC('ins')],
+    ['w:del in a paragraph', aroundC('del')],
     [
-      'w14:conflictIns',
+      'w:rPrChange in a paragraph',
+      (xml) =>
+        xml.replace(
+          /<w:r><w:t>C<\/w:t><\/w:r>/,
+          `<w:r><w:rPr><w:b/><w:rPrChange ${REVISION}><w:rPr/></w:rPrChange></w:rPr><w:t>C</w:t></w:r>`
+        ),
+    ],
+    [
+      'w14:conflictIns in a paragraph',
       (xml) =>
         xml.replace(
           /<w:r><w:t>C<\/w:t><\/w:r>/,
           (run) => `<w14:conflictIns xmlns:w14="${W14}" ${REVISION}>${run}</w14:conflictIns>`
         ),
     ],
-  ])('keeps the width of a continuation in a table with %s', (_markup, mark) => {
+    [
+      'a bookmark between the rows of the merge',
+      (xml) =>
+        xml.replace(
+          '</w:tr><w:tr>',
+          '</w:tr><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/><w:tr>'
+        ),
+    ],
+  ])('ignores the width of a continuation in a table with %s', (_markup, mark) => {
     const xml = mark(table([head(), continuation(4000), plain()], fixed));
-    expect(unmergedLastRowWidths(tableFragment(xml))).toEqual([200, 100]);
+    expect(unmergedLastRowWidths(tableFragment(xml))).toEqual([100, 100]);
   });
 
   test('ignores the width in a nested table', () => {

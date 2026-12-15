@@ -115,7 +115,7 @@ export function planTableFormatting(
   let certainHeads = new Map<number, CellWidthClaim>();
   for (const rowNode of rows) {
     if (rowNode.kind !== 'tableRow') {
-      if (rowNode.kind !== 'textValue') certainHeads = new Map();
+      if (!isRangeMarker(rowNode)) certainHeads = new Map();
       continue;
     }
     const plan = planTableRow(rowNode, displayMode, authorFilter);
@@ -134,7 +134,7 @@ export function planTableFormatting(
       if (rowIsCertain && merge === 'restart') below.set(claim.start, claim);
       if (rowIsCertain && merge === 'continue' && head?.span === claim.span) {
         below.set(claim.start, head);
-        // Measured Word tables give a certain continuation's w:tcW (Part 1, 17.4.71) no width.
+        // A certain continuation's w:tcW (Part 1, 17.4.71) sets no column width.
         if (mergeColumnsHaveWidth(head, gridWidths)) continue;
       }
       claims.push(claim);
@@ -216,7 +216,7 @@ const REVISION_ELEMENTS = new Set([
 ]);
 const plainSubtrees = new WeakMap<OoxmlNode, boolean>();
 
-/** Revisions (Part 1, 17.13.5), hidden rows and wrapped cells make Word's merges uncertain. */
+/** Structural revisions (Part 1, 17.13.5), hidden rows and wrapped cells make a merge uncertain. */
 function subtreeIsPlain(root: OoxmlNode): boolean {
   if (root.kind === 'textValue') return true;
   const known = plainSubtrees.get(root);
@@ -225,12 +225,35 @@ function subtreeIsPlain(root: OoxmlNode): boolean {
   const pending: OoxmlNode[] = [root];
   while (plain && pending.length > 0) {
     const node = pending.pop()!;
-    if (node.kind === 'textValue' || (node !== root && isWmlElement(node, 'tbl'))) continue;
+    // Paragraph content (w:p, Part 1, 17.3.1.22) cannot change the rows or cells of the merge.
+    if (node.kind === 'textValue' || node.kind === 'paragraph') continue;
+    if (node !== root && isWmlElement(node, 'tbl')) continue;
     plain = !isRevision(node) && (node.kind !== 'tableRow' || rowIsPlain(node));
     for (const child of node.children) pending.push(child);
   }
   plainSubtrees.set(root, plain);
   return plain;
+}
+
+/**
+ * Bookmarks (Part 1, 17.13.6.2), comment ranges (17.13.4.4), permissions (17.13.7.2) and
+ * proofing marks (17.13.8.1) between rows mark a range. They do not end a merge.
+ */
+const RANGE_MARKERS = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'permStart',
+  'permEnd',
+  'proofErr',
+]);
+
+function isRangeMarker(node: OoxmlNode): boolean {
+  return (
+    node.kind === 'textValue' ||
+    (node.namespaceUri === WML_NAMESPACE_URI && RANGE_MARKERS.has(node.localName))
+  );
 }
 
 function isRevision(node: OoxmlElement): boolean {
