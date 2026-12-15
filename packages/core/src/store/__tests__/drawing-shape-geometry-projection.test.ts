@@ -2,6 +2,7 @@
 // fill modes, turned group members, gradient fills, and drawing canvases.
 
 import { describe, expect, test } from 'bun:test';
+import { PIC_NAMESPACE_URI, RELATIONSHIPS_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import { readOoxmlPart, WML_NAMESPACE_URI } from '../index.ts';
 import {
   indexInlineDrawingProjectionsInPart,
@@ -358,6 +359,87 @@ describe('drawing canvases', () => {
     expect(first.fillHex).toBe('FFFFCC');
     expect(first.strokeHex).toBe('000000');
     expect(first.strokeWidthEmu).toBe(6350);
+  });
+
+  const picture = (id: number, x: number) =>
+    `<pic:pic xmlns:pic="${PIC_NAMESPACE_URI}" xmlns:r="${RELATIONSHIPS_NAMESPACE_URI}">` +
+    `<pic:nvPicPr><pic:cNvPr id="${id}" name="Photo"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch/></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="${x}" y="50000"/><a:ext cx="500000" cy="200000"/></a:xfrm>` +
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>';
+
+  test('a picture alone occupies its own canvas rectangle', () => {
+    const [item] = projectDrawingsInPart(parsePart(canvas(picture(2, 4100000))));
+    expect(item?.diagnostics).toEqual([]);
+    expect(item?.groupPicture?.embeddedRelationshipId).toBe('rId2');
+    expect(item?.groupPicture?.frameEmu).toEqual({ x: 4100000, y: 50000, cx: 500000, cy: 200000 });
+    expect(item?.vectorShape).toBeNull();
+  });
+
+  test('canvas pictures preserve text and the order of the surrounding shapes', () => {
+    const members =
+      box(2, 0, 'First') +
+      picture(3, 1500000) +
+      arrow(4, 2100000) +
+      picture(5, 3100000) +
+      box(6, 3700000, 'Last');
+    const [item] = projectDrawingsInPart(parsePart(canvas(members)));
+    expect(item?.diagnostics).toEqual([]);
+    expect(item?.groupPicture?.embeddedRelationshipId).toBe('rId3');
+    expect(item?.groupPictureLayers?.map((p) => p.embeddedRelationshipId)).toEqual(['rId5']);
+    expect(item?.vectorShape?.components.map((c) => c.picturesBelow)).toEqual([0, 1, undefined]);
+    expect(item?.groupTextboxes?.map((m) => m.frameEmu.x)).toEqual([0, 3700000]);
+  });
+
+  test('a picture in a nested group maps from child space to canvas space once', () => {
+    const nested =
+      '<wpg:wgp><wpg:grpSpPr><a:xfrm>' +
+      '<a:off x="1000000" y="50000"/><a:ext cx="2000000" cy="600000"/>' +
+      '<a:chOff x="50000" y="25000"/><a:chExt cx="1000000" cy="300000"/>' +
+      '</a:xfrm></wpg:grpSpPr>' +
+      picture(2, 100000) +
+      '</wpg:wgp>';
+    const [item] = projectDrawingsInPart(parsePart(canvas(nested)));
+    expect(item?.groupPicture?.frameEmu).toEqual({
+      x: 1100000,
+      y: 100000,
+      cx: 1000000,
+      cy: 400000,
+    });
+  });
+
+  test('a canvas picture places its fill below the raster and its outline above it', () => {
+    const framed = picture(2, 0).replace(
+      '</pic:spPr>',
+      '<a:solidFill><a:srgbClr val="123456"/></a:solidFill>' +
+        '<a:ln w="12700"><a:solidFill><a:srgbClr val="001122"/></a:solidFill></a:ln></pic:spPr>'
+    );
+    const [item] = projectDrawingsInPart(parsePart(canvas(framed)));
+    const [under, over] = item?.vectorShape?.components ?? [];
+    expect(under).toMatchObject({ picturesBelow: 0, fillHex: '123456', strokeHex: null });
+    expect(over).toMatchObject({ fillHex: null, strokeHex: '001122' });
+    expect(over?.picturesBelow).toBeUndefined();
+  });
+
+  test('a hidden picture does not hide a visible canvas label', () => {
+    const hidden = picture(2, 0).replace('name="Photo"', 'name="Photo" hidden="1"');
+    const [item] = projectDrawingsInPart(parsePart(canvas(hidden + box(3, 0, 'Label'))));
+    expect(item?.groupPicture).toBeNull();
+    expect(item?.groupTextboxes).toHaveLength(1);
+  });
+
+  test('unsupported canvas pictures keep the fallback for the whole drawing', () => {
+    for (const invalid of [
+      picture(2, 0).replace('r:embed="rId2"', ''),
+      picture(2, 0).replace('a:stretch', 'a:tile'),
+      picture(2, 0).replace('r:embed', 'r:link'),
+      picture(2, 900000000),
+    ]) {
+      const [item] = projectDrawingsInPart(parsePart(canvas(box(3, 0, 'Story') + invalid)));
+      expect(item?.groupPicture).toBeNull();
+      expect(item?.vectorShape).toBeNull();
+      expect(item?.groupTextboxes).toBeUndefined();
+    }
   });
 
   test('a canvas with a member outside the subset keeps its placeholder', () => {

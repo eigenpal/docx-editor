@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Keep text above floating tables when only extra line spacing overlaps them. Correct empty cell widths, section breaks, picture sizes, and the alignment of text and list numbers in exported PDFs.
+Keep text clear of floating tables and correct empty cell widths and section breaks. Show embedded pictures in drawing canvases and correct picture sizes, text alignment, and list numbers in exported PDFs.

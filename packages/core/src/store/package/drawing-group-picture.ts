@@ -177,12 +177,25 @@ export function readGroupPicture(
   if (!flattened) return null;
   const pictures: GroupPictureProjection[] = [];
   for (const { member, space } of flattened) {
-    const source = pictureSourceOf(member);
-    const picture = source ? readPictureMember(member, source, space, extent) : null;
+    const picture = projectMemberPicture(member, space, extent);
     if (picture) pictures.push(picture);
   }
   if (pictures.length === 0) return null;
   return { picture: pictures[0]!, pictures: Object.freeze(pictures) };
+}
+
+/**
+ * Use the same transform and bounds for a picture in a group or a canvas.
+ * ECMA-376 Part 1 §20.2.2.5 pic:pic (CT_Picture), §20.2.2.1 pic:blipFill
+ * (CT_BlipFillProperties), §20.1.8.13 a:blip (CT_Blip).
+ */
+export function projectMemberPicture(
+  member: OoxmlElement,
+  space: GroupSpace,
+  extent: Readonly<{ cx: number; cy: number }>
+): GroupPictureProjection | null {
+  const source = pictureSourceOf(member);
+  return source ? readPictureMember(member, source, space, extent) : null;
 }
 
 /** The picture fill of a member and the shape properties that place it. */

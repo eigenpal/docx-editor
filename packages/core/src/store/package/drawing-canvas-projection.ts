@@ -1,11 +1,15 @@
-// Read-only projection of a drawing canvas (`wpc:wpc`): the frame that holds shapes, lines and
-// connectors on. Members place themselves in the canvas extent in EMU, one to one; a nested
+// Read-only projection of a drawing canvas (`wpc:wpc`): the frame that holds pictures, shapes,
+// lines, and connectors. Members place themselves in the canvas extent in EMU, one to one; a nested
 // `wpg:wgp` group maps its child space onto its own box. Member shapes paint as vector
 // components and their text box stories lay out as group member stories.
 //
-// A canvas renders whole or not at all: a member outside the supported subset (a picture,
-// ink, a nested canvas, an unsupported shape) leaves the canvas to its placeholder.
+// A canvas renders whole or not at all: an unsupported member such as ink or a nested
+// canvas leaves the canvas to its placeholder.
 
+import { groupSpacePlacement } from './drawing-group-members.ts';
+import { groupPictureFrame } from './drawing-group-picture-outline.ts';
+import { shapeClipLeftOut } from './drawing-shape-clip-ring.ts';
+import { projectMemberPicture, type GroupPictureProjection } from './drawing-group-picture.ts';
 import { groupFillOf } from './drawing-group-fill.ts';
 import {
   findGraphicData,
@@ -33,8 +37,16 @@ import {
   projectMemberStory,
   type GroupTextboxProjection,
 } from './group-textbox-projection.ts';
-import { schemaAttributeValue, WPS_NAMESPACE_URI } from './ooxml-drawing-rules.ts';
-import { DRAWINGML_MAIN_NAMESPACE_URI, type OoxmlElement } from './ooxml-tree.ts';
+import {
+  parseSchemaBoolean,
+  schemaAttributeValue,
+  WPS_NAMESPACE_URI,
+} from './ooxml-drawing-rules.ts';
+import {
+  DRAWINGML_MAIN_NAMESPACE_URI,
+  PIC_NAMESPACE_URI,
+  type OoxmlElement,
+} from './ooxml-tree.ts';
 
 export const WPC_GRAPHIC_DATA_URI =
   'http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas';
@@ -46,6 +58,7 @@ const MAX_CANVAS_MEMBERS = 256;
 const MAX_CANVAS_POINTS = 32_768;
 
 export interface CanvasProjection {
+  readonly pictures: readonly GroupPictureProjection[];
   readonly vectorShape: VectorShapeProjection | null;
   readonly groupTextboxes: readonly GroupTextboxProjection[] | null;
 }
@@ -64,6 +77,8 @@ interface Placement {
 }
 
 interface CanvasOutput {
+  readonly extent: Readonly<{ cx: number; cy: number }>;
+  readonly pictures: GroupPictureProjection[];
   readonly components: VectorShapeComponent[];
   readonly texts: GroupTextboxProjection[];
   members: number;
@@ -208,6 +223,70 @@ function projectMember(
   return true;
 }
 
+// The canvas extension uses a:graphicData (CT_GraphicalObjectData, ECMA-376 Part 1
+// §20.1.2.2.17). Its direct members use the coordinates of wp:extent (CT_PositiveSize2D,
+// §20.4.2.7). A nested group's placement already includes the child origin and scale.
+function addPicture(
+  member: OoxmlElement,
+  placement: Placement,
+  out: CanvasOutput,
+  pointBudget: { remaining: number },
+  context: CanvasContext
+): boolean {
+  // A hidden pic:cNvPr (CT_NonVisualDrawingProps, §20.2.2.3) hides this member only.
+  const info = child(child(member, PIC_NAMESPACE_URI, 'nvPicPr'), PIC_NAMESPACE_URI, 'cNvPr');
+  if (info && parseSchemaBoolean(schemaAttributeValue(info.attributes, 'hidden')) === true)
+    return true;
+
+  // a:xfrm (CT_Transform2D, §20.1.7.6) places a:off (CT_Point2D, §20.1.7.4)
+  // and a:ext (CT_PositiveSize2D, §20.1.7.3) in that space.
+  const space = {
+    shift: { x: placement.x, y: placement.y },
+    childOffset: { x: 0, y: 0 },
+    scaleX: placement.scaleX,
+    scaleY: placement.scaleY,
+  };
+  const picture = projectMemberPicture(member, space, out.extent);
+  const box = childTransform(member);
+  const properties = child(member, PIC_NAMESPACE_URI, 'spPr');
+  if (
+    !picture?.embeddedRelationshipId ||
+    !box ||
+    !properties ||
+    shapeClipLeftOut(properties, box.extent)
+  )
+    return false;
+
+  // pic:spPr (CT_ShapeProperties, §20.2.2.6) supplies the fill under the image
+  // and a:ln (CT_LineProperties, §20.1.2.2.24) supplies its outline above it.
+  const turn = shapeRotationDegrees(shapeTransformElement(member)) ?? 0;
+  const place = groupSpacePlacement(box, space, turn);
+  const frame = groupPictureFrame(
+    member,
+    place.extent,
+    pointBudget,
+    context.resolveSchemeColor,
+    undefined,
+    {
+      project: projectShapeComponents,
+      place: (component) => transformComponent(component, place.offset, place.scaleX, place.scaleY),
+    }
+  );
+  if (!frame) return false;
+  out.components.push(...frame.under);
+
+  // Each picture closes the preceding run of vector components. The final run
+  // has no explicit index because it paints above all pictures.
+  for (let i = out.components.length - 1; i >= 0; i--) {
+    const component = out.components[i]!;
+    if (component.picturesBelow !== undefined) break;
+    out.components[i] = { ...component, picturesBelow: out.pictures.length };
+  }
+  out.pictures.push(picture);
+  out.components.push(...frame.over);
+  return true;
+}
+
 function projectMembers(
   parent: OoxmlElement,
   placement: Placement,
@@ -224,6 +303,10 @@ function projectMembers(
     if (isGroupPropertyChild(node)) continue;
     out.members += 1;
     if (out.members > MAX_CANVAS_MEMBERS) return false;
+    if (node.namespaceUri === PIC_NAMESPACE_URI && node.localName === 'pic') {
+      if (!addPicture(node, placement, out, pointBudget, context)) return false;
+      continue;
+    }
     if (node.namespaceUri === WPS_NAMESPACE_URI && node.localName === 'wsp') {
       const nonVisual = child(node, WPS_NAMESPACE_URI, 'cNvPr');
       if (nonVisual && !schemaFlagIsUnset(schemaAttributeValue(nonVisual.attributes, 'hidden')))
@@ -264,18 +347,20 @@ export function projectCanvas(
   if (!data || schemaAttributeValue(data.attributes, 'uri') !== WPC_GRAPHIC_DATA_URI) return null;
   const canvas = child(data, WPC_NAMESPACE_URI, 'wpc');
   if (!canvas) return null;
-  const out: CanvasOutput = { components: [], texts: [], members: 0 };
+  const out: CanvasOutput = { extent, pictures: [], components: [], texts: [], members: 0 };
   const background = backgroundComponent(canvas, extent, context);
   if (background) out.components.push(background);
   const pointBudget = { remaining: MAX_CANVAS_POINTS };
   const origin: Placement = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
   if (!projectMembers(canvas, origin, 0, out, pointBudget, context)) return null;
-  if (out.components.length === 0 && out.texts.length === 0) return null;
+  if (out.components.length === 0 && out.texts.length === 0 && out.pictures.length === 0)
+    return null;
   const subpathsEmu: (readonly Readonly<{ x: number; y: number }>[])[] = [];
   for (const component of out.components) {
     for (const path of component.subpathsEmu) subpathsEmu.push(path);
   }
   return {
+    pictures: Object.freeze(out.pictures),
     vectorShape: out.components.length
       ? {
           extentEmu: { cx: extent.cx, cy: extent.cy },
