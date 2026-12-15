@@ -42,7 +42,7 @@ import { BrandLogo } from '../../shared/BrandLogo';
 import { AdapterSwitcher } from '../../shared/AdapterSwitcher';
 import { sourceUrlFor } from '../../shared/config';
 import { DEMO_GITHUB_MARK } from '../../shared/demo-icons';
-import { storedRulers, saveRulers, DEMO_ZOOM_MODE } from '../../shared/demo-view';
+import { storedRulers, saveRulers, watchZoomCorner, DEMO_ZOOM_MODE } from '../../shared/demo-view';
 import { DemoExportMenu } from './DemoExportMenu';
 import { ReviewSettings, storedReviewPane, useStoredReviewPane } from './ReviewSettings';
 import { DemoSidePanel, useChartPaneRequests } from './DemoSidePanel';
@@ -821,7 +821,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
             />
             {/* The workspace: the page column with its dock, and the side panel beside it. */}
             <div className="demo-workspace">
-              <section className="demo-docpane" aria-label="Document">
+              <section ref={watchZoomCorner} className="demo-docpane" aria-label="Document">
                 <DocumentDock title={title} />
                 {rulers ? <RulerRow /> : null}
                 {/* The viewport stays FULL-WIDTH so the vertical ruler (an absolute

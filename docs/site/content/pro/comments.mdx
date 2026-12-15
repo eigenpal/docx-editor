@@ -82,6 +82,8 @@ The rail places each card beside the line where its range starts, even when a pa
 
 In a narrow viewport, select a marker to open its card. The card switches sides when the other edge leaves the caret visible. On small screens, the card can cover part of the text.
 
+If your app places controls over the document, set `scroll-padding-bottom` in pixels on the viewport. The editor uses this space when it scrolls a focused draft or reply into view. Leave enough scroll space below the last card for the controls.
+
 When someone replies, the rail keeps your active reply field in view. If you scroll away to read earlier replies, the rail keeps your place.
 
 The packaged draft follows the original selection when the page layout changes or a collaborator inserts text before it. If you leave the range or a collaborator removes the selected text, the editor keeps your draft and refuses submission. Copy your draft, cancel it, and select the intended text before you start another comment.

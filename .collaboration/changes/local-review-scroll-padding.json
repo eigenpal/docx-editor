@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The demo reserved space below the document for floating controls.",
+  "after": "The page fills the viewport. The editor uses bottom scroll padding when it reveals focused comment fields.",
+  "reason": "Only the local viewport and controls move. The editor sends the same comments, replies, and selections to other participants.",
+  "tests": ["e2e/review-card-layout.interaction.spec.ts", "e2e/collaboration.reviewwrites.spec.ts"],
+  "changeset": "review-viewport-edge",
+  "migration": null
+}

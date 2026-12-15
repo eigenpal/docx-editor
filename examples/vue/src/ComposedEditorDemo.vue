@@ -44,7 +44,7 @@
         />
         <!-- The workspace: the page column with its dock, and the side panel beside it. -->
         <div class="demo-workspace">
-          <section class="demo-docpane" aria-label="Document">
+          <section ref="pane" class="demo-docpane" aria-label="Document">
             <DocumentDock :title="title" />
             <!-- The rulers are off until the reader turns them on in Settings. -->
             <div v-if="rulers" class="demo-ruler-row">
@@ -160,7 +160,7 @@ import PerfHud from './PerfHud.vue';
 import CitationDialog from './CitationDialog.vue';
 import { DEMO_CITATION, type CitationFormState } from './demoCitation';
 import { storedReviewPane } from '../../shared/review-settings';
-import { DEMO_ZOOM_MODE, saveRulers, storedRulers } from '../../shared/demo-view';
+import { DEMO_ZOOM_MODE, saveRulers, storedRulers, watchZoomCorner } from '../../shared/demo-view';
 import { demoCatalog, demoDirection, demoLocale } from '../../shared/demo-language';
 
 void DocxEditorMenu;
@@ -197,6 +197,15 @@ const title = ref(
     ?.replace(/\.docx$/i, '') ?? 'Document'
 );
 const colorMode = ref<'light' | 'dark'>('light');
+const pane = ref<HTMLElement | null>(null);
+watch(
+  pane,
+  (node, _, onCleanup) => {
+    const stop = watchZoomCorner(node);
+    if (stop) onCleanup(stop);
+  },
+  { flush: 'post' }
+);
 const rulers = ref(storedRulers());
 watch(rulers, saveRulers);
 // The side panel: closed at first, on the Settings tab when opened. Insert > Chart and Edit
