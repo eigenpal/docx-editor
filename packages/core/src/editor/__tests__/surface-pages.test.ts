@@ -3,6 +3,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { applyPageOffsets, surfaceExtent } from '../surface-pages.ts';
+import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 
 function syntheticLayout(
@@ -104,4 +105,25 @@ test('changing visible page widths clears the previous centering on virtual page
   expect(positions()).toEqual(['75px', '0px']);
   applyPageOffsets(layer, layout, uniform, 1.5);
   expect(positions()).toEqual(['3px', '0px']);
+});
+
+test('centering follows retained pages across zoom, materialization and width changes', () => {
+  const layer = document.createElement('div');
+  const layout = syntheticLayout([
+    { index: 0, width: 300, x: 2 },
+    { index: 1, width: 400 },
+  ]);
+  function draw(scale: number, materialize: Set<number>) {
+    paintSemanticLayout(layer, layout, { scale, materialize });
+    applyPageOffsets(layer, layout, surfaceExtent(layout, materialize), scale);
+    return (layer.children[0] as HTMLElement).style.left;
+  }
+  const mixed = new Set([0, 1]);
+  expect(draw(1, mixed)).toBe('50px');
+  expect(draw(1, mixed)).toBe('50px');
+  expect(draw(1.5, mixed)).toBe('75px');
+  expect(draw(1.5, new Set([0]))).toBe('3px');
+  expect(draw(1.5, mixed)).toBe('75px');
+  expect(draw(1.5, new Set([1]))).toBe('3px');
+  expect(draw(1.5, mixed)).toBe('75px');
 });

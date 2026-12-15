@@ -58,6 +58,9 @@ bun run bench:huge
 bun run bench:huge --json > /tmp/settle-before.json
 bun run bench:huge --compare /tmp/settle-before.json
 
+# Split paragraphs until the page count changes on the pinned fixture.
+bun run bench:huge --key enter --warmup 5 --keystrokes 30
+
 # Any other document, or shorter runs
 bun run bench:huge path/to/document.docx --keystrokes 10 --warmup 1
 
@@ -65,6 +68,8 @@ bun run bench:huge path/to/document.docx --keystrokes 10 --warmup 1
 # Fail-closed — latency prints only when the structural evidence validates.
 bun run bench:huge:browser
 ```
+
+Use the same key, warmup count, and measured key count for both runs. The report separates synchronous mount time (`mountMs`) from the wait after mount (`openMs`). Check `slowest` for the longest delay, including layout, paint, selection, and the page count before and after that key. Use `samples` in the JSON report to compare the same keystroke across runs. A single page change can take longer than the 95th percentile.
 
 The headless half runs under happy-dom with the fixed measurer, so its absolute paint milliseconds are inflated relative to a browser: compare runs on the same machine and read the work counters as the hardware-independent evidence. Pagination is deterministic, so `settle-bench-gates.test.ts` pins the per-keystroke work (placed paragraphs, reused pages, full passes) inside `bun run test` — a regression on the huge document fails CI even though the wall-clock numbers stay a manual comparison. The browser half is `typing-url-audit.mjs`, which validates that trusted input reached a painted revision before it reports anything.
 
@@ -335,19 +340,25 @@ If output differs, the script lists the affected checks in `mismatches` and incl
 
 Select a document with an editable target. Use `--type body` for a body paragraph. Use `--type cell` for a table or `--type field` for a text field.
 
-For a protected form, use `--type field` where the document permits text entry. Add `--tracked` to any target to test tracked edits. The editor must permit tracked changes. The script fixes the revision timestamp for these comparisons.
+For a protected form, use `--type field` where the document permits text entry. Add `--tracked` to a text input target to test tracked edits. The editor must permit tracked changes. The script fixes the revision timestamp for these comparisons.
 
 Use `--type start` for the first body text on page one. Use `--type first-cell` for the first table text on that page. On either generated table, these options select the title and the repeated header, respectively.
+
+Use `--type enter` for 45 Enter presses at the start of the middle paragraph. Select a document that permits paragraph splits there. The script checks paragraph order, text, and caret position after each split. Each sample includes the page counts before and after the edit. This test uses editing mode and does not accept `--tracked`.
+
+For Enter, `completeMs` includes the time to finish pending layout work, such as offscreen page numbers. It equals `domMs` when the visible edit finishes all layout work.
 
 ```bash
 node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
   --runs 3 --open-only --type body --tracked e2e/fixtures/typing-perf-521pp.docx
+node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
+  --runs 3 --open-only --type enter e2e/fixtures/typing-perf-521pp.docx
 node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
   --runs 3 --open-only --type cell --tracked generated-table
 node scripts/bench/layout-paint-browser.mjs --before "$BEFORE" --after "$OUTPUT" \
   --runs 3 --open-only --type start generated-table generated-floating-table
 ```
 
-The script places the caret once and sends 36 consecutive text inputs. Each input must update the model, visible text, and caret. The run fails if the editor refuses the target or a check fails. The script compares page counts, layout, visible text, and review items again after the last input. It leaves source files unchanged.
+For text targets, the script places the caret once and sends 36 consecutive text inputs. Each input must update the model, visible text, and caret. The run fails if the editor refuses the target or a check fails. The script compares page counts, layout, visible text, and review items again after the last input. It leaves source files unchanged.
 
-Both timers start at the trusted `beforeinput` event. The `domMs` sample ends at the first DOM mutation callback that sees the expected text. The `frameMs` sample ends after two animation callbacks and a timer. It includes the browser frame interval and does not measure GPU presentation. The report includes every sample and the median of each run's medians.
+Both timers start at the trusted `beforeinput` event for text or `keydown` for Enter. The `domMs` sample ends at the first DOM mutation callback that sees the expected text or new paragraph. The `frameMs` sample ends after two animation callbacks and a timer. It includes the browser frame interval and does not measure GPU presentation. The report includes every sample and the median of each run's medians.

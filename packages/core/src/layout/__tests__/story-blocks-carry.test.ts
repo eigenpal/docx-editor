@@ -5,9 +5,12 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
+import { detectBodyTocs } from '../../store/package/toc-detect.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { applyTreeOp } from '../../store/store/tree-ops.ts';
 import { numberingFlowBlocks } from '../hidden-paragraph-mark.ts';
+import { paragraphSectionIndexOf } from '../note-paragraph-section-index.ts';
+import { enumerateDocumentSectionsBounded } from '../section-properties.ts';
 import { storyBlocks } from '../story-roots.ts';
 import { paragraphsWithOrdinaryMoves } from '../../store/store/revision-move-ranges.ts';
 
@@ -36,7 +39,120 @@ function cold(source: OoxmlPart): OoxmlPart {
 
 const ids = (blocks: readonly { readonly id: string }[]) => blocks.map((block) => block.id);
 
+function watchFirstBlock(source: OoxmlPart) {
+  const body = source.root.children.find((node) => node.kind === 'body') as OoxmlElement;
+  let siblingReads = 0;
+  const watched = new Proxy(body.children[0]!, {
+    get(target, property, receiver) {
+      if (property === 'kind') siblingReads += 1;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const watchedPart: OoxmlPart = {
+    ...source,
+    root: {
+      ...source.root,
+      children: source.root.children.map((node) =>
+        node === body
+          ? {
+              ...body,
+              children: [watched, ...body.children.slice(1)],
+            }
+          : node
+      ),
+    },
+  };
+  return { part: watchedPart, reads: () => siblingReads };
+}
+
 describe('story blocks after a keystroke', () => {
+  test('typing keeps section marks and splitting shifts only the later boundaries', () => {
+    const section = '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>';
+    const original = part(
+      plain('one') +
+        section +
+        plain('two') +
+        plain('middle') +
+        plain('three') +
+        section +
+        plain('last') +
+        '<w:sectPr/>'
+    );
+    const blocks = storyBlocks(original);
+    const initial = enumerateDocumentSectionsBounded(original);
+    const middle = blocks[3]!.id;
+    const edited = applyTreeOp(original, {
+      op: 'insertText',
+      paragraphId: middle,
+      offset: 2,
+      text: 'x',
+    });
+    if (!edited.ok) throw Error(edited.reason);
+    const typed = enumerateDocumentSectionsBounded(edited.part);
+    expect(typed).toBe(initial);
+    const session = {};
+    const scope = [blocks[0]!, blocks[4]!, blocks[6]!].map(({ id }) => ({ paragraphId: id }));
+    const index = (source: OoxmlPart, refs?: typeof scope) =>
+      paragraphSectionIndexOf(
+        source,
+        enumerateDocumentSectionsBounded(source).sections,
+        'all-markup',
+        undefined,
+        session,
+        undefined,
+        undefined,
+        refs
+      );
+    const old = index(edited.part, scope);
+    const split = applyTreeOp(edited.part, {
+      op: 'splitParagraph',
+      paragraphId: middle,
+      offset: 2,
+    });
+    if (!split.ok) throw Error(split.reason);
+    const after = enumerateDocumentSectionsBounded(split.part);
+    const owners = index(split.part, scope);
+    expect(scope.map((ref) => owners.get(ref.paragraphId))).toEqual([0, 1, 2]);
+    expect(owners.size).toBe(scope.length);
+    expect(after.sections.map((s) => [s.blockStart, s.blockEndExclusive])).toEqual([
+      [0, 2],
+      [2, 7],
+      [7, 8],
+    ]);
+    expect(after).toEqual(enumerateDocumentSectionsBounded(cold(split.part)));
+    const tail = storyBlocks(split.part)[4]!.id;
+    expect(old.has(tail)).toBe(false);
+    expect(index(split.part).get(tail)).toBe(1);
+    expect(index(split.part).size).toBe(blocks.length + 1);
+  });
+
+  test('a split keeps the surrounding flow and numbering, including a removed mark', () => {
+    for (const prefix of [plain('first'), hiddenNumbered + plain('first')]) {
+      const watched = watchFirstBlock(
+        part(prefix + plain('left') + numbered('middle') + plain('right') + plain('last'))
+      );
+      const source = watched.part;
+      const before = storyBlocks(source);
+      const edited = applyTreeOp(source, {
+        op: 'splitParagraph',
+        paragraphId: before[2]!.id,
+        offset: 3,
+      });
+      if (!edited.ok) throw Error(edited.reason);
+      // Isolate the flow walk from the independent TOC lookup on the new part.
+      detectBodyTocs(edited.part);
+      const reads = watched.reads();
+      const carried = storyBlocks(edited.part);
+      if (numberingFlowBlocks(before) === before) expect(watched.reads()).toBe(reads);
+      expect(carried.length).toBe(before.length + 1);
+      expect(carried[1]).toBe(before[1]);
+      expect(carried[4]).toBe(before[3]);
+      const fresh = storyBlocks(cold(edited.part));
+      expect(carried).toEqual(fresh);
+      expect(numberingFlowBlocks(carried)).toEqual(numberingFlowBlocks(fresh));
+    }
+  });
+
   test('keep the paragraphs a hidden mark took out of the flow in the numbering list', () => {
     const before = part(
       numbered('one') + hiddenNumbered + numbered('two') + plain('typed here') + plain('end')
@@ -133,28 +249,8 @@ describe('story blocks after a table edit', () => {
 
   test('does not revisit unrelated paragraphs when a visible table changes', () => {
     const source = part(plain('before') + hiddenNumbered + table + plain('after'));
-    const body = source.root.children.find((node) => node.kind === 'body') as OoxmlElement;
-    let siblingReads = 0;
-    const watched = new Proxy(body.children[0]!, {
-      get(target, property, receiver) {
-        if (property === 'kind') siblingReads += 1;
-        return Reflect.get(target, property, receiver);
-      },
-    });
-    const before: OoxmlPart = {
-      ...source,
-      root: {
-        ...source.root,
-        children: source.root.children.map((node) =>
-          node === body
-            ? {
-                ...body,
-                children: [watched, ...body.children.slice(1)],
-              }
-            : node
-        ),
-      },
-    };
+    const watched = watchFirstBlock(source);
+    const before = watched.part;
     const first = storyBlocks(before);
     const tableBlock = first.find((block) => block.kind === 'table')!;
     const findParagraph = (node: OoxmlNode): OoxmlNode | undefined =>
@@ -170,9 +266,9 @@ describe('story blocks after a table edit', () => {
       text: 'x',
     });
     if (!edited.ok) throw Error(edited.reason);
-    siblingReads = 0;
+    const reads = watched.reads();
     const carried = storyBlocks(edited.part);
-    expect(siblingReads).toBe(0);
+    expect(watched.reads()).toBe(reads);
     const fresh = storyBlocks(cold(edited.part));
     expect(carried).toEqual(fresh);
     expect(numberingFlowBlocks(carried)).toEqual(numberingFlowBlocks(fresh));

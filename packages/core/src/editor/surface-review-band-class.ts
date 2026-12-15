@@ -26,7 +26,8 @@ import {
   rangesOnPages,
   type ParagraphRanges,
 } from '../layout/selection-rects.ts';
-import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
+import { pageNamedParagraphs } from '../layout/story-fragments.ts';
+import { keyedRangeRectsWithTextboxes, textboxOnlyPage } from './textbox-presence-layout.ts';
 import { reviewItemAuthor } from './surface-review-authors.ts';
 
 /** Separates a decision's key from its per-range index. A NUL cannot occur in either. */
@@ -151,6 +152,27 @@ interface VisibleRanges extends ParagraphRanges {
   readonly items: readonly ReviewItem[];
 }
 
+// A w:commentRangeStart and w:commentRangeEnd (CT_MarkupRange,
+// ECMA-376 Part 1 §§17.13.4.4, 17.13.4.3) in one paragraph can only
+// paint where it appears. Only a longer range needs document order.
+function visibleBandFilter(layout: SemanticLayout, pages: ReadonlySet<number>) {
+  let visible: Set<string> | undefined;
+  let crosses: ReturnType<typeof rangesOnPages> | undefined;
+  return (from: string, to: string) => {
+    if (from !== to) return (crosses ??= rangesOnPages(layout, pages))(from, to);
+    if (!visible) {
+      visible = new Set();
+      for (const index of pages) {
+        const page = layout.pages[index];
+        if (!page) continue;
+        for (const id of pageNamedParagraphs(page)) visible.add(id);
+        for (const id of pageNamedParagraphs(textboxOnlyPage(page))) visible.add(id);
+      }
+    }
+    return visible.has(from);
+  };
+}
+
 /** A w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) stays with
  * its run, but typing may move either end. Reuse a paragraph's ranges
  * only when every item at its endpoint slots is unchanged. */
@@ -172,7 +194,7 @@ export function createBandRectReader() {
     // large group once in queue order instead of once for each endpoint.
     if (!index || index.hasComments || index.crossesParagraphs || index.longestItem > 64) {
       previous.clear();
-      const ranges = bandRanges(items, items.length ? rangesOnPages(layout, pages) : () => true);
+      const ranges = bandRanges(items, visibleBandFilter(layout, pages));
       return keyedRangeRectsWithTextboxes(layout, ranges, pages, measurer);
     }
     const current = new Map<readonly number[], VisibleRanges>();

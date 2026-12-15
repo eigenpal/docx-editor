@@ -683,7 +683,7 @@ export function carryEmptyContentControlsAcrossRunPropertyEdit(
 }
 
 /**
- * Replacing text in w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) or a control-free
+ * Editing w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) or splitting a control-free
  * w:p (CT_P, §17.3.1.22) preserves sibling w:sdt nodes (CT_SdtBlock or
  * CT_SdtRun, §§17.5.2.29 and 17.5.2.31). A rebuilt ancestor control needs
  * a fresh entry. Use only on the unique-id path, where siblings keep identity.
@@ -692,7 +692,8 @@ export function carryEmptyContentControlsAcrossRunPropertyEdit(
 export function carryControlsAcrossTextEdit(
   path: readonly OoxmlNode[],
   replacement: OoxmlNode | null,
-  root: OoxmlElement
+  root: OoxmlElement,
+  tail?: OoxmlElement
 ): void {
   const entries = defaultContentControlsInCache.get(path[0]!);
   if (!entries || path.some((node) => node.kind === 'contentControl')) return;
@@ -702,7 +703,8 @@ export function carryControlsAcrossTextEdit(
     (old.kind === 'paragraph' &&
       replacement?.kind === 'paragraph' &&
       defaultContentControlsInCache.get(old)?.length === 0 &&
-      contentControlsIn(replacement).length === 0)
+      contentControlsIn(replacement).length === 0 &&
+      (!tail || contentControlsIn(tail).length === 0))
   ) {
     defaultContentControlsInCache.set(root, entries);
   }

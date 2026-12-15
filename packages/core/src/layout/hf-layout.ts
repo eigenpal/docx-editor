@@ -1,3 +1,4 @@
+import { pageNumberLine } from './hf-page-number-line.ts';
 import {
   readPositionedHeaderFrames,
   placePositionedHeaderFrames,
@@ -81,7 +82,7 @@ import {
 import { withoutFloatingTableZones } from './table-float-overlap.ts';
 import { placeHeaderPageFrame, readHeaderPageFrame } from './header-page-frame.ts';
 import { layoutStoryWithTextFrames } from './story-text-frames.ts';
-import { createBoundedContextCache } from './bounded-context-cache.ts';
+import { createStoryContextCache } from './bounded-context-cache.ts';
 import {
   pageContextOnSide,
   storyHoldsPositionedContent,
@@ -98,33 +99,7 @@ import {
  */
 const FOOTER_GROWTH_PASSES = 3;
 
-/**
- * Distinct PAGE-dependent contexts retained before LRU eviction.
- *
- * Finalize stores projected furniture on each page record, so eviction cannot drop published
- * geometry. The bound only prevents the per-story cache from retaining every historical
- * `(pageNumber, pageCount)` pair across edits.
- *
- * When the caller does not pass its own bound, this is the floor, and the bound grows with the
- * document: see {@link HF_PAGE_CONTEXTS_PER_PAGE}.
- */
-export const DEFAULT_MAX_HF_PAGE_CONTEXT_ENTRIES = 128;
-
-/**
- * Contexts the default bound keeps per page of the highest page number the story has served.
- *
- * The cache must hold one pass's working set. A footer with PAGE and NUMPAGES asks for two
- * contexts per page it lands on (the provisional page count while the pass runs, then the final
- * one), and a shared footer lands on every page. At a fixed 128, a 500-page document evicted
- * each context before the next keystroke asked for it again, so every keystroke re-laid the
- * footer hundreds of times. Sizing by page number keeps a short document's cache as small as
- * before; the third slot per page leaves room for the previous page count after an edit.
- */
-const HF_PAGE_CONTEXTS_PER_PAGE = 3;
-
-/** The adaptive bound's ceiling, so a hostile page count cannot size the cache. */
-const MAX_ADAPTIVE_HF_PAGE_CONTEXT_ENTRIES = 4096;
-
+export { DEFAULT_MAX_HF_PAGE_CONTEXT_ENTRIES } from './bounded-context-cache.ts';
 export type { HeaderFooterLayoutPageContext, HeaderFooterPageContext } from './hf-page-context.ts';
 
 export interface HeaderFooterStoryLayout {
@@ -273,8 +248,9 @@ export function layoutHeaderFooterStory(
   // An `inside`/`outside` frame moves with the sheet's parity, so the story needs a page
   // context even when no page field is detected in it.
   const needs = pageFrame?.parity ? { ...detected, hasPageParity: true } : detected;
-  const contextCache = createBoundedContextCache<HeaderFooterStoryLayout>(
-    maxPageContextEntries ?? DEFAULT_MAX_HF_PAGE_CONTEXT_ENTRIES
+  const contextCache = createStoryContextCache<HeaderFooterStoryLayout>(
+    maxPageContextEntries,
+    storyNeedsPageFields(needs)
   );
   // WITH the display mode, like every other consumer of this list. The inline flow already
   // received it — a deleted run vanished from a header in `proposed` — while the block list
@@ -305,6 +281,14 @@ export function layoutHeaderFooterStory(
   // Likewise for text-anchored story frames, so longer page numbers never move the story text.
   let storyFramesAdmitted: boolean | undefined;
 
+  const numberLine =
+    needs.hasPage &&
+    !positionedContent &&
+    !pageFrame &&
+    !positionedFrames &&
+    !inputs?.showFieldCodes
+      ? pageNumberLine(blocks)
+      : undefined;
   const measurement = storyMeasurement(measurer);
   const layoutOnce = (ctx: HeaderFooterLayoutPageContext | undefined): HeaderFooterStoryLayout => {
     const effectiveCtx =
@@ -342,15 +326,12 @@ export function layoutHeaderFooterStory(
     if (token === '') {
       if (baseline) return baseline;
     } else {
-      const cached = contextCache.get(token);
+      const cached = contextCache.get(token, pageNumber);
       if (cached) return cached;
-      // Only a PAGE-field story needs a context per page. One whose sole page dependence is an
-      // anchored drawing keys by page number too, but lays out the same on every page, so it
-      // keeps the floor rather than holding one identical layout per page.
-      if (maxPageContextEntries === undefined && storyNeedsPageFields(needs)) {
-        contextCache.growTo(
-          Math.min(MAX_ADAPTIVE_HF_PAGE_CONTEXT_ENTRIES, pageNumber * HF_PAGE_CONTEXTS_PER_PAGE)
-        );
+      const repeated = effectiveCtx && numberLine?.project(effectiveCtx, measurement.current);
+      if (repeated) {
+        contextCache.set(token, repeated);
+        return repeated;
       }
     }
 
@@ -772,6 +753,7 @@ export function layoutHeaderFooterStory(
     if (token === '') {
       baseline = story;
     } else {
+      if (plainStory && flow === unframed) numberLine?.remember(story, effectiveCtx);
       contextCache.set(token, story);
     }
     return story;

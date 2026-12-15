@@ -315,6 +315,50 @@ test('a range spanning the viewport stays visible when both endpoints are off sc
   expect(bandRanges(items, (from, to) => from === 'start' && to === 'end')).toHaveLength(1);
 });
 
+test('only a cross-paragraph comment needs the order of offscreen paragraphs', () => {
+  const box = { x: 0, y: 0, width: 80, height: 12 };
+  let offscreenReads = 0;
+  const pages = ['first', 'middle', 'last'].map((paragraphId, index) => {
+    const range = { paragraphId, start: 0, end: 8 };
+    const lines = [{ box, range, spans: [{ box, range, text: 'abcdefgh', style: {} }] }];
+    const fragment = {
+      kind: 'paragraph',
+      paragraphId,
+      box,
+      get lines() {
+        if (index !== 1) offscreenReads++;
+        return lines;
+      },
+    } as unknown as ParagraphFragmentRecord;
+    return {
+      index,
+      box,
+      contentBox: box,
+      fragments: [fragment],
+    } as SemanticLayout['pages'][number];
+  });
+  const layout = { revision: 1, pages };
+  const read = createBandRectReader();
+  const visible = new Set([1]);
+  const items = [commentIn('away', 'first'), commentIn('here', 'middle')];
+  const bands = read(layout, items, visible);
+  expect([...bands.keys()]).toEqual(['comment-here']);
+  expect(offscreenReads).toBe(0);
+  const across = {
+    ...comment('across'),
+    range: { ...at('first', 1, 2), end: { paragraphId: 'last', offset: 2 } },
+  } as ReviewItem;
+  const mixed = [...items, across];
+  expect([...read(layout, mixed, visible)]).toEqual([
+    ...keyedRangeRects(
+      layout,
+      bandRanges(mixed, () => true),
+      visible
+    ),
+  ]);
+  expect(offscreenReads).toBeGreaterThan(0);
+});
+
 test('indexed bands keep current offsets, clips and pages when lines survive a text edit', () => {
   const box = { x: 0, y: 7, width: 80, height: 12 };
   const spans = Array.from({ length: 8 }, (_, i) => ({

@@ -681,7 +681,7 @@ export function* layoutMultiSectionDocumentSteps(
             : {}),
           ...(sectionSession ? { session: sectionSession } : {}),
         }),
-        [...pages],
+        pages,
         continues,
         sheetY,
         // A continued section's local page 0 is the host sheet, numbered as the merge below.

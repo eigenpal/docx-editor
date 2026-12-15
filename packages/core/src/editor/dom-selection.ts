@@ -543,6 +543,31 @@ export function domSelectionTouchesPages(root: Element, domSelection: Selection 
   return (!!anchorNode && root.contains(anchorNode)) || (!!focusNode && root.contains(focusNode));
 }
 
+// After Enter the preferred sheet can still be the old one. A complete
+// top-level w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) has just one sheet.
+// Keep the full search for split paragraphs and repeated table rows.
+function completeParagraphPage(
+  root: Element,
+  paragraphId: string,
+  preferredPageIndex?: number
+): Element | undefined {
+  const paint = retainedPaints.get(root);
+  if (!paint?.visible || paint.visible.length < 2 || paint.activeHeaderFooterRId) return;
+  for (const { record, element } of paint.visible) {
+    if (record.index === preferredPageIndex) continue;
+    if (
+      record.fragments.some(
+        (block) =>
+          block.kind === 'paragraph' &&
+          block.paragraphId === paragraphId &&
+          block.fragmentIndex === 0 &&
+          block.paragraphEnd
+      )
+    )
+      return element.parentElement === root ? element : undefined;
+  }
+}
+
 /**
  * The DOM point for a model position.
  *
@@ -573,6 +598,11 @@ function domPointFromPosition(
   // page or column, is the same model position and is where the caret is drawn (#2286).
   let afterBreak: DomPoint | null = null;
   for (const searchRoot of spanSearchRoots(root, preferredPageIndex)) {
+    if (searchRoot === root) {
+      const page = completeParagraphPage(root, position.paragraphId, preferredPageIndex);
+      const local = page && domPointFromPositionIn(page, position);
+      if (local && !local.afterBreak) return local;
+    }
     const point = domPointFromPositionIn(searchRoot, position);
     if (point && !point.afterBreak) return point;
     afterBreak ??= point;

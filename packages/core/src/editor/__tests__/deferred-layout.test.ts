@@ -413,6 +413,45 @@ describe('a pass that cannot be put back', () => {
 });
 
 describe('a pass with only its answer left', () => {
+  test('shows the finished body before processing more offscreen page numbers', () => {
+    let time = 0;
+    const page = {} as SemanticLayout['pages'][number];
+    const previous = { pages: [page, page, page] } as SemanticLayout;
+    const interim = { ...previous, revision: 1 };
+    const complete = { ...interim, pages: [...interim.pages] };
+    const published: SemanticLayout[] = [];
+    const reported: number[] = [];
+    const deferred = createDeferredLayout({
+      now: () => time,
+      pageAfterView: () => 1,
+      current: () => previous,
+      revision: () => 1,
+      publish: (layout) => void published.push(layout),
+      passTimed: (ms) => void reported.push(ms),
+      snapshot: () => () => {},
+    });
+    function* steps() {
+      time += 4;
+      yield { pages: interim.pages, finalize: () => interim, settled: true };
+      time += 12;
+      yield { pages: interim.pages, finalize: () => interim, settled: true };
+      time += 8;
+      return complete;
+    }
+    try {
+      expect(deferred.run(steps(), 1)).toBe(interim);
+      expect(time).toBe(16);
+      expect(deferred.pending()).toBe(true);
+      expect(reported).toEqual([]);
+      deferred.finish();
+      expect(deferred.pending()).toBe(false);
+      expect(published).toEqual([complete]);
+      expect(reported).toEqual([24]);
+    } finally {
+      deferred.cancel();
+    }
+  });
+
   test('shows every page it has, and a newer edit drops it without putting anything back', () => {
     const restore = setDeferredLayoutForTest(1, 40);
     let time = 0;
@@ -434,7 +473,7 @@ describe('a pass with only its answer left', () => {
       SemanticLayout,
       void
     > {
-      time += 50;
+      time += 20;
       yield { pages: interim.pages, finalize: () => interim, settled: true };
       return { pages: [] } as unknown as SemanticLayout;
     }

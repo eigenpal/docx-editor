@@ -925,15 +925,15 @@ function resolveStoryListItemsStable(
       numberedSequenceUnchanged = false;
     }
   }
-  if (last && numberedSequenceUnchanged) {
-    const next = { ...last, blocks, numberedByBlock };
+  const remember = (next: LastStoryResolve) => {
     if (memoOwner) rememberSessionResolve(memoOwner, blocks, next);
     else {
       if (first) lastStoryResolvesByAnchor.set(first, next);
       if (lastBlock && lastBlock !== first) lastStoryResolvesByAnchor.set(lastBlock, next);
     }
-    return last.listItems;
-  }
+    return next.listItems;
+  };
+  if (last && numberedSequenceUnchanged) return remember({ ...last, blocks, numberedByBlock });
   // Resume from the first numbered paragraph that changed: an Enter in a long numbered
   // document otherwise renumbered every list item before it as well.
   const paragraphs = numberedByBlock.flat();
@@ -951,6 +951,13 @@ function resolveStoryListItemsStable(
     sameNumberedParagraph(paragraphs[from]!, previous.paragraphs[from])
   )
     from += 1;
+  // Splitting a plain w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) shifts blocks
+  // without changing w:numPr (CT_NumPr, §17.3.1.19) or LISTNUM (§17.16.5.33).
+  // Keep the session's own map when the complete counter walk still matches.
+  // Its identity lets unchanged sections keep their prepared blocks.
+  if (last && previous && from === paragraphs.length && from === previous.paragraphs.length) {
+    return remember({ ...last, blocks, numberedByBlock });
+  }
   const resolve = resolveListSequence(
     paragraphs,
     linkedIndex,
@@ -969,12 +976,7 @@ function resolveStoryListItemsStable(
     listItems,
     walk,
   };
-  if (memoOwner) rememberSessionResolve(memoOwner, blocks, next);
-  else {
-    if (first) lastStoryResolvesByAnchor.set(first, next);
-    if (lastBlock && lastBlock !== first) lastStoryResolvesByAnchor.set(lastBlock, next);
-  }
-  return listItems;
+  return remember(next);
 }
 
 export {

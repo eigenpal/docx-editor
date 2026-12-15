@@ -1,4 +1,9 @@
-import { movedPageBodies, retainedPaints, type RetainedPage } from './semantic-paint-retained.ts';
+import {
+  movedPageBodies,
+  retainPageTargets,
+  retainedPaints,
+  type RetainedPage,
+} from './semantic-paint-retained.ts';
 import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
@@ -1448,6 +1453,7 @@ import { paintPageBorderFrame } from './page-border-paint.ts';
 import { applyCellBorders } from './semantic-paint-table-borders.ts';
 import { markTrackedRow } from './table-row-revision-paint.ts';
 import { changedPageParts } from './semantic-paint-page-diff.ts';
+import { updatePageCountText } from './semantic-paint-page-count.ts';
 import { replaceHeaderFooterLayer } from './semantic-paint-hf-adopt.ts';
 import { tableCellContentHost } from './table-cell-text-direction-paint.ts';
 import { paintTableSpacingLayers } from './table-spacing-shading-paint.ts';
@@ -1810,7 +1816,8 @@ function adoptPageBlocks(
     readonly contentControlChrome?: PaintOptions['contentControlChrome'];
   },
   moved: MovedTableRows | undefined,
-  previousBlocks = retained.blocks
+  previousBlocks = retained.blocks,
+  incoming?: ReadonlyMap<BlockFragmentRecord, HTMLElement>
 ): RetainedPage | null {
   const content = retained.content;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
@@ -1824,6 +1831,7 @@ function adoptPageBlocks(
   const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
+      incoming?.get(fragment) ??
       previousBlocks.get(fragment) ??
       equalBlockElement(previousBlocks, fragment, elements) ??
       (fragment.kind === 'table'
@@ -1994,6 +2002,9 @@ export function paintSemanticLayoutWithAuthorSlots(
     `${resolved.fontAlias ? aliasIdentity(resolved.fontAlias) : ''}|` +
     `${resolved.serifHangulFace ? aliasIdentity(resolved.serifHangulFace) : ''}|` +
     `${resolved.defaultFontFamily ?? ''}|` +
+    // Reusing a NUMPAGES result (ECMA-376 Part 1 §17.16.5.42) also keeps its shading.
+    // Form fields follow w:doNotShadeFormData (CT_OnOff, §17.15.1.39) independently.
+    `shading:${resolved.fieldShading ?? DEFAULT_FIELD_SHADING}:${resolved.shadeFormFields ?? true}|` +
     `ro:${readOnlyKey}|tocEmpty:${emptyTocKey}|` +
     `${options.imageUrlPort ? 'url' : ''}|` +
     `${drawingPaintStringsCacheToken(drawingStrings)}|` +
@@ -2050,17 +2061,38 @@ export function paintSemanticLayoutWithAuthorSlots(
         paintInstance: `p${page.index}`,
         tabLeaderOriginXPt: page.contentBox.x - page.box.x,
       };
-      const kept =
+      const countChanged = previous?.records.length !== layout.pages.length;
+      const retainedLayer =
         !moved.furniture ||
+        (countChanged && updatePageCountText(prior.element, prior.record, page));
+      if (
+        retainedLayer &&
+        !moved.blocks &&
+        !moved.controls &&
+        !chromeChanged &&
+        prior.content?.parentElement === prior.element
+      ) {
+        return retainPageTargets(prior, { ...prior, record: page });
+      }
+      const kept =
+        retainedLayer ||
         replaceHeaderFooterLayer(
           document,
           prior.element,
           page,
           furniturePainter(document, furniture),
-          previous?.records.length !== layout.pages.length
+          countChanged
         );
       const adopted = kept
-        ? adoptPageBlocks(document, prior, page, resolved, movedRows, bodies?.get(page.index))
+        ? adoptPageBlocks(
+            document,
+            prior,
+            page,
+            resolved,
+            movedRows,
+            bodies?.remaining.get(page.index),
+            bodies?.incoming.get(page.index)
+          )
         : null;
       if (adopted) {
         if (chromeChanged || moved.controls)
@@ -2076,7 +2108,7 @@ export function paintSemanticLayoutWithAuthorSlots(
       materialized,
       painted,
       movedRows,
-      bodies?.get(page.index)
+      bodies?.incoming.get(page.index)
     );
     return {
       record: page,

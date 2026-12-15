@@ -3,6 +3,7 @@
 
 /** How many leading keys `current` shares with `previous`. */
 export function commonKeyPrefix(current: readonly string[], previous: readonly string[]): number {
+  if (current === previous) return current.length;
   const limit = Math.min(current.length, previous.length);
   let index = 0;
   while (index < limit && current[index] === previous[index]) index += 1;

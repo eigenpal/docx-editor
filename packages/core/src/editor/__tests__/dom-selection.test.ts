@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semantic-layout.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
@@ -701,4 +701,33 @@ describe('a range end with no painted place', () => {
     const caret = { paragraphId: 'p1', offset: 0 };
     expect(applySelectionToDom(root, { anchor: caret, head: caret }, getSelection())).toBe(false);
   });
+});
+
+test('a stale preferred page does not force a full DOM search for a complete paragraph', () => {
+  const part = readOoxmlPart(
+    `<w:document ${PICTURE_NAMESPACES}><w:body><w:p><w:r><w:t>Start</w:t></w:r></w:p>` +
+      '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>End</w:t></w:r></w:p></w:body></w:document>',
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!part.ok) throw new Error(part.reason);
+  const layout = layoutSemanticDocument(part.part, 1, { measurer: createFixedMeasurer(6, 14) });
+  expect(layout.pages).toHaveLength(2);
+  const root = document.createElement('div');
+  document.body.append(root);
+  paintSemanticLayout(root, layout);
+  const paragraphId =
+    root.children[1]!.querySelector<HTMLElement>('[data-start]')!.dataset.paragraphId!;
+  const point = { paragraphId, offset: 1 };
+  const selection = { anchor: point, head: point };
+  const query = spyOn(root, 'querySelectorAll');
+  try {
+    expect(
+      applySelectionToDom(root, selection, document.getSelection(), { preferredPageIndex: 0 })
+    ).toBe(true);
+    expect(query).not.toHaveBeenCalled();
+    expect(semanticSelectionFromDom(root, document.getSelection())).toEqual(selection);
+  } finally {
+    query.mockRestore();
+    root.remove();
+  }
 });

@@ -37,9 +37,11 @@ export function listSeparatorEnter(
   if (gap?.kind !== 'paragraph' || previous?.kind !== 'paragraph') return null;
   if (!isBlankListSeparator(gap)) return null;
   const marker = markerHolding(layout, paragraph.id);
+  // A plain w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) cannot continue
+  // a w:numPr list (CT_NumPr, §17.3.1.19). Avoid indexing its neighbours.
+  if (!marker) return null;
   const priorMarker = markerHolding(layout, previous.id);
-  if (!marker || marker.numId !== priorMarker?.numId || marker.level !== priorMarker.level)
-    return null;
+  if (marker.numId !== priorMarker?.numId || marker.level !== priorMarker.level) return null;
   if (markerHolding(layout, gap.id)) return null;
 
   const element = (

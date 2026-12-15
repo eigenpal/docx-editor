@@ -11,6 +11,19 @@ import { resolve } from 'node:path';
 
 interface Report {
   readonly fixtureSha256: string;
+  readonly key: string;
+  readonly warmup: number;
+  readonly mountMs: number;
+  readonly settle: { p95Ms: number };
+  readonly selection: { p95Ms: number };
+  readonly samples: readonly Report['slowest'][];
+  readonly slowest: {
+    keystroke: number;
+    settleMs: number;
+    selectionMs: number;
+    pagesBefore: number;
+    pagesAfter: number;
+  };
   readonly pages: number;
   readonly paragraphs: number;
   readonly work: {
@@ -44,6 +57,17 @@ test('a keystroke on the huge document performs the pinned amount of work', () =
   });
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   const report = JSON.parse(run.stdout.toString()) as Report;
+  expect(report.key).toBe('x');
+  expect(report.warmup).toBe(1);
+  expect(report.mountMs).toBeGreaterThanOrEqual(0);
+  expect([1, 2]).toContain(report.slowest.keystroke);
+  expect(report.samples.map((sample) => sample.keystroke)).toEqual([1, 2]);
+  expect(report.samples[report.slowest.keystroke - 1]).toEqual(report.slowest);
+  // With two samples p95 is the maximum. Selection may peak on the other key.
+  expect(report.slowest.settleMs).toBe(report.settle.p95Ms);
+  expect(report.slowest.selectionMs).toBeLessThanOrEqual(report.selection.p95Ms);
+  expect(report.slowest.pagesBefore).toBe(report.pages);
+  expect(report.slowest.pagesAfter).toBe(report.pages);
 
   // Fixed measurer under happy-dom: pagination differs from the browser manifest count and
   // that is fine — what matters is that it never MOVES without a deliberate baseline update.

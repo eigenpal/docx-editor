@@ -375,7 +375,9 @@ export function createMovedTableRows(
     readonly tabLeaderOriginXPt: number;
   }[] = [];
   for (const page of previous) {
-    if (!page.blocks) continue;
+    // Every w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) in a retained
+    // w:tbl (CT_Tbl, §17.4.37) is live. None can supply a moved row.
+    if (!page.blocks || next[page.record.index]?.fragments === page.record.fragments) continue;
     const tabLeaderOriginXPt = page.record.contentBox.x - page.record.box.x;
     for (const [record, element] of page.blocks) {
       if (record.kind !== 'table') continue;

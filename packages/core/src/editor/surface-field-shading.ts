@@ -80,9 +80,11 @@ export function syncActiveFieldShading(
   // engine-minted, but it is built from a PART NAME, and part names come out of the file — so
   // it is attacker-influenced text, and the only way to interpolate it safely into a selector
   // is not to.
-  const candidates = paintedTargets(pagesLayer, 'field');
+  const candidates = paintedTargets(pagesLayer, 'field', caret.paragraphId);
   for (const candidate of candidates) {
-    if (candidate.dataset.paragraphId !== caret.paragraphId) continue;
+    // Repeated w:fldChar results (CT_FldChar, ECMA-376 Part 1 §17.16.18)
+    // can put two candidates on every sheet. Read the fixed attribute directly.
+    if (candidate.getAttribute('data-paragraph-id') !== caret.paragraphId) continue;
     // An editable saved result publishes the range of the whole result on each of its pieces.
     const start = Number(candidate.dataset.fieldResultStart ?? candidate.dataset.start);
     const end = Number(candidate.dataset.fieldResultEnd ?? candidate.dataset.end);

@@ -81,7 +81,13 @@ describe('marking which spans are fields', () => {
     };
     show(layout, [0, 1]);
     const first = check();
+    const id = first[0]!.dataset.paragraphId!;
+    const nearby = [...paintedTargets(root, 'field', id)];
+    expect(nearby.includes(first[0]!)).toBe(true);
+    expect(nearby.includes(first.at(-1)!)).toBe(false);
+    expect(paintedTargets(root, 'field', 'absent').length).toBe(0);
     show(layout, [1, 2]);
+    expect(paintedTargets(root, 'field', id).length).toBe(0);
     expect(check()).toContain(first.at(-1)!);
     const removed = check()[0]!;
     discardRetainedPaintOf(root, [removed]);
@@ -120,6 +126,21 @@ describe('marking which spans are fields', () => {
 });
 
 describe('legacy form fields follow the document', () => {
+  test('a retained page follows changes to form shading independently of ordinary fields', () => {
+    const layout = layoutSemanticDocument(
+      load(complexField('Form', true) + complexField('Section', false)),
+      1,
+      { measurer }
+    );
+    const root = document.createElement('div');
+    for (const shadeFormFields of [true, false, true]) {
+      paintSemanticLayout(root, layout, { fieldShading: 'never', shadeFormFields });
+      expect(
+        fieldSpans(root).map((span) => span.classList.contains('docx-field-atom--shaded'))
+      ).toEqual([shadeFormFields, false]);
+    }
+  });
+
   test('shaded by default, unless the document turns shading off', () => {
     const span = fieldSpans(paint(complexField('Placeholder', true)))[0]!;
     expect(span.classList.contains('docx-field-atom--shaded')).toBe(true);

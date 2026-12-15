@@ -57,6 +57,16 @@ interface TimingSummary {
   p95Ms: number;
 }
 
+interface KeyTiming {
+  keystroke: number;
+  settleMs: number;
+  layoutMs: number;
+  paintMs: number;
+  selectionMs: number;
+  pagesBefore: number;
+  pagesAfter: number;
+}
+
 interface TaskGapSummary {
   p95Ms: number;
   maxMs: number;
@@ -78,11 +88,19 @@ interface SettleReport {
   fixtureSha256: string;
   pages: number;
   paragraphs: number;
+  /** Synchronous mount and the subsequent settle are separate measurements. */
+  mountMs: number;
   openMs: number;
+  key: Args['key'];
+  warmup: number;
   keystrokes: number;
   settle: TimingSummary;
   layout: TimingSummary;
   paint: TimingSummary;
+  selection: TimingSummary;
+  samples: KeyTiming[];
+  /** A single repagination can fall above p95. Keep its actual stage times together. */
+  slowest: KeyTiming;
   /** Main-thread occupancy during the measured keystrokes; absent in baselines that predate it. */
   taskGap?: TaskGapSummary;
   burst?: BurstReport;
@@ -334,10 +352,12 @@ async function run(args: Args): Promise<SettleReport> {
   document.body.append(container);
   // The fixed measurer, not happy-dom's canvas: pagination stays deterministic across
   // environments, so the work counters can be pinned and compared.
+  const mountStart = performance.now();
   const mounted = mountPaginatedSurface(container, bytes, {
     scale: 1,
     measurer: createFixedMeasurer(6, 14),
   });
+  const mountMs = performance.now() - mountStart;
   if (!mounted.ok) throw new Error(`mount refused: ${mounted.reason} ${mounted.detail ?? ''}`);
   const surface = mounted.surface;
 
@@ -365,19 +385,25 @@ async function run(args: Args): Promise<SettleReport> {
       await settle(surface);
     }
 
-    const settleMs: number[] = [];
-    const layoutMs: number[] = [];
-    const paintMs: number[] = [];
+    const samples: KeyTiming[] = [];
+    let pagesBefore = surface.state().pageCount;
     const sampler = startTaskGapSampler();
     try {
       for (let index = 0; index < args.keystrokes; index += 1) {
         const typedAt = performance.now();
         press();
         const settledAt = await settle(surface);
-        settleMs.push(settledAt - typedAt);
-        const perf = surface.state().perf;
-        layoutMs.push(perf.layoutMs);
-        paintMs.push(perf.paintMs);
+        const { perf, pageCount } = surface.state();
+        samples.push({
+          keystroke: index + 1,
+          settleMs: settledAt - typedAt,
+          layoutMs: perf.layoutMs,
+          paintMs: perf.paintMs,
+          selectionMs: perf.selectionMs,
+          pagesBefore,
+          pagesAfter: pageCount,
+        });
+        pagesBefore = pageCount;
       }
     } finally {
       // A settle timeout must not leave the self-rescheduling heartbeat firing during unwind.
@@ -389,17 +415,27 @@ async function run(args: Args): Promise<SettleReport> {
     const state = surface.state();
 
     const burst = args.burst > 0 ? await runBurst(surface, args.burst) : undefined;
+    const timing = (key: 'settleMs' | 'layoutMs' | 'paintMs' | 'selectionMs') => {
+      const values = samples.map((sample) => sample[key]);
+      return { medianMs: median(values), p95Ms: p95(values) };
+    };
     return {
       schema: 1,
       fixture: args.fixture,
       fixtureSha256,
       pages: state.pageCount,
       paragraphs: ids.length,
+      mountMs: Math.round(mountMs),
       openMs: Math.round(openMs),
+      key: args.key,
+      warmup: args.warmup,
       keystrokes: args.keystrokes,
-      settle: { medianMs: median(settleMs), p95Ms: p95(settleMs) },
-      layout: { medianMs: median(layoutMs), p95Ms: p95(layoutMs) },
-      paint: { medianMs: median(paintMs), p95Ms: p95(paintMs) },
+      settle: timing('settleMs'),
+      layout: timing('layoutMs'),
+      paint: timing('paintMs'),
+      selection: timing('selectionMs'),
+      samples,
+      slowest: samples.reduce((a, b) => (a.settleMs >= b.settleMs ? a : b)),
       taskGap: taskGapSummary(sampler.gaps),
       ...(burst ? { burst } : {}),
       work: {
@@ -422,12 +458,20 @@ function printHuman(report: SettleReport): void {
     `  ${label} median ${timing.medianMs.toFixed(1)} ms, p95 ${timing.p95Ms.toFixed(1)} ms`;
   console.log(`fixture ${report.fixture}`);
   console.log(
-    `pages ${report.pages}, paragraphs ${report.paragraphs}, open ${report.openMs} ms, ` +
-      `${report.keystrokes} keystrokes`
+    `pages ${report.pages}, paragraphs ${report.paragraphs}, mount ${report.mountMs} ms, ` +
+      `post-mount settle ${report.openMs} ms, ${report.keystrokes} keystrokes (${report.key}), ` +
+      `${report.warmup} warmup`
   );
   console.log(line('settle', report.settle));
   console.log(line('layout', report.layout));
   console.log(line('paint ', report.paint));
+  console.log(line('selection', report.selection));
+  const slow = report.slowest;
+  console.log(
+    `  slowest key ${slow.keystroke} took ${slow.settleMs.toFixed(1)} ms, ` +
+      `pages ${slow.pagesBefore} -> ${slow.pagesAfter}, layout ${slow.layoutMs.toFixed(1)} ms, ` +
+      `paint ${slow.paintMs.toFixed(1)} ms, selection ${slow.selectionMs.toFixed(1)} ms`
+  );
   if (report.taskGap) {
     console.log(
       `  task gap p95 ${report.taskGap.p95Ms.toFixed(1)} ms, max ${report.taskGap.maxMs.toFixed(1)} ms`
@@ -448,7 +492,11 @@ function printHuman(report: SettleReport): void {
   );
 }
 
-function printComparison(baseline: SettleReport, current: SettleReport): void {
+// Reports from before the per-key diagnostics lack these fields.
+type Diagnostics = 'mountMs' | 'key' | 'warmup' | 'selection' | 'slowest' | 'samples';
+type Baseline = Omit<SettleReport, Diagnostics> & Partial<Pick<SettleReport, Diagnostics>>;
+
+function printComparison(baseline: Baseline, current: SettleReport): void {
   if (baseline.fixtureSha256 !== current.fixtureSha256) {
     throw new Error('the baseline was taken from different document bytes; refusing to compare');
   }
@@ -460,12 +508,23 @@ function printComparison(baseline: SettleReport, current: SettleReport): void {
       `the baseline is schema ${baseline.schema} and this run is schema ${current.schema}; refusing to compare`
     );
   }
+  for (const option of ['key', 'warmup', 'keystrokes'] as const) {
+    if (baseline[option] !== undefined && baseline[option] !== current[option]) {
+      throw new Error(`the baseline used a different --${option} value`);
+    }
+  }
   const delta = (before: number, after: number): string =>
     `${(((after - before) / before) * 100).toFixed(1)}%`;
   console.log('comparison (negative is faster):');
   console.log(`  settle ${delta(baseline.settle.medianMs, current.settle.medianMs)}`);
   console.log(`  layout ${delta(baseline.layout.medianMs, current.layout.medianMs)}`);
   console.log(`  paint  ${delta(baseline.paint.medianMs, current.paint.medianMs)}`);
+  if (baseline.selection && baseline.selection.medianMs > 0) {
+    console.log(`  selection ${delta(baseline.selection.medianMs, current.selection.medianMs)}`);
+  }
+  if (baseline.slowest && baseline.slowest.settleMs > 0) {
+    console.log(`  slowest key ${delta(baseline.slowest.settleMs, current.slowest.settleMs)}`);
+  }
   if (baseline.taskGap && current.taskGap) {
     // A zero baseline p95 means no occupancy stall crossed the floor there; a percentage
     // against zero is meaningless, so print the absolute values instead of a ratio.
@@ -495,7 +554,7 @@ if (args.json) {
 } else {
   printHuman(report);
   if (args.compare) {
-    const baseline = JSON.parse(readFileSync(resolve(args.compare), 'utf8')) as SettleReport;
+    const baseline = JSON.parse(readFileSync(resolve(args.compare), 'utf8')) as Baseline;
     printComparison(baseline, report);
   }
 }

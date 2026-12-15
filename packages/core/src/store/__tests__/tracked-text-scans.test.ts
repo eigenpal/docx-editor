@@ -54,6 +54,52 @@ function apply(part: OoxmlPart, op: TreeDocOp): OoxmlPart {
   return edited.part;
 }
 
+test('body splits retain unrelated controls, field depths and exact note scan budgets', () => {
+  const { part, plain, inside } = fixture();
+  const entries = contentControlsIn(part.root);
+  expect(carriedFieldDepth(part, inside.id)).toBe(1);
+  expect(collectNoteReferences(part)).toHaveLength(1);
+  const hits = collectNoteReferences(part);
+  let edited = part;
+  for (const offset of [2, 1, 0, 0]) {
+    edited = apply(edited, { op: 'splitParagraph', paragraphId: plain.id, offset });
+    expect(contentControlsIn(edited.root)).toBe(entries);
+    expect(carriedFieldDepth(edited, inside.id)).toBe(1);
+    expect(collectNoteReferences(edited)).toBe(hits);
+    for (let limit = 0; limit <= 24; limit++) {
+      const budget = createNoteReferenceScanBudget(limit);
+      const cold = createNoteReferenceScanBudget(limit);
+      expect(collectNoteReferences(edited, { budget })).toEqual(
+        collectNoteReferences(structuredClone(edited), { budget: cold })
+      );
+      expect(budget).toEqual(cold);
+    }
+  }
+});
+
+test('a split before a note scans the new reference owner', () => {
+  const { part, cited } = fixture();
+  const [original] = collectNoteReferences(part);
+  const edited = apply(part, { op: 'splitParagraph', paragraphId: cited.id, offset: 1 });
+  const hits = collectNoteReferences(edited);
+  expect(hits).toEqual(collectNoteReferences(structuredClone(edited)));
+  expect(hits[0]!.paragraphId).not.toBe(cited.id);
+  expect(hits[0]!.atomOffset).toBe(original!.atomOffset - 1);
+});
+
+test('a split within a field keeps the tail inside the field', () => {
+  const { part, inside } = fixture();
+  expect(carriedFieldDepth(part, inside.id)).toBe(1);
+  const edited = apply(part, { op: 'splitParagraph', paragraphId: inside.id, offset: 1 });
+  const body = edited.root.children[0];
+  if (body?.kind !== 'body') throw new Error('Missing body');
+  const tail = body.children[4]!;
+  expect(carriedFieldDepth(edited, tail.id)).toBe(1);
+  expect(carriedFieldDepth(edited, tail.id)).toBe(
+    carriedFieldDepth(structuredClone(edited), tail.id)
+  );
+});
+
 test('extending and shortening a tracked insertion preserve unrelated controls and references', () => {
   const { part, plain, inside } = fixture();
   const paragraphId = plain.id;

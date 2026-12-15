@@ -128,6 +128,45 @@ export function usedParaIds(root: OoxmlElement): ReadonlySet<string> {
   return used;
 }
 
+// Only the next split needs this membership test. Keep one private set,
+// never a set returned by usedParaIds: callers can still read the old
+// root, in its original document order, after a split or undo.
+let splitIds = new WeakMap<OoxmlElement, Set<string>>();
+
+export function mintSplitParaId(seed: string, root: OoxmlElement): string {
+  return mintParaId(seed, splitIds.get(root) ?? usedParaIds(root));
+}
+
+/** Splitting w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) adds only the
+ * tail's w14:paraId (MS-DOCX §2.6.2.3) when all three paragraphs
+ * carry their own id and no descendant has another valid id. */
+export function carrySplitParaIds(
+  before: OoxmlElement,
+  after: OoxmlElement,
+  original: OoxmlElement,
+  head: OoxmlElement,
+  tail: OoxmlElement
+): void {
+  const headId = paraIdOf(head);
+  const tailId = paraIdOf(tail);
+  if (
+    !headId ||
+    !isValidParaId(headId) ||
+    headId !== paraIdOf(original) ||
+    !tailId ||
+    !isValidParaId(tailId) ||
+    subtreeParaIds(original).length !== 1 ||
+    subtreeParaIds(head).length !== 1 ||
+    subtreeParaIds(tail).length !== 1
+  )
+    return;
+  const ids = splitIds.get(before) ?? new Set(usedParaIds(before));
+  // Transfer exclusive ownership before extending the set. A different
+  // branch, document, or edit falls back to the full root lookup.
+  splitIds = new WeakMap([[after, ids]]);
+  ids.add(tailId.toUpperCase());
+}
+
 /**
  * The non-empty prefix the part ROOT binds to the w14 namespace, or null.
  *

@@ -64,7 +64,7 @@ function carriedDepths(part: OoxmlPart): Map<string, number> {
     if (node.kind === 'textValue' || level > MAX_DEPTH || skipped(node)) return;
     if (node.kind === 'paragraph') {
       if (depth > 0) carried.set(node.id, depth);
-      else if (!(paragraphContentFlags(node) & FIELD)) return;
+      if (!(paragraphContentFlags(node) & (depth ? FIELD | NESTED_PARAGRAPH : FIELD))) return;
     }
     const candidate =
       depth === 0 &&
@@ -96,13 +96,17 @@ function carriedDepths(part: OoxmlPart): Map<string, number> {
 export function carryFieldDepthsAfterParagraphEdit(
   before: OoxmlPart,
   paragraph: OoxmlElement,
-  after: OoxmlPart
+  after: OoxmlPart,
+  tail?: OoxmlElement
 ): void {
   const saved = carriedByRoot.get(elementTreeKey(before.root));
   if (!saved) return;
   const next = cachedUniqueNode(after.root, paragraph.id);
   if (next?.kind !== 'paragraph') return;
   if ((paragraphContentFlags(paragraph) | paragraphContentFlags(next)) & (FIELD | NESTED_PARAGRAPH))
+    return;
+  // A new w:p inside an open field needs its own entry in the depth map.
+  if (tail && (saved.has(paragraph.id) || paragraphContentFlags(tail) & (FIELD | NESTED_PARAGRAPH)))
     return;
   carriedByRoot.set(elementTreeKey(after.root), saved);
 }

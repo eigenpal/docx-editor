@@ -278,12 +278,14 @@ const MAX_PROJECTED_NOTE_SCANS_PER_NODE = 8;
  * After a text edit in one paragraph, references in other paragraphs keep their offsets.
  * Only reuse a complete unfiltered scan if the changed paragraph still has no
  * w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, ECMA-376 Part 1
- * §§17.11.14, 17.11.7) and costs exactly the same number of visits.
+ * §§17.11.14, 17.11.7). A split adds a paragraph visit and can split
+ * a segment. Charge both new paragraphs exactly as a fresh walk would.
  */
 export function carryNoteReferencesAcrossTextEdit(
   before: OoxmlPart,
   paragraph: OoxmlParagraphNode,
-  after: OoxmlPart
+  after: OoxmlPart,
+  tail?: OoxmlParagraphNode
 ): void {
   const scan = budgetedNoteScanMemos.get(before.root);
   if (!scan || scan.depth !== 0 || scan.partName !== after.name) return;
@@ -298,6 +300,23 @@ export function carryNoteReferencesAcrossTextEdit(
     ancestor = parentNodeOf(after, ancestor.id);
   }
   const segments = segmentsOf(next);
+  if (tail) {
+    const rest = segmentsOf(tail);
+    if (
+      segments.some((s) => s.node.kind === 'noteReference') ||
+      rest.some((s) => s.node.kind === 'noteReference')
+    )
+      return;
+    const headCost = 1 + segments.length;
+    const tailCost = 1 + rest.length;
+    budgetedNoteScanMemos.set(next, { ...previous, visited: headCost });
+    budgetedNoteScanMemos.set(tail, { ...previous, visited: tailCost });
+    budgetedNoteScanMemos.set(after.root, {
+      ...scan,
+      visited: scan.visited - previous.visited + headCost + tailCost,
+    });
+    return;
+  }
   if (
     segments.length + 1 !== previous.visited ||
     segments.some((s) => s.node.kind === 'noteReference')

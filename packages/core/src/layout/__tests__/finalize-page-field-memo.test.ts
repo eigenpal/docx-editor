@@ -17,7 +17,7 @@
 // footer, and an edit that changes the page count.
 
 import { describe, expect, test } from 'bun:test';
-import { documentOrder } from '../document-order.ts';
+import { documentOrder, documentOrderIndex } from '../document-order.ts';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
 import {
   createFixedMeasurer,
@@ -548,6 +548,8 @@ test('completed footer projections retain body caret routes without retaining ol
   const id = paragraphFragmentsOf(before.pages.at(-1)!)[0]!.paragraphId;
   paragraphLinesFor(before, id);
   const order = documentOrder(before);
+  const index = documentOrderIndex(before);
+  expect([...index]).toEqual(order.map((paragraphId, i) => [paragraphId, i]));
   let lineReads = 0;
   const observed = before.pages
     .flatMap((page) => paragraphFragmentsOf(page))
@@ -567,6 +569,7 @@ test('completed footer projections retain body caret routes without retaining ol
   try {
     after = completeFurniture(before);
     expect(documentOrder(after)).toBe(order);
+    expect(documentOrderIndex(after)).toBe(index);
     expect(lineReads).toBe(0);
   } finally {
     for (const { fragment, descriptor } of observed)

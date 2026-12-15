@@ -33,7 +33,7 @@ import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
-import { paragraphSectionIndexOf } from './note-paragraph-section-index.ts';
+import { paragraphSectionIndexOf, referenceScope } from './note-paragraph-section-index.ts';
 import {
   customMarkFollows,
   formatNoteScopeId,
@@ -2530,7 +2530,8 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
     authorFilter,
     optionsWithLists.session,
     optionsWithLists.styleCascade,
-    optionsWithLists.numberingIndex
+    optionsWithLists.numberingIndex,
+    referenceScope(notesInput, packageRefs)
   );
   const builtHits = buildPageRefHits(packageRefs, paragraphSectionIndex);
   // The session memo hands back the previous pass's hit array by identity when nothing
