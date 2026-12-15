@@ -69,6 +69,10 @@ A `missing-glyph` diagnostic means that no font supplied some characters, and th
 
 For every option, see [PDF export API](/docs/2.x/export/pdf/api#set-options).
 
+## Shape outlines
+
+PDF export uses vector curves for supported DrawingML arcs, ellipses, and Bézier paths. Zoom in to inspect rounded edges and straight cutouts in the same icon. Compound stroke offsets and shortened arrow shafts can still use straight segments.
+
 ## Limits
 
 - Conversion runs on Node.js only. Browser and Edge runtimes are unsupported.

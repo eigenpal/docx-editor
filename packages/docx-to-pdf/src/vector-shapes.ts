@@ -8,14 +8,25 @@ import {
   vectorShapeInkClip,
   type SemanticDrawingVisit,
   type VectorShapeComponent,
+  type VectorShapePoint,
 } from '@docx-editor.dev/core/layout';
-import { color, number as n, pageHeight, pdfLiteralUri, rect, Commands, Work } from './context.ts';
+import {
+  color,
+  isPdfCoordinate,
+  number as n,
+  pageHeight,
+  pdfLiteralUri,
+  rect,
+  Commands,
+  Work,
+} from './context.ts';
+import { vectorPathWriter } from './vector-path.ts';
 import { gradientShading } from './vector-gradient.ts';
 import { shadowOps } from './vector-shadow.ts';
 import { patternFillOperator } from './vector-pattern.ts';
 
 /**
- * Paint only Core's admitted, flattened solid geometry; unsupported shapes stay diagnostic.
+ * Paint supported vector geometry; unsupported shapes stay diagnostic.
  * `include` picks the components to paint, such as the part of a picture frame under the
  * picture.
  */
@@ -35,7 +46,20 @@ export function paintVectorShape(
   const painted = visit.absolutePaintBounds;
   // The clip grows past the paint bounds only where an outline reaches over the extent edge,
   // which also gives a straight line with no width of its own a box to paint in.
-  const bounds = vectorShapeInkClip(d, painted);
+  let bounds = vectorShapeInkClip(d, painted);
+  // A curve can peak beyond the PDF coordinate limit between two valid samples.
+  // Intersect an oversized clip with the page before writing its coordinates.
+  if (!isPdfCoordinate(bounds.width) || !isPdfCoordinate(bounds.height)) {
+    const box = visit.page.box;
+    const left = Math.max(box.x, bounds.x);
+    const top = Math.max(box.y, bounds.y);
+    bounds = {
+      x: left,
+      y: top,
+      width: Math.min(box.x + page.getWidth(), bounds.x + bounds.width) - left,
+      height: Math.min(box.y + pageHeight(page), bounds.y + bounds.height) - top,
+    };
+  }
   if (bounds.width <= 0 || bounds.height <= 0 || d.accessibility.hidden) return '';
   const content = d.geometry.contentBounds;
   const x = visit.drawingOrigin.x - d.x - visit.page.box.x;
@@ -54,15 +78,7 @@ export function paintVectorShape(
     `${n(sx)} 0 0 ${n(-sy)} ${n(content.x + x)} ${n(pageHeight(page) - content.y - y)} cm`,
     '0 J 0 j 4 M [] 0 d'
   );
-  const path = (points: readonly Readonly<{ x: number; y: number }>[], closed: boolean) => {
-    const commands: string[] = [];
-    for (const [index, point] of points.entries()) {
-      work.tick();
-      commands.push(`${n(point.x / unit)} ${n(point.y / unit)} ${index === 0 ? 'm' : 'l'}`);
-    }
-    if (closed && points.length) commands.push('h');
-    return commands.join(' ');
-  };
+  const path = vectorPathWriter(work, unit);
   const states = new Map<string, string>();
   for (const component of shape.components) {
     work.tick();
@@ -122,7 +138,7 @@ export function vectorComponentOps(
   doc: PDFDocument,
   page: PDFPage,
   component: VectorShapeComponent,
-  path: (points: readonly Readonly<{ x: number; y: number }>[], closed: boolean) => string,
+  path: (points: readonly VectorShapePoint[], closed: boolean) => string,
   states: Map<string, string>,
   unit = 12700
 ): string {

@@ -6696,15 +6696,9 @@ export interface VectorPattern {
 
 // @public
 export interface VectorShapeComponent {
-    readonly arrowheadsEmu?: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly arrowheadsEmu?: readonly (readonly VectorShapePoint[])[];
     readonly belowPicture?: true;
-    readonly clipEmu?: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly clipEmu?: readonly (readonly VectorShapePoint[])[];
     // (undocumented)
     readonly fillAlpha: number;
     readonly fillGradient?: VectorGradient;
@@ -6732,10 +6726,20 @@ export interface VectorShapeComponent {
     readonly strokeWidthEmu: number;
     readonly subpathsClosed?: readonly boolean[];
     // (undocumented)
-    readonly subpathsEmu: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
+}
+
+// @public
+export interface VectorShapePoint {
+    readonly cubicTo?: Readonly<{
+        steps: number;
+        x1: number;
+        x2: number;
+        y1: number;
+        y2: number;
+    }>;
+    readonly x: number;
+    readonly y: number;
 }
 
 // @public
@@ -6754,10 +6758,7 @@ export interface VectorShapeProjection {
     readonly strokeAlpha?: number;
     readonly strokeHex: string | null;
     readonly strokeWidthEmu: number;
-    readonly subpathsEmu: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
 }
 
 // @internal

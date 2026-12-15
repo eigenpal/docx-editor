@@ -7,7 +7,9 @@
 // layer resolves through the same resource path as the first picture, keyed by its
 // relationship.
 
+import type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 import type { DrawingPoint } from './drawing-geometry.ts';
+import { pointsDigest } from './drawing-geometry-digest.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from './drawing-layout.ts';
 import type { LayoutBox } from './semantic-records.ts';
@@ -58,7 +60,7 @@ export interface DrawingGroupPictureLayerRecord {
   /** The picture mirrors left to right about the centre of its frame, before it turns. */
   readonly flipH?: true;
   /** The ring that clips the picture, in the unit square of its frame, before it turns. */
-  readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly clipUnit?: readonly VectorShapePoint[];
   /** The colour effects of the picture's own blip; absent when it has none. */
   readonly effects?: DrawingImageEffects;
 }
@@ -139,13 +141,13 @@ export function groupPictureLayoutToken(picture: GroupPictureProjection): string
     `${picture.frameEmu.x},${picture.frameEmu.y}`,
     `${picture.frameEmu.cx},${picture.frameEmu.cy}`,
     `${picture.rotationDegrees ?? 0},${picture.flipH ? 'flip' : ''}`,
-    picture.memberClipUnit?.map((point) => `${point.x},${point.y}`).join(' ') ?? '',
+    picture.memberClipUnit ? pointsDigest(picture.memberClipUnit) : '',
     picture.effects ? JSON.stringify(picture.effects) : '',
     picture.embeddedRelationshipId ?? '',
     picture.linkedRelationshipId ?? '',
     picture.memberNodeId,
     picture.alternateContent ? 'mc' : '',
-    picture.clipUnit?.map((point) => `${point.x},${point.y}`).join(' ') ?? '',
+    picture.clipUnit ? pointsDigest(picture.clipUnit) : '',
   ]);
 }
 

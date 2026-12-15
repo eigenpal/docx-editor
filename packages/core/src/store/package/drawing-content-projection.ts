@@ -2,6 +2,7 @@
 // a text box story, the text of group members, a DrawingML diagram, a chart from its chart part,
 // or a drawing canvas.
 
+import type { VectorShapePoint } from './drawing-vector-point.ts';
 import { readChartSummary, type DrawingChartSummary } from './chart-summary.ts';
 import { readChartexSummary } from './chartex-summary.ts';
 import type { DiagramPartResolver } from './diagram-parts.ts';
@@ -48,7 +49,7 @@ export interface DrawingContentProjection {
   /** The title and plot types of a chart, whether it paints or not. */
   readonly chartSummary?: DrawingChartSummary;
   /** A picture's clip ring in the unit square of its extent; see `projectPictureFrame`. */
-  readonly pictureClipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly pictureClipUnit?: readonly VectorShapePoint[];
   /** A picture's reflection and soft edges; see `projectPictureFrame`. */
   readonly pictureEffects?: PictureFrameEffects;
 }
@@ -174,7 +175,7 @@ export function withPictureClip<P extends object>(
   content: DrawingContentProjection
 ):
   | (P & {
-      readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+      readonly clipUnit?: readonly VectorShapePoint[];
       readonly frameEffects?: PictureFrameEffects;
     })
   | null {

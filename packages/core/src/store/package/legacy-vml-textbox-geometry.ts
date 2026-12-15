@@ -14,6 +14,7 @@
 // An untyped shape with no path has no geometry to draw: it paints nothing, its text included,
 // whether or not it writes a text area.
 
+import type { VectorShapePoint } from './drawing-vector-point.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
 import {
   attribute as a,
@@ -51,7 +52,7 @@ export type TextboxOutlineProjection =
   | { readonly kind: 'roundRect'; readonly arc: number }
   | {
       readonly kind: 'polygon';
-      readonly subpaths: readonly (readonly { readonly x: number; readonly y: number }[])[];
+      readonly subpaths: readonly (readonly VectorShapePoint[])[];
     };
 
 /** The shape geometry of a legacy text box. */

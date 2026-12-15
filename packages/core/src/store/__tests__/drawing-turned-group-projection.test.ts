@@ -106,6 +106,18 @@ function expectCorners(
 }
 
 describe('turned groups', () => {
+  test('a group mirrors and turns the controls with the curve', () => {
+    const members = member(12, 72, 36, 'ellipse', 'FF0000', 30, true);
+    const start = group({ members })!.components[0]!.subpathsEmu[0]![0]!.cubicTo!;
+    const placed = group({ members, flipH: true, rot: 90 })!.components[0]!.subpathsEmu[0]![0]!
+      .cubicTo!;
+    // Mirror about x = 72, then turn clockwise about (72, 36).
+    expect(placed.x1).toBeCloseTo(108 * EMU - start.y1, 5);
+    expect(placed.y1).toBeCloseTo(108 * EMU - start.x1, 5);
+    expect(placed.x2).toBeCloseTo(108 * EMU - start.y2, 5);
+    expect(placed.y2).toBeCloseTo(108 * EMU - start.x2, 5);
+  });
+
   test('a turned group turns every member about the centre of its extent', () => {
     const shape = group({ rot: 30 })!;
     expect(shape.rotationDegrees).toBe(30);
@@ -244,6 +256,21 @@ describe('turned groups', () => {
     );
     const frame = projection!.groupTextboxes![0]!.frameEmu;
     expect([frame.x, frame.y, frame.cx, frame.cy].map((v) => v / EMU)).toEqual([90, -36, 36, 144]);
+  });
+
+  test('an upright group keeps a cubic peak outside the group between two samples', () => {
+    const members = member(0, 144, 72, 'rect', 'FF0000').replace(
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>',
+      `<a:custGeom><a:pathLst><a:path w="100" h="100">
+        <a:moveTo><a:pt x="0" y="99"/></a:moveTo>
+        <a:cubicBezTo><a:pt x="0" y="-125"/><a:pt x="100" y="99"/><a:pt x="100" y="99"/></a:cubicBezTo>
+        <a:lnTo><a:pt x="100" y="100"/></a:lnTo><a:lnTo><a:pt x="0" y="100"/></a:lnTo><a:close/>
+      </a:path></a:pathLst></a:custGeom>`
+    );
+    const shape = group({ members })!;
+    // At t = 1/3 the curve reaches -5/9 in path units. Every sample lies inside.
+    expect(shape.components[0]!.subpathsEmu[0]!.every((p) => p.y > 0)).toBe(true);
+    expect(shape.overflowVisible).toBe(true);
   });
 
   test('a group with a turned member paints the member whole, past the group extent', () => {

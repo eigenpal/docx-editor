@@ -2,6 +2,8 @@
 // outline over it, and the outer shadow and fill under it. Other effects (glow, reflection,
 // soft edge) come from an installed effects renderer.
 
+import { geometryClipRing } from './drawing-shape-clip-ring.ts';
+import { transformPath, type VectorShapePoint } from './drawing-vector-point.ts';
 import { readShapeShadow, shapeEffectList, type ShapeReflection } from './drawing-shape-effects.ts';
 import { drawingRenderers } from './drawing-renderers.ts';
 import { directFill, type ShapeColor } from './drawing-shape-color.ts';
@@ -39,7 +41,7 @@ export interface PictureFrameProjection {
    * The ring that clips the picture, in the unit square of its extent, for geometry other than
    * a rectangle. Absent when the geometry is a rectangle or has more than one outline.
    */
-  readonly clipUnit?: readonly Point[];
+  readonly clipUnit?: readonly VectorShapePoint[];
   /** Effects that change how the picture itself paints. */
   readonly effects?: PictureFrameEffects;
   /**
@@ -87,7 +89,7 @@ export function projectPictureFrame(
   });
   if (!spPr || !(extent.cx > 0) || !(extent.cy > 0)) return NO_FRAME;
   const geometry = readShapeGeometry(spPr, extent);
-  const clipUnit = geometry ? clipRing(geometry.paths, extent) : null;
+  const clipUnit = geometry ? geometryClipRing(geometry, extent) : null;
   const xfrm = findDirectChild(spPr.children, {
     typedKind: 'pictureTransform',
     namespaceUri: A,
@@ -248,35 +250,12 @@ function framePaths(
       budget.remaining -= subpath.points.length;
       if (budget.remaining < 0) return null;
       out.push({
-        points: subpath.points.map((point) => place({ x: point.x - half, y: point.y - half })),
+        points: transformPath(subpath.points, (point) =>
+          place({ x: point.x - half, y: point.y - half })
+        ),
         closed: subpath.closed,
       });
     }
   }
   return out;
-}
-
-/**
- * The geometry's one filled outline as a ring in the unit square, or null for a rectangle
- * (the default clip) and for geometry of several outlines, which one ring cannot express.
- */
-function clipRing(
-  paths: readonly {
-    readonly fill: string;
-    readonly subpaths: readonly { readonly points: readonly Point[]; readonly closed: boolean }[];
-  }[],
-  extent: Readonly<{ cx: number; cy: number }>
-): readonly Point[] | null {
-  const outlines = paths.filter((path) => path.fill !== 'none').flatMap((path) => path.subpaths);
-  if (outlines.length !== 1) return null;
-  const count = outlines[0]!.points.length;
-  if (count < 3 || count > MAX_FRAME_POINTS) return null;
-  const ring = outlines[0]!.points.map((point) =>
-    Object.freeze({ x: point.x / extent.cx, y: point.y / extent.cy })
-  );
-  if (!ring.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))) return null;
-  const isRectangle =
-    ring.length === 4 &&
-    ring.every((point) => (point.x === 0 || point.x === 1) && (point.y === 0 || point.y === 1));
-  return isRectangle ? null : Object.freeze(ring);
 }

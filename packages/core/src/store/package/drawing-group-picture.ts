@@ -1,3 +1,4 @@
+import { transformPath, visitPathBounds, type VectorShapePoint } from './drawing-vector-point.ts';
 import { visiblePictureMember } from './drawing-group-picture-admission.ts';
 import { readBlipEffects, type DrawingImageEffects } from './drawing-image-effects.ts';
 import { shapeClipRing } from './drawing-shape-clip-ring.ts';
@@ -8,6 +9,7 @@ import { shapeClipRing } from './drawing-shape-clip-ring.ts';
 // same bounded image resource path as a top-level picture.
 
 import {
+  groupCurveMargin,
   groupTurn,
   readDrawingGroupFrame,
   supportedMemberVisibility,
@@ -57,7 +59,7 @@ export interface GroupPictureProjection {
    * The ring that clips a group member's picture, in the unit square of `frameEmu`, before
    * the picture flips and turns: the member's preset or custom geometry. Absent for a box.
    */
-  readonly memberClipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly memberClipUnit?: readonly VectorShapePoint[];
   /** The colour effects of the member's own blip; absent when it has none. */
   readonly effects?: DrawingImageEffects;
   /**
@@ -72,16 +74,7 @@ export interface GroupPictureProjection {
    */
   readonly alternateContent: boolean;
   /** The ring that clips the picture, in the unit square of the extent; absent for a box. */
-  readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
-}
-
-/** Whether a point, in extent EMU, lies within one extent of the drawing on every side. */
-function withinGroupReach(
-  x: number,
-  y: number,
-  extent: Readonly<{ cx: number; cy: number }>
-): boolean {
-  return x >= -extent.cx && x <= 2 * extent.cx && y >= -extent.cy && y <= 2 * extent.cy;
+  readonly clipUnit?: readonly VectorShapePoint[];
 }
 
 /**
@@ -94,11 +87,15 @@ function withinGroupReach(
  */
 function memberFrameIsBounded(
   frame: Readonly<{ x: number; y: number; cx: number; cy: number }>,
-  extent: Readonly<{ cx: number; cy: number }>
+  extent: Readonly<{ cx: number; cy: number }>,
+  margin = extent
 ): boolean {
-  const right = frame.x + frame.cx;
-  const bottom = frame.y + frame.cy;
-  return withinGroupReach(frame.x, frame.y, extent) && withinGroupReach(right, bottom, extent);
+  return (
+    frame.x >= -margin.cx &&
+    frame.y >= -margin.cy &&
+    frame.x + frame.cx <= extent.cx + margin.cx &&
+    frame.y + frame.cy <= extent.cy + margin.cy
+  );
 }
 
 /**
@@ -396,7 +393,22 @@ function readPictureMember(
   // The bound applies to the member's upright box, as it applies to a shape member before the
   // group turns. A picture that a turn brings into the extent also passes.
   const placed = { x: place.offset.x, y: place.offset.y, cx: shapeCx, cy: shapeCy };
-  if (!memberFrameIsBounded(placed, extent) && !memberFrameIsBounded(frameEmu, extent)) return null;
+  if (!memberFrameIsBounded(placed, extent) && !memberFrameIsBounded(frameEmu, extent)) {
+    // At the limit an arc can overshoot between samples. Its original upright
+    // fill, including any insets, must still fit without the curve allowance.
+    if (!turnedRing || !memberFrameIsBounded(frameEmu, extent, groupCurveMargin(extent)))
+      return null;
+    const sampled = ringBounds(turnedRing.points, false);
+    const width = sampled.right - sampled.left;
+    const height = sampled.bottom - sampled.top;
+    const frame = {
+      x: shapeCentre.x + sampled.left + shown.left * width,
+      y: shapeCentre.y + sampled.top + shown.top * height,
+      cx: (shown.right - shown.left) * width,
+      cy: (shown.bottom - shown.top) * height,
+    };
+    if (!memberFrameIsBounded(frame, extent)) return null;
+  }
 
   // `a:srcRect` (Part 1, 20.1.8.55) picks the part of the source that stretches over the
   // picture's rectangle. The box then cuts a further part of that.
@@ -414,17 +426,18 @@ function readPictureMember(
   // The member's geometry clips the picture, in the unit square of the shown part.
   // The turned shape cuts an upright fill: its ring, in the unit square of the box.
   const ring = turnedRing
-    ? turnedRing.points.map((point) => ({
+    ? transformPath(turnedRing.points, (point) => ({
         x: (point.x - turnedRing.left) / boxCx,
         y: (point.y - turnedRing.top) / boxCy,
       }))
     : shapeRing;
-  const clipUnit = ring?.map((point) =>
-    Object.freeze({
-      x: (point.x - shown.left) / (shown.right - shown.left),
-      y: (point.y - shown.top) / (shown.bottom - shown.top),
-    })
-  );
+  const clipUnit = ring
+    ? transformPath(ring, (point) => ({
+        x: (point.x - shown.left) / (shown.right - shown.left),
+        y: (point.y - shown.top) / (shown.bottom - shown.top),
+      }))
+    : null;
+  if (clipUnit) for (const point of clipUnit) Object.freeze(point);
   const effects = readBlipEffects(blip);
   const adjusted =
     effects.opacity !== undefined ||
@@ -452,7 +465,7 @@ function readPictureMember(
  * of the shape's box, `cx` by `cy`.
  */
 function turnedShapeRing(
-  ring: readonly Readonly<{ x: number; y: number }>[],
+  ring: readonly VectorShapePoint[],
   cx: number,
   cy: number,
   facing: { readonly rotationDegrees: number; readonly flipH: boolean }
@@ -460,21 +473,30 @@ function turnedShapeRing(
   const radians = (facing.rotationDegrees * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
+  const points = transformPath(ring, (point) => {
+    const dx = (point.x - 0.5) * cx * (facing.flipH ? -1 : 1);
+    const dy = (point.y - 0.5) * cy;
+    return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+  });
+  // ECMA-376 Part 1, a:blipFill (20.1.8.14, CT_BlipFillProperties).
+  // An upright fill must cover the turned curve between its samples.
+  return { points, ...ringBounds(points, true) };
+}
+
+function ringBounds(points: readonly VectorShapePoint[], curves: boolean) {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
   let bottom = -Infinity;
-  const points = ring.map((point) => {
-    const dx = (point.x - 0.5) * cx * (facing.flipH ? -1 : 1);
-    const dy = (point.y - 0.5) * cy;
-    const turned = { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
-    left = Math.min(left, turned.x);
-    top = Math.min(top, turned.y);
-    right = Math.max(right, turned.x);
-    bottom = Math.max(bottom, turned.y);
-    return turned;
-  });
-  return { points, left, top, right, bottom };
+  const include = (x: number, y: number) => {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  };
+  if (curves) visitPathBounds(points, include);
+  else for (const point of points) include(point.x, point.y);
+  return { left, top, right, bottom };
 }
 
 /**

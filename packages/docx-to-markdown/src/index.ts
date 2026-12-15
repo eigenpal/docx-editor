@@ -166,6 +166,7 @@ export type {
   TextboxOutlineProjection,
   TextboxStoryLayout,
   TextMeasurer,
+  VectorShapePoint,
   VectorShapeProjection,
 } from '@docx-editor.dev/core/layout';
 export type {

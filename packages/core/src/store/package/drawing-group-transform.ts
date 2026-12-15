@@ -1,4 +1,5 @@
 // Group-space to shape-space mapping for the children of one `wpg:wgp` group.
+import { transformPath, type VectorShapePoint } from './drawing-vector-point.ts';
 import type { VectorShapeComponent } from './drawing-shape-projection.ts';
 import { compose, shapeAffine, type AffineMatrix } from './drawing-gradient.ts';
 import type { GroupTurn } from './drawing-group-frame.ts';
@@ -19,6 +20,10 @@ export function transformComponent(
   // A shadow keeps its distance and blur: they are absolute lengths, as a line width is, so
   // the group's child-to-extent scale does not change them.
   const { strokeInset: inset, ...rest } = component;
+  const place = (point: Readonly<{ x: number; y: number }>) => ({
+    x: offset.x + point.x * scaleX,
+    y: offset.y + point.y * scaleY,
+  });
   return {
     ...rest,
     ...(inset && scaleX !== 0 && scaleY !== 0 ? { strokeInset: true } : {}),
@@ -34,21 +39,9 @@ export function transformComponent(
         }
       : {}),
     ...(component.clipEmu
-      ? {
-          clipEmu: component.clipEmu.map((path) =>
-            path.map((point) => ({
-              x: offset.x + point.x * scaleX,
-              y: offset.y + point.y * scaleY,
-            }))
-          ),
-        }
+      ? { clipEmu: component.clipEmu.map((path) => transformPath(path, place)) }
       : {}),
-    subpathsEmu: component.subpathsEmu.map((path) =>
-      path.map((point) => ({
-        x: offset.x + point.x * scaleX,
-        y: offset.y + point.y * scaleY,
-      }))
-    ),
+    subpathsEmu: component.subpathsEmu.map((path) => transformPath(path, place)),
     // A line width is an absolute length: the group's child-to-extent scale moves and sizes
     // the geometry, never the width of its outlines.
     strokeWidthEmu: component.strokeWidthEmu,
@@ -73,11 +66,11 @@ export function transformComponent(
  * second point.
  */
 function groupArrowhead(
-  path: readonly Readonly<{ x: number; y: number }>[],
+  path: readonly VectorShapePoint[],
   offset: Readonly<{ x: number; y: number }>,
   scaleX: number,
   scaleY: number
-): { x: number; y: number }[] {
+): VectorShapePoint[] {
   const end = path[0];
   if (!end || path.length < 3) return [];
   let centroidX = 0;
@@ -105,7 +98,7 @@ function groupArrowhead(
   newUy /= newNorm;
   const endX = offset.x + end.x * scaleX;
   const endY = offset.y + end.y * scaleY;
-  return path.map((point) => {
+  return transformPath(path, (point) => {
     const along = (point.x - end.x) * ux + (point.y - end.y) * uy;
     const across = -(point.x - end.x) * uy + (point.y - end.y) * ux;
     return { x: endX + along * newUx - across * newUy, y: endY + along * newUy + across * newUx };
@@ -187,8 +180,8 @@ export function turnGroupComponents(
     components.push(flat);
   }
   const place = shapePointTransform(extent, turn.flipH, turn.flipV, turn.rotationDegrees);
-  const map = (paths: readonly (readonly Readonly<{ x: number; y: number }>[])[]) =>
-    paths.map((path) => path.map(place));
+  const map = (paths: readonly (readonly VectorShapePoint[])[]) =>
+    paths.map((path) => transformPath(path, place));
   const affine = shapeAffine(extent.cx, extent.cy, turn.flipH, turn.flipV, turn.rotationDegrees);
   return components.map((component) => ({
     ...component,

@@ -21,6 +21,18 @@ const WPG_GRAPHIC_DATA_URI = 'http://schemas.microsoft.com/office/word/2010/word
 export const MAX_GROUP_SHAPE_CHILDREN = 128;
 
 /**
+ * Allow only computed peaks to exceed the group guard by the approximation error
+ * of an a:arcTo (ECMA-376 Part 1, 20.1.9.4, CT_Path2DArcTo). A tangent cubic
+ * spanning at most 45 degrees overshoots by less than 4.25e-6 of the radius.
+ * The largest ellipse within one extent on either side has a radius of 1.5 extents.
+ * Keep the original bound for every sample and for the placement itself.
+ */
+export function groupCurveMargin(extent: Readonly<{ cx: number; cy: number }>) {
+  const scale = 1 + 1.5 * 4.25e-6;
+  return { cx: extent.cx * scale, cy: extent.cy * scale };
+}
+
+/**
  * An `xsd:boolean` attribute read fail-closed.
  *
  * Only a legal `0`/`false` and an absent attribute mean "not set"; every other spelling —

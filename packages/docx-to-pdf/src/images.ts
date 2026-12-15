@@ -16,6 +16,7 @@ import {
   type SemanticDrawingVisit,
 } from '@docx-editor.dev/core/layout';
 import { color, number as n, pageHeight, pdfLiteralUri, rect, Commands, Work } from './context.ts';
+import { pathWriter } from './vector-path.ts';
 import { paintVectorShape } from './vector-shapes.ts';
 import { paintTextArt } from './text-art.ts';
 import { outlinePath, turnAbout } from './textbox-shape.ts';
@@ -630,24 +631,44 @@ export class ImageWriter {
         )
       );
     }
-    // A group member's geometry clips its picture: a ring in the unit square of the picture.
-    const ring = d.groupPicture?.clipUnit;
-    const shaped =
-      ring && ring.length >= 3
-        ? ring.map((u) => ({
-            x: topLeft.x + ax * u.x - bx * u.y,
-            y: topLeft.y + ay * u.x - by * u.y,
-          }))
-        : null;
-    // A group picture also clips to its own frame, which cuts the cropped part of the image.
-    const ringPath = [shaped, d.groupPicture ? p : null]
-      .filter((ringPoints) => ringPoints !== null)
-      .map(
-        (ringPoints) =>
-          `${ringPoints.map((v, i) => `${n(v.x)} ${n(v.y)} ${i === 0 ? 'm' : 'l'}`).join(' ')} h W n `
-      )
-      .join('');
-    const path = clip.map((v, i) => `${n(v.x)} ${n(v.y)} ${i === 0 ? 'm' : 'l'}`).join(' ');
+    // ECMA-376 Part 1, a:blipFill (20.1.8.14, CT_BlipFillProperties). The group
+    // and its member have separate frames. Map every control through its own frame.
+    const point = (x: number, y: number) => [x, y] as const;
+    const path = pathWriter(point, this.work);
+    const member = d.groupPicture?.clipUnit;
+    const memberPath = pathWriter(
+      (x, y) => point(topLeft.x + ax * x - bx * y, topLeft.y + ay * x - by * y),
+      this.work
+    );
+    const ringPath =
+      (member && member.length >= 3 ? `${memberPath(member, true)} W n ` : '') +
+      (d.groupPicture ? `${path(p, true)} W n ` : '');
+    const curve = !turnedMember && d.geometry.curveClipUnit;
+    const clipPath = (mapY: (y: number) => number) => {
+      if (!curve)
+        return { frameClip: '', edge: pathWriter((x, y) => [x, mapY(y)], this.work)(clip, true) };
+      const frame = d.groupPicture ? d.geometry.contentBounds : null;
+      const write = pathWriter(
+        (x, y) =>
+          frame
+            ? point(
+                frame.x + offsetX + frame.width * x,
+                mapY(pageHeight(page) - frame.y - offsetY - frame.height * y)
+              )
+            : point(topLeft.x + ax * x - bx * y, mapY(topLeft.y + ay * x - by * y)),
+        this.work
+      );
+      // The sampled clip may have been cut by a cell or page. Apply the cut frame
+      // separately so that it cannot turn the curved edge back into chords.
+      const framePath = pathWriter(
+        (x, y) => point(x + offsetX, mapY(pageHeight(page) - y - offsetY)),
+        this.work
+      );
+      return {
+        frameClip: `${framePath(d.geometry.transformedCorners, true)} W n `,
+        edge: write(curve, true),
+      };
+    };
     const matrix = [
       ax / width,
       ay / width,
@@ -657,10 +678,11 @@ export class ImageWriter {
       bottomLeft.y - (ay * crop.left) / width - (by * crop.bottom) / height,
     ];
     const effects = d.frameEffects;
+    const { frameClip, edge } = clipPath((y) => y);
     const soft = effects?.softEdgeEmu
-      ? softEdgeMask(this.doc, page, clip, effects.softEdgeEmu / EMU_PER_POINT)
+      ? softEdgeMask(this.doc, page, edge, effects.softEdgeEmu / EMU_PER_POINT)
       : '';
-    const picture = `q ${opacityCommand}${soft}${regionClip}${path} h W n ${ringPath}${matrix.map(n).join(' ')} cm /${key} Do Q`;
+    const picture = `q ${opacityCommand}${soft}${regionClip}${frameClip}${edge} W n ${ringPath}${matrix.map(n).join(' ')} cm /${key} Do Q`;
     const reflection = effects?.reflection;
     if (!reflection) return picture;
     // The mirror image of an upright picture, below its bottom edge and fading downward.
@@ -677,12 +699,10 @@ export class ImageWriter {
       reflection.startAlpha,
       reflection.endAlpha
     );
-    const mirrored = clip
-      .map((v, i) => `${n(v.x)} ${n(mirror(v.y))} ${i === 0 ? 'm' : 'l'}`)
-      .join(' ');
+    const mirrored = clipPath(mirror);
     return [
       picture,
-      `q ${opacityCommand}${fade}${mirrored} h W n ${[a, -b, c, -dd, e, mirror(f)].map(n).join(' ')} cm /${key} Do Q`,
+      `q ${opacityCommand}${fade}${mirrored.frameClip}${mirrored.edge} W n ${[a, -b, c, -dd, e, mirror(f)].map(n).join(' ')} cm /${key} Do Q`,
     ].join('\n');
   }
 }

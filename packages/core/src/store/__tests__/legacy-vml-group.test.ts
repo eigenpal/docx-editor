@@ -82,6 +82,8 @@ describe('legacy VML groups as vector members', () => {
     const [projection] = project(
       canvasGroup('<v:oval style="width:5000;height:5000;position:absolute" fillcolor="red"/>')
     );
+    const outline = projection!.vectorShape!.components[0]!.subpathsEmu[0]!;
+    expect(outline[0]!.cubicTo).toBeDefined();
     expect(projection!.vectorShape!.components).toHaveLength(1);
     expect(projection!.groupTextboxes).toBeUndefined();
   });

@@ -1,3 +1,4 @@
+import { recordCubic, type VectorShapePoint } from './drawing-vector-point.ts';
 import { parseEmu, findDirectChild, readSize } from './drawing-shape-readers.ts';
 import { schemaFlagIsUnset } from './drawing-group-frame.ts';
 import { customGeometryDefinition, type GeometryFill } from './drawing-geometry-engine.ts';
@@ -26,12 +27,12 @@ export function readShapePathPolygons(
   path: OoxmlElement,
   scaleX: number,
   scaleY: number,
-  sink: { x: number; y: number }[][],
+  sink: VectorShapePoint[][],
   pointBudget: { remaining: number },
   closed: boolean[]
 ): ShapePathRead {
   /** The open subpath, or null when there is no current point. */
-  let current: { x: number; y: number }[] | null = null;
+  let current: VectorShapePoint[] | null = null;
   for (const verb of path.children) {
     if (!isElement(verb)) continue;
     if (verb.namespaceUri !== DRAWINGML_MAIN_NAMESPACE_URI) return 'refused';
@@ -79,6 +80,7 @@ export function readShapePathPolygons(
             t ** 3 * end.y,
         });
       }
+      recordCubic(current, CUBIC_BEZIER_SEGMENTS, control1.x, control1.y, control2.x, control2.y);
       pointBudget.remaining -= CUBIC_BEZIER_SEGMENTS;
       continue;
     }
@@ -112,7 +114,7 @@ export function readShapePathPolygons(
 /** One painted path of a shape, in the shape's own extent. */
 export interface ShapePath {
   readonly subpaths: readonly {
-    readonly points: readonly Readonly<{ x: number; y: number }>[];
+    readonly points: readonly VectorShapePoint[];
     readonly closed: boolean;
   }[];
   readonly fill: GeometryFill;
@@ -164,7 +166,7 @@ export function readCustomPolygons(
     localName: 'pathLst',
   });
   if (!pathLst) return null;
-  const subpaths: { x: number; y: number }[][] = [];
+  const subpaths: VectorShapePoint[][] = [];
   const closed: boolean[] = [];
   const budget = { remaining: pointBudget.remaining };
   for (const child of pathLst.children) {

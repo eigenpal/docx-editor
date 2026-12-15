@@ -116,6 +116,7 @@ export interface DrawingGeometry {
     readonly clipPolygon: readonly DrawingPoint[] | null;
     // (undocumented)
     readonly contentBounds: LayoutBox;
+    readonly curveClipUnit?: readonly VectorShapePoint[];
     // (undocumented)
     readonly effectInsets: DrawingInsets;
     // (undocumented)
@@ -131,10 +132,7 @@ export interface DrawingGeometry {
 
 // @public
 export interface DrawingGroupPictureLayerRecord {
-    readonly clipUnit?: readonly Readonly<{
-        x: number;
-        y: number;
-    }>[];
+    readonly clipUnit?: readonly VectorShapePoint[];
     readonly crop: SourceCrop;
     readonly effects?: DrawingImageEffects;
     readonly flipH?: true;
@@ -151,10 +149,7 @@ export interface DrawingGroupPictureLayerRecord {
 // @public
 export interface DrawingGroupPictureRecord {
     readonly alternateContent: boolean;
-    readonly clipUnit?: readonly Readonly<{
-        x: number;
-        y: number;
-    }>[];
+    readonly clipUnit?: readonly VectorShapePoint[];
 }
 
 // @public (undocumented)
@@ -1168,10 +1163,7 @@ export type TextboxOutlineProjection = {
     readonly kind: 'roundRect';
 } | {
     readonly kind: 'polygon';
-    readonly subpaths: readonly (readonly {
-        readonly x: number;
-        readonly y: number;
-    }[])[];
+    readonly subpaths: readonly (readonly VectorShapePoint[])[];
 };
 
 // @public
@@ -1249,6 +1241,19 @@ export interface TextMeasurer {
 export function toMarkdownJSON(result: MarkdownExportResult): MarkdownJSONResult;
 
 // @public
+export interface VectorShapePoint {
+    readonly cubicTo?: Readonly<{
+        steps: number;
+        x1: number;
+        x2: number;
+        y1: number;
+        y2: number;
+    }>;
+    readonly x: number;
+    readonly y: number;
+}
+
+// @public
 export interface VectorShapeProjection {
     readonly components: readonly VectorShapeComponent[];
     readonly extentEmu: Readonly<{
@@ -1264,10 +1269,7 @@ export interface VectorShapeProjection {
     readonly strokeAlpha?: number;
     readonly strokeHex: string | null;
     readonly strokeWidthEmu: number;
-    readonly subpathsEmu: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
 }
 
 ```
