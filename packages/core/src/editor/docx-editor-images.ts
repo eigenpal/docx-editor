@@ -5,6 +5,7 @@ import {
   isSelectedDrawingPoint,
   pointTargetRefusal,
 } from './editor-point-target.ts';
+import { objectCommandRefusal } from './inline-object-resize.ts';
 import { canReplaceEmbeddedObject, replaceEmbeddedObject } from './embedded-objects.ts';
 import * as gates from './image-byte-command-gates.ts';
 import type { EditorHistoryGroups } from './editor-history-groups.ts';
@@ -600,12 +601,11 @@ export function gateImageCommand(
     }
     return insertImageDryRunRefusal(surface, command);
   }
-  const shapeRefusal = shapePictureCommandRefusal(
-    command,
-    surface,
-    resolveSelectedDrawingRecord(surface)
-  );
-  if (shapeRefusal) return shapeRefusal;
+  const record = resolveSelectedDrawingRecord(surface);
+  const refusal =
+    shapePictureCommandRefusal(command, surface, record) ??
+    objectCommandRefusal(command, surface, record?.drawingNodeId);
+  if (refusal) return refusal;
   if (command.type === 'replaceImage') {
     if (!(command.data instanceof Uint8Array) || command.data.byteLength === 0) {
       return { ok: false, code: 'invalidArgs', reason: 'replaceImage requires image bytes' };
@@ -1182,7 +1182,7 @@ function overlayCapabilityFlags(
   return Object.freeze({
     canResize: caps.canResize,
     canMove: caps.canMove,
-    aspectLocked: chart === 'locked' || projection.locks.changeAspect,
+    aspectLocked: chart === 'locked' || locks.changeAspect,
   });
 }
 

@@ -1310,7 +1310,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor shows supported object previews and never runs object content. The API lists and reads embedded objects, and replaces one as one undo step. Linked objects stay read-only, and clipboard operations refuse object content.',
+      'The editor displays supported previews without running object content. You can resize inline VML object previews in editing mode and list, read, or replace objects through the API. Linked objects stay read-only, and clipboard operations refuse object content.',
   },
   {
     id: 'structure.protection',

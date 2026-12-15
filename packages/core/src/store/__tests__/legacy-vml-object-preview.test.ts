@@ -304,8 +304,17 @@ describe('embedded object cached previews', () => {
     expect(
       pictureIdsInSpans(store.part, [{ paragraphId: paragraph.id, start: 0, end: 3 }])
     ).toEqual([]);
+    // The local shape template locks the aspect ratio. A square would distort it.
+    expect(
+      store.transact((tx) =>
+        tx.apply({
+          op: 'resizeDrawing',
+          drawingNodeId: objectId,
+          extentEmu: { cx: 12700, cy: 12700 },
+        })
+      )
+    ).toMatchObject({ ok: false, reason: 'drawing-locked' });
     for (const op of [
-      { op: 'resizeDrawing', drawingNodeId: objectId, extentEmu: { cx: 12700, cy: 12700 } },
       { op: 'setDrawingMetadata', drawingNodeId: objectId, title: 't', description: 'd' },
       { op: 'replaceDrawingResource', drawingNodeId: objectId, relationshipId: 'rPreview' },
       { op: 'deleteDrawing', drawingNodeId: objectId },
