@@ -18,6 +18,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { paragraphTextOf, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { documentBytes } from './shape-selection-fixture.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 
 const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
@@ -32,12 +33,12 @@ afterEach(() => {
 });
 
 function mount(
-  body: string,
+  body: string | Uint8Array,
   options?: { author?: string; mode?: 'edit' | 'suggest' | 'view' }
 ): { surface: PaginatedSurface; container: HTMLElement; pages: HTMLElement } {
   const container = document.createElement('div');
   document.body.append(container);
-  const opened = mountPaginatedSurface(container, docx(body), {
+  const opened = mountPaginatedSurface(container, typeof body === 'string' ? docx(body) : body, {
     scale: 1,
     ...(options?.author ? { author: options.author } : {}),
   });
@@ -67,7 +68,7 @@ function simulateWebKitPrunedCommit(
   committed: string
 ): void {
   const fragment = container.querySelector(`[data-paragraph-id="${paragraphId}"]`)!;
-  const pageContent = fragment.closest('.docx-page-content')!;
+  const pageContent = fragment.closest('.docx-page-content, [data-docx-hf-active], .docx-note')!;
   fragment.remove();
 
   const font = document.createElement('font');
@@ -103,6 +104,38 @@ describe('WebKit composition readback fallback when paragraph DOM is pruned', ()
     surface.undo();
     expect(paragraphTextOf(surface.session.part(), newId)).toBe('');
   });
+
+  for (const target of ['original page', 'different page', 'page header']) {
+    test(`handles a removed body container with the commit on the ${target}`, () => {
+      const { surface, container, pages } = mount('<w:p/>');
+      const body = container.querySelector('.docx-page-content')!;
+      const page = body.closest('.docx-page')!;
+      pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      body.remove();
+      let destination = page;
+      if (target === 'different page') {
+        destination = document.createElement('div');
+        destination.className = 'docx-page';
+        pages.append(destination);
+      } else if (target === 'page header') {
+        destination = document.createElement('div');
+        destination.setAttribute('data-docx-hf', 'header');
+        page.append(destination);
+      }
+      const node = document.createTextNode('文');
+      destination.append(node);
+      document.getSelection()!.setBaseAndExtent(node, 1, node, 1);
+      pages.dispatchEvent(compositionEnd('文'));
+      expect(surface.session.bodyText()).toBe(target === 'original page' ? '文' : '');
+      expect(node.isConnected).toBe(false);
+      if (target === 'original page') {
+        surface.undo();
+        expect(surface.session.bodyText()).toBe('');
+        surface.redo();
+        expect(surface.session.bodyText()).toBe('文');
+      }
+    });
+  }
 
   test('replaces a whole-paragraph selection when WebKit prunes the emptied fragment', () => {
     const { surface, container, pages } = mount(p('你好'));
@@ -178,6 +211,67 @@ describe('WebKit composition readback fallback when paragraph DOM is pruned', ()
 
     expect(paragraphTextOf(surface.session.part(), id)).toBe('hello');
   });
+
+  for (const scenario of [
+    'other paragraph',
+    'intact paragraph',
+    'missing start',
+    'moved model caret',
+  ]) {
+    test(`ignores stale composition data with ${scenario}`, () => {
+      const { surface, container, pages } = mount(p('first') + p('second'));
+      const [first, second] = surface.session.paragraphIds();
+      surface.setSelection({
+        anchor: { paragraphId: first!, offset: 0 },
+        head: { paragraphId: first!, offset: 5 },
+      });
+      if (scenario !== 'missing start') {
+        pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      }
+      if (scenario === 'other paragraph') {
+        const node = container.querySelector(
+          `[data-paragraph-id="${second}"] [data-start]`
+        )!.firstChild!;
+        document.getSelection()!.setBaseAndExtent(node, 0, node, 0);
+      } else if (scenario === 'intact paragraph') {
+        const content = container.querySelector('.docx-page-content')!;
+        document.getSelection()!.setBaseAndExtent(content, 0, content, 0);
+      } else {
+        if (scenario === 'moved model caret') {
+          const position = { paragraphId: second!, offset: 3 };
+          surface.setSelection({ anchor: position, head: position });
+        }
+        simulateWebKitPrunedCommit(container, first!, '文');
+      }
+      pages.dispatchEvent(compositionEnd('文'));
+      surface.flushPendingInput();
+      expect(surface.session.bodyText()).toBe('first\nsecond');
+      expect(container.querySelectorAll('font')).toHaveLength(0);
+    });
+  }
+
+  for (const story of ['header', 'footer'] as const) {
+    test(`recovers a pruned paragraph in the active ${story}`, () => {
+      const bytes = documentBytes(p('Body'), p('TEST'), p('TEST'));
+      const { surface, container, pages } = mount(bytes);
+      const scope = { kind: 'headerFooter', rId: story === 'header' ? 'rIdH' : 'rIdF' } as const;
+      const body = surface.session.bodyText();
+      expect(surface.enterHeaderFooter({ rId: scope.rId })).toBe(true);
+      const paragraphId = surface.session.paragraphIdsIn(scope)[0]!;
+      surface.setSelection({
+        anchor: { paragraphId, offset: 0 },
+        head: { paragraphId, offset: 4 },
+      });
+      pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      simulateWebKitPrunedCommit(container, paragraphId, '文');
+      pages.dispatchEvent(compositionEnd('文'));
+      expect(surface.session.storyText(scope)).toBe('文');
+      expect(surface.session.bodyText()).toBe(body);
+      expect(container.querySelectorAll('font')).toHaveLength(0);
+      surface.undo();
+      expect(surface.session.storyText(scope)).toBe('TEST');
+    });
+  }
 
   test('refuses edits in view mode and still discards orphan DOM nodes', () => {
     const { surface, container, pages } = mount('<w:p/>', { mode: 'view' });

@@ -280,6 +280,54 @@ describe('a paragraph the page repeats is read back ONCE, from the copy the care
     });
   });
 
+  for (const story of ['table header', 'footnote']) {
+    test(`recovers a pruned copy of a repeating ${story}`, () => {
+      const note = story === 'footnote';
+      withSurface(
+        note ? twiceReferencedNoteDocx() : repeatingHeaderDocx(),
+        (surface, container) => {
+          const scope = { kind: 'notesPart', noteKind: 'footnote' } as const;
+          if (note) expect(surface.enterNote('footnote:1')).toBe(true);
+          const paragraphId = (
+            note ? surface.session.paragraphIdsIn(scope) : surface.session.paragraphIds()
+          )[0]!;
+          const original = note ? 'Note text' : 'HEAD';
+          const firstText = () =>
+            note ? surface.session.storyText(scope) : surface.session.bodyText().split('\n')[0];
+          const copies = spansOf(container, paragraphId);
+          expect(copies.length).toBeGreaterThan(1);
+          const pages = container.querySelector('.docx-pages')!;
+          const last = copies.at(-1)!;
+          const fragment = last.closest('.docx-paragraph-fragment')!;
+          const content = fragment.closest('.docx-page-content, .docx-note')!;
+          surface.setSelection({
+            anchor: { paragraphId, offset: 0 },
+            head: { paragraphId, offset: original.length },
+          });
+          const selection = document.getSelection()!;
+          selection.setBaseAndExtent(
+            fragment.querySelector('[data-start]')!.firstChild!,
+            0,
+            last.firstChild!,
+            last.textContent!.length
+          );
+          pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+          fragment.remove();
+          const text = document.createTextNode(COMPOSED);
+          content.append(text);
+          selection.setBaseAndExtent(text, 2, text, 2);
+          const end = new CompositionEvent('compositionend', { bubbles: true });
+          Object.defineProperty(end, 'data', { value: COMPOSED });
+          pages.dispatchEvent(end);
+          expect(firstText()).toBe(COMPOSED);
+          expect(text.isConnected).toBe(false);
+          surface.undo();
+          expect(firstText()).toBe(original);
+        }
+      );
+    });
+  }
+
   test('a footnote referenced twice, whose copies share ONE sheet', () => {
     // Both copies are on the same page, so the sheet cannot tell them apart and the container
     // holding the caret has to be asked directly. Getting that wrong does not duplicate the

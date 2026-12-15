@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A browser could remove the paragraph during composition. The editor lost the committed text.",
+  "after": "The editor recovers the commit in the original paragraph and preserves concurrent insertions.",
+  "reason": "Recovery uses existing insert and delete operations. The room format and the meaning of stored operations stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/composition-readback-escaped-paragraph.test.ts",
+    "packages/core/src/editor/__tests__/composition-readback-integrity.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-composition-preview.test.ts"
+  ],
+  "changeset": "webkit-ime-empty-paragraph-readback",
+  "migration": null
+}

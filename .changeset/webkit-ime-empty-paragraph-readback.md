@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Recover committed IME text from `compositionend.data` when WebKit prunes an emptied paragraph container out of `[data-paragraph-id]` during `deleteCompositionText`.
+Keep text that you compose in an empty paragraph or over a whole paragraph in WebKit. Fixes #2905
