@@ -112,34 +112,39 @@ export function planTableFormatting(
   const authoredGrid = gridColumnElements(table);
   const gridWidths = gridColumnWidthsPt(authoredGrid);
   const mergesAreClear = table.children.every(subtreeIsPlain);
-  let certainHeads = new Map<number, CellWidthClaim>();
+  const noHeads: ReadonlyMap<number, CellWidthClaim> = new Map();
+  let certainHeads = noHeads;
   for (const rowNode of rows) {
     if (rowNode.kind !== 'tableRow') {
-      if (!isRangeMarker(rowNode)) certainHeads = new Map();
+      if (!isRangeMarker(rowNode)) certainHeads = noHeads;
       continue;
     }
     const plan = planTableRow(rowNode, displayMode, authorFilter);
     if (!plan) {
       hasOmittedRows = true;
+      certainHeads = noHeads;
       continue;
     }
-    const cells = plan.cells.filter((node): node is OoxmlElement => node.kind === 'tableCell');
-    const below = new Map<number, CellWidthClaim>();
     // A row that reaches the last grid column may have had its cells clamped into place.
     const rowIsCertain = mergesAreClear && plan.gridColumns < MAX_TABLE_COLUMNS;
-    let cell = 0;
-    for (const claim of plan.claims) {
-      const merge = claim.skipped ? 'none' : statedVMerge(childNamed(cells[cell++]!, 'tcPr'));
-      const head = certainHeads.get(claim.start);
-      if (rowIsCertain && merge === 'restart') below.set(claim.start, claim);
-      if (rowIsCertain && merge === 'continue' && head?.span === claim.span) {
-        below.set(claim.start, head);
-        // A certain continuation's w:tcW (Part 1, 17.4.71) sets no column width.
-        if (mergeColumnsHaveWidth(head, gridWidths)) continue;
-      }
-      claims.push(claim);
+    if (!rowIsCertain || !plan.hasMerge) {
+      for (const claim of plan.claims) claims.push(claim);
+      certainHeads = noHeads;
+    } else {
+      const below = new Map<number, CellWidthClaim>();
+      plan.claims.forEach((claim, index) => {
+        const merge = plan.merges[index];
+        const head = certainHeads.get(claim.start);
+        if (merge === 'restart') below.set(claim.start, claim);
+        if (merge === 'continue' && head?.span === claim.span) {
+          below.set(claim.start, head);
+          // A certain continuation's w:tcW (Part 1, 17.4.71) sets no column width.
+          if (mergeColumnsHaveWidth(head, gridWidths)) return;
+        }
+        claims.push(claim);
+      });
+      certainHeads = below;
     }
-    certainHeads = below;
     if (plan.gridColumns > derivedColumns) derivedColumns = plan.gridColumns;
     if (plan.cellEnd > cellEnd) cellEnd = plan.cellEnd;
     plans.push(plan);
@@ -180,14 +185,6 @@ export function planTableFormatting(
     rowConditionsFor,
     headerRows,
   };
-}
-
-/** w:vMerge (CT_VMerge, Part 1, 17.4.84), with an unknown value read as no merge. */
-function statedVMerge(tcPr: OoxmlElement | undefined): 'none' | 'restart' | 'continue' {
-  const vMerge = tcPr && childNamed(tcPr, 'vMerge');
-  const value = vMerge && attributeValue(vMerge, 'val');
-  if (vMerge && (value === undefined || value === 'continue')) return 'continue';
-  return value === 'restart' ? 'restart' : 'none';
 }
 
 /** A spanning head or a percentage head can leave a merged column with no width. */
