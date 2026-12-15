@@ -219,7 +219,7 @@ A picture that you insert or paste at such a drawing replaces it too. A drop at 
 
 Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. The browser composes there: a text box takes the composed text, and the pages drop it while a picture is selected.
 
-## Read and replace embedded objects
+## Read, resize, and replace embedded objects
 
 An embedded object (`w:object`) shows a preview picture and holds data that another application reads. The editor shows the preview and never runs the data.
 
@@ -232,6 +232,10 @@ const object = editor.query({ type: 'embeddedObject', drawingNodeId: objects[0].
 ```
 
 A click on an object selects it. Read the selected object from `snapshot().embeddedObject`, or with `useEditorState((s) => s.embeddedObject)`. The `embeddedObject` query without `drawingNodeId` also reads the selected object.
+
+In editing mode, drag a handle to resize an inline embedded object with a supported VML preview. The editor respects the selection and aspect ratio locks. You can also call `editor.exec({ type: 'setImageProperties', widthEmu, heightEmu })` after selection. Undo restores the previous size in one step. The preview and object data stay unchanged.
+
+Linked objects and floating objects have no resize handles. Suggesting mode cannot track a VML size change, so the editor disables resizing for these objects.
 
 | Field | Meaning |
 | --- | --- |

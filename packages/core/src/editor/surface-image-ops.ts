@@ -19,6 +19,7 @@ import {
 import type { DrawingTreeDocOp, TreeDocOp } from '../store/store/tree-op-types.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
+import { objectFrameLocks } from './inline-object-resize.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import {
@@ -174,6 +175,13 @@ export function createImageOps(deps: {
     lastRangeDryRun = { part, key, result };
     return result;
   }
+  function refusesObjectResize(ops: readonly DrawingTreeDocOp[]) {
+    return ops.some(
+      (op) =>
+        op.op === 'resizeDrawing' &&
+        objectFrameLocks(deps.session, deps.editingMode(), op.drawingNodeId)?.resize
+    );
+  }
   function refuseViewing(): TreeApplyResult {
     return {
       committed: false,
@@ -191,6 +199,8 @@ export function createImageOps(deps: {
     }),
     applyDrawingOps(ops) {
       if (deps.editingMode() === 'view') return refuseViewing();
+      if (refusesObjectResize(ops))
+        return { committed: false, rejected: true, opCount: 0, reason: 'drawing-locked' };
       // Suggesting applies drawing geometry (size, position, wrap, crop, alt text) directly:
       // OOXML has no tracked form for a drawing's properties, so they are never proposals.
       const mark = deps.selectionMark();
@@ -229,6 +239,8 @@ export function createImageOps(deps: {
       if (deps.editingMode() === 'view') {
         return { ok: false, reason: 'invalidArgs', detail: VIEWING_REFUSAL };
       }
+      if (refusesObjectResize(input.ops))
+        return { ok: false, reason: 'invalidArgs', detail: 'drawing-locked' };
       // Direct in suggesting too, for the same reason as `applyDrawingOps`.
       let result: ImageIntentResult = { ok: false, reason: 'invalidArgs' };
       deps.commit(() => {
