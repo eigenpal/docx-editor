@@ -225,11 +225,22 @@ function subtreeIsPlain(root: OoxmlNode): boolean {
     // Paragraph content (w:p, Part 1, 17.3.1.22) cannot change the rows or cells of the merge.
     if (node.kind === 'textValue' || node.kind === 'paragraph') continue;
     if (node !== root && isWmlElement(node, 'tbl')) continue;
+    if (isPropertyRecord(node)) continue;
     plain = !isRevision(node) && (node.kind !== 'tableRow' || rowIsPlain(node));
     for (const child of node.children) pending.push(child);
   }
   plainSubtrees.set(root, plain);
   return plain;
+}
+
+/**
+ * Property revision records (Part 1, 17.13.5.34 to 17.13.5.37) keep an earlier state. The table
+ * lays out its current properties in every display mode, so a record does not change the merge.
+ */
+const PROPERTY_RECORDS = new Set(['tblPrChange', 'tblPrExChange', 'tcPrChange', 'trPrChange']);
+
+function isPropertyRecord(node: OoxmlElement): boolean {
+  return node.namespaceUri === WML_NAMESPACE_URI && PROPERTY_RECORDS.has(node.localName);
 }
 
 /**

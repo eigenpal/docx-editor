@@ -354,7 +354,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Fixed tables with merged cells | A spanning cell can supply one missing column width before the columns shrink to the table width. |
 | Nested fixed tables | An absolute table width can extend past the host cell, including for floating tables. |
 | Fixed tables without a width | Positive one-column cell widths can replace a wider grid. Hidden revision rows prevent this. |
-| Merge continuations | A cell that continues a vertical merge sets no column width when every row continues the merge. The grid must give each merged column a width, or a one-column first cell must give an absolute width. Tables with revisions to rows, cells or table properties, or with hidden rows, keep the width claims of their cells. |
+| Merge continuations | A cell that continues a vertical merge sets no column width when every row continues the merge. The grid must give each merged column a width, or a one-column first cell must give an absolute width. Tables with inserted, deleted or moved rows or cells, or with hidden rows, keep the width claims of their cells. |
 | Nested fixed tables | Paint no wider than their cell. |
 | Cell spacing | Applies on each side of each cell, out of the table width. |
 | Revisions | AutoFit keeps the minimum width of each revision view. |

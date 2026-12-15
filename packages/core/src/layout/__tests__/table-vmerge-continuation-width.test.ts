@@ -254,8 +254,6 @@ describe.each([
     ['w:cellMerge', '', `<w:cellMerge ${REVISION} w:vMerge="cont"/>`],
     ['w:cellIns', '', `<w:cellIns ${REVISION}/>`],
     ['w:cellDel', '', `<w:cellDel ${REVISION}/>`],
-    ['w:tcPrChange', '', `<w:tcPrChange ${REVISION}><w:tcPr/></w:tcPrChange>`],
-    ['w:trPrChange', `<w:trPrChange ${REVISION}><w:trPr/></w:trPrChange>`, ''],
     ['w:ins in w:trPr', `<w:ins ${REVISION}/>`, ''],
     ['w:del in w:trPr', `<w:del ${REVISION}/>`, ''],
   ])('keeps the width of a continuation in a table with %s', (_markup, trPr, tcPr) => {
@@ -267,27 +265,11 @@ describe.each([
     xml.replace(/<w:r><w:t>C<\/w:t><\/w:r>/, (run) => `<w:${kind} ${REVISION}>${run}</w:${kind}>`);
   test.each<[string, (xml: string) => string]>([
     [
-      'w:tblPrChange',
-      (xml) =>
-        xml.replace(
-          '</w:tblPr>',
-          `<w:tblPrChange ${REVISION}><w:tblPr/></w:tblPrChange></w:tblPr>`
-        ),
-    ],
-    [
       'w:tblGridChange',
       (xml) =>
         xml.replace(
           '</w:tblGrid>',
           '<w:tblGridChange w:id="1"><w:tblGrid/></w:tblGridChange></w:tblGrid>'
-        ),
-    ],
-    [
-      'w:tblPrExChange',
-      (xml) =>
-        xml.replace(
-          '<w:tr>',
-          `<w:tr><w:tblPrEx><w:tblPrExChange ${REVISION}><w:tblPrEx/></w:tblPrExChange></w:tblPrEx>`
         ),
     ],
     ['w:moveFromRangeStart', beforeRows(`<w:moveFromRangeStart ${REVISION} w:name="m"/>`)],
@@ -298,8 +280,45 @@ describe.each([
     expect(unmergedLastRowWidths(tableFragment(xml))).toEqual([200, 100]);
   });
 
-  // Revisions and ranges in paragraph content leave the rows and cells of the merge as they are.
+  // A property revision record keeps an earlier state. The table lays out its current properties.
+  test.each<[string, string, string, string]>([
+    [
+      'w:tcPrChange on the first cell',
+      '',
+      `<w:tcPrChange ${REVISION}><w:tcPr/></w:tcPrChange>`,
+      '',
+    ],
+    [
+      'w:tcPrChange on the continuation',
+      '',
+      '',
+      `<w:tcPrChange ${REVISION}><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr></w:tcPrChange>`,
+    ],
+    ['w:trPrChange', `<w:trPrChange ${REVISION}><w:trPr/></w:trPrChange>`, '', ''],
+  ])('ignores the width of a continuation in a table with %s', (_markup, trPr, headPr, contPr) => {
+    const rows = [head(trPr, headPr), continuation(4000, '', CONTINUE + contPr), plain()];
+    expect(widths(rows, fixed)).toEqual([100, 100]);
+  });
+
+  // Table property records, and revisions and ranges in paragraph content, leave the rows and
+  // cells of the merge as they are.
   test.each<[string, (xml: string) => string]>([
+    [
+      'w:tblPrChange',
+      (xml) =>
+        xml.replace(
+          '</w:tblPr>',
+          `<w:tblPrChange ${REVISION}><w:tblPr/></w:tblPrChange></w:tblPr>`
+        ),
+    ],
+    [
+      'w:tblPrExChange',
+      (xml) =>
+        xml.replace(
+          '<w:tr>',
+          `<w:tr><w:tblPrEx><w:tblPrExChange ${REVISION}><w:tblPrEx/></w:tblPrExChange></w:tblPrEx>`
+        ),
+    ],
     ['w:moveTo in a paragraph', aroundC('moveTo')],
     ['w:ins in a paragraph', aroundC('ins')],
     ['w:del in a paragraph', aroundC('del')],
