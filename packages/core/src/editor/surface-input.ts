@@ -612,6 +612,14 @@ function dataTransferText(event: InputEvent): string | null {
   return text.length > 0 ? text : null;
 }
 
+/** The input types that belong to an active IME composition. */
+const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'insertCompositionText',
+  'deleteCompositionText',
+  'insertFromComposition',
+  'deleteByComposition',
+]);
+
 export function createBeforeInputHandler(
   surface: PaginatedSurface,
   hooks: {
@@ -654,6 +662,14 @@ export function createBeforeInputHandler(
     hooks.onInputMethodDeletion?.();
   };
   return (event: InputEvent): void => {
+    if (hooks.isComposing() || event.isComposing || COMPOSITION_INPUT_TYPES.has(event.inputType)) {
+      // The IME owns the DOM until it finishes; reconciliation happens at composition end.
+      // Return BEFORE `preventDefault()`: WebKit (macOS Safari / WKWebView) dispatches
+      // `insertFromComposition` with `cancelable: true`, so cancelling it aborts the browser's
+      // commit write and leaves `compositionend` with nothing to read back.
+      return;
+    }
+
     // PREVENTED FIRST, dispatched second.
     //
     // The pages are editable, so anything this handler does not recognise is a mutation the
@@ -662,11 +678,6 @@ export function createBeforeInputHandler(
     // a `data-start` that no longer matches its text — so the NEXT keystroke commits at the
     // wrong offset. An unknown input type must be dropped, never passed through.
     event.preventDefault();
-
-    if (hooks.isComposing()) {
-      // The IME owns the DOM until it finishes; reconciliation happens at composition end.
-      return;
-    }
 
     if (event.inputType === 'insertText' && event.data != null) {
       // Queued, not committed: a keystroke burst aggregates into one transaction
