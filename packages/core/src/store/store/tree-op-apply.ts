@@ -1,4 +1,5 @@
 import { afterTrackedTextEdit } from './tree-op-tracked-text-scans.ts';
+import { replaceSplitParagraph } from './tree-op-split-scans.ts';
 import { carryNoteReferencesAcrossTextEdit } from '../package/note-references.ts';
 import { mathFormatTarget } from './math-run-format.ts';
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
@@ -106,6 +107,7 @@ import { build, revisionAttributes } from './tree-op-tracked-builders.ts';
 import {
   isValidParaId,
   mintParaId,
+  mintSplitParaId,
   mintedParagraphIdentityAttributes,
   paraIdOf,
   usedParaIds,
@@ -2688,7 +2690,7 @@ function applySplit(
     attributes: identity
       ? mintedParagraphIdentityAttributes(
           identity.prefix,
-          mintParaId(actorScopedSeed(`${identity.headId}:${offset}`), usedParaIds(part.root))
+          mintSplitParaId(actorScopedSeed(`${identity.headId}:${offset}`), part.root)
         )
       : [],
     children: (() => {
@@ -2717,10 +2719,10 @@ function applySplit(
     ...paragraph,
     children: headPPr ? [headPPr, ...headChildren] : headChildren,
   }) as OoxmlNode;
-  const siblings = parent.children.flatMap((child) =>
-    child.id === paragraph.id ? [headParagraph, tailParagraph] : [child]
+  return fromEdit(
+    replaceSplitParagraph(part, parent, paragraph, headParagraph, tailParagraph, options),
+    effect
   );
-  return fromEdit(replaceChildren(part, parent.id, siblings, options), effect);
 }
 
 /** The resulting paragraph a source offset belongs to: how many boundaries lie at or before it. */

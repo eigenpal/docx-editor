@@ -246,6 +246,38 @@ describe('withResolvedListItems memo', () => {
     expect(markers(warm.listItems)[300]).toBe('301.');
   });
 
+  test('a plain paragraph split and its undo preserve the session list map', () => {
+    const numberingIndex = loadNumbering(DECIMAL);
+    const item =
+      '<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>';
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body>${item}<w:p><w:r><w:t>AB</w:t></w:r></w:p>${item}</w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    const blocks = storyBlocks(read.part);
+    const session = createLayoutSession();
+    const resolve = (body: typeof blocks) =>
+      withResolvedListItemsForSession({ numberingIndex }, body, session).listItems;
+    const initial = resolve(blocks);
+    expect(initial?.size).toBe(2);
+    const split = applyTreeOp(read.part, {
+      op: 'splitParagraph',
+      paragraphId: blocks[1]!.id,
+      offset: 1,
+    });
+    if (!split.ok) throw new Error(String(split.issues));
+    const changed = storyBlocks(split.part);
+    expect(changed).toHaveLength(4);
+    expect(resolve(changed)).toBe(initial);
+    expect(resolve(blocks)).toBe(initial);
+    // Removing the final numbered item leaves an equal prefix but changes the sequence.
+    const shorter = resolve(blocks.slice(0, -1));
+    expect(shorter).not.toBe(initial);
+    expect(shorter?.size).toBe(1);
+    expect(resolve(blocks)?.get(blocks[2]!.id)?.markerText).toBe('2.');
+  });
+
   test('repeated passes over an unchanged story compare no numbered paragraph', () => {
     const numberingIndex = loadNumbering(DECIMAL);
     const item = (text: string) =>

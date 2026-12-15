@@ -5,22 +5,23 @@ import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
 // A w:hyperlink (CT_Hyperlink, ECMA-376 Part 1 §17.16.22) around
 // the whole entry has one target. Its id and anchor affect navigation,
 // never the measured label. Exclude fields, revisions, drawings and
-// incomplete links. The caller projects the destination for each copy.
+// incomplete links. A TOC (§17.16.5.68) can also be laid out without
+// a link projector. In that case the label carries no destination.
 export function contentsLink(
   paragraph: OoxmlElement,
   request: Omit<ParagraphBreakRequest, 'cache' | 'cacheKey'>
 ) {
   const { flow, tabStops, bodyLineUnit } = request;
   const ranges = flow.tocLinkStyleRanges;
-  if (
-    !flow.projectLink ||
-    bodyLineUnit === undefined ||
-    ranges?.length !== 1 ||
-    ranges[0]!.styleIds.length > 4 ||
-    ranges[0]!.styleIds.some((id) => id.length > 128) ||
-    tabStops.stops.length > 16
-  )
-    return;
+  if (bodyLineUnit === undefined || tabStops.stops.length > 16) return;
+  if (flow.projectLink) {
+    if (
+      ranges?.length !== 1 ||
+      ranges[0]!.styleIds.length > 4 ||
+      ranges[0]!.styleIds.some((id) => id.length > 128)
+    )
+      return;
+  } else if (ranges?.length) return;
   const [props, link] = paragraph.children;
   if (
     paragraph.children.length !== 2 ||

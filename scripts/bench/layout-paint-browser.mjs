@@ -26,13 +26,13 @@ if (
   !values.after ||
   !Number.isSafeInteger(runs) ||
   runs <= 0 ||
-  (values.tracked && !values.type) ||
+  (values.tracked && (!values.type || values.type === 'enter')) ||
   (values.type !== undefined &&
-    !['body', 'cell', 'field', 'start', 'first-cell'].includes(values.type)) ||
+    !['body', 'cell', 'field', 'start', 'first-cell', 'enter'].includes(values.type)) ||
   !['editor', 'page'].includes(values.mode)
 ) {
   throw new Error(
-    'Use --before DIR --after DIR [--mode editor|page] [--runs N] [--type body|cell|field|start|first-cell [--tracked]] [files...]'
+    'Use --before DIR --after DIR [--mode editor|page] [--runs N] [--type enter | --type body|cell|field|start|first-cell [--tracked]] [files...]'
   );
 }
 

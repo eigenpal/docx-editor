@@ -18,6 +18,7 @@ import {
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 import { noteExclusionLayoutPass } from './exclusion-pass-observer.ts';
+import { knownDrawingFreeBlocks } from './inline-drawing-source.ts';
 import {
   createFollowingAnchorTops,
   driftSettles,
@@ -256,20 +257,22 @@ function* settleExclusionLayout(
     readonly limits?: { readonly reflow: number; readonly settling: number };
   }
 ): LayoutSteps<BlockLayoutResult | null> {
-  if (!(
-    (options.inlineDrawingLayout ||
-      frameWrap.hasParagraphFrames(bodies, options.styleCascade) ||
-      tableWrap.hasFloatingTables(
-        bodies,
-        contentWidthForReflow,
-        options.styleCascade,
-        options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
-        options.revisionAuthorFilter,
-        options.compatibilityMode
-      )) &&
-    options.drawingExclusionPass === undefined &&
-    !options.drawingExclusionConverged
-  ))
+  if (options.drawingExclusionPass !== undefined || options.drawingExclusionConverged) return null;
+  // A drawing provider is shared across sections. A drawing-free section
+  // can still wrap around w:framePr (CT_FramePr, ECMA-376 Part 1
+  // §17.3.1.11) or w:tblpPr (CT_TblPPr, §17.4.57).
+  if (
+    (!options.inlineDrawingLayout || knownDrawingFreeBlocks(bodies)) &&
+    !frameWrap.hasParagraphFrames(bodies, options.styleCascade) &&
+    !tableWrap.hasFloatingTables(
+      bodies,
+      contentWidthForReflow,
+      options.styleCascade,
+      options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE,
+      options.revisionAuthorFilter,
+      options.compatibilityMode
+    )
+  )
     return null;
   const exclusionColumnLayout = exclusionColumnLayoutOf(columns, contentWidthForReflow);
   const collectZones = (pages: readonly PageRecord[], memoized = false) =>

@@ -1,13 +1,39 @@
-import type { OoxmlPart } from '@docx-editor.dev/core/store';
+import { findNode, type OoxmlPart } from '@docx-editor.dev/core/store';
 import { selectionRects } from '../layout/selection-rects.ts';
-import type { TextMeasurer } from '../layout/semantic-records.ts';
 import { rangesForToc } from './surface-toc-ranges.ts';
 // TOC hover geometry for both authored content controls and plain complex fields.
 import { contentControlsInLayout } from '../layout/semantic-interaction.ts';
 import type { DetectedToc } from '../store/package/toc-detect.ts';
 import { paragraphFragmentsOf } from '../layout/semantic-record-queries.ts';
-import type { ContentControlBoundaryRecord, SemanticLayout } from '../layout/semantic-records.ts';
+import type {
+  ContentControlBoundaryRecord,
+  LayoutBox,
+  PageRecord,
+  SemanticLayout,
+  TextMeasurer,
+} from '../layout/semantic-records.ts';
 import { paragraphContentBounds } from '../layout/paragraph-content-bounds.ts';
+
+// Each full TOC entry (ECMA-376 Part 1 §17.16.5.68) occupies a w:p
+// (CT_P, §17.3.1.22). Reuse its body-relative bounds only while both
+// the set of whole paragraphs and the immutable page fragments match.
+// Partial w:fldChar ranges (CT_FldChar, §17.16.18) always use live offsets.
+interface TocPageBounds {
+  readonly ids: ReadonlySet<string>;
+  readonly pages: WeakMap<PageRecord['fragments'], readonly LayoutBox[]>;
+}
+
+const boundsByStart = new WeakMap<object, TocPageBounds>();
+
+function boundsForEntries(part: OoxmlPart, toc: DetectedToc, ids: Set<string>): TocPageBounds {
+  const start = findNode(part, toc.beginParagraphId);
+  const known = start && boundsByStart.get(start);
+  if (known && known.ids.size === ids.size && [...ids].every((id) => known.ids.has(id)))
+    return known;
+  const next: TocPageBounds = { ids, pages: new WeakMap() };
+  if (start) boundsByStart.set(start, next);
+  return next;
+}
 
 export function tocBoundaryForLayout(
   toc: DetectedToc,
@@ -26,7 +52,11 @@ export function tocBoundaryForLayout(
   const partial = ranges.some((range) => range.start > 0 || range.end < range.length);
   if (existing && !partial) return { tocId: toc.id, boundary: existing, additional: false };
 
-  const byParagraph = new Map(ranges.map((range) => [range.paragraphId, range]));
+  const ids = new Set<string>();
+  for (const range of ranges) {
+    if (range.start === 0 && range.end === range.length) ids.add(range.paragraphId);
+  }
+  const bounds = boundsForEntries(part, toc, ids);
   const partialRects = ranges
     .filter((range) => range.start > 0 || range.end < range.length)
     .flatMap((range) =>
@@ -41,13 +71,15 @@ export function tocBoundaryForLayout(
       )
     );
   const fragments = currentLayout.pages.flatMap((page) => {
-    const boxes = paragraphFragmentsOf(page)
-      .filter((fragment) => {
-        const range = byParagraph.get(fragment.paragraphId);
-        return range && range.start === 0 && range.end === range.length;
-      })
-      .map(paragraphContentBounds);
-    boxes.push(...partialRects.filter((rect) => rect.pageIndex === page.index));
+    let boxes = bounds.pages.get(page.fragments);
+    if (!boxes) {
+      boxes = paragraphFragmentsOf(page)
+        .filter((fragment) => ids.has(fragment.paragraphId))
+        .map(paragraphContentBounds);
+      bounds.pages.set(page.fragments, boxes);
+    }
+    if (partialRects.length)
+      boxes = [...boxes, ...partialRects.filter((rect) => rect.pageIndex === page.index)];
     if (boxes.length === 0) return [];
     const left = Math.min(...boxes.map((box) => box.x));
     const top = Math.min(...boxes.map((box) => box.y));

@@ -507,6 +507,10 @@ export function markerHolding(
 ): ListMarkerRecord | null {
   const first = fragmentHolding(layout, paragraphId);
   if (!first || first.marker) return first?.marker ?? null;
+  // A leading w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) can push a
+  // marker to a continuation. A complete empty w:p (CT_P, §17.3.1.22)
+  // has no continuation, even though its empty spans pass every().
+  if (first.paragraphEnd) return null;
   const opensWithBreak = first.lines.every((line) =>
     line.spans.every((span) => !/[^\f]/.test(span.text))
   );

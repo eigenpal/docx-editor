@@ -38,6 +38,7 @@ import { isTableNested } from '../store/store/tree-op-section-address.ts';
 import type { ListMarkerRecord } from '@docx-editor.dev/core/layout';
 import { paragraphsInOrder } from './layout-paragraph-indexes.ts';
 import { markerHolding } from '../layout/line-segments.ts';
+import { knownBodyParagraph } from '../layout/document-order.ts';
 import { defaultTabIntervalFromSettings } from '../layout/paragraph-tabs.ts';
 import { paragraphTabStopsOf } from './surface-formatting.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
@@ -374,11 +375,14 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
    * last, which is what every one of these verbs did before.
    */
   function targetParagraphs(range = orderedRange()): readonly string[] | null {
-    if (rectangleCells() !== null) {
-      return [...paragraphsInCells(currentLayout.value, rectangleCells()!)];
-    }
-    const { from, to } = range;
-    return paragraphsInOrder(currentLayout.value, orderOf(), from.paragraphId, to.paragraphId);
+    const cells = rectangleCells();
+    const layout = currentLayout.value;
+    if (cells) return [...paragraphsInCells(layout, cells)];
+    const from = range.from.paragraphId;
+    const to = range.to.paragraphId;
+    if (from === to && deps.storyScope().kind === 'body' && knownBodyParagraph(layout, from))
+      return [from];
+    return paragraphsInOrder(layout, orderOf(), from, to);
   }
 
   /** `w:ilvl` is 0..8 (ECMA-376 17.9.24). */

@@ -444,7 +444,12 @@ export function measureKeyedRanges(
   ranges: readonly KeyedRange[] = []
 ): Map<string, SelectionRect[]> {
   const found = new Map<string, SelectionRect[]>();
-  const order = local ? undefined : documentOrderIndex(layout);
+  // Two offsets within one w:p (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // need no document order, even when there are too few ranges to group.
+  const order =
+    !local && ranges.some((r) => r.from.paragraphId !== r.to.paragraphId)
+      ? documentOrderIndex(layout)
+      : undefined;
   for (const page of layout.pages) {
     if (pages && !pages.has(page.index)) continue;
     for (const fragment of paragraphFragmentsOf(page)) {

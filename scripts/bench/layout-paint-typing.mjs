@@ -40,6 +40,13 @@ export async function typeInDocument(page, target, tracked) {
         if (target === 'body') {
           return bench.prepareEditBenchmark(0.5, tracked ? 'suggest' : 'edit');
         }
+        if (target === 'enter') {
+          // Match settle-bench's middle paragraph. The harness multiplies by
+          // (count - 1) and rounds down. Aim inside the chosen interval.
+          const count = surface.session.paragraphIds().length;
+          const fraction = count > 1 ? (Math.floor(count / 2) + 0.5) / (count - 1) : 0;
+          return bench.prepareEditBenchmark(fraction, 'edit');
+        }
         const layout = surface.layout();
         const first = target === 'start' || target === 'first-cell';
         const index = first ? 0 : Math.floor((layout.pages.length - 1) / 2);
@@ -137,6 +144,89 @@ export async function typeInDocument(page, target, tracked) {
       const { paragraphId, offset, placeholder } = position;
       const original = bench.benchmarkParagraphModelText(paragraphId);
       if (typeof original !== 'string') throw new Error('Missing paragraph');
+      async function measure(start, updated) {
+        let domMs;
+        let completeMs;
+        let completion;
+        const observer = new MutationObserver(() => {
+          // Ignore unrelated mutations. Exclude the cost of the check itself.
+          const elapsed = performance.now() - start;
+          if (updated()) {
+            domMs = elapsed;
+            observer.disconnect();
+            if (target !== 'enter') return;
+            // A visible split can precede the last offscreen page number.
+            const pending = pages.closest('[data-docx-layout-pending]');
+            if (!pending) {
+              completeMs = elapsed;
+              return;
+            }
+            completion = new MutationObserver(() => {
+              if (!pending.hasAttribute('data-docx-layout-pending')) {
+                completeMs = performance.now() - start;
+                completion.disconnect();
+              }
+            });
+            completion.observe(pending, { attributeFilter: ['data-docx-layout-pending'] });
+          }
+        });
+        observer.observe(pages, { subtree: true, childList: true, characterData: true });
+        await frame();
+        await frame();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const frameMs = performance.now() - start;
+        observer.disconnect();
+        if (document.querySelector('[data-docx-layout-pending]')) await ready();
+        completion?.disconnect();
+        if (domMs === undefined) throw new Error('Expected edit did not appear on the page');
+        if (target === 'enter') {
+          if (completeMs === undefined) throw new Error('Page updates did not finish');
+          return { domMs, frameMs, completeMs };
+        }
+        return { domMs, frameMs };
+      }
+      if (target === 'enter') {
+        // Split a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) at offset zero.
+        // The text must move intact to the next paragraph on every key.
+        let previous = paragraphId;
+        let count = surface.session.paragraphIds().length;
+        async function split(start) {
+          const pagesBefore = surface.state().pageCount;
+          const timing = await measure(start, () => {
+            const id = bench.benchmarkSelection()?.head?.paragraphId;
+            return (
+              id &&
+              id !== previous &&
+              pages.querySelector('[data-paragraph-id="' + CSS.escape(id) + '"]')
+            );
+          });
+          const head = bench.benchmarkSelection()?.head;
+          const ids = surface.session.paragraphIds();
+          const index = ids.indexOf(previous);
+          if (
+            !head ||
+            head.offset !== 0 ||
+            ids.length !== count + 1 ||
+            index < 0 ||
+            ids[index + 1] !== head.paragraphId ||
+            bench.benchmarkParagraphModelText(previous) !== '' ||
+            bench.benchmarkParagraphModelText(head.paragraphId) !== original
+          )
+            throw new Error('Paragraph split or caret mismatch');
+          count = ids.length;
+          previous = head.paragraphId;
+          return { key: 'Enter', ...timing, pagesBefore, pagesAfter: surface.state().pageCount };
+        }
+        document.addEventListener(
+          'keydown',
+          (event) => {
+            if (event.isTrusted && event.key === 'Enter')
+              window.__layoutBenchmarkInput = split(performance.now());
+          },
+          { capture: true }
+        );
+        return;
+      }
       // A tracked w:ins (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18) keeps
       // the prompt. Regular typing replaces w:showingPlcHdr content (CT_OnOff, §17.5.2.39).
       const suffix = original.slice(
@@ -149,39 +239,23 @@ export async function typeInDocument(page, target, tracked) {
         (event) => {
           if (!event.isTrusted || !event.data) return;
           const start = performance.now();
-          let domMs;
           const nextText = typed + event.data;
           const textOnPage = () =>
             [...pages.querySelectorAll(spans)].map((el) => el.textContent).join('');
-          const observer = new MutationObserver(() => {
-            // Ignore unrelated mutations. Exclude the cost of the text check itself.
-            const elapsed = performance.now() - start;
-            if (textOnPage().includes(nextText)) {
-              domMs = elapsed;
-              observer.disconnect();
-            }
-          });
-          observer.observe(pages, { subtree: true, childList: true, characterData: true });
           window.__layoutBenchmarkInput = (async () => {
-            await frame();
-            await frame();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            const frameMs = performance.now() - start;
-            observer.disconnect();
-            if (document.querySelector('[data-docx-layout-pending]')) await ready();
+            const timing = await measure(start, () => textOnPage().includes(nextText));
             typed += event.data;
             const expected = original.slice(0, offset) + typed + suffix;
             const head = bench.benchmarkSelection()?.head;
             const visible = textOnPage();
             if (
-              domMs === undefined ||
               bench.benchmarkParagraphModelText(paragraphId) !== expected ||
               !visible.includes(typed) ||
               head?.paragraphId !== paragraphId ||
               head.offset !== offset + typed.length
             )
               throw new Error('Model, rendered text, or caret mismatch at key ' + typed.length);
-            return { key: event.data, domMs, frameMs };
+            return { key: event.data, ...timing };
           })();
         },
         { capture: true }
@@ -190,15 +264,18 @@ export async function typeInDocument(page, target, tracked) {
     { target, tracked }
   );
   const samples = [];
-  for (const key of 'XQJYVZKWTPSA'.repeat(3)) {
-    await page.keyboard.insertText(key);
+  const keys = target === 'enter' ? Array(45).fill('Enter') : 'XQJYVZKWTPSA'.repeat(3);
+  for (const key of keys) {
+    if (key === 'Enter') await page.keyboard.press(key);
+    else await page.keyboard.insertText(key);
     const sample = await page.evaluate(async () => {
       const current = window.__layoutBenchmarkInput;
       window.__layoutBenchmarkInput = null;
       return current;
     });
     if (sample?.key !== key) throw new Error('Missing trusted input');
-    samples.push({ domMs: sample.domMs, frameMs: sample.frameMs });
+    const { key: _key, ...timing } = sample;
+    samples.push(timing);
   }
   return samples;
 }

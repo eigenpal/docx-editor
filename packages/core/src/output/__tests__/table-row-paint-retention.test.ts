@@ -181,3 +181,61 @@ test('a change in tab origin or a second destination requires separate block ele
     );
   }
 });
+
+test('a page that gives or receives a paragraph keeps its stationary paragraphs', () => {
+  const layout = lay(load('<w:p><w:r><w:t>Item</w:t></w:r></w:p>'.repeat(6)));
+  const page = layout.pages[0]!;
+  expect(page.fragments).toHaveLength(6);
+  const split = {
+    ...layout,
+    pages: [
+      { ...page, fragments: page.fragments.slice(0, 5) },
+      { ...page, index: 1, fragments: page.fragments.slice(5) },
+    ],
+  };
+  const container = document.createElement('div');
+  const paragraphs = () => Array.from(container.querySelectorAll('.docx-paragraph-fragment'));
+  paintSemanticLayout(container, layout);
+  const old = paragraphs();
+  for (const next of [split, layout]) {
+    paintSemanticLayout(container, next);
+    const cold = document.createElement('div');
+    paintSemanticLayout(cold, next);
+    expect(container.innerHTML).toBe(cold.innerHTML);
+    expect(paragraphs().map((node) => old.indexOf(node))).toEqual([0, 1, 2, 3, 4, 5]);
+  }
+});
+
+test('a changed paragraph does not prevent its unchanged neighbor from moving sheets', () => {
+  const layout = lay(
+    load('<w:p><w:r><w:t>Start</w:t></w:r></w:p><w:p><w:r><w:t>End</w:t></w:r></w:p>')
+  );
+  const page = layout.pages[0]!;
+  const [first, second] = page.fragments;
+  if (first?.kind !== 'paragraph' || second?.kind !== 'paragraph')
+    throw Error('expected two paragraphs');
+  const line = second.lines[0]!;
+  const edited = {
+    ...second,
+    lines: [{ ...line, spans: [{ ...line.spans[0]!, text: 'New' }] }],
+  };
+  const moved = {
+    ...layout,
+    pages: [
+      { ...page, fragments: [] },
+      { ...page, index: 1, fragments: [{ ...first }, edited] },
+    ],
+  };
+  const container = document.createElement('div');
+  const paragraphs = () => container.querySelectorAll('.docx-paragraph-fragment');
+  paintSemanticLayout(container, layout);
+  const old = Array.from(paragraphs());
+  for (const next of [moved, layout]) {
+    paintSemanticLayout(container, next);
+    const cold = document.createElement('div');
+    paintSemanticLayout(cold, next);
+    expect(container.innerHTML).toBe(cold.innerHTML);
+    expect(paragraphs()[0] === old[0]).toBe(true);
+    expect(paragraphs()[1] === old[1]).toBe(false);
+  }
+});

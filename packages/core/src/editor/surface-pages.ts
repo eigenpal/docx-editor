@@ -12,6 +12,7 @@ import {
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
 import type { HeadlessDocumentView } from '@docx-editor.dev/core/store';
+import { retainedPaints, type RetainedPage } from '../output/semantic-paint-retained.ts';
 import { hostWindowOf } from './host-realm.ts';
 
 export const createSurfaceStyleDeps = createDocumentStyleDependencies;
@@ -266,6 +267,9 @@ export function equalSurfaceExtents(left: SurfaceExtent, right: SurfaceExtent): 
 
 // A uniform page width needs no overrides unless the previous paint centered mixed widths.
 const centeredLayers = new WeakSet<HTMLElement>();
+// Mixed w:pgSz widths (CT_PageSz, ECMA-376 Part 1 §17.6.13) can centre
+// hundreds of sheets. A replacement frame gets a fresh retained entry.
+const appliedLeft = new WeakMap<RetainedPage, number>();
 
 /**
  * Place each built page horizontally inside the extent.
@@ -282,11 +286,16 @@ export function applyPageOffsets(
 ): void {
   if (extent.pageOffsetX.size) centeredLayers.add(pagesLayer);
   else if (!centeredLayers.delete(pagesLayer)) return;
+  const paint = retainedPaints.get(pagesLayer);
+  const frames = paint?.records === layout.pages && paint.visible ? paint.pages : undefined;
   for (const page of layout.pages) {
+    const offsetX = extent.pageOffsetX.get(page.index) ?? 0;
+    const left = (page.box.x + offsetX) * scale;
+    const frame = frames?.[page.index];
+    if (frame?.record === page && appliedLeft.get(frame) === left) continue;
     const element = pagesLayer.children.item(page.index) as HTMLElement | null;
     if (element?.dataset.pageIndex !== String(page.index)) continue;
-    const offsetX = extent.pageOffsetX.get(page.index) ?? 0;
-    const left = `${(page.box.x + offsetX) * scale}px`;
-    if (element.style.left !== left) element.style.left = left;
+    if (element.style.left !== `${left}px`) element.style.left = `${left}px`;
+    if (frame?.element === element) appliedLeft.set(frame, left);
   }
 }

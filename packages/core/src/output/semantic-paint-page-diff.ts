@@ -78,7 +78,7 @@ export function changedPageParts(previous: PageRecord, next: PageRecord): Change
   for (const key of keys) {
     // Paint never reads the page-field source: the header, footer and body field records that
     // show a page number carry its effect, and they are compared like everything else.
-    if (key === 'pageFieldSource') continue;
+    if (key === 'pageFieldSource' || key === 'hasBodyPageFields') continue;
     const a = (previous as unknown as Record<string, unknown>)[key];
     const b = (next as unknown as Record<string, unknown>)[key];
     if (key === 'fragments') {

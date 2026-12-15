@@ -1,3 +1,4 @@
+import { tocContentKey } from '../store/package/toc-content-key.ts';
 import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import { fnv1a64Hex } from '../store/comparators/canonical.ts';
@@ -44,7 +45,7 @@ interface TocRead {
 }
 
 /** Offsets differ between field-result modes, so each mode keeps its own entry. */
-const cache = new FieldResultsModeMemo<OoxmlPart, TocRead>();
+const cache = new FieldResultsModeMemo<object, TocRead>();
 const lastRead = new FieldResultsModeMemo<StyleCascadeTable, WeakRefOf<TocRead>>();
 
 // A body edit can leave all links in a TOC unchanged (ECMA-376 Part 1,
@@ -224,7 +225,8 @@ export function tocLinkRanges(
 ): TocLinkRanges {
   const styleIds = styles ? hyperlinkStyleIds(styles) : [];
   if (!styles || styleIds.length === 0) return NO_RANGES;
-  const held = cache.get(part);
+  const key = tocContentKey(part);
+  const held = cache.get(key);
   if (held?.styles === styles) return held.ranges;
   const tocs = detectBodyTocs(part);
   if (!tocs.length) return NO_RANGES;
@@ -232,7 +234,7 @@ export function tocLinkRanges(
   // Check even paragraphs which contained no links on the last read.
   const prior = lastRead.get(styles)?.deref();
   if (prior?.tocs === tocs && prior.paragraphs?.every((node) => findNode(part, node.id) === node)) {
-    cache.set(part, prior);
+    cache.set(key, prior);
     return prior.ranges;
   }
   const paragraphs: OoxmlElement[] = [];
@@ -286,7 +288,7 @@ export function tocLinkRanges(
       ? prior.ranges
       : ranges;
   const read = { styles, tocs, paragraphs: complete ? paragraphs : undefined, ranges: shared };
-  cache.set(part, read);
+  cache.set(key, read);
   lastRead.set(styles, weakRefOf(read));
   return shared;
 }

@@ -67,6 +67,15 @@ const paintedControls = new WeakMap<
   }
 >();
 
+/** All w:sdt layers (CT_SdtBlock or CT_SdtRun, ECMA-376 Part 1
+ * §§17.5.2.29, 17.5.2.31) are direct sheet children, including TOC tabs.
+ * Do not search the body, tables and drawings for them on each edit. */
+export function controlLayers(sheet: HTMLElement): HTMLElement[] {
+  return Array.from(sheet.children as HTMLCollectionOf<HTMLElement>).filter((child) =>
+    child.classList.contains('docx-content-control-chrome')
+  );
+}
+
 /**
  * Paint on-demand content-control boundary furniture onto a page sheet.
  *
@@ -97,9 +106,7 @@ export function paintContentControlChrome(
         !pageControls.some((control) => control.id === candidate.id)
     ),
   ];
-  const previous = reconcile
-    ? Array.from(pageElement.querySelectorAll<HTMLElement>(':scope > .docx-content-control-chrome'))
-    : [];
+  const previous = reconcile ? controlLayers(pageElement) : [];
   const last = pageElement.lastElementChild;
   const bars = reconcile && last?.classList.contains(CHANGE_BARS_CLASS) ? last : null;
   const readOnly = chrome?.readOnly === true;

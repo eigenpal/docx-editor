@@ -329,21 +329,22 @@ test('reusing TOC boundaries still detects a link added to a result paragraph', 
   expect(tocLinkRanges(part, cascade).size).toBe(0);
 });
 
+const linkedEntry = (anchor: string, leader = 'dot', extra = '') =>
+  '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9350" w:leader="dot"/></w:tabs></w:pPr>' +
+  `<w:hyperlink w:anchor="${anchor}"${extra}><w:r><w:t>Chapter</w:t></w:r>` +
+  `<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="${leader}"/></w:r>` +
+  '<w:r><w:t>3</w:t></w:r></w:hyperlink></w:p>';
+
 test('repeated contents entries retain each projected link, source range, and tab leader', () => {
-  const entry = (anchor: string, leader = 'dot', extra = '') =>
-    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9350" w:leader="dot"/></w:tabs></w:pPr>' +
-    `<w:hyperlink w:anchor="${anchor}"${extra}><w:r><w:t>Chapter</w:t></w:r>` +
-    `<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="${leader}"/></w:r>` +
-    '<w:r><w:t>3</w:t></w:r></w:hyperlink></w:p>';
   const part = documentOf(
     `<w:p>${tocBegin()}</w:p>` +
-      entry('a') +
-      entry('b') +
-      entry('c') +
-      entry('d', 'hyphen') +
-      entry('e', 'dot', ' w:tooltip="other"') +
+      linkedEntry('a') +
+      linkedEntry('b') +
+      linkedEntry('c') +
+      linkedEntry('d', 'hyphen') +
+      linkedEntry('e', 'dot', ' w:tooltip="other"') +
       `<w:p>${tocEnd}</w:p>` +
-      entry('f')
+      linkedEntry('f')
   );
   const options = {
     measurer: createFixedMeasurer(6, 14),
@@ -376,5 +377,45 @@ test('repeated contents entries retain each projected link, source range, and ta
     ]);
   } finally {
     log.dispose();
+  }
+});
+
+test('repeated labels without a link projector retain their ranges and layout inputs', () => {
+  const part = documentOf(
+    linkedEntry('a') +
+      linkedEntry('b') +
+      linkedEntry('c', 'hyphen') +
+      linkedEntry('d', 'dot', ' w:tooltip="other"') +
+      linkedEntry('e')
+  );
+  for (const independent of [false, true]) {
+    const options = {
+      measurer: createFixedMeasurer(6, 14),
+      ...(independent ? { projectionTokenForParagraph: (node: OoxmlNode) => node.id } : {}),
+    };
+    const expected = layoutSemanticDocument(part, 1, options);
+    const log = measuredParagraphTestRecorder();
+    try {
+      const actual = layoutSemanticDocument(part, 1, {
+        ...options,
+        cache: createSessionBreakCache(),
+      });
+      expect(actual.pages).toEqual(expected.pages);
+      const labels = actual.pages
+        .flatMap((page) => paragraphFragmentsOf(page))
+        .flatMap((p) => p.lines)
+        .flatMap((line) => line.spans)
+        .filter((span) => span.text === 'Chapter');
+      expect(labels.every((span) => !span.link)).toBe(true);
+      expect(labels.map((span) => log.paragraphIds.includes(span.range.paragraphId))).toEqual([
+        true,
+        independent,
+        true,
+        true,
+        true,
+      ]);
+    } finally {
+      log.dispose();
+    }
   }
 });

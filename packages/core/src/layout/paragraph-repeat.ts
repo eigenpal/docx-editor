@@ -130,7 +130,8 @@ export function repeatedParagraphLines(
   )
     return;
   const content = breakContent(paragraph);
-  const toc = flow.tocLinkStyleRanges?.length ? contentsLink(content, request) : undefined;
+  const toc =
+    content.children[1]?.kind === 'hyperlink' ? contentsLink(content, request) : undefined;
   if (!toc && flow.tocLinkStyleRanges?.length) return;
   const text = toc ? toc.tag : simpleText(content, true);
   if (text === undefined || (!toc && !ordinaryBreakParagraph(content))) return;
@@ -141,7 +142,7 @@ export function repeatedParagraphLines(
   // For a single contents link the only body projection besides the
   // link itself is the line unit, included above. Every other projection
   // (including the cell end mark) must match in full.
-  const projection = toc ? 'contents' : v.projectionIdentity;
+  const projection = toc && flow.projectLink ? 'contents' : v.projectionIdentity;
   // w:numPr (CT_NumPr, ECMA-376 Part 1 §17.3.1.19) can change
   // the first line. Compare all marker metrics as well as the list token.
   // Placement resolves the actual marker separately for each item.
@@ -174,9 +175,10 @@ export function repeatedParagraphLines(
   ) {
     const source = readOnlyBreakCache(cache)?.get(previous.key);
     if (source) {
-      const link = toc && flow.projectLink!(toc.link);
+      const link = toc && flow.projectLink?.(toc.link);
       if (
         toc &&
+        flow.projectLink &&
         (!link ||
           link.kind !== 'internal' ||
           !source.some((line) => line.spans.some((span) => span.link)) ||

@@ -139,6 +139,23 @@ const EMPTY_ATOMS: ReadonlyMap<string, OoxmlNode> = new Map();
 const ATOM_COMPOSE_CHILD_THRESHOLD = 16;
 const MAX_ATOM_COMPOSE_DEPTH = 32;
 
+const drawingFreeLists = new WeakSet<readonly OoxmlNode[]>();
+
+/** No w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) or legacy
+ * equivalent can wrap these blocks. For w:tbl (CT_Tbl, §17.4.37)
+ * trust only a complete scan of the table, including nested cells. */
+export function knownDrawingFreeBlocks(blocks: readonly OoxmlNode[]): boolean {
+  if (drawingFreeLists.has(blocks)) return true;
+  for (const block of blocks) {
+    if (block.kind === 'paragraph' && !(paragraphContentFlags(block) & DRAWING)) continue;
+    if (block.kind !== 'table') return false;
+    const facts = subtreeDrawingAtomMemos.get(block);
+    if (!facts || facts.visited > MAX_PART_SCAN_ELEMENTS || facts.atoms.size) return false;
+  }
+  drawingFreeLists.add(blocks);
+  return true;
+}
+
 function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDrawingAtoms {
   const cached = subtreeDrawingAtomMemos.get(node);
   if (cached) return cached;

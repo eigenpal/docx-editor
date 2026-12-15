@@ -243,7 +243,8 @@ export function withoutHiddenMarkParagraphs(
 ): OoxmlElement[] {
   let removed: Set<number> | null = null;
   let next: HiddenMarkFlowEntry | undefined;
-  const fieldCodes = scanFieldInstructionParagraphs(entries.map((entry) => entry.block));
+  const blocks = entries.map((entry) => entry.block);
+  const fieldCodes = scanFieldInstructionParagraphs(blocks);
   const insideInstructions = fieldCodes.inside;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
@@ -269,7 +270,6 @@ export function withoutHiddenMarkParagraphs(
     new Set([...fieldCodes.spanned].map((index) => entries[index]!.block.id));
   const joinFirsts = new Set(fieldCodes.joins.map((join) => join.first));
   if (removed === null && merges.size === 0 && insideInstructions.size + joinFirsts.size === 0) {
-    const blocks = entries.map((entry) => entry.block);
     if (fieldCodes.spanned.size > 0) fieldCodeSpans.set(blocks, spannedIds());
     return blocks;
   }
