@@ -202,3 +202,38 @@ test('Backspace after compositionend removes only the committed jamo on both pee
   const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
   expect(reopened.editor.surface!.session.bodyText()).toBe('가나다');
 });
+
+test('WebKit commits once when a peer deletes text during composition', async () => {
+  const { alice, bob, converge } = await pair('ab');
+  const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  caret(alice.editor, 2);
+  pages.dispatchEvent(compositionEvent('compositionstart'));
+  composeStep(pages, 'ab', 'ni');
+  remoteEdit(() => {
+    caret(bob.editor, 0);
+    bob.editor.surface!.deleteForward();
+  });
+  converge();
+  composeStep(pages, 'ab', '');
+  const commit = new InputEvent('beforeinput', {
+    bubbles: true,
+    cancelable: true,
+    inputType: 'insertFromComposition',
+    data: '你',
+  });
+  pages.dispatchEvent(commit);
+  expect(commit.defaultPrevented).toBe(false);
+  composeStep(pages, 'ab', '你');
+  pages.dispatchEvent(compositionEvent('compositionend', '你'));
+  alice.editor.surface!.flushPendingInput();
+  converge();
+  expect(bob.editor.surface!.session.bodyText()).toBe('b你');
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(bob.editor.surface!.session.bodyText()).toBe('b');
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(reopened.editor.surface!.session.bodyText()).toBe('b你');
+});

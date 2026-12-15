@@ -81,17 +81,57 @@ describe('composition beforeinput events', () => {
     'insertFromComposition',
     'deleteByComposition',
   ] as const) {
-    test(`cancelable ${inputType} is not defaultPrevented even without hooks.isComposing()`, () => {
+    test(`cancelable ${inputType} requires an active composition`, () => {
       const { pages } = mount(paragraph('hello'), 5);
-      const event = dispatchBeforeInput(pages, {
+      const init = {
         inputType,
         data: '中',
         cancelable: true,
         isComposing: false,
-      });
-      expect(event.defaultPrevented).toBe(false);
+      };
+      expect(dispatchBeforeInput(pages, init).defaultPrevented).toBe(true);
+      pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      expect(dispatchBeforeInput(pages, init).defaultPrevented).toBe(false);
+      pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      expect(dispatchBeforeInput(pages, { ...init, isComposing: true }).defaultPrevented).toBe(
+        true
+      );
     });
   }
+
+  test('blocks unrelated browser writes during composition without dispatching them', () => {
+    const { surface, pages } = mount(paragraph('hello'), 5);
+    pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    for (const inputType of ['insertFromPaste', 'historyUndo', 'formatBold', 'insertText']) {
+      const event = dispatchBeforeInput(pages, { inputType, data: '!', isComposing: true });
+      expect(event.defaultPrevented).toBe(true);
+    }
+    pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('hello');
+  });
+
+  test('commits a replacement once and restores the selected text on undo', () => {
+    const { surface, pages } = mount(paragraph('abcd'), 1);
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    surface.setSelection({ anchor: { paragraphId, offset: 1 }, head: { paragraphId, offset: 3 } });
+    pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const run = pages.querySelector('[data-start]')!;
+    run.textContent = 'ad';
+    const commit = dispatchBeforeInput(pages, {
+      inputType: 'insertFromComposition',
+      data: '你好',
+      isComposing: true,
+    });
+    if (!commit.defaultPrevented) run.textContent = 'a你好d';
+    pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你好' }));
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('a你好d');
+    surface.undo();
+    expect(surface.session.bodyText()).toBe('abcd');
+    surface.redo();
+    expect(surface.session.bodyText()).toBe('a你好d');
+  });
 
   test('non-composition beforeinput is still defaultPrevented', () => {
     const { surface, pages } = mount(paragraph('hello'), 5);

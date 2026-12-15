@@ -11,7 +11,7 @@ import { textboxPaintsPastFrame, textboxPressReaches } from '../layout/vector-sh
 const THIN_LINE_PT = 1;
 import { isElementNode, isInputEvent, isKeyboardEvent, isPointerEvent } from './host-realm.ts';
 import { chordLetter, isPlainPasteChord } from './chord-letter.ts';
-import { isComposingKeyEvent } from './input-method-keys.ts';
+import { COMPOSITION_INPUT_TYPES, isComposingKeyEvent } from './input-method-keys.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import { pressSelectsGroupMember, selectedGroupMember } from './group-member-selection.ts';
 import {
@@ -46,14 +46,6 @@ function isClipboardChord(event: KeyboardEvent): boolean {
 const PASTE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'insertFromPaste',
   'insertFromPasteAsQuotation',
-]);
-
-/** The input types of a composition in progress. */
-const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
-  'insertCompositionText',
-  'deleteCompositionText',
-  'insertFromComposition',
-  'deleteByComposition',
 ]);
 
 /** The input types that break a line or a paragraph, as Enter does. */

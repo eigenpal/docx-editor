@@ -6,6 +6,7 @@
 // the little state it cannot own — so React, Vue and a plain page get identical behaviour
 // instead of three hand-written keymaps that drift.
 
+import { COMPOSITION_INPUT_TYPES } from './input-method-keys.ts';
 import { chordLetter, isGoToChord, isPlainPasteChord } from './chord-letter.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
@@ -612,14 +613,6 @@ function dataTransferText(event: InputEvent): string | null {
   return text.length > 0 ? text : null;
 }
 
-/** The input types that belong to an active IME composition. */
-const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
-  'insertCompositionText',
-  'deleteCompositionText',
-  'insertFromComposition',
-  'deleteByComposition',
-]);
-
 export function createBeforeInputHandler(
   surface: PaginatedSurface,
   hooks: {
@@ -662,13 +655,10 @@ export function createBeforeInputHandler(
     hooks.onInputMethodDeletion?.();
   };
   return (event: InputEvent): void => {
-    if (hooks.isComposing() || event.isComposing || COMPOSITION_INPUT_TYPES.has(event.inputType)) {
-      // The IME owns the DOM until it finishes; reconciliation happens at composition end.
-      // Return BEFORE `preventDefault()`: WebKit (macOS Safari / WKWebView) dispatches
-      // `insertFromComposition` with `cancelable: true`, so cancelling it aborts the browser's
-      // commit write and leaves `compositionend` with nothing to read back.
-      return;
-    }
+    const composing = hooks.isComposing();
+    // WebKit can cancel insertFromComposition. Allow only writes that compositionend
+    // will read back into w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31).
+    if (composing && COMPOSITION_INPUT_TYPES.has(event.inputType)) return;
 
     // PREVENTED FIRST, dispatched second.
     //
@@ -678,6 +668,7 @@ export function createBeforeInputHandler(
     // a `data-start` that no longer matches its text — so the NEXT keystroke commits at the
     // wrong offset. An unknown input type must be dropped, never passed through.
     event.preventDefault();
+    if (composing) return;
 
     if (event.inputType === 'insertText' && event.data != null) {
       // Queued, not committed: a keystroke burst aggregates into one transaction
