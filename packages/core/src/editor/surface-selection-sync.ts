@@ -832,6 +832,25 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         // what the model holds for that paragraph, and commit the difference — the only
         // route by which an IME edit can reach the tree, since it could not be intercepted.
         queued = reconcileParagraphFromDom(paragraphId, owner, changes, base);
+        if (!queued && session.revisionFor(scope) === before) {
+          // WebKit (`deleteCompositionText` on an empty paragraph or full-paragraph selection)
+          // can prune the empty `.docx-line` / `.docx-paragraph-fragment` and insert the
+          // committed text directly under `.docx-page-content` (wrapped in `<font><span>`),
+          // outside `[data-paragraph-id]`. Readback then sees nothing to commit, while
+          // `compositionend.data` still carries the finished string. Fall back to the same
+          // `replaceSelectionWith` lane used for cross-paragraph compositions, and discard
+          // retained paint so orphan nodes placed under `.docx-page-content` are rebuilt away.
+          const text = event?.data ?? '';
+          if (
+            text.length > 0 &&
+            domSelectionEscapedParagraph(pagesLayer, hostDocument().getSelection(), paragraphId)
+          ) {
+            landComposed();
+            session.beginComposition(scope);
+            deps.replaceSelectionWith?.(text);
+            deps.discardPaint?.();
+          }
+        }
       }
 
       session.endComposition();
@@ -870,6 +889,24 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       userSelectionGesture = false;
     },
   };
+}
+
+/**
+ * Whether the browser's selection anchor sits inside `pagesLayer` but outside the active
+ * `[data-paragraph-id]` container — the DOM state WebKit leaves when `deleteCompositionText`
+ * prunes an emptied paragraph fragment and inserts committed text under `.docx-page-content`.
+ */
+function domSelectionEscapedParagraph(
+  pagesLayer: HTMLElement,
+  selection: Selection | null,
+  paragraphId: string
+): boolean {
+  const anchor = selection?.anchorNode;
+  if (!anchor || !pagesLayer.contains(anchor)) return false;
+  const anchorElement = anchor.nodeType === 1 ? (anchor as Element) : anchor.parentElement;
+  if (!anchorElement) return false;
+  const paragraph = anchorElement.closest('[data-paragraph-id]');
+  return paragraph?.getAttribute('data-paragraph-id') !== paragraphId;
 }
 
 /**
