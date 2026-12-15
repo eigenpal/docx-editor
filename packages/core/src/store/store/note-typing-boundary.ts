@@ -22,16 +22,26 @@ import { paragraphOffsetIndex, type OffsetSpan } from './tree-op-segments.ts';
 import { isFieldChrome } from '../package/field-nodes.ts';
 import { walkParagraphRuns } from './tree-op-restricted-edge.ts';
 
-/** The canonical body-side note reference immediately before this caret, if any. */
+// ECMA-376 Part 1 §17.11.13 w:footnoteRef and §17.11.6 w:endnoteRef (CT_Empty)
+// mark the number inside the note. Its w:rPr (CT_RPr, §17.3.2.28) applies to that
+// run, including w:rStyle (CT_String, §17.3.2.29) and w:vertAlign (CT_VerticalAlignRun,
+// §17.3.2.42). Keep the next typed text outside that run, as for a body reference.
+function isNoteNumber(node: OoxmlNode): boolean {
+  return node.kind === 'noteReference' || node.kind === 'noteRef';
+}
+
+/** The note reference or note mark immediately before this caret, if any. */
 export function noteReferenceEndingAt(paragraph: OoxmlParagraphNode, offset: number) {
   return paragraphOffsetIndex(paragraph).segments.find(
-    (segment) => segment.end === offset && segment.node.kind === 'noteReference'
+    (segment) => segment.end === offset && isNoteNumber(segment.node)
   );
 }
 
 interface NoteTypingRuns {
   /** Runs that can give a face, in document order. */
   readonly sources: readonly OoxmlNode[];
+  /** Text runs beside a note mark, including empty formatting runs. */
+  readonly noteText: readonly OoxmlNode[];
   /** The innermost hyperlink of each run that holds a note reference. */
   readonly referenceLinks: ReadonlyMap<string, OoxmlElement>;
 }
@@ -52,23 +62,27 @@ function noteTypingRunsOf(paragraph: OoxmlParagraphNode): NoteTypingRuns {
   const cached = typingRunsCache.get(paragraph);
   if (cached) return cached;
   const sources: OoxmlNode[] = [];
+  const noteText: OoxmlNode[] = [];
   const referenceLinks = new Map<string, OoxmlElement>();
-  walkParagraphRuns(paragraph, (run, { hyperlink }) => {
+  walkParagraphRuns(paragraph, (run, { hyperlink, inRestricted, inDeletion }) => {
     const { children } = run;
-    if (children.some((child) => child.kind === 'noteReference')) {
+    if (children.some(isNoteNumber)) {
       if (hyperlink) referenceLinks.set(run.id, hyperlink);
-    } else if (children.some(holdsContent) && !children.some(isFieldChrome)) {
-      sources.push(run);
+      return;
     }
+    if (children.some(isFieldChrome)) return;
+    if (children.some(holdsContent)) sources.push(run);
+    if (!hyperlink && !inRestricted && !inDeletion) noteText.push(run);
   });
-  const runs = { sources, referenceLinks };
+  const runs = { sources, noteText, referenceLinks };
   typingRunsCache.set(paragraph, runs);
   return runs;
 }
 
 /**
  * Where text typed at `offset` after a note reference takes its face from:
- * - `run`: the nearest run before the caret that holds content, past any note references, or
+ * - `run`: the adjacent note text after a note mark. For a body reference, use the
+ *   nearest run before the caret that holds content, past any note references, or
  *   else the first such run after it. Deleted text and tabs count; a break alone does not.
  * - `paragraphMark`: the paragraph has no such run.
  * - `none`: the reference ends a hyperlink. The text lands after the link and takes no face,
@@ -85,10 +99,32 @@ const NO_FACE: NoteTypingSource = { kind: 'none' };
 /** The face source for text typed at `offset`, right after a note reference. */
 export function noteTypingSource(paragraph: OoxmlParagraphNode, offset: number): NoteTypingSource {
   const offsets = paragraphOffsetIndex(paragraph);
-  const { sources, referenceLinks } = noteTypingRunsOf(paragraph);
+  const { sources, noteText, referenceLinks } = noteTypingRunsOf(paragraph);
   const reference = noteReferenceEndingAt(paragraph, offset);
   const link = reference ? referenceLinks.get(reference.runId) : undefined;
   if (link && offsets.spanOf(link)?.end === offset) return NO_FACE;
+  if (reference?.node.kind === 'noteRef') {
+    // At a note number, only an adjacent text run can supply formatting. An empty
+    // formatted w:t (CT_Text, §17.3.3.31) counts. Never borrow a following link's
+    // style or the style of text sharing the number's run.
+    let empty: OoxmlNode | undefined;
+    for (const run of noteText) {
+      const span = offsets.spanOf(run);
+      if (span?.start !== offset || run.kind !== 'run') continue;
+      if (span.end > offset) {
+        if (run.children.some(holdsContent)) return { kind: 'run', run };
+        break;
+      }
+      // A zero-width positional tab (w:ptab, CT_PTab, §17.3.3.23) is not
+      // an empty text run. Keep an explicit format only as a fallback.
+      if (
+        runPropertiesNodeOf(run)?.children.length &&
+        run.children.every((child) => isRunPropertiesNode(child) || child.kind === 'text')
+      )
+        empty ??= run;
+    }
+    return empty ? { kind: 'run', run: empty } : PARAGRAPH_MARK;
+  }
   let before: OoxmlNode | null = null;
   for (const run of sources) {
     const span = offsets.spanOf(run);
@@ -115,10 +151,12 @@ export function noteTypingSourceRun(
 export function noteTypingSourceRange(
   paragraph: OoxmlParagraphNode,
   offset: number
-): OffsetSpan | null | undefined {
+): (OffsetSpan & { readonly source: OoxmlNode }) | null | undefined {
   const source = noteTypingSource(paragraph, offset);
   if (source.kind === 'none') return undefined;
-  return source.kind === 'run' ? paragraphOffsetIndex(paragraph).spanOf(source.run) : null;
+  if (source.kind === 'paragraphMark') return null;
+  const span = paragraphOffsetIndex(paragraph).spanOf(source.run);
+  return span ? { ...span, source: source.run } : null;
 }
 
 /**

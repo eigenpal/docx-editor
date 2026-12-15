@@ -149,3 +149,21 @@ for (const [adapter, portKey, defaultPort] of [
     });
   });
 }
+
+for (const kind of ['footnote', 'endnote'] as const) {
+  test(`${kind} text keeps its size after deleting the space and typing again`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo.config.metadata.reactPort ?? 5273);
+    await insertNote(page, kind);
+    await page.keyboard.type('Note');
+    const text = (value: string) =>
+      page.locator('[data-docx-note] [data-start]').filter({ hasText: value });
+    await expect(text('Note')).toBeVisible();
+    const size = await text('Note').evaluate((el) => getComputedStyle(el).fontSize);
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
+    await page.keyboard.type('Again');
+    await expect(text('Again')).toHaveCSS('font-size', size);
+    await expect(page.locator('[data-docx-note-mark-back]')).toHaveCount(1);
+  });
+}
