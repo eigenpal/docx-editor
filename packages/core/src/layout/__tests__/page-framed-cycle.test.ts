@@ -157,7 +157,7 @@ describe('page-positioned tables', () => {
       line(18, 'Middle') +
       line(20, 'End') +
       at(top, height) +
-      line(anchor.includes('\n') ? 16 : 12, anchor.replace('\n', '</w:t><w:br/><w:t>'), after) +
+      line(anchor.includes('\n') ? 16 : 12, anchor.replaceAll('\n', '</w:t><w:br/><w:t>'), after) +
       line(12, anchor ? 'B' : '') +
       at(43, laterHeight) +
       line(12, anchor ? 'C' : '') +
@@ -172,6 +172,7 @@ describe('page-positioned tables', () => {
     [74, 202, 'A'],
     [76, 202, 'A'],
     [80, 187, 'A\nMore'],
+    [104, 187, 'A\nMore\nLast'],
   ] as const)(
     'a table at %i pt still clears text if its anchor cannot fit above it',
     (top, height, anchor) => {
@@ -181,6 +182,12 @@ describe('page-positioned tables', () => {
       const cold = layTables(body, 1, undefined, 15);
       const warm = layTables(body, 1, session, 15);
       expect(placed(warm)).toEqual(placed(cold));
+      const lineTexts = cold.pages.flatMap((page) =>
+        page.fragments.flatMap((fragment) =>
+          fragment.kind === 'paragraph' ? fragment.lines.map((line) => textOf(line).trimEnd()) : []
+        )
+      );
+      expect(lineTexts).toEqual(expect.arrayContaining(anchor.split('\n')));
       expect(cold.pages.flatMap(objectsOn)).toHaveLength(2);
       expect(covered(cold)).toEqual([]);
       expect(covered(warm)).toEqual([]);
