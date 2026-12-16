@@ -288,7 +288,7 @@ describe('surface table interaction furniture', () => {
   });
 
   // ECMA-376 Part 1 w:gridCol (CT_TblGridCol, 17.4.16) in a fixed table
-  // (w:tblLayout, CT_TblLayoutType, 17.4.52). The questionnaire uses 113 and 1247 twips.
+  // (w:tblLayout, CT_TblLayoutType, 17.4.52). One column starts below the resize minimum.
   test('a narrow column never pulls the guide past the pointer or against the drag', () => {
     for (const [left, right, edge, direction] of [
       [113, 1247, 1, 1],
@@ -331,7 +331,7 @@ describe('surface table interaction furniture', () => {
   });
 
   test('a narrow fixed grid hides an immovable divider but keeps the outer edge', () => {
-    // The questionnaire uses 56 and 120 twips for adjacent grid columns.
+    // The two columns together cannot fit both minimum widths.
     const xml = TABLE.replace('<w:tbl>', '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>')
       .replaceAll('w:w="3000"/><w:gridCol w:w="3000"', 'w:w="56"/><w:gridCol w:w="120"')
       .replaceAll('<w:tcW w:w="3000" w:type="dxa"/>', '');
