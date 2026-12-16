@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
-import { createFixedMeasurer, layoutSemanticDocument } from '../index.ts';
+import { createFixedMeasurer, layoutSemanticDocument, type RevisionDisplayMode } from '../index.ts';
 import type { TableFragmentRecord } from '../semantic-records.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -44,14 +44,17 @@ const percentHead =
   '<w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>';
 const hiddenRow = tr([hiddenMark(2000), hiddenMark(2000)], '<w:hidden/>');
 
-function tableFragment(bodyXml: string): TableFragmentRecord {
+function tableFragment(bodyXml: string, displayMode?: RevisionDisplayMode): TableFragmentRecord {
   const result = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body>${bodyXml}${WORD_REFERENCE_PAGE}</w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
   if (!result.ok) throw new Error(result.reason);
   const part: OoxmlPart = result.part;
-  const layout = layoutSemanticDocument(part, 0, { measurer: createFixedMeasurer() });
+  const layout = layoutSemanticDocument(part, 0, {
+    measurer: createFixedMeasurer(),
+    ...(displayMode ? { displayMode } : {}),
+  });
   const fragment = layout.pages
     .flatMap((page) => page.fragments)
     .find((item): item is TableFragmentRecord => item.kind === 'table');
@@ -254,8 +257,6 @@ describe.each([
     ['w:cellMerge', '', `<w:cellMerge ${REVISION} w:vMerge="cont"/>`],
     ['w:cellIns', '', `<w:cellIns ${REVISION}/>`],
     ['w:cellDel', '', `<w:cellDel ${REVISION}/>`],
-    ['w:ins in w:trPr', `<w:ins ${REVISION}/>`, ''],
-    ['w:del in w:trPr', `<w:del ${REVISION}/>`, ''],
   ])('keeps the width of a continuation in a table with %s', (_markup, trPr, tcPr) => {
     expect(widths([head(trPr, tcPr), continuation(4000), plain()], fixed)).toEqual([200, 100]);
   });
@@ -298,6 +299,27 @@ describe.each([
   ])('ignores the width of a continuation in a table with %s', (_markup, trPr, headPr, contPr) => {
     const rows = [head(trPr, headPr), continuation(4000, '', CONTINUE + contPr), plain()];
     expect(widths(rows, fixed)).toEqual([100, 100]);
+  });
+
+  // An inserted or deleted row is shown whole, so the merge runs through it.
+  test.each<[string, string, string]>([
+    ['an inserted first row', `<w:ins ${REVISION}/>`, ''],
+    ['a deleted first row', `<w:del ${REVISION}/>`, ''],
+    ['an inserted continuation row', '', `<w:ins ${REVISION}/>`],
+    ['a deleted continuation row', '', `<w:del ${REVISION}/>`],
+  ])('ignores the width of a continuation in a table with %s', (_case, headTrPr, contTrPr) => {
+    expect(widths([head(headTrPr), continuation(4000, contTrPr), plain()], fixed)).toEqual([
+      100, 100,
+    ]);
+  });
+
+  // A row left out in the display mode ends the merge. The next continuation starts the table.
+  test.each<[string, RevisionDisplayMode, string, number[]]>([
+    ['a deleted first row in the proposed view', 'proposed', 'del', [200, 100]],
+    ['an inserted first row in the original view', 'original', 'ins', [200, 100]],
+  ])('keeps the width of a continuation after %s', (_case, mode, kind, expected) => {
+    const rows = [head(`<w:${kind} ${REVISION}/>`), continuation(4000), plain()];
+    expect(unmergedLastRowWidths(tableFragment(table(rows, fixed), mode))).toEqual(expected);
   });
 
   // Table property records, and revisions and ranges in paragraph content, leave the rows and
