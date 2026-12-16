@@ -11,6 +11,7 @@ export default defineConfig(editorSmoke, {
     'document-refresh.interaction.spec.ts',
     'document-refresh-highlights.interaction.spec.ts',
     'field-result-selection.interaction.spec.ts',
+    'field-update-selection.interaction.spec.ts',
     'font-remount-focus.interaction.spec.ts',
     'footer-textbox-space.interaction.spec.ts',
     'formtext-selection.interaction.spec.ts',

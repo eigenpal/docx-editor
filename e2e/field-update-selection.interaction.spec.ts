@@ -37,7 +37,7 @@ const body =
   p(run('Filler text.')).repeat(45) +
   p(`${run('See ')}${field('REF PolicyName', 'OLD NAME', true)}${run(' end')}`);
 
-const bytes = zipSync({
+const parts = {
   '[Content_Types].xml': strToU8(
     `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
       `<Override PartName="/word/document.xml" ContentType="${WML}.document.main+xml"/>` +
@@ -60,16 +60,18 @@ const bytes = zipSync({
       '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
       '</w:styles>'
   ),
-  'word/header1.xml': strToU8(
-    `<w:hdr xmlns:w="${W}">${p(run('Page ') + field('PAGE', '1'))}</w:hdr>`
-  ),
   'word/footer1.xml': strToU8(`<w:ftr xmlns:w="${W}">${p(field('PAGE', '1'))}</w:ftr>`),
-  'word/document.xml': strToU8(
-    `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr>` +
-      '<w:headerReference w:type="default" r:id="rIdH"/>' +
-      '<w:footerReference w:type="default" r:id="rIdF"/></w:sectPr></w:body></w:document>'
-  ),
-});
+};
+const fixture = (content: string, header: string) =>
+  zipSync({
+    ...parts,
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${p(header)}</w:hdr>`),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${content}<w:sectPr>` +
+        '<w:headerReference w:type="default" r:id="rIdH"/>' +
+        '<w:footerReference w:type="default" r:id="rIdF"/></w:sectPr></w:body></w:document>'
+    ),
+  });
 
 interface ModelState {
   readonly anchor: { readonly paragraphId: string; readonly offset: number };
@@ -95,9 +97,7 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-test('Update all fields from the context menu keeps the caret at the field, and undo too', async ({
-  page,
-}) => {
+async function open(page: Page, bytes: Uint8Array) {
   // The React demo port; `EDITOR_SMOKE_REACT_PORT` moves it (see editor-smoke.config.ts).
   const port = test.info().config.metadata.reactPort ?? 5273;
   await page.goto(`http://localhost:${port}/?e2e=1`, { waitUntil: 'domcontentloaded' });
@@ -105,6 +105,12 @@ test('Update all fields from the context menu keeps the caret at the field, and 
   await page.evaluate((data) => {
     window.__DOCX_EDITOR_E2E__!.getEditor()!.load(new Uint8Array(data));
   }, Array.from(bytes));
+}
+
+test('Update all fields from the context menu keeps the caret at the field, and undo too', async ({
+  page,
+}) => {
+  await open(page, fixture(body, run('Page ') + field('PAGE', '1')));
   // `load` returns before the new document is in the store: wait until the session holds the
   // fixture, with its stale REF as the last body paragraph.
   await page.waitForFunction(() => {
@@ -145,4 +151,68 @@ test('Update all fields from the context menu keeps the caret at the field, and 
   await expect(page.locator('.docx-page').getByText('OLD', { exact: false })).not.toHaveCount(0);
   await settle(page);
   expect(await modelState(page)).toEqual(before);
+});
+
+// Complex fields use fldChar (CT_FldChar §17.16.18) and instrText (CT_Text
+// §17.16.23). Each F9 reads the nested REF (§17.16.5.51) in the formula
+// (§17.16.3) from bookmarkStart (CT_Bookmark §17.13.6.2) through bookmarkEnd
+// (CT_MarkupRange §17.13.6.1).
+// The running STYLEREF (§17.16.5.59) follows edits without an explicit update.
+test('F9 uses edited inputs, keeps the neighboring result, and saves one undoable calculation', async ({
+  page,
+}) => {
+  const marker = (name: string) => '<w:r><w:fldChar w:fldCharType="' + name + '"/></w:r>';
+  const total =
+    marker('begin') +
+    '<w:r><w:instrText xml:space="preserve"> = </w:instrText></w:r>' +
+    field('REF Price', '9') +
+    '<w:r><w:instrText xml:space="preserve"> * 7 </w:instrText></w:r>' +
+    marker('separate') +
+    run('Stale') +
+    marker('end');
+  const content =
+    p(run('Invoice'), 'Heading1') +
+    p('<w:bookmarkStart w:id="1" w:name="Price"/>' + run('12') + '<w:bookmarkEnd w:id="1"/>') +
+    p(run('Total ') + total + run(' and ') + field('= 8 * 4', 'Neighbor'));
+  await open(page, fixture(content, field('STYLEREF 1', 'Saved heading')));
+  const header = page.locator('.docx-page [data-docx-hf="header"]');
+  const paper = page.locator('.docx-page');
+  const result = (value: string) => paper.getByText(value, { exact: true });
+  // Painted lines receive pointer input for their text spans. Click the
+  // left quarter of the visible text to place the caret before the field.
+  async function clickText(value: string) {
+    const target = result(value).and(page.locator('[data-paragraph-id^="/word/document.xml#"]'));
+    await expect(target).toBeVisible();
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 4, box.y + box.height / 2);
+  }
+  await expect(header).toContainText('Invoice');
+  await clickText('Stale');
+  await page.keyboard.press('F9');
+  await expect(result('84')).toBeVisible();
+  await expect(result('Neighbor')).toBeVisible();
+  await clickText('12');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.insertText('0');
+  await expect(paper).toContainText('102');
+  await clickText('84');
+  await page.keyboard.press('F9');
+  await expect(result('714')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(result('84')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(result('714')).toBeVisible();
+  await clickText('Invoice');
+  await page.keyboard.press('Home');
+  await page.keyboard.insertText('Coastal ');
+  await expect(header).toContainText('Coastal Invoice');
+  const saved = await page.evaluate(async () => {
+    const editor = window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance;
+    return Array.from(new Uint8Array(await editor.save()));
+  });
+  await open(page, Uint8Array.from(saved));
+  await expect(header).toContainText('Coastal Invoice');
+  await expect(result('714')).toBeVisible();
+  await expect(result('Neighbor')).toBeVisible();
 });

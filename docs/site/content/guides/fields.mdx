@@ -167,7 +167,7 @@ editor.exec({ type: 'updateFields' }); // the fields at the selection
 editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field and TOC
 ```
 
-Undo reverses the changes from one update. In a shared document, everyone receives the saved result from the person who updates the field. If someone edits a source value afterward, update the field again.
+Undo reverses one update. In a shared document, everyone receives the saved result. If two people update the same calculation at once, the field keeps one complete result. After you receive all input changes, press F9 again to include them.
 
 The table lists the values that the command can write.
 

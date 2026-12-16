@@ -21,8 +21,19 @@ export interface ResultText {
   readonly start: number;
   readonly end: number;
   readonly separator?: LogicalId;
-  readonly clock: boolean;
 }
+
+// Peer snapshots can produce different scalar results for formulas (§17.16.3),
+// COMPARE (§17.16.5.10), IF (§17.16.5.26), DATE and TIME (§§17.16.5.13,
+// 17.16.5.65), document statistics (§§17.16.5.14, 17.16.5.41, 17.16.5.43),
+// and references (§§17.16.5.40, 17.16.5.45, 17.16.5.51, 17.16.5.56,
+// 17.16.5.59). Property fields and variables (§§17.16.5.4, 17.16.5.9,
+// 17.16.5.11, 17.16.5.15, 17.16.5.16, 17.16.5.30, 17.16.5.31, 17.16.5.47,
+// 17.16.5.52, 17.16.5.53, 17.16.5.60, 17.16.5.66) also replace a whole
+// value. FORMTEXT (§17.16.5.22) must keep ordinary character edits, even
+// when protection makes the editor write a fresh w:t for each keystroke.
+const CALCULATED =
+  /^\s*(?:=|(?:COMPARE|IF|DATE|TIME|DOCPROPERTY|NUMCHARS|NUMWORDS|NOTEREF|PAGEREF|REF|SEQ|STYLEREF|AUTHOR|COMMENTS|CREATEDATE|DOCVARIABLE|EDITTIME|KEYWORDS|LASTSAVEDBY|PRINTDATE|REVNUM|SAVEDATE|SUBJECT|TITLE)(?=\s|$))/i;
 
 // The result of fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19)
 // is inside the wrapper. Complex results start at the separate fldChar
@@ -90,20 +101,19 @@ export function resultTexts(
       text.namespaceUri !== WML_NAMESPACE_URI
     )
       continue;
-    // DATE and TIME (§17.16.5.13 and §17.16.5.65) can read different clocks.
     const code =
       simple?.attributes.find(
         (a) => a.namespaceUri === WML_NAMESPACE_URI && a.localName === 'instr'
       )?.value ??
       parent?.code ??
       '';
+    if (!CALCULATED.test(code.slice(0, 32))) continue;
     values.push({
       field,
       run: run.id,
       text: text.id,
       start,
       end: at,
-      clock: /^\s*(?:DATE|TIME)\b/i.test(code.slice(0, 32)),
       ...(!simple && parent?.separator ? { separator: parent.separator } : {}),
     });
   }

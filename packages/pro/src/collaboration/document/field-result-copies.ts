@@ -5,9 +5,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 
 /**
- * Two participants can calculate the same result before either sees the
+ * Two participants can update the same field before either sees the
  * other's update. Both replace the old w:t (CT_Text, ECMA-376 Part 1
- * §17.3.3.31). The shared text then has two copies, e.g. 84 followed by 84.
+ * §17.3.3.31). Each calculation can use different input values. Keep a
+ * single result instead of joining digits, e.g. 224 followed by 144.
  *
  * The author of the first insertion keeps one copy through an ordinary
  * deletion in that update's undo step. Undoing that update exposes the
@@ -48,20 +49,14 @@ function sameAnchor(left: Y.Item, right: Y.Item, doc: Y.Doc): boolean {
   return false;
 }
 
-function simultaneous(
-  left: Y.Item,
-  right: Y.Item,
-  transaction: Y.Transaction,
-  clock: boolean
-): boolean {
+function simultaneous(left: Y.Item, right: Y.Item, transaction: Y.Transaction): boolean {
   return (
     sameAnchor(left, right, transaction.doc) &&
     left.id.client === transaction.doc.clientID &&
     right.id.client !== left.id.client &&
     right.id.clock >= (transaction.beforeState.get(right.id.client) ?? 0) &&
     left.content instanceof Y.ContentString &&
-    right.content instanceof Y.ContentString &&
-    (left.content.str === right.content.str || clock)
+    right.content instanceof Y.ContentString
   );
 }
 
@@ -112,12 +107,7 @@ export function collapseRepeatedResults(
       if (!left || (left.run !== right.run && !wrote.filled.has(right.field))) continue;
       const original = items.get(left.start),
         copy = items.get(right.start);
-      if (
-        !original ||
-        !copy ||
-        !simultaneous(original, copy, transaction, left.clock && right.clock)
-      )
-        continue;
+      if (!original || !copy || !simultaneous(original, copy, transaction)) continue;
       const step = history.undoStack.find((entry) => Y.isDeleted(entry.insertions, original.id));
       if (!step) continue;
       if (left.separator && right.separator && left.separator !== right.separator) {

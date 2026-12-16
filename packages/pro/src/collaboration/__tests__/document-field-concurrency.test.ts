@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { zipDocument } from './document-peer-support.ts';
+import { R, REL, W, zipDocument } from './document-peer-support.ts';
 import {
   closePeers,
   caret,
@@ -221,4 +221,97 @@ test('three editors keep one copy through late delivery, independent undo, and a
   }
   expect(third.editor.exec(updateDocument).ok).toBe(true);
   await agree(one);
+});
+// Two participants use separate snapshots of the same invoice (§17.16.3.5).
+test('concurrent calculations keep a complete result until the next update reads both edits', async () => {
+  const cell = (s: string) => '<w:tc>' + para(s) + '</w:tc>';
+  const bytes = zipDocument(
+    '<w:tbl><w:tblPr/><w:tblGrid>' +
+      '<w:gridCol w:w="1700"/>'.repeat(3) +
+      '</w:tblGrid><w:tr>' +
+      cell(run('12')) +
+      cell(run('2')) +
+      cell(scalar('= A1 * B1', 'old')) +
+      '</w:tr></w:tbl>' +
+      para(run('End'))
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  for (const [participant, input] of [
+    [a, 0],
+    [b, 1],
+  ] as const) {
+    caret(participant, input, 0);
+    expect(participant.editor.exec({ type: 'insertText', text: '1' }).ok).toBe(true);
+    expect(participant.editor.exec(updateDocument).ok).toBe(true);
+  }
+  expect(await savedXml(a)).toContain('>224<');
+  expect(await savedXml(b)).toContain('>144<');
+  const current = async () => {
+    sync(a, b);
+    sync(b, a);
+    return converged(a, b);
+  };
+  const shared = await current();
+  expect(shared).toContain('>112<');
+  expect(shared).toContain('>12<');
+  const answer = shared.match(/<w:fldSimple.*?<\/w:fldSimple>/)?.[0];
+  expect(answer?.match(/<w:t\b[^>]*>(.*?)<\/w:t>/g)).toHaveLength(1);
+  expect(answer).toMatch(/>(224|144)</);
+  const late = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(await converged(a, late)).toBe(shared);
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  const refreshed = await current();
+  expect(refreshed).toContain('>1344<');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await current()).toBe(shared);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(await current()).toBe(refreshed);
+});
+// Form protection (documentProtection, CT_DocProtect §17.15.1.29) lets people
+// fill FORMTEXT (§17.16.5.22). Each edit can supply a fresh w:t (CT_Text
+// §17.3.3.31). Those edits must still merge one character at a time.
+test('participants edit different letters inside one protected text input', async () => {
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:enabled/><w:textInput/></w:ffData></w:fldChar></w:r>' +
+    instruction(' FORMTEXT ') +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+    run('Alpha') +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const bytes = zipDocument(para(field), {
+    overrides:
+      '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+    documentRels:
+      '<Relationships xmlns="' +
+      REL +
+      '"><Relationship Id="settings" Type="' +
+      R +
+      '/settings" Target="settings.xml"/></Relationships>',
+    extraXml: {
+      'word/settings.xml':
+        '<w:settings xmlns:w="' +
+        W +
+        '"><w:documentProtection w:edit="forms" w:enforcement="true"/></w:settings>',
+    },
+  });
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  const content = async () => {
+    sync(a, b);
+    sync(b, a);
+    return Array.from(
+      (await converged(a, b)).matchAll(/<w:t\b[^>]*>(.*?)<\/w:t>/g),
+      (m) => m[1]
+    ).join('');
+  };
+  expect(await content()).toBe('Alpha');
+  caret(a, 0, 1);
+  caret(b, 0, 4);
+  expect(a.editor.exec({ type: 'insertText', text: '1' }).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: '2' }).ok).toBe(true);
+  expect(await content()).toBe('A1lph2a');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await content()).toBe('Alph2a');
+  expect(b.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await content()).toBe('Alpha');
 });
