@@ -425,6 +425,12 @@ test('updates conditions, comparison fields, numeric switches and bookmark arith
     ['COMPARE 7 <> 6', '1'],
     ['IF 2=2 "a \\"quoted\\" value" "other"', 'a "quoted" value'],
     ['= 0.1+0.2', '0.3'],
+    ['= 0.1+0.2=0.3', '1'],
+    ['= INT(0.29*100)', '29'],
+    ['= MOD(1.2,0.2)', '0'],
+    ['= SIGN(SUM(0.1,0.2,-0.3))', '0'],
+    ['= DEFINED(A)', '1'],
+    ['= DEFINED(MissingPrice)', '0'],
     ['= (2^3-1)/(2+1)', '2.33'],
     ['= 1000 \\# "#,##0.000"', '1,000.000'],
   ];

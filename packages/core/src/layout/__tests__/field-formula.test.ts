@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AllowlistedPageField } from '../field-instruction.ts';
 import {
+  calculateField,
   compilePageFormula,
   formatPageFormula,
   MAX_FORMULA_DEPTH,
@@ -241,4 +242,87 @@ describe('a formula that is one operand', () => {
   test('reduces in parentheses too', () => {
     expect(compile(' = ( {P} ) ')).toEqual({ single: { kind: 'PAGE' }, switches: {} });
   });
+});
+
+// Constants, operators, and functions (ECMA-376 Part 1 §§17.16.3.1, 17.16.3.3,
+// and 17.16.3.4). Check numeric values before display rounding can hide an error.
+test('DEFINED checks single numeric bookmarks and calculated values without running bookmark text', () => {
+  const evaluate = (expression: string) =>
+    calculateField('= ' + expression, {
+      separator: null,
+      bookmark: (name) => (name === 'Price' ? '0' : name === 'Text' ? 'SUM(1,2)' : null),
+      operand: () => null,
+    })?.value;
+  expect(evaluate('DEFINED(Price)')).toBe(1);
+  expect(evaluate('defined (3+Price)')).toBe(1);
+  expect(evaluate('DEFINED(Missing)')).toBe(0);
+  expect(evaluate('NOT(DEFINED(Text))')).toBe(1);
+  for (const item of [
+    'DEFINED()',
+    'DEFINED(Missing,2)',
+    'DEFINED(Price,1)',
+    'DEFINED(Unknown(1))',
+    'DEFINED(2/0)',
+    'DEFINED(Missing)+Missing',
+    'DEFINED(Price)+Text',
+    'SUM(Missing,2)',
+  ])
+    expect(evaluate(item), item).toBeUndefined();
+});
+
+describe('decimal operands', () => {
+  const value = (expression: string) =>
+    calculateField('= ' + expression, {
+      separator: null,
+      bookmark: () => null,
+      operand: () => null,
+    })?.value;
+  test('decimal arithmetic preserves equality and genuine small differences', () => {
+    expect(value('0.1+0.2=0.3')).toBe(1);
+    expect(value('0.3-0.2-0.1')).toBe(0);
+    expect(value('SUM(1.10,2.20)<>3.30')).toBe(0);
+    expect(value('SIGN(SUM(0.1, 0.2, -0.3))')).toBe(0);
+    expect(value('AVERAGE(0.1,0.2)=0.15')).toBe(1);
+    expect(value('INT(PRODUCT(0.29,100))')).toBe(29);
+    expect(value('MOD(1.2,0.2)')).toBe(0);
+    expect(value('MOD(-1.3,0.2)')).toBe(-0.1);
+    expect(value('MOD(1.3,-0.2)')).toBe(0.1);
+    expect(value('0.3/0.1')).toBe(3);
+    expect(value('1/(0.3-0.2-0.1)')).toBeUndefined();
+    expect(value('0.0000000001>0')).toBe(1);
+    expect(value('1.0000000001-1=0.0000000001')).toBe(1);
+    expect(value('100000000000001>100000000000000')).toBe(1);
+    expect(value('1/3*3=1')).toBe(1);
+    expect(value('0.01*0.01')).toBe(0.0001);
+    expect(value('0.1^2=0.01')).toBe(1);
+    expect(value('(-0.2)^3')).toBe(-0.008);
+    expect(shown(' = {P}+0.1+0.2=1.3 ')).toEqual(['1', '0', '0']);
+  });
+  test('invoice calculations agree with integer cents for positive and negative amounts', () => {
+    const price = (cents: number) => (cents / 100).toFixed(2);
+    function check(expression: string, expected: number) {
+      const actual = value(expression);
+      // A remainder of zero may carry the sign of a negative amount.
+      expect(actual === 0 ? 0 : actual, expression).toBe(expected === 0 ? 0 : expected);
+    }
+    // Vary the second price and quantity independently. Compute every answer
+    // in cents (or hundredths of a cent for discounts) before converting once.
+    for (let i = -5000; i < 5000; i++) {
+      const j = 1 + Math.abs((i * 379 + 41) % 2998);
+      const units = 1 + Math.abs((i * 137) % 400);
+      const x = price(i),
+        y = price(j);
+      check(x + ' + ' + y, (i + j) / 100);
+      check(x + ' - ' + y, (i - j) / 100);
+      check(x + ' * ' + units, (i * units) / 100);
+      check(x + ' / ' + y, i / j);
+      check('MOD(' + x + ',' + y + ')', (i % j) / 100);
+      check('SUM(' + x + ',' + y + ',' + price(-i - j) + ')', 0);
+      check('INT(' + x + ' * 100)', i);
+      check(x + ' - ' + x + ' * 15%', (i * 85) / 10000);
+      check(x + ' * ' + units + ' + ' + y + ' = ' + price(i * units + j), 1);
+      const tax = Math.sign(i) * Math.trunc((Math.abs(i) * 5 + 50) / 100);
+      check('ROUND(' + x + ' * 5%,2)', tax / 100);
+    }
+  }, 30000);
 });

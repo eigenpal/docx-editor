@@ -226,7 +226,7 @@ Braces in these examples represent nested fields in the document. Typing braces 
 - Use `=`, `<>`, `<`, `<=`, `>`, and `>=` to compare two values. Use unquoted numbers for numeric comparisons.
 - Text comparisons ignore case. In a quoted pattern, `?` matches one character and `*` matches zero or more characters. Use patterns with `=` or `<>`.
 - Use arithmetic operators, parentheses, percentages, and numeric formats. The editor reads the document's list separator for function arguments.
-- For one argument, use `ABS`, `INT`, `NOT`, or `SIGN`. For two, use `AND`, `MOD`, `OR`, or `ROUND`.
+- For one argument, use `ABS`, `INT`, `NOT`, or `SIGN`. Use `DEFINED(Price)` to check a numeric bookmark. It returns 1 for a number, including zero, and 0 for a missing or nonnumeric bookmark. For two, use `AND`, `MOD`, `OR`, or `ROUND`.
 - For a list of numbers, use `AVERAGE`, `COUNT`, `MAX`, `MIN`, `PRODUCT`, or `SUM`.
 
 Missing inputs, division by zero, and unsupported functions keep the saved result. The editor treats a value from a bookmark or variable as data. It never uses that value as a field instruction.

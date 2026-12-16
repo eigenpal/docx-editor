@@ -74,6 +74,7 @@ type Token =
   | { readonly type: 'constant'; readonly value: number; readonly decimals: number }
   | { readonly type: 'field'; readonly match: AllowlistedPageFieldMatch }
   | { readonly type: 'call'; readonly name: string }
+  | { readonly type: 'unresolvedBookmark' }
   | { readonly type: 'list'; readonly cells: readonly FormulaValue[]; readonly direction: boolean }
   | { readonly type: 'operator'; readonly value: BinaryOperator | '(' | ')' | ',' | '%' };
 
@@ -225,8 +226,9 @@ function tokenize(
       } else if (upper === 'TRUE' || upper === 'FALSE') {
         if (!push({ type: 'constant', value: Number(upper === 'TRUE'), decimals: 0 })) return null;
       } else {
+        // A missing numeric bookmark can only be an input to DEFINED.
         const token = numericToken(source.bookmark(name));
-        if (!token || !push(token)) return null;
+        if (!push(token ?? { type: 'unresolvedBookmark' })) return null;
       }
       continue;
     }
@@ -286,7 +288,16 @@ function parse(tokens: readonly Token[]): FormulaStep[] | null {
     if (token.type === 'call') {
       if (!isOperator(peek(), '(') || ++depth > MAX_FORMULA_DEPTH) return false;
       position++;
-      // Calls occur only in explicit updates. All operands are already numbers.
+      // DEFINED (§17.16.3.4) can test a bookmark (§17.16.3.2) before
+      // calculating with it. Never substitute zero for the missing operand.
+      if (token.name === 'DEFINED' && peek()?.type === 'unresolvedBookmark') {
+        if (!isOperator(tokens[position + 1], ')')) return false;
+        position += 2;
+        depth--;
+        program.push({ op: 'constant', value: 0, decimals: 0 });
+        return true;
+      }
+      // Calls occur only in explicit updates. All other operands must be numbers.
       const args: FormulaValue[] = [];
       let hasRange = false;
       for (;;) {
@@ -435,6 +446,56 @@ interface FormulaValue {
   readonly decimals: number;
 }
 
+// ECMA-376 Part 1 §§17.16.3.1, 17.16.3.3, 17.16.3.4. Use integer units
+// for terminating decimals. Otherwise 0.29 * 100 can become 28.999... before
+// INT, or 0.1 + 0.2 can fail an equality test. Do not round a division like
+// 1 / 3 to the displayed precision or treat nearby values as equal.
+function decimalUnits(value: number) {
+  let scale = 1;
+  for (let digit = 0; digit <= MAX_CONSTANT_DECIMALS; digit++) {
+    const units = Math.round(value * scale);
+    if (!Number.isSafeInteger(units)) return null;
+    if (units / scale === value) return { units, scale };
+    scale *= 10;
+  }
+  return null;
+}
+
+function arithmetic(op: '+' | '-' | '*' | '/' | '%', a: number, b: number): number {
+  if (!Number.isInteger(a) || !Number.isInteger(b)) {
+    const left = decimalUnits(a);
+    const right = decimalUnits(b);
+    if (left && right) {
+      if (op === '*') {
+        const product = left.units * right.units;
+        if (Number.isSafeInteger(product)) return product / (left.scale * right.scale);
+      } else {
+        const scale = Math.max(left.scale, right.scale);
+        const x = left.units * (scale / left.scale);
+        const y = right.units * (scale / right.scale);
+        if (Number.isSafeInteger(x) && Number.isSafeInteger(y)) {
+          if (op === '/') return x / y;
+          if (op === '%') return (x % y) / scale;
+          const sum = op === '+' ? x + y : x - y;
+          if (Number.isSafeInteger(sum)) return sum / scale;
+        }
+      }
+    }
+  }
+  switch (op) {
+    case '+':
+      return a + b;
+    case '-':
+      return a - b;
+    case '*':
+      return a * b;
+    case '/':
+      return a / b;
+    case '%':
+      return a % b;
+  }
+}
+
 function applyBinary(
   operator: BinaryOperator,
   left: FormulaValue,
@@ -445,18 +506,25 @@ function applyBinary(
   const b = right.value;
   switch (operator) {
     case '+':
-      return { value: a + b, decimals };
     case '-':
-      return { value: a - b, decimals };
     case '*':
-      return { value: a * b, decimals };
+      return { value: arithmetic(operator, a, b), decimals };
     case '/':
       // Division by zero has no value: the field keeps its saved result.
       if (b === 0) return null;
-      return { value: a / b, decimals: Math.max(decimals, DIVISION_DECIMALS) };
+      return { value: arithmetic(operator, a, b), decimals: Math.max(decimals, DIVISION_DECIMALS) };
     case '^':
       // A negative exponent shows a different number of decimal places; keep it inert.
       if (b < 0) return null;
+      if (!Number.isInteger(a) && Number.isInteger(b)) {
+        const base = decimalUnits(a);
+        if (base) {
+          const power = base.units ** b;
+          const scale = base.scale ** b;
+          if (Number.isSafeInteger(power) && Number.isFinite(scale))
+            return { value: power / scale, decimals };
+        }
+      }
       return { value: a ** b, decimals };
     case '=':
       return { value: a === b ? 1 : 0, decimals: 0 };
@@ -591,6 +659,8 @@ function calculateFunction(
   const decimals = Math.max(...args.map((arg) => arg.decimals));
   if (args.length === 1 && !hasRange) {
     switch (name) {
+      case 'DEFINED':
+        return { value: 1, decimals: 0 };
       case 'ABS':
         return { value: Math.abs(x), decimals };
       case 'NOT':
@@ -610,7 +680,7 @@ function calculateFunction(
       case 'OR':
         return { value: Number(Boolean(x || y)), decimals: 0 };
       case 'MOD':
-        return y === 0 ? null : { value: x % y, decimals };
+        return y === 0 ? null : { value: arithmetic('%', x, y), decimals };
       case 'ROUND': {
         const digits = Math.floor(y);
         if (Math.abs(digits) > MAX_CONSTANT_DECIMALS) return null;
@@ -634,11 +704,11 @@ function calculateFunction(
     case 'PRODUCT': {
       let result = name === 'PRODUCT' ? 1 : 0;
       for (const value of numbers) {
-        result = name === 'PRODUCT' ? result * value : result + value;
+        result = arithmetic(name === 'PRODUCT' ? '*' : '+', result, value);
         if (Math.abs(result) > MAX_FORMULA_MAGNITUDE) return null;
       }
       return name === 'AVERAGE'
-        ? { value: result / numbers.length, decimals: Math.max(2, decimals) }
+        ? { value: arithmetic('/', result, numbers.length), decimals: Math.max(2, decimals) }
         : { value: result, decimals };
     }
     default:

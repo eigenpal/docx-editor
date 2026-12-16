@@ -173,7 +173,7 @@ test('F9 uses edited inputs, keeps the neighboring result, and saves one undoabl
   const content =
     p(run('Invoice'), 'Heading1') +
     p('<w:bookmarkStart w:id="1" w:name="Price"/>' + run('12') + '<w:bookmarkEnd w:id="1"/>') +
-    p(run('Total ') + total + run(' and ') + field('= 8 * 4', 'Neighbor'));
+    p(run('Total ') + total + run(' and ') + field('= INT(0.29 * 100)', 'Neighbor'));
   await open(page, fixture(content, field('STYLEREF 1', 'Saved heading')));
   const header = page.locator('.docx-page [data-docx-hf="header"]');
   const paper = page.locator('.docx-page');
@@ -214,5 +214,12 @@ test('F9 uses edited inputs, keeps the neighboring result, and saves one undoabl
   await open(page, Uint8Array.from(saved));
   await expect(header).toContainText('Coastal Invoice');
   await expect(result('714')).toBeVisible();
+  await expect(result('Neighbor')).toBeVisible();
+  // Truncation (INT, §17.16.3.4) must see all 29 cents after reopening.
+  await clickText('Neighbor');
+  await page.keyboard.press('F9');
+  await expect(result('29')).toBeVisible();
+  await expect(result('714')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
   await expect(result('Neighbor')).toBeVisible();
 });
