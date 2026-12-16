@@ -405,7 +405,7 @@ test('a table without page numbers omits the page action, leader and alignment s
 });
 
 test('Customize rejects an invalid draft before changing levels or writing the document', async () => {
-  const { chrome, pages, caretIn, editor } = mount();
+  const { chrome, pages, caretIn, editor } = mount({ body: BODY.replace('"1-1"', '"1-2"') });
   caretIn('Old entry');
   const before = unzipSync(new Uint8Array(await editor.save()));
   press(chrome()!.querySelector('.docx-toc-tab__customize')!);
@@ -424,7 +424,9 @@ test('Customize rejects an invalid draft before changing levels or writing the d
 });
 
 test('Customize keeps a draft without a preview, saves several levels and undoes in one step', async () => {
-  const { chrome, pages, caretIn, paragraph, editor } = mount();
+  const { chrome, pages, caretIn, paragraph, editor } = mount({
+    body: BODY.replace('"1-1"', '"1-2"'),
+  });
   caretIn('Old entry');
   function open() {
     press(chrome()!.querySelector('.docx-toc-tab__customize')!);
@@ -459,7 +461,7 @@ test('Customize keeps a draft without a preview, saves several levels and undoes
     strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
   const styles = await xml();
   const updatedSelection = editor.surface!.state().selection;
-  expect(styles.match(/w:leader="hyphen"/g)).toHaveLength(9);
+  expect(styles.match(/w:leader="hyphen"/g)).toHaveLength(2);
   for (const property of [
     'w:after="0"',
     'w:line="276"',

@@ -1,4 +1,5 @@
 import type { TocRowStyle } from './toc-format.ts';
+import { propertyElement } from '../store/tree-op-properties.ts';
 import { resolveTocSources } from './toc-sources.ts';
 import { TOC_SYMBOL_MARK, tocSymbolNode, type TocSymbol } from './toc-symbol-text.ts';
 // Build TOC result paragraphs and ensure heading bookmarks.
@@ -277,19 +278,27 @@ function withoutDirectIndent(properties: OoxmlNode): OoxmlNode {
   return { ...properties, children } as OoxmlNode;
 }
 
-function paragraphProperties(mint: () => string, styleId: string): OoxmlNode {
+function paragraphProperties(
+  mint: () => string,
+  styleId: string,
+  earlierStops?: string[]
+): OoxmlNode {
   const children: OoxmlNode[] = [
-    {
-      id: mint(),
-      kind: 'generic',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'pStyle',
-      prefix: 'w',
-      namespaceBindings: [],
-      attributes: [wAttr('val', styleId)],
-      children: [],
-    } as unknown as OoxmlNode,
+    propertyElement({ localName: 'pStyle', attributes: { val: styleId } }, mint()),
   ];
+  // A run w:tab (CT_Empty §17.3.3.32) advances to the next stop, even
+  // on a short title. Clear any intervening stops on this row only.
+  // Keep the style's numbering tabs available for titles that use them.
+  // w:tabs (CT_Tabs §17.3.1.38), w:tab (CT_TabStop §17.3.1.37),
+  // w:val="clear" (ST_TabJc §17.18.84).
+  if (earlierStops?.length) {
+    children.push({
+      ...propertyElement({ localName: 'tabs' }, mint()),
+      children: earlierStops.map((pos) =>
+        propertyElement({ localName: 'tab', attributes: { val: 'clear', pos } }, mint())
+      ),
+    } as OoxmlNode);
+  }
   return {
     id: mint(),
     kind: 'paragraphProperties',
@@ -336,8 +345,7 @@ function pageNumberRuns(mint: () => string, entry: TocEntryPlan): OoxmlNode[] {
  * Build one TOC entry paragraph node.
  *
  * Without `paragraphPropertiesTemplate`, the row's `w:pPr` holds only its `TOC1`…`TOC9`
- * level style; this is what inserting and refreshing a table of contents write. A supplied
- * template is reused without its direct `w:ind`.
+ * level style. A supplied template is reused without its direct `w:ind`.
  */
 export function buildTocEntryParagraph(
   mint: () => string,
@@ -357,7 +365,8 @@ export function styledTocEntry(
 ): OoxmlNode {
   const styleId = style?.id ?? `TOC${Math.min(entry.level + 1, 9)}`;
   const runs: OoxmlNode[] = [runWithText(mint, entry.text, entry.symbols)];
-  if (!instruction.omitPageNumbers && entry.pageNumberText !== '') {
+  const hasPageNumber = !instruction.omitPageNumbers && entry.pageNumberText !== '';
+  if (hasPageNumber) {
     runs.push(pageTabRun(mint, !!style?.stop), ...pageNumberRuns(mint, entry));
   }
 
@@ -378,7 +387,11 @@ export function styledTocEntry(
 
   const properties = paragraphPropertiesTemplate
     ? withFreshIds(withoutDirectIndent(paragraphPropertiesTemplate), mint)
-    : paragraphProperties(mint, styleId);
+    : paragraphProperties(
+        mint,
+        styleId,
+        hasPageNumber && !entry.text.includes('\t') ? style?.earlierStops : undefined
+      );
 
   return {
     id: mint(),

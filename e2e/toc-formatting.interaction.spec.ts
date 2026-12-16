@@ -1,17 +1,47 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 import ar from '../packages/i18n/ar.json' with { type: 'json' };
 import he from '../packages/i18n/he.json' with { type: 'json' };
 import { PAINTED_PAGE } from './painted-page.ts';
+import { numberedContents } from './toc-formatting-fixture.ts';
 
 const rows = '.docx-generated-region[data-paragraph-id]';
 const update = '.docx-toc-tab__refresh';
 const customize = '.docx-toc-tab__customize';
+// The sample has five more headings than its saved table lists.
+const savedCount = 70;
+const rebuiltCount = 75;
+
+const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+async function saveAndReopen(page: Page) {
+  await page
+    .getByRole('button', { name: /^Export/ })
+    .first()
+    .click();
+  const pending = page.waitForEvent('download');
+  await page.getByText('DOCX document', { exact: true }).first().click();
+  const download = await pending;
+  const previous = await page.locator(rows).first().elementHandle();
+  const picker = page.waitForEvent('filechooser');
+  await page
+    .getByRole('button', { name: /Open DOCX/ })
+    .first()
+    .click();
+  const chooser = await picker;
+  await chooser.setFiles({
+    name: 'numbered-contents.docx',
+    mimeType: docxType,
+    buffer: await readFile(await download.path()),
+  });
+  await previous.waitForElementState('hidden');
+}
 
 /** Read the rendered leader, including the caret-safe CSS text used while editing. */
 async function leaders(page: Page) {
   return page.locator(rows).evaluateAll((elements) =>
-    elements.slice(0, 14).map((row) => {
+    elements.map((row) => {
       const span = row.querySelector<HTMLElement>('.docx-tab-leader > span');
       const text = span?.dataset.docxMarkerText ?? span?.textContent ?? '';
       return [...new Set(text)].join('');
@@ -21,22 +51,105 @@ async function leaders(page: Page) {
 
 async function geometry(page: Page) {
   return page.locator(rows).evaluateAll((elements) =>
-    elements.slice(0, 14).map((element) => {
+    elements.map((element, index) => {
       const row = element.getBoundingClientRect();
-      const sheet = element.closest('.docx-page')!.getBoundingClientRect();
-      const leader = element.querySelector('.docx-tab-leader')!.getBoundingClientRect();
-      return [
-        element.textContent,
-        row.height,
-        row.left - sheet.left,
-        row.top - sheet.top,
-        leader.right - sheet.left,
-      ];
+      const page = element.closest('.docx-page')!;
+      const sheet = page.getBoundingClientRect();
+      const previous = elements[index - 1];
+      const start =
+        previous?.closest('.docx-page') === page
+          ? previous.getBoundingClientRect().bottom
+          : sheet.top;
+      const number = [...element.querySelectorAll('.layout-run-text')]
+        .filter((span) => span.textContent?.trim())
+        .at(-1)!;
+      return {
+        title: (element as HTMLElement).innerText.split('\t')[0]!.trim(),
+        number: number.textContent!.trim(),
+        layout: {
+          height: row.height,
+          left: row.left - sheet.left,
+          gap: Math.round((row.top - start) * 10) / 10,
+          right: Math.round(sheet.right - number.getBoundingClientRect().right),
+        },
+      };
     })
   );
 }
 
+// New headings move the last three entries down. Check each original entry's
+// spacing, indentation and page alignment independently of its new page number.
+type Rows = Awaited<ReturnType<typeof geometry>>;
+function expectSameLayout(before: Rows, after: Rows) {
+  const layouts = new Map(after.map((row) => [row.title, row.layout]));
+  expect(layouts.size).toBe(after.length);
+  for (const row of before) expect(layouts.get(row.title), row.title).toEqual(row.layout);
+}
+
 for (const adapter of ['React', 'Vue'] as const) {
+  test(`${adapter} keeps page numbers at the margin with inherited numbering tabs and missing styles`, async ({
+    page,
+  }, info) => {
+    const port = info.project.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
+    await page.route('**/sample.docx', (route) =>
+      route.fulfill({ contentType: docxType, body: numberedContents() })
+    );
+    await page.goto(`http://localhost:${port}/`);
+    await expect(page.locator(rows)).toHaveCount(3, { timeout: 30_000 });
+    await page
+      .locator(rows)
+      .nth(1)
+      .locator('.docx-line')
+      .click({ position: { x: 32, y: 8 } });
+    const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
+    const positions = () =>
+      page.locator(rows).evaluateAll((els) =>
+        els.map((row) => {
+          const sheet = row.closest('.docx-page')!.getBoundingClientRect();
+          const text = [...row.querySelectorAll('.layout-run-text')].filter((span) =>
+            span.textContent?.trim()
+          );
+          const number = text.at(-1)!;
+          return [
+            number.textContent!.trim(),
+            Math.round(((sheet.right - number.getBoundingClientRect().right) * 612) / sheet.width),
+            Math.round(((text[0]!.getBoundingClientRect().left - sheet.left) * 612) / sheet.width),
+          ];
+        })
+      );
+    // The fixture uses 72 pt margins and an inherited 3 pt left indent.
+    const expected = Array(3).fill(['1', 72, 75]);
+    await expect.poll(positions).toEqual(expected);
+    for (const mode of ['entire', 'pageNumbers']) {
+      await tab.locator(update).click();
+      await page.locator(`[data-toc-update="${mode}"]`).click();
+      await expect.poll(positions).toEqual(expected);
+      expect(await leaders(page)).toEqual(['.', '.', '.']);
+    }
+    await tab.locator(customize).click();
+    const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
+    await expect(dialog.locator('[name=level] option')).toHaveText(['All levels', '1', '2', '3']);
+    await expect(dialog.locator('[name=indent]')).toBeDisabled();
+    for (const level of ['0', '1', '2']) {
+      await dialog.locator('[name=level]').selectOption(level);
+      await expect(dialog.locator('[name=font]')).toHaveValue('Arial');
+      await expect(dialog.locator('[name=color]')).toHaveValue('#254f96');
+      await expect(dialog.locator('[name=indent]')).toBeEnabled();
+      await expect(dialog.locator('[name=alignment]')).toHaveValue('right');
+      await expect(dialog.locator('[name=position]')).toHaveValue('468');
+      await expect(dialog.locator('[name=after]')).toHaveValue('2');
+      await expect(dialog.locator('[name=indent]')).toHaveValue('3');
+    }
+    await dialog.locator('[name=level]').selectOption('all');
+    await dialog.getByLabel('Tab leader').selectOption({ label: 'Dashes' });
+    await dialog.getByRole('button', { name: 'Apply and update' }).click();
+    await expect.poll(positions).toEqual(expected);
+    expect(await leaders(page)).toEqual(['-', '-', '-']);
+    await saveAndReopen(page);
+    await expect.poll(positions).toEqual(expected);
+    expect(await leaders(page)).toEqual(['-', '-', '-']);
+  });
+
   test(`${adapter} localizes table actions and fits right-to-left controls on narrow screens`, async ({
     page,
   }, info) => {
@@ -69,12 +182,14 @@ for (const adapter of ['React', 'Vue'] as const) {
     await expect(dialog.getByRole('button', { name: toc.apply })).toBeInViewport();
     await dialog.getByRole('button', { name: common.cancel }).click();
     await expect(dialog).toHaveCount(0);
-    expect(await leaders(page)).toEqual(Array(14).fill('.'));
+    expect(await leaders(page)).toEqual(Array(savedCount).fill('.'));
   });
 
   test(`${adapter} keeps the sample TOC geometry and applies changes only to the selected level`, async ({
     page,
   }, info) => {
+    // Keep every table page painted when the extra spacing adds a third page.
+    await page.setViewportSize({ width: 1280, height: 2500 });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const port = info.project.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
@@ -96,15 +211,17 @@ for (const adapter of ['React', 'Vue'] as const) {
     await page.keyboard.press('Escape');
     await expect(page.locator('.docx-toc-dialog')).toHaveCount(0);
     const initial = await geometry(page);
-    expect(initial).toHaveLength(14);
+    expect(initial).toHaveLength(savedCount);
     for (const mode of ['pageNumbers', 'entire', 'entire']) {
       await button.click();
       const item = page.locator(`[data-toc-update="${mode}"]`);
       await expect(item).toBeVisible();
       await item.click();
       await expect(button).toBeVisible();
-      await expect.poll(() => geometry(page)).toEqual(initial);
+      await expect(page.locator(rows)).toHaveCount(mode === 'entire' ? rebuiltCount : savedCount);
+      expectSameLayout(initial, await geometry(page));
     }
+    const rebuilt = await geometry(page);
     const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
     await tab.locator(customize).click();
     await dialog.locator('[name=alignment]').selectOption('left');
@@ -115,7 +232,7 @@ for (const adapter of ['React', 'Vue'] as const) {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(button).toBeVisible();
-    await expect.poll(() => geometry(page)).toEqual(initial);
+    await expect.poll(() => geometry(page)).toEqual(rebuilt);
     await tab.locator(customize).click();
     await dialog.locator('[name=level]').selectOption({ label: '2' });
     await expect(dialog.locator('[name=indent]')).toHaveValue('12');
@@ -130,14 +247,15 @@ for (const adapter of ['React', 'Vue'] as const) {
         .nth(2)
         .evaluate((e) => (e as HTMLElement).style.left);
     await expect.poll(indent).toBe('32px');
-    await expect.poll(async () => (await leaders(page)).slice(0, 4)).toEqual(['.', '.', '-', '-']);
+    const secondLevel = rebuilt[2]!.layout.left;
+    await expect
+      .poll(() => leaders(page))
+      .toEqual(rebuilt.map(({ layout }) => (layout.left === secondLevel ? '-' : '.')));
     // Expanding second-level rows moves chapter one to page five. The
     // level-one geometry stays fixed, and the page number follows the heading.
     const styled = await geometry(page);
-    expect(styled.slice(0, 2).map((row) => row.slice(1))).toEqual(
-      initial.slice(0, 2).map((row) => row.slice(1))
-    );
-    expect(styled[1]![0]).toMatch(/Typography\s*5$/);
+    expectSameLayout(initial.slice(0, 2), styled);
+    expect(styled[1]).toMatchObject({ title: '1. Text Formatting & Typography', number: '5' });
     await button.click();
     await page.locator('[data-toc-update=entire]').click();
     await expect.poll(indent).toBe('32px');
@@ -151,6 +269,8 @@ for (const adapter of ['React', 'Vue'] as const) {
   test(`${adapter} applies italics and dashes to nested entries and keeps them through both updates`, async ({
     page,
   }, info) => {
+    // Reopening moves the viewport back to the cover. Include both table pages.
+    await page.setViewportSize({ width: 1280, height: 2500 });
     const port = info.project.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
     await page.goto(`http://localhost:${port}/`);
     await expect(page.locator(PAINTED_PAGE)).toHaveCount(30, { timeout: 30_000 });
@@ -162,44 +282,61 @@ for (const adapter of ['React', 'Vue'] as const) {
     const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
     const notice = page.locator('.docx-write-lock-notice');
     await expect(notice).toHaveCount(0);
-    const italicRows = () =>
+    const rowStyles = () =>
       page.locator(rows).evaluateAll((els) =>
-        els.slice(0, 14).map((el) => {
-          const node = el.querySelector('[data-start]');
-          return node && getComputedStyle(node).fontStyle;
+        els.map((el) => {
+          const text = [...el.querySelectorAll('.layout-run-text')].filter((run) =>
+            run.textContent?.trim()
+          );
+          if (text.length < 2 || !/^\d+$/.test(text.at(-1)!.textContent!.trim()))
+            return 'missing page number';
+          return [...new Set(text.map((run) => getComputedStyle(run).fontStyle))].join(',');
         })
       );
     const initial = await geometry(page);
-    // The first fourteen entries include all five levels in the sample.
-    expect(await leaders(page)).toEqual(Array(14).fill('.'));
+    expect(await leaders(page)).toEqual(Array(savedCount).fill('.'));
+    expect(await rowStyles()).toEqual(Array(savedCount).fill('normal'));
     await tab.locator(customize).click();
     const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
     await expect(dialog.locator('.docx-toc-preview')).toHaveCount(0);
     await expect(dialog.locator('[name=level] option:checked')).toHaveText('All levels');
+    await expect(dialog.locator('[name=level] option')).toHaveText([
+      'All levels',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
     await dialog.getByRole('checkbox', { name: 'Italic' }).check();
     await dialog.getByLabel('Tab leader').selectOption({ label: 'Dashes' });
     await dialog.getByRole('button', { name: 'Apply and update' }).click();
     await expect(dialog).toHaveCount(0);
-    const dashed = Array(14).fill('-');
-    const italics = Array(14).fill('italic');
-    await expect.poll(italicRows).toEqual(italics);
+    const dashed = Array(rebuiltCount).fill('-');
+    const italics = Array(rebuiltCount).fill('italic');
+    await expect.poll(rowStyles).toEqual(italics);
     await expect(notice).toHaveCount(0);
     await expect.poll(() => leaders(page)).toEqual(dashed);
-    await expect.poll(() => geometry(page)).toEqual(initial);
+    const rebuilt = await geometry(page);
+    expectSameLayout(initial, rebuilt);
     await page.keyboard.press('ControlOrMeta+z');
-    await expect.poll(() => leaders(page)).toEqual(Array(14).fill('.'));
-    await expect.poll(italicRows).toEqual(Array(14).fill('normal'));
+    await expect.poll(() => leaders(page)).toEqual(Array(savedCount).fill('.'));
+    await expect.poll(rowStyles).toEqual(Array(savedCount).fill('normal'));
     await page.keyboard.press('ControlOrMeta+Shift+z');
-    await expect.poll(italicRows).toEqual(italics);
+    await expect.poll(rowStyles).toEqual(italics);
     await expect.poll(() => leaders(page)).toEqual(dashed);
     await expect(tab.locator(update)).toBeInViewport();
     for (const mode of ['pageNumbers', 'entire']) {
       await tab.locator(update).click();
       await page.locator(`[data-toc-update="${mode}"]`).click();
       await expect.poll(() => leaders(page)).toEqual(dashed);
-      await expect.poll(italicRows).toEqual(italics);
+      await expect.poll(rowStyles).toEqual(italics);
       await expect(notice).toHaveCount(0);
-      await expect.poll(() => geometry(page)).toEqual(initial);
+      await expect.poll(() => geometry(page)).toEqual(rebuilt);
     }
+    await saveAndReopen(page);
+    await expect.poll(rowStyles).toEqual(italics);
+    expect(await leaders(page)).toEqual(dashed);
+    expect(await geometry(page)).toEqual(rebuilt);
   });
 }

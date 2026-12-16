@@ -267,13 +267,15 @@ If you generate DOCX files, write a TOC field, such as `TOC \o "1-3" \h \z \u`. 
 To change an entry's text, edit the source heading and update the entire table. Generated entries are read-only.
 
 1. Click an entry and select **Customize** on the table label.
-2. Keep **All levels** to include nested entries, or select a level from 1 through 9.
-3. Adjust the font, color, indentation, or spacing. For numbered entries, you can also change the tab leader, page number alignment, and tab position.
+2. Keep **All levels** to include every level the field allows, or select a single level.
+3. Adjust the font, color, or spacing. Select a single level to change its indentation. For numbered entries, you can also change the tab leader, page number alignment, and tab position.
 4. Select **Apply and update** to save the styles and rebuild this table in one undo step. Select **Cancel** to discard the draft.
 
 **Mixed** means the levels have different values. Only the settings you change apply to all levels. For example, select **Italic** to italicize every entry and keep each level's indentation. You can then select level 1 and change only its font size.
 
-All tables in the document share the level styles. A full update uses existing styles first. When a level lacks a style, the editor uses formatting common to its saved entries. It uses defaults for conflicting values. Use a page-number update to keep individual overrides.
+All tables of contents in the document share the level styles. A full update replaces individual formatting with those styles. To keep individual formatting, select **Update page numbers only**.
+
+If a level has no style, the editor recovers the formatting its saved entries share. Missing or conflicting values inherit from the base style. The editor adds default spacing and indentation only for levels without saved entries.
 
 In a shared session, customization requires an existing styles part. If another participant changes the styles, reopen the dialog to review their changes.
 

@@ -4,11 +4,11 @@
 // ECMA-376 Part 1: `w:style` (§17.7.4.17, `CT_Style`) with `w:name` (§17.7.4.9), `w:basedOn`
 // (§17.7.4.3), `w:next` (§17.7.4.10), `w:autoRedefine` (§17.7.4.2), `w:uiPriority`
 // (§17.7.4.19), `w:semiHidden` (§17.7.4.16), and `w:unhideWhenUsed` (§17.7.4.20); rows name the
-// style with `w:pStyle` (§17.3.1.27). A level without saved formatting defaults to 100 twips of spacing after (`w:spacing`,
+// style with `w:pStyle` (§17.3.1.27). A level without saved entries defaults to 100 twips of spacing after (`w:spacing`,
 // §17.3.1.33) and a left indent (`w:ind`, §17.3.1.12) of one default-paragraph font size
 // (`w:sz`, §17.3.2.38) per level below the first: 240 twips per level at 12 points.
 
-import { cachedTocFormats, formatElements } from './toc-format.ts';
+import { cachedTocFormats, formatElements, type TocFormat } from './toc-format.ts';
 import { detectBodyTocs, findDetectedToc } from './toc-detect.ts';
 import { readHalfPointMeasure } from '../units.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
@@ -27,6 +27,17 @@ const FALLBACK_HALF_POINTS = 20;
 const TWIPS_PER_HALF_POINT = 10;
 /** The longest `w:basedOn` chain followed; a longer or cyclic chain stops there. */
 const MAX_BASED_ON_DEPTH = 16;
+
+// Omitted w:spacing (CT_Spacing §17.3.1.33) and w:ind (CT_Ind §17.3.1.12)
+// inherit from the base style. Even an empty saved format must keep that
+// inheritance. Only a level without saved entries gets insertion defaults.
+export function newTocLevelFormat(level: number, halfPoints: number): TocFormat {
+  const indent = level * halfPoints * TWIPS_PER_HALF_POINT;
+  return {
+    spacing: { after: '100' },
+    ...(indent > 0 ? { ind: { left: String(indent) } } : {}),
+  };
+}
 
 function childOf(element: OoxmlElement | undefined, localName: string): OoxmlElement | undefined {
   for (const child of element?.children ?? []) {
@@ -123,7 +134,8 @@ export function tocStyleEdits(
     edits.push(
       ensureStyleDefinition(styleId, (element, stylesRoot) => {
         const normal = defaultStyleIdOf(stylesRoot, 'paragraph');
-        const indent = level * defaultParagraphHalfPoints(stylesRoot) * TWIPS_PER_HALF_POINT;
+        const format =
+          formats?.get(level) ?? newTocLevelFormat(level, defaultParagraphHalfPoints(stylesRoot));
         return element('style', { type: 'paragraph', styleId }, [
           element('name', { val: `toc ${level + 1}` }),
           ...(normal
@@ -133,11 +145,7 @@ export function tocStyleEdits(
           element('uiPriority', { val: '39' }),
           element('semiHidden'),
           element('unhideWhenUsed'),
-          ...formatElements(element, {
-            spacing: { after: '100' },
-            ...(indent > 0 ? { ind: { left: String(indent) } } : {}),
-            ...formats?.get(level),
-          }),
+          ...formatElements(element, format),
         ]);
       })
     );

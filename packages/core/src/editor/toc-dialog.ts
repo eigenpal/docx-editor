@@ -5,7 +5,7 @@ import type { TocChanges } from '../store/package/toc-customize.ts';
 import { textFormTranslate } from './text-form-field-translations.ts';
 
 type Translate = ReturnType<typeof textFormTranslate>;
-type Key = keyof TocSettings;
+type Key = Exclude<keyof TocSettings, 'level'>;
 
 /** Keep one draft per level until Apply. Changing scope never copies a whole style. */
 export function tocDialog(
@@ -57,7 +57,7 @@ export function tocDialog(
   const levels = add(label(scope, 'level'), 'select');
   levels.name = 'level';
   option(levels, 'all', t('toc.allLevels'));
-  draft.forEach((_, i) => option(levels, String(i), String(i + 1)));
+  draft.forEach(({ level }) => option(levels, String(level), String(level + 1)));
   function input(
     parent: HTMLElement,
     key: Key,
@@ -93,7 +93,7 @@ export function tocDialog(
   input(text, 'bold', 'checkbox');
   input(text, 'italic', 'checkbox');
   input(text, 'color', 'color');
-  input(spacing, 'indent', 'number', -1584, 1584);
+  const indent = input(spacing, 'indent', 'number', -1584, 1584);
   input(spacing, 'before', 'number', 0, 1584);
   input(spacing, 'after', 'number', 0, 1584);
   select(layout, 'lineRule', ['auto', 'exact', 'atLeast']);
@@ -107,7 +107,8 @@ export function tocDialog(
   // For example, w:i (CT_OnOff §17.3.2.16) leaves w:ind (CT_Ind
   // §17.3.1.12) and the w:tab leader (CT_TabStop §17.3.1.37) intact.
   function renderField(key: Key, field: HTMLInputElement | HTMLSelectElement) {
-    const settings = draft[level === 'all' ? 0 : Number(level)]!;
+    const settings =
+      level === 'all' ? draft[0]! : draft.find((style) => style.level === Number(level))!;
     const mixed = level === 'all' && draft.some((style) => style[key] !== settings[key]);
     field.toggleAttribute('data-mixed', mixed);
     if (field.type === 'checkbox') {
@@ -127,6 +128,8 @@ export function tocDialog(
   }
   function render() {
     for (const [key, field] of inputs) renderField(key, field);
+    // Keep the hierarchy when editing several levels together.
+    indent.disabled = level === 'all' && draft.length > 1;
     // Line spacing uses a multiplier or points. Pick a rule before entering a shared value.
     line.disabled = !inputs.get('lineRule')!.value;
   }
@@ -164,7 +167,7 @@ export function tocDialog(
               ? field.value.slice(1)
               : field.value.trim();
       draft.forEach((settings, index) => {
-        if (level !== 'all' && index !== Number(level)) return;
+        if (level !== 'all' && settings.level !== Number(level)) return;
         if (key === 'position') positions[index] = Number(value);
         if (key === 'lineRule' && settings.lineRule !== value) {
           if (settings.lineRule === 'auto' || value === 'auto')

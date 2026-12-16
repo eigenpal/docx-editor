@@ -25,7 +25,7 @@ const BODY =
   `<w:p>${run('Before')}</w:p>` +
   '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj>' +
   '</w:sdtPr><w:sdtContent>' +
-  '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-1" </w:instrText>' +
+  '<w:p><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-3" </w:instrText>' +
   `<w:fldChar w:fldCharType="separate"/></w:r>${run('Entry one')}</w:p>` +
   `<w:p>${run('Entry two')}</w:p>` +
   '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
@@ -75,7 +75,8 @@ async function withEditors(
     resume: () => void;
     styles: () => Promise<string[]>;
     moveRight: (index: number) => boolean;
-  }) => Promise<void>
+  }) => Promise<void>,
+  bytes = zipDocument(BODY, STYLES)
 ) {
   const harness = createPeerHarness('toc-label-tab-' + name);
   const views: View[] = [];
@@ -93,7 +94,7 @@ async function withEditors(
     return view;
   };
   try {
-    const pair = await harness.pair(zipDocument(BODY, STYLES));
+    const pair = await harness.pair(bytes);
     const left = mount(pair.alice);
     const right = mount(pair.bob);
     await until(() => views.every((view) => !!view.editor.surface));
@@ -136,6 +137,26 @@ async function withEditors(
     harness.cleanup();
   }
 }
+
+test('a shared document without styles lets keyboard users dismiss the unavailable message', () =>
+  withEditors(
+    'no-styles',
+    async ({ views }) => {
+      for (const { container, editor } of views) {
+        const before = editor.surface!.state().selection;
+        const trigger = container.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!;
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const alert = container.querySelector<HTMLElement>('[data-toc-popup][role=alert]')!;
+        expect(alert).not.toBeNull();
+        expect(document.activeElement === alert).toBe(true);
+        alert.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(alert.isConnected).toBe(false);
+        expect(editor.surface!.state().selection).toEqual(before);
+      }
+    },
+    zipDocument(BODY)
+  ));
 
 for (const action of ['update', 'customize'] as const)
   test(`${action} from the label tab while the other participant has a caret in a row`, () =>
@@ -182,8 +203,8 @@ for (const action of ['update', 'customize'] as const)
       if (action === 'customize') {
         const [alice, bob] = await styles();
         expect(alice).toContain('w:after="240"');
-        expect(alice!.match(/w:leader="hyphen"/g)).toHaveLength(9);
-        expect(alice!.match(/<w:i w:val="1"/g)).toHaveLength(9);
+        expect(alice!.match(/w:leader="hyphen"/g)).toHaveLength(3);
+        expect(alice!.match(/<w:i w:val="1"/g)).toHaveLength(3);
         expect(bob).toBe(alice);
       }
       // One undo by Alice brings the old rows back on both sides; Bob's text stays.
@@ -212,8 +233,8 @@ for (const action of ['update', 'customize'] as const)
         );
         for (const xml of await styles()) {
           expect(xml).toContain('w:after="240"');
-          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
-          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(9);
+          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(3);
+          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(3);
         }
         const container = document.createElement('div');
         document.body.append(container);
@@ -224,8 +245,8 @@ for (const action of ['update', 'customize'] as const)
             unzipSync(new Uint8Array(await reopened.save()))['word/styles.xml']!
           );
           expect(xml).toContain('w:after="240"');
-          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
-          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(9);
+          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(3);
+          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(3);
         } finally {
           reopened.destroy();
           container.remove();

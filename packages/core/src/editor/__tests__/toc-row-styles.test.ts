@@ -10,6 +10,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { paragraphFragmentsOf } from '../../layout/index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -429,6 +430,7 @@ function openLevelEditor(container: HTMLElement) {
   const dialog = container.querySelector<HTMLDialogElement>('dialog.docx-toc-dialog')!;
   const field = (name: string) => dialog.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
   return {
+    field,
     level: field('level'),
     italic: dialog.querySelector<HTMLInputElement>('[name=italic]')!,
     indent: dialog.querySelector<HTMLInputElement>('[name=indent]')!,
@@ -441,6 +443,233 @@ function openLevelEditor(container: HTMLElement) {
     apply: () => dialog.querySelector<HTMLButtonElement>('[type=submit]')!.click(),
   };
 }
+
+const savedLevels =
+  '<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>' +
+  opening +
+  '<w:r><w:t>Introduction</w:t></w:r></w:p>' +
+  '<w:p><w:pPr><w:pStyle w:val="TOC2"/></w:pPr><w:r><w:t>Details</w:t></w:r></w:p>' +
+  closing +
+  HEADINGS;
+
+test('a saved level without spacing or indent keeps inheriting both after update and customization', async () => {
+  const normal =
+    '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/>' +
+    '<w:pPr><w:spacing w:after="40"/><w:ind w:left="60"/></w:pPr></w:style>';
+  const { editor, container } = mount(docx(savedLevels, '', normal));
+  try {
+    for (const action of ['entire', 'customize', 'pageNumbers', 'entire'] as const) {
+      const dialog = openLevelEditor(container);
+      for (const level of ['0', '1']) {
+        dialog.change('level', level);
+        expect(dialog.field('after').value).toBe('2');
+        expect(dialog.indent.value).toBe('3');
+      }
+      if (action === 'customize') dialog.italic.click();
+      dialog.apply();
+      if (action !== 'customize')
+        expect(editor.exec({ type: 'refreshToc', mode: action }).ok).toBe(true);
+      const styles = tocStyles(await stylesXml(editor));
+      expect(Object.keys(styles)).toEqual(['TOC1', 'TOC2']);
+      for (const style of Object.values(styles)) {
+        expect(style).toContain('<w:basedOn w:val="Normal"/>');
+        expect(style).not.toContain('<w:spacing');
+        expect(style).not.toContain('<w:ind');
+      }
+      editor.load(await editor.save());
+    }
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+for (const alignment of ['left', 'start']) {
+  test(`a ${alignment} numbering tab does not displace a right-margin page number`, async () => {
+    const separator = `<w:tab w:pos="440" w:val="${alignment}"/>`;
+    const styles =
+      '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>' +
+      `<w:pPr><w:tabs>${separator}</w:tabs></w:pPr></w:style>` +
+      '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="TOC1"/></w:style>';
+    const { editor, container } = mount(docx(savedLevels, styles));
+    try {
+      for (const mode of ['entire', 'pageNumbers', 'entire'] as const) {
+        const dialog = openLevelEditor(container);
+        for (const level of ['0', '1']) {
+          dialog.change('level', level);
+          expect(dialog.field('alignment').value).toBe('right');
+          expect(Number(dialog.field('position').value)).toBeGreaterThan(22);
+          expect(dialog.leader.value).toBe('dot');
+        }
+        dialog.apply();
+        expect(editor.exec({ type: 'refreshToc', mode }).ok).toBe(true);
+        const xml = await documentXml(editor);
+        expect(xml.match(/<w:ptab [^>]+>/g)).toHaveLength(2);
+        for (const tab of xml.match(/<w:ptab [^>]+>/g)!) {
+          expect(tab).toContain('w:alignment="right"');
+          expect(tab).toContain('w:relativeTo="margin"');
+          expect(tab).toContain('w:leader="dot"');
+        }
+        expect(tocStyles(await stylesXml(editor)).TOC1).toContain(separator);
+        editor.load(await editor.save());
+      }
+      const custom = openLevelEditor(container);
+      custom.change('leader', 'hyphen');
+      custom.apply();
+      const level = tocStyles(await stylesXml(editor)).TOC1!;
+      expect(level).toContain(separator);
+      expect(level).toContain('w:leader="hyphen"');
+      for (const mode of ['pageNumbers', 'entire'] as const) {
+        editor.load(await editor.save());
+        expect(editor.exec({ type: 'refreshToc', mode }).ok).toBe(true);
+        const xml = await documentXml(editor);
+        expect(xml.match(/<w:tab\/>/g)).toHaveLength(2);
+        expect(xml.match(/<w:tab w:pos="440" w:val="clear"\/>/g)).toHaveLength(2);
+      }
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
+
+test('explicit left and center page tabs still work without visible leaders after reopening', async () => {
+  const { editor, container } = mount(docx(savedLevels));
+  try {
+    const dialog = openLevelEditor(container);
+    dialog.change('leader', 'none');
+    dialog.change('level', '0');
+    dialog.change('alignment', 'left');
+    dialog.change('level', '1');
+    dialog.change('alignment', 'center');
+    dialog.apply();
+    editor.load(await editor.save());
+    expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    expect((await documentXml(editor)).match(/<w:tab\/>/g)).toHaveLength(2);
+    const reopened = openLevelEditor(container);
+    reopened.change('level', '0');
+    expect(reopened.field('alignment').value).toBe('left');
+    expect(reopened.leader.value).toBe('none');
+    reopened.change('level', '1');
+    expect(reopened.field('alignment').value).toBe('center');
+    expect(reopened.leader.value).toBe('none');
+    reopened.apply();
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('Customize resolves the theme and keeps theme references when only the leader changes', async () => {
+  const styles =
+    '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>' +
+    '<w:rPr><w:rFonts w:ascii="Old face" w:asciiTheme="majorHAnsi"/>' +
+    '<w:color w:val="auto" w:themeColor="accent1" w:themeShade="80"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="TOC1"/>' +
+    '<w:rPr><w:rFonts w:ascii="Arial"/><w:color w:val="112233"/></w:rPr></w:style>';
+  const parts = unzipSync(docx(savedLevels, styles));
+  const theme = 'word/theme/theme1.xml';
+  parts['[Content_Types].xml'] = strToU8(
+    strFromU8(parts['[Content_Types].xml']!).replace(
+      '</Types>',
+      `<Override PartName="/${theme}" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>`
+    )
+  );
+  parts['word/_rels/document.xml.rels'] = strToU8(
+    strFromU8(parts['word/_rels/document.xml.rels']!).replace(
+      '</Relationships>',
+      `<Relationship Id="theme" Type="${STYLE_REL.replace('/styles', '/theme')}" Target="theme/theme1.xml"/></Relationships>`
+    )
+  );
+  const slots = [
+    'dk1',
+    'lt1',
+    'dk2',
+    'lt2',
+    'accent1',
+    'accent2',
+    'accent3',
+    'accent4',
+    'accent5',
+    'accent6',
+  ];
+  parts[theme] = strToU8(
+    '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Test"><a:themeElements><a:clrScheme name="Test">' +
+      slots.map((slot) => `<a:${slot}><a:srgbClr val="3666CC"/></a:${slot}>`).join('') +
+      '</a:clrScheme><a:fontScheme name="Test"><a:majorFont><a:latin typeface="Cambria"/></a:majorFont>' +
+      '<a:minorFont><a:latin typeface="Arial"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>'
+  );
+  const { editor, container } = mount(zipSync(parts));
+  try {
+    const dialog = openLevelEditor(container);
+    dialog.change('level', '0');
+    expect(dialog.field('font').value).toBe('Cambria');
+    expect(dialog.field('color').value).toBe('#1b3366');
+    dialog.change('level', '1');
+    expect(dialog.field('font').value).toBe('Arial');
+    expect(dialog.field('color').value).toBe('#112233');
+    dialog.change('level', 'all');
+    dialog.change('leader', 'hyphen');
+    dialog.apply();
+    const level = tocStyles(await stylesXml(editor)).TOC1!;
+    expect(level).toContain('w:asciiTheme="majorHAnsi"');
+    expect(level).toContain('w:themeColor="accent1"');
+    expect(level).toContain('w:themeShade="80"');
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('All levels reads and edits only the levels in the field, including a nonzero first level', async () => {
+  const styles =
+    '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:rPr><w:i/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="TOC3"><w:name w:val="toc 3"/><w:rPr><w:i/></w:rPr></w:style>';
+  const { editor, container } = mount(docx(savedLevels.replace('"1-2"', '"2-3"'), styles));
+  try {
+    const before = tocStyles(await stylesXml(editor));
+    const dialog = openLevelEditor(container);
+    expect([...dialog.level.options].map((option) => option.textContent)).toEqual([
+      'All levels',
+      '2',
+      '3',
+    ]);
+    expect(dialog.italic.indeterminate).toBe(false);
+    expect(dialog.italic.checked).toBe(true);
+    dialog.change('leader', 'hyphen');
+    dialog.change('level', '2');
+    dialog.italic.click();
+    dialog.apply();
+    const saved = tocStyles(await stylesXml(editor));
+    expect(Object.keys(saved)).toEqual(['TOC1', 'TOC2', 'TOC3']);
+    expect(saved.TOC1).toBe(before.TOC1!);
+    expect(saved.TOC2).toContain('<w:i/>');
+    expect(saved.TOC3).toContain('<w:i w:val="0"/>');
+    for (const level of ['TOC2', 'TOC3']) expect(saved[level]).toContain('w:leader="hyphen"');
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('customization combines heading and TC field ranges without adding the levels between them', () => {
+  const { editor, container } = mount(docx(savedLevels.replace('"1-2"', '"1-2" \\f C \\l "5-6"')));
+  try {
+    const dialog = openLevelEditor(container);
+    expect([...dialog.level.options].map((option) => option.textContent)).toEqual([
+      'All levels',
+      '1',
+      '2',
+      '5',
+      '6',
+    ]);
+    dialog.apply();
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
 
 test('applying a common leader never copies an unknown imported leader into other styles', async () => {
   const styles =
@@ -459,7 +688,7 @@ test('applying a common leader never copies an unknown imported leader into othe
     // Keep the original value untouched. The other levels use the displayed fallback.
     expect(tocStyles(saved).TOC1).toContain('w:leader="unknown"');
     expect(saved.match(/w:leader="unknown"/g)).toHaveLength(1);
-    expect(saved.match(/w:leader="none"/g)).toHaveLength(8);
+    expect(saved.match(/w:leader="none"/g)).toHaveLength(1);
   } finally {
     editor.destroy();
     container.remove();
@@ -481,7 +710,7 @@ test('sharing a leader keeps the alignment, position and earlier tabs of each le
     dialog.change('leader', 'hyphen');
     dialog.apply();
     const saved = tocStyles(await stylesXml(editor));
-    expect(Object.keys(saved)).toHaveLength(9);
+    expect(Object.keys(saved)).toEqual(['TOC1', 'TOC2']);
     for (const style of Object.values(saved))
       expect(style.match(/w:leader="hyphen"/g)).toHaveLength(1);
     expect(saved.TOC1).toContain('w:val="end"');
@@ -529,7 +758,7 @@ test('switching scope keeps individual drafts and allows a shared edit on a mixe
     expect(next.leader.value).toBe('underscore');
     next.apply();
     const linked = await stylesXml(editor);
-    expect(linked.match(/w:leader="underscore"/g)).toHaveLength(9);
+    expect(linked.match(/w:leader="underscore"/g)).toHaveLength(3);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(tocStyles(await stylesXml(editor))).toEqual(mixed);
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
@@ -560,15 +789,17 @@ test('Italic applies to every level by default without copying the first indent 
     expect(all.italic.indeterminate).toBe(true);
     expect(all.indent.placeholder).toBe('Mixed');
     expect(all.indent.value).toBe('');
+    expect(all.indent.disabled).toBe(true);
     expect(all.leader.value).toBe('');
     all.italic.click();
     expect(all.italic.checked).toBe(true);
     all.change('level', '1');
+    expect(all.indent.disabled).toBe(false);
     expect(all.italic.checked).toBe(true);
     expect(all.indent.value).toBe('24');
     all.apply();
     const linked = tocStyles(await stylesXml(editor));
-    expect(Object.keys(linked)).toHaveLength(9);
+    expect(Object.keys(linked)).toEqual(['TOC1', 'TOC2', 'TOC3']);
     for (const style of Object.values(linked)) expect(style).toContain('<w:i w:val="1"/>');
     expect(linked.TOC1).toBe(mixed.TOC1!);
     expect(linked.TOC2).toContain('w:left="480"');
@@ -590,3 +821,106 @@ test('Italic applies to every level by default without copying the first indent 
     container.remove();
   }
 });
+
+// Expected values come from the fixture, independent of the dialog and style readers.
+// Check every painted run after saving, including page numbers and mixed title formatting.
+for (const setup of [
+  'saved',
+  'no indent or spacing',
+  'mixed runs',
+  'defined',
+  'left only',
+  'inherited',
+]) {
+  test(`all update paths and a second refresh after reopening — ${setup}`, async () => {
+    const defined = ['defined', 'left only', 'inherited'].includes(setup);
+    const inherited = setup === 'inherited';
+    const mixed = setup === 'mixed runs';
+    const plain = setup === 'no indent or spacing';
+    const separator = '<w:tabs><w:tab w:val="left" w:pos="440"/></w:tabs>';
+    const base = inherited
+      ? '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr>' +
+        '<w:tabs><w:tab w:val="right" w:pos="8200" w:leader="underscore"/></w:tabs></w:pPr></w:style>'
+      : '';
+    const names = ['Introduction', 'Details'];
+    const styles = defined
+      ? base +
+        names
+          .map(
+            (_, i) =>
+              `<w:style w:type="paragraph" w:styleId="TOC${i + 1}"><w:name w:val="toc ${i + 1}"/>` +
+              (inherited ? '<w:basedOn w:val="Base"/>' : '') +
+              '<w:pPr>' +
+              (setup === 'left only' ? separator : '') +
+              `<w:spacing w:after="80"/><w:ind w:left="${i * 240}"/></w:pPr>` +
+              '<w:rPr><w:sz w:val="24"/></w:rPr></w:style>'
+          )
+          .join('')
+      : '';
+    const saved = names
+      .map(
+        (name, i) =>
+          `<w:p><w:pPr><w:pStyle w:val="TOC${i + 1}"/>` +
+          (plain ? '' : `<w:spacing w:after="20"/><w:ind w:left="${i * 160}"/>`) +
+          '</w:pPr>' +
+          (i ? '' : opening) +
+          '<w:r><w:rPr><w:b/>' +
+          (mixed ? '<w:i/>' : '') +
+          `<w:sz w:val="22"/></w:rPr><w:t>${name}</w:t></w:r>` +
+          '<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="dot"/></w:r>' +
+          '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t>9</w:t></w:r></w:p>'
+      )
+      .join('');
+    const normal =
+      '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/>' +
+      '<w:pPr><w:spacing w:after="60"/></w:pPr></w:style>';
+    const { editor, container } = mount(docx(saved + closing + HEADINGS, styles, normal));
+    try {
+      for (const action of ['pageNumbers', 'entire', 'single', 'all', 'again'] as const) {
+        const numbersOnly = action === 'pageNumbers';
+        const styled = defined && !numbersOnly;
+        if (action === 'single' || action === 'all') {
+          const dialog = openLevelEditor(container);
+          expect(dialog.field('after').value).toBe(defined ? '4' : plain ? '3' : '1');
+          if (action === 'single') dialog.change('level', '0');
+          dialog.italic.click();
+          dialog.change('leader', action === 'single' ? 'hyphen' : 'middleDot');
+          dialog.apply();
+        } else {
+          expect(
+            editor.exec({ type: 'refreshToc', mode: numbersOnly ? 'pageNumbers' : 'entire' }).ok
+          ).toBe(true);
+        }
+        editor.load(await editor.save());
+        const lines = editor
+          .surface!.layout()
+          .pages.flatMap((page) => paragraphFragmentsOf(page).flatMap((fragment) => fragment.lines))
+          .filter((line) => line.spans.some((span) => span.text === '\t'));
+        expect(lines).toHaveLength(2);
+        lines.forEach((line, i) => {
+          const all = action === 'all' || action === 'again';
+          const single = action === 'single' && i === 0;
+          const tab = line.spans.find((span) => span.text === '\t')!;
+          expect(tab.tabLeader).toBe(
+            all ? 'middleDot' : single ? 'hyphen' : styled && inherited ? 'underscore' : 'dot'
+          );
+          const runs = line.spans.filter((span) => span.text.trim());
+          expect(runs.map((span) => span.text).join('')).toBe(names[i] + '1');
+          expect(runs[0]!.box.x).toBeCloseTo(i * (styled ? 12 : plain ? 0 : 8), 3);
+          const number = runs.at(-1)!;
+          expect(number.box.x + number.box.width).toBeCloseTo(styled && inherited ? 410 : 468, 3);
+          for (const run of runs) {
+            expect(run.style.fontSizePt).toBe(styled ? 12 : 11);
+            expect(run.style.bold).toBe(!styled);
+            expect(run.style.italic).toBe(
+              all || single || (mixed && numbersOnly && run !== number)
+            );
+          }
+        });
+      }
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  });
+}

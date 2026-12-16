@@ -1,5 +1,5 @@
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
-import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
+import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import type { DetectedToc } from '../store/package/toc-detect.ts';
 import type { TocChanges } from '../store/package/toc-customize.ts';
 import { tocSettings } from './toc-settings.ts';
@@ -16,7 +16,10 @@ export interface TocPopupHost {
   width: number;
   shared: boolean;
   translate?: (key: string) => string;
-  current: () => OoxmlPackage;
+  session: Pick<
+    TreeDocxSessionView,
+    'currentPackage' | 'documentThemeFonts' | 'documentThemeColors'
+  >;
   update: (mode: 'entire' | 'pageNumbers') => void;
   apply: (changes: TocChanges) => boolean;
   close: (menu: HTMLElement) => void;
@@ -51,7 +54,7 @@ export function tocPopup(host: TocPopupHost, kind: string) {
   if (!anchor || anchor.hasAttribute('disabled')) return;
   const parent =
     layer.closest<HTMLElement>('.docx-editor__scroll-container') ?? layer.parentElement ?? layer;
-  const pkg = host.current();
+  const pkg = host.session.currentPackage();
   const close = () => host.close(panel);
   const customize = kind === 'tocCustomize';
   const unavailable = host.shared && !stylesPartOf(pkg);
@@ -60,10 +63,18 @@ export function tocPopup(host: TocPopupHost, kind: string) {
       ? tocDialog(
           doc,
           t,
-          tocSettings(pkg, toc, host.width),
+          tocSettings(
+            pkg,
+            toc,
+            host.width,
+            host.session.documentThemeFonts(),
+            host.session.documentThemeColors()
+          ),
           host.width,
           !toc.instruction.omitPageNumbers,
-          (changes) => stylesPartOf(host.current()) === stylesPartOf(pkg) && host.apply(changes),
+          (changes) =>
+            stylesPartOf(host.session.currentPackage()) === stylesPartOf(pkg) &&
+            host.apply(changes),
           close
         )
       : doc.createElement('div');
@@ -81,8 +92,6 @@ export function tocPopup(host: TocPopupHost, kind: string) {
     }
     panel.className = 'docx-content-control-menu docx-toc-menu';
     panel.style.position = 'fixed';
-    panel.setAttribute('role', 'menu');
-    panel.setAttribute('aria-label', t('toc.update'));
     const items: HTMLButtonElement[] = [];
     const item = (mode: 'entire' | 'pageNumbers') => {
       const button = doc.createElement('button');
@@ -102,7 +111,10 @@ export function tocPopup(host: TocPopupHost, kind: string) {
     if (unavailable && customize) {
       panel.textContent = t('toc.unavailable');
       panel.setAttribute('role', 'alert');
+      panel.tabIndex = -1;
     } else {
+      panel.setAttribute('role', 'menu');
+      panel.setAttribute('aria-label', t('toc.update'));
       // A simple field has no separately writable rows. Never offer a
       // numbers-only action when the engine would rebuild the whole table.
       if (
@@ -119,7 +131,7 @@ export function tocPopup(host: TocPopupHost, kind: string) {
         close();
         return;
       }
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const at = items.findIndex((button) => button === doc.activeElement);
       const next =
@@ -132,7 +144,7 @@ export function tocPopup(host: TocPopupHost, kind: string) {
     });
     const stop = observeContentControlPopup(panel, anchor);
     const dismiss = armContentControlMenuDismiss(panel, close);
-    items[0]?.focus({ preventScroll: true });
+    (items[0] ?? panel).focus({ preventScroll: true });
     return () => {
       stop();
       dismiss();

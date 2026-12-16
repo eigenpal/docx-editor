@@ -276,9 +276,18 @@ function tabStops(tabs: readonly Attributes[]) {
 }
 
 export function pageStop(format: TocFormat) {
+  return pageStopOf(tabStops(format.tabs ?? []));
+}
+
+function pageStopOf(stops: ReadonlyMap<number, Attributes>) {
   let rightmost: Attributes | undefined;
   let max = 0;
-  for (const [position, tab] of tabStops(format.tabs ?? [])) {
+  for (const [position, tab] of stops) {
+    // A plain leading w:tab (CT_TabStop §17.3.1.37) can separate a heading
+    // number from its text. Keep the margin w:ptab (CT_PTab §17.3.3.23)
+    // unless the stop is right-aligned or specifies a leader. Customize
+    // writes an explicit leader, including "none", for left and center tabs.
+    if (tab.val !== 'right' && tab.val !== 'end' && tab.leader === undefined) continue;
     if (position > max) {
       max = position;
       rightmost = tab;
@@ -290,6 +299,8 @@ export function pageStop(format: TocFormat) {
 export interface TocRowStyle {
   id: string;
   stop?: Attributes;
+  /** Stops the page tab could reach before its destination on a short line. */
+  earlierStops: string[];
   /** Moving the stop must also remove the stop at this position in a base style. */
   inheritedAtStop: boolean;
 }
@@ -316,11 +327,19 @@ export function tocRowStyles(root?: OoxmlElement) {
       .map((node) => wordChild(node, 'pPr'));
     const inherited = [defaults, ...ancestors].flatMap((node) => tocFormatOf(node).tabs ?? []);
     const direct = tocFormatOf(wordChild(style, 'pPr')).tabs ?? [];
-    const stop = pageStop({ tabs: [...inherited, ...direct] });
+    const stops = tabStops([...inherited, ...direct]);
+    const stop = pageStopOf(stops);
     const pos = readTwipsMeasure(stop?.pos);
     styles.set(level, {
       id: attributeOf(style, 'styleId')!,
       stop,
+      earlierStops:
+        pos === null
+          ? []
+          : [...stops]
+              .filter(([position]) => position < pos)
+              .slice(0, 64)
+              .map(([, tab]) => tab.pos!),
       inheritedAtStop: pos !== null && tabStops(inherited).has(pos),
     });
   }

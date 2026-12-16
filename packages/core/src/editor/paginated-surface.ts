@@ -2535,7 +2535,7 @@ export function mountPaginatedSurface(
           translate,
           width: page?.contentBox.width || 468,
           shared: !!collaborationSession,
-          current: () => session.currentPackage(),
+          session,
           update: (mode) => {
             if (!allowed()) return;
             if (options.tocRefresh) options.tocRefresh.run(toc.id, mode);
