@@ -118,23 +118,37 @@ function textOf(node: OoxmlNode): string {
 
 function replaceNode(node: OoxmlElement, target: OoxmlElement): OoxmlElement {
   if (node.id === target.id) return target;
-  return {
-    ...node,
-    children: node.children.map((child) =>
-      child.kind === 'textValue' ? child : replaceNode(child, target)
-    ),
-  } as OoxmlElement;
+  // Mask only the edited w:p (CT_P, ECMA-376 Part 1 §17.3.1.22). Keep every
+  // other subtree from the edited document so the snapshot still checks it.
+  let children: OoxmlNode[] | undefined;
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i]!;
+    if (child.kind === 'textValue') continue;
+    const masked = replaceNode(child, target);
+    if (masked === child) continue;
+    children ??= [...node.children];
+    children[i] = masked;
+  }
+  return children ? ({ ...node, children } as OoxmlElement) : node;
 }
 
 /** Omit identities re-derived on reopen, but retain geometry, text, and source offsets. */
-function geometry(pages: unknown): unknown {
-  return JSON.parse(
-    JSON.stringify(pages, (key, value) =>
-      key === 'id' || key.endsWith('Id') || key.endsWith('Ids') || typeof value === 'function'
-        ? undefined
-        : value
-    )
+function geometry(pages: unknown): string {
+  return JSON.stringify(pages, (key, value) =>
+    key === 'id' || key.endsWith('Id') || key.endsWith('Ids') || typeof value === 'function'
+      ? undefined
+      : value
   );
+}
+
+// Equal JSON proves that all published geometry matches. Only allocate and walk
+// the two trees on a mismatch. Different key order alone is still equivalent.
+export function geometryDifference(before: string, after: string) {
+  if (before === after) return;
+  const left = JSON.parse(before);
+  const right = JSON.parse(after);
+  const path = layoutDifference(left, right);
+  if (path) return { path, beforeHash: jsonHash(left), afterHash: jsonHash(right) };
 }
 
 function layoutDifference(before: unknown, after: unknown, path = 'pages'): string | undefined {
@@ -284,20 +298,18 @@ export function probe(bytes: Uint8Array, timeoutMs = 60_000) {
         const reopenedLayout = geometry(
           layoutSemanticDocument(reopened.parts.get(reopened.mainDocumentPart)!, 0, options).pages
         );
-        const freshPath = layoutDifference(retained, fresh);
-        const path = freshPath ?? layoutDifference(retained, reopenedLayout);
+        const difference =
+          geometryDifference(retained, fresh) ?? geometryDifference(retained, reopenedLayout);
         checks.push({
           id: 'incremental-layout',
           level: 'L2',
-          status: path ? 'failed' : 'passed',
-          ...(path
+          status: difference ? 'failed' : 'passed',
+          ...(difference
             ? {
                 firstDivergence: {
                   part: store.part.name,
                   nodeId: target.id,
-                  path,
-                  beforeHash: jsonHash(retained),
-                  afterHash: jsonHash(freshPath ? fresh : reopenedLayout),
+                  ...difference,
                 },
               }
             : {}),

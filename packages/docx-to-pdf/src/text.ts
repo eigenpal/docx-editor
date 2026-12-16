@@ -3,7 +3,15 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch, missingClusters, paintedGlyphScale, penOrigins } from './glyph-batch.ts';
+import { PlainGlyphCache } from './plain-glyph-cache.ts';
+import {
+  createGlyphBatch,
+  missingClusters,
+  paintedGlyphScale,
+  penOrigins,
+  reducedHalfPoints,
+  paintedSize,
+} from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -36,15 +44,7 @@ import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './ba
 
 export { paintedBaselineFromTop, snapToGrid } from './baseline-grid.ts';
 import { colorGlyph, glyphOutline, type ColorGlyphLayer } from './color-glyphs.ts';
-import {
-  color,
-  flateStream,
-  number as n,
-  pageHeight,
-  rect,
-  roundedCoordinate,
-  Work,
-} from './context.ts';
+import { color, flateStream, number as n, pageHeight, rect, Work } from './context.ts';
 import { outlineOperators, type OutlinePlacement } from './outline-placement.ts';
 import { missingGlyphHint } from './font-provisioning.ts';
 import { composedPairOr } from './sound-mark-text.ts';
@@ -52,22 +52,6 @@ import { composedPairOr } from './sound-mark-text.ts';
 /** The named highlight colours. A run with one paints it in place of its shading. */
 const HIGHLIGHT_NAME =
   /^(?:black|blue|cyan|green|magenta|red|yellow|white|lightGray|dark(?:Blue|Cyan|Gray|Green|Magenta|Red|Yellow))$/;
-
-/**
- * Drawn size of a run in half points, after any superscript or subscript reduction.
- *
- * A resolved w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
- * carries the same reduction as layout. Round in w:sz units (CT_HpsMeasure,
- * §17.3.2.38) before snapping to the output grid, also for fallback faces.
- */
-function reducedHalfPoints(fontSizePt: number, factor: number): number {
-  const authored = Math.max(1, Math.round(fontSizePt * 2));
-  return factor === 1 ? authored : Math.max(1, Math.round(authored * factor));
-}
-
-function paintedSize(points: number): number {
-  return roundedCoordinate(Math.max(1, Math.round(points / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT);
-}
 
 /**
  * The synthetic style for a face that lacks the requested weight or slant, as measured on
@@ -84,6 +68,7 @@ const syntheticBoldStrokePt = (size: number): number => size / 50 + 0.12;
 export class TextWriter {
   /** A partial span must not extract as its complete source through ActualText. */
   readonly incomplete = new WeakSet<SemanticSpanVisit['span']>();
+  private readonly plain: PlainGlyphCache;
   private readonly rtlSequence = new RtlTextSequence();
   readonly faces = new Map<string, EmbeddedFace>();
   /** Outline glyphs of the current line, for {@link takeOutlines}. */
@@ -104,7 +89,9 @@ export class TextWriter {
     readonly revisionMarkup: ResolvedRevisionMarkup,
     readonly authorSlots: ReadonlyMap<string, number> = new Map(),
     readonly rowRevisions: ReadonlyMap<BlockFragmentRecord, RowRevision> = new Map()
-  ) {}
+  ) {
+    this.plain = new PlainGlyphCache(work);
+  }
   private readonly lineBaselines = new WeakMap<
     SemanticSpanVisit['line'],
     { top: number; paragraph: SemanticSpanVisit['paragraph']; units: number }
@@ -248,10 +235,7 @@ export class TextWriter {
     const replacesAuthoredDecoration = markup !== null && (revisionUnderline || revisionStrike);
     const only = shaped.run.glyphs.length === 1 ? shaped.run.glyphs[0] : undefined;
     const cluster = only && shaped.run.clusters.length === 1 ? shaped.run.clusters[0] : undefined;
-    if (
-      only &&
-      cluster?.glyphStart === 0 &&
-      cluster.glyphEnd === 1 &&
+    const plain =
       !shaped.fonts &&
       !face.colorLayers &&
       !style.textOutline &&
@@ -262,7 +246,25 @@ export class TextWriter {
       !style.underline &&
       !style.strike &&
       !style.doubleStrike &&
-      (style.shaping?.level ?? 0) % 2 === 0 &&
+      (style.shaping?.level ?? 0) % 2 === 0;
+    if (plain && !only && !missing && !style.characterSpacingPt && !style.shaping?.wordSpacingPt) {
+      const operators = this.plain.paint(
+        shaped.run,
+        face,
+        size,
+        scale,
+        horizontal,
+        paintedScale,
+        x,
+        baseline
+      );
+      if (operators) return `${color(foreground)} rg\nBT\n${operators}\nET`;
+    }
+    if (
+      plain &&
+      only &&
+      cluster?.glyphStart === 0 &&
+      cluster.glyphEnd === 1 &&
       (only.drawScale ?? 1) === 1
     ) {
       this.work.tick();
@@ -286,10 +288,10 @@ export class TextWriter {
       }
       return prefix + n(gx) + suffix;
     }
-    // A color face is selected as a text font only when it writes a monochrome glyph; its
-    // color glyphs are painted as layers below.
+    // Select a color face as a text font only for monochrome glyphs.
+    // Paint its color glyphs as layers below.
     const out = [`${color(foreground)} rg`, 'BT'];
-    // The face and size of the text object's current `Tf`.
+    // Track the face and size of the text object's current Tf.
     let selected: { face: EmbeddedFace; size: number } | null = null;
     if (!face.colorLayers) {
       out.push(`/${face.name} ${n(size)} Tf`);
@@ -943,11 +945,15 @@ export class TextWriter {
     registered.add(face);
     page.node.setFontDictionary(PDFName.of(face.name), face.ref);
   }
+  private readonly embedded = new WeakMap<ExportAdmittedFontIdentity, EmbeddedFace>();
   /** The embedded face for a shaped font, without registering it on a page. */
   private admittedFace(
     font: ExportAdmittedFontIdentity,
     visit: SemanticSpanVisit
   ): EmbeddedFace | undefined {
+    const known = this.embedded.get(font);
+    // A later failure for another weight can refuse the entire face.
+    if (known && !this.refused.has(font.identity)) return known;
     const report = (code: string, message: string): undefined => {
       this.work.report(code, message, visit.page.index);
       return undefined;
@@ -978,6 +984,7 @@ export class TextWriter {
       this.refused.set(font.identity, reason);
       return report('font-embedding', reason);
     }
+    if (Object.isFrozen(font)) this.embedded.set(font, face);
     return face;
   }
 }

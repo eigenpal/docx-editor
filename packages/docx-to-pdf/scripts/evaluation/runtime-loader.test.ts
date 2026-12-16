@@ -95,6 +95,30 @@ test('fresh processes reuse compiled TypeScript, MTS, and TSX modules', () => {
   }
 });
 
+test('checkouts share identical code but keep local imports and module URLs', () => {
+  const f = fixture();
+  function checkout(name: string, value: number) {
+    const folder = join(f.root, name);
+    const selected = alternateLoader(folder, 'loader', (source) => source);
+    const path = join(folder, 'example.ts');
+    writeFileSync(join(folder, 'dependency.ts'), `export const n = ${value};`);
+    writeFileSync(
+      path,
+      `import {n} from './dependency.ts';
+       export class NumberBox { constructor(public value = n + Number(import.meta.url.includes('/second/'))) {} }`
+    );
+    return run(path, f.cache, selected);
+  }
+  expect(checkout('first', 7)).toMatchObject({ value: 7, stats: { compiled: 2, hits: 0 } });
+  expect(checkout('second', 7)).toMatchObject({ value: 8, stats: { compiled: 0, hits: 2 } });
+  expect(checkout('second', 9)).toMatchObject({ value: 10, stats: { compiled: 1, hits: 1 } });
+  expect(checkout('first', 7)).toMatchObject({ value: 7, stats: { compiled: 0, hits: 2 } });
+  expect(checkout('second', 9)).toMatchObject({ value: 10, stats: { compiled: 0, hits: 2 } });
+  expect(checkout('second', 11)).toMatchObject({ value: 12, stats: { compiled: 1, hits: 1 } });
+  // One shared entry point and at most two versions of dependency.ts.
+  expect(entries(f.cache)).toHaveLength(3);
+}, 20000);
+
 test('content changes invalidate compiled code even with preserved timestamps', () => {
   const f = fixture();
   run(f.source, f.cache);
@@ -238,7 +262,7 @@ test('cache write failures preserve output and report the configuration problem'
   expect(child.stderr.toString().match(/DOCX_TRANSPILE_CACHE/g)).toHaveLength(1);
 });
 
-test('retain eight compiler checkouts and preserve unrelated cache-directory contents', () => {
+test('retain eight compiler versions and preserve unrelated cache-directory contents', () => {
   const f = fixture();
   const unrelated = join(f.cache, `compile-${'a'.repeat(64)}`);
   mkdirSync(unrelated, { recursive: true, mode: 0o700 });

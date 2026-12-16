@@ -15,6 +15,7 @@ import { unkernedTextRanges } from './run-kerning.ts';
 import { hasSoundMark, spacedSoundMarks, withSpacingSoundMarks } from './sound-mark-spacing.ts';
 import {
   createShapingEnvironment,
+  type ShapingEnvironment,
   fixedPoint,
   MAX_SHAPING_CONTEXT,
   markFacePreservingShaper,
@@ -27,6 +28,7 @@ import {
   type VersionedShapingLibrary,
 } from './shaped-run.ts';
 import { ShapeCacheKeys } from './shape-cache-key.ts';
+import { ParagraphCacheLru } from './paragraph-cache-lru.ts';
 import { HarfBuzzFaceCache } from './harfbuzz-face-cache.ts';
 import {
   harfBuzzUnsupportedRuntimeDiagnostic,
@@ -386,8 +388,9 @@ const NUMBER_STORAGE_BYTES = 8;
 const ARRAY_OVERHEAD_BYTES = 32;
 const MAP_ENTRY_OVERHEAD_BYTES = OBJECT_OVERHEAD_BYTES + 2 * REFERENCE_BYTES;
 const CACHED_OUTLINE_WRAPPER_BYTES = OBJECT_OVERHEAD_BYTES + REFERENCE_BYTES + NUMBER_STORAGE_BYTES;
+// The LRU node holds the key, value, two links, byte count and two generation numbers.
 const CACHED_SHAPE_WRAPPER_BYTES =
-  OBJECT_OVERHEAD_BYTES + REFERENCE_BYTES + 2 * NUMBER_STORAGE_BYTES;
+  OBJECT_OVERHEAD_BYTES + 4 * REFERENCE_BYTES + 3 * NUMBER_STORAGE_BYTES;
 const OUTLINE_OBJECT_BYTES = OBJECT_OVERHEAD_BYTES + REFERENCE_BYTES + NUMBER_STORAGE_BYTES;
 const SHAPED_RUN_OBJECT_BYTES = OBJECT_OVERHEAD_BYTES + 8 * REFERENCE_BYTES;
 const GLYPH_OBJECT_BYTES = OBJECT_OVERHEAD_BYTES + 8 * NUMBER_STORAGE_BYTES + REFERENCE_BYTES;
@@ -455,13 +458,6 @@ interface CachedOutline {
   readonly glyphId: number;
 }
 
-interface CachedShape {
-  readonly run: ShapedRun;
-  readonly bytes: number;
-  /** The recency stamp when the entry last went to the young end of the map. */
-  stamp: number;
-}
-
 class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
   readonly #harfBuzz: HarfBuzzModule;
   readonly #maxFontBytes: number;
@@ -477,17 +473,20 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
   readonly #faces: HarfBuzzFaceCache<ActiveHarfBuzzFont>;
   readonly #outlines = new Map<string, Map<number, CachedOutline>>();
   readonly #outlineLru = new Map<CachedOutline, undefined>();
-  readonly #shapeResults = new Map<string, CachedShape>();
+  // A long export revisits w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) during
+  // paint. Keep the oldest run directly accessible even after many evictions.
+  readonly #shapeResults = new ParagraphCacheLru<ShapedRun>();
+  readonly #features = new WeakMap<
+    ShapingEnvironment['features'],
+    InstanceType<HarfBuzzModule['Feature']>[]
+  >();
   readonly #keys = new ShapeCacheKeys(() => {
     this.#shapeResults.clear();
-    this.#shapeBytes = 0;
     this.#instrumentation?.onShapeCacheEvent?.(
       Object.freeze({ kind: 'cleared', retainedBytes: 0 })
     );
   });
   #outlineBytes = 0;
-  #shapeBytes = 0;
-  #shapeStamp = 0;
   #buffer: HarfBuzzBuffer | undefined;
 
   constructor(harfBuzz: HarfBuzzModule, options: HarfBuzzTextShaperOptions) {
@@ -563,7 +562,6 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
     this.#shapeResults.clear();
     this.#keys.clear();
     this.#outlineBytes = 0;
-    this.#shapeBytes = 0;
     this.#instrumentation?.onOutlineCacheEvent?.(
       Object.freeze({ kind: 'cleared', retainedBytes: 0 })
     );
@@ -745,22 +743,15 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
     }
     const environment = createShapingEnvironment(input.environment);
     const cacheKey = this.#keys.keyOf(input, environment);
-    const cached = this.#shapeResults.get(cacheKey);
+    const cached = this.#shapeResults.get(cacheKey, true);
     if (cached) {
-      // Approximate recency: an entry in the younger half stays put, so a hot run survives in
-      // at worst a half-size true LRU. A delete and re-insert on every hit was a hot spot.
-      if (this.#shapeStamp - cached.stamp >= Math.max(1, this.#shapeResults.size >> 1)) {
-        this.#shapeResults.delete(cacheKey);
-        this.#shapeResults.set(cacheKey, cached);
-        cached.stamp = ++this.#shapeStamp;
-      }
       this.#instrumentation?.onShapeCacheEvent?.(
-        Object.freeze({ kind: 'hit', retainedBytes: this.#shapeBytes })
+        Object.freeze({ kind: 'hit', retainedBytes: this.#shapeResults.bytes })
       );
-      return cached.run;
+      return cached;
     }
     this.#instrumentation?.onShapeCacheEvent?.(
-      Object.freeze({ kind: 'miss', retainedBytes: this.#shapeBytes })
+      Object.freeze({ kind: 'miss', retainedBytes: this.#shapeResults.bytes })
     );
     if (
       environment.shapingLibrary.name !== HARFBUZZ_SHAPING_LIBRARY.name ||
@@ -826,13 +817,21 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       buffer.setScript(environment.script);
       buffer.setLanguage(environment.language);
       buffer.setClusterLevel(this.#harfBuzz.ClusterLevel.MONOTONE_CHARACTERS);
-      const features = Object.entries(environment.features).map(
-        ([tag, value]) => new this.#harfBuzz.Feature(tag, value)
-      );
+      // Only the frozen feature settings can be shared. The w:kern exceptions
+      // (CT_HpsMeasure, ECMA-376 Part 1 §17.3.2.19) belong to this text alone.
+      let features = this.#features.get(environment.features);
+      if (!features) {
+        features = Object.entries(environment.features).map(
+          ([tag, value]) => new this.#harfBuzz.Feature(tag, value)
+        );
+        this.#features.set(environment.features, features);
+      }
       // Pair kerning leaves full-width East Asian text alone; Latin text in the run still kerns.
       // Clusters count from the start of the shaped context, so the ranges do too.
       if ((environment.features.kern ?? 1) !== 0) {
-        for (const [start, end] of unkernedTextRanges(before + text + after))
+        const ranges = unkernedTextRanges(shapedText);
+        if (ranges.length > 0) features = features.slice();
+        for (const [start, end] of ranges)
           features.push(new this.#harfBuzz.Feature('kern', 0, start, end));
       }
       this.#instrumentation?.onShapeCall?.();
@@ -951,31 +950,24 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
       const cachedBytes = shapeCacheEntryStorageBytes(cacheKey, resultBytes);
       if (cachedBytes > this.#maxCachedShapeBytes) {
         this.#instrumentation?.onShapeCacheEvent?.(
-          Object.freeze({ kind: 'skipped', retainedBytes: this.#shapeBytes })
+          Object.freeze({ kind: 'skipped', retainedBytes: this.#shapeResults.bytes })
         );
         return result;
       }
       while (
         this.#shapeResults.size >= this.#maxCachedShapes ||
-        this.#shapeBytes + cachedBytes > this.#maxCachedShapeBytes
+        this.#shapeResults.bytes + cachedBytes > this.#maxCachedShapeBytes
       ) {
-        const oldest = this.#shapeResults.keys().next().value;
-        if (oldest === undefined) break;
-        const evicted = this.#shapeResults.get(oldest)!;
-        this.#shapeResults.delete(oldest);
-        this.#shapeBytes -= evicted.bytes;
+        const oldest = this.#shapeResults.oldest();
+        if (!oldest) break;
+        this.#shapeResults.delete(oldest.key);
         this.#instrumentation?.onShapeCacheEvent?.(
-          Object.freeze({ kind: 'evicted', retainedBytes: this.#shapeBytes })
+          Object.freeze({ kind: 'evicted', retainedBytes: this.#shapeResults.bytes })
         );
       }
-      this.#shapeResults.set(cacheKey, {
-        run: result,
-        bytes: cachedBytes,
-        stamp: ++this.#shapeStamp,
-      });
-      this.#shapeBytes += cachedBytes;
+      this.#shapeResults.set(cacheKey, result, cachedBytes);
       this.#instrumentation?.onShapeCacheEvent?.(
-        Object.freeze({ kind: 'stored', retainedBytes: this.#shapeBytes })
+        Object.freeze({ kind: 'stored', retainedBytes: this.#shapeResults.bytes })
       );
       return result;
     } catch (error) {

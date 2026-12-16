@@ -48,8 +48,19 @@ export function runLigatureFeatures(style: ResolvedRunStyle): Record<string, num
   };
 }
 
-export function runLigatureFeatureKey(style: ResolvedRunStyle): string {
-  return `${style.ligatures?.standard ? 1 : 0}${style.ligatures?.contextual ? 1 : 0}${style.ligatures?.historical ? 1 : 0}${style.ligatures?.discretionary ? 1 : 0}`;
+/**
+ * One bit per optional w14:ligatures substitution, in the order used above.
+ * The extension is a child of w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28).
+ */
+export function runLigatureFeatureKey(style: ResolvedRunStyle): number {
+  const ligatures = style.ligatures;
+  if (!ligatures) return 0;
+  return (
+    (ligatures.standard ? 1 : 0) |
+    (ligatures.contextual ? 2 : 0) |
+    (ligatures.historical ? 4 : 0) |
+    (ligatures.discretionary ? 8 : 0)
+  );
 }
 
 const NO_OPTIONAL_LIGATURES: readonly OoxmlProperty[] = Object.freeze([

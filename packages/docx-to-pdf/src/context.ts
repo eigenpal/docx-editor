@@ -39,8 +39,9 @@ export function roundedCoordinate(value: number): number {
   // Multiplication can round a number onto a half-integer. Only that case needs
   // decimal conversion to determine which side the original binary value occupied.
   const scaled = value * 1_000_000;
-  if (Math.abs(scaled % 1) === 0.5) return Number(value.toFixed(6));
-  return Math.round(scaled) / 1_000_000;
+  const rounded = Math.round(scaled);
+  if (Math.abs(scaled - rounded) === 0.5) return Number(value.toFixed(6));
+  return rounded / 1_000_000;
 }
 export function number(value: number): string {
   return String(roundedCoordinate(value));
@@ -287,9 +288,10 @@ export class Work {
     if (this.contentBytes > this.contentLimit)
       throw new PdfWorkLimitError('content', this.contentLimit);
   }
-  tick(): void {
+  tick(count = 1): void {
     this.check();
-    if (++this.operations > this.operationLimit)
+    this.operations += count;
+    if (this.operations > this.operationLimit)
       throw new PdfWorkLimitError('operations', this.operationLimit);
   }
   async yield(): Promise<void> {

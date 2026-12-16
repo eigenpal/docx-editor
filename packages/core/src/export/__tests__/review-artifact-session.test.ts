@@ -394,6 +394,30 @@ test('fully hidden revision-only paragraphs do not acquire zero-width page occur
   }
 });
 
+test('adjacent words on both sides of a hidden revision keep the gap in the range', async () => {
+  const source = pkg(
+    '<w:p><w:r><w:t>one two </w:t></w:r>' +
+      '<w:del w:id="1" w:author="Ada"><w:r><w:delText>gone</w:delText></w:r></w:del>' +
+      '<w:r><w:t> three four</w:t></w:r></w:p>'
+  );
+  const main = source.parts.get(source.mainDocumentPart)!;
+  const opened = openDocumentForExport(
+    liveView(new TreePackageStore(source, normalizeParagraphIdentity(main)))
+  );
+  expect(opened.ok).toBe(true);
+  if (!opened.ok) return;
+  try {
+    const visible = await opened.session.layoutFor('original');
+    const hidden = await opened.session.layoutFor('proposed');
+    const deletion = (layout: typeof visible) =>
+      layout.reviewArtifacts.find((a) => a.kind === 'tracked-change' && a.change === 'delete');
+    expect(deletion(visible)?.occurrences).toHaveLength(1);
+    expect(deletion(hidden)?.occurrences).toEqual([]);
+  } finally {
+    opened.session.dispose();
+  }
+});
+
 test('a repeated table-header comment retains an occurrence on every continuation page', async () => {
   const rows = Array.from(
     { length: 36 },

@@ -9,6 +9,22 @@ import { PDF_PAINT_GRID_PT } from './baseline-grid.ts';
 import type { EmbeddedFace } from './fonts.ts';
 
 /**
+ * Drawn size of a run in half points, after any superscript or subscript reduction.
+ *
+ * A resolved w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
+ * carries the same reduction as layout. Round in w:sz units (CT_HpsMeasure,
+ * §17.3.2.38) before snapping to the output grid, also for fallback faces.
+ */
+export function reducedHalfPoints(fontSizePt: number, factor: number): number {
+  const authored = Math.max(1, Math.round(fontSizePt * 2));
+  return factor === 1 ? authored : Math.max(1, Math.round(authored * factor));
+}
+
+export function paintedSize(points: number): number {
+  return roundedCoordinate(Math.max(1, Math.round(points / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT);
+}
+
+/**
  * ECMA-376 Part 1 §17.3.2.43 w:w (CT_TextScale, ST_TextScale §17.18.95)
  * scales glyphs. It does not scale w:spacing (§17.3.2.35, CT_SignedTwipsMeasure).
  * For the text matrix, round the face's average width to device units, then
@@ -32,6 +48,40 @@ export function paintedGlyphScale(
 /** Largest `TJ` adjustment the writer's number formatter accepts. */
 const MAX_TJ_ADJUSTMENT = 1_000_000;
 
+// null starts a new matrix. undefined omits the adjustment. An explicit
+// zero still writes a number when two different positions round together.
+function adjustmentAt(pen: number, x: number, unit: number): number | undefined | null {
+  const adjustment = (1000 * (pen - x)) / unit;
+  if (!Number.isFinite(adjustment) || Math.abs(adjustment) > MAX_TJ_ADJUSTMENT) return null;
+  return x === pen ? undefined : roundedCoordinate(adjustment);
+}
+
+export interface GlyphSteps {
+  advances: number[];
+  adjustments: (number | null | undefined)[];
+}
+
+/**
+ * Replay the viewer's pen at a different origin. Even a translation can change
+ * the last digit of a TJ adjustment. Reuse the text only if every number,
+ * including the distinction between an omitted adjustment and zero, is identical.
+ */
+export function sameGlyphSteps(
+  steps: GlyphSteps,
+  offsets: readonly number[],
+  x: number,
+  unit: number
+): boolean {
+  let pen = x + offsets[0]!;
+  for (let i = 1; i < offsets.length; i++) {
+    pen += steps.advances[i - 1]!;
+    const written = adjustmentAt(pen, x + offsets[i]!, unit);
+    if (written === null || written !== steps.adjustments[i]) return false;
+    if (written !== undefined) pen -= (written / 1000) * unit;
+  }
+  return true;
+}
+
 /**
  * Collects consecutive glyphs on one baseline into a single `Tm` and one `TJ` array.
  *
@@ -47,7 +97,7 @@ const MAX_TJ_ADJUSTMENT = 1_000_000;
  * `1000 * (x - next) / (size * horizontal) + w`. Anything that changes how the pen advances
  * — a new face, a new size, a different baseline — ends the batch.
  */
-export function createGlyphBatch(out: string[], horizontal: number) {
+export function createGlyphBatch(out: string[], horizontal: number, record?: GlyphSteps) {
   let face: EmbeddedFace | null = null;
   let size = 0;
   let baselineY = 0;
@@ -58,7 +108,7 @@ export function createGlyphBatch(out: string[], horizontal: number) {
   let skew = 0;
   let vertical = 1;
   let rise = 0;
-  const flush = (): void => {
+  const flush = (): string | undefined => {
     if (parts.length === 0) return;
     const show =
       parts.length === 1 && parts[0]!.startsWith('<') ? `${parts[0]} Tj` : `[${parts.join('')}] TJ`;
@@ -67,6 +117,7 @@ export function createGlyphBatch(out: string[], horizontal: number) {
     );
     parts = [];
     face = null;
+    return show;
   };
   return {
     flush,
@@ -84,18 +135,17 @@ export function createGlyphBatch(out: string[], horizontal: number) {
       // An adjustment is a multiple of the em, so a tiny size turns an ordinary gap into a
       // number the writer refuses. Start a new batch instead: the absolute matrix says the
       // same thing, whatever the size.
-      const adjustment = continues ? (1000 * (penX - gx)) / unit : Number.NaN;
-      if (!Number.isFinite(adjustment) || Math.abs(adjustment) > MAX_TJ_ADJUSTMENT) {
+      const written = continues ? adjustmentAt(penX, gx, unit) : null;
+      if (written === null) {
         flush();
         face = nextFace;
         size = nextSize;
         baselineY = gy;
         startX = gx;
         penX = gx;
-      } else if (gx !== penX) {
+      } else if (written !== undefined) {
         // Positive moves the pen LEFT, so a glyph that must start further right than the
         // previous advance left it takes a negative number.
-        const written = roundedCoordinate(adjustment);
         parts.push(String(written));
         // Follow the pen the VIEWER will have, which is the one the WRITTEN number produces.
         // Tracking the intended position instead lets the rounding in each number accumulate
@@ -103,7 +153,12 @@ export function createGlyphBatch(out: string[], horizontal: number) {
         penX -= (written / 1000) * unit;
       }
       parts.push(`<${code}>`);
-      penX += (nextFace.declaredWidth(code) / 1000) * unit;
+      const advance = (nextFace.declaredWidth(code) / 1000) * unit;
+      if (record) {
+        record.advances.push(advance);
+        record.adjustments.push(written);
+      }
+      penX += advance;
     },
   };
 }
@@ -125,13 +180,20 @@ export function penOrigins(run: ShapedRun): readonly number[] | undefined {
   return origins;
 }
 
+const completeRuns = new WeakSet<ShapedRun>();
+
 /**
  * A cluster can draw one w:t character with several glyphs (CT_Text,
  * ECMA-376 Part 1 §17.3.3.31). Omit an incomplete cluster as a unit.
  * Keep its advances so the next cluster stays at its layout position.
  */
 export function missingClusters(run: ShapedRun) {
-  if (!run.glyphs.some((glyph) => glyph.id === 0)) return undefined;
+  if (completeRuns.has(run)) return undefined;
+  if (!run.glyphs.some((glyph) => glyph.id === 0)) {
+    if (Object.isFrozen(run) && Object.isFrozen(run.glyphs) && run.glyphs.every(Object.isFrozen))
+      completeRuns.add(run);
+    return undefined;
+  }
   const missing = new Set<ShapedRun['clusters'][number]>();
   for (const cluster of run.clusters) {
     for (let i = cluster.glyphStart; i < cluster.glyphEnd; i++) {

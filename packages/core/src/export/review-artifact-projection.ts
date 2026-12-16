@@ -211,25 +211,22 @@ function paragraphOccurrences(
       const story: SemanticArtifactStoryKind = context.textboxDepth > 0 ? 'textbox' : root.story;
       const textboxPath = context.textboxPath.map((drawing) => drawing.drawingNodeId);
       const held: Array<{ paragraphId: string; start: number; end: number }> = [];
+      // Combine adjacent visible words before indexing their paragraph and story.
+      // A hidden w:del or w:ins (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14
+      // and §17.13.5.18) leaves a gap. Never bridge it with the line's full range.
+      const hold = (paragraphId: string, start: number, end: number): void => {
+        const previous = held.at(-1);
+        if (previous && previous.paragraphId === paragraphId && previous.end === start)
+          previous.end = end;
+        else held.push({ paragraphId, start, end });
+      };
       for (const line of fragment.lines) {
-        // Index only atoms physically published by this display mode. `line.range` can bridge a
-        // projected-away deletion/insertion and would falsely place hidden review artifacts.
-        for (const span of line.spans) held.push(span.range);
-        for (const drawing of line.drawings ?? []) {
-          held.push({
-            paragraphId: drawing.paragraphId,
-            start: drawing.start,
-            end: drawing.start + 1,
-          });
-        }
+        for (const { range } of line.spans) hold(range.paragraphId, range.start, range.end);
+        for (const drawing of line.drawings ?? [])
+          hold(drawing.paragraphId, drawing.start, drawing.start + 1);
       }
-      if (held.length === 0) {
-        held.push({
-          paragraphId: fragment.range.paragraphId,
-          start: fragment.range.start,
-          end: fragment.range.end,
-        });
-      }
+      if (held.length === 0)
+        hold(fragment.range.paragraphId, fragment.range.start, fragment.range.end);
       for (const { paragraphId, start, end } of held) {
         addInterval(partName, root, story, textboxPath, paragraphId, start, end);
       }
