@@ -9,6 +9,8 @@ import {
 } from './field-page-switches.ts';
 
 interface Sequence {
+  readonly restart?: number;
+  readonly hidden: boolean;
   readonly name: string;
   readonly action: 'next' | 'repeat' | number;
   readonly format: PageFieldNumberFormat;
@@ -23,6 +25,8 @@ export function parseSequence(code: string): Sequence | null {
   const tokens = code.trim().split(/\s+/);
   const name = sequenceName(tokens[1]);
   if (tokens[0]?.toUpperCase() !== 'SEQ' || !name) return null;
+  let hidden = false;
+  let restart: number | undefined;
   let action: Sequence['action'] | undefined;
   let format: PageFieldNumberFormat | undefined;
   for (let i = 2; i < tokens.length; i++) {
@@ -36,6 +40,16 @@ export function parseSequence(code: string): Sequence | null {
       format = parsed;
       continue;
     }
+    if (token.toLowerCase() === '\\h' && !hidden) {
+      hidden = true;
+      continue;
+    }
+    if (token.toLowerCase() === '\\s' && restart === undefined) {
+      const level = tokens[++i];
+      if (!level || !/^[1-9]$/.test(level)) return null;
+      restart = Number(level) - 1;
+      continue;
+    }
     if (action !== undefined) return null;
     switch (token.toLowerCase()) {
       case '\\c':
@@ -46,7 +60,7 @@ export function parseSequence(code: string): Sequence | null {
         break;
       case '\\r': {
         const value = tokens[++i];
-        if (!value || !/^[1-9][0-9]{0,8}$/.test(value)) return null;
+        if (!value || !/^(?:0|[1-9][0-9]{0,8})$/.test(value)) return null;
         action = Number(value);
         break;
       }
@@ -54,14 +68,31 @@ export function parseSequence(code: string): Sequence | null {
         return null;
     }
   }
-  return { name, action: action ?? 'next', format: format ?? 'decimal' };
+  if (restart !== undefined && action !== undefined && action !== 'next') return null;
+  return {
+    name,
+    action: action ?? 'next',
+    format: format ?? 'decimal',
+    hidden: hidden && !format,
+    ...(restart !== undefined ? { restart } : {}),
+  };
 }
 
 // A locked caption still occupies its position. An unknown switch can change
 // the count, so that series stays unresolved until an explicit reset.
 export function sequenceCounter() {
   const counts = new Map<string, number | null>();
-  return (code: string): string | null => {
+  // A \s level is one-based. outlineLvl (CT_DecimalNumber, ECMA-376 Part 1,
+  // 17.3.1.20) is zero-based. Each series sees a heading once, even if the
+  // command selects just its second caption. Higher headings start a new chapter too.
+  const headings = Array<number>(9).fill(0);
+  const seen = new Map<string, number>();
+  let order = 0;
+  function heading(level: number) {
+    order++;
+    for (let i = 0; i < headings.length; i++) if (i >= level) headings[i] = order;
+  }
+  function next(code: string): string | null {
     const spec = parseSequence(code);
     if (!spec) {
       const name = sequenceName(
@@ -70,13 +101,19 @@ export function sequenceCounter() {
       if (name) counts.set(name, null);
       return null;
     }
-    const previous = counts.get(spec.name);
+    const start = spec.restart === undefined ? 0 : headings[spec.restart]!;
+    const previous = start > (seen.get(spec.name) ?? 0) ? undefined : counts.get(spec.name);
     let value: number | null;
     if (typeof spec.action === 'number') value = spec.action;
     else if (spec.action === 'repeat') value = previous ?? null;
     else value = previous === null ? null : (previous ?? 0) + 1;
     // A repeat before the first caption consumes no number.
-    if (spec.action !== 'repeat') counts.set(spec.name, value);
+    if (spec.action !== 'repeat') {
+      counts.set(spec.name, value);
+      seen.set(spec.name, order);
+    }
+    if (spec.hidden && value !== null) return '';
     return value === null ? null : formatReferenceNumber(value, spec.format) || null;
-  };
+  }
+  return { heading, next };
 }

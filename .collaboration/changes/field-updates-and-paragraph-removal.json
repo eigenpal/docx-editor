@@ -1,13 +1,15 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "Some field updates left old text. A concurrent update could leave extra text in the next paragraph after deletion.",
-  "after": "Supported field updates write saved results. Deleting a complete plain field paragraph keeps the next paragraph intact.",
-  "reason": "Editors use existing field result writes and whole paragraph deletions. The shared format and offset rules stay unchanged. Each editor keeps its own notice state.",
+  "before": "Shared field updates could transfer digits between cells, repeat results, or leave text after paragraph deletion.",
+  "after": "Editors share calculated results, isolate cells, and combine simultaneous copies of the same calculation. Undo restores empty results. Running headings follow edits. Deleting a field paragraph keeps the next paragraph intact.",
+  "reason": "Writers use existing text insertions and deletion records. They attach duplicate text and separator deletions to the original update's undo step. Released readers interpret these writes without changes. The shared format, conflict rules, and offsets stay unchanged.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-concurrency.test.ts",
     "packages/core/src/store/__tests__/field-result-whole-field.test.ts",
-    "packages/core/src/editor/__tests__/field-update-command.test.ts"
+    "packages/core/src/editor/__tests__/field-update-command.test.ts",
+    "packages/core/src/editor/__tests__/computed-field-updates.test.ts"
   ],
   "changeset": "formatted-field-results",
   "migration": null

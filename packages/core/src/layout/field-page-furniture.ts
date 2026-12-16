@@ -464,7 +464,13 @@ export function pageRefHost(page: PageRecord): PageRefHostRecord {
 // PAGEREF (ECMA-376 Part 1, 17.16.5.45) applies explicit switches to the
 // number before section formatting (pgNumType, CT_PageNumber, Part 1, 17.6.12).
 export function formatPageRef(host: PageRefHostRecord, ref: PageRefFieldProjection): string {
-  const format = pageRefFormat(ref);
+  return formatPageRefNumber(host, pageRefFormat(ref));
+}
+
+export function formatPageRefNumber(
+  host: PageRefHostRecord,
+  format: ReturnType<typeof pageRefFormat>
+): string {
   if (typeof format === 'number') return formatDecimal(host.pageNumber).padStart(format, '0');
   if (format) return formatReferenceNumber(host.pageNumber, format);
   return formatPageNumber(host.pageNumber, host.format);

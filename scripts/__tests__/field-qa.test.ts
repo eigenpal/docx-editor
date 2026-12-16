@@ -14,7 +14,7 @@ interface Row {
   variant: string;
 }
 
-test('the field QA documents contain all 900 indexed cases and only internal parts', async () => {
+test('the field QA documents contain all 1,200 indexed cases and only internal parts', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'field-qa-'));
   try {
     execFileSync(process.execPath, [resolve(import.meta.dir, '../create-field-qa.mjs'), dir]);
@@ -23,12 +23,22 @@ test('the field QA documents contain all 900 indexed cases and only internal par
     const cases = await readIndex('cases');
     const stories = await readIndex('stories');
     const links = await readIndex('navigation');
+    const computations = await readIndex('computations');
+    const tables = await readIndex('tables');
+    expect(tables).toHaveLength(60);
+    expect(computations.length).toBe(240);
     expect([cases.length, stories.length, links.length]).toEqual([864, 24, 12]);
-    expect(new Set([...cases, ...stories, ...links].map((row) => row.id)).size).toBe(900);
+    expect(
+      new Set([...cases, ...stories, ...links, ...computations, ...tables].map((row) => row.id))
+        .size
+    ).toBe(1200);
+    const pictures = cases.filter((row) => row.group === 'dates' && row.code.includes('\\@'));
+    expect(pictures).toHaveLength(30);
+    expect(pictures.some((row) => row.code === 'DATE \\@ "yyyy-MM-dd"')).toBe(true);
     const groups = new Set(cases.map((row) => row.group));
     expect(groups.size).toBe(12);
     const docs = (await readdir(dir)).filter((name) => name.endsWith('.docx'));
-    expect(docs).toHaveLength(15);
+    expect(docs).toHaveLength(17);
     const readDocument = async (name: string, rows: Row[], input?: Uint8Array) => {
       const bytes = input ?? (await readFile(join(dir, 'fields-' + name + '.docx')));
       expect(readOoxmlPackage(bytes).ok, name).toBe(true);
@@ -41,8 +51,16 @@ test('the field QA documents contain all 900 indexed cases and only internal par
         expect(content).not.toContain('TargetMode="External"');
         text += content;
       }
+      if (name === 'computed') {
+        expect(Array.from(text.matchAll(/>(C\d{3})   <\/w:t>/g), (m) => m[1])).toEqual(
+          rows.map((row) => row.id)
+        );
+        expect(text.match(/w:fldLock="true"/g)).toHaveLength(12);
+        expect(text.match(/<w:pageBreakBefore\/>/g)).toHaveLength(19);
+        return text;
+      }
       const labels = Array.from(
-        text.matchAll(/>([SL]\d{2}|\d{3})   ([^<]+?)   →   </g),
+        text.matchAll(/>([SL]\d{2}|T?\d{3})   ([^<]+?)   →   </g),
         (match) => [
           match[1],
           match[2]!.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&amp;', '&'),
@@ -55,6 +73,10 @@ test('the field QA documents contain all 900 indexed cases and only internal par
       expect(text, name).not.toContain('<w:tbl><w:tblGrid>');
       return text;
     };
+    const cells = await readDocument('tables', tables);
+    expect(cells.match(/<w:tr>/g)).toHaveLength(60);
+    expect(cells.match(/w:fldLock="true"/g)).toHaveLength(2);
+    await readDocument('computed', computations);
     const combined = await readDocument('all', cases);
     expect(combined.match(/<w:tbl><w:tblPr\/><w:tblGrid>/g)).toHaveLength(144);
     expect(combined.match(/<w:shd w:val="clear"/g)).toHaveLength(144);

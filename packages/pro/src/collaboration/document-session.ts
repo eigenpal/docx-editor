@@ -85,6 +85,7 @@ import { admitsEdit } from './room-upgrade.ts';
 import type { CollaborationHandle, CollaborationIdentityUpdate } from './types.ts';
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.ts';
+import { collapseRepeatedResults } from './document/field-result-copies.ts';
 import { restoreLostTombstones } from './document/tombstone-guard.ts';
 import { keepShownOrders, shownOrdersBefore } from './document/split-sibling-pin.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
@@ -752,16 +753,15 @@ class DocumentSession implements DocumentCollaborationSession {
 
   private readonly onYjsTransaction = (transaction: Y.Transaction): void => {
     if (this.destroyed || !this.hasCompatibleSharedSchema()) return;
-    // A peer's undo can empty a deletion this replica still stands by: write it again.
     if (this.canWriteSharedState()) {
       restoreLostTombstones(transaction, this.registry.schema.nodes, this.undoManager);
+      collapseRepeatedResults(transaction, this.registry, this.undoManager);
     }
     if (!this.port) return;
     // The canonical store already holds a local commit. Its journal translates visible
     // positions before writing shared state, so no local materialization is necessary.
     if (transaction.origin === this.localOrigin) return;
-    // Nothing is published from here. A journal describes the tree as it stood when its
-    // transaction committed, and its `spliceText` / `spliceChildren` positions are absolute.
+    // A journal uses absolute positions in the tree at the time of its commit.
     // This update has already integrated, so applying a journal now would address the wrong
     // offset or the wrong sibling — inside bounds, so admitted, so agreed on by every replica.
     // Each commit publishes its own journal. Undo and redo publish under their participant.

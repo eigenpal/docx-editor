@@ -16,7 +16,7 @@
  * first and last paragraphs.
  */
 import { fldCharType, isFldSimple, isInstrText } from '../package/field-nodes.ts';
-import { locatePlainFields } from './tree-op-field-locate.ts';
+import { locatePlainFields, type LocatedField } from './tree-op-field-locate.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 
 /** How a deleting gesture treats the edge paragraphs of a range across paragraphs. */
@@ -88,29 +88,38 @@ export function paragraphsRemovableWhole(paragraphs: readonly OoxmlElement[]): b
   // and instructions (fldChar CT_FldChar and ST_FldCharType, Part 1, 17.16.18 and 17.18.29,
   // instrText CT_Text and fldSimple CT_SimpleField, Part 1, 17.16.23 and 17.16.19).
   let fields: Set<string> | undefined;
-  let phase: 'outside' | 'code' | 'result' = 'outside';
+  // A nested instruction (ECMA-376 Part 1 §17.16.2) belongs to its outer
+  // field. The locator bounds depth and excludes locked or rich operands.
+  const phases: ('code' | 'result')[] = [];
+  function completeFields(paragraph: OoxmlElement) {
+    const ids = new Set<string>();
+    const include = (field: LocatedField) => {
+      if (!field.rewritable) return;
+      ids.add(field.fieldNodeId);
+      field.operands?.forEach(include);
+    };
+    locatePlainFields(paragraph, false, false, true).forEach(include);
+    return ids;
+  }
   function fieldPart(paragraph: OoxmlElement, child: OoxmlNode): boolean {
     if (child.kind === 'textValue') return false;
     const type = fldCharType(child);
     if (type && child.children.length > 0) return false;
     if (type === 'begin' || isFldSimple(child)) {
-      if (phase !== 'outside') return false;
-      fields ??= new Set(
-        locatePlainFields(paragraph)
-          .filter((field) => field.rewritable)
-          .map((field) => field.fieldNodeId)
-      );
+      if (phases.at(-1) === 'result') return false;
+      fields ??= completeFields(paragraph);
       if (!fields.has(child.id)) return false;
-      if (type === 'begin') phase = 'code';
+      if (type === 'begin') phases.push('code');
       return true;
     }
+    const phase = phases.at(-1);
     if (isInstrText(child)) return phase === 'code';
     if (type === 'separate' && phase === 'code') {
-      phase = 'result';
+      phases[phases.length - 1] = 'result';
       return true;
     }
-    if (type === 'end' && phase === 'result') {
-      phase = 'outside';
+    if (type === 'end' && (phase === 'result' || phases.length > 1)) {
+      phases.pop();
       return true;
     }
     return false;
@@ -151,7 +160,7 @@ export function paragraphsRemovableWhole(paragraphs: readonly OoxmlElement[]): b
       }
       if (!plainContent(child)) return false;
     }
-    if (phase !== 'outside') return false;
+    if (phases.length) return false;
   }
   // Each bookmark needs its start and its end inside the removed paragraphs.
   return [...bookmarks.values()].every((count) => count === 2);

@@ -126,8 +126,8 @@ import type { ResolvedListItem } from './list-resolve.ts';
 import { listNumValuesOf } from './list-resolve-listnum.ts';
 import { bookmarkPageParagraph, followingParagraphs } from './bookmark-break-target.ts';
 
-/** Ceiling on live-resolved REF fields per story; fields past it keep their cached results. */
-const MAX_REF_FIELDS_PER_STORY = 512;
+import { referenceBudget, type ManualReferences } from './field-reference-budget.ts';
+
 /** Ceiling on bookmark names remembered per top-level block (hostile declaration spam). */
 const MAX_REF_BOOKMARKS_PER_BLOCK = 2048;
 /** Ceiling on sticky calibration verdicts carried for one story across a session. */
@@ -551,20 +551,21 @@ function buildRefFieldContext(
   noteNumbering: NoteRefNumberingInput | undefined,
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
-  extraStories?: readonly (readonly OoxmlElement[])[]
+  extraStories?: readonly (readonly OoxmlElement[])[],
+  manual?: ManualReferences
 ): RefFieldContext | null {
   const fieldsByParagraph = new Map<string, readonly ScannedRefField[]>();
   const blockScans: BlockRefScan[] = [];
-  let totalFields = 0;
+  const budget = referenceBudget(manual);
   const scanStory = (storyBlocks: readonly OoxmlElement[]): void => {
     for (const block of storyBlocks) {
       const scan = scanBlockRefs(block);
       blockScans.push(scan);
       if (!scan.fieldsByParagraph) continue;
       for (const [paragraphId, fields] of scan.fieldsByParagraph) {
-        if (totalFields >= MAX_REF_FIELDS_PER_STORY) break;
-        fieldsByParagraph.set(paragraphId, fields);
-        totalFields += fields.length;
+        const included = budget.include(paragraphId, fields);
+        if (!included) break;
+        if (included.length) fieldsByParagraph.set(paragraphId, included);
       }
     }
   };
@@ -806,6 +807,7 @@ function buildRefFieldContext(
       return entry.projection;
     },
   };
+  budget.finish(context);
   if (listNum) listNumByContext.set(context, listNum.byAnchor);
   computedByContext.set(context, computedByAnchor);
   return context;
@@ -921,7 +923,8 @@ export function resolveRefFieldsForUpdate(
   notes: RefNoteParts | undefined,
   noteNumbering: NoteRefNumberingInput | undefined,
   displayMode: RevisionDisplayMode,
-  extraStories: readonly (readonly OoxmlElement[])[]
+  extraStories: readonly (readonly OoxmlElement[])[],
+  manual?: ManualReferences
 ): RefFieldContext | null {
   return buildRefFieldContext(
     blocks,
@@ -930,7 +933,8 @@ export function resolveRefFieldsForUpdate(
     noteNumbering,
     displayMode,
     undefined,
-    extraStories
+    extraStories,
+    manual
   );
 }
 

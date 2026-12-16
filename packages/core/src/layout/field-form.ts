@@ -70,7 +70,7 @@ export interface CapturedInstructionSpecs {
   formText?: boolean;
   buttonSpec: ButtonFieldSpec | null;
   docPropertySpec: DocPropertyField | null;
-  /** DATE or TIME with a `\@` picture; shows the layout's field date when it has one. */
+  /** DATE or TIME; shows the layout's field date when it has one. */
   dateSpec?: DateFieldSpec | null;
   refSpec: RefFieldSpec | null;
   autonumSpec: AutonumFieldSpec | null;

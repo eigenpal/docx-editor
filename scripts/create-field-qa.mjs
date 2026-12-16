@@ -1,10 +1,14 @@
 // Run with bun scripts/create-field-qa.mjs [output directory]. All content is synthetic.
 // fields-all.docx holds 864 numbered cases. The focused files and sheets.zip
 // reuse their IDs. fields-stories.docx and fields-navigation.docx add 36 cases.
+// fields-tables.docx adds 60 table and empty-result cases in tables.json.
+// fields-computed.docx adds 240 results with an answer key in computations.json.
 // fldChar, instrText, and fldSimple (CT_FldChar, CT_Text, and CT_SimpleField,
 // ECMA-376 Part 1, 17.16.18, 17.16.23, and 17.16.19). The paired bookmarkStart
 // and bookmarkEnd use CT_Bookmark and CT_MarkupRange (Part 1, 17.13.6.2 and 17.13.6.1).
 import JSZip from 'jszip';
+import { tableDocument } from './field-qa-tables.mjs';
+import { computationDocument } from './field-qa-computations.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -329,7 +333,8 @@ function sheet([group, codes, check], g, v) {
   );
   for (const [i, raw] of codes.entries()) {
     const id = String((k - 1) * 12 + i + 1).padStart(3, '0'),
-      code = raw.replace('@', name).replace('NEXT', next);
+      // The \@ picture switch is literal. Only a separate bookmark token is a placeholder.
+      code = raw.replace(/(^|[\s"])@(?=[\s"]|$)/, '$1' + name).replace('NEXT', next);
     const isForm = group === 'forms';
     const saved = isForm
       ? code === 'FORMCHECKBOX'
@@ -388,8 +393,17 @@ function sheet([group, codes, check], g, v) {
 const pageSetup =
   '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080" w:header="540" w:footer="540" w:gutter="0"/><w:pgNumType w:start="7"/>';
 const section = '<w:sectPr>' + pageSetup + '</w:sectPr>';
-async function documentBytes(body, parts = [], finalSection = section) {
+async function documentBytes(body, parts = [], finalSection = section, metadata = []) {
   const z = new JSZip();
+  let metadataTypes = '',
+    metadataLinks = '';
+  for (const { file, content, type, relationship } of metadata) {
+    const target = 'docProps/' + file + '.xml';
+    z.file(target, xml + content);
+    metadataTypes += '<Override PartName="/' + target + '" ContentType="' + type + '"/>';
+    metadataLinks +=
+      '<Relationship Id="r' + file + '" Type="' + relationship + '" Target="' + target + '"/>';
+  }
   const partTypes = parts
     .map(
       ({ file, kind }) =>
@@ -428,6 +442,7 @@ async function documentBytes(body, parts = [], finalSection = section) {
     '[Content_Types].xml',
     xml +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      metadataTypes +
       partTypes +
       '</Types>'
   );
@@ -436,7 +451,9 @@ async function documentBytes(body, parts = [], finalSection = section) {
     xml +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' +
       rel +
-      '/officeDocument" Target="word/document.xml"/></Relationships>'
+      '/officeDocument" Target="word/document.xml"/>' +
+      metadataLinks +
+      '</Relationships>'
   );
   z.file(
     'word/document.xml',
@@ -657,3 +674,12 @@ await save(
     p(run('Change the source text. Update all fields. Check the links again.'))
 );
 await writeFile(join(out, 'navigation.json'), JSON.stringify(navigation, null, 2) + '\n');
+const computed = computationDocument();
+await writeFile(
+  join(out, 'fields-computed.docx'),
+  await documentBytes(computed.body, computed.parts, computed.section, computed.meta)
+);
+await writeFile(join(out, 'computations.json'), JSON.stringify(computed.rows, null, 2) + '\n');
+const tables = tableDocument({ run, p, field, band, bookmark });
+await save('fields-tables', tables.body, [], section.replace('w:start="7"', 'w:start="1"'));
+await writeFile(join(out, 'tables.json'), JSON.stringify(tables.cases, null, 2) + '\n');

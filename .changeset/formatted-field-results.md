@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Use F9 to update formatted references, position labels, and numbered captions. Locked fields keep saved results, and Undo restores the field update notice.
+Press F9 to update references, chapter captions, nested calculations, table totals, conditions, document properties, variables, counts, and dates. Running headers follow headings, and position labels use the field language.

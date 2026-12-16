@@ -23,7 +23,7 @@ export interface ChromeExportView {
    */
   readonly comments?: boolean;
   /**
-   * The moment DATE and TIME fields with a `\@` picture show in the editor, from the editor's
+   * The moment DATE and TIME fields show in the editor, from the editor's
    * `fieldDate` option. Pass it to `exportPdf` as `fieldDate`, so the PDF shows the same dates.
    * Fields show it in the local time of the process that lays out the PDF: for a server in
    * another time zone, send the local wall-clock time and rebuild it there. The source bytes keep

@@ -763,7 +763,7 @@ describe('caption updates', () => {
     const editor = mount(
       docx(
         p(field('SEQ Figure \\c', 'never')) +
-          p(field('SEQ Figure \\s 1', 'heading')) +
+          p(field('SEQ Figure \\s 10', 'heading')) +
           p(field('SEQ Figure', 'uncertain')) +
           p(field('SEQ Figure \\r 8', 'reset')) +
           p(
@@ -951,10 +951,10 @@ describe('position labels', () => {
     editor.destroy();
   });
 
-  test('labels in one paragraph respect bookmark edges and leave ambiguous or translated results alone', async () => {
+  test('labels in one paragraph respect bookmark edges and preserve ambiguous results and unknown languages', async () => {
     const foreign = field('REF Target \\p', 'dessus').replace(
       '<w:r><w:instrText',
-      '<w:r><w:rPr><w:lang w:val="fr-FR"/></w:rPr><w:instrText'
+      '<w:r><w:rPr><w:lang w:val="und"/></w:rPr><w:instrText'
     );
     const editor = mount(
       docx(

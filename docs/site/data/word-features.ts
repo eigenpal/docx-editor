@@ -1123,7 +1123,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF supports text case and numbering, PAGEREF supports formatted numbers, and NOTEREF reads note numbers. Update body position labels in English. Unsupported switches and header and footer references keep saved results.',
+      'REF supports text case and numbering, PAGEREF supports formatted numbers, and NOTEREF reads note numbers. Position labels use the field language. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1152,14 +1152,14 @@ export const wordFeatures: WordFeature[] = [
   },
   {
     id: 'fields.styleref',
-    name: 'Style header references',
+    name: 'Style references in headers and body text',
     category: 'fields',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Header STYLEREF fields display the text of a style match by name, or the list number of a paragraph-style match. Unsupported switches and missing matches keep saved results. Body and footer references also keep saved results.',
+      'Running headers show matching text or heading numbers on each page. Press F9 to update body references. Footers, missing styles, and unsupported switches keep their saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1183,7 +1183,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Supply saved MERGEFIELD results and a date for DATE and TIME. Update body SEQ captions with next, repeat, or reset switches. External instructions and macros stay inactive.',
+      'Press F9 to update nested fields, table formulas, conditions, properties, variables, counts, dates, and chapter captions in the body. MERGEFIELD keeps its saved result. External instructions and macros stay inactive.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

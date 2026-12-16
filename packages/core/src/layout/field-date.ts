@@ -13,15 +13,12 @@
 // over the instruction, no backtracking, no recursion. It accepts exactly this grammar and
 // returns null for anything else, which keeps the field on its saved result:
 //
-//   DATE|TIME \@ picture [\* MERGEFORMAT | \* CHARFORMAT]...
+//   DATE|TIME [\@ picture] [\* MERGEFORMAT | \* CHARFORMAT]...
 //
-// A field without a picture keeps its saved result, because 17.16.4.1 leaves the default format
-// to the implementation. So do `\l`, `\h`, `\s`, casing switches, and any picture letter outside
-// the codes below. Month and day names follow the language of the run that holds the field
-// instruction (`w:lang`, 17.3.2.20, `CT_Language`). A simple field (17.16.19) has no such run
-// and takes the paragraph's run properties without direct formatting, else its result run's
-// language. Only English names are built in, so a picture with a name keeps its saved result
-// in a run of another language. Numeric codes and `AM/PM` do not depend on the language.
+// Without a picture, §17.16.4.1 allows an implementation-defined format. Use a
+// numeric date or a 24-hour time. Read month and weekday names in the language
+// of the run (lang, CT_Language §17.3.2.20). A simple field (CT_SimpleField,
+// §17.16.19) uses inherited properties, then the language in its result run.
 
 import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
@@ -203,7 +200,7 @@ function readArgument(text: string, start: number): { value: string; end: number
   return { value: text.slice(start, end), end };
 }
 
-/** Recognize a DATE or TIME instruction with a `\@` picture, or null (saved result shows). */
+/** Recognize a DATE or TIME instruction with an optional `\@` picture, or null (saved result shows). */
 export function parseDateFieldInstruction(raw: string): DateFieldSpec | null {
   if (raw.length > MAX_FIELD_INSTRUCTION_CHARS) return null;
   // Whitespace is not collapsed: a quoted picture keeps its spaces and tabs as literal text.
@@ -236,7 +233,8 @@ export function parseDateFieldInstruction(raw: string): DateFieldSpec | null {
     const format = argument.value.toUpperCase();
     if (format !== 'MERGEFORMAT' && format !== 'CHARFORMAT') return null;
   }
-  if (picture === null) return null;
+  picture ??= parseDatePicture(keyword === 'DATE' ? 'yyyy-MM-dd' : 'HH:mm:ss');
+  if (!picture) return null;
   const names = picture.some((item) => item.kind === 'code' && NAME_CODES.has(item.code));
   return { picture, names };
 }
@@ -292,27 +290,67 @@ function codeText(code: DatePictureCode, date: Date): string {
 }
 
 /** True for a language whose day and month names are the built-in English ones. */
-function hasEnglishNames(language: string | null): boolean {
-  if (language === null) return true;
-  const primary = language.split('-')[0]!.toLowerCase();
-  return primary === 'en';
-}
-
-/**
- * The text a recognized field shows for `date`, in the date's local time, or null when the
- * picture shows a day or month name and `props` (the cascaded properties of the run that holds
- * the field instruction) select a language other than English. The field then keeps its saved
- * result.
- */
 export function formatDateField(
   spec: DateFieldSpec,
   date: Date,
   props: readonly OoxmlProperty[] = []
 ): string | null {
-  if (spec.names && !hasEnglishNames(runTextLanguage(props))) return null;
-  return spec.picture
-    .map((item) => (item.kind === 'text' ? item.text : codeText(item.code, date)))
-    .join('');
+  return formatDateInLanguage(spec, date, runTextLanguage(props) ?? 'en');
+}
+
+// Host projection and explicit updates share the same picture. A tag unsupported
+// by this runtime must not substitute the participant's language.
+export function formatDateInLanguage(
+  spec: DateFieldSpec,
+  date: Date,
+  language: string
+): string | null {
+  if (!Number.isFinite(date.getTime())) return null;
+  if (!spec.names || /^en(?:-|$)/i.test(language)) {
+    return spec.picture
+      .map((item) => (item.kind === 'text' ? item.text : codeText(item.code, date)))
+      .join('');
+  }
+  if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i.test(language)) return null;
+  const hasDay = spec.picture.some(
+    (item) => item.kind === 'code' && (item.code === 'd' || item.code === 'dd')
+  );
+  const names = new Map<string, string>();
+  let result = '';
+  try {
+    if (!Intl.DateTimeFormat.supportedLocalesOf([language]).length) return null;
+    for (const item of spec.picture) {
+      if (item.kind === 'text') {
+        result += item.text;
+        continue;
+      }
+      const code = item.code;
+      if (!NAME_CODES.has(code)) {
+        result += codeText(code, date);
+        continue;
+      }
+      let name = names.get(code);
+      if (!name) {
+        const width = code.length === 3 ? 'short' : 'long';
+        const month = code.startsWith('M');
+        const formatter = new Intl.DateTimeFormat(language, {
+          calendar: 'gregory',
+          ...(month ? { month: width, day: hasDay ? 'numeric' : undefined } : { weekday: width }),
+        });
+        // Including a day selects the grammatical form of the month in a date.
+        name =
+          month && hasDay
+            ? formatter.formatToParts(date).find((part) => part.type === 'month')?.value
+            : formatter.format(date);
+        if (!name) return null;
+        names.set(code, name);
+      }
+      result += name;
+    }
+  } catch {
+    return null;
+  }
+  return result;
 }
 
 let current: Date | undefined;

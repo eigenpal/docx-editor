@@ -3,7 +3,11 @@
 // target's section number (pgNumType, CT_PageNumber, Part 1, 17.6.12).
 import { listBookmarks, type BookmarkPosition } from '../store/package/bookmark-list.ts';
 import { bookmarkNameKey } from '../store/package/bookmark-names.ts';
-import { isInstrText, MAX_FIELD_INSTRUCTION_CHARS } from '../store/package/field-nodes.ts';
+import {
+  isInstrText,
+  instrTextValue,
+  MAX_FIELD_INSTRUCTION_CHARS,
+} from '../store/package/field-nodes.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import type { LocatedField } from '../store/store/tree-op-field-locate.ts';
@@ -53,10 +57,61 @@ function languageRun(part: OoxmlPart, field: LocatedField): OoxmlNode | null {
     if (run.kind !== 'run') continue;
     for (const node of run.children) {
       if (node.id === field.fieldNodeId) inside = true;
-      if (inside && isInstrText(node)) return run;
+      if (inside && isInstrText(node) && instrTextValue(node).trim()) return run;
     }
   }
   return null;
+}
+
+// These strings become document text. The instruction's language determines
+// the stored result, independently of the editor UI and the participant's locale.
+const positions = new Map<string, readonly [string, string, string]>([
+  ['en', ['above', 'below', 'on page %']],
+  ['ar', ['أعلاه', 'أدناه', 'في الصفحة %']],
+  ['de', ['oben', 'unten', 'auf Seite %']],
+  ['es', ['arriba', 'abajo', 'en la página %']],
+  ['fr', ['ci-dessus', 'ci-dessous', 'à la page %']],
+  ['he', ['לעיל', 'להלן', 'בעמוד %']],
+  ['hi', ['ऊपर', 'नीचे', 'पृष्ठ % पर']],
+  ['id', ['di atas', 'di bawah', 'di halaman %']],
+  ['it', ['sopra', 'sotto', 'a pagina %']],
+  ['ja', ['上', '下', '% ページ']],
+  ['pl', ['powyżej', 'poniżej', 'na stronie %']],
+  ['pt', ['acima', 'abaixo', 'na página %']],
+  ['ru', ['выше', 'ниже', 'на странице %']],
+  ['tr', ['yukarıda', 'aşağıda', '% sayfasında']],
+  ['zh', ['上方', '下方', '在第 % 页']],
+  ['zh-hant', ['上方', '下方', '在第 % 頁']],
+  ['nl', ['hierboven', 'hieronder', 'op pagina %']],
+  ['ko', ['위', '아래', '%페이지']],
+  ['cs', ['výše', 'níže', 'na straně %']],
+  ['sk', ['vyššie', 'nižšie', 'na strane %']],
+  ['uk', ['вище', 'нижче', 'на сторінці %']],
+  ['sv', ['ovan', 'nedan', 'på sidan %']],
+]);
+
+export function positionLabels(language: string | null | undefined) {
+  const lang = language?.toLowerCase();
+  if (!lang || !/^[a-z]{2,3}(?:-[a-z0-9]{1,8}){0,6}$/.test(lang)) return undefined;
+  return positions.get(/^zh-(?:hant|tw|hk|mo)(?:-|$)/.test(lang) ? 'zh-hant' : lang.split('-')[0]!);
+}
+
+export function fieldLanguageReader(part: OoxmlPart, styles: StyleCascadeTable | undefined) {
+  const read = createRunProofingReader(styles);
+  return (paragraph: OoxmlElement, field: LocatedField) => {
+    const run = languageRun(part, field);
+    if (paragraph.kind !== 'paragraph') return null;
+    // In a simple field, the instruction is an attribute. Match the inherited
+    // language used for its live value before checking the saved result run.
+    if (field.containerId === field.fieldNodeId) {
+      const inherited = read(paragraph, paragraph).lang;
+      if (inherited) return inherited;
+      // An empty fldSimple (CT_SimpleField §17.16.19) has no result
+      // run yet. Use the same fallback as a run without w:lang.
+      if (!run) return 'en';
+    }
+    return run ? read(paragraph, run).lang || 'en' : null;
+  };
 }
 
 // bookmarkStart (CT_Bookmark, Part 1, 17.13.6.2) and bookmarkEnd
@@ -71,7 +126,7 @@ export function relativeReferenceReader(
   const order = new Map<string, number>();
   for (const paragraph of paragraphs) order.set(paragraph.id, order.size);
   const bookmarks = new Map(listBookmarks(part).map((mark) => [bookmarkNameKey(mark.name), mark]));
-  const proofing = createRunProofingReader(styles);
+  const languageOf = fieldLanguageReader(part, styles);
   function compare(a: BookmarkPosition, b: BookmarkPosition): number | null {
     if (a.paragraphId === b.paragraphId) return a.offset - b.offset;
     const left = order.get(a.paragraphId);
@@ -81,10 +136,8 @@ export function relativeReferenceReader(
   return (paragraph: OoxmlElement, field: LocatedField, spec: RelativeReference): string | null => {
     const target = bookmarks.get(bookmarkNameKey(spec.bookmark));
     if (paragraph.kind !== 'paragraph' || !target || target.copies !== 1) return null;
-    const run = languageRun(part, field);
-    if (!run) return null;
-    const { lang } = proofing(paragraph, run);
-    if (lang && !/^en(?:-|$)/i.test(lang)) return null;
+    const words = positionLabels(languageOf(paragraph, field));
+    if (!words) return null;
     const span = paragraphOffsetIndex(paragraph).spanOf(field.fieldNodeId);
     if (!span) return null;
     const here = { paragraphId: paragraph.id, offset: span.start };
@@ -101,9 +154,9 @@ export function relativeReferenceReader(
         if (!page) return null;
         const host = pageRefHost(page);
         const number = formatPageNumber(host.pageNumber, host.format);
-        return number ? 'on page ' + number : null;
+        return number ? words[2].replace('%', () => number) : null;
       }
     }
-    return start < 0 ? 'below' : 'above';
+    return start < 0 ? words[1] : words[0];
   };
 }

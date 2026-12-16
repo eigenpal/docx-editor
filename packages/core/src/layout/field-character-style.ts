@@ -1,5 +1,6 @@
-// STYLEREF field recognition (ECMA-376 Part 1, 17.16.5.59). `\l`, `\n`, and `\w` resolve per page;
-// other switches keep their cached result.
+// STYLEREF (ECMA-376 Part 1, §17.16.5.59) uses the current page in a running header
+// and the position of the field in document text. Preserve unknown switches.
+import type { RefSpecModifiers } from './field-ref-parse.ts';
 import { fldSimpleInstr, isInstrText } from '../store/package/field-nodes.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import {
@@ -13,14 +14,17 @@ export interface CharacterStyleField {
   readonly name: string;
   readonly last: boolean;
   /** `\n` reads the selected paragraph's number at its own level, `\w` in full context. */
-  readonly numberSwitch: 'n' | 'w' | null;
+  readonly numberSwitch: 'n' | 'r' | 'w' | null;
+  readonly suppress?: boolean;
+  readonly position?: boolean;
+  readonly textCase?: RefSpecModifiers['textCase'];
   readonly key: string;
 }
 
-export function parseCharacterStyleField(raw: string): CharacterStyleField | null {
+export function parseCharacterStyleField(raw: string, body = false): CharacterStyleField | null {
   if (raw.length > MAX_FIELD_INSTRUCTION_CHARS) return null;
   const match =
-    /^\s*STYLEREF\s+(?:"([^"\\]+)"|([^\s"\\]+))((?:\s+(?:\\[lnw]|\\\*\s+MERGEFORMAT))*)\s*$/i.exec(
+    /^\s*STYLEREF\s+(?:"([^"\\]+)"|([^\s"\\]+))((?:\s+(?:\\[lnprstw]|\\\*\s*(?:MERGEFORMAT|Upper|Lower|Caps|FirstCap)))*)\s*$/i.exec(
       raw
     );
   if (!match) return null;
@@ -28,16 +32,62 @@ export function parseCharacterStyleField(raw: string): CharacterStyleField | nul
   if (!name || name.length > 128 || /[\u0000-\u001f\u007f]/.test(name)) return null;
   let last = false;
   let numberSwitch: CharacterStyleField['numberSwitch'] = null;
-  for (const [, letter] of match[3]!.matchAll(/\\([lnw])/gi)) {
+  // Number switches and general string formats (§17.16.5.59 and §17.16.4.3.2)
+  // form part of the key. Two fields on one page may request different forms.
+  let suppress = false;
+  let position = false;
+  let textCase: CharacterStyleField['textCase'];
+  for (const [, letter, format] of match[3]!.matchAll(/\\(?:([lnprstw])|\*\s*([a-z]+))/gi)) {
+    if (format) {
+      if (format.toUpperCase() === 'MERGEFORMAT') continue;
+      if (textCase) return null;
+      textCase = format.toUpperCase() as CharacterStyleField['textCase'];
+      continue;
+    }
     const value = letter!.toLowerCase();
+    if (value === 'p') {
+      if (!body) return null;
+      position = true;
+      continue;
+    }
+    // A legacy chapter prefix uses \s for the numeric level without its literal
+    // label. Treat it as \n \t, the number switches defined in §17.16.5.59.
+    if (value === 's') {
+      if (numberSwitch && numberSwitch !== 'n') return null;
+      numberSwitch = 'n';
+      suppress = true;
+      continue;
+    }
+    if (value === 't') {
+      suppress = true;
+      continue;
+    }
     if (value === 'l') last = true;
     // A field cannot ask for two number forms at once.
     else if (numberSwitch !== null && numberSwitch !== value) return null;
-    else numberSwitch = value as 'n' | 'w';
+    else numberSwitch = value as 'n' | 'r' | 'w';
   }
   // A plain key starts with its search direction, so a style name cannot collide with a number key.
-  const key = `${numberSwitch ? `${numberSwitch}:` : ''}${last ? 'last' : 'first'}:${name}`;
-  return { name, last, numberSwitch, key };
+  if ((suppress && !numberSwitch) || (position && numberSwitch)) return null;
+  const key = [
+    textCase,
+    position ? 'p' : '',
+    suppress ? 't' : '',
+    numberSwitch,
+    last ? 'last' : 'first',
+    name,
+  ]
+    .filter(Boolean)
+    .join(':');
+  return {
+    name,
+    last,
+    numberSwitch,
+    key,
+    ...(position ? { position } : {}),
+    ...(suppress ? { suppress } : {}),
+    ...(textCase ? { textCase } : {}),
+  };
 }
 
 export function characterStyleFieldValue(

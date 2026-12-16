@@ -1,8 +1,8 @@
-// Update the saved results of REF, NOTEREF, PAGEREF, and body SEQ fields
+// Update body fields and the saved results of REF, NOTEREF, PAGEREF, and SEQ
 // (ECMA-376 Part 1, 17.16.5.51, 17.16.5.40, 17.16.5.45, and 17.16.5.56).
 // Write runs and text (w:r CT_R, w:t CT_Text, Part 1, 17.3.2.25 and 17.3.3.31)
 // after fldChar separate or inside fldSimple (CT_FldChar and CT_SimpleField,
-// Part 1, 17.16.18 and 17.16.19). Never execute instrText (CT_Text, Part 1, 17.16.23).
+// Part 1, 17.16.18 and 17.16.19). Parse only supported instrText (CT_Text, Part 1, 17.16.23).
 //
 // Paint already shows a computed value when it reproduces the saved one. A saved result that
 // the computed value does not reproduce stays on the page until the user asks for an update:
@@ -35,7 +35,9 @@
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import type { SelectionMark, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
-import { fieldsInParagraph } from '../automation/fields.ts';
+import { updateFieldsInParagraph as fieldsInParagraph } from '../automation/fields.ts';
+import { STYLE_INSTRUCTION } from '../layout/field-style-update.ts';
+import { EXPRESSION_INSTRUCTION } from '../layout/field-expressions.ts';
 import {
   pageRefPageNumbersFromLayout,
   planFieldUpdates,
@@ -43,6 +45,7 @@ import {
   type FieldUpdateSelection,
   type RefFieldRefreshOptions,
 } from '../layout/field-ref-refresh.ts';
+import { PROPERTY_INSTRUCTION } from '../layout/field-property-update.ts';
 import { isBodyUpdateCode } from '../layout/field-body-update.ts';
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
 import { matchAllowlistedPageField } from '../layout/field-instruction.ts';
@@ -71,8 +74,7 @@ export interface FieldUpdateRefusal {
 /** What chrome shows about field updates. */
 export interface FieldUpdateState {
   /**
-   * The selection touches a REF, NOTEREF, PAGEREF, or SEQ field, or a page-number field of the open
-   * header or footer.
+   * The selection touches a field with update actions, including a live page number.
    */
   readonly atSelection: boolean;
   /**
@@ -114,6 +116,7 @@ export interface SurfaceFieldUpdateOps {
 }
 
 export interface FieldUpdateDeps {
+  readonly fieldDate: Date | undefined;
   readonly notice: { handled: boolean };
   readonly session: TreeDocxSessionView;
   /** Land typing that waits in the buffer, so the update reads the selection after it. */
@@ -158,15 +161,22 @@ function supported(code: string, body: boolean): boolean {
   return parseRefInstruction(code) !== null || (body && isBodyUpdateCode(code));
 }
 
-/** A REF, NOTEREF, PAGEREF, or SEQ instruction, supported or not. Linear: one anchored token. */
-const UPDATE_FAMILY = /^\s*(?:REF|NOTEREF|PAGEREF|SEQ)(?:\s|$)/i;
+/** Recognize an update action by its first token. Check its arguments separately. */
+function isUpdateInstruction(code: string) {
+  return (
+    /^\s*(?:REF|NOTEREF|PAGEREF|SEQ)(?:\s|$)/i.test(code) ||
+    PROPERTY_INSTRUCTION.test(code) ||
+    EXPRESSION_INSTRUCTION.test(code) ||
+    STYLE_INSTRUCTION.test(code)
+  );
+}
 
 interface FieldsInRange {
   /** The supported, unlocked fields by paragraph. */
   readonly fields: ReadonlyMap<string, ReadonlySet<string>>;
   /** Supported fields with `w:fldLock`, which an update never writes. */
   readonly locked: number;
-  /** Reference and sequence fields the update cannot compute: other switches, or another story. */
+  /** Fields whose switches or story prevent an update. */
   readonly unsupported: number;
   /**
    * Page-number fields of a header or footer that paint their value live on each page. An
@@ -211,7 +221,7 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
       if (paragraphId === start.paragraphId && field.end < start.offset) continue;
       if (paragraphId === end.paragraphId && field.start > end.offset) continue;
-      if (!UPDATE_FAMILY.test(field.code)) {
+      if (!isUpdateInstruction(field.code)) {
         if (scope.kind === 'headerFooter' && matchAllowlistedPageField(field.code)) {
           if (field.locked) locked += 1;
           else live += 1;
@@ -240,7 +250,7 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
 
 /** What the body and note stories hold, memoized per story revisions. */
 interface DocumentFields {
-  /** A REF, NOTEREF, PAGEREF, or SEQ field, supported or not. */
+  /** A field with update actions, including one with unsupported switches. */
   readonly any: boolean;
   /** A field this update supports. */
   readonly supported: boolean;
@@ -255,6 +265,7 @@ function storiesKey(session: TreeDocxSessionView): string {
 
 /** Why a plan writes nothing although it found fields, or null when it writes or is fresh. */
 function planRefusal(selection: FieldUpdateSelection): FieldUpdateRefusal | null {
+  if (selection.overLimit) return { code: 'unsupported', reason: FIELD_NOT_COMPUTABLE };
   const { found, locked, fieldLocked, uncomputable } = selection;
   if (found === 0) return null;
   if (selection.missingBookmarks === found)
@@ -295,7 +306,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       for (const paragraphId of ids) {
         if (skipToc && inBodyToc(story, paragraphId)) continue;
         for (const field of fieldsInParagraph(story, paragraphId)) {
-          if (!UPDATE_FAMILY.test(field.code)) continue;
+          if (!isUpdateInstruction(field.code)) continue;
           any = true;
           if (!supported(field.code, skipToc)) continue;
           isSupported = true;
@@ -436,6 +447,9 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       paragraph: (paragraphId) =>
         inRange ? inRange.has(paragraphId) : !inBodyToc(part, paragraphId),
       field: (paragraphId, fieldNodeId) => !inRange || !!inRange.get(paragraphId)?.has(fieldNodeId),
+      // One clock sample for the whole command, including nested DATE/TIME operands
+      // (ECMA-376 Part 1, §§17.16.5.13 and 17.16.5.65). Only result text replicates.
+      date: deps.fieldDate ?? new Date(),
       found: 0,
       uncomputable: 0,
       locked: 0,
@@ -500,7 +514,11 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       layout
     );
     const groups: { scope: StoryScope; ops: readonly TreeDocOp[] }[] = [];
-    if (plan.body) groups.push({ scope: BODY, ops: [plan.body] });
+    if (selection.overLimit) {
+      deps.refuse(FIELD_NOT_COMPUTABLE);
+      return false;
+    }
+    if (plan.body.length) groups.push({ scope: BODY, ops: plan.body });
     for (const note of plan.notes)
       groups.push({ scope: { kind: 'notesPart', noteKind: note.noteKind }, ops: [note.op] });
     if (groups.length === 0) {

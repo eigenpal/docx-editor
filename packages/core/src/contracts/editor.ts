@@ -1551,8 +1551,8 @@ export interface EditorSnapshot {
    */
   readonly sectionBreak?: SectionBreakKind | null;
   /**
-   * Field update state. `atSelection` reports a REF, NOTEREF, PAGEREF, or SEQ field,
-   * or a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer.
+   * `atSelection` indicates a field with update actions. This includes locked fields
+   * and page numbers in the open header or footer.
    * `requested` reports a pending request on open (`w:updateFields` or `w:dirty`).
    * A successful document update answers the request. Undo restores it and redo clears it.
    * The editor never runs the command on its own.

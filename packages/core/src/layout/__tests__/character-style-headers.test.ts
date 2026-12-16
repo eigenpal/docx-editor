@@ -114,7 +114,10 @@ test('a page without an occurrence uses the last preceding occurrence', () => {
 test('unsupported switches preserve cached results', () => {
   expect(text(fixture(p('Live', 'Base'), field('Header Source', '\\n')).laid)).toEqual(['cached']);
   expect(parseCharacterStyleField(' STYLEREF Base \\p ')).toBeNull();
-  expect(parseCharacterStyleField(' STYLEREF Base \\* Upper ')).toBeNull();
+  expect(parseCharacterStyleField(' STYLEREF Base \\* Upper \\* Lower ')).toBeNull();
+  expect(text(fixture(p('Pier', 'Base'), field('Header Source', '\\*Upper')).laid)).toEqual([
+    'PIER',
+  ]);
   expect(parseCharacterStyleField(' STYLEREF "unterminated ')).toBeNull();
   expect(parseCharacterStyleField(' STYLEREF ' + 'x'.repeat(5000))).toBeNull();
 });

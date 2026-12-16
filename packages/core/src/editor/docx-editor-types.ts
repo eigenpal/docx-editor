@@ -211,12 +211,11 @@ export interface DocxEditorConfig {
    */
   fieldResults?: FieldResultsMode;
   /**
-   * Show DATE and TIME fields that have a `\@` date-time picture at this moment, in its local time.
-   * The saved document keeps the saved results. Printing and PDF export from the File menu pass
-   * the date to the PDF handler as `ChromeExportView.fieldDate`. Absent (the default), fields
-   * show their saved results. Day and month names are English; a picture with a
-   * name keeps its saved result in a run of another language. Fixed for the instance. Refused with
-   * a `TypeError` when it is not a valid `Date`, or with the `editable` {@link fieldResults} mode.
+   * Use a fixed local date and time for DATE and TIME fields. Field pictures are optional.
+   * Without this option, the editor shows saved results and samples the local clock on F9.
+   * Only explicit updates change saved results. Print and PDF export pass this value
+   * to the PDF handler as `ChromeExportView.fieldDate`.
+   * Set this option at creation. An invalid date or editable field results cause a `TypeError`.
    */
   fieldDate?: Date;
   /**

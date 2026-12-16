@@ -27,11 +27,11 @@ import type { NoteKind } from '../store/package/note-nodes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
   fieldResultUpdateRefusal,
-  locateFieldResults,
   MAX_FIELD_RESULT_TEXT_CHARS,
   MAX_FIELD_RESULT_UPDATES,
   type RefreshFieldResultsOp,
 } from '../store/store/tree-op-field-results.ts';
+import { locatePlainFields } from '../store/store/tree-op-field-locate.ts';
 import { collectBodyFieldUpdates } from './field-body-update.ts';
 import { noteRefNumberingForPart } from './field-noteref.ts';
 import { bookmarkInOneParagraph } from './field-ref-bookmark-span.ts';
@@ -57,6 +57,7 @@ import {
   type RefFieldContext,
   type RefNoteParts,
 } from './field-ref.ts';
+import { needsManualReferenceScan, MAX_MANUAL_FIELD_RESULTS } from './field-reference-budget.ts';
 import { pageRefFormat } from './field-ref-format.ts';
 import { restoredPageRefResult } from './field-pageref-restore.ts';
 import { refSpecModifiersOf } from './field-ref-parse.ts';
@@ -224,7 +225,7 @@ function collectStaleResultUpdates(
   forced?: FieldUpdateSelection
 ): void {
   for (const paragraph of paragraphs) {
-    if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
+    if (forced?.overLimit || (!forced && updates.length >= MAX_FIELD_RESULT_UPDATES)) return;
     if (forced && !forced.paragraph(paragraph.id)) continue;
     // The context already scanned every paragraph; only the ones holding recognized REF
     // specs are worth the locate walk.
@@ -234,14 +235,18 @@ function collectStaleResultUpdates(
     // the part. The same predicate validation applies, asked against the owning RAW part.
     const locked = fieldResultUpdateRefusal(owningPart, paragraph.id) !== null;
     if (locked && !forced) continue;
-    for (const located of locateFieldResults(paragraph)) {
-      if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
+    for (const located of locatePlainFields(paragraph, false, false, !!forced)) {
+      if (forced?.overLimit || (!forced && updates.length >= MAX_FIELD_RESULT_UPDATES)) return;
       const spec = parseRefInstruction(located.instruction);
       if (spec === null) continue;
       if (forced) {
         if (!forced.field(paragraph.id, located.fieldNodeId)) continue;
         const value = forcedValue(context, located.fieldNodeId, spec, pageRefPageNumberOf, forced);
         forced.found += 1;
+        if (forced.found > MAX_MANUAL_FIELD_RESULTS) {
+          forced.overLimit = true;
+          return;
+        }
         if (locked) forced.locked += 1;
         else if (fieldLocked(owningPart, located.fieldNodeId)) forced.fieldLocked += 1;
         else if (
@@ -384,6 +389,8 @@ export function planNoteRefFieldResultRefreshes(
  * fields in scope; `uncomputable` counts the ones whose value the engine cannot compute.
  */
 export interface FieldUpdateSelection {
+  readonly date?: Date;
+  overLimit?: boolean;
   paragraph(paragraphId: string): boolean;
   field(paragraphId: string, fieldNodeId: string): boolean;
   found: number;
@@ -433,9 +440,9 @@ function forcedValue(
   return selection.bookmarkWhole?.(spec.bookmark) ? computed : null;
 }
 
-/** An explicit field update: one op per story that changes, and what the scope found. */
+/** An explicit update may require multiple bounded operations in one undo group. */
 export interface FieldUpdatePlan {
-  readonly body: RefreshFieldResultsOp | null;
+  readonly body: readonly RefreshFieldResultsOp[];
   readonly notes: readonly NoteRefFieldRefreshPlan[];
 }
 
@@ -451,9 +458,27 @@ export function planFieldUpdates(
   selection: FieldUpdateSelection,
   layout?: SemanticLayout
 ): FieldUpdatePlan {
-  const { blocks, notes, context, listItems, noteNumbering } = resolveRefreshContext(part, options);
+  const {
+    blocks,
+    notes,
+    context: live,
+    listItems,
+    noteNumbering,
+  } = resolveRefreshContext(part, options);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
   const boxes = textboxUpdateStories(part, displayMode, selection);
+  const context =
+    live && needsManualReferenceScan(live)
+      ? resolveRefFieldsForUpdate(
+          blocks,
+          listItems,
+          notes,
+          noteNumbering,
+          displayMode,
+          [],
+          selection
+        )
+      : live;
 
   selection.bookmarkWhole = bookmarkInOneParagraph(function* () {
     yield* walkStoryParagraphs(numberingFlowBlocks(blocks));
@@ -480,7 +505,10 @@ export function planFieldUpdates(
     selection,
     updates,
     options.styleCascade,
-    options.pageRefPageNumberOf === provisionalPageRefNumbers ? 'probe' : layout
+    options.pageRefPageNumberOf === provisionalPageRefNumbers ? 'probe' : layout,
+    options.package,
+    listItems,
+    displayMode
   );
   // Paint gives text-box stories no context, so they paint their cache. An update resolves
   // them against a context of their own that also scans the body and the notes. Body and note
@@ -488,7 +516,15 @@ export function planFieldUpdates(
   const boxContext =
     boxes.length === 0
       ? null
-      : resolveRefFieldsForUpdate(blocks, listItems, notes, noteNumbering, displayMode, boxes);
+      : resolveRefFieldsForUpdate(
+          blocks,
+          listItems,
+          notes,
+          noteNumbering,
+          displayMode,
+          boxes,
+          selection
+        );
   if (boxContext !== null)
     for (const story of boxes)
       collectStaleResultUpdates(
@@ -500,7 +536,7 @@ export function planFieldUpdates(
         undefined,
         selection
       );
-  if (context === null) return { body: updates.length > 0 ? bodyOp(updates) : null, notes: [] };
+  if (context === null) return { body: resultOps(updates), notes: [] };
   const noteGroups: NoteRefFieldRefreshPlan[] = [];
   for (const [noteKind, notesPart] of [
     ['footnote', notes?.footnotesPart],
@@ -521,16 +557,20 @@ export function planFieldUpdates(
         undefined,
         selection
       );
-    if (noteUpdates.length > 0)
-      noteGroups.push({ noteKind, op: { op: 'refreshFieldResults', updates: noteUpdates } });
+    for (const op of resultOps(noteUpdates)) noteGroups.push({ noteKind, op });
   }
-  return { body: updates.length > 0 ? bodyOp(updates) : null, notes: noteGroups };
+  return { body: resultOps(updates), notes: noteGroups };
 }
 
-function bodyOp(
-  updates: { paragraphId: string; fieldNodeId: string; text: string }[]
-): RefreshFieldResultsOp {
-  return { op: 'refreshFieldResults', updates };
+function resultOps(updates: RefreshFieldResultsOp['updates']): RefreshFieldResultsOp[] {
+  const ops: RefreshFieldResultsOp[] = [];
+  for (let i = 0; i < updates.length; i += MAX_FIELD_RESULT_UPDATES) {
+    ops.push({
+      op: 'refreshFieldResults',
+      updates: updates.slice(i, i + MAX_FIELD_RESULT_UPDATES),
+    });
+  }
+  return ops;
 }
 
 /**
