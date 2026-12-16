@@ -227,7 +227,7 @@ function subtreeIsPlain(root: OoxmlNode): boolean {
     if (node !== root && isWmlElement(node, 'tbl')) continue;
     if (isPropertyRecord(node)) continue;
     plain = !isRevision(node) && (node.kind !== 'tableRow' || rowIsPlain(node));
-    for (const child of node.children) pending.push(child);
+    for (const child of node.children) if (!isRowRevision(node, child)) pending.push(child);
   }
   plainSubtrees.set(root, plain);
   return plain;
@@ -241,6 +241,14 @@ const PROPERTY_RECORDS = new Set(['tblPrChange', 'tblPrExChange', 'tcPrChange', 
 
 function isPropertyRecord(node: OoxmlElement): boolean {
   return node.namespaceUri === WML_NAMESPACE_URI && PROPERTY_RECORDS.has(node.localName);
+}
+
+/**
+ * An inserted (Part 1, 17.13.5.17) or deleted (17.13.5.12) row is shown or left out whole. A row
+ * left out in the display mode has no plan, and it ends the merge in the loop above.
+ */
+function isRowRevision(parent: OoxmlElement, child: OoxmlNode): boolean {
+  return isWmlElement(parent, 'trPr') && (isWmlElement(child, 'ins') || isWmlElement(child, 'del'));
 }
 
 /**
