@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "WebKit could remove a selection without committing the replacement text.",
+  "after": "Active input methods can finish their edits. The editor still blocks unrelated browser writes.",
+  "reason": "The editor sends ordinary text operations. Existing participants can read the same document structure and updates.",
+  "tests": [
+    "packages/core/src/editor/__tests__/composition-beforeinput.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-composition-keys.test.ts"
+  ],
+  "changeset": "webkit-ime-beforeinput",
+  "migration": null
+}

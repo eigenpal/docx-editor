@@ -6,6 +6,10 @@ category: 'Guides'
 
 Chinese, Japanese, and Korean (CJK) text needs three separate settings: `i18n` translates the controls, `locale` sets regional behavior, and document fonts draw the text.
 
+## Replace text with an input method
+
+Select text in a paragraph and type with your input method. Choose a candidate to replace the selection. If you handle `beforeinput` in your app, avoid canceling `insertFromComposition` during composition in Safari and macOS WKWebView.
+
 ## Configure CJK fonts
 
 Add one CJK font source after your other resolvers. Pass the list to `useFonts()` or the `fonts` option of `useDocxSource()`.

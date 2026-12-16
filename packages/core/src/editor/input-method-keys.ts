@@ -21,6 +21,14 @@ import { hostDocumentOf, isDomNode } from './host-realm.ts';
  */
 const COMMIT_KEY_MS = 500;
 
+/** The input types that belong to an active IME composition. */
+export const COMPOSITION_INPUT_TYPES: ReadonlySet<string> = new Set([
+  'insertCompositionText',
+  'deleteCompositionText',
+  'insertFromComposition',
+  'deleteByComposition',
+]);
+
 /** The commit keys whose whole effect belongs to the input method. */
 const INPUT_METHOD_COMMIT_KEYS: ReadonlySet<string> = new Set([
   'Enter',
