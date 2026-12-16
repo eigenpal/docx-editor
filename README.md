@@ -111,7 +111,7 @@ export function App() {
 }
 ```
 
-For Next.js and server-side rendering (SSR), use `dynamic(..., { ssr: false })` in a Client Component. The editor requires browser APIs.
+In the [Next.js App Router](https://www.docx-editor.dev/docs/2.x/frameworks/nextjs), import `DocxEditor` directly. Add `'use client'` to components that use hooks, refs, or event handlers.
 
 Full docs: [React adapter](https://www.docx-editor.dev/docs/2.x/react) · [Props and ref methods](https://www.docx-editor.dev/docs/2.x/react/props).
 

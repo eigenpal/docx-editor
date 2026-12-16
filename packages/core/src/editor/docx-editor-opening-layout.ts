@@ -55,6 +55,26 @@ function queueOpeningTask(run: () => void, view: Window): void {
   }
 }
 
+// A removed iframe can discard a queued task without rejecting its promise.
+// Only the latest task may advance this surface, even if the old host stays open.
+const queued = new WeakMap<object, { view: Window; run: () => void }>();
+
+function schedule(surface: object, run: () => void, view: Window): void {
+  const task = { view, run };
+  queued.set(surface, task);
+  queueOpeningTask(() => {
+    if (queued.get(surface) !== task) return;
+    queued.delete(surface);
+    run();
+  }, view);
+}
+
+/** Move outstanding work with the pages. A font wait picks up the host when it ends. */
+export function moveOpeningLayout(surface: object, view: Window): void {
+  const task = queued.get(surface);
+  if (task && task.view !== view) schedule(surface, task.run, view);
+}
+
 /** Lay out `surface`'s remaining pages in background tasks, if it has any. */
 export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks): void {
   if (!progressiveOpenPending(surface)) return;
@@ -66,10 +86,10 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
     }
     // A step that waits for fonts goes on once they settle, not in a chain of empty tasks.
     const wait = progressiveOpenWait(surface);
-    if (wait) void wait.then(() => queueOpeningTask(slice, hooks.view()));
-    else queueOpeningTask(slice, hooks.view());
+    if (wait) void wait.then(() => schedule(surface, slice, hooks.view()));
+    else schedule(surface, slice, hooks.view());
   };
-  queueOpeningTask(slice, hooks.view());
+  schedule(surface, slice, hooks.view());
 }
 
 /** An external refresh still opening when the mount ended: the host hears how the open ended. */

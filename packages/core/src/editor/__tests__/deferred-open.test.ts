@@ -14,7 +14,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { zipSync, unzipSync, strToU8 } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
-import { continueOpeningLayout } from '../docx-editor-opening-layout.ts';
+import { continueOpeningLayout, moveOpeningLayout } from '../docx-editor-opening-layout.ts';
 import { progressiveOpenPending, registerProgressiveOpen } from '../surface-progressive-open.ts';
 import { trackedDocx } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
@@ -109,12 +109,58 @@ describe('deferred open of a large document', () => {
     }
   });
 
+  const mediumText = docx(
+    Array.from({ length: 720 }, (_, index) =>
+      p(`Paragraph ${index}. ` + 'Some ordinary body text. '.repeat(15))
+    ).join('')
+  );
+
+  test('a second editor that flushes the same bytes uses its own review model', async () => {
+    let reads = 0;
+    const module = stubReviewModule();
+    const second = createDocxEditor({
+      document: mediumText,
+      fonts: [],
+      modules: [
+        {
+          ...module,
+          review: {
+            ...module.review!,
+            collectReviewItems: () => {
+              reads++;
+              return [];
+            },
+          },
+        },
+      ],
+    });
+    let saving: ReturnType<typeof second.save> | undefined;
+    const first = createDocxEditor({
+      container: document.createElement('div'),
+      document: mediumText,
+      fonts: () => {
+        // The first session exists, but its surface has not mounted yet.
+        if (!saving) {
+          second.attach(document.createElement('div'));
+          saving = second.save();
+        }
+        return { sources: [] };
+      },
+    });
+    try {
+      await until(() => !!saving && !!first.surface);
+      await saving;
+      second.surface!.session.reviewItems();
+      expect(reads).toBeGreaterThan(0);
+      expect(first.surface!.session).not.toBe(second.surface!.session);
+    } finally {
+      first.destroy();
+      second.destroy();
+    }
+  });
+
   test('a medium text document accepts edits before all its pages are ready', async () => {
-    const bytes = docx(
-      Array.from({ length: 720 }, (_, index) =>
-        p(`Paragraph ${index}. ` + 'Some ordinary body text. '.repeat(15))
-      ).join('')
-    );
+    const bytes = mediumText;
     const xmlSize = unzipSync(bytes)['word/document.xml']!.byteLength;
     expect(xmlSize).toBeGreaterThan(256 * 1024);
     expect(xmlSize).toBeLessThan(512 * 1024);
@@ -171,6 +217,38 @@ describe('deferred open of a large document', () => {
       expect(completed).toBe(1);
     });
   }
+
+  test('a queued slice follows the pages when the old window drops or delays its task', () => {
+    const surface = {};
+    const tasks: Array<() => void> = [];
+    const host = () =>
+      ({
+        scheduler: {
+          postTask(run: () => void) {
+            tasks.push(run);
+            return new Promise<never>(() => {});
+          },
+        },
+      }) as unknown as Window;
+    let view = host();
+    let completed = 0;
+    registerProgressiveOpen(surface, () => true);
+    continueOpeningLayout(surface, {
+      current: () => surface,
+      view: () => view,
+      slice: (run) => run(),
+      settled: () => completed++,
+    });
+    const previous = tasks.shift()!;
+    view = host();
+    moveOpeningLayout(surface, view);
+    moveOpeningLayout(surface, view);
+    expect(tasks).toHaveLength(1);
+    tasks.shift()!();
+    expect(completed).toBe(1);
+    previous();
+    expect(completed).toBe(1);
+  });
 
   test('remaining layout yields to input and stops when the surface changes', () => {
     const surface = {};

@@ -1,9 +1,8 @@
 // Bytes opened ahead of their mount by the open scheduler's `prepare` task.
 //
-// Keyed by the exact bytes object, and taken once: a session is live editing state, so two
-// mounts must never share one. An entry whose mount never comes dies with its bytes. An entry
-// keeps the lock policy and the package limits it opened with, and a mount takes it only when
-// its own are the same: two editors can open one bytes object with different budgets.
+// Each editor owns its preparation. Editors can share the input bytes, but a session
+// carries its editor's review model and mutable state. A mount takes its session once.
+// If an open is cancelled, the entry can be collected with the bytes or the editor.
 
 import {
   openTreeSessionView,
@@ -37,8 +36,6 @@ interface PreparedEntry {
   readonly opened: OpenTreeSessionViewResult;
   readonly options: PreparedOpenOptions;
 }
-
-const prepared = new WeakMap<Uint8Array, PreparedEntry>();
 
 /** The budgets of `limits` as one comparable string, in a fixed field order. */
 function limitsKey(limits: OpenTreeSessionOptions['limits']): string {
@@ -88,80 +85,84 @@ export function sessionOpenOptions(
   };
 }
 
-/** Open `bytes` now with the session options the mount will pass, and return the result. */
-export function prepareOpen(
-  bytes: Uint8Array,
-  options: PreparedOpenOptions
-): OpenTreeSessionViewResult {
-  const opened = openTreeSessionView(bytes, options);
-  prepared.set(bytes, { opened, options });
-  return opened;
-}
+/** Prepared sessions belong to one editor, even when two editors open the same file. */
+export function createPreparedOpens() {
+  const prepared = new WeakMap<Uint8Array, PreparedEntry>();
 
-/**
- * {@link prepareOpen} in steps of about {@link FONT_WARM_STEP_MS}: the package is read in
- * short tasks (a long part reads in many), then the session opens and `then` decides the
- * steps after it. A large document parsed in one task for seconds.
- */
-export function prepareOpenSteps(
-  bytes: Uint8Array,
-  options: PreparedOpenOptions,
-  then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>
-): Step {
-  const reader = readOoxmlPackageSteps(bytes, options.limits);
-  const step: Step = () => {
-    const deadline = performance.now() + FONT_WARM_STEP_MS;
-    for (;;) {
-      const next = reader.next();
-      if (next.done) {
-        const opened = openTreeSessionViewFromPackage(next.value, options);
-        prepared.set(bytes, { opened, options });
-        return then(opened);
+  /** Open `bytes` now with the session options the mount will pass, and return the result. */
+  function prepareOpen(bytes: Uint8Array, options: PreparedOpenOptions): OpenTreeSessionViewResult {
+    const opened = openTreeSessionView(bytes, options);
+    prepared.set(bytes, { opened, options });
+    return opened;
+  }
+
+  /**
+   * {@link prepareOpen} in steps of about {@link FONT_WARM_STEP_MS}: the package is read in
+   * short tasks (a long part reads in many), then the session opens and `then` decides the
+   * steps after it. A large document parsed in one task for seconds.
+   */
+  function prepareOpenSteps(
+    bytes: Uint8Array,
+    options: PreparedOpenOptions,
+    then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>
+  ): Step {
+    const reader = readOoxmlPackageSteps(bytes, options.limits);
+    const step: Step = () => {
+      const deadline = performance.now() + FONT_WARM_STEP_MS;
+      for (;;) {
+        const next = reader.next();
+        if (next.done) {
+          const opened = openTreeSessionViewFromPackage(next.value, options);
+          prepared.set(bytes, { opened, options });
+          return then(opened);
+        }
+        if (performance.now() >= deadline) return step;
       }
-      if (performance.now() >= deadline) return step;
-    }
-  };
-  return step;
-}
+    };
+    return step;
+  }
 
-/**
- * The mount options for a prepared open of `bytes`, or nothing. Removes the entry. A prepared
- * open is a large one, so its first layout also runs in slices after the mount, and the slices
- * read the later blocks' font families (`fonts`). An entry opened with another lock policy or
- * other package limits than `config` is not taken: the mount opens the bytes itself, with its
- * own, and has the whole body read.
- */
-export function takePreparedOpen(
-  bytes: Uint8Array,
-  config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'> = {},
-  fonts?: Pick<OpeningFontScan, 'hooksFor' | 'clear'>
-): Pick<PaginatedSurfaceRuntimeOptions, 'openedSession' | 'progressiveOpen' | 'openingFonts'> {
-  const entry = prepared.get(bytes);
-  if (entry === undefined || !sameOpenOptions(entry.options, config)) return (fonts?.clear(), {});
-  prepared.delete(bytes);
-  const openedSession = entry.opened;
-  return {
-    openedSession,
-    progressiveOpen: true,
-    // The hooks act for this session only: see `hooksFor`.
-    ...(fonts && openedSession.ok ? { openingFonts: fonts.hooksFor(openedSession.session) } : {}),
-  };
-}
+  /**
+   * The mount options for a prepared open of `bytes`, or nothing. Removes the entry. A prepared
+   * open is a large one, so its first layout also runs in slices after the mount, and the slices
+   * read the later blocks' font families (`fonts`). An entry opened with another lock policy or
+   * other package limits than `config` is not taken: the mount opens the bytes itself, with its
+   * own, and has the whole body read.
+   */
+  function takePreparedOpen(
+    bytes: Uint8Array,
+    config: Pick<OpenTreeSessionOptions, 'contentLockPolicy' | 'limits'> = {},
+    fonts?: Pick<OpeningFontScan, 'hooksFor' | 'clear'>
+  ): Pick<PaginatedSurfaceRuntimeOptions, 'openedSession' | 'progressiveOpen' | 'openingFonts'> {
+    const entry = prepared.get(bytes);
+    if (entry === undefined || !sameOpenOptions(entry.options, config)) return (fonts?.clear(), {});
+    prepared.delete(bytes);
+    const openedSession = entry.opened;
+    return {
+      openedSession,
+      progressiveOpen: true,
+      // The hooks act for this session only: see `hooksFor`.
+      ...(fonts && openedSession.ok ? { openingFonts: fonts.hooksFor(openedSession.session) } : {}),
+    };
+  }
 
-/**
- * The open scheduler's `prepare` hook: read `bytes` in steps, let `adopt` claim the opened
- * session for font work (null declines), then warm fonts and reads while it stays current.
- */
-export function preparedOpenHook(
-  sessionOptions: () => PreparedOpenOptions,
-  adopt: (bytes: Uint8Array, session: TreeDocxSessionView) => (() => boolean) | null,
-  startFonts: () => void | Promise<unknown>
-): (bytes: Uint8Array) => Step {
-  return (bytes) =>
-    prepareOpenSteps(bytes, sessionOptions(), (opened) => {
-      const current = opened.ok ? adopt(bytes, opened.session) : null;
-      return opened.ok && current ? openSteps(opened.session, current, startFonts) : undefined;
-    });
+  /**
+   * The open scheduler's `prepare` hook: read `bytes` in steps, let `adopt` claim the opened
+   * session for font work (null declines), then warm fonts and reads while it stays current.
+   */
+  function preparedOpenHook(
+    sessionOptions: () => PreparedOpenOptions,
+    adopt: (bytes: Uint8Array, session: TreeDocxSessionView) => (() => boolean) | null,
+    startFonts: () => void | Promise<unknown>
+  ): (bytes: Uint8Array) => Step {
+    return (bytes) =>
+      prepareOpenSteps(bytes, sessionOptions(), (opened) => {
+        const current = opened.ok ? adopt(bytes, opened.session) : null;
+        return opened.ok && current ? openSteps(opened.session, current, startFonts) : undefined;
+      });
+  }
+
+  return { prepareOpen, prepareOpenSteps, preparedOpenHook, takePreparedOpen };
 }
 
 export { progressiveOpenPending as stillOpening } from './surface-progressive-open.ts';

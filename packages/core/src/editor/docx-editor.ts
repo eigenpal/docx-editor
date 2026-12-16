@@ -47,7 +47,7 @@ import { bindPopupChromeRequests } from './text-form-field-chrome.ts';
 import { completePendingSuggesting } from './opening-editing-mode.ts';
 import { localEditAt, subscribeDocumentChanges } from './docx-editor-document-changes.ts';
 import { attachTargetRefusal, hostWindowOf, registerEditorHost } from './host-realm.ts';
-import { continueOpeningLayout, withOpeningRefresh } from './docx-editor-opening-layout.ts';
+import * as openingLayout from './docx-editor-opening-layout.ts';
 import { formattingCommandActive } from './docx-editor-active.ts';
 import { createEditorScrolling } from './docx-editor-scroll.ts';
 import { createAnchorNavigation } from './docx-editor-anchor-navigation.ts';
@@ -360,11 +360,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let pendingBytes: Uint8Array | null = null;
   /** Pending input belongs to these exact remount bytes, including a deferred mount. */
   let pendingTextFormInputs = new WeakMap<Uint8Array, PendingTextFormInput>();
+  const preparedSessions = preparedOpen.createPreparedOpens();
   /** Defers a big document's open behind a painted frame; see `docx-editor-open-scheduler.ts`. */
   const openScheduler = createOpenScheduler({
     mount: (bytes) => mountBytes(bytes),
     // Fonts resolved before the mount are laid out once, by the mount; see `preparedOpenHook`.
-    prepare: preparedOpen.preparedOpenHook(
+    prepare: preparedSessions.preparedOpenHook(
       () => preparedOpen.sessionOpenOptions(reviewModelOption(modules, reportDiagnostic), config),
       (bytes, session) => {
         if (deferredRefreshBytes === bytes) return null;
@@ -697,6 +698,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** The pages now live in `document`: per-document fonts, the fit observer, and a report. */
   function followHost(document: Document): void {
+    if (surface) openingLayout.moveOpeningLayout(surface, hostWindowOf(document));
     reviewDialogs.destroyDialogs(); // their pickers listen to the window they opened in
     embeddedFaces?.showIn(document);
     zoomLane.detach();
@@ -837,7 +839,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
-      ...preparedOpen.takePreparedOpen(bytes, config, openingFonts),
+      ...preparedSessions.takePreparedOpen(bytes, config, openingFonts),
       ...moduleOptions(modules),
       onHostMoved: followHost,
       // Host listeners hear a commit after it completes, never from inside the store.
@@ -932,9 +934,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const opened = surface;
     if (!preparedOpen.stillOpening(opened)) diagnostics.openSettled(opened);
     else
-      continueOpeningLayout(
+      openingLayout.continueOpeningLayout(
         opened,
-        withOpeningRefresh(
+        openingLayout.withOpeningRefresh(
           {
             current: () => surface,
             view: () => hostWindowOf(container),
@@ -1934,6 +1936,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         reviewDialogs.destroyDialogs();
         endPreview();
         surface.park();
+        openingLayout.moveOpeningLayout(surface, hostWindowOf(null));
         mountGeneration += 1;
       }
       container = null;

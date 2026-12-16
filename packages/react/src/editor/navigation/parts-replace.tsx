@@ -15,7 +15,7 @@ import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
-import { usePlatformShortcut } from '../usePlatformShortcut';
+import { useApplePlatform, usePlatformShortcut } from '../usePlatformShortcut';
 import { useNavigationContext } from './navigation-context';
 import { replaceKeyShortcuts, replaceShortcutLabel } from './navigation-keys';
 
@@ -34,6 +34,7 @@ export function useCanReplace(): boolean {
 export function ReplaceToggle(): ReactElement | null {
   const { t, findShortcut, replaceOpen, setReplaceOpen } = useNavigationContext('Find');
   const shortcut = usePlatformShortcut();
+  const apple = useApplePlatform();
   const canReplace = useCanReplace();
   if (!canReplace) return null;
   return (
@@ -45,9 +46,9 @@ export function ReplaceToggle(): ReactElement | null {
       {...(findShortcut
         ? {
             title: t('navigation.find.replace.toggleTitle', {
-              shortcut: shortcut(replaceShortcutLabel()),
+              shortcut: shortcut(replaceShortcutLabel(apple)),
             }),
-            'aria-keyshortcuts': replaceKeyShortcuts(),
+            'aria-keyshortcuts': replaceKeyShortcuts(apple),
           }
         : {})}
       onClick={() => setReplaceOpen(!replaceOpen)}

@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Editors waited for optional code or layout before the first edit. One editor could take another editor's prepared session.",
+  "after": "Each editor prepares its own session. The first pages accept edits while the remaining pages load.",
+  "reason": "Participants use the same canonical nodes, operations, text offsets, and room data. Rendering and resource loading stay local.",
+  "tests": [
+    "packages/core/src/editor/__tests__/deferred-open.test.ts",
+    "packages/core/src/editor/__tests__/collaboration-attach-order.test.ts",
+    "e2e/collaboration.interaction.spec.ts",
+    "e2e/collaboration.fulldocument.spec.ts",
+    "e2e/collaboration.resilience.spec.ts"
+  ],
+  "changeset": "faster-client-start",
+  "migration": null
+}

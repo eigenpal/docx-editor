@@ -180,6 +180,15 @@ export function harfBuzzUnsupportedRuntimeDiagnostic(cause: unknown): string {
   );
 }
 
+/** A missing JavaScript file needs a different remedy from a missing binary. */
+export function harfBuzzScriptUnavailableDiagnostic(cause: unknown): string {
+  const detail = redactUrlsIn(cause instanceof Error ? cause.message : String(cause));
+  return (
+    'Could not load the HarfBuzz text shaper JavaScript module. ' +
+    `Check that your deployment serves all editor scripts. (${detail})`
+  );
+}
+
 /**
  * The remedy text for a runtime that could not load its binary.
  *

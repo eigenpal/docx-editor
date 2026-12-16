@@ -1,6 +1,7 @@
 import { boundedStructuralFontValidator, type FontByteValidator } from './font-resource.ts';
 import type { TextShaper, VersionedShapingLibrary } from './shaped-run.ts';
 import {
+  harfBuzzScriptUnavailableDiagnostic,
   harfBuzzUnsupportedRuntimeDiagnostic,
   harfBuzzVersionMismatchDiagnostic,
   harfBuzzWasmUnavailableDiagnostic,
@@ -37,7 +38,13 @@ export function initializeHarfBuzz(): Promise<void> {
   if (harfBuzzInitialization) return harfBuzzInitialization;
   // A browser can fetch the shaper and the runtime in parallel. Publish them
   // together after the version check, so creation stays synchronous.
-  harfBuzzInitialization = Promise.all([import('harfbuzzjs'), import('./harfbuzz-text-shaper.ts')])
+  const shaper = import('./harfbuzz-text-shaper.ts').catch((cause: unknown) => {
+    throw new HarfBuzzShapingError('notInitialized', {
+      diagnostic: harfBuzzScriptUnavailableDiagnostic(cause),
+      cause,
+    });
+  });
+  harfBuzzInitialization = Promise.all([import('harfbuzzjs'), shaper])
     .then(([module, { ProductionHarfBuzzTextShaper }]) => {
       const version = module.versionString();
       if (version !== HARFBUZZ_SHAPING_LIBRARY.version) {
@@ -53,16 +60,14 @@ export function initializeHarfBuzz(): Promise<void> {
     })
     .catch((error: unknown) => {
       harfBuzzInitialization = null;
-      // Anything that is not the version pin above means the runtime did not come up, and
-      // the reason is always the same class of problem: the WASM could not be loaded.
-      //
+      // The script import and version check already identify their own failures.
+      if (error instanceof HarfBuzzShapingError) throw error;
       // Deliberately NOT a match on the abort text. Emscripten words each failure
       // differently — `both async and sync fetching of the wasm failed` for a 404,
       // `expected magic word` when a SPA dev server answers with its HTML fallback,
       // `ENOENT` when a deploy step copied the JS but not the asset, and an `EvalError`
       // under a CSP without `wasm-unsafe-eval`. Matching phrases meant the two most likely
       // server and enterprise failures fell through to a raw abort with no remedy attached.
-      if (error instanceof HarfBuzzShapingError) throw error;
       // Except the one failure no URL fixes: a Node that predates `process.getBuiltinModule`.
       // Its own code keeps hosts branching on `wasmUnavailable` from prescribing a WASM fix
       // for a runtime problem.
