@@ -122,7 +122,22 @@ test('position labels read the instruction language and the physical page', asyn
       p('<w:fldSimple w:instr="REF Start \\p"/>') +
       label('es-ES') +
       p(run('Next'), '<w:pageBreakBefore/>') +
-      ['fr', 'pt-BR', 'zh-TW', 'ja-JP', 'cs-CZ', 'und']
+      [
+        'fr',
+        'pt-BR',
+        'zh-TW',
+        'ja-JP',
+        'cs-CZ',
+        'he-IL',
+        'hi-IN',
+        'ko-KR',
+        'nl-NL',
+        'tr-TR',
+        'uk-UA',
+        'zh-Hans-CN',
+        'zh-Hant-HK',
+        'und',
+      ]
         .map((lang) => label(lang, 'PAGEREF Start \\p'))
         .join('')
   );
@@ -140,6 +155,14 @@ test('position labels read the instruction language and the physical page', asyn
     '在第 1 頁',
     '1 ページ',
     'na straně 1',
+    'בעמוד 1',
+    'पृष्ठ 1 पर',
+    '1페이지',
+    'op pagina 1',
+    '1 sayfasında',
+    'на сторінці 1',
+    '在第 1 页',
+    '在第 1 頁',
     'old',
   ]);
 });
