@@ -267,9 +267,11 @@ If you generate DOCX files, write a TOC field, such as `TOC \o "1-3" \h \z \u`. 
 To change an entry's text, edit the source heading and update the entire table. Generated entries are read-only.
 
 1. Click an entry and select **Customize** on the table label.
-2. Select a level from 1 through 9. Adjust the font, color, indentation, and spacing. For numbered entries, choose the alignment, tab position, and leader.
-3. Check the preview. Switch levels to adjust more styles without losing your changes.
+2. Select a level from 1 through 9. Adjust its font, color, indentation, and spacing. For numbered entries, choose the page number alignment and tab position.
+3. Choose a **Tab leader**. Select **Same leader for all levels** to use that leader across all nine levels. Clear the checkbox to set different leaders for individual levels.
 4. Select **Apply and update** to save the styles and rebuild this table in one undo step. Select **Cancel** to discard the draft.
+
+If the levels already use different leaders, the checkbox starts clear. Select it to copy the current level's leader to every level. Each level keeps its own tab position and alignment.
 
 All tables in the document share the level styles. A full update uses existing styles first. When a level lacks a style, the editor uses formatting common to its saved entries. It uses defaults for conflicting values. Use a page-number update to keep individual overrides.
 

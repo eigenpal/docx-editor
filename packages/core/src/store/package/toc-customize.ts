@@ -127,10 +127,21 @@ function patchStyle(
         } else if (oldIndex >= 0) tabs.splice(oldIndex, 1);
       }
       const index = at(nextPosition);
+      // Changing only w:leader (ST_TabTlc §17.18.85) on w:tab (CT_TabStop
+      // §17.3.1.37) must retain direction-relative w:val (ST_TabJc §17.18.84)
+      // and the original w:pos units (ST_SignedTwipsMeasure §17.18.81).
+      const attrs = { ...format.tabs[0] };
+      if (previousPosition && oldPosition === nextPosition) attrs.pos = previousPosition;
+      const alignment = previous?.stop?.val;
+      if (
+        (alignment === 'end' && attrs.val === 'right') ||
+        (alignment === 'start' && attrs.val === 'left')
+      )
+        attrs.val = alignment;
       const tab = patchProperty(
         index < 0 ? undefined : (tabs[index] as OoxmlElement),
         'tab',
-        format.tabs[0],
+        attrs,
         mint
       );
       if (index < 0) tabs.push(tab);

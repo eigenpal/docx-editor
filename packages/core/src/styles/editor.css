@@ -1178,13 +1178,15 @@ a.docx-hyperlink:focus-visible {
 }
 .docx-toc-dialog {
   box-sizing: border-box;
-  width: min(500px, calc(100vw - 28px));
-  max-height: calc(100dvh - 28px);
+  width: min(568px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
   margin: auto;
-  padding: 22px;
+  padding: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px 78px;
   border: 1px solid var(--doc-border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--doc-surface);
   color: var(--doc-text);
   box-shadow: var(--doc-shadow-lg);
@@ -1193,6 +1195,11 @@ a.docx-hyperlink:focus-visible {
 }
 .docx-toc-dialog::backdrop {
   background: var(--doc-shadow-strong);
+}
+.docx-toc-dialog form {
+  --toc-inset: 22px;
+  margin: 0;
+  padding: var(--toc-inset) var(--toc-inset) 0;
 }
 .docx-toc-dialog h2 {
   margin: 0;
@@ -1203,102 +1210,198 @@ a.docx-hyperlink:focus-visible {
 .docx-toc-dialog p {
   margin: 6px 0 16px;
   color: var(--doc-text-muted);
+  text-wrap: pretty;
+}
+.docx-toc-dialog [role='alert'] {
+  color: var(--doc-error);
 }
 .docx-toc-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
   gap: 12px;
+  margin-block-end: 14px;
 }
 .docx-toc-grid label {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 5px;
   font-size: 12px;
   font-weight: 500;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-.docx-toc-grid label:has(input[type='checkbox']) {
+.docx-toc-scope {
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.15fr) minmax(0, 1.65fr);
+  background: var(--doc-bg);
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.docx-toc-scope label:only-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.docx-toc-scope label:only-child select {
+  width: 80px;
+}
+.docx-toc-scope label:has(input) {
   flex-direction: row-reverse;
   justify-content: flex-end;
   align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  cursor: pointer;
 }
-.docx-toc-wide,
-.docx-toc-grid label:has(select[name='lineRule']) {
-  grid-column: span 2;
+.docx-toc-text {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) repeat(3, minmax(0, 0.9fr));
 }
-.docx-toc-dialog :is(select, input, button) {
+.docx-toc-spacing {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.docx-toc-layout {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.docx-toc-layout:not(:has([name='alignment'])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.docx-toc-dialog :is(select, input, button),
+.docx-toc-text label:has([type='checkbox']) {
   box-sizing: border-box;
   font: inherit;
   color: inherit;
   border: 1px solid var(--doc-border-input);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--doc-surface);
-  height: 34px;
+  min-height: 34px;
   min-width: 0;
   padding: 0 8px;
   margin: 0;
 }
-.docx-toc-dialog input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--doc-primary);
-}
-.docx-toc-dialog input[type='color'] {
+.docx-toc-dialog :is(input, select) {
   width: 100%;
-  padding: 2px;
+  height: 34px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.docx-toc-dialog :is(select, input[type='checkbox'], input[type='color']) {
   cursor: pointer;
 }
-.docx-toc-dialog :is(input, select, button):focus-visible {
+.docx-toc-scope input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--doc-primary);
+}
+.docx-toc-text label:has([type='checkbox']) {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2px 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.docx-toc-text label:has([name='bold']) {
+  font-weight: 700;
+}
+.docx-toc-text label:has([name='italic']) {
+  font-style: italic;
+}
+.docx-toc-text input[type='checkbox'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.docx-toc-text label:has(input:checked) {
+  background: var(--doc-toggle-active-bg);
+  color: var(--doc-toggle-active-fg);
+  border-color: var(--doc-toggle-active-bg);
+}
+.docx-toc-dialog input[type='color'] {
+  padding: 3px 6px;
+}
+.docx-toc-dialog :is(input, select, button):focus-visible,
+.docx-toc-text label:has(input[type='checkbox']:focus-visible) {
   outline: 2px solid var(--doc-primary);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .docx-toc-dialog footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: 20px;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--doc-border);
+  background: var(--doc-surface);
 }
 .docx-toc-dialog button {
   cursor: pointer;
-  padding: 0 14px;
+  padding: 6px 14px;
   font-weight: 500;
-}
-.docx-toc-dialog button:hover {
-  background: var(--doc-primary-light);
+  overflow-wrap: anywhere;
 }
 .docx-toc-dialog button[type='submit'] {
   background: var(--doc-primary);
   border-color: var(--doc-primary);
   color: var(--doc-on-primary);
 }
-.docx-toc-dialog button[type='submit']:hover {
-  background: var(--doc-primary-hover);
+@media (hover: hover) and (pointer: fine) {
+  .docx-toc-dialog button:hover,
+  .docx-toc-text label:has(input[type='checkbox']:not(:checked)):hover {
+    background: var(--doc-bg-hover);
+  }
+  .docx-toc-dialog button[type='submit']:hover {
+    background: var(--doc-primary-hover);
+  }
 }
-.docx-toc-preview {
-  background: var(--doc-page-bg-rendered);
-  border: 1px solid var(--doc-border);
-  border-radius: 8px;
-  padding: 14px 20px;
-  margin: 18px 0;
-  max-height: 140px;
-  min-height: 48px;
-  overflow: auto;
+.docx-toc-dialog button:active {
+  transform: scale(0.98);
 }
-.docx-toc-preview > div {
-  display: flex;
-  align-items: baseline;
+@media (forced-colors: active) {
+  .docx-toc-text label:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
 }
-.docx-toc-preview i {
-  flex: 1;
-  margin-inline: 4px;
-  border-color: currentColor;
-}
-@media (max-width: 480px) {
+@media (max-width: 540px) {
+  .docx-toc-dialog form {
+    --toc-inset: 16px;
+  }
   .docx-toc-grid {
+    gap: 8px;
+  }
+  .docx-toc-scope {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+  .docx-toc-layout {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .docx-toc-dialog {
-    padding: 16px;
+  .docx-toc-scope label:has(input) {
+    grid-column: 1 / -1;
+    min-height: 28px;
+  }
+  .docx-toc-text {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .docx-toc-text label {
+    grid-column: span 2;
+  }
+  .docx-toc-text label:has([name='font']) {
+    grid-column: span 4;
+  }
+  .docx-toc-dialog button {
+    padding-inline: 10px;
+  }
+}
+@media (max-height: 420px) {
+  .docx-toc-dialog footer {
+    position: static;
   }
 }
 
@@ -1313,7 +1416,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-toc-tab__name::before {
-  content: var(--docx-toc-tab-name, 'Table of contents');
+  content: var(--docx-toc-tab-name);
 }
 
 .docx-toc-tab button {
@@ -3283,6 +3386,9 @@ a.docx-hyperlink:focus-visible {
   :is(
     .docx-contextmenu,
     .docx-dialog-mount,
+    .docx-toc-dialog,
+    .docx-toc-menu,
+    .docx-toc-tab,
     .docx-review,
     .docx-hyperlink-popup,
     .docx-equation-popup,

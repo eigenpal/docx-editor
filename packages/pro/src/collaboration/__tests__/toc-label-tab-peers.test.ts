@@ -148,7 +148,12 @@ for (const action of ['update', 'customize'] as const)
         press(root.querySelector('.docx-toc-tab__refresh')!);
         root.querySelector<HTMLButtonElement>('[data-toc-update=entire]')!.click();
       } else {
-        customize(root, '12').click();
+        const submit = customize(root, '12');
+        expect(root.querySelector<HTMLInputElement>('[name=sameLeader]')!.checked).toBe(true);
+        const leader = root.querySelector<HTMLSelectElement>('dialog [name=leader]')!;
+        leader.value = 'hyphen';
+        leader.dispatchEvent(new Event('change', { bubbles: true }));
+        submit.click();
       }
       expect(left.editor.surface!.session.bodyText()).not.toContain('Entry one');
       expect(moveRight(5)).toBe(true);
@@ -176,6 +181,7 @@ for (const action of ['update', 'customize'] as const)
       if (action === 'customize') {
         const [alice, bob] = await styles();
         expect(alice).toContain('w:after="240"');
+        expect(alice!.match(/w:leader="hyphen"/g)).toHaveLength(9);
         expect(bob).toBe(alice);
       }
       // One undo by Alice brings the old rows back on both sides; Bob's text stays.
@@ -193,21 +199,29 @@ for (const action of ['update', 'customize'] as const)
       );
       expect(saved[0]).toBe(saved[1]);
       if (action === 'customize') {
-        for (const xml of await styles()) expect(xml).not.toContain('w:after="240"');
+        for (const xml of await styles()) {
+          expect(xml).not.toContain('w:after="240"');
+          expect(xml).not.toContain('w:leader="hyphen"');
+        }
         expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
         flush();
         await until(() =>
           views.every((view) => !view.editor.surface!.session.bodyText().includes('Entry one'))
         );
-        for (const xml of await styles()) expect(xml).toContain('w:after="240"');
+        for (const xml of await styles()) {
+          expect(xml).toContain('w:after="240"');
+          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
+        }
         const container = document.createElement('div');
         document.body.append(container);
         const reopened = createDocxEditor({ container, document: await right.editor.save() });
         try {
           expect(reopened.exec({ type: 'refreshToc' }).ok).toBe(true);
-          expect(
-            strFromU8(unzipSync(new Uint8Array(await reopened.save()))['word/styles.xml']!)
-          ).toContain('w:after="240"');
+          const xml = strFromU8(
+            unzipSync(new Uint8Array(await reopened.save()))['word/styles.xml']!
+          );
+          expect(xml).toContain('w:after="240"');
+          expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
         } finally {
           reopened.destroy();
           container.remove();

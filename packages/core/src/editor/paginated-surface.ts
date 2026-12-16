@@ -4091,6 +4091,7 @@ export function mountPaginatedSurface(
 
   const { refreshToc } = createTocRefresh({
     session,
+    beginSelectionHistory: () => documentSelectionHistory.begin(),
     layout: () => surface.layout(),
     completeOpen: () => completeProgressiveOpen(surface),
     target: targetToc,

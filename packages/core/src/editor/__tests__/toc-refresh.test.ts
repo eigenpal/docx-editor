@@ -757,8 +757,12 @@ describe('a caret in a TOC row', () => {
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
     expect(editor.snapshot().writeLock?.code).toBe('tableOfContents');
+    const refreshed = surface.state().selection;
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(surface.state().selection).toEqual(before);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(surface.state().selection).toEqual(refreshed);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     // The menu closed and the caret moved to the heading: a toolbar refresh leaves it there.
     const heading = surface.session.paragraphIds().at(-1)!;
     place(heading, 3);

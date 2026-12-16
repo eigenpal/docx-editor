@@ -1,3 +1,4 @@
+import { TAB_LEADER_GLYPH } from '../layout/paragraph-tabs.ts';
 import { buildStyleCascadeTable, cascadeParagraphFormatting } from '../layout/style-cascade.ts';
 import { readHalfPointMeasure, readTwipsMeasure } from '../store/units.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
@@ -18,7 +19,11 @@ const flag = (a: Record<string, string> | undefined) =>
   !!a && !['0', 'false', 'off'].includes(a.val ?? '');
 const twipsOf = (pt: number) => String(Math.round(pt * 20));
 
-// Preview inherited values. Applying a change writes only the edited properties,
+// w:tab/@w:leader (CT_TabStop §17.3.1.37, ST_TabTlc §17.18.85).
+// Match layout for unknown leaders so linking cannot copy an invalid token.
+export const TOC_LEADERS: readonly string[] = ['none', ...TAB_LEADER_GLYPH.keys()];
+
+// Read inherited values. Applying a change writes only the edited properties,
 // so opening the dialog never flattens a w:basedOn chain (CT_String §17.7.4.3).
 export function tocSettings(pkg: OoxmlPackage, toc: DetectedToc, width: number) {
   const root = stylesPartOf(pkg)?.root;
@@ -32,7 +37,7 @@ export function tocSettings(pkg: OoxmlPackage, toc: DetectedToc, width: number) 
     const id = style?.id;
     const pPr = id
       ? ({
-          ...propertyElement({ localName: 'pPr' }, 'preview'),
+          ...propertyElement({ localName: 'pPr' }, 'settings'),
           kind: 'paragraphProperties',
           children: [propertyElement({ localName: 'pStyle', attributes: { val: id } }, 'style')],
         } as OoxmlElement)
@@ -54,6 +59,7 @@ export function tocSettings(pkg: OoxmlPackage, toc: DetectedToc, width: number) 
     const lineRule =
       spacing.lineRule === 'exact' || spacing.lineRule === 'atLeast' ? spacing.lineRule : 'auto';
     const stop = style?.stop ?? pageStop(direct);
+    const leader = stop ? (stop.leader ?? 'none') : 'dot';
     return {
       font: font?.ascii ?? font?.hAnsi ?? 'Times New Roman',
       size: (readHalfPointMeasure((direct.sz ?? inherited('sz', true))?.val) ?? size * 2) / 2,
@@ -75,13 +81,13 @@ export function tocSettings(pkg: OoxmlPackage, toc: DetectedToc, width: number) 
           : stop?.val === 'left' || stop?.val === 'start'
             ? 'left'
             : 'right',
-      leader: stop ? (stop.leader ?? 'none') : 'dot',
+      leader: TOC_LEADERS.includes(leader) ? leader : 'none',
     };
   });
 }
 export type TocSettings = ReturnType<typeof tocSettings>[number];
 
-export function tocChanges(initial: TocSettings[], draft: TocSettings[]) {
+export function tocChanges(initial: TocSettings[], draft: TocSettings[], sharedLeader?: string) {
   const result = new Map<number, TocFormat>();
   draft.forEach((value, level) => {
     const prior = initial[level]!;
@@ -102,8 +108,9 @@ export function tocChanges(initial: TocSettings[], draft: TocSettings[]) {
         line:
           value.lineRule === 'auto' ? String(Math.round(value.line * 240)) : twipsOf(value.line),
       };
-    if (changed('leader') || changed('alignment') || changed('position'))
-      format.tabs = [{ val: value.alignment, pos: twipsOf(value.position), leader: value.leader }];
+    const leader = sharedLeader ?? value.leader;
+    if (leader !== prior.leader || changed('alignment') || changed('position'))
+      format.tabs = [{ val: value.alignment, pos: twipsOf(value.position), leader }];
     if (Object.keys(format).length) result.set(level, format);
   });
   return result;

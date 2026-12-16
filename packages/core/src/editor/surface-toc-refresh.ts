@@ -51,6 +51,7 @@ export interface TocRefreshDeps {
   readonly layout: () => SemanticLayout;
   /** Finish a progressive open: page numbers read the whole pagination. */
   readonly completeOpen: () => void;
+  readonly beginSelectionHistory: () => () => void;
   readonly target: (tocId?: string) => DetectedToc | null | undefined;
   readonly canRefresh: (tocId: string) => boolean;
   /** Whether the table's menu points at `toc`, or the caret is in its rows. */
@@ -89,17 +90,7 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     undoMark?: SelectionMark | null,
     changes?: TocChanges
   ): boolean {
-    const run = () => refreshNow(tocId, mode, undoMark, changes);
-    return deps.history.value ? run() : deps.history.around(deps.owner(), run, (done) => done);
-  }
-
-  function refreshNow(
-    tocId: string | undefined,
-    mode: 'entire' | 'pageNumbers',
-    undoMark: SelectionMark | null | undefined,
-    changes?: TocChanges
-  ): boolean {
-    let toc = deps.target(tocId);
+    const toc = deps.target(tocId);
     if (!toc || !deps.canRefresh(toc.id)) return false;
     deps.completeOpen();
     let layout = deps.layout();
@@ -113,87 +104,102 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     const inRows = whole && deps.caretInRows(toc);
     const pointed = whole && (partOfCommand ? inRows : deps.pointed(toc));
     const before = partOfCommand ? undoMark : deps.undoMark(toc);
-    if (whole) {
-      const plan = planTocEntries(
-        session.part(),
-        outline,
-        toc.instruction,
-        pageNumbersFor(layout, outlineBlockIds),
-        tocRegionOf(toc),
-        deps.actorId()
-      );
-      const replaced = deps.apply(
-        [
-          {
-            op: 'replaceTocResult',
-            tocId: toc.id,
-            entries: plan.entries,
-            bookmarksToCreate: plan.bookmarksToCreate,
-          },
-        ],
-        before,
-        changes
-      );
-      if (!replaced.committed) {
-        deps.refuse(
-          replaced.reason ?? 'the table of contents could not be refreshed',
-          replaced.reason ?? 'table-of-contents-refused'
-        );
-        return false;
-      }
-      layout = deps.layout();
-      toc = refreshedToc(detectBodyTocs(session.part()), toc);
-      if (!toc) return true;
-    }
-    // New rows, from the table's menu or under the caret: the caret goes to the first row, in
-    // view, and undo returns it. A table with no rows takes no caret, so a caret that was in the
-    // old rows goes next to the table: never into a paragraph that the rebuild removed.
-    if (pointed) {
-      const at =
-        firstTocRowCaret(session.part(), toc) ??
-        (inRows ? caretBesideToc(session.part(), session.paragraphIds(), toc) : undefined);
-      if (at) deps.select(at);
+    // A standalone TOC update (§17.16.5.68) bypasses the surface commit
+    // wrapper. Capture the selection after undoMark has moved a context-menu
+    // target beside the field. Redo needs the caret in the rebuilt rows.
+    const run = () => refreshNow(toc);
+    if (deps.history.value) return run();
+    const finish = deps.beginSelectionHistory();
+    try {
+      return deps.history.around(deps.owner(), run, (done) => done);
+    } finally {
+      finish();
     }
 
-    let previousSignature = '';
-    for (let pass = 0; pass < TOC_MAX_PAGE_PASSES; pass += 1) {
-      const numbers = pageNumbersFor(layout, outlineBlockIds);
-      // Each row is rewritten from the heading IT names, read from the row's own anchor or
-      // title. Pairing rows with plan entries by POSITION looks equivalent right after a full
-      // replace and is wrong everywhere else: one heading added or removed since the cache was
-      // written shifts every page number by one, silently, which is the exact state that
-      // "update page numbers only" exists to repair.
-      const headings = resolveTocRowHeadings(session.part(), toc, outline, tocRegionOf(toc));
-      const updates = toc.resultParagraphIds.flatMap((paragraphId, index) => {
-        const headingId = headings[index];
-        const pageNumberText = headingId ? numbers.get(headingId) : undefined;
-        return pageNumberText === undefined ? [] : [{ paragraphId, pageNumberText }];
-      });
-      if (updates.length === 0) break;
-      const signature = updates
-        .map((update) => `${update.paragraphId}\u0000${update.pageNumberText}`)
-        .join('\u0001');
-      if (signature === previousSignature) break;
-      previousSignature = signature;
-      const rewritten = deps.apply(
-        [{ op: 'rewriteTocPageNumbers', tocId: toc.id, updates }],
-        before
-      );
-      if (!rewritten.committed) {
-        if (rewritten.rejected) {
+    function refreshNow(toc: DetectedToc): boolean {
+      if (whole) {
+        const plan = planTocEntries(
+          session.part(),
+          outline,
+          toc.instruction,
+          pageNumbersFor(layout, outlineBlockIds),
+          tocRegionOf(toc),
+          deps.actorId()
+        );
+        const replaced = deps.apply(
+          [
+            {
+              op: 'replaceTocResult',
+              tocId: toc.id,
+              entries: plan.entries,
+              bookmarksToCreate: plan.bookmarksToCreate,
+            },
+          ],
+          before,
+          changes
+        );
+        if (!replaced.committed) {
           deps.refuse(
-            rewritten.reason ?? 'the table of contents page numbers were refused',
-            rewritten.reason ?? 'table-of-contents-refused'
+            replaced.reason ?? 'the table of contents could not be refreshed',
+            replaced.reason ?? 'table-of-contents-refused'
           );
           return false;
         }
-        break;
+        layout = deps.layout();
+        const next = refreshedToc(detectBodyTocs(session.part()), toc);
+        if (!next) return true;
+        toc = next;
       }
-      layout = deps.layout();
-      toc = deps.target(toc.id) ?? toc;
-    }
+      // New rows, from the table's menu or under the caret: the caret goes to the first row, in
+      // view, and undo returns it. A table with no rows takes no caret, so a caret that was in the
+      // old rows goes next to the table: never into a paragraph that the rebuild removed.
+      if (pointed) {
+        const at =
+          firstTocRowCaret(session.part(), toc) ??
+          (inRows ? caretBesideToc(session.part(), session.paragraphIds(), toc) : undefined);
+        if (at) deps.select(at);
+      }
 
-    return true;
+      let previousSignature = '';
+      for (let pass = 0; pass < TOC_MAX_PAGE_PASSES; pass += 1) {
+        const numbers = pageNumbersFor(layout, outlineBlockIds);
+        // Each row is rewritten from the heading IT names, read from the row's own anchor or
+        // title. Pairing rows with plan entries by POSITION looks equivalent right after a full
+        // replace and is wrong everywhere else: one heading added or removed since the cache was
+        // written shifts every page number by one, silently, which is the exact state that
+        // "update page numbers only" exists to repair.
+        const headings = resolveTocRowHeadings(session.part(), toc, outline, tocRegionOf(toc));
+        const updates = toc.resultParagraphIds.flatMap((paragraphId, index) => {
+          const headingId = headings[index];
+          const pageNumberText = headingId ? numbers.get(headingId) : undefined;
+          return pageNumberText === undefined ? [] : [{ paragraphId, pageNumberText }];
+        });
+        if (updates.length === 0) break;
+        const signature = updates
+          .map((update) => `${update.paragraphId}\u0000${update.pageNumberText}`)
+          .join('\u0001');
+        if (signature === previousSignature) break;
+        previousSignature = signature;
+        const rewritten = deps.apply(
+          [{ op: 'rewriteTocPageNumbers', tocId: toc.id, updates }],
+          before
+        );
+        if (!rewritten.committed) {
+          if (rewritten.rejected) {
+            deps.refuse(
+              rewritten.reason ?? 'the table of contents page numbers were refused',
+              rewritten.reason ?? 'table-of-contents-refused'
+            );
+            return false;
+          }
+          break;
+        }
+        layout = deps.layout();
+        toc = deps.target(toc.id) ?? toc;
+      }
+
+      return true;
+    }
   }
 
   return { refreshToc };

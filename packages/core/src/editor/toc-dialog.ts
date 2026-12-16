@@ -1,13 +1,13 @@
 import type { TranslationKey } from '@docx-editor.dev/i18n';
-import { escapeCssString, containsCssFetch, isValidXmlText } from '../store/package/sinks.ts';
-import { tocChanges, type TocSettings } from './toc-settings.ts';
+import { containsCssFetch, isValidXmlText } from '../store/package/sinks.ts';
+import { TOC_LEADERS, tocChanges, type TocSettings } from './toc-settings.ts';
 import type { TocChanges } from '../store/package/toc-customize.ts';
 import { textFormTranslate } from './text-form-field-translations.ts';
 
 type Translate = ReturnType<typeof textFormTranslate>;
 type Key = keyof TocSettings;
 
-/** A draft per level. Neither preview nor Cancel writes to the document. */
+/** Keep edits in the dialog until Apply. Only leaders can span multiple levels. */
 export function tocDialog(
   doc: Document,
   t: Translate,
@@ -31,26 +31,40 @@ export function tocDialog(
   }
   add(form, 'h2', t('toc.dialogTitle'));
   add(form, 'p', t('toc.hint'));
-  const grid = add(form, 'div');
-  grid.className = 'docx-toc-grid';
+  function group(name: string) {
+    const row = add(form, 'div');
+    row.className = 'docx-toc-grid docx-toc-' + name;
+    return row;
+  }
+  const scope = group('scope');
+  const text = group('text');
+  const spacing = group('spacing');
+  const layout = group('layout');
   const draft = initial.map((style) => ({ ...style }));
   let level = 0;
   // When the stop is at the margin, leave room for the part of a page
   // number to its right. Keep an explicitly positioned stop where it fits.
   const positions = initial.map((style) => style.position);
   const inputs = new Map<Key, HTMLInputElement | HTMLSelectElement>();
-  function label(key: Key | 'level') {
-    return add(grid, 'label', t(('toc.' + key) as TranslationKey));
+  function label(parent: HTMLElement, key: Key | 'level') {
+    return add(parent, 'label', t(('toc.' + key) as TranslationKey));
   }
   function option(select: HTMLSelectElement, value: string, text: string) {
     const item = add(select, 'option', text);
     item.value = value;
   }
-  const levels = add(label('level'), 'select');
+  const levels = add(label(scope, 'level'), 'select');
   levels.name = 'level';
   draft.forEach((_, i) => option(levels, String(i), String(i + 1)));
-  function input(key: Key, type: string, min?: number, max?: number, step = 'any') {
-    const node = add(label(key), 'input');
+  function input(
+    parent: HTMLElement,
+    key: Key,
+    type: string,
+    min?: number,
+    max?: number,
+    step = 'any'
+  ) {
+    const node = add(label(parent, key), 'input');
     node.name = key;
     node.type = type;
     node.required = type !== 'checkbox';
@@ -62,77 +76,52 @@ export function tocDialog(
     inputs.set(key, node);
     return node;
   }
-  function select(key: Key, values: string[]) {
-    const node = add(label(key), 'select');
+  function select(parent: HTMLElement, key: Key, values: readonly string[]) {
+    const node = add(label(parent, key), 'select');
     node.name = key;
     for (const value of values) option(node, value, t(('toc.' + value) as TranslationKey));
     inputs.set(key, node);
   }
-  const font = input('font', 'text');
-  font.maxLength = 128;
-  font.parentElement!.className = 'docx-toc-wide';
-  input('size', 'number', 1, 1638, '0.5');
-  input('bold', 'checkbox');
-  input('italic', 'checkbox');
-  input('color', 'color');
-  input('indent', 'number', -1584, 1584);
-  input('before', 'number', 0, 1584);
-  input('after', 'number', 0, 1584);
-  select('lineRule', ['auto', 'exact', 'atLeast']);
-  const line = input('line', 'number', 0.01, 1584);
+  // w:tab/@w:leader (CT_TabStop, ECMA-376 Part 1 §17.3.1.37, ST_TabTlc
+  // §17.18.85) belongs to each level style. Share the leader only, never
+  // the tab position, alignment, indent, or text formatting.
+  let sharedLeader: string | undefined;
   if (hasPages) {
-    select('alignment', ['right', 'center', 'left']);
-    select('leader', ['none', 'dot', 'hyphen', 'underscore', 'heavy', 'middleDot']);
-    input('position', 'number', 0.05, 1584);
+    select(scope, 'leader', TOC_LEADERS);
+    const label = add(scope, 'label', t('toc.sameLeader'));
+    const same = add(label, 'input');
+    same.type = 'checkbox';
+    same.name = 'sameLeader';
+    same.checked = initial.every((style) => style.leader === initial[0]!.leader);
+    if (same.checked) sharedLeader = initial[0]!.leader;
+    same.addEventListener('change', () => {
+      // Linking a mixed table takes the selected level as its source.
+      // Keep individual drafts so unlinking can restore the other levels.
+      sharedLeader = same.checked ? draft[level]!.leader : undefined;
+      inputs.get('leader')!.value = draft[level]!.leader;
+    });
   }
-  const preview = add(form, 'div');
-  preview.className = 'docx-toc-preview';
-  preview.setAttribute('aria-label', t('toc.preview'));
-  function paint() {
-    const style = draft[level]!;
-    preview.replaceChildren();
-    for (const page of ['3', '7']) {
-      const row = add(preview, 'div');
-      row.style.fontFamily = containsCssFetch(style.font)
-        ? 'inherit'
-        : '"' + escapeCssString(style.font) + '"';
-      row.style.fontSize = Math.min(100, style.size) + 'pt';
-      row.style.fontStyle = style.italic ? 'italic' : 'normal';
-      row.style.fontWeight = style.bold ? '700' : '400';
-      row.style.color = '#' + style.color;
-      row.style.lineHeight =
-        style.lineRule === 'auto' ? String(style.line) : Math.min(100, style.line) + 'pt';
-      row.style.marginBlock = Math.min(64, style.before) + 'pt ' + Math.min(64, style.after) + 'pt';
-      row.style.marginInlineStart = Math.max(0, Math.min(70, (style.indent / width) * 100)) + '%';
-      const text = add(row, 'span', t('toc.sample'));
-      text.style.whiteSpace = 'nowrap';
-      if (!hasPages) continue;
-      row.style.marginInlineEnd =
-        Math.max(0, Math.min(90, (1 - style.position / width) * 100)) + '%';
-      const leader = add(row, 'i');
-      leader.style.borderBottomStyle =
-        style.leader === 'none'
-          ? 'none'
-          : style.leader === 'hyphen'
-            ? 'dashed'
-            : style.leader === 'dot' || style.leader === 'middleDot'
-              ? 'dotted'
-              : 'solid';
-      leader.style.borderBottomWidth = style.leader === 'heavy' ? '3px' : '1px';
-      const number = add(row, 'span', page);
-      number.style.transform =
-        'translateX(' +
-        (style.alignment === 'right' ? 0 : style.alignment === 'center' ? 50 : 100) +
-        '%)';
-    }
+  input(text, 'font', 'text').maxLength = 128;
+  input(text, 'size', 'number', 1, 1638, '0.5');
+  input(text, 'bold', 'checkbox');
+  input(text, 'italic', 'checkbox');
+  input(text, 'color', 'color');
+  input(spacing, 'indent', 'number', -1584, 1584);
+  input(spacing, 'before', 'number', 0, 1584);
+  input(spacing, 'after', 'number', 0, 1584);
+  select(layout, 'lineRule', ['auto', 'exact', 'atLeast']);
+  const line = input(layout, 'line', 'number', 0.01, 1584);
+  if (hasPages) {
+    select(layout, 'alignment', ['right', 'center', 'left']);
+    input(layout, 'position', 'number', 0.05, 1584);
   }
   function render() {
     const settings = draft[level]!;
     for (const [key, field] of inputs) {
       if (field.type === 'checkbox') (field as HTMLInputElement).checked = !!settings[key];
+      else if (key === 'leader') field.value = sharedLeader ?? settings.leader;
       else field.value = (key === 'color' ? '#' : '') + String(settings[key]);
     }
-    paint();
   }
   function valid() {
     return [...inputs.values()].every((field) => field.reportValidity());
@@ -182,7 +171,7 @@ export function tocDialog(
               ? field.value.slice(1)
               : field.value.trim();
       Object.assign(settings, { [key]: value });
-      paint();
+      if (key === 'leader' && sharedLeader !== undefined) sharedLeader = field.value;
     };
     field.addEventListener('input', change);
     field.addEventListener('change', change);
@@ -200,7 +189,7 @@ export function tocDialog(
     event.preventDefault();
     event.stopPropagation();
     if (!valid()) return;
-    const changes = tocChanges(initial, draft);
+    const changes = tocChanges(initial, draft, sharedLeader);
     if (!changes.size || apply(changes)) close();
     else {
       error.textContent = t('toc.stale');

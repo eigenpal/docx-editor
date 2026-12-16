@@ -305,6 +305,7 @@
     "exact": "Exactly (pt)",
     "atLeast": "At least (pt)",
     "leader": "Tab leader",
+    "sameLeader": "Same leader for all levels",
     "dot": "Dots",
     "hyphen": "Dashes",
     "underscore": "Underline",
@@ -316,8 +317,6 @@
     "left": "Left",
     "center": "Center",
     "position": "Tab stop (pt)",
-    "preview": "Preview",
-    "sample": "Section title",
     "stale": "The table or its styles changed. Close this dialog and try again.",
     "apply": "Apply and update",
     "unavailable": "This shared document has no styles part. Add styles before you customize the table."

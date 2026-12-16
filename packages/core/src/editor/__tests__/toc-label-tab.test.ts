@@ -249,11 +249,20 @@ test('the words come from the interface language', () => {
   const words: Record<string, string> = {
     'toc.tabLabel': 'Spis treści',
     'toc.update': 'Odśwież',
+    'toc.sameLeader': 'Ten sam znak wiodący na wszystkich poziomach',
+    'toc.hyphen': 'Kreski',
   };
-  const { pages } = mount({ translate: (key) => words[key] ?? key });
+  const { pages, chrome, caretIn } = mount({ translate: (key) => words[key] ?? key });
   const style = pages.style;
   expect(style.getPropertyValue('--docx-toc-tab-name')).toBe('"Spis treści"');
   expect(style.getPropertyValue('--docx-toc-tab-refresh')).toBe('"Odśwież"');
+  caretIn('Old entry');
+  press(chrome()!.querySelector('.docx-toc-tab__customize')!);
+  const dialog = pages.parentElement!.querySelector('dialog')!;
+  expect(dialog.querySelector('[name=sameLeader]')!.parentElement!.textContent).toBe(
+    words['toc.sameLeader']!
+  );
+  expect(dialog.querySelector('[value=hyphen]')!.textContent).toBe('Kreski');
 });
 
 test('the tab uses the English catalogue when the language has no translation', () => {
@@ -392,7 +401,9 @@ test('a table without page numbers omits the page action, leader and alignment s
   chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!.click();
   const dialog = root.querySelector('dialog')!;
   expect(dialog.querySelector('[name=indent]')).not.toBeNull();
-  expect(dialog.querySelector('[name=leader], [name=alignment], [name=position]')).toBeNull();
+  expect(
+    dialog.querySelector('[name=leader], [name=sameLeader], [name=alignment], [name=position]')
+  ).toBeNull();
 });
 
 test('Customize rejects an invalid draft before changing levels or writing the document', async () => {
@@ -414,7 +425,7 @@ test('Customize rejects an invalid draft before changing levels or writing the d
     expect(after[name]).toEqual(before[name]);
 });
 
-test('Customize previews without changing the table, saves several levels and undoes in one step', async () => {
+test('Customize keeps a draft without a preview, saves several levels and undoes in one step', async () => {
   const { chrome, pages, caretIn, paragraph, editor } = mount();
   caretIn('Old entry');
   function open() {
@@ -423,12 +434,14 @@ test('Customize previews without changing the table, saves several levels and un
   }
   const canceled = open();
   change(canceled, 'after', '16');
-  expect(canceled.querySelector<HTMLElement>('.docx-toc-preview div')!.style.marginBlock).toContain(
-    '16pt'
-  );
+  change(canceled, 'leader', 'hyphen');
+  expect(canceled.querySelector('.docx-toc-preview')).toBeNull();
+  expect(paragraph('Old entry')).toBeDefined();
   canceled.querySelector<HTMLButtonElement>('button[type=button]')!.click();
   expect(paragraph('Old entry')).toBeDefined();
   const dialog = open();
+  expect(dialog.querySelector<HTMLSelectElement>('[name=leader]')!.value).toBe('dot');
+  expect(dialog.querySelector<HTMLInputElement>('[name=sameLeader]')!.checked).toBe(true);
   expect(dialog.querySelector<HTMLInputElement>('[name=after]')!.value).toBe('5');
   change(dialog, 'after', '0');
   change(dialog, 'line', '1.15');
@@ -437,6 +450,7 @@ test('Customize previews without changing the table, saves several levels and un
   change(dialog, 'color', '#cc0000');
   change(dialog, 'size', '13.5');
   change(dialog, 'level', '1');
+  expect(dialog.querySelector<HTMLSelectElement>('[name=leader]')!.value).toBe('hyphen');
   change(dialog, 'indent', '24');
   change(dialog, 'level', '0');
   expect(dialog.querySelector<HTMLInputElement>('[name=after]')!.value).toBe('0');
@@ -446,6 +460,8 @@ test('Customize previews without changing the table, saves several levels and un
   const xml = async () =>
     strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
   const styles = await xml();
+  const updatedSelection = editor.surface!.state().selection;
+  expect(styles.match(/w:leader="hyphen"/g)).toHaveLength(9);
   for (const property of [
     'w:after="0"',
     'w:line="276"',
@@ -461,6 +477,7 @@ test('Customize previews without changing the table, saves several levels and un
   expect(await xml()).not.toContain('w:styleId="TOC1"');
   expect(editor.exec({ type: 'redo' }).ok).toBe(true);
   expect(await xml()).toBe(styles);
+  expect(editor.surface!.state().selection).toEqual(updatedSelection);
   editor.load(await editor.save());
   expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
   expect(await xml()).toBe(styles);
