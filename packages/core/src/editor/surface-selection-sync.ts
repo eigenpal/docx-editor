@@ -29,6 +29,7 @@ import {
   type PaintedSpanSnapshot,
 } from './surface-composition-readback.ts';
 import { createCompositionPreview } from './surface-composition-preview.ts';
+import { capturePrunedComposition } from './surface-pruned-composition.ts';
 import { composedEdit, rebaseComposedText, rebaseOffset } from './surface-composition-rebase.ts';
 import {
   composingBaseOf,
@@ -173,6 +174,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   /** What the page showed at the start: text, collapsed caret, revision. The page is not
    * repainted until the end, so a collaborator's edit in between is not on the page. */
   let composingBase: ComposingBase | null = null;
+  let recoverPruned: ReturnType<typeof capturePrunedComposition> = null;
   /** Whether the input method has written yet: the page is held from that write on. */
   let composingWritten = false;
   const packageRevision = () => session.packageRevision();
@@ -806,6 +808,10 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         ? []
         : snapshotPaintedSpans(pagesLayer, composingParagraph);
       composingBase = composingAcrossParagraphs ? null : baseOf(composingParagraph);
+      recoverPruned?.stop?.();
+      recoverPruned = composingBase
+        ? capturePrunedComposition(deps, selection, composingBase, hostDocument().getSelection())
+        : null;
       composingWritten = false;
       preview.track();
     },
@@ -824,6 +830,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       const acrossParagraphs = composingAcrossParagraphs;
       composingAcrossParagraphs = false;
       const changes = compositionSpanChanges(composingSpans);
+      recoverPruned?.stop?.();
+      const recover = recoverPruned?.recover;
+      recoverPruned = null;
       const base = composingBase;
       composingBase = null;
       composingSpans = [];
@@ -857,10 +866,12 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         session.beginComposition(scope);
         if (text.length > 0) deps.replaceSelectionWith?.(text);
       } else if (!dropped) {
-        // The composed text is in the DOM and nowhere else. Read it back, diff it against
-        // what the model holds for that paragraph, and commit the difference — the only
-        // route by which an IME edit can reach the tree, since it could not be intercepted.
+        // Prefer the actual edit in the paragraph, including conversions and cancellations.
         queued = reconcileParagraphFromDom(paragraphId, owner, changes, base);
+        // A missing painted w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) has no readback.
+        if (recover && !queued && event?.data && session.revisionFor(scope) === before) {
+          recover(event.data, hostDocument().getSelection(), landComposed);
+        }
       }
 
       session.endComposition();
@@ -892,6 +903,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       if (caret) lastSelectionPageIndex = caret.pageIndex;
     },
     destroy() {
+      recoverPruned?.stop?.();
       pagesLayer.removeEventListener('pointerdown', noteUserSelectionGesture, true);
       pagesLayer.removeEventListener('selectstart', noteUserSelectionGesture, true);
       pagesLayer.removeEventListener('input', trackComposition);

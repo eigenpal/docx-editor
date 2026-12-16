@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
@@ -380,4 +381,170 @@ test('a remote edit while composing in a text box keeps both texts once', async 
   expect(packageFingerprint(alice.editor.surface!.session.currentPackage())).toBe(
     packageFingerprint(bob.editor.surface!.session.currentPackage())
   );
+});
+
+for (const { name, inserted, start, end, removed, before, after } of [
+  { name: 'insertion', inserted: 'X', start: 2, before: 'abXcd', after: '文X' },
+  { name: 'prefix', inserted: 'X', start: 0, before: 'Xabcd', after: 'X文' },
+  { name: 'repeated prefix', inserted: 'a', start: 0, before: 'aabcd', after: 'a文' },
+  { name: 'two-letter prefix', inserted: 'ab', start: 0, before: 'ababcd', after: 'ab文' },
+  { name: 'suffix', inserted: 'd', start: 4, before: 'abcdd', after: '文d' },
+  { name: 'tracked repeat', inserted: 'c', start: 2, before: 'abccd', after: '文c' },
+  { name: 'surrogate pair', inserted: '𠀀', start: 2, before: 'ab𠀀cd', after: '文𠀀' },
+  { name: 'tab', inserted: 'X', start: 2, before: 'ab\tcd\nneXxt', after: '文\nneXxt' },
+  { name: 'overlapping letters', inserted: 'cab', start: 0, end: 4, before: 'cab', after: '文cab' },
+  { name: 'mapped caret', inserted: 'car', start: 0, end: 4, before: 'car', after: 'car文' },
+  {
+    name: 'shorter retyping',
+    inserted: 'bc',
+    start: 0,
+    end: 4,
+    removed: '',
+    before: 'bc',
+    after: '文bc',
+  },
+  {
+    name: 'identical retyping',
+    inserted: 'abcd',
+    start: 0,
+    end: 4,
+    removed: '',
+    before: 'abcd',
+    after: '文abcd',
+  },
+  {
+    name: 'retyped suffix',
+    inserted: 'cd',
+    start: 2,
+    end: 4,
+    removed: 'ab',
+    before: 'abcd',
+    after: '文cd',
+  },
+  {
+    name: 'retyped middle',
+    inserted: 'b',
+    start: 1,
+    end: 3,
+    removed: 'ad',
+    before: 'abd',
+    after: '文b',
+  },
+]) {
+  test(`a pruned composition preserves concurrent edits: ${name}`, async () => {
+    const tab = name === 'tab';
+    const body = tab
+      ? '<w:p><w:r><w:t>ab</w:t><w:tab/><w:t>cd</w:t></w:r></w:p><w:p><w:r><w:t>next</w:t></w:r></w:p>'
+      : '<w:p><w:r><w:t>abcd</w:t></w:r></w:p>';
+    const peers = await harness.pair(zipDocument(body));
+    const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+      peer.detach();
+      return mount({
+        author: peer === peers.alice ? 'Alice' : 'Bob',
+        document: peer.room.document,
+        modules: [collaborationModule({ session: peer.room.session })],
+      });
+    }) as [Mounted, Mounted];
+    const check = (expected: string) => {
+      peers.alice.room.session.flushPendingJournals();
+      peers.bob.room.session.flushPendingJournals();
+      expect(alice.editor.surface!.session.bodyText()).toBe(expected);
+      expect(bob.editor.surface!.session.bodyText()).toBe(expected);
+      expect(packageFingerprint(alice.editor.surface!.session.currentPackage())).toBe(
+        packageFingerprint(bob.editor.surface!.session.currentPackage())
+      );
+    };
+
+    const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+    pages.focus();
+    const paragraphId = alice.editor.surface!.session.paragraphIds()[0]!;
+    alice.editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: tab ? 5 : 4 },
+    });
+    pages.dispatchEvent(compositionEvent('compositionstart'));
+    const run = composeStep(alice, '', 'n');
+    if (inserted === 'c') bob.editor.surface!.setEditingMode('suggest');
+    if (tab) remoteEdit(bob, 1, 2, 'X');
+    else if (end !== undefined) {
+      const selection = document.getSelection()!;
+      const node = selection.focusNode!;
+      const offset = selection.focusOffset;
+      const id = bob.editor.surface!.session.paragraphIds()[0]!;
+      bob.editor.surface!.setSelection({
+        anchor: { paragraphId: id, offset: start },
+        head: { paragraphId: id, offset: end },
+      });
+      if (removed !== undefined) {
+        bob.editor.surface!.deleteBackward();
+        check(removed);
+        await settle();
+      }
+      expect(bob.editor.exec({ type: 'insertText', text: inserted }).ok).toBe(true);
+      selection.setBaseAndExtent(node, offset, node, offset);
+    } else remoteEdit(bob, 0, start, inserted);
+    check(before);
+    await settle();
+
+    const content = run.closest('.docx-page-content')!;
+    run.closest('.docx-paragraph-fragment')!.remove();
+    const text = document.createTextNode('文');
+    content.append(text);
+    document.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+    pages.dispatchEvent(new InputEvent('input', { bubbles: true, data: '文' }));
+    pages.dispatchEvent(compositionEvent('compositionend', '文'));
+    check(after);
+    expect(alice.editor.surface!.state().selection.head.offset).toBe(after.indexOf('文') + 1);
+    if (inserted === 'c') {
+      const xml = serializeOoxmlPart(alice.editor.surface!.session.part());
+      expect(xml).toMatch(/<w:ins[^>]*w:author="Bob"[^>]*>.*?>c<\/w:t>/);
+    }
+    expect(text.isConnected).toBe(false);
+    expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+    check(before);
+    expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+    check(after);
+    expect(alice.editor.surface!.state().selection.head.offset).toBe(after.indexOf('文') + 1);
+    const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+    expect(reopened.editor.surface!.session.bodyText()).toBe(after);
+    expect(saveReopenDigest(reopened.editor.surface!.session.currentPackage())).toEqual(
+      saveReopenDigest(bob.editor.surface!.session.currentPackage())
+    );
+    if (name.endsWith('prefix') || name === 'suffix') {
+      expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+      check('文');
+    }
+  });
+}
+
+test('a pruned composition replaces the text inside the active text box', async () => {
+  const peers = await harness.pair(zipDocument(textBox('TEST')));
+  peers.alice.detach();
+  const alice = mount({
+    document: peers.alice.room.document,
+    modules: [collaborationModule({ session: peers.alice.room.session })],
+  });
+  const [match] = alice.editor.findMatches('TEST');
+  const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  expect(alice.editor.surface!.setActiveScope(match!.scope!)).toBe(true);
+  const paragraphId = match!.blockId;
+  alice.editor.surface!.setSelection({
+    anchor: { paragraphId, offset: 0 },
+    head: { paragraphId, offset: 4 },
+  });
+  pages.dispatchEvent(compositionEvent('compositionstart'));
+  const run = composeStep(alice, '', 'n');
+  const box = run.closest('.docx-drawing-textbox-content')!;
+  run.closest('.docx-paragraph-fragment')!.remove();
+  const text = document.createTextNode('文');
+  box.append(text);
+  document.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+  pages.dispatchEvent(compositionEvent('compositionend', '文'));
+  peers.alice.room.session.flushPendingJournals();
+  expect(alice.editor.findMatches('文')).toHaveLength(1);
+  expect(alice.editor.findMatches('TEST')).toHaveLength(0);
+  expect(text.isConnected).toBe(false);
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(alice.editor.findMatches('TEST')).toHaveLength(1);
 });
