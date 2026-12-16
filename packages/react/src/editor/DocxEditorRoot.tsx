@@ -226,10 +226,11 @@ export interface DocxEditorRootProps {
    */
   lockedControlNavigation?: LockedControlNavigation;
 
-  /** Fired once per instance, after it is published to the tree (and after any
-   *  `DocxEditor.Content` in the same commit has attached its mount point). A large
-   *  document mounts behind one painted frame; `onReady` fires AFTER that mount lands,
-   *  so scrolling or selecting from it works on any document size. */
+  /**
+   * Runs once per instance after any `DocxEditor.Content` in the same commit attaches.
+   * For a scheduled open, the callback waits for the document to mount or the editor to refuse it.
+   * Check `editor.snapshot().openFailure` before you scroll or select text.
+   */
   onReady?: (editor: Editor) => void;
   /** Fired when the document changes (revision + identity deltas, not bytes). */
   onChange?: (change: DocumentChange) => void;

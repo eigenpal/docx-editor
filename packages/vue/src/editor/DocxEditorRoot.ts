@@ -70,6 +70,7 @@ const ContentControlProvider = defineComponent({
 
 /** @public Lifecycle listeners for {@link provideDocxEditor}; bind on {@link DocxEditorRoot}. */
 export interface DocxEditorRootListeners {
+  /** Receives the instance even if the editor refuses the file. Check `editor.snapshot().openFailure` before document operations. */
   onReady?: (editor: Editor) => void;
   onChange?: (change: DocumentChange) => void;
   onFontError?: (error: EditorFontError) => void;

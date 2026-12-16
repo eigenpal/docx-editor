@@ -97,7 +97,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts()` to keep one identity. F
 
 | Event | Payload | Description |
 | --- | --- | --- |
-| `@ready` | `editor: Editor` | The editor and content mount are ready. |
+| `@ready` | `editor: Editor` | Receives the editor instance even if the editor refuses the file. Check `editor.snapshot().openFailure` before document operations. |
 | `@change` | `change: DocumentChange` | A mutation completed. The payload has revision and identity changes, not bytes. |
 | `@save` | none | The packaged Save action ran. Read bytes through the ref. |
 | `@open` | none | The packaged Open action ran. |
