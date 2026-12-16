@@ -6253,6 +6253,8 @@ export function mountPaginatedSurface(
     () => container,
     {
       pages: () => pagesLayer,
+      listeners: hostListeners,
+      timers,
       now,
       destroyed: () => destroyed,
       snapshot: () => snapshotBodyPrefix(layoutSession),

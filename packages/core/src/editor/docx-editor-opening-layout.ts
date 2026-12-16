@@ -80,6 +80,14 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
   if (!progressiveOpenPending(surface)) return;
   const slice = (): void => {
     if (hooks.current() !== surface) return;
+    // Input can arrive while a task is queued. Check when the task runs so a
+    // click or key can paint before another layout step. Synchronous reads
+    // and reveals that need more pages can still finish the work directly.
+    const wait = progressiveOpenWait(surface);
+    if (wait) {
+      void wait.then(() => schedule(surface, slice, hooks.view()));
+      return;
+    }
     // Select All and document-end navigation can finish layout between tasks.
     // A refresh still needs its completion signal to release the write guard.
     if (
@@ -89,10 +97,7 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
       hooks.settled();
       return;
     }
-    // Resume after the font request or typing pause, without polling in empty tasks.
-    const wait = progressiveOpenWait(surface);
-    if (wait) void wait.then(() => schedule(surface, slice, hooks.view()));
-    else schedule(surface, slice, hooks.view());
+    schedule(surface, slice, hooks.view());
   };
   schedule(surface, slice, hooks.view());
 }

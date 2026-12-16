@@ -2,6 +2,7 @@
 // prefixes and publishes the same pagination.
 
 import { describe, expect, test } from 'bun:test';
+import { continueOpeningLayout } from '../docx-editor-opening-layout.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
 import {
   bodyBlockWeight,
@@ -40,6 +41,67 @@ describe('nextPrefixLimit', () => {
 });
 
 describe('painting a longer document while typing', () => {
+  test('a queued layout step lets this editor paint toolbar and keyboard feedback first', async () => {
+    const root = document.createElement('div');
+    root.className = 'docx-editor';
+    const button = document.createElement('button');
+    const container = document.createElement('div');
+    root.append(button, container);
+    document.body.append(root);
+    try {
+      const mounted = mountPaginatedSurface(container, docx(bodyParagraph('A').repeat(96)), {
+        progressiveOpen: true,
+      } as Parameters<typeof mountPaginatedSurface>[2]);
+      if (!mounted.ok) throw new Error(mounted.reason);
+      const { surface } = mounted;
+      try {
+        const tasks: Array<() => void> = [];
+        const view = {
+          scheduler: {
+            postTask(run: () => void) {
+              tasks.push(run);
+              return Promise.resolve();
+            },
+          },
+        } as unknown as Window;
+        let steps = 0;
+        continueOpeningLayout(surface, {
+          current: () => surface,
+          view: () => view,
+          slice: (run) => {
+            steps++;
+            return run();
+          },
+          settled() {},
+        });
+        document.body.click();
+        expect(progressiveOpenWait(surface)).toBeNull();
+        button.click();
+        const frame = progressiveOpenWait(surface);
+        expect(frame).not.toBeNull();
+        tasks.shift()!();
+        expect(steps).toBe(0);
+        expect(tasks).toHaveLength(0);
+        await frame;
+        expect(tasks).toHaveLength(1);
+        expect(progressiveOpenWait(surface)).toBeNull();
+        const pages = container.querySelector('.docx-pages')!;
+        pages.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+        const keyFrame = progressiveOpenWait(surface);
+        expect(keyFrame).not.toBeNull();
+        expect(completeProgressiveOpen(surface)).toBe(true);
+        tasks.shift()!();
+        expect(steps).toBe(0);
+        await keyFrame;
+        expect(tasks).toHaveLength(0);
+      } finally {
+        surface.destroy();
+      }
+    } finally {
+      root.remove();
+    }
+  });
+
   test('only a burst delays the next task and time already spent counts', async () => {
     let now = 0;
     const waits: number[] = [];

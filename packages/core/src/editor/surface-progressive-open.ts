@@ -9,7 +9,9 @@ import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
-import type { HostTimers } from './host-realm.ts';
+import { isElementNode, type HostTimers } from './host-realm.ts';
+import { afterNextPaint } from './surface-composition-commit.ts';
+import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { showOpeningIndicator } from './surface-opening-indicator.ts';
 
 /** Upper bound for the first layout and its font scan. Keep short paragraphs on screen. */
@@ -18,7 +20,7 @@ export const PROGRESSIVE_OPEN_FIRST_BLOCKS = 64;
 /** A surface's opening step; `force` runs it even while an IME composition is open. */
 type OpeningStep = (budgetMs: number, force?: boolean) => boolean;
 const steps = new WeakMap<object, OpeningStep>();
-/** What a surface's opening waits for before its next step can go on; see `progressiveOpenWait`. */
+/** What a surface's opening waits for before its next step can go on. */
 const waits = new WeakMap<object, () => Promise<void> | null>();
 
 /** A reveal waiting for the opening to lay out its target; see {@link revealWhenLaidOut}. */
@@ -60,7 +62,7 @@ export function continueProgressiveOpen(surface: object, budgetMs: number): bool
 }
 
 /**
- * What `surface`'s opening waits for before its next step can go on (fonts or typing), or
+ * What `surface`'s opening waits for before its next step can go on (fonts or input), or
  * null. A driver runs the next step once it settles, instead of polling a step that only waits.
  */
 export function progressiveOpenWait(surface: object): Promise<void> | null {
@@ -177,6 +179,8 @@ export interface OpeningSlicesHost {
   publish(layout: unknown): void;
   /** The pages layer: it takes the reader's input, and moves with the surface. */
   pages(): HTMLElement;
+  listeners: SurfaceHostListeners;
+  timers: HostTimers;
   /** Whether input waits; a slice then ends early so the input runs first. */
   inputPending(): boolean;
   /**
@@ -322,6 +326,30 @@ export function startOpeningSlices(
   const inputs = ['pointerdown', 'keydown', 'wheel'] as const;
   const target = host.pages();
   for (const type of inputs) target.addEventListener(type, dropReveal, { capture: true });
+  // A background task can run between an event and the frame that shows its
+  // result. Leave that frame to the key or control, including toolbar siblings
+  // of the pages. Listen only for this opening and follow the host window.
+  let feedback: Promise<void> | null = null;
+  const allowPaint = (event: Event): void => {
+    if (feedback) return;
+    const root = container();
+    const here = event
+      .composedPath()
+      .some(
+        (node) =>
+          node === root ||
+          (isElementNode(node) && node.classList.contains('docx-editor') && node.contains(root))
+      );
+    if (!here) return;
+    feedback = new Promise((resolve) => {
+      afterNextPaint(host.timers, () => {
+        feedback = null;
+        resolve();
+      });
+    });
+  };
+  const gestures = ['pointerdown', 'keydown', 'beforeinput', 'click'] as const;
+  const removals = gestures.map((type) => host.listeners.onDocument(type, allowPaint, true));
   let stopped = false;
   const stop = (): void => {
     if (stopped) return;
@@ -333,6 +361,7 @@ export function startOpeningSlices(
     rollback = null;
     nextLimit = null;
     for (const type of inputs) target.removeEventListener(type, dropReveal, true);
+    for (const remove of removals) remove();
     container().removeAttribute('data-docx-opening-preview');
     if (!host.busy()) container().removeAttribute('data-docx-layout-pending');
     indicator.remove();
@@ -341,7 +370,7 @@ export function startOpeningSlices(
     const fonts = host.fontsWaiting?.();
     if (fonts) return fonts;
     if (pendingReveals.has(surface)) return null;
-    return host.typingWait?.() ?? null;
+    return host.typingWait?.() ?? feedback;
   });
   registerProgressiveOpen(surface, (budgetMs, force) => {
     const done = step(budgetMs, force);
