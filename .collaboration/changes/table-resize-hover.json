@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor showed a full resize guide whenever the pointer crossed a divider.",
+  "after": "The editor delays the local guide and keeps it visible across rows and remote text edits.",
+  "reason": "Hover state stays in the local editor. Drags use the existing resize commands and shared document format.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-interaction.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-span-resize.test.ts"
+  ],
+  "changeset": "table-resize-guides",
+  "migration": null
+}

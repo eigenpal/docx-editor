@@ -35,8 +35,8 @@ const LINK_URL = 'https://example.test/from-a-header';
 /** A one-row, two-column table. */
 const TABLE =
   '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
-  '<w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>' +
-  '<w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  '<w:tr><w:tc><w:p><w:r><w:t>abc</w:t></w:r></w:p></w:tc>' +
+  '<w:tc><w:p><w:r><w:t>def</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
 
 /** An external hyperlink run. */
 const LINK =

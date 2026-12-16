@@ -56,10 +56,11 @@ test('resizing below merged headers converges with concurrent edits, history, de
       }
     )
   );
+  const aliceContainer = document.createElement('div');
   const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
     const editor = createDocxEditor({
-      container: document.createElement('div'),
+      container: peer === peers.alice ? aliceContainer : document.createElement('div'),
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
     });
@@ -122,11 +123,31 @@ test('resizing below merged headers converges with concurrent edits, history, de
   };
   peers.pause();
   resize();
+  // A remote text change must keep the active guide on the unchanged second divider.
+  const table = tableOf(alice);
+  const row = table.rows[1]!;
+  const origin = alice.surface!.layout().pages[0]!.contentBox;
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const pages = aliceContainer.querySelector<HTMLElement>('.docx-pages')!;
+  pages.dispatchEvent(
+    new PointerEvent('pointermove', {
+      bubbles: true,
+      pointerId: 1,
+      clientX: (origin.x + table.box.x + table.columnEdges[2]!) * scale,
+      clientY: (origin.y + row.box.y + row.box.height / 2) * scale,
+    })
+  );
+  const guide = () => aliceContainer.querySelector<HTMLElement>('.docx-table-divider-handle');
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const activeGuide = guide();
+  expect(activeGuide?.dataset.active).toBe('true');
   bob.surface!.type('Concurrent');
   sync();
   peers.resume();
   converge();
   expect(alice.findMatches('Concurrent')).toHaveLength(1);
+  expect(guide()).toBe(activeGuide);
+  expect(guide()?.dataset.active).toBe('true');
   expect(tableOf(alice).columnEdges[1]).toBeCloseTo(120, 4);
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();

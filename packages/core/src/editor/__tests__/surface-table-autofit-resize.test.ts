@@ -78,13 +78,19 @@ function tableFragment(surface: PaginatedSurface) {
   return fragment;
 }
 
-function pointerAt(surface: PaginatedSurface, x: number, y: number, type: string): PointerEvent {
+function pointerAt(
+  surface: PaginatedSurface,
+  x: number,
+  y: number,
+  type: string,
+  buttons = 0
+): PointerEvent {
   const box = surface.layout().pages[0]!.contentBox;
   return new PointerEvent(type, {
     bubbles: true,
     cancelable: true,
     button: 0,
-    buttons: type === 'pointermove' ? 1 : 0,
+    buttons,
     pointerId: 1,
     pointerType: 'mouse',
     clientX: box.x + x,
@@ -114,8 +120,8 @@ async function dragDivider(
     plans.push(plan);
     return original(plan);
   };
-  handle.dispatchEvent(pointerAt(mounted.surface, x, y, 'pointerdown'));
-  document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointermove'));
+  handle.dispatchEvent(pointerAt(mounted.surface, x, y, 'pointerdown', 1));
+  document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointermove', 1));
   document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointerup'));
   expect(plans.length).toBe(1);
   return plans[0]!;

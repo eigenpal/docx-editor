@@ -218,7 +218,7 @@ describe('surface table interaction furniture', () => {
     expect(furniture.style.pointerEvents).toBe('none');
   });
 
-  test('hover reveals a blue divider handle and resize cursor immediately', () => {
+  test('the resize cursor appears immediately and the full guide waits for hover', async () => {
     const { pages, furniture, surface } = mount(TABLE);
     const layout = surface.layout();
     const table = tableOnPage(layout);
@@ -228,7 +228,93 @@ describe('surface table interaction furniture', () => {
     const handle = furniture.querySelector<HTMLElement>('.docx-table-divider-handle');
     expect(handle).not.toBeNull();
     expect(handle!.style.cursor).toBe('col-resize');
+    expect(handle!.dataset.active).toBeUndefined();
+    expect(parseFloat(handle!.style.height)).toBeCloseTo(table.box.height);
+    await new Promise((resolve) => setTimeout(resolve, 350));
     expect(handle!.dataset.active).toBe('true');
+    const next = table.rows[1]!;
+    pages.dispatchEvent(pointer('pointermove', x, next.box.y + next.box.height / 2));
+    expect(furniture.firstElementChild).toBe(handle);
+    expect(handle!.dataset.active).toBe('true');
+    pages.dispatchEvent(pointer('pointermove', x + 20, y));
+    expect(furniture.childElementCount).toBe(0);
+    surface.destroy();
+  });
+
+  test('crossing dividers during selection cancels hover and leaves no delayed guide', async () => {
+    const { pages, furniture, surface } = mount(TABLE);
+    const table = tableOnPage(surface.layout());
+    const x = table.box.x + table.columnEdges[1]!;
+    const y = table.box.y + table.rows[0]!.box.height / 2;
+    pages.dispatchEvent(pointer('pointermove', x, y));
+    const handle = furniture.firstElementChild as HTMLElement;
+    expect(handle).not.toBeNull();
+    pages.dispatchEvent(pointer('pointermove', x, y, { buttons: 1 }));
+    expect(furniture.childElementCount).toBe(0);
+    pages.dispatchEvent(
+      pointer('pointermove', x, table.rows[0]!.box.y + table.rows[0]!.box.height, { buttons: 1 })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(handle.dataset.active).toBeUndefined();
+    expect(furniture.childElementCount).toBe(0);
+    surface.destroy();
+  });
+
+  test('a narrow fixed grid hides an immovable divider but keeps the outer edge', () => {
+    // The questionnaire uses 56 and 120 twips for adjacent grid columns.
+    const xml = TABLE.replace('<w:tbl>', '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>')
+      .replaceAll('w:w="3000"/><w:gridCol w:w="3000"', 'w:w="56"/><w:gridCol w:w="120"')
+      .replaceAll('<w:tcW w:w="3000" w:type="dxa"/>', '');
+    const { surface, pages, furniture } = mount(xml);
+    const table = tableOnPage(surface.layout());
+    const y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
+    pages.dispatchEvent(pointer('pointermove', table.box.x + table.columnEdges[1]!, y));
+    expect(furniture.childElementCount).toBe(0);
+    pages.dispatchEvent(pointer('pointermove', table.box.x + table.columnEdges[2]!, y));
+    expect(furniture.querySelector('.docx-table-edge-handle-right')).not.toBeNull();
+    document.dispatchEvent(new Event('scroll'));
+    expect(furniture.childElementCount).toBe(0);
+    surface.destroy();
+  });
+
+  test('leaving the window or losing focus clears hover but preserves a captured drag', () => {
+    const { surface, pages, furniture } = mount(TABLE);
+    const table = tableOnPage(surface.layout());
+    const x = table.box.x + table.columnEdges.at(-1)!;
+    const y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
+    const hover = () => pages.dispatchEvent(pointer('pointermove', x, y));
+    hover();
+    const handle = furniture.firstElementChild!;
+    expect(handle).not.toBeNull();
+    pages.dispatchEvent(
+      pointer('pointermove', x, table.rows[1]!.box.y + table.rows[1]!.box.height / 2)
+    );
+    expect(furniture.firstElementChild).toBe(handle);
+    document.dispatchEvent(pointer('pointerout', x, y));
+    expect(furniture.childElementCount).toBe(0);
+    hover();
+    expect(furniture.childElementCount).toBe(1);
+    window.dispatchEvent(new Event('blur'));
+    expect(furniture.childElementCount).toBe(0);
+    hover();
+    furniture.firstElementChild!.dispatchEvent(pointer('pointerdown', x, y));
+    document.dispatchEvent(pointer('pointerout', x, y));
+    window.dispatchEvent(new Event('blur'));
+    expect(furniture.querySelector('.docx-table-resize-preview')).not.toBeNull();
+    document.dispatchEvent(pointer('pointercancel', x, y));
+    surface.destroy();
+  });
+
+  test('a missing grid width prevents a column drag even when autofit paints the column', () => {
+    const { surface, pages, furniture } = mount(
+      TABLE.replace('<w:gridCol w:w="3000"/>', '<w:gridCol/>')
+    );
+    const table = tableOnPage(surface.layout());
+    const x = table.box.x + table.columnEdges[1]!;
+    const y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
+    pages.dispatchEvent(pointer('pointermove', x, y));
+    expect(furniture.childElementCount).toBe(0);
+    surface.destroy();
   });
 
   test('hover reveals a horizontal row resize handle and drag commits row height', () => {
@@ -240,7 +326,7 @@ describe('surface table interaction furniture', () => {
     const handle = mounted.furniture.querySelector<HTMLElement>('.docx-table-row-divider-handle');
     expect(handle).not.toBeNull();
     expect(handle!.style.cursor).toBe('row-resize');
-    expect(handle!.dataset.active).toBe('true');
+    expect(handle!.dataset.active).toBeUndefined();
 
     const plans: TableCommandPlan[] = [];
     const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
@@ -249,6 +335,7 @@ describe('surface table interaction furniture', () => {
       return original(plan);
     };
     handle!.dispatchEvent(pointer('pointerdown', x, edgeY));
+    expect(mounted.furniture.querySelector('.docx-table-resize-preview')).not.toBeNull();
     document.dispatchEvent(pointer('pointermove', x, edgeY + 12, { buttons: 1 }));
     document.dispatchEvent(pointer('pointerup', x, edgeY + 12));
 
@@ -396,6 +483,8 @@ describe('surface table interaction furniture', () => {
     handle.dispatchEvent(pointer('pointerdown', edgeX, y));
     document.dispatchEvent(pointer('pointerup', edgeX, y));
     expect(commits).toBe(0);
+    mounted.pages.dispatchEvent(pointer('pointermove', edgeX, y));
+    expect(mounted.furniture.querySelector('.docx-table-divider-handle')).not.toBeNull();
   });
 
   test('Escape and pointercancel cancel resize without commit', async () => {
@@ -623,11 +712,15 @@ describe('surface table interaction furniture', () => {
     const table = tableOnPage(layout);
     const edgeX = table.box.x + table.columnEdges[1]!;
     const y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    await revealDividerAt(mounted, 0, edgeX, y);
+    const handle = await revealDividerAt(mounted, 0, edgeX, y);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(handle.dataset.active).toBe('true');
     const revisionBefore = layout.revision;
     mounted.surface.type('x');
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(mounted.surface.layout().revision).toBeGreaterThan(revisionBefore);
+    expect(mounted.furniture.firstElementChild).toBe(handle);
+    expect(handle.dataset.active).toBe('true');
     expect(mounted.furniture.querySelector('.docx-table-divider-handle')).not.toBeNull();
     mounted.pages.dispatchEvent(pointerAtPageContent(mounted.surface, mounted.pages, 0, edgeX, y));
     await new Promise((resolve) => setTimeout(resolve, 20));

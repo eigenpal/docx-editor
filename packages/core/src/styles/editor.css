@@ -2254,86 +2254,31 @@ a.docx-hyperlink:focus-visible {
   * LAYOUT TABLE COLUMN RESIZE
   * ============================================================================ */
 
-.docx-editor .layout-table-resize-handle {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
-.docx-editor .layout-table-resize-handle[data-active='true'] {
-  background-color: transparent;
+.docx-editor .layout-table-resize-handle[data-active='true']::after,
+.docx-editor .layout-table-edge-handle-right[data-active='true']::after,
+.docx-editor .layout-table-row-resize-handle[data-active='true']::after {
+  content: '';
+  position: absolute;
+  background-color: var(--doc-primary);
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .docx-editor .layout-table-resize-handle[data-active='true']::after,
 .docx-editor .layout-table-edge-handle-right[data-active='true']::after {
-  content: '';
-  position: absolute;
   top: 0;
   bottom: 0;
   left: 50%;
   width: 2px;
-  background-color: var(--doc-primary);
-  opacity: 0.75;
-  pointer-events: none;
   transform: translateX(-50%);
 }
 
-.docx-editor .layout-table-resize-handle:hover,
-.docx-editor .layout-table-resize-handle.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-resize-handle:hover::after,
-.docx-editor .layout-table-resize-handle.dragging::after {
-  opacity: 1;
-}
-
-/* Row resize handles */
-.docx-editor .layout-table-row-resize-handle {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
 .docx-editor .layout-table-row-resize-handle[data-active='true']::after {
-  content: '';
-  position: absolute;
   top: 50%;
   right: 0;
   left: 0;
   height: 2px;
-  background-color: var(--doc-primary);
-  opacity: 0.75;
-  pointer-events: none;
   transform: translateY(-50%);
-}
-
-.docx-editor .layout-table-row-resize-handle:hover,
-.docx-editor .layout-table-row-resize-handle.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-row-resize-handle:hover::after,
-.docx-editor .layout-table-row-resize-handle.dragging::after {
-  opacity: 1;
-}
-
-/* Right edge handle */
-.docx-editor .layout-table-edge-handle-right {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
-.docx-editor .layout-table-edge-handle-right[data-active='true'] {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-edge-handle-right:hover,
-.docx-editor .layout-table-edge-handle-right.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-edge-handle-right:hover::after,
-.docx-editor .layout-table-edge-handle-right.dragging::after {
-  opacity: 1;
 }
 
 /* Outline heading hover */
