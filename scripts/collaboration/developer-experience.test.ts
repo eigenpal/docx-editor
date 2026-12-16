@@ -259,3 +259,41 @@ test('a closed worker input rejects the request without crashing the parent', ()
     expect(result.stdout).toContain('input-error-code: ERR_STREAM_WRITE_AFTER_END');
   }
 });
+
+test('migration notes link to the selected guide without prescribing a manual conversion', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, '.changeset'));
+  mkdirSync(join(dir, 'docs/site/content/pro'), { recursive: true });
+  writeFileSync(
+    join(dir, 'docs/site/content/pro/collaboration-versions.mdx'),
+    '## Upgrade rooms\n'
+  );
+  const result = invoke(dir, 'cli.mjs', [
+    'change',
+    '--id',
+    'shared-rules',
+    '--impact',
+    'migration-required',
+    '--before',
+    'The participants use the old rules.',
+    '--after',
+    'The participants use different rules.',
+    '--reason',
+    'The two releases cannot interpret the same state.',
+    '--fields',
+    'repairVersion',
+    '--tests',
+    'scripts/collaboration/policy.test.ts',
+    '--migration',
+    'upgrade-rooms',
+    '--summary',
+    'Participants agree on the paragraph order.',
+  ]);
+  expect(result.status).toBe(0);
+  const note = readFileSync(join(dir, '.changeset/shared-rules.md'), 'utf8');
+  expect(note).toContain('Breaking collaboration upgrade');
+  expect(note).toContain(
+    'https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms)'
+  );
+  expect(note).not.toContain('reseed fresh rooms');
+});

@@ -1,6 +1,6 @@
 import { lastTransactionWroteBoundStore } from './bound-value-write-back.ts';
 import { registerUndoHistoryPosition } from './undo-history-position.ts';
-import { storyRefOfPart } from './package-story-ref.ts';
+import { storyRefOfPart, type StoryTargetRejection } from './package-story-ref.ts';
 import { capturePackageSelections, selectionForHistory } from './package-history-selection.ts';
 // Package-aware mutation coordinator for editable story parts (body + headers/footers +
 // notes parts).
@@ -101,6 +101,7 @@ import {
   type FragmentPasteResult,
 } from './tree-package-fragment.ts';
 import type { ImageDecodePort, SupportedImageMime } from '../package/image-resources.ts';
+import { trackCommentIds } from './comment-id-history.ts';
 import {
   packageTransactionPublished,
   runObservedStoreTransaction,
@@ -128,22 +129,7 @@ export type StoryScope =
   | { readonly kind: 'headerFooter'; readonly rId: string }
   | { readonly kind: 'notesPart'; readonly noteKind: NoteKind };
 
-/**
- * Why a story scope could not be resolved to a part.
- *
- * Several of these are FILE-hostile shapes rather than caller mistakes:
- * `external-relationship` and `bad-relationship-target` are how a crafted document tries to
- * point a story at something outside the package, and both are refused rather than followed.
- */
-export type StoryTargetRejection =
-  | 'unknown-scope'
-  | 'dangling-relationship'
-  | 'wrong-relationship-type'
-  | 'external-relationship'
-  | 'bad-relationship-target'
-  | 'missing-part'
-  | 'not-a-story-part'
-  | 'too-many-story-stores';
+export type { StoryTargetRejection } from './package-story-ref.ts';
 
 /** A story scope resolved to a part, or the typed reason it could not be. */
 export type StoryResolveResult =
@@ -261,6 +247,7 @@ export class TreePackageStore {
       },
     });
     // Body is always open; HF stores are opened lazily and count against the cap.
+    trackCommentIds(this); // Ids a new comment must not take: `comment-id-history.ts`.
   }
 
   get packageRevision(): number {

@@ -1,18 +1,26 @@
 ---
 title: 'DOCX collaboration reference'
-description: 'Configure providers, check format compatibility, and recover from room migration errors.'
+description: 'Configure providers, automate room migration with the Hocuspocus bridge, check format compatibility, and recover from migration errors.'
 category: 'Pro'
 order: 64
 seoTitle: 'DOCX collaboration API reference'
 ---
+
+<Callout>
+
+**Zero-maintenance migration for eligible rooms**
+
+We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. You don't need a migration script.
+
+Before you switch formats, [check compatibility](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment), verify backups, and recover unsent edits.
+
+</Callout>
 
 This reference covers Pro collaboration providers, server rooms, presence, recovery, and limits. For a first setup, see the [real-time collaboration quickstart](/docs/2.x/collaboration).
 
 The collaboration module from [`@docx-editor.dev/pro`](/docs/2.x/pro) replicates the full DOCX package through Yjs. Without the module, the editor attaches no replica, local undo stays active, and `snapshot().collaborationStatus` is `'inactive'`.
 
 Before you deploy, add client admission checks and saved-room validation. On a Hocuspocus server, [`collaborationServerExtension`](#run-a-room-server) does both. For other servers, see [Collaboration versions and upgrades](/docs/2.x/pro/collaboration-versions).
-
-Before updating an existing deployment, [compare collaboration formats and check bridge support](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment). A minor package update can require room migration.
 
 ## Install the packages
 
@@ -564,14 +572,14 @@ Use this only between releases of one collaboration format. A client of another 
 
 ### Plan for the cost of exports and upgrades
 
-The extension exports the room on each load and each store, and an upgrade creates the room again. This work runs on the server's thread, so every room on that process waits. A room state is much larger than its DOCX file. These values are from one laptop:
+The extension exports the room on each load and each store, and an upgrade creates the room again. This work runs on the server's thread, so every room on that process waits. A room state is much larger than its DOCX file. These values are from one laptop. The times were measured with the larger rooms of format 1.5.5.1, so they are an upper limit:
 
 | Document | DOCX size | Room state | Load check | Export on a store | Upgrade on load |
 | --- | --- | --- | --- | --- | --- |
-| Sample document | 75 KB | 4.2 MiB | 0.26 s | 0.16 s | 0.53 s |
-| Document of 1.1 MB | 1.1 MB | 2.2 MiB | 0.42 s | 0.37 s | 1.4 s |
-| Document with many tracked changes | 86 KB | 11 MiB | 2.1 s | 1.9 s | 7.9 s |
-| Document of 521 pages | 416 KB | 46 MiB | 3.1 s | 2.0 s | 7.2 s |
+| Sample document | 75 KB | 3.5 MiB | 0.26 s | 0.16 s | 0.53 s |
+| Document of 1.1 MB | 1.1 MB | 2.0 MiB | 0.42 s | 0.37 s | 1.4 s |
+| Document with many tracked changes | 86 KB | 10.8 MiB | 2.1 s | 1.9 s | 7.9 s |
+| Document of 521 pages | 416 KB | 38 MiB | 3.1 s | 2.0 s | 7.2 s |
 
 A store with no export took 0.02 seconds for the sample document and 0.17 seconds for the 521-page document.
 
@@ -579,7 +587,7 @@ A store with no export took 0.02 seconds for the sample document and 0.17 second
 - **Upgrades.** One upgrade runs for each room, when its first participant opens it after a format change. To keep long upgrades off the server, lower `maxUpgradeStateBytes` and upgrade larger rooms in a [migration job](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
 - **Processes.** One Node.js process runs this work on one core. Put rooms with long documents on their own processes, and route each room to one process.
 - **Memory.** A load holds the room twice while it checks the stored state.
-- **Storage.** A room state holds each XML element and attribute as its own record, so it is about seven times the size of the uncompressed XML. It compresses well: gzip reduced the 4.2 MiB state to 0.46 MiB, and the 46 MiB state to 5 MiB. Compress the state in `save`, and decompress it in `load`.
+- **Storage.** A room state holds each XML element and attribute as its own record, so it is about five times the size of the uncompressed XML. It compresses well: gzip reduced the 3.5 MiB state to 0.43 MiB, and the 38 MiB state to 4.7 MiB. Compress the state in `save`, and decompress it in `load`.
 
 ## Prepare the room document on a server
 

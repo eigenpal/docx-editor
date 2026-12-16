@@ -26,11 +26,32 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * acts only on a group that some peer wrote into.
  */
 
+import { orderMergedParagraphProperties } from '@docx-editor.dev/core/collaboration/replication';
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { rejectDangerousKey } from './limits.ts';
 import { replicaOfLogicalId, type LogicalId } from './identity.ts';
-import { childArrayOf, isNodeMap, namespaceUriOf, readNodeShell } from './schema.ts';
+import {
+  attributeMapKey,
+  childArrayOf,
+  isNodeMap,
+  namespaceIdOf,
+  namespaceUriOf,
+  readNodeShell,
+  unpackAttributeValue,
+} from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
+import {
+  BODY,
+  BODY_SECTION_GROUP,
+  SECTION_PROPERTIES,
+  isSectionProperties,
+  isSectionReference,
+  mergesAttributes,
+  referenceTypeKey,
+  sectionGroupKey,
+  sectionSchemaOrder,
+} from './section-singletons.ts';
 
 /** What the rule needs to know about one child. Null for a child that does not exist. */
 export interface ChildShell {
@@ -39,6 +60,39 @@ export interface ChildShell {
   readonly localName: string;
   /** An element with no children. Absent means it has some, or that nobody asked. */
   readonly empty?: boolean;
+  /** What a part holds one entry for, such as a thread entry's `w15:paraId`. */
+  readonly key?: string;
+  /** A thread entry that marks its comment resolved (`w15:done`). */
+  readonly resolved?: boolean;
+}
+
+/**
+ * A comment's thread entry (`w15:commentEx`), which a part holds once per `w15:paraId`.
+ *
+ * A comment gets its entry from its first reply or its first resolve. Two peers replying at
+ * once each write one for the same paraId, and the thread index then reads the part as
+ * malformed: every resolve, reopen and delete in it is refused, on every replica.
+ */
+export function isThreadEntry(shell: {
+  readonly kind: string;
+  readonly namespaceUri: string;
+  readonly localName: string;
+}): boolean {
+  return (
+    shell.kind === 'generic' &&
+    shell.namespaceUri === W15_NAMESPACE_URI &&
+    shell.localName === 'commentEx'
+  );
+}
+
+/** The paraId a thread entry is kept for, read the way the thread index compares it. */
+export function threadEntryKey(paraId: string): string {
+  return paraId.toUpperCase();
+}
+
+/** Whether a thread entry's `w15:done` value resolves its comment, as the thread index reads it. */
+export function threadEntryResolved(done: string): boolean {
+  return done === '1' || done === 'true' || done === 'on';
 }
 
 /** Known child kinds that one parent kind holds at most once. */
@@ -183,10 +237,12 @@ export function singletonParentKind(
   if (kind !== 'generic') return kind;
   const drawing = drawingRuleKind(kind, namespaceUri, localName);
   if (drawing !== kind) return drawing;
+  if (isSectionProperties(kind, namespaceUri, localName)) return SECTION_PROPERTIES;
   if (localName === 'spPr' && SHAPE_PROPERTY_NAMESPACES.has(namespaceUri ?? ''))
     return 'shapeProperties';
   if (localName === 'ln' && namespaceUri === DRAWINGML_NAMESPACE_URI) return 'lineProperties';
   if (localName === 'bodyPr' && namespaceUri === WPS_NAMESPACE_URI) return 'bodyProperties';
+  if (localName === 'commentsEx' && namespaceUri === W15_NAMESPACE_URI) return 'commentThreads';
   return kind;
 }
 
@@ -277,8 +333,18 @@ const UNIQUE_PROPERTY_PARENTS = new Set([
   'tableProperties',
 ]);
 
+/** Parents that hold one child per key: a thread part, one entry per comment. */
+const KEYED_PARENTS = new Set(['commentThreads']);
+
+/** Parents whose rules `section-singletons.ts` holds: the body and a `w:sectPr`. */
+const SECTION_PARENTS = new Set([BODY, SECTION_PROPERTIES]);
+
 function groupKey(parentKind: string, child: ChildShell): string | null {
+  if (SECTION_PARENTS.has(parentKind)) return sectionGroupKey(parentKind, child);
   if (SINGLETON_KINDS.get(parentKind)?.includes(child.kind)) return `kind:${child.kind}`;
+  if (KEYED_PARENTS.has(parentKind)) {
+    return child.key !== undefined && isThreadEntry(child) ? `thread:${child.key}` : null;
+  }
   const choice = CHOICE_GROUPS.get(parentKind)?.(child);
   if (choice) return choice;
   const unique = UNIQUE_DRAWINGML.get(parentKind);
@@ -303,7 +369,53 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
       CHOICE_GROUPS.has(parentKind) ||
       NOT_ALLOWED.has(parentKind) ||
       UNIQUE_DRAWINGML.has(parentKind) ||
-      UNIQUE_PROPERTY_PARENTS.has(parentKind))
+      UNIQUE_PROPERTY_PARENTS.has(parentKind) ||
+      KEYED_PARENTS.has(parentKind) ||
+      SECTION_PARENTS.has(parentKind))
+  );
+}
+
+/**
+ * The `w14:paraId` of every comment a replica shows, upper-cased (`LiveCommentParaIds`), or
+ * null where no materialized tree is known.
+ */
+export type LiveThreadKeys = ReadonlySet<string> | null;
+
+/** What the thread parts of the last complete pass show, as the journal projection reads it. */
+export interface ShownThreadEntries {
+  /** The comment paraIds whose thread entries the thread parts show. */
+  readonly keys: ReadonlySet<string>;
+  /** The thread part roots (`w15:commentsEx`). The rule applies to their children only. */
+  readonly roots: ReadonlySet<LogicalId>;
+  /**
+   * The keys of the entries that the thread parts hide as orphans. Null when shared state may
+   * hold an orphan that no complete pass hid yet, so a reader scans shared state instead.
+   */
+  readonly orphans: ReadonlySet<string> | null;
+}
+
+/**
+ * Whether a thread entry belongs to no comment, so no replica shows it.
+ *
+ * A comment (ECMA-376 §17.13.4.2, `CT_Comment`) gets its entry from its first resolve or its
+ * first reply. A peer that deletes the comment while offline removes only the entries it saw.
+ * An entry that another peer wrote at the same time stays in shared state with no comment.
+ * `w15:commentEx` is an extension that ECMA-376 does not define, so no subclause covers it.
+ * The rule decides from shared state alone, so every replica hides the same entries, in
+ * every merge order. The delete wins over a concurrent resolve, and undo of the delete shows
+ * the entry again. An entry the source file held stays as loaded.
+ */
+export function orphanThreadEntry(
+  id: string,
+  shell: ChildShell | null,
+  live: ReadonlySet<string>
+): boolean {
+  return (
+    shell !== null &&
+    shell.key !== undefined &&
+    isThreadEntry(shell) &&
+    !live.has(shell.key) &&
+    replicaOfLogicalId(id) !== null
   );
 }
 
@@ -331,10 +443,13 @@ export interface SingletonLayout {
 export function singletonLayout<Id extends string>(
   parent: SingletonParent,
   children: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null,
+  mergedParagraph = false
 ): SingletonLayout | null {
   const kind = parentKindOf(parent);
   if (kind === null || !hasSingletonRules(kind)) return null;
+  const keyed = KEYED_PARENTS.has(kind) ? liveThreadKeys : null;
   const groups = new Map<string, number[]>();
   const seen = new Set<string>();
   const shells: (ChildShell | null)[] = [];
@@ -360,7 +475,12 @@ export function singletonLayout<Id extends string>(
       hidden.add(index);
       continue;
     }
-    // A hidden copy always follows its group's winner, so the first live child is shown.
+    if (keyed && orphanThreadEntry(id, shell, keyed)) {
+      hidden.add(index);
+      continue;
+    }
+    // A hidden copy follows its group's winner, except in a preferred-copy group (a position
+    // value, a resolved thread entry), which has no leading kind to move.
     if (firstShown < 0) firstShown = index;
     const key = groupKey(kind, shell);
     if (key === null) continue;
@@ -375,9 +495,13 @@ export function singletonLayout<Id extends string>(
     if (members.every((index) => replicaOfLogicalId(children[index]!) === null)) continue;
     // A position's value is its text: two peers' undos can restore an element whose value
     // one of them took away, so a copy that still holds one wins over an empty one.
+    // A comment gets two thread entries when one peer resolves it while another adds its
+    // first reply. Each entry is created whole, so the resolved one keeps both intents.
     const preferred = CONTENT_GROUPS.has(key)
       ? (members.find((index) => shells[index]?.empty !== true) ?? members[0]!)
-      : members[0]!;
+      : key.startsWith('thread:')
+        ? (members.find((index) => shells[index]?.resolved === true) ?? members[0]!)
+        : members[0]!;
     const losers = members.filter((index) => index !== preferred);
     for (const index of losers) hidden.add(index);
     companions.set(preferred, losers);
@@ -385,17 +509,36 @@ export function singletonLayout<Id extends string>(
   const leadingKey = LEADING_KIND[kind] ? `kind:${LEADING_KIND[kind]}` : null;
   const leading = leadingKey ? groups.get(leadingKey)?.[0] : undefined;
   const moveLeading = leading !== undefined && firstShown !== leading;
-  // The paragraph mark's `w:rPr` goes after the last shown sibling it may not precede.
+  // The paragraph mark's `w:rPr` goes after the last shown sibling it may not precede, and the
+  // body's `w:sectPr` after the last block a participant placed after it.
   const trailing =
-    kind === 'paragraphProperties' ? groups.get('kind:runProperties')?.[0] : undefined;
+    kind === 'paragraphProperties'
+      ? groups.get('kind:runProperties')?.[0]
+      : kind === BODY
+        ? groups.get(BODY_SECTION_GROUP)?.[0]
+        : undefined;
   let trailAfter = -1;
   if (trailing !== undefined) {
+    const written = replicaOfLogicalId(children[trailing]!) !== null;
     for (let index = trailing + 1; index < children.length; index += 1) {
       const shell = shells[index];
-      if (shell && !hidden.has(index) && !mayFollowMarkProperties(shell)) trailAfter = index;
+      if (!shell || hidden.has(index)) continue;
+      if (kind === BODY) {
+        if (shell.kind === 'textValue' || groupKey(kind, shell) !== null) continue;
+        if (written || replicaOfLogicalId(children[index]!) !== null) trailAfter = index;
+      } else if (!mayFollowMarkProperties(shell)) trailAfter = index;
     }
   }
-  if (hidden.size === 0 && !moveLeading && trailAfter < 0) return null;
+  if (hidden.size === 0 && !moveLeading && trailAfter < 0) {
+    if (mergedParagraph) {
+      const order = mergedParagraphOrder(
+        children.map((_, index) => index),
+        shells
+      );
+      return order ? { order, companions } : null;
+    }
+    return kind === SECTION_PROPERTIES ? sectionLayout(children, shells) : null;
+  }
   // A hidden copy stays hidden at every place its id is listed: an undo or redo can list an
   // id again, and its second listing must not show the copy the rule hid.
   const hiddenIds = new Set<Id>();
@@ -409,16 +552,61 @@ export function singletonLayout<Id extends string>(
     order.push(index);
     if (index === trailAfter) order.push(trailing!);
   }
-  return { order, companions };
+  const sorted = mergedParagraph
+    ? mergedParagraphOrder(order, shells)
+    : kind === SECTION_PROPERTIES
+      ? writtenSchemaOrder(order, children, shells)
+      : null;
+  return { order: sorted ?? order, companions };
+}
+
+/**
+ * A merged w:pPr (CT_PPr, ECMA-376 Part 1 §17.3.1.26) follows the same sequence
+ * as a local property write. Otherwise adding an indent reorders the existing
+ * alignment and takes ownership of its listing. Unknown children keep their slots.
+ */
+function mergedParagraphOrder(
+  order: number[],
+  shells: readonly (ChildShell | null | undefined)[]
+): number[] | null {
+  const sorted = orderMergedParagraphProperties(order, (index) => {
+    const shell = shells[index];
+    return shell?.namespaceUri === WML_NAMESPACE_URI ? shell.localName : undefined;
+  });
+  return sorted === order ? null : [...sorted];
+}
+
+/** `order` in `CT_SectPr` order, when a participant wrote one of its children, or null. */
+function writtenSchemaOrder(
+  order: readonly number[],
+  children: readonly string[],
+  shells: readonly (ChildShell | null | undefined)[]
+): number[] | null {
+  if (!order.some((index) => replicaOfLogicalId(children[index]!) !== null)) return null;
+  return sectionSchemaOrder(order, shells);
+}
+
+/** The layout of a `w:sectPr` that no conflict changes, or null when it shows as listed. */
+function sectionLayout(
+  children: readonly string[],
+  shells: readonly (ChildShell | null | undefined)[]
+): SingletonLayout | null {
+  const order = writtenSchemaOrder(
+    children.map((_, index) => index),
+    children,
+    shells
+  );
+  return order ? { order, companions: new Map() } : null;
 }
 
 /** The indexes of `children` a replica shows, in order, or null when nothing changes. */
 function visibleChildOrder<Id extends string>(
   parentKind: SingletonParent,
   children: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys
 ): readonly number[] | null {
-  return singletonLayout(parentKind, children, shellOf)?.order ?? null;
+  return singletonLayout(parentKind, children, shellOf, liveThreadKeys)?.order ?? null;
 }
 
 /** One live child's shell from shared state, or null for a tombstone or an absent record. */
@@ -427,11 +615,38 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
   const record = registry.schema.nodes.get(id);
   if (!isNodeMap(record)) return null;
   const shell = readNodeShell(record);
-  return {
+  const child: ChildShell = {
     kind: shell.kind,
     namespaceUri: namespaceUriOf(registry.schema.namespaces, shell.namespaceId),
     localName: shell.localName,
     ...(childArrayOf(record)?.length === 0 ? { empty: true } : {}),
+  };
+  if (isSectionReference(child)) {
+    const type = registry.schema.attributes.get(
+      attributeMapKey(id, namespaceIdOf(WML_NAMESPACE_URI), 'type')
+    );
+    return {
+      ...child,
+      key: referenceTypeKey(
+        typeof type === 'string' ? unpackAttributeValue(type).value : undefined
+      ),
+    };
+  }
+  if (!isThreadEntry(child)) return child;
+  const paraId = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
+  );
+  // A peer can store any value here; the attribute index skips one that is not a string.
+  if (typeof paraId !== 'string') return child;
+  const done = registry.schema.attributes.get(
+    attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'done')
+  );
+  const resolved =
+    typeof done === 'string' && threadEntryResolved(unpackAttributeValue(done).value);
+  return {
+    ...child,
+    key: threadEntryKey(unpackAttributeValue(paraId).value),
+    ...(resolved ? { resolved: true } : {}),
   };
 }
 
@@ -439,9 +654,10 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
 export function partitionChildIds<Id extends string>(
   parentKind: SingletonParent,
   childIds: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null
 ): { readonly shown: readonly Id[]; readonly hidden: readonly Id[] } {
-  const order = visibleChildOrder(parentKind, childIds, shellOf);
+  const order = visibleChildOrder(parentKind, childIds, shellOf, liveThreadKeys);
   if (!order) return { shown: childIds, hidden: [] };
   const shown = order.map((index) => childIds[index]!);
   // A repeated id stays shown once; only a losing copy is hidden.
@@ -461,19 +677,38 @@ export const MERGED_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether the copies of this container merge (`MERGED_KINDS`). A `w:sectPr` merges too: each
+ * concurrent copy of the body's own holds only what its author wrote. A `w:pgMar` merges its
+ * sides (`section-singletons.ts`).
+ */
+export function mergesCopies(shell: {
+  readonly kind: string;
+  readonly namespaceUri?: string;
+  readonly localName?: string;
+}): boolean {
+  return (
+    MERGED_KINDS.has(shell.kind) ||
+    isSectionProperties(shell.kind, shell.namespaceUri, shell.localName) ||
+    mergesAttributes({ namespaceUri: '', localName: '', ...shell })
+  );
+}
+
+/**
  * `partitionChildIds`, plus, for each shown property container that won a concurrent group,
  * the hidden copies whose children it also shows, after its own.
  */
 export function partitionWithMerges<Id extends string>(
   parentKind: SingletonParent,
   childIds: readonly Id[],
-  shellOf: (id: Id) => ChildShell | null
+  shellOf: (id: Id) => ChildShell | null,
+  liveThreadKeys: LiveThreadKeys = null,
+  mergedParagraph = false
 ): {
   readonly shown: readonly Id[];
   readonly hidden: readonly Id[];
   readonly merges: ReadonlyMap<Id, readonly Id[]> | null;
 } {
-  const layout = singletonLayout(parentKind, childIds, shellOf);
+  const layout = singletonLayout(parentKind, childIds, shellOf, liveThreadKeys, mergedParagraph);
   if (!layout) return { shown: childIds, hidden: [], merges: null };
   const shown = layout.order.map((index) => childIds[index]!);
   const kept = new Set(shown);
@@ -493,7 +728,7 @@ function containerMerges<Id extends string>(
   let merges: Map<Id, readonly Id[]> | null = null;
   for (const [winner, losers] of layout.companions) {
     const shell = shellOf(childIds[winner]!);
-    if (!shell || !MERGED_KINDS.has(shell.kind)) continue;
+    if (!shell || !mergesCopies(shell)) continue;
     merges ??= new Map();
     merges.set(
       childIds[winner]!,

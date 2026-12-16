@@ -260,10 +260,7 @@ describe.each(ORDERS)('concurrent writes to a missing body w:sectPr (%s)', (_, c
     }
   });
 
-  // Known data loss: one participant's change does not survive (#2679). The fix changes the
-  // collaboration format, so it is on the collaboration-format-next branch. When that branch
-  // merges, this test passes: remove `failing` then.
-  test.failing('both participants keep their change (#2679)', async () => {
+  test('both participants keep their change (#2679)', async () => {
     const { alice, bob, sync, pause, resume } = await pair(clientIds, NO_BREAK);
     pause();
     expect(alice.exec({ type: 'setPageSetup', orientation: 'landscape' }).ok).toBe(true);

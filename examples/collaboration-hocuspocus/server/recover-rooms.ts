@@ -36,7 +36,7 @@ export async function recoverBeforeListen(rooms: Rooms, entry: string, args: str
 
 export async function finishRecovery(
   rooms: Rooms,
-  extension: { drain(): Promise<{ asked: number; answered: number }> },
+  extension: { drain(): Promise<{ asked: number; answered: number; unsupported?: number }> },
   server: { destroy(): Promise<unknown> },
   timeoutMs = 90_000
 ) {
@@ -45,8 +45,8 @@ export async function finishRecovery(
     if (Date.now() >= deadline) break;
     await delay(100);
   }
-  const { asked, answered } = await extension.drain();
-  if (asked !== answered) throw new Error('Incomplete recovery drain');
+  const { asked, answered, unsupported } = await extension.drain();
+  if (unsupported || asked !== answered) throw new Error('Incomplete recovery drain');
   const commit = rooms.prepareRecovery(asked);
   await server.destroy();
   commit();

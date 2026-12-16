@@ -32,9 +32,9 @@ export interface DocumentCollaborationVersions {
  */
 export const DOCUMENT_COLLABORATION_VERSIONS: DocumentCollaborationVersions = Object.freeze({
   protocolVersion: 1,
-  sharedSchemaVersion: 5,
-  repairVersion: 5,
-  canonicalModelVersion: 1,
+  sharedSchemaVersion: 6,
+  repairVersion: 6,
+  canonicalModelVersion: 2,
 });
 
 /** @internal */

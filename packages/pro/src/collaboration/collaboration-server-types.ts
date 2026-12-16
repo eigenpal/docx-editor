@@ -130,7 +130,7 @@ export interface CollaborationRoomStorage {
  * - `stale-export`: the export was made from another state than the stored one.
  * - `too-large`: the state is larger than `maxUpgradeStateBytes`.
  * - `check-failed`: the upgraded room differs from the export.
- * - `error`: the state or the export cannot be read; `code` says why.
+ * - `error`: a read or backup failed. A failed backup sets `code` to `backup-failed`.
  *
  * @public
  */
@@ -143,6 +143,8 @@ export type CollaborationServerEvent =
       /** The server upgraded a saved room to this build's format and stored it. */
       readonly type: 'room-upgraded';
       readonly roomName: string;
+      /** Whether the adapter completed `backUp`. External backups are outside this check. */
+      readonly backup?: 'completed' | 'not-configured';
       /** The earlier format, or `unversioned`. */
       readonly from: string;
       /** This build's format. */
@@ -217,6 +219,8 @@ export type CollaborationServerEvent =
       /** Connections that hold the upgrade protocol, and how many of them answered. */
       readonly asked: number;
       readonly answered: number;
+      /** Room connections without the drain protocol, excluded from `asked`. Omitted when zero. */
+      readonly unsupported?: number;
     }
   | {
       /**
@@ -328,6 +332,8 @@ export interface CollaborationDrainResult {
   readonly asked: number;
   /** How many of them answered that the server holds their edits. */
   readonly answered: number;
+  /** Room connections without the drain protocol, excluded from `asked`. Omitted when zero. */
+  readonly unsupported?: number;
 }
 
 /** What an export backfill pass did. @public */
@@ -419,7 +425,7 @@ export interface CollaborationServerExtension {
   onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
   /** Makes the Hocuspocus `Server` drain before it stops. */
   onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
-  /** Notes a connection that holds the upgrade protocol. */
+  /** Records whether this connection supports the upgrade protocol. */
   connected(payload: CollaborationServerSocket): Promise<void>;
   /** Forgets the connection. */
   onDisconnect(payload: CollaborationServerSocket): Promise<void>;
@@ -432,11 +438,12 @@ export interface CollaborationServerExtension {
   /** Stops the hold renewal. */
   onDestroy(): Promise<void>;
   /**
-   * Ask every connected client to stop editing and to send what it holds, and wait until
-   * each one answers or `timeoutMs` passes (default 2000). Check the answer count and flush pending stores before shutdown. A
-   * client that drained admits no edit until a server accepts it again. The Hocuspocus
-   * `Server` drains by itself before it stops (`drainOnStop`). With another server, call
-   * this before you close the connections.
+   * Ask connected clients to stop editing and send pending edits. Wait for compatible
+   * clients to answer or for `timeoutMs` to pass (default 2000). Check `unsupported`,
+   * compare `answered` with `asked`, and flush pending stores before switching formats.
+   * A drained client waits for a server to accept it again. The Hocuspocus `Server`
+   * drains automatically and stops even on timeout. Call this before closing connections
+   * when you manage shutdown yourself.
    */
   drain(options?: { readonly timeoutMs?: number }): Promise<CollaborationDrainResult>;
   /**

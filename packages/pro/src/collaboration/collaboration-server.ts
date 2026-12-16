@@ -111,9 +111,10 @@ const FORMAT_MISMATCHES = new Set([
  *
  * The extension runs before your other extensions and your own hooks:
  *
- * - `onAuthenticate` refuses a client whose collaboration format differs from this
- *   build's, with `collaboration-format-mismatch`, before any sync. Authenticate the
- *   connection in your own `onAuthenticate`, which still runs.
+ * - `onAuthenticate` refuses incompatible clients before synchronization. With the upgrade
+ *   protocol, use `collaborationUpgradeActionOf` to distinguish an outdated client from
+ *   an outdated server. A generic `collaboration-format-mismatch` gives no upgrade direction.
+ *   Check access in your own `onAuthenticate`.
  * - `onLoadDocument` prepares the room document before any update reaches it.
  * - `afterLoadDocument` flushes the loaded room, so the first participant receives it once.
  * - `beforeHandleMessage` refuses a replica of an earlier room generation.
@@ -125,9 +126,10 @@ const FORMAT_MISMATCHES = new Set([
  * - A stored room of an earlier format is created again from its stored export, checked
  *   against that export, and stored. The room keeps its ID. A replica that still holds the
  *   earlier room is refused with `room-generation-changed`, and rejoins.
- * - Each store writes the room state and a `.docx` export of it.
- * - A stored room with no export, or with the export of another state, gets a current
- *   export when the server loads it.
+ * - A save with no export must preserve the previous DOCX and its digest.
+ * - On load, this server can rebuild missing or stale exports for rooms of its own format.
+ *   An older format needs a matching export before upgrade. A failed backup stops the
+ *   upgrade and emits `room-upgrade-refused` with code `backup-failed`.
  *
  * Do not load or store the room in your own hooks when you pass `storage`.
  *
@@ -135,9 +137,9 @@ const FORMAT_MISMATCHES = new Set([
  * this build cannot read. The digest is the only link between the two: store each export
  * with the digest it came with, and never one without the other.
  *
- * One process must hold a room at a time while rooms upgrade. If two servers load one
- * earlier-format room at once, each creates its own room, and the later store replaces the
- * other. Stop the servers of the earlier build before the servers of this build start.
+ * Keep one owner per room. Overlapping deployments require atomic holds and conditional
+ * saves that check both the live owner and the expected state. Otherwise, stop the old
+ * writers and finish their saves before starting the replacement servers.
  *
  * @example
  * ```ts
@@ -205,8 +207,8 @@ export function collaborationServerExtension(
   const loadResults = new WeakMap<Y.Doc, Promise<boolean>>();
   const renewing = new Set<string>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
-  /** The sockets of each room that hold the upgrade protocol. */
-  const capable = new Map<string, Set<string>>();
+  /** Each room's connected sockets and whether they support drain requests. */
+  const socketsByRoom = new Map<string, Map<string, boolean>>();
   /** The servers whose `destroy` drains first. */
   const drainsOnStop = new WeakSet<object>();
   /** The running drain: its ID and how many clients answered. */
@@ -319,7 +321,7 @@ export function collaborationServerExtension(
     staleExports.delete(name);
     unsaved.delete(name);
     lastDigest.delete(name);
-    capable.delete(name);
+    socketsByRoom.delete(name);
     superseded.delete(name);
     return releaseHold(name);
   };
@@ -408,7 +410,16 @@ export function collaborationServerExtension(
         })),
       });
     }
-    await store.backUp?.(roomName, stored.state);
+    let backup: 'completed' | 'not-configured' = 'not-configured';
+    try {
+      if (store.backUp) {
+        await store.backUp(roomName, stored.state);
+        backup = 'completed';
+      }
+    } catch (error) {
+      // Storage errors can contain private paths or credentials. Only expose the stable code.
+      return refuseUpgrade(roomName, 'error', { code: 'backup-failed' }, error);
+    }
     // The check proved that the upgraded room holds the document of this export, so the
     // export stays, now as the export of the upgraded state.
     const saved = await saveRoom(
@@ -428,6 +439,7 @@ export function collaborationServerExtension(
     emit({
       type: 'room-upgraded',
       roomName,
+      backup,
       from: migrated.report.from,
       to: migrated.report.to,
       hidden: migrated.report.hidden,
@@ -666,9 +678,18 @@ export function collaborationServerExtension(
   ): Promise<CollaborationDrainResult> => {
     const timeoutMs = drainOptions.timeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
     const rooms = instance ? [...instance.documents.entries()] : [];
-    const pending = new Map(rooms.map(([name]) => [name, new Set(capable.get(name))]));
+    const pending = new Map<string, Set<string>>();
     let asked = 0;
-    for (const sockets of pending.values()) asked += sockets.size;
+    let unsupported = 0;
+    for (const [name] of rooms) {
+      const expected = new Set<string>();
+      for (const [socket, capable] of socketsByRoom.get(name) ?? []) {
+        if (capable) expected.add(socket);
+        else unsupported += 1;
+      }
+      asked += expected.size;
+      pending.set(name, expected);
+    }
     let answered = 0;
     if (asked > 0) {
       const id = globalThis.crypto.randomUUID();
@@ -688,7 +709,12 @@ export function collaborationServerExtension(
       });
       draining = null;
     }
-    const result = { rooms: rooms.length, asked, answered: Math.min(answered, asked) };
+    const result = {
+      rooms: rooms.length,
+      asked,
+      answered,
+      ...(unsupported ? { unsupported } : {}),
+    };
     emit({ type: 'rooms-drained', ...result });
     return result;
   };
@@ -787,9 +813,8 @@ export function collaborationServerExtension(
       }
     },
     async onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
-      // The Hocuspocus `Server` stops on a signal with no hook before it closes its
-      // connections. Its `destroy` drains first, so a deployment that stops the server as it
-      // always did loses no edit of a connected client.
+      // Hocuspocus closes sockets on shutdown. Request confirmations first. Shutdown
+      // still proceeds on timeout, so the host must check the drain before upgrading.
       const server = payload.instance.server;
       if (!server || options.drainOnStop === false || drainsOnStop.has(server)) return;
       drainsOnStop.add(server);
@@ -801,13 +826,14 @@ export function collaborationServerExtension(
       };
     },
     async connected(payload: CollaborationServerSocket): Promise<void> {
-      if (!isCapable(payload.requestParameters)) return;
-      const sockets = capable.get(payload.documentName) ?? new Set<string>();
-      sockets.add(payload.socketId);
-      capable.set(payload.documentName, sockets);
+      const sockets = socketsByRoom.get(payload.documentName) ?? new Map<string, boolean>();
+      sockets.set(payload.socketId, isCapable(payload.requestParameters));
+      socketsByRoom.set(payload.documentName, sockets);
     },
     async onDisconnect(payload: CollaborationServerSocket): Promise<void> {
-      capable.get(payload.documentName)?.delete(payload.socketId);
+      const sockets = socketsByRoom.get(payload.documentName);
+      sockets?.delete(payload.socketId);
+      if (sockets?.size === 0) socketsByRoom.delete(payload.documentName);
     },
     async onStateless({ documentName, connection, payload }): Promise<void> {
       if (connection && draining && drainedIdOf(payload) === draining.id) {

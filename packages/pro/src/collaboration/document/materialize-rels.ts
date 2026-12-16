@@ -10,12 +10,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // helpers rebuild that tree from the records, reusing every child element whose record still
 // says the same thing, because the part object's identity is a cache key downstream.
 
-import { attributeValue } from './materialize-freeze.ts';
-import type {
-  OoxmlAttribute,
-  OoxmlElement,
-  OoxmlNode,
-  OoxmlPart,
+import { attributeValue, withRelsChildren } from './materialize-freeze.ts';
+import {
+  relsPartNameFor,
+  type OoxmlAttribute,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { elementFrom } from './node-shapes.ts';
 import { asLogicalId, idOf, type LogicalId } from './identity.ts';
@@ -182,4 +183,61 @@ export function relationshipsByOwner(
     byOwner.set(record.ownerPart, list);
   }
   return byOwner;
+}
+
+/**
+ * Project each `.rels` part of one pass from the relationship records, by owner part.
+ *
+ * The map is the replicated source of truth. The node tree is not, because
+ * `putRelationship` does not splice a Relationship child. `relsProjection` keeps the last
+ * projection of each part, and `partCache` the parts this pass built.
+ */
+export function projectRelsParts(
+  parts: Map<string, OoxmlPart>,
+  byOwner: ReadonlyMap<string, readonly EncodedRelationship[]>,
+  relsProjection: Map<string, OoxmlPart>,
+  partCache: Map<string, OoxmlPart>
+): void {
+  const projected = new Set<string>();
+  for (const [owner, records] of byOwner) {
+    const relsName = relsPartNameFor(owner);
+    if (relsName !== '/_rels/.rels' && rejectPartName(relsName)) continue;
+    projected.add(relsName);
+    const next = projectOneRelsPart(relsName, parts.get(relsName), records, relsProjection);
+    if (!next) continue;
+    parts.set(relsName, next);
+    partCache.set(relsName, next);
+  }
+  for (const [name, part] of parts) {
+    if (projected.has(name) || !isRelsPartName(name)) continue;
+    const owner = relsOwnerOf(name);
+    if (owner === null) continue;
+    const next = projectOneRelsPart(name, part, byOwner.get(owner) ?? [], relsProjection);
+    if (!next || next === part) continue;
+    parts.set(name, next);
+    partCache.set(name, next);
+  }
+}
+
+function projectOneRelsPart(
+  relsName: string,
+  existing: OoxmlPart | undefined,
+  records: readonly EncodedRelationship[],
+  relsProjection: Map<string, OoxmlPart>
+): OoxmlPart | null {
+  if (!existing && records.length === 0) {
+    relsProjection.delete(relsName);
+    return null;
+  }
+  const cached = relsProjection.get(relsName);
+  const shellOk = !!cached && (!existing || relsShellMatches(cached.root, existing.root));
+  const base = shellOk && cached ? cached : (existing ?? emptyRelsPart(relsName));
+  if (childrenMatchRecords(base.root, records)) {
+    relsProjection.set(relsName, base);
+    return base;
+  }
+  const previous = base.root.children;
+  const next = withRelsChildren(base, relationshipChildrenOf(previous, records, relsName));
+  relsProjection.set(relsName, next);
+  return next;
 }

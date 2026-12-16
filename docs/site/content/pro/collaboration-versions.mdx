@@ -6,6 +6,8 @@ order: 65
 seoTitle: 'DOCX collaboration version compatibility and upgrade guide'
 ---
 
+For saved rooms, we recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). The server [migrates eligible rooms automatically](#rooms-upgrade-when-the-server-loads-them). If your storage cannot prevent conflicting writes, [use a coordinated shutdown](/docs/2.x/pro/collaboration-server#upgrade-with-a-coordinated-shutdown).
+
 Collaboration has its own format version, separate from the package version. It decides which clients, servers, and workers can share a room. Ordinary DOCX files never need a collaboration upgrade.
 
 - Compare the complete imported `COLLABORATION_FORMAT_VERSION`. Package versions do not establish room compatibility, and a minor release can require a migration, marked `Breaking collaboration upgrade`.
@@ -40,7 +42,7 @@ For published versions, you can also [compare the release data](#read-the-releas
 | Different formats and both builds have the helper | Verify that the target is newer. Follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) before allowing automatic migration. |
 | Target predates the stored format | Stop. Follow the [rollback procedure](#roll-back-a-migration). Never overwrite the room with an older server. |
 
-Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. A bridge can share that format.
+Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. Releases `2.45.0` and `2.45.1` use that format and include the bridge.
 
 For WebRTC or a custom provider, coordinate the change unless your application implements the upgrade protocol. Never force a reload with unsent edits. If recovery cannot account for a participant, keep the affected room on its previous format.
 
@@ -54,6 +56,8 @@ Most releases keep the collaboration format, and you deploy them as any other re
 4. **Migrate the other rooms in a job.** Rooms without a current export, and rooms too large to upgrade on load, need the procedure in [Upgrade saved rooms](#upgrade-saved-rooms).
 
 A tab on the bridge pauses editing during shutdown. A client that starts before its compatible server waits for that server. An outdated tab prompts the participant to refresh. Save a local copy first if edits remain unsent. Collaboration undo history starts afresh in an upgraded room.
+
+After two participants add paragraph or final section properties concurrently, Undo removes the author’s change. Other participants keep their independent formatting. Redo restores the author’s change.
 
 ## Handle an upgrade in an open tab
 
@@ -198,7 +202,11 @@ The server upgrades a room only when all of these are true:
 | The new room equals the export in every XML part, media file, and link target. | `check-failed` |
 | The state and the export can be read. | `error`, with a code |
 
-A room that is not upgraded stays unchanged in storage. The server refuses its connections with `saved-room-unavailable`, and sends a `room-upgrade-refused` event to `onEvent`. Migrate that room with [Migrate rooms on a server](#migrate-rooms-on-a-server).
+For these checks, the server leaves the stored room unchanged. It sends `saved-room-unavailable` to the client and `room-upgrade-refused` to `onEvent`. Repair the export with the original build or [migrate the room offline](#migrate-rooms-on-a-server).
+
+Verify an independent backup before switching. From format `1.6.6.2`, `room-upgraded.backup` reports `completed` when the adapter finishes `backUp`. Without that method, migration can proceed and the event reports `not-configured`.
+
+Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `room-upgrade-refused` with reason `error` and code `backup-failed`. Earlier builds can throw a storage exception without this event. Verify the backup before you retry. If a conditional save returns `false`, the server reports `room-store-conflict` and sends `room-upgrade-pending` to the client. Load the latest state before you retry. Never force a stale write.
 
 - **Adopt before the format changes.** A room gets its export when the server first loads or stores it with the extension. A room that nobody opens before the next format change has no export. To give every room an export, run [Export existing rooms once](#export-existing-rooms-once).
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
@@ -282,18 +290,18 @@ The upgrade column describes moving from the previous stable release. Matching f
 | 2.25.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
 | 2.26.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
 | 2.27.0  | `docx-collaboration:1.3.1.1` | Same format; no room migration            |
-| 2.28.0  | `docx-collaboration:1.4.2.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.28.0  | `docx-collaboration:1.4.2.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.29.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
 | 2.30.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
 | 2.31.0  | `docx-collaboration:1.4.2.1` | Same format; no room migration            |
-| 2.32.0  | `docx-collaboration:1.5.2.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.32.0  | `docx-collaboration:1.5.2.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.33.0  | `docx-collaboration:1.5.2.1` | Same format; no room migration            |
-| 2.34.0  | `docx-collaboration:1.5.3.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.34.0  | `docx-collaboration:1.5.3.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.35.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
 | 2.36.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
 | 2.37.0  | `docx-collaboration:1.5.3.1` | Same format; no room migration            |
-| 2.38.0  | `docx-collaboration:1.5.4.1` | [Export and reseed](#upgrade-saved-rooms) |
-| 2.39.0  | `docx-collaboration:1.5.5.1` | [Export and reseed](#upgrade-saved-rooms) |
+| 2.38.0  | `docx-collaboration:1.5.4.1` | [Plan migration](#upgrade-at-a-glance)    |
+| 2.39.0  | `docx-collaboration:1.5.5.1` | [Plan migration](#upgrade-at-a-glance)    |
 | 2.40.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
@@ -306,16 +314,19 @@ The upgrade column describes moving from the previous stable release. Matching f
 
 {/* collaboration-releases:end */}
 
-To upgrade, export each room with the release your servers run, then follow [Upgrade saved rooms](#upgrade-saved-rooms) and the steps for your target format:
+First [check both builds](#check-an-upgrade-before-deployment). For a live upgrade, follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge). For offline migration, export each room with its original build and follow [Upgrade saved rooms](#upgrade-saved-rooms).
+
+Use the following steps for the formats you cross.
 
 | Your servers run | Release-specific steps |
 | --- | --- |
 | 2.17.0 | [Upgrade saved rooms](#upgrade-saved-rooms). Text-only rooms need [their earlier editor](#replace-the-experimental-text-collaboration-api). |
 | 2.18.0 to 2.27.0 | [Format 1.4.2.1 steps](#upgrade-rooms-to-format-1421) |
 | 2.28.0 to 2.31.0 | [Format 1.5.2.1 steps](#upgrade-rooms-to-format-1521) |
-| 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541) and [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) |
-| 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) |
-| 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) |
+| 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
+| 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
+| 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
+| `docx-collaboration:1.5.5.1` (2.39.0 through 2.44.0, then the 2.45.0 and 2.45.1 bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 
 Refuse clients with a different format. A compatible client does not make an older room compatible.
 
@@ -358,6 +369,50 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 Format `docx-collaboration:1.5.5.1` lets participants change the text wrap of text boxes, shapes, lines, and groups. A height change of a text box that fits its text turns that fit off. When two participants change one drawing's wrap, position, or text fit at the same time, each participant shows the first change. This also applies to text boxes and shapes saved with a VML copy (`mc:AlternateContent`). Format `docx-collaboration:1.5.4.1` participants lack these rules and could save a drawing with two wraps, so they refuse these rooms. The shared schema version stays the same.
 
 Keep both server calls, and change the browser storage key. Update clients, servers, export workers, and agents together, because your connection check refuses `docx-collaboration:1.5.4.1` clients.
+
+### Upgrade rooms to format 1.6.6.2
+
+For rooms on `docx-collaboration:1.5.5.1`, deploy the `2.45.1` bridge to servers, workers, and clients before switching formats. Refresh tabs that still use `2.44.0` or earlier after users save their pending edits. Those tabs cannot confirm a drain or show the directional reload prompt. [Check each deployed build](#check-an-upgrade-before-deployment). The intermediate formats below describe included fixes. Do not install them as separate steps.
+
+With the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge), the server can reseed a room from its verified export on first access. Check the export and preserve a backup before switching. If the server refuses the upgrade, stop and investigate. Use the [offline migration procedure](#upgrade-saved-rooms) for rooms that cannot upgrade on load.
+
+Format `docx-collaboration:1.6.6.2` includes every rule of format `docx-collaboration:1.6.6.1`, which no stable release has on its own. It also changes how participants read tracked deletions (`w:del`) in shared text.
+
+When a participant undoes the accept of a suggested deletion, the suggestion comes back on every participant, with its author and date. Format `docx-collaboration:1.5.5.1` participants show the text again as plain text.
+
+When one participant suggests deleting text while another participant types, formats, or suggests inside it, the text that stays in the suggestion saves as deleted text (`w:delText`). A reject at the same time as a format change leaves no deleted text outside a deletion. Format `docx-collaboration:1.5.5.1` participants can save live text inside a deletion, or deleted text outside one. A file that has deleted text outside a deletion, or live text inside one, saves with valid text elements from a format `docx-collaboration:1.6.6.2` room.
+
+When one participant suggests deleting text that holds a whole inline content control (`w:sdt`) while another participant suggests text inside the control, the control stays one element with its ID. The deletion then covers the content of the control around the suggested text, so a reject restores the control and an accept keeps it with the suggested text. Format `docx-collaboration:1.5.5.1` participants save three copies of the control with one ID.
+
+A room keeps the theme, the font table, the web settings, and the styles part with effects as one value each, because no live edit changes them. A room is 11% to 45% smaller, depending on these parts. A whole-document replacement (`replaceDocument`) or a document refresh that changes one of these parts writes the whole part, and the last write wins. The shared schema version stays at 6 and includes this storage.
+
+The canonical model version increases to 2, because participants read the same shared text as different document content. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.2` participants refuse each other's rooms.
+
+For offline migration, export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
+
+#### Upgrade rooms to format 1.6.6.1
+
+No stable release has format `docx-collaboration:1.6.6.1`. Its rules are part of format `docx-collaboration:1.6.6.2`, so follow the [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662).
+
+Format `docx-collaboration:1.6.6.1` makes rooms 5% to 18% smaller, depending on the document. Each participant downloads less data to join, and a room server holds less memory for each room. For a 75 KB document, a room is 3.5 MiB instead of 4.2 MiB. Compressed rooms in storage change little. The format also includes the paragraph split rules of format 1.5.6.1, which no release has on its own.
+
+When participants add the first reply to a comment at the same time, format `docx-collaboration:1.6.6.1` keeps one thread entry for that comment. When one participant resolves the comment while another adds its first reply, the comment stays resolved. Format `docx-collaboration:1.5.5.1` participants show two entries and then refuse to resolve, reopen or delete any comment in the document.
+
+When one participant deletes a comment while another resolves it or adds its first reply, format `docx-collaboration:1.6.6.1` leaves no thread entry for the deleted comment. A concurrent reply stays as a comment of its own, and its thread entry still names the deleted comment as its parent, also in the saved file. Format `docx-collaboration:1.5.5.1` participants keep that entry in the document and in every saved file.
+
+If a section has no properties, two participants can add different properties and keep both changes. If a section has no margins, concurrent edits to different sides or header and footer distances also survive. If both participants create the same side with different values, the first copy in shared order wins. The same rule selects the visible header when both participants add the same header type. Earlier format 1.5.5.1 can lose a section change and save duplicate section properties.
+
+When you type at the start of a table cell while another participant moves the cell's text out of the table and deletes the table, your text stays in front of the moved text. Format `docx-collaboration:1.5.5.1` participants show that text nowhere. Text typed into an empty cell of a deleted table shows nowhere in both formats.
+
+Undo can leave a section setting in place after concurrent edits. For example, you set landscape orientation while another participant sets a margin in a section without settings. If they then enable a different first-page header, your undo can leave the section in landscape. To restore portrait orientation, select it in Page Setup.
+
+The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants refuse rooms of later formats.
+
+#### Upgrade rooms to format 1.5.6.1
+
+No stable release has format `docx-collaboration:1.5.6.1`. Its rules are part of format `docx-collaboration:1.6.6.2`, so follow the [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662).
+
+Format `docx-collaboration:1.6.6.1` keeps text order when participants split a paragraph at the same time, and that paragraph came from an earlier concurrent split. It also shows each tracked paragraph break on the paragraph that ends at that break, so rejecting the breaks of one participant keeps the breaks of the others. An insert of several lines made at the same time as a split keeps its line order. Format `docx-collaboration:1.5.5.1` participants can show these paragraphs in a different order.
 
 ### Replace the experimental text collaboration API
 

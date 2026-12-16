@@ -20,14 +20,29 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * strike. Typing never lands inside a deletion, so no character its author meant to strike
  * is left out. A strike without `s`, as one an older release or an insert wrote, covers every
  * character inside it, as before.
+ *
+ * An undo puts a deleted character back as a new item, with a clock no strike saw, and marks
+ * it with the identity of the character it replaces (`paragraph-text-restore.ts`). So the
+ * reader resolves a character through those restore marks before it compares the clock with
+ * `s`. An accept of a tracked deletion deletes its characters, and the undo of the accept
+ * puts them back inside the strike that saw them: they read as the same deletion, with its
+ * author and date. A character that an undo puts back where a peer struck around its place
+ * after the deletion, which the strike's author never saw, is taken out of that strike by a
+ * decision record (`paragraph-text-restored-strikes.ts`).
+ *
+ * The text element is one attribute with its identity, so a peer that rewrote it without
+ * seeing a concurrent strike or reject, as a run split does, left live text (`w:t`) in a
+ * deletion or deleted text (`w:delText`) outside one. So the reader also gives each character
+ * the text element that the strikes over it call for (`textForStrikes`).
  */
 import * as Y from 'yjs';
 import { firstItem } from './yjs-items.ts';
+import { MAX_MARK_CHAIN, textMarksOf, type TextMarks } from './paragraph-text-marks.ts';
 import { textDecisionsOf, type TextDecisions } from './paragraph-text-decisions.ts';
-import { isRecord } from './paragraph-text-codec.ts';
+import { isRecord, MAX_JSON_DEPTH } from './paragraph-text-codec.ts';
 import {
-  OUTSIDE_REVISIONS,
   parseJson,
+  revisionWrapperName,
   REVISION_PREFIX,
   SUPERSEDED_KEY,
   supersededKeys,
@@ -74,6 +89,49 @@ function seenOf(value: unknown): Seen {
   return seen;
 }
 
+/** The items a character stood in, as client and clock pairs: its own item first. */
+export type Hops = readonly (readonly [number, number])[];
+
+/**
+ * The items the character `client:clock` stood in: its own, then each item an undo or redo
+ * put back replaced, through replace marks and restore marks (`paragraph-text-restore.ts`).
+ * A strike records the items its author saw by their own IDs, so it saw the character when
+ * it saw any of them.
+ */
+export function restoredHops(marks: TextMarks | null, client: number, clock: number): Hops {
+  const hops: [number, number][] = [[client, clock]];
+  if (!marks) return hops;
+  for (let depth = 0; depth < MAX_MARK_CHAIN; depth += 1) {
+    const replaced = marks.origin('replace', client, clock);
+    const restored = marks.origin('restore', client, clock);
+    // The restore mark names the identity, which can skip items between: it is one more item
+    // the character stood in, and the walk goes on through the direct one when it is known.
+    if (replaced && restored) {
+      hops.push([restored.client, restored.clock + clock - restored.firstClock]);
+    }
+    const origin = replaced ?? restored;
+    if (!origin) break;
+    const nextClient = origin.client;
+    const nextClock = origin.clock + clock - origin.firstClock;
+    if (nextClient === client && nextClock === clock) break;
+    client = nextClient;
+    clock = nextClock;
+    hops.push([client, clock]);
+  }
+  return hops;
+}
+
+/**
+ * Whether the strike a revision value records saw a character that stood in `hops`, or null
+ * when the value is no strike that records what it saw.
+ */
+export function strikeSees(value: unknown, hops: Hops): boolean | null {
+  const seen = seenOf(value);
+  if (!seen) return null;
+  for (const [client, clock] of hops) if (clock < (seen.get(client) ?? 0)) return true;
+  return false;
+}
+
 /** Whether a revision value is a strike: a tracked deletion or the source of a move. */
 function isStrike(value: unknown): boolean {
   const data = typeof value === 'string' ? parseJson(value) : value;
@@ -82,97 +140,17 @@ function isStrike(value: unknown): boolean {
 }
 
 /**
- * Whether the revision `key` sits around one of the wrappers of a `w` value, as `placeRevisions`
- * places it: a wrapper whose `r` does not name it. A link or simple field holds every revision
- * inside unless its `x` names it.
- */
-function aroundWrapper(wrap: unknown, key: string): boolean {
-  const data = parseJson(wrap);
-  if (!Array.isArray(data)) return false;
-  const id = key.slice(REVISION_PREFIX.length);
-  const names = (list: unknown) => Array.isArray(list) && list.includes(id);
-  return data.some((entry) => {
-    if (!isRecord(entry) || names(entry.r)) return false;
-    const link = entry.n === undefined && OUTSIDE_REVISIONS.has(entry.l as string);
-    return !link || names(entry.x);
-  });
-}
-
-/** The new strikes in `changes` that sit around a wrapper of the characters, `wrap` their `w`. */
-function strikesAroundWrapper(
-  changes: Readonly<Record<string, string | null>>,
-  wrap: string | undefined
-): string[] {
-  const out: string[] = [];
-  for (const [key, value] of Object.entries(changes)) {
-    if (!key.startsWith(REVISION_PREFIX) || value === null || !isStrike(value)) continue;
-    if (aroundWrapper(wrap, key)) out.push(key);
-  }
-  return out;
-}
-
-const NONE: ReadonlySet<string> = new Set();
-
-/**
- * Each changed position of a paragraph with the strikes that record nothing there, for
- * `recordStrikesSeen`: a strike around a whole wrapper of the position, and that strike on a
- * position right beside such a wrapper.
- *
- * A tracked deletion writes an inline content control (`w:sdt`, CT_SdtRun, ECMA-376 Part 1
- * §17.5.2.31) that it removes whole inside one `w:del` (CT_RunTrackChange, §17.13.5.14). Text a
- * peer types inside the control at the same time must join that strike. Left out of it, the
- * text splits the control into `w:sdt` copies that share one `w:id`, which must identify one
- * control (CT_SdtPr, §17.5.2.18). Text typed at an edge of the control can take the attributes
- * of the struck character beside the control, so that character records nothing either. The
- * rest of the struck text records what it saw, as before.
- */
-export function withUnrecordedStrikes<
-  T extends {
-    readonly position: number;
-    readonly changes: Readonly<Record<string, string | null>>;
-    readonly wrap: string | undefined;
-  },
->(entries: readonly T[]): (T & { readonly unrecorded: ReadonlySet<string> })[] {
-  const around = entries.map((entry) => strikesAroundWrapper(entry.changes, entry.wrap));
-  // One set for each list of keys, so the writer groups positions with equal sets into one run.
-  const shared = new Map<string, ReadonlySet<string>>();
-  const interned = (keys: Set<string>): ReadonlySet<string> => {
-    const name = [...keys].sort().join('\n');
-    let set = shared.get(name);
-    if (!set) shared.set(name, (set = keys));
-    return set;
-  };
-  return entries.map((entry, index) => {
-    let keys: Set<string> | null = around[index]!.length > 0 ? new Set(around[index]) : null;
-    for (const side of [index - 1, index + 1]) {
-      const other = entries[side];
-      if (!other || Math.abs(other.position - entry.position) !== 1) continue;
-      for (const key of around[side]!) {
-        if (entry.changes[key] !== undefined && entry.changes[key] !== null)
-          (keys ??= new Set()).add(key);
-      }
-    }
-    return { ...entry, unrecorded: keys ? interned(keys) : NONE };
-  });
-}
-
-/**
  * `changes` for a format over characters of the given clients and clocks, with what each new
  * strike saw recorded in it. Removals and other attributes are kept as they are.
- *
- * A strike that `unrecorded` names records nothing, so it covers every character inside it, as
- * a strike without a record always did (`withUnrecordedStrikes`).
  */
 export function recordStrikesSeen(
   changes: Readonly<Record<string, string | null>>,
-  characters: readonly { readonly client: number; readonly clock: number }[],
-  unrecorded: ReadonlySet<string> = new Set()
+  characters: readonly { readonly client: number; readonly clock: number }[]
 ): Record<string, string | null> {
   let out: Record<string, string | null> | null = null;
   let seen: Record<string, number> | null = null;
   for (const [key, value] of Object.entries(changes)) {
     if (!key.startsWith(REVISION_PREFIX) || value === null || !isStrike(value)) continue;
-    if (unrecorded.has(key)) continue;
     const data = parseJson(value) as Record<string, unknown>;
     if (data[STRIKE_SEEN_FIELD] !== undefined) continue;
     if (!seen) {
@@ -216,13 +194,13 @@ export function withoutStrikesSeen<T extends Attributes>(attributes: T): T {
   return (out ?? attributes) as T;
 }
 
-/** The strikes in `attributes` that did not see a character of `client` at `clock`. */
-function unseenStrikes(attributes: Attributes, client: number, clock: number): string[] | null {
+/** The strikes in `attributes` that saw none of the items a character stood in. */
+function unseenStrikes(attributes: Attributes, hops: Hops): string[] | null {
   let keys: string[] | null = null;
   for (const key in attributes) {
-    if (!key.startsWith(REVISION_PREFIX)) continue;
-    const seen = seenOf(attributes[key]);
-    if (seen && clock >= (seen.get(client) ?? 0)) (keys ??= []).push(key);
+    if (key.startsWith(REVISION_PREFIX) && strikeSees(attributes[key], hops) === false) {
+      (keys ??= []).push(key);
+    }
   }
   return keys;
 }
@@ -249,8 +227,8 @@ const LIVE_ELEMENT: Readonly<Record<string, Readonly<Record<string, string>>>> =
 };
 
 /**
- * `attributes` without the strikes `keys` names. A strike also turned the text element into
- * deleted text, so a character left in no strike gets its live text element back.
+ * `attributes` without the strikes `keys` names. The text element then follows the strikes
+ * left (`textForStrikes`), so a character left in no strike reads live text.
  */
 function outOfStrikes(
   attributes: Record<string, unknown>,
@@ -258,19 +236,60 @@ function outOfStrikes(
 ): Record<string, unknown> {
   const own = { ...attributes };
   for (const key of keys) delete own[key];
-  for (const key in own) {
-    if (key.startsWith(REVISION_PREFIX) && isStrike(own[key])) return own;
-  }
-  const text = parseJson(own[TEXT_KEY]);
-  const element =
-    isRecord(text) && typeof text.l === 'string' && Object.hasOwn(LIVE_ELEMENT, text.l)
-      ? LIVE_ELEMENT[text.l]
-      : undefined;
-  if (isRecord(text) && element && text.n === undefined) {
-    const { l: _name, k: _kind, ...live } = text;
-    own[TEXT_KEY] = JSON.stringify({ ...live, ...element });
-  }
   return own;
+}
+
+/** The deleted text element of each live one, as compact data. */
+const DELETED_ELEMENT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  t: { l: 'delText', k: 'deletedText' },
+  instrText: { l: 'delInstrText' },
+};
+
+/** The longest text element value the reader reads: one a writer encodes is far shorter. */
+const MAX_TEXT_VALUE = 1 << 16;
+
+/**
+ * `attributes` with the text element that the character's strikes call for, or `attributes`
+ * itself when it already has that element. A character in a tracked deletion (`w:del`,
+ * CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.14) reads deleted text (`w:delText`, CT_Text,
+ * §17.3.3.7) or a deleted field code (`w:delInstrText`, §17.16.13). A character in no strike
+ * reads live text (`w:t`, or `w:instrText`, §17.16.23). The source of a move (`w:moveFrom`)
+ * holds live text, so it changes nothing.
+ */
+function textForStrikes(attributes: Record<string, unknown>): Record<string, unknown> {
+  let deletion = false;
+  let strike = false;
+  // A strike the character only carries on from its left, which `b` names, does not hold it,
+  // and a value the decoder does not read as a revision writes no deletion.
+  let superseded: Set<string> | null = null;
+  let read = 0;
+  for (const key in attributes) {
+    const name = revisionWrapperName(key, attributes[key]);
+    if (name === null) continue;
+    superseded ??= supersededKeys(attributes[SUPERSEDED_KEY]);
+    if (superseded.has(key)) continue;
+    // A character shows no more revisions than a wrapper chain holds (`readRevisions`).
+    if ((read += 1) > MAX_JSON_DEPTH) break;
+    if (!STRIKES.has(name)) continue;
+    strike = true;
+    if (name === 'del') deletion = true;
+  }
+  const value = attributes[TEXT_KEY];
+  if (typeof value !== 'string' || value.length > MAX_TEXT_VALUE) return attributes;
+  const text = parseJson(value);
+  if (!isRecord(text) || text.n !== undefined) return attributes;
+  const name = typeof text.l === 'string' ? text.l : 't';
+  let element: Readonly<Record<string, string>> | undefined;
+  if (deletion && Object.hasOwn(DELETED_ELEMENT, name)) {
+    // Only a field code is deleted as `w:delInstrText`; other `w:instrText` data stays.
+    if (name === 'instrText' && text.k !== 'instrText') return attributes;
+    element = DELETED_ELEMENT[name];
+  } else if (!strike && Object.hasOwn(LIVE_ELEMENT, name)) {
+    element = LIVE_ELEMENT[name];
+  }
+  if (!element) return attributes;
+  const { l: _name, k: _kind, ...rest } = text;
+  return { ...attributes, [TEXT_KEY]: JSON.stringify({ ...rest, ...element }) };
 }
 
 /** The revisions in `attributes` that a decision took the character `client:clock` out of. */
@@ -312,6 +331,8 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
   let attributes: Record<string, unknown> | null = null;
   const attributesNow = (): Record<string, unknown> => (attributes ??= { ...current });
   let hasStrikesSeen = false;
+  // The restore marks, read once a strike records what it saw.
+  let restores: TextMarks | null = null;
   const recorded = text.doc ? textDecisionsOf(text.doc) : null;
   const decisions = recorded && !recorded.empty ? recorded : null;
   // The revisions of the current attributes that a record names, read again after a marker.
@@ -326,7 +347,20 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
   };
   // The attributes object the last string op was packed with, to pack the next one into it.
   let packed: Record<string, unknown> | null = null;
-  const push = (insert: unknown, own: Record<string, unknown>): void => {
+  // One object for each attributes object read, so equal ops still pack.
+  const elements = new Map<Record<string, unknown>, Record<string, unknown>>();
+  const withElement = (given: Record<string, unknown>): Record<string, unknown> => {
+    let own = elements.get(given);
+    if (!own) {
+      own = textForStrikes(given);
+      // The text element differs from the attributes Yjs compares an insert with.
+      if (own !== given) leftOut = true;
+      elements.set(given, own);
+    }
+    return own;
+  };
+  const push = (insert: unknown, given: Record<string, unknown>): void => {
+    const own = withElement(given);
     const op: DeltaOp = { insert };
     if (Object.keys(own).length > 0) op.attributes = own;
     ops.push(op);
@@ -341,7 +375,8 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
     if (!own) left.set(joined, (own = outOfStrikes(attributesNow(), keys)));
     return own;
   };
-  const pushString = (str: string, own: Record<string, unknown>): void => {
+  const pushString = (str: string, given: Record<string, unknown>): void => {
+    const own = withElement(given);
     const last = ops.at(-1);
     // No format marker since the op before, or the same strikes left out: one insert, as
     // `toDelta` packs it.
@@ -357,7 +392,10 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
     if (content instanceof Y.ContentFormat) {
       if (content.value === null) delete current[content.key];
       else current[content.key] = content.value;
-      if (seenOf(content.value) !== null) hasStrikesSeen = true;
+      if (!hasStrikesSeen && seenOf(content.value) !== null) {
+        hasStrikesSeen = true;
+        restores = text.doc ? textMarksOf(text.doc) : null;
+      }
       attributes = null;
       decidable = null;
       left = new Map();
@@ -371,15 +409,24 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
         pushString(str, attributesNow());
         continue;
       }
+      // A restore mark can end at any character, as a record can, so either is read one
+      // character at a time.
+      const restored =
+        restores !== null &&
+        (restores.maybeMarked('restore', client, clock, clock + str.length) ||
+          restores.maybeMarked('replace', client, clock, clock + str.length));
       for (let at = 0; at < str.length;) {
-        const unseen = hasStrikesSeen ? unseenStrikes(attributesNow(), client, clock + at) : null;
+        const hops: Hops = restored
+          ? restoredHops(restores, client, clock + at)
+          : [[client, clock + at]];
+        const unseen = hasStrikesSeen ? unseenStrikes(attributesNow(), hops) : null;
         const decided = deciding
           ? decidedRevisions(deciding, decidableNow(), client, clock + at)
           : null;
-        // A record can end at any character, so a text with records is read one at a time.
-        const until = deciding
-          ? at + 1
-          : sameUntil(attributesNow(), client, clock + at, clock + str.length) - clock;
+        const until =
+          deciding || restored
+            ? at + 1
+            : sameUntil(attributesNow(), client, clock + at, clock + str.length) - clock;
         const out = joined(unseen, decided);
         pushString(str.slice(at, until), out ? minus(out) : attributesNow());
         at = until;
@@ -387,7 +434,8 @@ export function readShared(text: Y.Text): { ops: DeltaOp[]; leftOut: boolean } {
       continue;
     }
     if (content instanceof Y.ContentEmbed || content instanceof Y.ContentType) {
-      const unseen = hasStrikesSeen ? unseenStrikes(attributesNow(), client, clock) : null;
+      const hops = restoredHops(restores, client, clock);
+      const unseen = hasStrikesSeen ? unseenStrikes(attributesNow(), hops) : null;
       const decided = deciding ? decidedRevisions(deciding, decidableNow(), client, clock) : null;
       const out = joined(unseen, decided);
       push(content.getContent()[0], out ? minus(out) : { ...attributesNow() });

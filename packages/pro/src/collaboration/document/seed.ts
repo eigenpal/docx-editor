@@ -27,6 +27,12 @@ import { linearizeParagraph } from './paragraph-linear.ts';
 import { SharedTextValueRefused } from './paragraph-text-codec.ts';
 import { writeInlineText } from './paragraph-text-view.ts';
 import { encodeItems } from './paragraph-text.ts';
+import {
+  isOpaquePartType,
+  makeOpaquePartEntry,
+  nodeCountOf,
+  opaquePartXml,
+} from './opaque-parts.ts';
 
 export interface BlobBytesStore {
   get(digest: string): Uint8Array | null;
@@ -296,6 +302,23 @@ export async function seedPackage(
         if (rejectString(part.contentType, registry.limits.maxMediaTypeLength)) {
           error = 'invalid-string';
           return;
+        }
+        // A part longer than one shared value stays records, as every other part.
+        const xml = isOpaquePartType(part.contentType)
+          ? opaquePartXml(part, pkg.partBytes.get(name), registry.limits)
+          : null;
+        if (xml !== null) {
+          // Its nodes count against `maxNodes` as records do: the view builds every one.
+          counts.nodes += nodeCountOf(part);
+          if (counts.nodes > registry.limits.maxNodes) {
+            error = 'too-many-nodes';
+            return;
+          }
+          registry.schema.parts.set(
+            name,
+            makeOpaquePartEntry({ name, id: part.id, contentType: part.contentType, xml })
+          );
+          continue;
         }
         const visitError = visitNode(registry, part.root, null, 0, counts);
         if (visitError) {

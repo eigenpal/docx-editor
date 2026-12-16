@@ -238,12 +238,20 @@ function isOrder(value: unknown): value is number {
   );
 }
 
-function readEntry(
-  key: string,
-  value: unknown,
-  limits: DocumentLimits,
-  paragraphId: string
-): RevisionEntry | null {
+/** What a revision value holds, before any check that needs document limits. */
+interface RevisionShape {
+  readonly order: number;
+  readonly encodedId: unknown;
+  readonly element: Record<string, unknown>;
+}
+
+/**
+ * The order, encoded ID and element of a revision value, or null when its shape cannot read
+ * as a revision. `readEntry` reads every value through this first, and the strike reader
+ * (`revisionWrapperName`) reads only this, so both refuse the same shapes.
+ */
+function revisionShape(key: string, value: unknown): RevisionShape | null {
+  if (!key.startsWith(REVISION_PREFIX) || rejectDangerousKey(key)) return null;
   // A value past this is never one a writer encodes, so it is never parsed.
   if (typeof value !== 'string' || value.length > MAX_REVISION_VALUE) return null;
   const data = parseJson(value);
@@ -251,6 +259,42 @@ function readEntry(
   const order = data.d;
   if (!isOrder(order)) return null;
   const { i: encodedId, ...element } = data.e;
+  if (typeof encodedId !== 'string' || encodedId.length === 0) return null;
+  return { order, encodedId, element };
+}
+
+const wrapperNames = new Map<string, string | null>();
+const MAX_WRAPPER_NAMES = 4096;
+
+/**
+ * The local name of the WordprocessingML wrapper a revision value encodes, such as `del`, or
+ * null when its shape cannot read as a revision (`revisionShape`). The decoder checks the
+ * element further against the document limits, so a value only a hostile peer writes can
+ * still read differently there. Results are kept per value, as the strike reader asks this
+ * for every run it reads.
+ */
+export function revisionWrapperName(key: string, value: unknown): string | null {
+  if (!key.startsWith(REVISION_PREFIX) || rejectDangerousKey(key)) return null;
+  if (typeof value !== 'string' || value.length > MAX_REVISION_VALUE) return null;
+  const cached = wrapperNames.get(value);
+  if (cached !== undefined) return cached;
+  const shape = revisionShape(key, value);
+  const { n: namespace, l: localName } = shape?.element ?? {};
+  const name = shape && namespace === undefined && typeof localName === 'string' ? localName : null;
+  if (wrapperNames.size >= MAX_WRAPPER_NAMES) wrapperNames.clear();
+  wrapperNames.set(value, name);
+  return name;
+}
+
+function readEntry(
+  key: string,
+  value: unknown,
+  limits: DocumentLimits,
+  paragraphId: string
+): RevisionEntry | null {
+  const shape = revisionShape(key, value);
+  if (!shape) return null;
+  const { order, encodedId, element } = shape;
   const id = decodeId(encodedId, paragraphId, limits);
   if (id === null) return null;
   const shell = readElement(element, id, WRAPPER_SLOT, limits, { nodes: 0 }, 0);

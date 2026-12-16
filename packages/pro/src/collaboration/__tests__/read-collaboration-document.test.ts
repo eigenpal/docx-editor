@@ -86,14 +86,17 @@ async function seededRoom(text: string): Promise<{ ydoc: Y.Doc; destroy: () => v
 describe('readCollaborationDocument', () => {
   for (const [field, version, code] of [
     ['sharedSchemaVersion', 3, 'schema-version-mismatch'],
-    ['sharedSchemaVersion', 6, 'schema-version-mismatch'],
+    ['sharedSchemaVersion', 5, 'schema-version-mismatch'],
+    ['sharedSchemaVersion', 7, 'schema-version-mismatch'],
     ['protocolVersion', 0, 'protocol-version-mismatch'],
     ['repairVersion', 1, 'schema-version-mismatch'],
     ['repairVersion', 2, 'schema-version-mismatch'],
     ['repairVersion', 3, 'schema-version-mismatch'],
     ['repairVersion', 4, 'schema-version-mismatch'],
-    ['repairVersion', 6, 'schema-version-mismatch'],
-    ['canonicalModelVersion', 2, 'schema-version-mismatch'],
+    ['repairVersion', 5, 'schema-version-mismatch'],
+    ['repairVersion', 7, 'schema-version-mismatch'],
+    ['canonicalModelVersion', 1, 'schema-version-mismatch'],
+    ['canonicalModelVersion', 3, 'schema-version-mismatch'],
   ] as const) {
     test(`refuses ${field} ${version} before interpreting persisted split metadata`, async () => {
       const host = await seededRoom('shared text');

@@ -19,6 +19,11 @@ packages/*/LICENSE.md
 # JSON.stringify and prunes it on every local run. Reformatting would make that run rewrite it.
 scripts/api-forgotten-exports.baseline.json
 
+# The collaboration policy checks published decisions and release fixtures byte for byte.
+# Preserve their contents when a merge stages earlier releases.
+.collaboration/changes/*.json
+.collaboration/releases/**
+
 # Clipboard HTML fixtures, kept byte for byte: the clipboard tests
 # compare against their exact markup.
 packages/*/src/**/__tests__/fixtures/**/*.html

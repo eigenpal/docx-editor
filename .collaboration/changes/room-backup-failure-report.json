@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The server did not distinguish unsupported connections or skipped backups. A provider with unknown pending edits could confirm a drain.",
+  "after": "The client needs explicit confirmation of all edits on the same connection. The server counts unsupported connections separately and reports adapter backup status. A failed backup leaves storage unchanged and emits backup-failed.",
+  "reason": "Optional event fields and stricter acknowledgement checks preserve the existing protocol and stored room format.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/collaboration-server.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts",
+    "packages/pro/src/collaboration/__tests__/hocuspocus.test.ts",
+    "scripts/collaboration/live-upgrade.test.ts"
+  ],
+  "changeset": "room-backup-failure-report",
+  "migration": null
+}

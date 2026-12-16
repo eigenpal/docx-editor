@@ -409,6 +409,68 @@ describe('createHocuspocusCollaboration', () => {
     }
   });
 
+  test('a drain needs an explicit acknowledgement of all edits on the same connection', async () => {
+    const messages: string[] = [];
+    let provider!: FakeProvider & { hasUnsyncedChanges: boolean | undefined };
+    const room = await createHocuspocusCollaboration(
+      optionsWithFactory(
+        {
+          url: URL,
+          roomId: ROOM_ID,
+          identity: IDENTITY,
+          bootstrap: { kind: 'create', document: collaborationDocx() },
+        },
+        (init) =>
+          (provider = Object.assign(syncedProvider(init), {
+            hasUnsyncedChanges: undefined as boolean | undefined,
+            sendStateless(payload: string) {
+              messages.push(payload);
+            },
+          }))
+      )
+    );
+    const request = (id: string) =>
+      provider.emit('stateless', {
+        payload: JSON.stringify({ type: 'docx-room-drain', id }),
+      });
+    try {
+      request('first');
+      expect(messages).toEqual([]);
+      provider.hasUnsyncedChanges = true;
+      provider.emit('unsyncedChanges', { number: 1 });
+      provider.emit('synced', { state: true });
+      expect(messages).toEqual([]);
+      provider.hasUnsyncedChanges = false;
+      provider.emit('unsyncedChanges', { number: 0 });
+      provider.emit('unsyncedChanges', { number: 0 });
+      expect(messages.map((message) => JSON.parse(message))).toEqual([
+        { type: 'docx-room-drained', id: 'first' },
+      ]);
+      expect(room.session.statusSnapshot().reason?.code).toBe('room-upgrade-pending');
+
+      provider.isSynced = false;
+      request('second');
+      expect(messages).toHaveLength(1);
+      provider.isSynced = true;
+      provider.emit('synced', { state: true });
+      expect(JSON.parse(messages[1]!)).toEqual({ type: 'docx-room-drained', id: 'second' });
+      for (const event of ['close', 'status']) {
+        provider.hasUnsyncedChanges = true;
+        request(event);
+        provider.emit(event, { status: 'disconnected' });
+        expect(provider.listeners.get('unsyncedChanges')?.size).toBe(0);
+        provider.emit('status', { status: 'connected' });
+        provider.hasUnsyncedChanges = false;
+        provider.emit('synced', { state: true });
+        provider.emit('unsyncedChanges', { number: 0 });
+        expect(messages).toHaveLength(2);
+        expect(room.session.status()).toBe('ready');
+      }
+    } finally {
+      room.destroy();
+    }
+  });
+
   test('a server replacement pauses offline editing until the replacement syncs', async () => {
     let provider!: FakeProvider;
     const room = await createHocuspocusCollaboration(
