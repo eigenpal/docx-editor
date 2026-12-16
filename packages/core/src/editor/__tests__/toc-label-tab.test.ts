@@ -249,7 +249,7 @@ test('the words come from the interface language', () => {
   const words: Record<string, string> = {
     'toc.tabLabel': 'Spis treści',
     'toc.update': 'Odśwież',
-    'toc.sameLeader': 'Ten sam znak wiodący na wszystkich poziomach',
+    'toc.allLevels': 'Wszystkie poziomy',
     'toc.hyphen': 'Kreski',
   };
   const { pages, chrome, caretIn } = mount({ translate: (key) => words[key] ?? key });
@@ -259,8 +259,8 @@ test('the words come from the interface language', () => {
   caretIn('Old entry');
   press(chrome()!.querySelector('.docx-toc-tab__customize')!);
   const dialog = pages.parentElement!.querySelector('dialog')!;
-  expect(dialog.querySelector('[name=sameLeader]')!.parentElement!.textContent).toBe(
-    words['toc.sameLeader']!
+  expect(dialog.querySelector('[name=level] [value=all]')!.textContent).toBe(
+    words['toc.allLevels']!
   );
   expect(dialog.querySelector('[value=hyphen]')!.textContent).toBe('Kreski');
 });
@@ -401,9 +401,7 @@ test('a table without page numbers omits the page action, leader and alignment s
   chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!.click();
   const dialog = root.querySelector('dialog')!;
   expect(dialog.querySelector('[name=indent]')).not.toBeNull();
-  expect(
-    dialog.querySelector('[name=leader], [name=sameLeader], [name=alignment], [name=position]')
-  ).toBeNull();
+  expect(dialog.querySelector('[name=leader], [name=alignment], [name=position]')).toBeNull();
 });
 
 test('Customize rejects an invalid draft before changing levels or writing the document', async () => {
@@ -414,7 +412,7 @@ test('Customize rejects an invalid draft before changing levels or writing the d
   const dialog = pages.parentElement!.querySelector<HTMLDialogElement>('dialog')!;
   change(dialog, 'after', '-4');
   change(dialog, 'level', '1');
-  expect(dialog.querySelector<HTMLSelectElement>('[name=level]')!.value).toBe('0');
+  expect(dialog.querySelector<HTMLSelectElement>('[name=level]')!.value).toBe('all');
   change(dialog, 'after', '2');
   change(dialog, 'font', 'url(https://example.invalid/font)');
   expect(dialog.querySelector<HTMLInputElement>('[name=font]')!.validity.valid).toBe(false);
@@ -441,7 +439,7 @@ test('Customize keeps a draft without a preview, saves several levels and undoes
   expect(paragraph('Old entry')).toBeDefined();
   const dialog = open();
   expect(dialog.querySelector<HTMLSelectElement>('[name=leader]')!.value).toBe('dot');
-  expect(dialog.querySelector<HTMLInputElement>('[name=sameLeader]')!.checked).toBe(true);
+  expect(dialog.querySelector<HTMLSelectElement>('[name=level]')!.value).toBe('all');
   expect(dialog.querySelector<HTMLInputElement>('[name=after]')!.value).toBe('5');
   change(dialog, 'after', '0');
   change(dialog, 'line', '1.15');

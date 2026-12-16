@@ -7,7 +7,7 @@ import { textFormTranslate } from './text-form-field-translations.ts';
 type Translate = ReturnType<typeof textFormTranslate>;
 type Key = keyof TocSettings;
 
-/** Keep edits in the dialog until Apply. Only leaders can span multiple levels. */
+/** Keep one draft per level until Apply. Changing scope never copies a whole style. */
 export function tocDialog(
   doc: Document,
   t: Translate,
@@ -41,7 +41,7 @@ export function tocDialog(
   const spacing = group('spacing');
   const layout = group('layout');
   const draft = initial.map((style) => ({ ...style }));
-  let level = 0;
+  let level = 'all';
   // When the stop is at the margin, leave room for the part of a page
   // number to its right. Keep an explicitly positioned stop where it fits.
   const positions = initial.map((style) => style.position);
@@ -52,9 +52,11 @@ export function tocDialog(
   function option(select: HTMLSelectElement, value: string, text: string) {
     const item = add(select, 'option', text);
     item.value = value;
+    return item;
   }
   const levels = add(label(scope, 'level'), 'select');
   levels.name = 'level';
+  option(levels, 'all', t('toc.allLevels'));
   draft.forEach((_, i) => option(levels, String(i), String(i + 1)));
   function input(
     parent: HTMLElement,
@@ -79,28 +81,13 @@ export function tocDialog(
   function select(parent: HTMLElement, key: Key, values: readonly string[]) {
     const node = add(label(parent, key), 'select');
     node.name = key;
+    const mixed = option(node, '', t('toc.mixed'));
+    mixed.disabled = true;
+    mixed.hidden = true;
     for (const value of values) option(node, value, t(('toc.' + value) as TranslationKey));
     inputs.set(key, node);
   }
-  // w:tab/@w:leader (CT_TabStop, ECMA-376 Part 1 §17.3.1.37, ST_TabTlc
-  // §17.18.85) belongs to each level style. Share the leader only, never
-  // the tab position, alignment, indent, or text formatting.
-  let sharedLeader: string | undefined;
-  if (hasPages) {
-    select(scope, 'leader', TOC_LEADERS);
-    const label = add(scope, 'label', t('toc.sameLeader'));
-    const same = add(label, 'input');
-    same.type = 'checkbox';
-    same.name = 'sameLeader';
-    same.checked = initial.every((style) => style.leader === initial[0]!.leader);
-    if (same.checked) sharedLeader = initial[0]!.leader;
-    same.addEventListener('change', () => {
-      // Linking a mixed table takes the selected level as its source.
-      // Keep individual drafts so unlinking can restore the other levels.
-      sharedLeader = same.checked ? draft[level]!.leader : undefined;
-      inputs.get('leader')!.value = draft[level]!.leader;
-    });
-  }
+  if (hasPages) select(scope, 'leader', TOC_LEADERS);
   input(text, 'font', 'text').maxLength = 128;
   input(text, 'size', 'number', 1, 1638, '0.5');
   input(text, 'bold', 'checkbox');
@@ -115,28 +102,48 @@ export function tocDialog(
     select(layout, 'alignment', ['right', 'center', 'left']);
     input(layout, 'position', 'number', 0.05, 1584);
   }
-  function render() {
-    const settings = draft[level]!;
-    for (const [key, field] of inputs) {
-      if (field.type === 'checkbox') (field as HTMLInputElement).checked = !!settings[key];
-      else if (key === 'leader') field.value = sharedLeader ?? settings.leader;
-      else field.value = (key === 'color' ? '#' : '') + String(settings[key]);
+  // The TOC field (§17.16.5.68) uses independent w:style definitions
+  // (CT_Style §17.7.4.17). Set only the edited property on each target.
+  // For example, w:i (CT_OnOff §17.3.2.16) leaves w:ind (CT_Ind
+  // §17.3.1.12) and the w:tab leader (CT_TabStop §17.3.1.37) intact.
+  function renderField(key: Key, field: HTMLInputElement | HTMLSelectElement) {
+    const settings = draft[level === 'all' ? 0 : Number(level)]!;
+    const mixed = level === 'all' && draft.some((style) => style[key] !== settings[key]);
+    field.toggleAttribute('data-mixed', mixed);
+    if (field.type === 'checkbox') {
+      const toggle = field as HTMLInputElement;
+      toggle.checked = !mixed && !!settings[key];
+      toggle.indeterminate = mixed;
+    } else if (field.type === 'color') {
+      field.value = '#' + settings.color;
+      field.title = mixed ? t('toc.mixed') : '';
+    } else {
+      if (field.tagName === 'INPUT') {
+        field.required = !mixed;
+        (field as HTMLInputElement).placeholder = mixed ? t('toc.mixed') : '';
+      }
+      field.value = mixed ? '' : String(settings[key]);
     }
+  }
+  function render() {
+    for (const [key, field] of inputs) renderField(key, field);
+    // Line spacing uses a multiplier or points. Pick a rule before entering a shared value.
+    line.disabled = !inputs.get('lineRule')!.value;
   }
   function valid() {
     return [...inputs.values()].every((field) => field.reportValidity());
   }
   levels.addEventListener('change', () => {
     if (!valid()) {
-      levels.value = String(level);
+      levels.value = level;
       return;
     }
-    level = levels.selectedIndex;
+    level = levels.value;
     render();
   });
   for (const [key, field] of inputs) {
     const change = () => {
-      const settings = draft[level]!;
+      if (field.tagName === 'INPUT' && field.type !== 'checkbox') field.required = true;
       if (key === 'font') {
         field.setCustomValidity(
           !field.value.trim() || !isValidXmlText(field.value) || containsCssFetch(field.value)
@@ -144,24 +151,10 @@ export function tocDialog(
             : ''
         );
       }
-      if (!field.validity.valid) return;
-      if (key === 'position') positions[level] = Number(field.value);
-      if (key === 'alignment' || key === 'size') {
-        const size = key === 'size' ? Number(field.value) : settings.size;
-        const alignment = key === 'alignment' ? field.value : settings.alignment;
-        const reserve = alignment === 'left' ? 3 * size : alignment === 'center' ? 1.5 * size : 0;
-        const position = inputs.get('position');
-        if (position) {
-          settings.position = Math.min(positions[level]!, Math.max(1, width - reserve));
-          position.value = String(settings.position);
-        }
-      }
-      if (key === 'lineRule' && settings.lineRule !== field.value) {
-        if (settings.lineRule === 'auto' || field.value === 'auto') {
-          settings.line = field.value === 'auto' ? 1 : settings.size;
-          line.value = String(settings.line);
-        }
-      }
+      if (!field.validity.valid || field.disabled || field.value === '') return;
+      field.removeAttribute('data-mixed');
+      if (field.type === 'checkbox') (field as HTMLInputElement).indeterminate = false;
+      if (field.type === 'color') field.removeAttribute('title');
       const value =
         field.type === 'checkbox'
           ? (field as HTMLInputElement).checked
@@ -170,8 +163,26 @@ export function tocDialog(
             : key === 'color'
               ? field.value.slice(1)
               : field.value.trim();
-      Object.assign(settings, { [key]: value });
-      if (key === 'leader' && sharedLeader !== undefined) sharedLeader = field.value;
+      draft.forEach((settings, index) => {
+        if (level !== 'all' && index !== Number(level)) return;
+        if (key === 'position') positions[index] = Number(value);
+        if (key === 'lineRule' && settings.lineRule !== value) {
+          if (settings.lineRule === 'auto' || value === 'auto')
+            settings.line = value === 'auto' ? 1 : settings.size;
+        }
+        Object.assign(settings, { [key]: value });
+        if (hasPages && (key === 'alignment' || key === 'size')) {
+          const { alignment, size } = settings;
+          const reserve = alignment === 'left' ? 3 * size : alignment === 'center' ? 1.5 * size : 0;
+          settings.position = Math.min(positions[index]!, Math.max(1, width - reserve));
+        }
+      });
+      if (hasPages && (key === 'alignment' || key === 'size'))
+        renderField('position', inputs.get('position')!);
+      if (key === 'lineRule') {
+        line.disabled = false;
+        renderField('line', line);
+      }
     };
     field.addEventListener('input', change);
     field.addEventListener('change', change);
@@ -189,7 +200,7 @@ export function tocDialog(
     event.preventDefault();
     event.stopPropagation();
     if (!valid()) return;
-    const changes = tocChanges(initial, draft, sharedLeader);
+    const changes = tocChanges(initial, draft);
     if (!changes.size || apply(changes)) close();
     else {
       error.textContent = t('toc.stale');

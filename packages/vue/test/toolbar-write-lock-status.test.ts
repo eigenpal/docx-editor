@@ -8,6 +8,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { h } from 'vue';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { docx } from '../../core/src/editor/__tests__/paginated-surface-fixtures.ts';
+import {
+  DocxEditorWriteLockNotice,
+  type DocxEditorWriteLockNoticeContext,
+} from '../src/editor/DocxEditorWriteLockNotice';
 import { DocxEditorToolbar } from '../src/editor/toolbar';
 import { flush, mountEditorTree, mountSugarAsync, nextTick } from './helpers/mount';
 
@@ -63,13 +67,34 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(status.querySelector('span[aria-hidden="true"]')?.textContent).toBe(
       'Cursor in table of contents'
     );
-    const reason =
-      'Edit the source heading, then update the table of contents. Choose Customize to change its appearance.';
+    const reason = 'Table of contents entries are read-only.';
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     caretIn(view.editor(), 3);
     await settle();
     expect(view.container.querySelector(STATUS)).toBeNull();
+  });
+
+  test('a generated row stays protected without a floating notice and still supports custom notices', async () => {
+    const view = mountEditorTree(
+      () => [
+        h(DocxEditorWriteLockNotice),
+        h(DocxEditorWriteLockNotice, null, {
+          default: ({ lock }: DocxEditorWriteLockNoticeContext) => [
+            h('output', { 'data-test-lock': lock.code }),
+          ],
+        }),
+      ],
+      DOC
+    );
+    await settle();
+    caretIn(view.editor(), 1);
+    await settle();
+    expect(view.container.querySelector('.docx-write-lock-notice')).toBeNull();
+    expect(view.container.querySelector('[data-test-lock=tableOfContents]')).not.toBeNull();
+    caretIn(view.editor(), 3);
+    await settle();
+    expect(view.container.querySelector('[data-test-lock]')).toBeNull();
   });
 
   test('writeLockStatus false hides it', async () => {

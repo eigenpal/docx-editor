@@ -304,10 +304,9 @@ export interface DocxEditorProps {
   fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
   /**
    * The notice that says why the editor refuses edits at the selection, on by default with
-   * the packaged chrome. It shows only while `snapshot().writeLock` is set: the viewing mode,
-   * a read-only host, a refresh or preview in progress, document protection, a generated
-   * table of contents, or a locked or data-bound content control. Requires `chrome`; without
-   * it, compose `DocxEditor.WriteLockNotice` yourself.
+   * the packaged chrome. It shows only while `snapshot().writeLock` is set. The default
+   * notice skips generated tables of contents. Custom notices still receive that state.
+   * Requires `chrome`; without it, compose `DocxEditor.WriteLockNotice` yourself.
    *
    * `false` removes it, for a host that shows the state itself from
    * `useEditorState((snapshot) => snapshot.writeLock)`. An object is

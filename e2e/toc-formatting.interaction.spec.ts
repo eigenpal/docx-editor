@@ -61,7 +61,7 @@ for (const adapter of ['React', 'Vue'] as const) {
     const dialog = page.getByRole('dialog', { name: toc.dialogTitle });
     await expect(dialog).toHaveCSS('direction', 'rtl');
     await page.setViewportSize({ width: 320, height: 568 });
-    await expect(dialog.getByRole('checkbox', { name: toc.sameLeader })).toBeChecked();
+    await expect(dialog.locator('[name=level] option:checked')).toHaveText(toc.allLevels);
     await dialog
       .getByRole('combobox', { name: toc.leader, exact: true })
       .selectOption({ label: toc.hyphen });
@@ -121,7 +121,6 @@ for (const adapter of ['React', 'Vue'] as const) {
     await expect(dialog.locator('[name=indent]')).toHaveValue('12');
     await dialog.locator('[name=indent]').fill('24');
     await dialog.locator('[name=after]').fill('6');
-    await dialog.getByRole('checkbox', { name: 'Same leader for all levels' }).uncheck();
     await dialog.locator('[name=leader]').selectOption('hyphen');
     await dialog.getByRole('button', { name: 'Apply and update' }).click();
     await expect(dialog).toHaveCount(0);
@@ -149,7 +148,7 @@ for (const adapter of ['React', 'Vue'] as const) {
     expect(errors).toEqual([]);
   });
 
-  test(`${adapter} applies dashes to every sample level and keeps them through both updates`, async ({
+  test(`${adapter} applies italics and dashes to nested entries and keeps them through both updates`, async ({
     page,
   }, info) => {
     const port = info.project.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
@@ -161,30 +160,45 @@ for (const adapter of ['React', 'Vue'] as const) {
       .locator('.docx-line')
       .click({ position: { x: 16, y: 8 } });
     const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
+    const notice = page.locator('.docx-write-lock-notice');
+    await expect(notice).toHaveCount(0);
+    const italicRows = () =>
+      page.locator(rows).evaluateAll((els) =>
+        els.slice(0, 14).map((el) => {
+          const node = el.querySelector('[data-start]');
+          return node && getComputedStyle(node).fontStyle;
+        })
+      );
     const initial = await geometry(page);
     // The first fourteen entries include all five levels in the sample.
     expect(await leaders(page)).toEqual(Array(14).fill('.'));
     await tab.locator(customize).click();
     const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
     await expect(dialog.locator('.docx-toc-preview')).toHaveCount(0);
-    await expect(
-      dialog.getByRole('checkbox', { name: 'Same leader for all levels' })
-    ).toBeChecked();
+    await expect(dialog.locator('[name=level] option:checked')).toHaveText('All levels');
+    await dialog.getByRole('checkbox', { name: 'Italic' }).check();
     await dialog.getByLabel('Tab leader').selectOption({ label: 'Dashes' });
     await dialog.getByRole('button', { name: 'Apply and update' }).click();
     await expect(dialog).toHaveCount(0);
     const dashed = Array(14).fill('-');
+    const italics = Array(14).fill('italic');
+    await expect.poll(italicRows).toEqual(italics);
+    await expect(notice).toHaveCount(0);
     await expect.poll(() => leaders(page)).toEqual(dashed);
     await expect.poll(() => geometry(page)).toEqual(initial);
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => leaders(page)).toEqual(Array(14).fill('.'));
+    await expect.poll(italicRows).toEqual(Array(14).fill('normal'));
     await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect.poll(italicRows).toEqual(italics);
     await expect.poll(() => leaders(page)).toEqual(dashed);
     await expect(tab.locator(update)).toBeInViewport();
     for (const mode of ['pageNumbers', 'entire']) {
       await tab.locator(update).click();
       await page.locator(`[data-toc-update="${mode}"]`).click();
       await expect.poll(() => leaders(page)).toEqual(dashed);
+      await expect.poll(italicRows).toEqual(italics);
+      await expect(notice).toHaveCount(0);
       await expect.poll(() => geometry(page)).toEqual(initial);
     }
   });

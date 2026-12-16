@@ -20,7 +20,7 @@ const flag = (a: Record<string, string> | undefined) =>
 const twipsOf = (pt: number) => String(Math.round(pt * 20));
 
 // w:tab/@w:leader (CT_TabStop §17.3.1.37, ST_TabTlc §17.18.85).
-// Match layout for unknown leaders so linking cannot copy an invalid token.
+// Match layout for unknown leaders so the dialog cannot copy an invalid token.
 export const TOC_LEADERS: readonly string[] = ['none', ...TAB_LEADER_GLYPH.keys()];
 
 // Read inherited values. Applying a change writes only the edited properties,
@@ -87,7 +87,7 @@ export function tocSettings(pkg: OoxmlPackage, toc: DetectedToc, width: number) 
 }
 export type TocSettings = ReturnType<typeof tocSettings>[number];
 
-export function tocChanges(initial: TocSettings[], draft: TocSettings[], sharedLeader?: string) {
+export function tocChanges(initial: TocSettings[], draft: TocSettings[]) {
   const result = new Map<number, TocFormat>();
   draft.forEach((value, level) => {
     const prior = initial[level]!;
@@ -108,9 +108,8 @@ export function tocChanges(initial: TocSettings[], draft: TocSettings[], sharedL
         line:
           value.lineRule === 'auto' ? String(Math.round(value.line * 240)) : twipsOf(value.line),
       };
-    const leader = sharedLeader ?? value.leader;
-    if (leader !== prior.leader || changed('alignment') || changed('position'))
-      format.tabs = [{ val: value.alignment, pos: twipsOf(value.position), leader }];
+    if (changed('leader') || changed('alignment') || changed('position'))
+      format.tabs = [{ val: value.alignment, pos: twipsOf(value.position), leader: value.leader }];
     if (Object.keys(format).length) result.set(level, format);
   });
   return result;

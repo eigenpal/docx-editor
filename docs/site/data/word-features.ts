@@ -1112,7 +1112,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert a table of contents and update page numbers or the entire table. Customize each level or share one tab leader across levels. Generated entries are read-only, and unsupported source switches and suggesting mode prevent updates.',
+      'Insert a table of contents and update page numbers or the entire table. Apply formatting to all levels or customize a single level. Generated entries are read-only, and unsupported source switches and suggesting mode prevent updates.',
   },
   {
     id: 'fields.cross-references',

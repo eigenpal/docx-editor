@@ -113,8 +113,9 @@ export interface DocxEditorProps {
   fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
   /**
    * The notice that says why the editor refuses edits at the selection, on by default with
-   * the packaged chrome. It shows only while `snapshot().writeLock` is set. `false` removes
-   * it. An object is `DocxEditorWriteLockNoticeProps`, passed straight through. Requires
+   * the packaged chrome. It shows only while `snapshot().writeLock` is set. The default
+   * notice skips generated tables of contents. Custom notices still receive that state.
+   * `false` removes it. An object is `DocxEditorWriteLockNoticeProps`, passed straight through. Requires
    * `chrome`; without it, compose `DocxEditorWriteLockNotice` yourself.
    */
   writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;

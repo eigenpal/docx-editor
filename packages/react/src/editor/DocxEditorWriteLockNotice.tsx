@@ -57,10 +57,10 @@ function CustomWriteLockNotice({
  * Write-lock notice.
  *
  * Shown while the editor refuses edits at the selection (`snapshot().writeLock`): the viewing
- * mode, a read-only host, a refresh or preview in progress, document protection, a generated
- * table of contents, or a locked or data-bound content control. It says why without a hover
- * and how to continue. The editor announces each new lock through its own live region, so
- * this element is not a live region.
+ * mode, a read-only host, a refresh or preview in progress, document protection, or a locked
+ * or data-bound content control. The default notice skips generated tables of contents.
+ * The editor announces each new lock through its own live region, so this element is not
+ * a live region.
  *
  * @public
  */
@@ -73,7 +73,7 @@ export function DocxEditorWriteLockNotice({
   const lock = useEditorState(selectWriteLock);
   const { t: ambient } = useTranslation();
   const t = tProp ?? ambient;
-  if (!lock) return null;
+  if (!lock || (lock.code === 'tableOfContents' && !children)) return null;
   const key = `writeLock.${lock.code}` as const;
   const translated = t(key);
   const message = translated && translated !== key ? translated : lock.reason;

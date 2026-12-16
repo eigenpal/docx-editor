@@ -42,7 +42,7 @@ The editor reports the first state that applies, in this order:
 
 ## Packaged notice
 
-The packaged `<DocxEditor>` shows a notice at the bottom of the workspace while `writeLock` is set. The notice does not move the page. The editor also announces each new state once through its polite live region, in the reader's language.
+The packaged `<DocxEditor>` shows a notice at the bottom of the workspace for most write locks. The notice does not move the page. In a generated table of contents, the default notice stays hidden. The editor still announces the read-only state to screen readers and passes it to custom notices.
 
 Remove the notice, restyle it, or replace it with your own component:
 

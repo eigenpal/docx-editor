@@ -149,7 +149,8 @@ for (const action of ['update', 'customize'] as const)
         root.querySelector<HTMLButtonElement>('[data-toc-update=entire]')!.click();
       } else {
         const submit = customize(root, '12');
-        expect(root.querySelector<HTMLInputElement>('[name=sameLeader]')!.checked).toBe(true);
+        expect(root.querySelector<HTMLSelectElement>('dialog [name=level]')!.value).toBe('all');
+        root.querySelector<HTMLInputElement>('dialog [name=italic]')!.click();
         const leader = root.querySelector<HTMLSelectElement>('dialog [name=leader]')!;
         leader.value = 'hyphen';
         leader.dispatchEvent(new Event('change', { bubbles: true }));
@@ -182,6 +183,7 @@ for (const action of ['update', 'customize'] as const)
         const [alice, bob] = await styles();
         expect(alice).toContain('w:after="240"');
         expect(alice!.match(/w:leader="hyphen"/g)).toHaveLength(9);
+        expect(alice!.match(/<w:i w:val="1"/g)).toHaveLength(9);
         expect(bob).toBe(alice);
       }
       // One undo by Alice brings the old rows back on both sides; Bob's text stays.
@@ -211,6 +213,7 @@ for (const action of ['update', 'customize'] as const)
         for (const xml of await styles()) {
           expect(xml).toContain('w:after="240"');
           expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
+          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(9);
         }
         const container = document.createElement('div');
         document.body.append(container);
@@ -222,6 +225,7 @@ for (const action of ['update', 'customize'] as const)
           );
           expect(xml).toContain('w:after="240"');
           expect(xml.match(/w:leader="hyphen"/g)).toHaveLength(9);
+          expect(xml.match(/<w:i w:val="1"/g)).toHaveLength(9);
         } finally {
           reopened.destroy();
           container.remove();

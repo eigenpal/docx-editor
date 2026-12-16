@@ -372,7 +372,11 @@ test('moving an inherited page stop cancels its old position and keeps unrelated
           cancelable: true,
         })
       );
-      return container.querySelector<HTMLDialogElement>('dialog')!;
+      const dialog = container.querySelector<HTMLDialogElement>('dialog')!;
+      const level = dialog.querySelector<HTMLSelectElement>('[name=level]')!;
+      level.value = '0';
+      level.dispatchEvent(new Event('change', { bubbles: true }));
+      return dialog;
     };
     const baseBefore = (await stylesXml(editor)).match(
       /<w:style [^>]*w:styleId="Base"[^>]*>.*?<\/w:style>/
@@ -425,7 +429,9 @@ function openLevelEditor(container: HTMLElement) {
   const dialog = container.querySelector<HTMLDialogElement>('dialog.docx-toc-dialog')!;
   const field = (name: string) => dialog.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
   return {
-    same: dialog.querySelector<HTMLInputElement>('[name=sameLeader]')!,
+    level: field('level'),
+    italic: dialog.querySelector<HTMLInputElement>('[name=italic]')!,
+    indent: dialog.querySelector<HTMLInputElement>('[name=indent]')!,
     leader: field('leader'),
     change(name: string, value: string) {
       const node = field(name);
@@ -436,16 +442,18 @@ function openLevelEditor(container: HTMLElement) {
   };
 }
 
-test('linking levels never copies an unknown imported leader into other styles', async () => {
+test('applying a common leader never copies an unknown imported leader into other styles', async () => {
   const styles =
     '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>' +
     '<w:pPr><w:tabs><w:tab w:val="right" w:pos="8200" w:leader="unknown"/></w:tabs></w:pPr></w:style>';
   const { editor, container } = mount(docx(cached('A', 0, 360, true) + closing + HEADINGS, styles));
   try {
     const dialog = openLevelEditor(container);
+    expect(dialog.leader.value).toBe('');
+    dialog.change('level', '0');
     expect(dialog.leader.value).toBe('none');
-    expect(dialog.same.checked).toBe(false);
-    dialog.same.click();
+    dialog.change('level', 'all');
+    dialog.change('leader', 'none');
     dialog.apply();
     const saved = await stylesXml(editor);
     // Keep the original value untouched. The other levels use the displayed fallback.
@@ -469,7 +477,7 @@ test('sharing a leader keeps the alignment, position and earlier tabs of each le
   const { editor, container } = mount(docx(cached('A', 0, 360, true) + closing + HEADINGS, styles));
   try {
     const dialog = openLevelEditor(container);
-    expect(dialog.same.checked).toBe(true);
+    expect(dialog.level.value).toBe('all');
     dialog.change('leader', 'hyphen');
     dialog.apply();
     const saved = tocStyles(await stylesXml(editor));
@@ -494,12 +502,12 @@ test('sharing a leader keeps the alignment, position and earlier tabs of each le
   }
 });
 
-test('one level can opt out and a mixed table can use the current level as its source', async () => {
+test('switching scope keeps individual drafts and allows a shared edit on a mixed table', async () => {
   const { editor, container } = insertToc(docx('<w:p/>' + HEADINGS));
   try {
     const first = openLevelEditor(container);
+    first.change('level', '0');
     first.change('leader', 'hyphen');
-    first.same.click();
     first.change('level', '1');
     expect(first.leader.value).toBe('dot');
     first.apply();
@@ -509,15 +517,16 @@ test('one level can opt out and a mixed table can use the current level as its s
     expect(mixed.TOC2).not.toContain('w:leader="hyphen"');
     editor.load(await editor.save());
     const next = openLevelEditor(container);
-    expect(next.same.checked).toBe(false);
+    expect(next.level.value).toBe('all');
+    expect(next.leader.value).toBe('');
+    next.change('level', '0');
     expect(next.leader.value).toBe('hyphen');
-    next.same.click();
     next.change('level', '1');
-    expect(next.leader.value).toBe('hyphen');
-    next.same.click();
     expect(next.leader.value).toBe('dot');
+    next.change('level', 'all');
     next.change('leader', 'underscore');
-    next.same.click();
+    next.change('level', '1');
+    expect(next.leader.value).toBe('underscore');
     next.apply();
     const linked = await stylesXml(editor);
     expect(linked.match(/w:leader="underscore"/g)).toHaveLength(9);
@@ -525,6 +534,57 @@ test('one level can opt out and a mixed table can use the current level as its s
     expect(tocStyles(await stylesXml(editor))).toEqual(mixed);
     expect(editor.exec({ type: 'redo' }).ok).toBe(true);
     expect(await stylesXml(editor)).toBe(linked);
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('Italic applies to every level by default without copying the first indent or leader', async () => {
+  const { editor, container } = insertToc(docx('<w:p/>' + HEADINGS));
+  try {
+    const first = openLevelEditor(container);
+    first.change('level', '0');
+    first.italic.click();
+    first.change('leader', 'hyphen');
+    first.change('level', '1');
+    expect(first.italic.checked).toBe(false);
+    first.change('indent', '24');
+    first.apply();
+    const mixed = tocStyles(await stylesXml(editor));
+    expect(mixed.TOC1).toContain('<w:i w:val="1"/>');
+    expect(mixed.TOC2).not.toContain('<w:i ');
+    editor.load(await editor.save());
+    const all = openLevelEditor(container);
+    expect(all.level.value).toBe('all');
+    expect(all.italic.indeterminate).toBe(true);
+    expect(all.indent.placeholder).toBe('Mixed');
+    expect(all.indent.value).toBe('');
+    expect(all.leader.value).toBe('');
+    all.italic.click();
+    expect(all.italic.checked).toBe(true);
+    all.change('level', '1');
+    expect(all.italic.checked).toBe(true);
+    expect(all.indent.value).toBe('24');
+    all.apply();
+    const linked = tocStyles(await stylesXml(editor));
+    expect(Object.keys(linked)).toHaveLength(9);
+    for (const style of Object.values(linked)) expect(style).toContain('<w:i w:val="1"/>');
+    expect(linked.TOC1).toBe(mixed.TOC1!);
+    expect(linked.TOC2).toContain('w:left="480"');
+    expect(linked.TOC2).not.toContain('w:leader="hyphen"');
+    editor.load(await editor.save());
+    expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+    expect(tocStyles(await stylesXml(editor))).toEqual(linked);
+    const single = openLevelEditor(container);
+    expect(single.italic.checked).toBe(true);
+    single.change('level', '1');
+    single.italic.click();
+    single.apply();
+    const final = tocStyles(await stylesXml(editor));
+    expect(final.TOC1).toBe(linked.TOC1!);
+    expect(final.TOC2).toContain('<w:i w:val="0"/>');
+    expect(final.TOC3).toBe(linked.TOC3!);
   } finally {
     editor.destroy();
     container.remove();
