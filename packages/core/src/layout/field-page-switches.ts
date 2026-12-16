@@ -51,12 +51,19 @@ export interface ParsedPageFieldInstruction extends PageFieldSwitches {
 export const PAGE_FIELD_UNREPRESENTABLE =
   'Error! Number cannot be represented in specified format.';
 
+// PAGEREF and SEQ (ECMA-376 Part 1, 17.16.5.45 and 17.16.5.56) have saved
+// results. Keep that text if the requested format cannot represent the number.
+export function formatReferenceNumber(value: number, format: PageFieldNumberFormat): string {
+  const text = formatPageFieldNumber(value, format);
+  return text === PAGE_FIELD_UNREPRESENTABLE ? '' : text;
+}
+
 /** The largest value a roman page field renders: thousands repeat `M`. */
 const MAX_ROMAN_VALUE = 32767;
 /** The largest value an alphabetic page field renders: 30 repeats of `Z`. */
 const MAX_LETTER_VALUE = 780;
 
-function generalFormatOf(
+export function generalFormatOf(
   argument: string
 ): PageFieldNumberFormat | 'result' | 'instruction' | null {
   // ASCII letters only: Unicode case mapping folds other letters onto these names (`ı` → `I`).

@@ -10,94 +10,29 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // paints and saves the result that the undo put back, also a peer that joined after the update
 // and a peer that opens the room from storage. A peer that reconnects after a target move, a save,
 // and an undo paints and saves what the other peer does.
-import { GlobalRegistrator } from '@happy-dom/global-registrator';
-if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { strFromU8, unzipSync } from 'fflate';
-import { Awareness } from 'y-protocols/awareness';
-import { createDocxEditor } from '@docx-editor.dev/core/editor';
-import {
-  canonicalOoxmlFingerprint,
-  readOoxmlPackage,
-  serializeOoxmlPart,
-} from '@docx-editor.dev/core/store';
-import { createDocumentCollaboration } from '../document-session.ts';
-import { collaborationModule } from '../collaboration-module.ts';
 import { zipDocument } from './document-peer-support.ts';
-
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const para = (inner: string) => `<w:p>${inner}</w:p>`;
-const refField = (target: string, cached: string) =>
-  '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-  `<w:r><w:instrText xml:space="preserve"> REF ${target} </w:instrText></w:r>` +
-  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-  run(cached) +
-  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-const fixture = zipDocument(
-  para(`<w:bookmarkStart w:id="1" w:name="Target"/>${run('New title')}<w:bookmarkEnd w:id="1"/>`) +
-    para(`${run('See ')}${refField('Target', 'Old title')}`) +
-    para(run('Body words'))
-);
-
-const opened: (() => void)[] = [];
-afterEach(() => {
-  for (const destroy of opened.splice(0)) destroy();
-});
-
-async function peer(name: string, host?: { ydoc: Y.Doc }, bytes: Uint8Array = fixture) {
-  const ydoc = new Y.Doc();
-  const awareness = new Awareness(ydoc);
-  if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
-  const room = await createDocumentCollaboration({
-    ydoc,
-    awareness,
-    documentId: 'field-update',
-    identity: { actorId: name, name },
-    bootstrap: host ? { kind: 'join' } : { kind: 'create', document: bytes },
-  });
-  const container = document.createElement('div');
-  document.body.append(container);
-  const editor = createDocxEditor({
-    container,
-    document: room.document,
-    modules: [collaborationModule({ session: room.session })],
-    author: name,
-  });
-  const destroy = () => {
-    editor.destroy();
-    container.remove();
-    room.destroy();
-    awareness.destroy();
-    ydoc.destroy();
-  };
-  opened.push(destroy);
-  return { ydoc, editor, container, destroy };
-}
-type Peer = Awaited<ReturnType<typeof peer>>;
-
-function sync(a: Peer, b: Peer) {
-  Y.applyUpdate(b.ydoc, Y.encodeStateAsUpdate(a.ydoc, Y.encodeStateVector(b.ydoc)), 'relay');
-  Y.applyUpdate(a.ydoc, Y.encodeStateAsUpdate(b.ydoc, Y.encodeStateVector(a.ydoc)), 'relay');
-}
-
-async function converged(a: Peer, b: Peer): Promise<string> {
-  const xml = async (peer: Peer) => {
-    const loaded = readOoxmlPackage(new Uint8Array(await peer.editor.save()));
-    if (!loaded.ok) throw new Error(loaded.reason);
-    const main = loaded.package.parts.get(loaded.package.mainDocumentPart)!;
-    return { fingerprint: canonicalOoxmlFingerprint(main), xml: serializeOoxmlPart(main) };
-  };
-  const [left, right] = [await xml(a), await xml(b)];
-  expect(left.fingerprint).toBe(right.fingerprint);
-  return left.xml;
-}
-
-function caret(peer: Peer, index: number, offset: number) {
-  const surface = peer.editor.surface!;
-  const point = { paragraphId: surface.session.paragraphIds()[index]!, offset };
-  surface.setSelection({ anchor: point, head: point });
-}
+import {
+  type Peer,
+  closePeers,
+  caret,
+  converged,
+  instruction,
+  para,
+  peer,
+  refField,
+  run,
+  savedXml,
+  scalar,
+  stored,
+  sync,
+  updateDocument,
+} from './document-field-peers.ts';
+import { strFromU8, unzipSync } from 'fflate';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import { caretAt } from '@docx-editor.dev/core/layout';
+afterEach(closePeers);
 
 test('a field update converges through typing, undo, redo, reconnect, and reopen', async () => {
   const a = await peer('Alice');
@@ -126,7 +61,6 @@ test('a field update converges through typing, undo, redo, reconnect, and reopen
   const saved = new Y.Doc();
   Y.applyUpdate(saved, Y.encodeStateAsUpdate(b.ydoc));
   b.destroy();
-  opened.splice(opened.indexOf(b.destroy), 1);
   const reconnected = await peer('Bob', { ydoc: saved });
   saved.destroy();
   expect(await converged(a, reconnected)).toBe(redone);
@@ -192,16 +126,6 @@ test('both peers paint and save the restored PAGEREF result after undo and redo'
   sync(a, b);
   await expectBoth('2');
 });
-
-const savedXml = async (peer: Peer) =>
-  strFromU8(unzipSync(new Uint8Array(await peer.editor.save()))['word/document.xml']!);
-
-/** A peer that opens a room from stored state, as a server loads a persisted room. */
-function stored(state: Uint8Array): { ydoc: Y.Doc } {
-  const ydoc = new Y.Doc();
-  Y.applyUpdate(ydoc, state);
-  return { ydoc };
-}
 
 /** Run `step` on `from` and deliver each update it writes to `to` alone, in order. */
 function relayEach(from: Peer, to: Peer, step: () => void, afterFirst: () => void) {
@@ -363,4 +287,459 @@ test('a peer that reconnects after a target move, a save, and an undo agrees', a
   expect(xml).toContain('<w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>');
   sync(a, b);
   expect([painted(a), painted(b)]).toEqual(['1', '1']);
+});
+
+const formattedRefs = zipDocument(
+  para(run('See ') + refField('TARGET \\*Upper \\h', 'stale title')) +
+    para(run('Page ') + refField('target \\* roman', 'stale page').replace(' REF ', ' PAGEREF ')) +
+    '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:bookmarkStart w:id="1" w:name="Target"/>' +
+    run('Blue port') +
+    '<w:bookmarkEnd w:id="1"/></w:p>' +
+    para(run('Body words')) +
+    para(refField('Target \\p', 'prior label')) +
+    para(refField('Target \\p', 'prior page label').replace(' REF ', ' PAGEREF '))
+);
+
+test('a remote selection follows the width of a formatted reference through update and undo', async () => {
+  const bytes = zipDocument(
+    para(run('See ') + refField('Target \\* Upper', 'x') + run(' here')) +
+      para(
+        '<w:bookmarkStart w:id="1" w:name="Target"/>' +
+          run('outer harbor') +
+          '<w:bookmarkEnd w:id="1"/>'
+      )
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  const surface = b.editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  surface.setSelection({ anchor: { paragraphId, offset: 4 }, head: { paragraphId, offset: 5 } });
+  applyAwarenessUpdate(
+    a.awareness,
+    encodeAwarenessUpdate(b.awareness, [b.awareness.clientID]),
+    'relay'
+  );
+  const remoteWidth = () => {
+    const [range] = a.session.remoteSelections();
+    expect(range).toMatchObject({ actorId: 'Bob', anchor: { offset: 4 }, head: { offset: 5 } });
+    const layout = a.editor.surface!.layout();
+    const start = caretAt(layout, {
+      paragraphId: range!.anchor.nodeId,
+      offset: range!.anchor.offset,
+    });
+    const end = caretAt(layout, { paragraphId: range!.head.nodeId, offset: range!.head.offset });
+    return end!.x - start!.x;
+  };
+  const before = remoteWidth();
+  expect(before).toBeGreaterThan(0);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  const after = remoteWidth();
+  expect(after).toBeGreaterThan(before);
+  expect(surface.state().selection).toMatchObject({ anchor: { offset: 4 }, head: { offset: 5 } });
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(remoteWidth()).toBe(before);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(remoteWidth()).toBe(after);
+});
+
+test('formatted references converge on update, undo, redo, reconnect and reopen', async () => {
+  const a = await peer('Alice', undefined, formattedRefs);
+  const b = await peer('Bob', a);
+  caret(a, 0, 5);
+  caret(b, 3, 4);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: ' more' }).ok).toBe(true);
+  sync(a, b);
+  const updated = await converged(a, b);
+  expect(updated).toContain('BLUE PORT');
+  expect(updated).toContain('>ii<');
+  expect(updated).toContain('>above<');
+  expect(updated).toContain('Body more words');
+  const late = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  sync(a, late);
+  const previous = await converged(b, late);
+  expect(previous).toContain('stale page');
+  expect(previous).toContain('prior label');
+  expect(previous).toContain('prior page label');
+  expect(await converged(a, b)).toContain('stale title');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('>ii<');
+  const reopened = await peer('Dave', undefined, new Uint8Array(await a.editor.save()));
+  const saved = await converged(a, reopened);
+  expect(saved).toContain('BLUE PORT');
+  expect(saved.match(/>above</g)).toHaveLength(2);
+});
+
+test('a concurrent deletion removes the formatted field without losing the other result', async () => {
+  const a = await peer('Alice', undefined, formattedRefs);
+  const b = await peer('Bob', a);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  const surface = b.editor.surface!;
+  const ids = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: ids[0]!, offset: 0 },
+    head: { paragraphId: ids[1]!, offset: 0 },
+  });
+  expect(b.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+  sync(a, b);
+  const result = await converged(a, b);
+  expect(result).not.toContain('BLUE PORT');
+  expect(result).not.toContain('stale title');
+  expect(result).toContain('>ii<');
+});
+
+test('caption updates in a shared body support one undo, redo, and a late join', async () => {
+  const caption = (code: string, result: string) =>
+    para(refField(code, result).replace(' REF ', ' SEQ '));
+  const bytes = zipDocument(
+    caption('Figure', 'old1') +
+      caption('Figure \\r 5', 'old2') +
+      caption('Figure \\* ROMAN', 'old3') +
+      para(run('Body words'))
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  caret(b, 3, 4);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: ' more' }).ok).toBe(true);
+  sync(a, b);
+  const result = await converged(a, b);
+  expect(result).toContain('>VI<');
+  expect(result).toContain('Body more words');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('old3');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  const joiner = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(await converged(b, joiner)).toContain('>VI<');
+});
+
+// fldLock (ST_OnOff §22.9.2.7) on fldChar (CT_FldChar §17.16.18) and
+// fldSimple (CT_SimpleField §17.16.19) freezes the result, even when a peer
+// changes a bookmark after the first layout found matching text.
+test('a field update after a remote bookmark edit preserves locked results for both editors', async () => {
+  const locked = refField('Target', 'port').replace(
+    'w:fldCharType="begin"',
+    'w:fldCharType="begin" w:fldLock="true"'
+  );
+  const bytes = zipDocument(
+    para(`<w:bookmarkStart w:id="1" w:name="Target"/>${run('port')}<w:bookmarkEnd w:id="1"/>`) +
+      para(run('Fixed ') + locked) +
+      para(
+        run('Simple ') +
+          '<w:fldSimple w:instr="REF Target" w:fldLock="1">' +
+          run('port') +
+          '</w:fldSimple>'
+      ) +
+      para(run('Live ') + refField('Target', 'port'))
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  caret(b, 0, 1);
+  expect(b.editor.exec({ type: 'insertText', text: 'assp' }).ok).toBe(true);
+  sync(a, b);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  const check = (client: Peer) => {
+    client.editor.surface!.layout();
+    const text = client.container.querySelector('.docx-pages')!.textContent!;
+    expect(text).toContain('Fixed port');
+    expect(text).toContain('Simple port');
+    expect(text).toContain('Live passport');
+  };
+  check(a);
+  check(b);
+  const xml = await converged(a, b);
+  expect(xml.match(/>port</g)).toHaveLength(2);
+  const reopened = await peer('Carol', undefined, new Uint8Array(await a.editor.save()));
+  check(reopened);
+});
+
+// The open request is local, even when both editors share the updated field result.
+test('undo and redo of a shared update restore only the acting editor’s notice', async () => {
+  const bytes = zipDocument(
+    para(`<w:bookmarkStart w:id="1" w:name="Target"/>${run('Bookmark')}<w:bookmarkEnd w:id="1"/>`) +
+      para(
+        refField('Target', 'saved').replace(
+          'w:fldCharType="begin"',
+          'w:fldCharType="begin" w:dirty="1"'
+        )
+      )
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  const requests = () => [a, b].map(({ editor }) => editor.snapshot().fieldUpdate?.requested);
+  expect(requests()).toEqual([true, true]);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  expect(requests()).toEqual([false, true]);
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('>saved<');
+  expect(requests()).toEqual([true, true]);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).not.toContain('>saved<');
+  expect(requests()).toEqual([false, true]);
+});
+// Nested operands (fldChar, CT_FldChar §17.16.18 and instrText, CT_Text
+// §17.16.23) have no independent offset in a collaboration selection.
+const nestedTotal =
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+  instruction('= ') +
+  refField('Price', 'stored price') +
+  instruction(' * ') +
+  scalar('DOCVARIABLE Qty', 'stored qty') +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  run('?') +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+const variableDocument = () => {
+  const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const chapter = para('<w:pPr><w:outlineLvl w:val="0"/></w:pPr>' + run('Shipping'));
+  const caption = para(scalar('SEQ Part \\s 1', 'old caption'));
+  return zipDocument(
+    para('<w:bookmarkStart w:id="1" w:name="Price"/>' + run('12') + '<w:bookmarkEnd w:id="1"/>') +
+      para(run('Pay ') + nestedTotal + run(' now')) +
+      para(run('Following paragraph')) +
+      para(scalar('DATE', 'old date')) +
+      para(scalar('TIME', 'old time')) +
+      para(scalar('IF Price &gt; 50 &quot;large&quot; &quot;small&quot;', 'old status')) +
+      para(
+        refField('Price \\p', 'old position').replace(
+          '<w:r><w:instrText',
+          '<w:r><w:rPr><w:lang w:val="fr-FR"/></w:rPr><w:instrText'
+        )
+      ) +
+      chapter +
+      caption +
+      caption +
+      chapter +
+      caption +
+      para(scalar('NUMWORDS', 'old size')) +
+      para(scalar('TITLE', 'old title')),
+    {
+      overrides:
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+      documentRels:
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="settings" Type="' +
+        rel +
+        '/settings" Target="settings.xml"/></Relationships>',
+      extraXml: {
+        'word/settings.xml':
+          '<w:settings xmlns:w="' +
+          word +
+          '"><w:docVars><w:docVar w:name="Qty" w:val="7"/></w:docVars></w:settings>',
+        'docProps/core.xml':
+          '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Harbor</dc:title></cp:coreProperties>',
+      },
+    }
+  );
+};
+test('nested fields share the initiating clock and results across a source edit, undo, redo, and reconnect', async () => {
+  const a = await peer('Alice', undefined, variableDocument(), new Date(2026, 1, 14, 9, 10, 11));
+  const b = await peer('Bob', a);
+  caret(b, 0, 1);
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: '0' }).ok).toBe(true);
+  sync(a, b);
+  const one = await converged(a, b);
+  for (const value of [
+    '102',
+    '84',
+    '2026-02-14',
+    '09:10:11',
+    'small',
+    'ci-dessus',
+    'Harbor',
+    'stored price',
+    'stored qty',
+  ]) {
+    expect(one).toContain('>' + value + '<');
+  }
+  expect(one).not.toContain('old size');
+  expect(one.match(/>1<\/w:t>/g)).toHaveLength(2);
+  expect(one).toContain('>2<');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  const undone = await converged(a, b);
+  for (const saved of [
+    '102',
+    '?',
+    'old date',
+    'old time',
+    'old status',
+    'old caption',
+    'old size',
+    'old title',
+  ])
+    expect(undone).toContain('>' + saved + '<');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('>84<');
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  sync(a, b);
+  const two = await converged(a, b);
+  expect(two).toContain('>714<');
+  expect(two).toContain('>large<');
+  const c = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(await converged(b, c)).toContain('>714<');
+  const bytes = new Uint8Array(await c.editor.save());
+  const fresh = await peer('Dee', undefined, bytes);
+  expect(await savedXml(fresh)).toContain('>714<');
+  caret(fresh, 1, 4);
+  expect(fresh.editor.exec({ type: 'updateFields' }).ok).toBe(true);
+  expect(await savedXml(fresh)).toContain('>714<');
+});
+
+test('a concurrent calculation and a deleted field paragraph keep the next paragraph and the other updates', async () => {
+  const a = await peer('Alice', undefined, variableDocument());
+  const b = await peer('Bob', a);
+  const surface = b.editor.surface!;
+  const ids = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: ids[1]!, offset: 0 },
+    head: { paragraphId: ids[2]!, offset: 0 },
+  });
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  expect(b.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+  sync(a, b);
+  const xml = await converged(a, b);
+  expect(xml).not.toContain('stored price');
+  expect(xml).not.toContain('>84<');
+  expect(xml).toContain('Following paragraph');
+  expect(xml).toContain('>small<');
+});
+// STYLEREF (§17.16.5.59) reads a pStyle (CT_String, §17.3.1.27) per page.
+// A repeated hdr (CT_HdrFtr, §17.10.4) has only one stored result.
+function chapterDocument() {
+  const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const style = 'STYLEREF 1 \\* Upper';
+  return zipDocument(
+    para('<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' + run('north')) +
+      para(scalar(style, 'body cache')) +
+      para(run('Notes')) +
+      '<w:sectPr><w:headerReference w:type="default" r:id="header"/></w:sectPr>',
+    {
+      overrides: ['styles', 'header']
+        .map(
+          (name) =>
+            '<Override PartName="/word/' +
+            name +
+            '.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.' +
+            name +
+            '+xml"/>'
+        )
+        .join(''),
+      documentRels:
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        ['styles', 'header']
+          .map(
+            (name) =>
+              '<Relationship Id="' +
+              name +
+              '" Type="' +
+              rel +
+              '/' +
+              name +
+              '" Target="' +
+              name +
+              '.xml"/>'
+          )
+          .join('') +
+        '</Relationships>',
+      extraXml: {
+        'word/styles.xml':
+          '<w:styles xmlns:w="' +
+          w +
+          '"><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="Heading 1"/></w:style></w:styles>',
+        'word/header.xml':
+          '<w:hdr xmlns:w="' + w + '">' + para(scalar(style, 'header cache')) + '</w:hdr>',
+      },
+    }
+  );
+}
+
+test('running headings track both peers while only the body result persists after an update', async () => {
+  const a = await peer('Alice', undefined, chapterDocument());
+  const b = await peer('Bob', a);
+  const header = (p: Peer) => {
+    p.editor.surface!.layout();
+    return p.container.querySelector('[data-docx-hf]')?.textContent;
+  };
+  const shared = async (label: string, cached: string) => {
+    sync(a, b);
+    for (const p of [a, b]) expect(header(p)).toBe(label);
+    expect(await converged(a, b)).toContain('>' + cached + '<');
+  };
+  await shared('NORTH', 'body cache');
+  caret(b, 0, 0);
+  expect(b.editor.exec({ type: 'insertText', text: 'far ' }).ok).toBe(true);
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  await shared('FAR NORTH', 'NORTH');
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  await shared('FAR NORTH', 'FAR NORTH');
+  expect(b.editor.exec({ type: 'undo' }).ok).toBe(true);
+  await shared('NORTH', 'FAR NORTH');
+  expect(b.editor.exec({ type: 'redo' }).ok).toBe(true);
+  await shared('FAR NORTH', 'FAR NORTH');
+  const late = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(header(late)).toBe('FAR NORTH');
+  const bytes = new Uint8Array(await late.editor.save());
+  expect(strFromU8(unzipSync(bytes)['word/header.xml']!)).toContain('>header cache<');
+  const fresh = await peer('Dee', undefined, bytes);
+  expect(header(fresh)).toBe('FAR NORTH');
+  const surface = b.editor.surface!;
+  const ids = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: ids[0]!, offset: 0 },
+    head: { paragraphId: ids[1]!, offset: 0 },
+  });
+  expect(b.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+  await shared('header cache', 'FAR NORTH');
+});
+// Empty fldSimple (CT_SimpleField, §17.16.19) and a missing separator in
+// a complex field (§17.16.2) both need a first result run on explicit update.
+test('new result runs survive a concurrent edit and undo without duplicate separators', async () => {
+  const empty = zipDocument(
+    para('<w:fldSimple w:instr="= 4 + 2"/>') +
+      para(
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+          instruction('= 7 + 4') +
+          '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+      ) +
+      para(run('Note'))
+  );
+  const a = await peer('Alice', undefined, empty);
+  const b = await peer('Bob', a);
+  caret(b, 2, 4);
+  expect(a.editor.exec(updateDocument).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: 's' }).ok).toBe(true);
+  sync(a, b);
+  const first = await converged(a, b);
+  expect(first).toContain('>Notes<');
+  expect(first).toContain('>6<');
+  expect(first).toContain('>11<');
+  expect(first.match(/w:fldCharType="separate"/g)).toHaveLength(1);
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  const original = await converged(a, b);
+  expect(original).toContain('>Notes<');
+  expect(original).not.toContain('>6<');
+  expect(original).not.toContain('w:fldCharType="separate"');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toBe(first);
+  const reopened = await peer('Cara', undefined, new Uint8Array(await b.editor.save()));
+  expect(reopened.editor.exec(updateDocument).ok).toBe(true);
+  expect(await savedXml(reopened)).toBe(first);
 });

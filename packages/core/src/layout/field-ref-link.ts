@@ -1,7 +1,7 @@
 // Navigation recognition is independent of REF result evaluation and its cache calibration.
 import { MAX_FIELD_INSTRUCTION_CHARS } from './field-instruction.ts';
 import type { HyperlinkFieldSpec } from './field-link.ts';
-import { MAX_REF_BOOKMARK_NAME_CHARS } from './field-ref-parse.ts';
+import { MAX_REF_BOOKMARK_NAME_CHARS, parseRefInstruction } from './field-ref-parse.ts';
 
 /** Recognize only an internal REF-family target with an explicit hyperlink switch. */
 export function parseRefLinkInstruction(raw: string): HyperlinkFieldSpec | null {
@@ -34,6 +34,7 @@ export function parseRefLinkInstruction(raw: string): HyperlinkFieldSpec | null 
   )
     return null;
   let hyperlink = false;
+  let compactFormat = false;
   for (let i = 2; i < tokens.length; i++) {
     const token = tokens[i]!;
     if (token.quoted) return null;
@@ -43,10 +44,16 @@ export function parseRefLinkInstruction(raw: string): HyperlinkFieldSpec | null 
     else if (keyword === 'REF' && ['\\r', '\\w', '\\n', '\\t', '\\f'].includes(flag)) continue;
     else if (keyword === 'NOTEREF' && flag === '\\f') continue;
     else if (flag === '\\*mergeformat') continue;
+    // REF and PAGEREF \h (ECMA-376 Part 1, 17.16.5.51 and 17.16.5.45).
+    // Validate compact arguments such as \*Upper and \#000 with the result
+    // parser. Only an unquoted, standalone \h can enable navigation.
+    else if (flag.length > 2 && (flag.startsWith('\\*') || flag.startsWith('\\#')))
+      compactFormat = true;
     else if (flag === '\\*' || flag === '\\#' || (keyword === 'REF' && flag === '\\d')) {
       const arg = tokens[++i];
       if (!arg || (!arg.quoted && arg.value.startsWith('\\'))) return null;
     } else return null;
   }
-  return hyperlink ? { target: null, anchor: target.value, tooltip: null } : null;
+  if (!hyperlink || (compactFormat && !parseRefInstruction(raw))) return null;
+  return { target: null, anchor: target.value, tooltip: null };
 }

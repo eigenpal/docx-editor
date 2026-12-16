@@ -46,12 +46,12 @@ export interface EditorFieldCommands {
    */
   removeToc: { tocId?: string };
   /**
-   * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
-   * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
-   * selection touches; `'document'` updates every one in the body and the notes, and also
-   * rebuilds every table of contents in the body, as `refreshToc` with the `entire` mode does.
-   * A table of contents with `w:fldLock` keeps its rows. The field instruction is never
-   * executed. A REF with a number switch updates only to a value that reproduced its saved
+   * Update references and supported body fields in one undo step. These include captions,
+   * formulas, conditions, properties, variables, counts, dates, and style references.
+   * The default scope (`'selection'`) updates fields that the selection touches.
+   * Use `'document'` to include notes, body text boxes, and all unlocked body tables of contents.
+   * The editor evaluates only supported field codes. External instructions stay inactive.
+   * A REF with a number switch updates only to a value that reproduced its saved
    * result on open. Refuses with `notFound` when there is no field, with `unsupported` while
    * suggesting or when the engine cannot compute the field, and with `locked` for protected
    * content. When one part is refused and another part changed the document, the command

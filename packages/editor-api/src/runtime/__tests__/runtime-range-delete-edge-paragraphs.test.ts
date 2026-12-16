@@ -254,3 +254,13 @@ describe('a replacement and a tracked deletion still join', () => {
     }
   });
 });
+
+test('deleting a paragraph with a complete field preserves the following paragraph format', async () => {
+  const field = '<w:fldSimple w:instr="REF Target"><w:r><w:t>Title</w:t></w:r></w:fldSimple>';
+  const { shown, xml } = await after(
+    para('See ', CENTER).replace('</w:p>', field + '</w:p>') + para('Foo bar', RIGHT) + para('End'),
+    deleteBetween('See', 'Foo')
+  );
+  expect(shown[0]).toEqual({ text: ' bar', alignment: 'Right' });
+  expect(xml).not.toContain('fldSimple');
+});

@@ -88,7 +88,7 @@ describe('DATE and TIME pictures', () => {
     expect(formatDateField(spec, new Date(2026, 0, 1, 12, 30))).toBe('12 PM');
   });
 
-  test('show names only in an English run', () => {
+  test('show names in the language of the instruction and preserve unknown languages', () => {
     const spec = parseDateFieldInstruction('DATE \\@ "dddd d MMMM"')!;
     const lang = (val: string, extra: object = {}) => ({
       kind: 'property' as const,
@@ -99,23 +99,30 @@ describe('DATE and TIME pictures', () => {
       formatDateField(spec, MOMENT, props as Parameters<typeof formatDateField>[2]);
     expect(at([])).toBe('Thursday 5 March');
     expect(at([lang('en-GB')])).toBe('Thursday 5 March');
-    expect(at([lang('fr-FR')])).toBeNull();
+    expect(at([lang('fr-FR')])).toBe('jeudi 5 mars');
+    expect(at([lang('pl-PL')])).toBe('czwartek 5 marca');
+    expect(at([lang('und')])).toBeNull();
+    expect(at([lang('zz-ZZ')])).toBeNull();
     // The cascade lists the run's own value last, and it wins.
     expect(at([lang('fr-FR'), lang('en-US')])).toBe('Thursday 5 March');
-    expect(at([lang('en-US'), lang('de-DE')])).toBeNull();
+    expect(at([lang('en-US'), lang('de-DE')])).toBe('Donnerstag 5 März');
     // A complex-script run reads `w:bidi`.
-    expect(
-      at([lang('en-US', { bidi: 'ar-SA' }), { kind: 'property', localName: 'rtl' }])
-    ).toBeNull();
+    expect(at([lang('en-US', { bidi: 'ar-SA' }), { kind: 'property', localName: 'rtl' }])).toBe(
+      'الخميس 5 مارس'
+    );
     // Numbers do not depend on the language.
     const numeric = parseDateFieldInstruction('DATE \\@ "dd/MM/yyyy h AM/PM"')!;
     expect(formatDateField(numeric, MOMENT, [lang('pl-PL')] as never)).toBe('05/03/2026 2 PM');
   });
 
+  test('use numeric defaults when the host supplies a date', () => {
+    expect(format('DATE')).toBe('2026-03-05');
+    expect(format('TIME \\* MERGEFORMAT')).toBe('14:07:00');
+  });
+
   test('leave the fields they cannot match inert', () => {
     for (const instruction of [
-      'DATE',
-      'DATE \\* MERGEFORMAT',
+      'DATE \\* Unknown',
       'DATE \\@ "dd/MM/yyyy" \\l',
       'DATE \\@ "dd/MM/yyyy" \\h',
       'DATE \\@ "dd/MM/yyyy" \\* Upper',
@@ -146,7 +153,7 @@ describe('DATE fields in layout', () => {
 
   test('show the field date with one', () => {
     expect(painted(body, { measurer, fieldDate: MOMENT })).toBe(
-      'Dated 5 March 2026At 14:07Raw 01/01/2020'
+      'Dated 5 March 2026At 14:07Raw 2026-03-05'
     );
   });
 
@@ -155,7 +162,7 @@ describe('DATE fields in layout', () => {
     expect(painted(empty, { measurer, fieldDate: MOMENT })).toBe('05/03/2026');
   });
 
-  test('keep the saved result of a name in a run of another language', () => {
+  test('resolve month names and numeric dates in the same language', () => {
     const french = (instruction: string, cached: string) =>
       complexField(instruction, cached).replaceAll(
         '<w:r>',
@@ -164,7 +171,7 @@ describe('DATE fields in layout', () => {
     const mixed =
       `<w:p>${french('DATE \\@ "d MMMM yyyy"', '1 janvier 2020')}</w:p>` +
       `<w:p>${french('DATE \\@ "dd/MM/yyyy"', '01/01/2020')}</w:p>`;
-    expect(painted(mixed, { measurer, fieldDate: MOMENT })).toBe('1 janvier 202005/03/2026');
+    expect(painted(mixed, { measurer, fieldDate: MOMENT })).toBe('5 mars 202605/03/2026');
   });
 
   test('take the language of the instruction run, not of the result run', () => {
@@ -175,9 +182,9 @@ describe('DATE fields in layout', () => {
       `<w:r>${instructionLang}<w:fldChar w:fldCharType="separate"/></w:r>` +
       `<w:r>${resultLang}<w:t>saved</w:t></w:r>` +
       `<w:r>${instructionLang}<w:fldChar w:fldCharType="end"/></w:r></w:p>`;
-    expect(painted(field(lang('fr-FR'), ''), { measurer, fieldDate: MOMENT })).toBe('saved');
+    expect(painted(field(lang('fr-FR'), ''), { measurer, fieldDate: MOMENT })).toBe('5 mars');
     expect(painted(field(lang('fr-FR'), lang('en-US')), { measurer, fieldDate: MOMENT })).toBe(
-      'saved'
+      '5 mars'
     );
     expect(painted(field(lang('en-US'), lang('fr-FR')), { measurer, fieldDate: MOMENT })).toBe(
       '5 March'
@@ -194,7 +201,7 @@ describe('DATE fields in layout', () => {
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       text('saved') +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
-    expect(painted(tracked, { measurer, fieldDate: MOMENT })).toBe('saved');
+    expect(painted(tracked, { measurer, fieldDate: MOMENT })).toBe('5 mars');
     // A fully deleted instruction takes the language of its deleted run.
     const deleted =
       `<w:p>${run('fr-FR', '<w:fldChar w:fldCharType="begin"/>')}` +
@@ -274,7 +281,7 @@ describe('DATE fields in layout', () => {
 
   test('take the language of a simple field from its result run when no style sets one', () => {
     const field = (lang: string) =>
-      `<w:p><w:fldSimple w:instr=" DATE \\@ &quot;d MMMM&quot; "><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t>5 mars</w:t></w:r></w:fldSimple></w:p>`;
+      `<w:p><w:fldSimple w:instr=" DATE \\@ &quot;d MMMM&quot; "><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t>stale</w:t></w:r></w:fldSimple></w:p>`;
     const styleCascade = buildStyleCascadeTable(
       readStyles('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"/>')
     );
@@ -300,7 +307,7 @@ describe('DATE fields in layout', () => {
     // The result run and the paragraph mark say en-US; the defaults say fr-FR.
     expect(
       painted(`<w:p><w:pPr><w:rPr><w:lang w:val="en-US"/></w:rPr></w:pPr>${field}</w:p>`, options)
-    ).toBe('saved');
+    ).toBe('5 mars');
     // An English default wins over a French result run.
     const englishDefaults = buildStyleCascadeTable(
       readStyles(

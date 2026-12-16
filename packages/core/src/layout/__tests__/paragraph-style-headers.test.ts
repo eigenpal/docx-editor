@@ -116,6 +116,22 @@ test('a paragraph style reference takes the page, then earlier, then later text'
   ]);
 });
 
+test('numeric headings and style IDs keep independent first, last, and case results', () => {
+  const header =
+    field('1', '\\* Upper') +
+    run('|') +
+    field('Heading1', '\\l \\*Lower') +
+    run('|') +
+    field('"heading 1"', '\\* Caps');
+  expect(headers(body, header)).toEqual([
+    'ALPHA|alpha|Alpha',
+    'ALPHA|alpha|Alpha',
+    'ALPHA|alpha|Alpha',
+    'GAMMA|delta mixed end|Gamma',
+    'DELTA MIXED END|delta mixed end|Delta Mixed End',
+  ]);
+});
+
 const pageBreak = '<w:r><w:br w:type="page"/></w:r>';
 const bar = run('|');
 

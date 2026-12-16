@@ -185,6 +185,7 @@
     "noFieldAtSelection": "There is no field to update at the selection.",
     "noFieldInDocument": "The document has no field to update.",
     "fieldNotComputable": "The editor cannot compute the result of this field.",
+    "fieldBookmarkMissing": "The editor cannot find the bookmark. The saved result stays unchanged.",
     "fieldProtected": "The field is in protected content.",
     "fieldLocked": "The field is locked against updates.",
     "fieldUpdateSuggesting": "Fields cannot be updated while suggesting. Turn off suggesting to update them.",

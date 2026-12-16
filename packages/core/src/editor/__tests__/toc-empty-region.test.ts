@@ -269,6 +269,7 @@ describe('field update request from a table of contents', () => {
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(entryRows(surface)).toHaveLength(0);
     expect(placeholder()).not.toBeNull();
+    expect(editor.snapshot().fieldUpdate?.requested).toBe(true);
   });
 
   test('a second document update over a current table of contents still succeeds', () => {

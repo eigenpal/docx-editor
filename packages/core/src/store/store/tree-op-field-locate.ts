@@ -8,6 +8,9 @@ import {
   isFldChar,
   isFldSimple,
   isInstrText,
+  isDeletedInstrText,
+  MAX_FIELD_INSTRUCTION_CHARS,
+  MAX_FIELD_NESTING,
   parsedFieldScanOf,
 } from '../package/field-nodes.ts';
 import { MAX_INLINE_CONTAINER_DEPTH, nextInlineContainerDepth } from '../package/ooxml-shared.ts';
@@ -22,7 +25,8 @@ const MAX_LOCATE_DEPTH = 16;
  * One field whose cached result the refresh op can address, as the planner sees it.
  *
  * `rewritable` is the whole plainness contract: the field is unlocked (`w:fldLock`), its
- * boundaries sit under one parent, and the result region is plain runs only, at least one.
+ * boundaries sit under one parent, and the result region contains only plain runs.
+ * Explicit updates can add the first run to an empty field (§17.16.2).
  * The planner never emits an update for a non-rewritable field, and the applier re-checks,
  * so a hand-crafted op degrades to a skip rather than a structural rewrite.
  */
@@ -50,10 +54,19 @@ export interface LocatedField extends LocatedFieldResult {
   readonly resultRunIds: readonly string[];
   readonly emptyResultEndRunId?: string;
   readonly needsSeparator?: boolean;
+  /** Nested instruction operands, in SLOT order. Only the enclosing result is writable. */
+  readonly operands?: readonly LocatedField[];
 }
+
+// U+0000 is illegal in XML. A value from the file can never supply an operand slot.
+// ECMA-376 Part 1 §17.16.2, fldChar (CT_FldChar, §17.16.18), instrText (CT_Text,
+// §17.16.23) and fldSimple (CT_SimpleField, §17.16.19).
+export const FIELD_OPERAND_SLOT = '\u0000';
+export const MAX_FIELD_OPERANDS = 8;
 
 interface LocateBudget {
   nodes: number;
+  operands?: boolean;
 }
 
 function isElement(node: OoxmlNode): node is OoxmlElement {
@@ -129,9 +142,11 @@ function consumeComplexField(
   children: readonly OoxmlNode[],
   beginIndex: number,
   budget: LocateBudget,
-  allowInstructionBookmarks = false
+  allowInstructionBookmarks = false,
+  nesting = 1
 ): { field: LocatedField | null; nextIndex: number } {
   const beginRun = children[beginIndex] as OoxmlElement;
+  const operands: LocatedField[] = [];
   let anchorId: string | null = null;
   let instruction = '';
   let locked = false;
@@ -150,6 +165,7 @@ function consumeComplexField(
     }
     if (child.kind === 'runProperties') continue;
     if (isInstrText(child)) {
+      if (budget.operands && isDeletedInstrText(child)) plain = false;
       instruction += instrTextValue(child);
       continue;
     }
@@ -169,6 +185,32 @@ function consumeComplexField(
       (node.kind === 'bookmarkStart' || node.kind === 'bookmarkEnd')
     )
       continue;
+    if (
+      budget.operands &&
+      isElement(node) &&
+      (isFldSimple(node) ||
+        (node.kind === 'run' && node.children.some((child) => isFldChar(child, 'begin'))))
+    ) {
+      // Consume a whole child even if it is in a result. Its contents cannot become
+      // independent writes when the surrounding field is unsupported or locked.
+      if (nesting >= MAX_FIELD_NESTING) return { field: null, nextIndex: children.length };
+      const child = isFldSimple(node)
+        ? { field: locateSimpleField(node, true), nextIndex: index + 1 }
+        : consumeComplexField(containerId, children, index, budget, false, nesting + 1);
+      if (
+        phase !== 'instruction' ||
+        !child.field?.rewritable ||
+        operands.length >= MAX_FIELD_OPERANDS ||
+        instruction.length >= MAX_FIELD_INSTRUCTION_CHARS
+      )
+        plain = false;
+      else {
+        instruction += FIELD_OPERAND_SLOT;
+        operands.push(child.field);
+      }
+      index = child.nextIndex - 1;
+      continue;
+    }
     // Only sibling RUNS are understood; a hyperlink, bookmark, SDT or revision wrapper
     // inside the field means the boundaries cannot be tracked here — fail the locate.
     if (node.kind !== 'run') return { field: null, nextIndex: index + 1 };
@@ -182,9 +224,10 @@ function consumeComplexField(
       const rewritable =
         plain &&
         !locked &&
-        (phase === 'result' ||
+        (budget.operands ||
+          phase === 'result' ||
           (allowInstructionBookmarks && instruction.trim().toUpperCase() === 'FORMDROPDOWN')) &&
-        (resultRunIds.length > 0 || allowInstructionBookmarks);
+        (!!budget.operands || resultRunIds.length > 0 || allowInstructionBookmarks);
       return {
         field: {
           fieldNodeId: anchorId,
@@ -193,6 +236,7 @@ function consumeComplexField(
           rewritable,
           containerId,
           resultRunIds,
+          ...(operands.length ? { operands } : {}),
           ...(phase === 'instruction' ? { needsSeparator: true } : {}),
           ...(resultRunIds.length === 0 ? { emptyResultEndRunId: node.id } : {}),
         },
@@ -207,7 +251,8 @@ function consumeComplexField(
     if (phase === 'instruction') {
       for (const child of node.children) {
         if (child.kind === 'runProperties') continue;
-        if (isInstrText(child)) instruction += instrTextValue(child);
+        if (isInstrText(child) && !(budget.operands && isDeletedInstrText(child)))
+          instruction += instrTextValue(child);
         else plain = false;
       }
       continue;
@@ -224,7 +269,7 @@ function consumeComplexField(
 }
 
 /** A `w:fldSimple`: the element is both anchor and result container. */
-function locateSimpleField(node: OoxmlElement): LocatedField {
+function locateSimpleField(node: OoxmlElement, allowEmpty = false): LocatedField {
   const instruction = fldSimpleInstr(node) ?? '';
   const locked = fieldOnOffAttribute(node, 'fldLock') === true;
   let plain = true;
@@ -238,7 +283,7 @@ function locateSimpleField(node: OoxmlElement): LocatedField {
     resultRunIds.push(child.id);
     cachedText += plainRunText(child);
   }
-  const rewritable = plain && !locked && resultRunIds.length > 0;
+  const rewritable = plain && !locked && (allowEmpty || resultRunIds.length > 0);
   return {
     fieldNodeId: node.id,
     instruction,
@@ -289,7 +334,7 @@ function locateFieldsInContainer(
     }
     if (isFldSimple(node)) {
       // The OUTER field only — content nested in a cached result is never live-refreshed.
-      out.push(found(locateSimpleField(node)));
+      out.push(found(locateSimpleField(node, budget.operands)));
       index += 1;
       continue;
     }
@@ -348,13 +393,14 @@ export function locateFieldResults(
 export function locatePlainFields(
   paragraph: OoxmlElement,
   allowInstructionBookmarks = false,
-  pendingInsertions = false
+  pendingInsertions = false,
+  operands = false
 ): LocatedField[] {
   const out: LocatedField[] = [];
   locateFieldsInContainer(
     paragraph,
     0,
-    { nodes: MAX_LOCATE_NODES },
+    { nodes: MAX_LOCATE_NODES, operands },
     out,
     allowInstructionBookmarks,
     pendingInsertions ? 'enter' : 'skip',

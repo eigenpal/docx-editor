@@ -37,6 +37,9 @@ describe('reference field navigation', () => {
     ' REF tar|get \\h ',
     ' REF target \\r \\h \\* MERGEFORMAT ',
     ' REF target \\p \\h ',
+    ' REF target \\*Upper \\h ',
+    ' PAGEREF target \\*roman \\h ',
+    ' PAGEREF target \\#000 \\h ',
     ' PAGEREF target \\h ',
     ' NOTEREF target \\h ',
     ' NOTEREF target \\p \\f \\h ',
@@ -63,6 +66,53 @@ describe('reference field navigation', () => {
       });
     }
   }
+  // ECMA-376 Part 1, 17.16.5.51 and 17.16.5.45. Updates and links use
+  // the same bookmarkStart spelling (CT_Bookmark, Part 1, 17.13.6.2).
+  test('a unique bookmark resolves across case changes without editing the field code', () => {
+    const { editor, container, surface } = mount(
+      '<w:p>' +
+        complex('REF TaRget \\*Upper \\h', run('title')) +
+        '</w:p>' +
+        '<w:p><w:fldSimple w:instr="PAGEREF TARGET \\*roman \\h">' +
+        run('page') +
+        '</w:fldSimple></w:p>' +
+        target
+    );
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toContain('REF TaRget \\*Upper \\h');
+    expect(xml).toContain('PAGEREF TARGET \\*roman \\h');
+    expect(xml).toContain('>DESTINATION<');
+    expect(xml).toContain('>ii<');
+    const links = container.querySelectorAll('a.docx-hyperlink');
+    expect(links).toHaveLength(2);
+    activate(links[0]!);
+    expect(surface.state().selection.head.paragraphId).toBe(
+      surface.bookmarks().get('target')!.paragraphId
+    );
+  });
+
+  test('two spellings keep exact targets separate and leave a third spelling unresolved', () => {
+    const { editor, container, surface } = mount(
+      '<w:p>' +
+        complex('REF TaRget \\h', run('ambiguous')) +
+        '</w:p>' +
+        '<w:p>' +
+        complex('REF TARGET', run('old')) +
+        '</w:p>' +
+        target +
+        '<w:p><w:bookmarkStart w:id="2" w:name="TARGET"/>' +
+        run('Other') +
+        '<w:bookmarkEnd w:id="2"/></w:p>'
+    );
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = serializeOoxmlPart(surface.session.part());
+    expect(xml).toContain('>ambiguous<');
+    expect(xml.match(/>Other</g)).toHaveLength(2);
+    const before = surface.state().selection;
+    activate(container.querySelector('a.docx-hyperlink')!);
+    expect(surface.state().selection).toEqual(before);
+  });
   for (const simple of [false, true]) {
     test(`${simple ? 'simple' : 'complex'} computed text also keeps the link`, () => {
       const field = simple
@@ -106,6 +156,8 @@ describe('reference field navigation', () => {
     'REF target "\\h"',
     'REF target \\d "\\h"',
     'REF target \\unknown \\h',
+    'REF target \\*Unknown \\h',
+    'PAGEREF target \\#0.00 \\h',
     'REF "target \\h',
     'DDE target \\h',
     `REF ${'x'.repeat(257)} \\h`,

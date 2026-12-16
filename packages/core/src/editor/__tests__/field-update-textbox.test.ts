@@ -275,3 +275,28 @@ describe('a field update in a text box', () => {
     expect((await boxXml(editor))[0]).toContain('OLD BOX');
   });
 });
+
+// A PAGEREF (§17.16.5.45) in txbxContent (CT_TxbxContent §20.4.2.38)
+// can be the only reference to its bookmark. The body then has no page marker for it.
+test('a page reference found only in a text box uses the destination section number', async () => {
+  const box = BOX_LINE(complexField('PAGEREF QaPolicyName \\* ROMAN', 'OLD BOX'));
+  const files = unzipSync(docx(inlineWps(box)));
+  files['word/document.xml'] = strToU8(
+    strFromU8(files['word/document.xml']!).replace(
+      '<w:sectPr>',
+      '<w:sectPr><w:pgNumType w:start="7"/>'
+    )
+  );
+  const editor = mount(zipSync(files));
+  caretInBoxField(editor);
+  expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: true });
+  expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+  editor.surface!.layout();
+  expect(paintedBox()).toContain('VII');
+  expect((await boxXml(editor))[0]).toContain('>VII<');
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect((await boxXml(editor))[0]).toContain('OLD BOX');
+  expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  const reopened = mount(new Uint8Array(await editor.save()));
+  expect((await boxXml(reopened))[0]).toContain('>VII<');
+});

@@ -66,3 +66,30 @@ export function isHiddenBookmarkName(name: string): boolean {
 export function bookmarkNameKey(name: string): string {
   return name.toLowerCase();
 }
+
+// bookmarkStart (CT_Bookmark, ECMA-376 Part 1, 17.13.6.2) supplies the
+// spelling used by the range reader. Prefer that exact name. Fall back to the
+// editor's case-insensitive lookup only if there is one spelling in the file.
+// Duplicate declarations of one spelling still use the first declaration.
+export function bookmarkNameLookup<T>(
+  entries: Iterable<readonly [string, T]>,
+  requested?: ReadonlySet<string>
+) {
+  type Match = { name: string; value: T };
+  const exact = new Map<string, Match>();
+  const folded = new Map<string, Match | null>();
+  const wanted = requested && new Set(Array.from(requested, bookmarkNameKey));
+  for (const [name, value] of entries) {
+    const key = bookmarkNameKey(name);
+    if (wanted && !wanted.has(key)) continue;
+    const match = { name, value };
+    // Both maps stay bounded by the requested set, even if a document
+    // supplies many case variations of a single referenced name.
+    if ((!requested || requested.has(name)) && !exact.has(name)) exact.set(name, match);
+    const previous = folded.get(key);
+    if (previous === undefined) folded.set(key, match);
+    else if (previous && previous.name !== name) folded.set(key, null);
+  }
+  // Null means ambiguous. Undefined means missing.
+  return (name: string) => exact.get(name) ?? folded.get(bookmarkNameKey(name));
+}

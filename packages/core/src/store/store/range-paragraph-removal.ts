@@ -15,6 +15,8 @@
  * A replacement (typing or pasting over the range) and a tracked deletion still join the
  * first and last paragraphs.
  */
+import { fldCharType, isFldSimple, isInstrText } from '../package/field-nodes.ts';
+import { locatePlainFields, type LocatedField } from './tree-op-field-locate.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 
 /** How a deleting gesture treats the edge paragraphs of a range across paragraphs. */
@@ -73,15 +75,61 @@ const BOOKMARK_MARKERS = new Set(['bookmarkStart', 'bookmarkEnd']);
  * A paragraph qualifies when it holds only properties, runs of text, tabs, breaks, symbols, and
  * pictures, and bookmarks (`bookmarkStart`, §17.13.6.2, `bookmarkEnd`, §17.13.6.1, `CT_Bookmark`)
  * that start and end inside the paragraphs. A section mark (`sectPr`, §17.6.18, `CT_SectPr`), a
- * comment range, a note reference, a field, or a content control does not qualify: removing its
+ * comment range, a note reference, an incomplete field, or a content control does not qualify: removing its
  * paragraph would break a section, a comment, a note, or a field. The planner then joins the
  * paragraphs instead, which keeps those marks.
  */
 export function paragraphsRemovableWhole(paragraphs: readonly OoxmlElement[]): boolean {
   const bookmarks = new Map<string, number>();
-  const plainRun = (run: OoxmlElement): boolean =>
+  // Delete a complete plain field with its paragraph (w:p, CT_P, ECMA-376 Part 1, 17.3.1.22).
+  // Joining the next paragraph into this one would let a concurrent field update
+  // insert result text into the surviving paragraph after its markers disappeared.
+  // The locator checks the result and closing marker. Also reject stray delimiters
+  // and instructions (fldChar CT_FldChar and ST_FldCharType, Part 1, 17.16.18 and 17.18.29,
+  // instrText CT_Text and fldSimple CT_SimpleField, Part 1, 17.16.23 and 17.16.19).
+  let fields: Set<string> | undefined;
+  // A nested instruction (ECMA-376 Part 1 §17.16.2) belongs to its outer
+  // field. The locator bounds depth and excludes locked or rich operands.
+  const phases: ('code' | 'result')[] = [];
+  function completeFields(paragraph: OoxmlElement) {
+    const ids = new Set<string>();
+    const include = (field: LocatedField) => {
+      if (!field.rewritable) return;
+      ids.add(field.fieldNodeId);
+      field.operands?.forEach(include);
+    };
+    locatePlainFields(paragraph, false, false, true).forEach(include);
+    return ids;
+  }
+  function fieldPart(paragraph: OoxmlElement, child: OoxmlNode): boolean {
+    if (child.kind === 'textValue') return false;
+    const type = fldCharType(child);
+    if (type && child.children.length > 0) return false;
+    if (type === 'begin' || isFldSimple(child)) {
+      if (phases.at(-1) === 'result') return false;
+      fields ??= completeFields(paragraph);
+      if (!fields.has(child.id)) return false;
+      if (type === 'begin') phases.push('code');
+      return true;
+    }
+    const phase = phases.at(-1);
+    if (isInstrText(child)) return phase === 'code';
+    if (type === 'separate' && phase === 'code') {
+      phases[phases.length - 1] = 'result';
+      return true;
+    }
+    if (type === 'end' && (phase === 'result' || phases.length > 1)) {
+      phases.pop();
+      return true;
+    }
+    return false;
+  }
+  const plainRun = (run: OoxmlElement, paragraph?: OoxmlElement): boolean =>
     run.children.every(
-      (child) => child.kind === 'textValue' || PLAIN_RUN_CONTENT.has(child.localName)
+      (child) =>
+        child.kind === 'textValue' ||
+        PLAIN_RUN_CONTENT.has(child.localName) ||
+        (!!paragraph && fieldPart(paragraph, child))
     );
   const plainContent = (node: OoxmlNode): boolean => {
     if (node.kind === 'textValue') return true;
@@ -96,7 +144,13 @@ export function paragraphsRemovableWhole(paragraphs: readonly OoxmlElement[]): b
     return false;
   };
   for (const paragraph of paragraphs) {
+    fields = undefined;
     for (const child of paragraph.children) {
+      if (child.kind === 'run') {
+        if (!plainRun(child, paragraph)) return false;
+        continue;
+      }
+      if (isFldSimple(child) && fieldPart(paragraph, child)) continue;
       if (child.kind !== 'textValue' && child.localName === 'pPr') {
         const sectionMark = child.children.some(
           (property) => property.kind !== 'textValue' && property.localName === 'sectPr'
@@ -106,6 +160,7 @@ export function paragraphsRemovableWhole(paragraphs: readonly OoxmlElement[]): b
       }
       if (!plainContent(child)) return false;
     }
+    if (phases.length) return false;
   }
   // Each bookmark needs its start and its end inside the removed paragraphs.
   return [...bookmarks.values()].every((count) => count === 2);

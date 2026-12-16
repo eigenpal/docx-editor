@@ -23,6 +23,7 @@ import type { PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import type { CharacterStyleField } from './field-character-style.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
+import { formatRefText } from './field-ref-format.ts';
 import { listItemReferenceNumber } from './list-reference-number.ts';
 
 const MAX_CHARACTER_STYLE_SCAN_NODES = 200_000;
@@ -44,7 +45,7 @@ function paragraphStyleOf(paragraph: OoxmlNode, styles: StyleCascadeTable): stri
     : styles.defaultParagraphStyleId;
 }
 
-interface Occurrence {
+export interface Occurrence {
   readonly paragraphId: string;
   readonly start: number;
   end: number;
@@ -122,12 +123,13 @@ const paragraphMemo = new WeakMap<
  */
 export function characterStyleIndex(
   part: OoxmlPart,
-  options: SemanticLayoutOptions,
-  paragraphStyles: ReadonlySet<string> = new Set()
+  options: Pick<SemanticLayoutOptions, 'styleCascade' | 'displayMode' | 'revisionAuthorFilter'>,
+  paragraphStyles: ReadonlySet<string> | 'all' = new Set()
 ): CharacterStyleIndex | undefined {
   const styles = options.styleCascade;
   if (!styles) return undefined;
-  const paragraphStylesKey = [...paragraphStyles].sort().join('\u0000');
+  const paragraphStylesKey =
+    paragraphStyles === 'all' ? '\u0000all' : [...paragraphStyles].sort().join('\u0000');
   const cached = indexes.get(part);
   if (
     cached?.styles === styles &&
@@ -189,7 +191,7 @@ export function characterStyleIndex(
         options.revisionAuthorFilter
       );
       const paragraphStyle = paragraphStyleOf(shown, styles);
-      if (paragraphStyle && paragraphStyles.has(paragraphStyle))
+      if (paragraphStyle && (paragraphStyles === 'all' || paragraphStyles.has(paragraphStyle)))
         found.push(paragraphOccurrence(node.id, paragraphStyle, pieces));
       let previous: Occurrence | undefined;
       for (const piece of pieces) {
@@ -352,7 +354,10 @@ export function characterStylePageValues(
       const selected = active[0] ?? (previous >= 0 ? previous : starts[start]);
       const occurrence = selected === undefined ? undefined : occurrences[selected]![0];
       const text = occurrence && occurrenceValue(occurrence, query, listItems);
-      if (text != null) result[page]!.set(query.key, text);
+      if (text != null) {
+        const value = formatRefText(text, query.textCase);
+        if (value.length <= MAX_OCCURRENCE_TEXT) result[page]!.set(query.key, value);
+      }
     }
   }
   // A run of pages can display the same preceding occurrence. Hash its fields once.
@@ -363,7 +368,7 @@ export function characterStylePageValues(
 }
 
 /** What a query shows for its selected occurrence. Null keeps the saved result. */
-function occurrenceValue(
+export function occurrenceValue(
   occurrence: Occurrence,
   query: CharacterStyleField,
   listItems: ReadonlyMap<string, ResolvedListItem> | undefined
@@ -371,7 +376,7 @@ function occurrenceValue(
   if (query.numberSwitch === null) return occurrence.text;
   const item = listItems?.get(occurrence.paragraphId);
   // A paragraph without a number reads as number zero.
-  return item ? listItemReferenceNumber(item, query.numberSwitch === 'n') : '0';
+  return item ? listItemReferenceNumber(item, query.numberSwitch === 'n', query.suppress) : '0';
 }
 
 /** The style a reference names: a paragraph style outranks a character style of that name. */
@@ -385,7 +390,20 @@ export function styleNamed(
     if (style.type === 'paragraph') return style;
     if (style.type === 'character') character ??= style;
   }
-  return character;
+  if (character) return character;
+  // STYLEREF (§17.16.5.59) first uses the primary name (name, CT_String,
+  // §17.7.4.9). A built-in heading level can also name its numbered
+  // style (CT_Style, §17.7.4.17). Never substitute arbitrary internal IDs.
+  if (!/^(?:heading)?[1-9]$/.test(name)) return undefined;
+  const key = /^[1-9]$/.test(name) ? 'heading' + name : name;
+  let byId: { readonly styleId: string; readonly type: string } | undefined;
+  for (const style of styles.styles.values()) {
+    if (style.type !== 'paragraph') continue;
+    if (style.styleId.toLowerCase() !== key) continue;
+    if (byId) return undefined;
+    byId = style;
+  }
+  return byId;
 }
 
 /** Source-order priority with lazy expiry keeps page lookup bounded by occurrence count. */

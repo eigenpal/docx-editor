@@ -27,21 +27,25 @@ import type { NoteKind } from '../store/package/note-nodes.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
   fieldResultUpdateRefusal,
-  locateFieldResults,
   MAX_FIELD_RESULT_TEXT_CHARS,
   MAX_FIELD_RESULT_UPDATES,
   type RefreshFieldResultsOp,
 } from '../store/store/tree-op-field-results.ts';
+import { locatePlainFields } from '../store/store/tree-op-field-locate.ts';
+import { collectBodyFieldUpdates } from './field-body-update.ts';
 import { noteRefNumberingForPart } from './field-noteref.ts';
 import { bookmarkInOneParagraph } from './field-ref-bookmark-span.ts';
 import {
   buildPageRefTargetIndex,
   formatPageNumber,
+  formatPageRef,
   paintedPageRefKey,
   paintedPageRefVerdicts,
   pageRefCalibrationVerdict,
+  pageRefHost,
   type PageRefHostRecord,
 } from './field-page-furniture.ts';
+import { paragraphStartPages } from './paragraph-start-page.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 import {
   noteStoriesOfPart,
@@ -53,6 +57,8 @@ import {
   type RefFieldContext,
   type RefNoteParts,
 } from './field-ref.ts';
+import { needsManualReferenceScan, MAX_MANUAL_FIELD_RESULTS } from './field-reference-budget.ts';
+import { pageRefFormat } from './field-ref-format.ts';
 import { restoredPageRefResult } from './field-pageref-restore.ts';
 import { refSpecModifiersOf } from './field-ref-parse.ts';
 import { MAX_REF_TEXT_CHARS } from './field-ref-text.ts';
@@ -80,7 +86,8 @@ export interface RefFieldRefreshOptions {
    * The DISPLAYED page number of one paragraph in the current finalized layout, or null when
    * it is not placed. PAGEREF results ride the plan through this: the value is pagination's,
    * so only a caller holding the laid-out pages can answer, and a plan without it keeps every
-   * PAGEREF result as loaded. The same calibration verdict paint took gates each rewrite.
+   * PAGEREF result as loaded. Use pageRefPageNumbersFromLayout for explicit formats.
+   * A custom string callback cannot supply the underlying number for these switches.
    */
   readonly pageRefPageNumberOf?: (targetParagraphId: string) => string | null;
 }
@@ -94,12 +101,45 @@ export interface RefFieldRefreshOptions {
 export function pageRefPageNumbersFromLayout(
   layout: SemanticLayout
 ): (targetParagraphId: string) => string | null {
-  let hosts: ReadonlyMap<string, PageRefHostRecord> | null | undefined;
-  return (targetParagraphId) => {
-    if (hosts === undefined) hosts = buildPageRefTargetIndex(layout.pages)?.hosts ?? null;
-    const host = hosts?.get(targetParagraphId);
+  return lazyPageRefNumbers(() => layout);
+}
+
+// Preserve the public string lookup. A custom string alone cannot tell us the
+// underlying number of a Roman or alphabetic section. Never guess from its text.
+type PageLookup = (id: string) => string | null;
+type HostLookup = (id: string) => PageRefHostRecord | undefined;
+const hostLookups = new WeakMap<PageLookup, HostLookup>();
+
+function pageNumbersFromHosts(lookup: HostLookup): PageLookup {
+  const numbers = (id: string) => {
+    const host = lookup(id);
     return host ? formatPageNumber(host.pageNumber, host.format) : null;
   };
+  hostLookups.set(numbers, lookup);
+  return numbers;
+}
+
+export function lazyPageRefNumbers(layout: () => SemanticLayout): PageLookup {
+  let hosts: ReadonlyMap<string, PageRefHostRecord> | null | undefined;
+  let starts: ReturnType<typeof paragraphStartPages> | undefined;
+  return pageNumbersFromHosts((id) => {
+    if (hosts === undefined) hosts = buildPageRefTargetIndex(layout().pages)?.hosts ?? null;
+    const indexed = hosts?.get(id);
+    if (indexed) return indexed;
+    // A PAGEREF (ECMA-376 Part 1, 17.16.5.45) in a body text box (txbxContent,
+    // CT_TxbxContent, Part 1, 20.4.2.38) has no body marker to index. Read the other starts once,
+    // with the same leading-break and section rules as the painted references.
+    const page = (starts ??= paragraphStartPages(layout().pages)).get(id);
+    return page && pageRefHost(page);
+  });
+}
+
+export const provisionalPageRefNumbers = pageNumbersFromHosts(() => ({ pageNumber: 1 }));
+
+function pageResult(lookup: PageLookup, ref: PageRefFieldProjection): string | null {
+  if (pageRefFormat(ref) === undefined) return lookup(ref.targetParagraphId);
+  const host = hostLookups.get(lookup)?.(ref.targetParagraphId);
+  return host ? formatPageRef(host, ref) : null;
 }
 
 /**
@@ -185,7 +225,7 @@ function collectStaleResultUpdates(
   forced?: FieldUpdateSelection
 ): void {
   for (const paragraph of paragraphs) {
-    if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
+    if (forced?.overLimit || (!forced && updates.length >= MAX_FIELD_RESULT_UPDATES)) return;
     if (forced && !forced.paragraph(paragraph.id)) continue;
     // The context already scanned every paragraph; only the ones holding recognized REF
     // specs are worth the locate walk.
@@ -195,23 +235,29 @@ function collectStaleResultUpdates(
     // the part. The same predicate validation applies, asked against the owning RAW part.
     const locked = fieldResultUpdateRefusal(owningPart, paragraph.id) !== null;
     if (locked && !forced) continue;
-    for (const located of locateFieldResults(paragraph)) {
-      if (updates.length >= MAX_FIELD_RESULT_UPDATES) return;
+    for (const located of locatePlainFields(paragraph, false, false, !!forced)) {
+      if (forced?.overLimit || (!forced && updates.length >= MAX_FIELD_RESULT_UPDATES)) return;
       const spec = parseRefInstruction(located.instruction);
       if (spec === null) continue;
       if (forced) {
         if (!forced.field(paragraph.id, located.fieldNodeId)) continue;
         const value = forcedValue(context, located.fieldNodeId, spec, pageRefPageNumberOf, forced);
         forced.found += 1;
+        if (forced.found > MAX_MANUAL_FIELD_RESULTS) {
+          forced.overLimit = true;
+          return;
+        }
         if (locked) forced.locked += 1;
         else if (fieldLocked(owningPart, located.fieldNodeId)) forced.fieldLocked += 1;
         else if (
           value === null ||
           !located.rewritable ||
           value.length > MAX_FIELD_RESULT_TEXT_CHARS
-        )
+        ) {
           forced.uncomputable += 1;
-        else if (value !== located.cachedText && !value.includes('\r'))
+          if (value === null && forced.bookmarkWhole?.(spec.bookmark) === undefined)
+            forced.missingBookmarks = (forced.missingBookmarks ?? 0) + 1;
+        } else if (value !== located.cachedText && !value.includes('\r'))
           updates.push({
             paragraphId: paragraph.id,
             fieldNodeId: located.fieldNodeId,
@@ -229,7 +275,7 @@ function collectStaleResultUpdates(
       if (value === null && pageRefPageNumberOf && context.pageRefProjectionOf) {
         const pageRef = context.pageRefProjectionOf(located.fieldNodeId, spec);
         if (pageRef) {
-          const computed = pageRefPageNumberOf(pageRef.targetParagraphId);
+          const computed = pageResult(pageRefPageNumberOf, pageRef);
           if (
             computed !== null &&
             computed.length > 0 &&
@@ -343,6 +389,8 @@ export function planNoteRefFieldResultRefreshes(
  * fields in scope; `uncomputable` counts the ones whose value the engine cannot compute.
  */
 export interface FieldUpdateSelection {
+  readonly date?: Date;
+  overLimit?: boolean;
   paragraph(paragraphId: string): boolean;
   field(paragraphId: string, fieldNodeId: string): boolean;
   found: number;
@@ -352,7 +400,9 @@ export interface FieldUpdateSelection {
   /** Fields whose `w:fldLock` (ECMA-376 Part 1, §17.16.18, §17.16.19) forbids an update. */
   fieldLocked: number;
   /** Whether a bookmark starts and ends in one paragraph. Set by `planFieldUpdates`. */
-  bookmarkWhole?: (name: string) => boolean;
+  bookmarkWhole?: (name: string) => boolean | undefined;
+  /** References for which no bookmarkStart (CT_Bookmark §17.13.6.2) was found. */
+  missingBookmarks?: number;
 }
 
 /** Whether a field's begin `w:fldChar` or `w:fldSimple` carries `w:fldLock`. */
@@ -378,7 +428,7 @@ function forcedValue(
   if (live !== null) return live;
   const pageRef = context.pageRefProjectionOf?.(fieldNodeId, spec);
   if (pageRef) {
-    const page = pageRefPageNumberOf?.(pageRef.targetParagraphId) ?? null;
+    const page = pageRefPageNumberOf ? pageResult(pageRefPageNumberOf, pageRef) : null;
     return page !== null && page.length > 0 ? page : null;
   }
   if (spec.numberSwitch !== null) return null;
@@ -387,17 +437,17 @@ function forcedValue(
   const computed = refFieldComputedValue(context, fieldNodeId, spec);
   if (computed === null || refSpecModifiersOf(spec).noteRef) return computed;
   if (computed.length >= MAX_REF_TEXT_CHARS) return null;
-  return selection.bookmarkWhole?.(spec.bookmark) === false ? null : computed;
+  return selection.bookmarkWhole?.(spec.bookmark) ? computed : null;
 }
 
-/** An explicit field update: one op per story that changes, and what the scope found. */
+/** An explicit update may require multiple bounded operations in one undo group. */
 export interface FieldUpdatePlan {
-  readonly body: RefreshFieldResultsOp | null;
+  readonly body: readonly RefreshFieldResultsOp[];
   readonly notes: readonly NoteRefFieldRefreshPlan[];
 }
 
 /**
- * Plan an explicit update of the REF, NOTEREF, and PAGEREF fields `selection` covers in the
+ * Plan an explicit update of the body SEQ fields and the REF, NOTEREF, and PAGEREF fields `selection` covers in the
  * body, note, and text-box stories. The text-box stories (`w:txbxContent`, `CT_TxbxContent`,
  * ECMA-376 Part 1, §20.4.2.38) of the body part write through the body op. PAGEREF fields in
  * notes keep their cache: notes have no page pass.
@@ -405,12 +455,31 @@ export interface FieldUpdatePlan {
 export function planFieldUpdates(
   part: OoxmlPart,
   options: RefFieldRefreshOptions,
-  selection: FieldUpdateSelection
+  selection: FieldUpdateSelection,
+  layout?: SemanticLayout
 ): FieldUpdatePlan {
-  const { blocks, notes, context, listItems, noteNumbering } = resolveRefreshContext(part, options);
+  const {
+    blocks,
+    notes,
+    context: live,
+    listItems,
+    noteNumbering,
+  } = resolveRefreshContext(part, options);
   const displayMode = options.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
   const boxes = textboxUpdateStories(part, displayMode, selection);
-  if (context === null && boxes.length === 0) return { body: null, notes: [] };
+  const context =
+    live && needsManualReferenceScan(live)
+      ? resolveRefFieldsForUpdate(
+          blocks,
+          listItems,
+          notes,
+          noteNumbering,
+          displayMode,
+          [],
+          selection
+        )
+      : live;
+
   selection.bookmarkWhole = bookmarkInOneParagraph(function* () {
     yield* walkStoryParagraphs(numberingFlowBlocks(blocks));
     for (const notesPart of [notes?.footnotesPart, notes?.endnotesPart])
@@ -430,13 +499,32 @@ export function planFieldUpdates(
       undefined,
       selection
     );
+  collectBodyFieldUpdates(
+    part,
+    () => walkStoryParagraphs(numberingFlowBlocks(blocks)),
+    selection,
+    updates,
+    options.styleCascade,
+    options.pageRefPageNumberOf === provisionalPageRefNumbers ? 'probe' : layout,
+    options.package,
+    listItems,
+    displayMode
+  );
   // Paint gives text-box stories no context, so they paint their cache. An update resolves
   // them against a context of their own that also scans the body and the notes. Body and note
   // fields keep the paint context and its calibration verdicts.
   const boxContext =
     boxes.length === 0
       ? null
-      : resolveRefFieldsForUpdate(blocks, listItems, notes, noteNumbering, displayMode, boxes);
+      : resolveRefFieldsForUpdate(
+          blocks,
+          listItems,
+          notes,
+          noteNumbering,
+          displayMode,
+          boxes,
+          selection
+        );
   if (boxContext !== null)
     for (const story of boxes)
       collectStaleResultUpdates(
@@ -448,7 +536,7 @@ export function planFieldUpdates(
         undefined,
         selection
       );
-  if (context === null) return { body: updates.length > 0 ? bodyOp(updates) : null, notes: [] };
+  if (context === null) return { body: resultOps(updates), notes: [] };
   const noteGroups: NoteRefFieldRefreshPlan[] = [];
   for (const [noteKind, notesPart] of [
     ['footnote', notes?.footnotesPart],
@@ -469,16 +557,20 @@ export function planFieldUpdates(
         undefined,
         selection
       );
-    if (noteUpdates.length > 0)
-      noteGroups.push({ noteKind, op: { op: 'refreshFieldResults', updates: noteUpdates } });
+    for (const op of resultOps(noteUpdates)) noteGroups.push({ noteKind, op });
   }
-  return { body: updates.length > 0 ? bodyOp(updates) : null, notes: noteGroups };
+  return { body: resultOps(updates), notes: noteGroups };
 }
 
-function bodyOp(
-  updates: { paragraphId: string; fieldNodeId: string; text: string }[]
-): RefreshFieldResultsOp {
-  return { op: 'refreshFieldResults', updates };
+function resultOps(updates: RefreshFieldResultsOp['updates']): RefreshFieldResultsOp[] {
+  const ops: RefreshFieldResultsOp[] = [];
+  for (let i = 0; i < updates.length; i += MAX_FIELD_RESULT_UPDATES) {
+    ops.push({
+      op: 'refreshFieldResults',
+      updates: updates.slice(i, i + MAX_FIELD_RESULT_UPDATES),
+    });
+  }
+  return ops;
 }
 
 /**

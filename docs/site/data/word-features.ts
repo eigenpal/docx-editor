@@ -1100,7 +1100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields calculate numbers and totals in body text, headers, and footers. Updated complex fields use instruction formatting unless MERGEFORMAT preserves the saved result style. Unsupported switches and formula terms keep saved results.',
+      'Page fields calculate numbers and totals in body text, headers, and footers. Updated complex fields use instruction formatting unless MERGEFORMAT preserves the saved result style. Locked fields, unsupported switches, and unsupported formula terms keep saved results.',
   },
   {
     id: 'fields.toc',
@@ -1116,14 +1116,14 @@ export const wordFeatures: WordFeature[] = [
   },
   {
     id: 'fields.cross-references',
-    name: 'REF and NOTEREF cross-references',
+    name: 'REF, PAGEREF, and NOTEREF cross-references',
     category: 'fields',
     editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. References recognize leading placeholder spaces even when a form field instruction spans multiple runs. Unsupported switches and header and footer references keep saved results.',
+      'REF supports text case and numbering, PAGEREF supports formatted numbers, and NOTEREF reads note numbers. Position labels use the field language. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1152,14 +1152,14 @@ export const wordFeatures: WordFeature[] = [
   },
   {
     id: 'fields.styleref',
-    name: 'Style header references',
+    name: 'Style references in headers and body text',
     category: 'fields',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Header STYLEREF fields display the text of a style match by name, or the list number of a paragraph-style match. Unsupported switches and missing matches keep saved results. Body and footer references also keep saved results.',
+      'Running headers show matching text or heading numbers on each page. Press F9 to update body references. Footers, missing styles, and unsupported switches keep their saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1183,7 +1183,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Insert MERGEFIELD through the editing API and supply its cached result. DATE and TIME can display a host-supplied date. Selected field results support editing outside collaboration, and external instructions and macros stay inactive.',
+      'Press F9 to update nested fields, table formulas, conditions, properties, variables, counts, dates, and chapter captions in the body. MERGEFIELD keeps its saved result. External instructions and macros stay inactive.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

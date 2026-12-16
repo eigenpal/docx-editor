@@ -553,7 +553,7 @@ export interface PendingFieldProjection {
    */
   docPropertySpec: DocPropertyField | null;
   /**
-   * Recognized DATE or TIME instruction with a `\@` picture, or absent/null. When the layout
+   * Recognized DATE or TIME instruction, or absent/null. When the layout
    * call has a field date, the field shows it through the picture, over a non-empty cache.
    */
   dateSpec?: import('./field-date.ts').DateFieldSpec | null;
@@ -603,6 +603,7 @@ export interface PendingFieldProjection {
    * verdict for the same field however either walk collected its cached text.
    */
   beginId: string;
+  locked: boolean;
   /** True when this pending field is a well-formed atomic unit (begin will close). */
   atomic: boolean;
   /** True when this closed FORMTEXT field exposes its authored result as ordinary text. */

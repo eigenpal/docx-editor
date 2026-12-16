@@ -1375,7 +1375,8 @@
     "indivisibleContent": "Ini tidak dapat dilakukan di dalam kontrol konten, tautan, atau bidang. Pindahkan kursor ke luar.",
     "editLimit": "Pengeditan ini terlalu besar atau bersarang terlalu dalam. Lakukan pengeditan yang lebih kecil, atau edit teks di luar tautan dan kontrol konten yang bersarang.",
     "revisionUnsupported": "Pengeditan ini menyentuh perubahan terlacak yang tidak dapat diubah di sini. Edit di luar perubahan itu sebagai gantinya.",
-    "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya."
+    "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya.",
+    "fieldBookmarkMissing": "Editor tidak dapat menemukan penanda. Hasil yang tersimpan tidak berubah."
   },
   "equationPopup": {
     "apply": "Terapkan",

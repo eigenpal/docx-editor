@@ -18,16 +18,21 @@ A DOCX field stores an instruction and an optional saved result. The editor pres
 | Field | Behavior |
 | --- | --- |
 | `PAGE`, `NUMPAGES`, `SECTIONPAGES` | Update in headers, footers, and the body. A hidden saved result stays hidden. An `=` formula over these fields, such as `{ = { PAGE } }` or `{ = { NUMPAGES } - { PAGE } }`, updates the same way. See [Page number formulas](#page-number-formulas). These fields and formulas also update inside another field's result, such as `{ QUOTE "x" { PAGE } }`. In the body, that result keeps its saved text when it holds a space or more than 32 characters. A `PAGE` field that is a tracked deletion shows the live value. A page field whose instruction alone is a tracked deletion shows nothing. In the original view, such a field shows its value when it has no live instruction element. Otherwise it keeps its saved result. |
-| `STYLEREF` | Updates supported character-style and paragraph-style references in headers. A paragraph without a paragraph style matches the default paragraph style. A paragraph style outranks a character style with the same name. Supports `\l` and `\* MERGEFORMAT`. With `\n` or `\w`, shows the list number of a paragraph-style match: `\n` shows only the number text of the paragraph's own level, and `\w` adds the higher levels. A match without a number shows `0`. |
+| `STYLEREF` | Running headers show the first style match on each page. Use `\l` for the last match. [Update a body field](#style-references-and-chapter-numbers) to read a nearby heading or character style. |
 | `REF` | Resolves bookmark text or numbering in the body and notes. |
+| `PAGEREF` | Shows the page number of a bookmark. |
 | `NOTEREF` | Resolves a bookmarked footnote or endnote reference number. |
 | `AUTONUM`, `AUTONUMLGL`, `AUTONUMOUT` | Generate separate number sequences in document order. |
 | `LISTNUM` | Numbers from the document's list definitions in the body. Without a name, uses the list of its paragraph or of the last numbered paragraph before it, else the built-in list. Without `\l`, a field in a numbered paragraph uses the next level down. In the built-in list, the level is the paragraph's outline level, else the level below the last heading. |
 | `SYMBOL` | Renders the requested character, font, and size. |
 | `ADVANCE` | Moves the text after the field on its line: `\d` down, `\u` up, `\r` right, `\l` left, and `\x` to a distance from the column or table cell edge. The move ends at the end of the line. When the field ends its line, the text that wraps after it moves down or up on the next line. The field shows no result. |
-| Selected metadata fields | Render sanitized values from document properties. |
-| `DATE`, `TIME` | Show the saved result. With [`fieldDate`](#show-the-current-date), fields with a `\@` picture show that date. |
-| `FILENAME`, `SEQ`, `EQ`, `CITATION`, `BIBLIOGRAPHY` | Show the saved result. No new value is calculated. |
+| Document properties and variables | Press F9 to read saved properties, document variables, and [body counts](#properties-variables-and-counts). |
+| `=`, `IF`, `COMPARE` | Press F9 to [calculate body fields](#calculations-and-conditions), including nested values. |
+| `DATE`, `TIME` | Press F9 to save the date or time. Set [`fieldDate`](#show-the-current-date) to display a specific time on open. |
+| `SEQ` | Shows the saved caption number until you [update the field](#update-cross-reference-fields). |
+| `FILENAME`, `EQ`, `CITATION`, `BIBLIOGRAPHY` | Show the saved result. No new value is calculated. |
+
+Locked fields keep their saved results, including page numbers in repeated headers and footers.
 
 Other fields show their saved result. `REF`, `PAGEREF`, and `NOTEREF` with `\h` link to their bookmark. For switch support, wrapping, and header pagination, see [DOCX fidelity](/docs/2.x/docx-fidelity#fields-links-and-table-of-contents).
 
@@ -47,7 +52,9 @@ An `=` formula updates on each page when its operands are `PAGE`, `NUMPAGES`, or
 
 ## Show the current date
 
-The value of a `DATE` or `TIME` field is the current date and time, so its saved result shows the date of the last update. By default, the editor shows saved results. Set `fieldDate` when you create the editor to show a date instead:
+By default, the editor shows the saved date and time. Press F9 to update the selected body fields. Each update uses one local time for all fields, including nested fields.
+
+Set `fieldDate` when you create the editor to use a fixed date and time. The editor uses it for display and for explicit updates.
 
 ```ts
 import { createDocxEditor } from '@docx-editor.dev/core';
@@ -59,13 +66,13 @@ const editor = createDocxEditor({
 });
 ```
 
-- Only fields with a `\@` date-time picture show the date. A field without a picture, or with `\l`, `\h`, `\s`, or a casing switch, shows its saved result.
+- Without a picture, `DATE` uses `yyyy-MM-dd` and `TIME` uses `HH:mm:ss`. Use `\@` to specify a different format. Unsupported switches keep the saved result.
 - Pictures support `d`, `dd`, `ddd`, `dddd`, `M`, `MM`, `MMM`, `MMMM`, `y`, `yy`, `yyyy`, `Y`, `YY`, `YYYY`, `h`, `hh`, `H`, `HH`, `m`, `mm`, `ss`, `AM/PM`, `am/pm`, and quoted text. Both `AM/PM` and `am/pm` show `AM` or `PM`. A code repeated beyond these lengths, such as `yyy` or `ddddd`, another letter, a Thai picture item, or a backquoted SEQ name keeps the saved result. Inside quotes, `\\` is a backslash and `\"` is a double quote.
-- Month and day names are English. A picture with a name keeps its saved result when the language of the field instruction is not English.
+- Month and day names use the field language. An unsupported language keeps the saved result when the picture needs a name.
 - A complex field takes the language of the run that holds its instruction. A simple field (`w:fldSimple`) takes the language set by the document defaults, table style, or paragraph style. The result run's language applies only when none of them sets one.
 - The date shows in the local time zone.
-- The date is display-only. Saved files and collaboration sessions keep the saved results.
-- `CREATEDATE`, `SAVEDATE`, and `PRINTDATE` always show their saved results.
+- Opening or saving a document leaves the stored date unchanged. After F9, participants receive the same result text.
+- F9 reads `CREATEDATE`, `SAVEDATE`, and `PRINTDATE` from saved document properties. Missing or invalid timestamps keep the previous result.
 - **File > Print** and **File > Export > PDF** pass the date to your PDF handler as `ChromeExportView.fieldDate`. Forward it to `exportPdf` as `fieldDate`, and the PDF shows the same dates. Fields show the date in the local time of the converter, so send the browser's wall-clock time to a server. See [Convert PDF on the server](/docs/2.x/guides/export#convert-pdf-on-the-server).
 - `exportPdf` and `exportMarkdown` take a `fieldDate` option for conversions outside the editor. Without it, they show saved results. **File > Export > Markdown** does not pass the date. In your Markdown handler, pass the same `Date` that you gave the editor to `exportMarkdown`.
 - An invalid `Date`, or `fieldDate` with `fieldResults: 'editable'`, throws a `TypeError`. The option applies only at creation.
@@ -149,7 +156,7 @@ Insertion writes the instruction as text and never evaluates it. For field types
 
 ## Update cross-reference fields
 
-To refresh a saved `REF`, `NOTEREF`, or `PAGEREF` result before saving, choose a scope:
+Choose which fields to update before you save.
 
 - Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches. A right-click on a field in a footnote, an endnote, or a body text box opens that note or box first, with the caret at the field. This also works while another note, a header, a footer, or a text box is open. In a body text box, the fields in the box update. A field in a header or footer text box keeps its saved result.
 - Right-click a field and select **Update all fields**. This updates the fields in the body, its text boxes, footnotes, and endnotes, and rebuilds each table of contents in the body.
@@ -160,27 +167,118 @@ editor.exec({ type: 'updateFields' }); // the fields at the selection
 editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field and TOC
 ```
 
-Each update is one undo step. The command writes these values:
+Undo reverses one update. In a shared document, everyone receives the saved result. If two people update the same calculation at once, the field keeps one complete result. After you receive all input changes, press F9 again to include them.
+
+The table lists the values that the command can write.
 
 | Field | Result |
 | --- | --- |
+| `SEQ` in the body | The caption number in document order, including captions before the selection. |
+| `STYLEREF` in the body | Text, a list number, or the position of a nearby style match. |
+| `=`, `IF`, `COMPARE` in the body | The result of a calculation, a selected branch, or a comparison. |
+| Properties, variables, and counts in the body | The requested value from this document. |
+| Dates and times in the body | The current time, a supplied time, or a stored timestamp. |
 | `REF` without a numbering switch, or `NOTEREF` | The computed reference, even if the saved value was stale when the document opened. |
 | `PAGEREF` in the body or a body text box | The bookmark's page number in the current layout. |
 | `REF` with `\n`, `\r`, or `\w` | The computed number if it matched the saved value when the document opened. Otherwise the saved value stays. |
+
+For a position label in the body, use `REF Port \p` or `PAGEREF Port \p`. Both show “above” or “below” on the same page. On another page, `PAGEREF` shows the page number, such as “on page 8”. Use `\h` to link the result to the bookmark.
+
+The editor looks for the exact bookmark name first. It ignores capitalization if only one spelling exists. Links use the same rule. If the editor cannot find the bookmark, it keeps the saved result and tells you why.
+
+Update position labels after you move a bookmark or change pagination. The editor uses the field language. If the field has no language, the editor uses English. Unsupported languages, ambiguous names, and fields inside their targets keep the saved result.
+
+The editor supports these language codes for position labels.
+
+- `ar`, `cs`, `de`, `en`, `es`, `fr`, `he`, `hi`, `id`, `it`, and `ja`
+- `ko`, `nl`, `pl`, `pt`, `ru`, `sk`, `sv`, `tr`, `uk`, and `zh` (simplified and traditional)
+
+For bookmark text, use one of `\* Upper`, `\* Lower`, `\* FirstCap`, or `\* Caps`. For example, `REF Port \* Caps` shows “Harbor Light” for “harbor light”. The bookmark text stays unchanged.
+
+For page references and captions, use `Arabic`, `ArabicDash`, `ROMAN`, `roman`, `ALPHABETIC`, or `alphabetic` after `\*`. A page reference also accepts one to 64 zeros after `\#`. For example, `PAGEREF Port \# "000"` shows page 7 as `007`. Roman numerals support values through 32,767. Letters support values through 780. Larger values keep their saved text.
+
+Use `SEQ Figure` or `SEQ Figure \n` for the next figure number. Use `\c` to repeat it or `\r 5` to restart at 5. Use one to nine digits for a reset, including `\r 0`. Each name has a separate count. Start the name with an English letter. Use up to 40 letters, digits, or underscores. An unsupported switch stops that series until a supported reset. Saving alone does not renumber captions.
 
 In an open header or footer, a right-click moves the caret to the pointer. **Update field** on a `PAGE`, `NUMPAGES`, or `SECTIONPAGES` field succeeds and writes nothing, because each page shows its own value. It adds no undo step, and the caret stays on the page where you clicked.
 
 When you undo a `PAGEREF` update, the field shows and saves its previous result, even if its bookmark moved. Redo shows the updated page number. Participants who join after the update also see the restored result. In a room with mixed editor versions, an older editor can still show and save the computed page number.
 
-A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported references outside those tables. It skips locked fields, protected content, headers, footers, text boxes in headers and footers, and `REF` bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
+A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported fields outside those tables. It skips locked fields, protected content, repeated headers and footers, and bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
 
 If the editor refuses one part of an update and another part changes the document, the command returns `ok: true` with `changed: true`. The written part is one undo step, and `snapshot().lastRejection` gives the reason for the refused part. The command returns `ok: false` only when it changed nothing.
 
 The update keeps the selection, a cell selection, and the formatting set for the next typed text. A caret in the rows of a table of contents that the update rebuilds moves to the first new row. If the rebuilt table has no rows, the caret moves next to the table. Undo restores a caret or a selection inside one paragraph.
 
+### Calculations and conditions
+
+Use F9 to calculate a selected body field. The editor reads nested fields from the inside out. It writes the visible result and preserves the inner instructions and their saved values.
+
+| Field code                               | Example result                             |
+| ---------------------------------------- | ------------------------------------------ |
+| `= 2 + 3 * 4`                            | `14`                                       |
+| `= ROUND(5 / 2, 1) \# "0.00"`            | `2.50`                                     |
+| `COMPARE 12 >= 10`                       | `1` for true or `0` for false              |
+| `IF { REF Price } > 10 "Review" "Ready"` | `Review` when the bookmarked price is 12   |
+| `= { DOCVARIABLE Qty } * { REF Price }`  | `84` for a quantity of 7 and a price of 12 |
+
+Braces in these examples represent nested fields in the document. Typing braces as text does not create nested fields. A bookmark must contain a single value in one paragraph. Nested page fields use the page that contains the outer result.
+
+- Use `=`, `<>`, `<`, `<=`, `>`, and `>=` to compare two values. Use unquoted numbers for numeric comparisons.
+- Text comparisons ignore case. In a quoted pattern, `?` matches one character and `*` matches zero or more characters. Use patterns with `=` or `<>`.
+- Use arithmetic operators, parentheses, percentages, and numeric formats. The editor reads the document's list separator for function arguments.
+- For one argument, use `ABS`, `INT`, `NOT`, or `SIGN`. Use `DEFINED(Price)` to check a numeric bookmark. It returns 1 for a number, including zero, and 0 for a missing or nonnumeric bookmark. For two, use `AND`, `MOD`, `OR`, or `ROUND`.
+- For a list of numbers, use `AVERAGE`, `COUNT`, `MAX`, `MIN`, `PRODUCT`, or `SUM`.
+
+Missing inputs, division by zero, and unsupported functions keep the saved result. The editor treats a value from a bookmark or variable as data. It never uses that value as a field instruction.
+
+### Table calculations
+
+Use a formula in a body table to calculate a price, subtotal, or total. Label columns from `A` and rows from `1`.
+
+| Field code                | Result                                                 |
+| ------------------------- | ------------------------------------------------------ |
+| `= B1 * C1`               | Multiplies the quantity in B1 by the price in C1.      |
+| `= SUM(D1:D11) \# "0.00"` | Adds eleven subtotals and displays two decimal places. |
+| `= SUM(ABOVE)`            | Adds the numbers above the result cell.                |
+| `= AVERAGE(A1:B3)`        | Calculates the average of a rectangular range.         |
+
+Select the total and press F9 after you edit a quantity. The editor calculates the subtotals it needs and writes only the selected total. Use **Update all fields** to save each updated subtotal too.
+
+Use `ABOVE`, `BELOW`, `LEFT`, or `RIGHT` with list functions. A direction stops at text or a blank cell. An initial blank counts as zero. You can also specify whole columns, such as `A:B`, or rows, such as `1:2`.
+
+Use a rectangular table with one paragraph per input cell. Each input must contain plain text or one supported field. Merged cells, circular references, and ranges larger than 4,096 cells keep the saved result.
+
+### Properties, variables, and counts
+
+Use `TITLE`, `AUTHOR`, `SUBJECT`, `KEYWORDS`, `COMMENTS`, or `LASTSAVEDBY` to read the saved document properties. Use `REVNUM` for the revision and `EDITTIME` for the recorded editing time. Updating a field does not change those properties.
+
+Use `DOCPROPERTY "Project name"` for a custom property. Use `DOCVARIABLE Qty` for a document variable. The editor reads text, integers, Boolean values, and timestamps from supported custom properties. It leaves missing or linked values unchanged.
+
+`NUMWORDS` and `NUMCHARS` count the body text at the time of the update. These counts exclude hidden text, generated field results, and page headers and footers. `NUMCHARS` also excludes spaces. A second update does not count the previous result.
+
+Use `DOCPROPERTY` with `Words`, `Characters`, `CharactersWithSpaces`, `Paragraphs`, `Lines`, or `Pages` for document counts. Lines and pages depend on the layout. After an edit changes pagination, update the fields again.
+
+### Style references and chapter numbers
+
+A running header can show the first heading on each page. Use `STYLEREF "Heading 1"` for the first heading and add `\l` for the last. You can also use `STYLEREF 1` for a built-in heading level. If a page lacks a match, the header can use a nearby heading. Each page displays its own result without changing the shared header.
+
+In the body, F9 uses the closest preceding match, then looks ahead if necessary. Add `\l` to search ahead first. Use `\p` for a position label. To change text case, use `\* Upper`, `\* Lower`, `\* FirstCap`, or `\* Caps`.
+
+For a numbered heading, use `\n` for its level or `\w` for the full number. Use `\t` with a number switch to omit literal labels. A match without numbering shows `0`. Use `\r` for a full number in a header or an unnumbered body paragraph.
+
+To show a chapter and figure number, place these fields on either side of a hyphen.
+
+1. Insert `STYLEREF 1 \n \t` for the chapter number.
+2. Insert `SEQ Figure \s 1` for the figure number.
+3. Select **Update all fields** after moving figures or headings.
+
+Use `\s` with a level from 1 to 9. A heading at that level or a higher level restarts the count. Use `\h` to advance a counter without showing the result. A number format overrides `\h`.
+
 ### Documents that ask for an update
 
-On open, `snapshot().fieldUpdate.requested` reports a document's `w:updateFields` setting or a field's `w:dirty` flag. For example, an imported file can contain an empty table of contents marked dirty. The editor displays its saved contents and offers **Update fields** and **Dismiss**.
+On open, `snapshot().fieldUpdate.requested` reports a document's `w:updateFields` setting or a field's `w:dirty` flag. For example, an imported file can contain an empty table of contents marked dirty. The editor displays its saved contents and offers **Update fields** and **Dismiss**. Locked references and captions alone do not trigger this notice.
+
+Undoing the document update restores the notice. Redo closes it again. If you select **Dismiss**, the notice stays hidden until you reopen the document.
 
 Set `fieldUpdateNotice={false}` to hide the notice, or compose `DocxEditor.FieldUpdateNotice` yourself. An update preserves the flags because other fields might still need attention. Reopening the file shows the notice again.
 
@@ -312,6 +410,10 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 
 ## Limits
 
+- One update covers up to 4,096 fields. For larger documents, update a selection at a time.
+- An update can fill an empty result. It leaves complex result content intact. A saved update can contain up to 2,048 characters.
+- Nested calculations support four field levels and eight nested values. A formula accepts 64 tokens and eight levels of parentheses.
+
 - Keyboard navigation does not stop before a TOC that starts its story, such as the first block of the body or of a table cell.
 - Computed fields stay atomic in every mode.
 - The editor refuses to insert an empty content control at a field edge inside a tracked change, link, or smart tag.
@@ -330,7 +432,8 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 - `NOTEREF` with `\p` or `\f` keeps its saved result.
 - `ADVANCE` moves nothing when a value is negative, quoted, missing, or above 1,584 points, or when a switch repeats. It also moves nothing with more than one of `\r`, `\l`, and `\x`. `\y` moves nothing. A horizontal move past the line end, or in a right-to-left paragraph, does not apply. A table cell that sizes to its content does not widen for a horizontal move. A field result after the field does not move when it wraps to another line, and a nested field in the code moves nothing.
 - `STYLEREF` results longer than 4,096 characters keep their saved result.
-- `STYLEREF` with `\r`, `\t`, or `\p`, with `\n` or `\w` on a character style, or with `\n` or `\w` on a bullet or `none` number format match, keeps its saved result. In a document without a numbering part, `\n` and `\w` keep their saved results.
+- Number switches need a paragraph style and a supported list format. Bullet lists and unsupported number formats keep the saved result.
+- Footers and header position labels keep the saved `STYLEREF` result. A numbered body paragraph with `\r` also keeps its result.
 - Header `STYLEREF` fields keep their saved results when the body exceeds the scan limits.
 - Header `STYLEREF` pagination stops with an error if it does not settle within its pass limit.
 - Option+F9 (macOS) or Alt+F9 (Windows) shows field instructions without changing the document.

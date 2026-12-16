@@ -26,6 +26,7 @@ import {
   simpleFieldMarkerScope,
   type SimpleFieldMarkerScope,
 } from '../store/package/field-marker-scope.ts';
+import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { MAX_FIELD_RESULT_NODES } from '../store/package/field-result-text.ts';
 import { parseButtonInstruction } from './field-button.ts';
 import { currentFieldDate, formatDateField, parseDateFieldInstruction } from './field-date.ts';
@@ -127,6 +128,7 @@ export interface SimpleFieldDisplay {
  * Does not decide outer-field visibility or model offsets — the caller owns those.
  */
 export function collectSimpleFieldDisplay(args: {
+  readonly locked: boolean;
   readonly simple: OoxmlNode;
   readonly depth: number;
   readonly pageContext?: FieldPageContext;
@@ -152,6 +154,7 @@ export function collectSimpleFieldDisplay(args: {
     themeFonts,
   } = args;
 
+  let locked = args.locked;
   let text = '';
   let resultProps: readonly OoxmlProperty[] | undefined;
   let resultStyle: ResolvedRunStyle | undefined;
@@ -198,7 +201,7 @@ export function collectSimpleFieldDisplay(args: {
 
           if (isFldChar(grand, 'begin')) {
             scope?.consume(grand);
-            onFldCharBegin(nested);
+            onFldCharBegin(nested, grand);
             if (nested.nesting === 1) tracker.reset();
             continue;
           }
@@ -221,7 +224,7 @@ export function collectSimpleFieldDisplay(args: {
             if (separateLevel === 1 || (separatePhase === 'result' && !nested.nestingOverflow)) {
               // A field inside an enclosing instruction never arms: its value feeds that
               // instruction and is not displayed.
-              const shown = displayed() && !isInsideOpenFieldInstruction(nested);
+              const shown = !locked && displayed() && !isInsideOpenFieldInstruction(nested);
               const arming = nestedPageArming(match, shown, pageContext, args.bodyPageFields);
               tracker.onSeparate(arming, separateLevel);
             }
@@ -298,7 +301,10 @@ export function collectSimpleFieldDisplay(args: {
             ? null
             : simpleFieldMarkerScope(child, scopeBudget);
         scopeDepth = parentDepth + 1;
+        const parentLocked = locked;
+        locked ||= !!nested.lockedAt || !!fieldOnOffAttribute(child, 'fldLock');
         collectNestedSimple(child, nodeDepth, local);
+        locked = parentLocked;
         scope = parentScope;
         scopeDepth = parentDepth;
         continue;
@@ -325,9 +331,8 @@ export function collectSimpleFieldDisplay(args: {
     // replaced result: descend so its runs are NOTED (visible cached content keeps the
     // live replacement alive), never appended on their own.
     // NOT `nested`: that name is the enclosing complex-field parse state this walk shares.
-    const simplePageField = tracker.active
-      ? null
-      : matchAllowlistedPageField(fldSimpleInstr(child) ?? '');
+    const simplePageField =
+      locked || tracker.active ? null : matchAllowlistedPageField(fldSimpleInstr(child) ?? '');
     if (simplePageField && pageContext) {
       if (!revisionsVisible(local, displayMode, args.authorFilter)) return;
       const beforeLen = text.length;
@@ -418,6 +423,7 @@ export function simpleFieldPieceExtras(projected: SimpleFieldProjection): PieceE
  * A hidden result returns null in every branch: no piece, the unit stays.
  */
 export function projectSimpleFieldResult(args: {
+  readonly inheritedLock?: boolean;
   readonly simple: OoxmlNode;
   readonly depth: number;
   readonly pageContext?: FieldPageContext;
@@ -450,8 +456,11 @@ function projectSimpleFieldDisplay(
   args: Parameters<typeof projectSimpleFieldResult>[0]
 ): SimpleFieldProjection | null {
   const { simple, pageContext, inheritedRunProperties, themeFonts } = args;
-  const display = collectSimpleFieldDisplay(args);
-  const instr = fldSimpleInstr(simple) ?? '';
+  // fldSimple (CT_SimpleField, ECMA-376 Part 1, 17.16.19) with fldLock (ST_OnOff, Part 1, 22.9.2.7)
+  // paints its child runs. Resolve links separately so a lock does not disable navigation.
+  const locked = args.inheritedLock || !!fieldOnOffAttribute(simple, 'fldLock');
+  const display = collectSimpleFieldDisplay({ ...args, locked });
+  const instr = locked ? '' : (fldSimpleInstr(simple) ?? '');
   const props = display.resultProps ?? inheritedRunProperties;
   // ADVANCE (17.16.5.2) has no value: its saved result never shows, and its marker moves the
   // text after it on its line.

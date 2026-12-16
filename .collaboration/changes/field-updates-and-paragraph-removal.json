@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Shared field updates could transfer digits between cells, repeat results, or leave text after paragraph deletion.",
+  "after": "Simultaneous calculations keep one complete result, even when participants use different inputs. Protected text inputs still merge character edits. Undo restores empty results. Running headings follow edits. Deleting a field paragraph keeps the next paragraph intact.",
+  "reason": "Writers use existing text insertions and deletion records. They attach deletions of competing results and separators to the original update's undo step. Released readers interpret these writes without changes. The shared format, conflict rules, and offsets stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-concurrency.test.ts",
+    "packages/core/src/store/__tests__/field-result-whole-field.test.ts",
+    "packages/core/src/editor/__tests__/field-update-command.test.ts",
+    "packages/core/src/editor/__tests__/computed-field-updates.test.ts"
+  ],
+  "changeset": "formatted-field-results",
+  "migration": null
+}

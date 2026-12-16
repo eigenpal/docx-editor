@@ -132,10 +132,30 @@ export function rewriteFieldResult(
   text: string,
   mint: () => string
 ): OoxmlElement {
-  const firstRunId = field.resultRunIds[0]!;
+  const firstRunId = field.resultRunIds[0];
   const surplus = new Set(field.resultRunIds.slice(1));
   const rewrite = (node: OoxmlNode): OoxmlNode => {
     if (node.kind === 'textValue') return node;
+    // An empty fldSimple (CT_SimpleField, ECMA-376 Part 1 §17.16.19) has
+    // no end marker. Insert its first r (CT_R §17.3.2.25) inside the field.
+    if (
+      !firstRunId &&
+      node.id === field.fieldNodeId &&
+      node.id === field.containerId &&
+      node.children.length === 0
+    ) {
+      const run = {
+        id: mint(),
+        kind: 'run',
+        namespaceUri: WML_NAMESPACE_URI,
+        localName: 'r',
+        prefix: 'w',
+        namespaceBindings: [],
+        attributes: [],
+        children: resultRunContent(text, mint),
+      } as OoxmlNode;
+      return { ...node, children: [run] } as OoxmlNode;
+    }
     if (node.id === firstRunId || surplus.has(node.id)) {
       const properties = node.children.filter((child) => child.kind === 'runProperties');
       const content = node.id === firstRunId ? resultRunContent(text, mint) : [];
@@ -219,7 +239,12 @@ export function applyFieldResults(
   for (const update of op.updates) {
     const paragraph = findNode(current, update.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') continue;
-    const located = locatePlainFields(paragraph, allowInstructionBookmarks);
+    const located = locatePlainFields(
+      paragraph,
+      allowInstructionBookmarks,
+      false,
+      !allowInstructionBookmarks
+    );
     const field = located.find((entry) => entry.fieldNodeId === update.fieldNodeId);
     if (!field || !field.rewritable || field.cachedText === update.text) continue;
     const mint = createNodeIdAllocator(current);

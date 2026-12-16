@@ -203,7 +203,8 @@
     "indivisibleContent": "Non è possibile farlo all’interno di un controllo contenuto, di un collegamento o di un campo. Sposta il cursore all’esterno.",
     "editLimit": "Questa modifica è troppo grande o annidata troppo in profondità. Esegui una modifica più piccola o modifica il testo all’esterno dei collegamenti e dei controlli contenuto annidati.",
     "revisionUnsupported": "Questa modifica riguarda una modifica tracciata che non può essere cambiata qui. Modifica invece il testo all’esterno di quella modifica tracciata.",
-    "deletedContentControl": "Questo controllo contenuto è eliminato come modifica suggerita. Digita invece accanto al controllo."
+    "deletedContentControl": "Questo controllo contenuto è eliminato come modifica suggerita. Digita invece accanto al controllo.",
+    "fieldBookmarkMissing": "L’editor non trova il segnalibro. Il risultato salvato rimane invariato."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

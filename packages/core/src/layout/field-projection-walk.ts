@@ -500,7 +500,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
       if (isFldChar(grand, 'begin')) {
         if (pending?.atomic) pending.hasNestedField = true;
         const atomic = atomBeginIds.has(grand.id);
-        onFldCharBegin(field);
+        onFldCharBegin(field, grand);
         if (field.nesting === 1) {
           abandonPending();
           nestedPage.reset();
@@ -520,6 +520,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
             formData,
             formAccessibleName: formData ? legacyCheckboxAccessibleName(grand) : undefined,
             beginId: grand.id,
+            locked: field.lockedAt === 1,
             atomic,
             editableResult: editableResultBeginIds.has(grand.id),
             savedResult: spans.savedResultBeginIds.has(grand.id),
@@ -859,6 +860,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
     simpleUnitStart = start;
     const projected = projectSimpleFieldResult({
       simple,
+      inheritedLock: field.lockedAt > 0,
       depth,
       pageContext,
       budget,

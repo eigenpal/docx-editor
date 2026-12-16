@@ -162,11 +162,22 @@ test('a paragraph style without numbering shows zero under \\n and \\w', () => {
   expect(headers(content, header)).toEqual(['0|0', '0|0']);
 });
 
+test('relative numbering and suppressed literal text use the current header source', () => {
+  const header = field('3', '\\r') + bar + field('1', '\\n \\t');
+  expect(headers(thesis, header)).toEqual([
+    '1.1(1)|1',
+    '1.1(1)|1',
+    '1.1(1)|2',
+    '2.2(1)|2',
+    '2.2(1)|0',
+  ]);
+});
+
 test('unsupported number shapes keep the cached result', () => {
   const content = thesis + para(run('a ') + run('marked', 'Mark'));
   const header = [
-    field('"heading 2"', '\\r'),
-    field('"heading 2"', '\\n \\t'),
+    field('"heading 2"', '\\r \\w'),
+    field('"heading 2"', '\\t'),
     field('"heading 2"', '\\p'),
     field('"heading 2"', '\\n \\w'),
     field('Mark', '\\n'),

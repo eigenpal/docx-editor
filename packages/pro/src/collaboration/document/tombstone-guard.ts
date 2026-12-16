@@ -165,7 +165,7 @@ function joinWrites(
 }
 
 /** Add the current write of `field` on `record` to `step`, so the step's undo removes it. */
-function joinStep(step: StackItemShape, record: Y.Map<unknown>, field: string): void {
+export function joinStep(step: StackItemShape, record: Y.Map<unknown>, field: string): void {
   const written = record._map.get(field);
   if (!written) return;
   const added = Y.createDeleteSet();

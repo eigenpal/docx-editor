@@ -1375,7 +1375,8 @@
     "indivisibleContent": "Cette action est impossible dans un contrôle de contenu, un lien ou un champ. Placez le curseur en dehors.",
     "editLimit": "Cette modification est trop grande ou trop profondément imbriquée. Faites une modification plus petite, ou modifiez du texte en dehors des liens et contrôles de contenu imbriqués.",
     "revisionUnsupported": "Cette modification touche une modification suivie qui ne peut pas être changée ici. Modifiez plutôt le texte en dehors de cette modification.",
-    "deletedContentControl": "Ce contrôle de contenu est supprimé en tant que modification suggérée. Saisissez plutôt le texte à côté du contrôle."
+    "deletedContentControl": "Ce contrôle de contenu est supprimé en tant que modification suggérée. Saisissez plutôt le texte à côté du contrôle.",
+    "fieldBookmarkMissing": "L’éditeur ne trouve pas le signet. Le résultat enregistré reste inchangé."
   },
   "equationPopup": {
     "apply": "Appliquer",

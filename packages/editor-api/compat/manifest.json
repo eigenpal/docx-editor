@@ -726,6 +726,10 @@
       "note": "Whole, Content, Start, and End are supported. After refuses with NotSupported: a range is a snapshot of paragraph identity and offsets that never owns the position after its end, and answering End would place an insertion inside the paragraph instead of after the range."
     },
     {
+      "uid": "Word.Range#delete / Word.Range#clear",
+      "note": "Without change tracking, deleting a whole paragraph with a complete, unlocked plain field preserves the following paragraph's formatting. Incomplete fields keep the paragraph join rules."
+    },
+    {
       "uid": "Word.Range#expandTo",
       "note": "Both ranges must be in one story; ranges in different stories refuse the sync with InvalidArgument. expandToOrNullObject is not implemented."
     },

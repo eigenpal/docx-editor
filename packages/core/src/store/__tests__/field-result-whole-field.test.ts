@@ -5,6 +5,8 @@
 // selects with a Backspace after the field, removes the field with its markers.
 
 import { describe, expect, test } from 'bun:test';
+import { paragraphsRemovableWhole } from '../store/range-paragraph-removal.ts';
+import { findNode } from '../package/ooxml-edit.ts';
 import { readOoxmlPart, serializeOoxmlPart } from '../index.ts';
 import {
   currentFieldResultsMode,
@@ -82,4 +84,36 @@ describe('deleting exactly a saved result', () => {
     expect(wholeFieldDeletion()).toBe(false);
     expect(currentFieldResultsMode()).toBe('atomic');
   });
+});
+
+test('whole paragraph removal requires self-contained, unlocked field markers', () => {
+  function allowed(field: string) {
+    const { part, id } = paragraphWith(field);
+    const paragraph = findNode(part, id);
+    if (paragraph?.kind !== 'paragraph') throw Error('missing paragraph');
+    return paragraphsRemovableWhole([paragraph]);
+  }
+  expect(allowed(FIELDS.complex + FIELDS.simple)).toBe(true);
+  const operand = (inner: string) =>
+    FIELDS.complex.replace(
+      '<w:r><w:instrText xml:space="preserve"> MERGEFIELD Name </w:instrText></w:r>',
+      '<w:r><w:instrText>= 1 + </w:instrText></w:r>' + inner
+    );
+  expect(allowed(operand(FIELDS.simple))).toBe(true);
+  expect(allowed(operand(operand(FIELDS.complex)))).toBe(true);
+  for (const unsafe of [
+    operand(FIELDS.simple.replace('w:instr=', 'w:fldLock="true" w:instr=')),
+    operand(FIELDS.complex.replace('w:fldCharType="begin"', 'w:fldCharType="begin" w:fldLock="1"')),
+    operand(FIELDS.complex.replace('w:fldCharType="end"', 'w:fldCharType="separate"')),
+    operand(FIELDS.simple.replace(run('Name'), '<w:r><w:footnoteReference w:id="1"/></w:r>')),
+    operand(FIELDS.complex.replace(run('Name'), FIELDS.simple)),
+    FIELDS.complex.replace('w:fldCharType="begin"', 'w:fldCharType="begin" w:fldLock="true"'),
+    FIELDS.simple.replace('w:instr=', 'w:fldLock="1" w:instr='),
+    FIELDS.complex.slice(0, FIELDS.complex.lastIndexOf('<w:r>')),
+    FIELDS.complex.replace(run('Name'), FIELDS.complex),
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+    '<w:r><w:instrText> REF Target </w:instrText></w:r>',
+    FIELDS.complex.replace(run('Name'), '<w:r><w:footnoteReference w:id="1"/></w:r>'),
+  ])
+    expect(allowed(unsafe)).toBe(false);
 });

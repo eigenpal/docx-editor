@@ -177,7 +177,7 @@ export interface SemanticLayoutOptions {
    */
   readonly fieldResults?: FieldResultsMode;
   /**
-   * The moment DATE and TIME fields with a `\@` date-time picture show, in its local time.
+   * The moment DATE and TIME fields show, in its local time.
    * Absent keeps every saved result, and so does the `editable`
    * {@link SemanticLayoutOptions.fieldResults} mode. Layout never writes the value to the
    * document. The moment is folded into every cache key.

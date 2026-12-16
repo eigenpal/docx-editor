@@ -7,7 +7,7 @@ import {
   type OoxmlParagraphNode,
 } from '../store/package/ooxml-tree.ts';
 import { storyParagraphs } from '../store/package/story-blocks.ts';
-import { locateFieldResults } from '../store/store/tree-op-field-results.ts';
+import { locatePlainFields } from '../store/store/tree-op-field-locate.ts';
 import { segmentsOf } from '../store/store/tree-op-segments.ts';
 import { supportedPageFieldCode } from '../store/store/tree-op-field-code.ts';
 export { supportedPageFieldCode };
@@ -47,14 +47,31 @@ export function fieldsInParagraph(
   return reads;
 }
 
+// A field update also recognizes nested instructions. Keep their private operand
+// slots out of the public field collection and its field-code editing operations.
+const updatesByParagraph = new WeakMap<object, readonly AutomationFieldRead[]>();
+export function updateFieldsInParagraph(
+  part: OoxmlPart,
+  paragraphId: string
+): readonly AutomationFieldRead[] {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return [];
+  const cached = updatesByParagraph.get(paragraph);
+  if (cached) return cached;
+  const reads = computeFieldsInParagraph(part, paragraph, paragraphId, true);
+  updatesByParagraph.set(paragraph, reads);
+  return reads;
+}
+
 function computeFieldsInParagraph(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
-  paragraphId: string
+  paragraphId: string,
+  operands = false
 ): readonly AutomationFieldRead[] {
   const segments = segmentsOf(paragraph);
   // A field inside a pending insertion is listed too: a proposed field reads back as a field.
-  return locateFieldResults(paragraph, false, true).flatMap((field) => {
+  return locatePlainFields(paragraph, false, true, operands).flatMap((field) => {
     const segment = segments.find((segment) => segment.node.id === field.fieldNodeId);
     const anchor = findNode(part, field.fieldNodeId);
     return segment

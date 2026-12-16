@@ -74,10 +74,11 @@ export interface PaginatedSurfaceOptions {
    */
   readonly fieldResults?: FieldResultsMode;
   /**
-   * The moment DATE and TIME fields with a `\@` picture show. Display only: the document keeps the
-   * saved results. An export shows the date only when the host passes it to the exporter as
-   * `fieldDate`. Absent, fields show their saved results. Refused with the `editable`
-   * {@link fieldResults} mode.
+   * Use a fixed local date and time for DATE and TIME fields. Field pictures are optional.
+   * Without this option, the editor shows saved results and samples the local clock on F9.
+   * Only explicit updates change saved results. Print and PDF export pass this value
+   * to the PDF handler as `ChromeExportView.fieldDate`.
+   * Set this option at creation. An invalid date or editable field results cause a `TypeError`.
    */
   readonly fieldDate?: Date;
   /**

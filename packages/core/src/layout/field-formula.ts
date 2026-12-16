@@ -10,15 +10,17 @@
 //   - operators: unary minus, `^`, `*`, `/`, `+`, `-`, and the comparisons `=`, `<>`, `<`,
 //     `<=`, `>`, `>=`, with grouping parentheses.
 //
-// Functions, bookmarks, table cell references, `%`, a chained `^`, and every other token keep
-// the field inert, so its saved result shows. A formula needs at least one page-field operand:
-// a formula of constants alone has the same value on every page, so its saved result is right.
+// A live page formula needs at least one page operand. An explicit update can also
+// read scalar fields and bookmarks (§17.16.3.2) and evaluate functions (§17.16.3.4).
+// The live page program stays independent of these inputs.
 //
 // Field instructions are attacker-controlled. The tokenizer is one bounded pass with no regex
 // backtracking, the parser has hard caps on tokens and nesting depth, and evaluation walks a
 // postfix program whose length the token cap bounds. Nothing a file supplies sizes an
 // allocation or a loop.
 
+import { FIELD_OPERAND_SLOT, MAX_FIELD_OPERANDS } from '../store/store/tree-op-field-locate.ts';
+import { MAX_FIELD_INSTRUCTION_CHARS } from '../store/package/field-nodes.ts';
 import type { AllowlistedPageField, AllowlistedPageFieldMatch } from './field-instruction.ts';
 import { formatNumericPicture, MAX_NUMERIC_PICTURE_CHARS } from './field-numeric-picture.ts';
 import {
@@ -32,7 +34,7 @@ export const MAX_FORMULA_TOKENS = 64;
 /** Deepest nesting of parentheses and unary minus; a deeper expression stays inert. */
 export const MAX_FORMULA_DEPTH = 8;
 /** Most page-field operands one formula may hold; a formula with more stays inert. */
-export const MAX_FORMULA_OPERANDS = 8;
+export const MAX_FORMULA_OPERANDS = MAX_FIELD_OPERANDS;
 /** Longest constant, in characters; a longer one stays inert. */
 const MAX_CONSTANT_CHARS = 24;
 /** Most digits after a constant's decimal point; a constant with more stays inert. */
@@ -71,7 +73,32 @@ export interface FormulaOperandSlot {
 type Token =
   | { readonly type: 'constant'; readonly value: number; readonly decimals: number }
   | { readonly type: 'field'; readonly match: AllowlistedPageFieldMatch }
-  | { readonly type: 'operator'; readonly value: BinaryOperator | '(' | ')' };
+  | { readonly type: 'call'; readonly name: string }
+  | { readonly type: 'unresolvedBookmark' }
+  | { readonly type: 'list'; readonly cells: readonly FormulaValue[]; readonly direction: boolean }
+  | { readonly type: 'operator'; readonly value: BinaryOperator | '(' | ')' | ',' | '%' };
+
+interface FormulaInput {
+  readonly separator: string | null;
+  readonly operand: () => string | null;
+  readonly bookmark: (name: string) => string | null;
+  readonly cells?: (name: string) => readonly string[] | null | undefined;
+}
+
+// A cell reference is one token, even when it names a rectangle of cells.
+// ECMA-376 Part 1 §17.16.3.5. Do not split bookmark names at cell-like prefixes.
+const CELL_REFERENCE =
+  /^(?:[a-z]{1,3}[1-9]\d{0,5}(?::[a-z]{1,3}[1-9]\d{0,5})?|[a-z]{1,3}:[a-z]{1,3}|[1-9]\d{0,5}:[1-9]\d{0,5}|above|below|left|right)(?![\p{L}\p{N}_])/iu;
+const LIST_FUNCTIONS = new Set(['SUM', 'AVERAGE', 'MAX', 'MIN', 'PRODUCT', 'COUNT']);
+
+function numericToken(text: string | null): Extract<Token, { type: 'constant' }> | null {
+  if (text === null) return null;
+  const raw = text.trim();
+  const sign = raw.startsWith('-') || raw.startsWith('+');
+  const read = readConstant(raw, sign ? 1 : 0);
+  if (!read || read.end !== raw.length || read.token.type !== 'constant') return null;
+  return { ...read.token, value: raw.startsWith('-') ? -read.token.value : read.token.value };
+}
 
 /** The tokens of an expression and the instruction text from its first switch on. */
 interface Tokenized {
@@ -104,7 +131,7 @@ function readConstant(
     end += 1;
   }
   const length = end - start;
-  if (length > MAX_CONSTANT_CHARS || (point >= 0 && length === 1)) return null;
+  if (length === 0 || length > MAX_CONSTANT_CHARS || (point >= 0 && length === 1)) return null;
   const decimals = point < 0 ? 0 : end - point - 1;
   if (decimals > MAX_CONSTANT_DECIMALS) return null;
   const value = Number(text.slice(start, end));
@@ -117,7 +144,13 @@ function readConstant(
  * Returns null for any character outside the grammar, a slot outside the expression, or more
  * than {@link MAX_FORMULA_TOKENS} tokens.
  */
-function tokenize(instruction: string, slots: readonly FormulaOperandSlot[]): Tokenized | null {
+function tokenize(
+  instruction: string,
+  slots: readonly FormulaOperandSlot[],
+  source?: FormulaInput
+): Tokenized | null {
+  let separator = source?.separator;
+  let operandCount = 0;
   let index = 0;
   while (index < instruction.length && isSpace(instruction[index]!)) index += 1;
   if (instruction[index] !== '=') return null;
@@ -139,6 +172,64 @@ function tokenize(instruction: string, slots: readonly FormulaOperandSlot[]): To
     const char = instruction[index]!;
     if (isSpace(char)) {
       index += 1;
+      continue;
+    }
+    if (source && char === FIELD_OPERAND_SLOT) {
+      if (++operandCount > MAX_FORMULA_OPERANDS) return null;
+      const token = numericToken(source.operand());
+      if (!token || !push(token)) return null;
+      index++;
+      continue;
+    }
+    if (source && (char === ',' || char === ';')) {
+      // listSeparator (CT_String, §17.15.1.56). With no setting, require one consistent separator.
+      separator ??= char;
+      if (separator !== char || !push({ type: 'operator', value: ',' })) return null;
+      index++;
+      continue;
+    }
+    if (source && char === '%') {
+      if (!push({ type: 'operator', value: '%' })) return null;
+      index++;
+      continue;
+    }
+    if (source?.cells && /[a-z0-9]/i.test(char)) {
+      const ref = CELL_REFERENCE.exec(instruction.slice(index, index + 32))?.[0]?.toUpperCase();
+      const contents = ref ? source.cells(ref) : undefined;
+      if (ref && contents !== undefined) {
+        if (!contents?.length) return null;
+        const cells: FormulaValue[] = [];
+        for (const raw of contents) {
+          const value = numericToken(raw);
+          if (!value) return null;
+          cells.push({ value: value.value, decimals: value.decimals });
+        }
+        const direction = /^[A-Z]+$/.test(ref);
+        const token: Token =
+          direction || ref.includes(':')
+            ? { type: 'list', cells, direction }
+            : { type: 'constant', ...cells[0]! };
+        if (!push(token)) return null;
+        index += ref.length;
+        continue;
+      }
+    }
+    if (source && /[\p{L}_]/u.test(char)) {
+      const start = index++;
+      while (index < instruction.length && /[\p{L}\p{N}_]/u.test(instruction[index]!)) index++;
+      const name = instruction.slice(start, index);
+      if (name.length > 64) return null;
+      while (index < instruction.length && isSpace(instruction[index]!)) index++;
+      const upper = name.toUpperCase();
+      if (instruction[index] === '(') {
+        if (!push({ type: 'call', name: upper })) return null;
+      } else if (upper === 'TRUE' || upper === 'FALSE') {
+        if (!push({ type: 'constant', value: Number(upper === 'TRUE'), decimals: 0 })) return null;
+      } else {
+        // A missing numeric bookmark can only be an input to DEFINED.
+        const token = numericToken(source.bookmark(name));
+        if (!push(token ?? { type: 'unresolvedBookmark' })) return null;
+      }
       continue;
     }
     if (isDigit(char) || char === '.') {
@@ -194,7 +285,49 @@ function parse(tokens: readonly Token[]): FormulaStep[] | null {
       program.push({ op: 'field', kind: token.match.kind });
       return true;
     }
-    if (token.value !== '(') return false;
+    if (token.type === 'call') {
+      if (!isOperator(peek(), '(') || ++depth > MAX_FORMULA_DEPTH) return false;
+      position++;
+      // DEFINED (§17.16.3.4) can test a bookmark (§17.16.3.2) before
+      // calculating with it. Never substitute zero for the missing operand.
+      if (token.name === 'DEFINED' && peek()?.type === 'unresolvedBookmark') {
+        if (!isOperator(tokens[position + 1], ')')) return false;
+        position += 2;
+        depth--;
+        program.push({ op: 'constant', value: 0, decimals: 0 });
+        return true;
+      }
+      // Calls occur only in explicit updates. All other operands must be numbers.
+      const args: FormulaValue[] = [];
+      let hasRange = false;
+      for (;;) {
+        const argument = peek();
+        if (argument?.type === 'list') {
+          if (!LIST_FUNCTIONS.has(token.name) || args.length + argument.cells.length > 4096)
+            return false;
+          position++;
+          if (argument.direction && (args.length || !isOperator(peek(), ')'))) return false;
+          hasRange = true;
+          for (const cell of argument.cells) args.push(cell);
+        } else {
+          const base = program.length;
+          if (!comparison()) return false;
+          const value = runConstantProgram(program.splice(base));
+          if (!value) return false;
+          args.push(value);
+        }
+        if (!isOperator(peek(), ',')) break;
+        position++;
+      }
+      depth--;
+      if (!isOperator(peek(), ')')) return false;
+      position++;
+      const result = calculateFunction(token.name, args, hasRange);
+      if (!result) return false;
+      program.push({ op: 'constant', ...result });
+      return true;
+    }
+    if (token.type !== 'operator' || token.value !== '(') return false;
     depth += 1;
     if (depth > MAX_FORMULA_DEPTH || !comparison()) return false;
     depth -= 1;
@@ -204,7 +337,14 @@ function parse(tokens: readonly Token[]): FormulaStep[] | null {
   };
 
   const unary = (): boolean => {
-    if (!isOperator(peek(), '-')) return primary();
+    if (!isOperator(peek(), '-')) {
+      if (!primary()) return false;
+      if (isOperator(peek(), '%')) {
+        position++;
+        program.push({ op: 'constant', value: 100, decimals: 2 }, { op: 'binary', operator: '/' });
+      }
+      return true;
+    }
     position += 1;
     depth += 1;
     if (depth > MAX_FORMULA_DEPTH || !unary()) return false;
@@ -306,6 +446,56 @@ interface FormulaValue {
   readonly decimals: number;
 }
 
+// ECMA-376 Part 1 §§17.16.3.1, 17.16.3.3, 17.16.3.4. Use integer units
+// for terminating decimals. Otherwise 0.29 * 100 can become 28.999... before
+// INT, or 0.1 + 0.2 can fail an equality test. Do not round a division like
+// 1 / 3 to the displayed precision or treat nearby values as equal.
+function decimalUnits(value: number) {
+  let scale = 1;
+  for (let digit = 0; digit <= MAX_CONSTANT_DECIMALS; digit++) {
+    const units = Math.round(value * scale);
+    if (!Number.isSafeInteger(units)) return null;
+    if (units / scale === value) return { units, scale };
+    scale *= 10;
+  }
+  return null;
+}
+
+function arithmetic(op: '+' | '-' | '*' | '/' | '%', a: number, b: number): number {
+  if (!Number.isInteger(a) || !Number.isInteger(b)) {
+    const left = decimalUnits(a);
+    const right = decimalUnits(b);
+    if (left && right) {
+      if (op === '*') {
+        const product = left.units * right.units;
+        if (Number.isSafeInteger(product)) return product / (left.scale * right.scale);
+      } else {
+        const scale = Math.max(left.scale, right.scale);
+        const x = left.units * (scale / left.scale);
+        const y = right.units * (scale / right.scale);
+        if (Number.isSafeInteger(x) && Number.isSafeInteger(y)) {
+          if (op === '/') return x / y;
+          if (op === '%') return (x % y) / scale;
+          const sum = op === '+' ? x + y : x - y;
+          if (Number.isSafeInteger(sum)) return sum / scale;
+        }
+      }
+    }
+  }
+  switch (op) {
+    case '+':
+      return a + b;
+    case '-':
+      return a - b;
+    case '*':
+      return a * b;
+    case '/':
+      return a / b;
+    case '%':
+      return a % b;
+  }
+}
+
 function applyBinary(
   operator: BinaryOperator,
   left: FormulaValue,
@@ -316,18 +506,25 @@ function applyBinary(
   const b = right.value;
   switch (operator) {
     case '+':
-      return { value: a + b, decimals };
     case '-':
-      return { value: a - b, decimals };
     case '*':
-      return { value: a * b, decimals };
+      return { value: arithmetic(operator, a, b), decimals };
     case '/':
       // Division by zero has no value: the field keeps its saved result.
       if (b === 0) return null;
-      return { value: a / b, decimals: Math.max(decimals, DIVISION_DECIMALS) };
+      return { value: arithmetic(operator, a, b), decimals: Math.max(decimals, DIVISION_DECIMALS) };
     case '^':
       // A negative exponent shows a different number of decimal places; keep it inert.
       if (b < 0) return null;
+      if (!Number.isInteger(a) && Number.isInteger(b)) {
+        const base = decimalUnits(a);
+        if (base) {
+          const power = base.units ** b;
+          const scale = base.scale ** b;
+          if (Number.isSafeInteger(power) && Number.isFinite(scale))
+            return { value: power / scale, decimals };
+        }
+      }
       return { value: a ** b, decimals };
     case '=':
       return { value: a === b ? 1 : 0, decimals: 0 };
@@ -443,4 +640,89 @@ export function formatPageFormula(
     return digits === null ? null : `-${digits}`;
   }
   return formatDefault(result);
+}
+function runConstantProgram(program: readonly FormulaStep[]): FormulaValue | null {
+  if (program.some((step) => step.op === 'field')) return null;
+  return runProgram(program, { page: 0, numPages: 0, sectionPages: 0 });
+}
+
+// ECMA-376 Part 1 §17.16.3.4. No table lookup, expression evaluation from text,
+// or user-defined functions. Argument count is bounded by the tokenizer.
+function calculateFunction(
+  name: string,
+  args: readonly FormulaValue[],
+  hasRange: boolean
+): FormulaValue | null {
+  const x = args[0]!.value;
+  const y = args[1]?.value;
+  const numbers = args.map((arg) => arg.value);
+  const decimals = Math.max(...args.map((arg) => arg.decimals));
+  if (args.length === 1 && !hasRange) {
+    switch (name) {
+      case 'DEFINED':
+        return { value: 1, decimals: 0 };
+      case 'ABS':
+        return { value: Math.abs(x), decimals };
+      case 'NOT':
+        return { value: Number(!x), decimals: 0 };
+      case 'INT':
+        return { value: Math.trunc(x), decimals: 0 };
+      case 'SIGN':
+        return { value: Math.sign(x), decimals: 0 };
+      default:
+        return null;
+    }
+  }
+  if (args.length === 2 && y !== undefined) {
+    switch (name) {
+      case 'AND':
+        return { value: Number(Boolean(x && y)), decimals: 0 };
+      case 'OR':
+        return { value: Number(Boolean(x || y)), decimals: 0 };
+      case 'MOD':
+        return y === 0 ? null : { value: arithmetic('%', x, y), decimals };
+      case 'ROUND': {
+        const digits = Math.floor(y);
+        if (Math.abs(digits) > MAX_CONSTANT_DECIMALS) return null;
+        if (digits < 0) {
+          const power = 10 ** -digits;
+          return { value: roundDecimal(Math.trunc(x) / power, 0) * power, decimals: 0 };
+        }
+        return { value: roundDecimal(x, digits), decimals: digits };
+      }
+    }
+  }
+  switch (name) {
+    case 'COUNT':
+      return { value: args.length, decimals: 0 };
+    case 'MAX':
+      return { value: Math.max(...numbers), decimals };
+    case 'MIN':
+      return { value: Math.min(...numbers), decimals };
+    case 'SUM':
+    case 'AVERAGE':
+    case 'PRODUCT': {
+      let result = name === 'PRODUCT' ? 1 : 0;
+      for (const value of numbers) {
+        result = arithmetic(name === 'PRODUCT' ? '*' : '+', result, value);
+        if (Math.abs(result) > MAX_FORMULA_MAGNITUDE) return null;
+      }
+      return name === 'AVERAGE'
+        ? { value: arithmetic('/', result, numbers.length), decimals: Math.max(2, decimals) }
+        : { value: result, decimals };
+    }
+    default:
+      return null;
+  }
+}
+
+export function calculateField(instruction: string, source: FormulaInput) {
+  if (instruction.length > MAX_FIELD_INSTRUCTION_CHARS) return null;
+  const tokens = tokenize(instruction, [], source);
+  if (!tokens) return null;
+  const program = parse(tokens.tokens);
+  const result = program && runConstantProgram(program);
+  return result
+    ? { value: result.value, display: formatDefault(result), switches: tokens.switches }
+    : null;
 }

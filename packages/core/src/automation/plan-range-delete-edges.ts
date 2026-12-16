@@ -27,7 +27,7 @@ import {
  * `startOffset` is the range start in the first paragraph and `startLength` that paragraph's
  * text length. `'drop-covered'` comes back only when every paragraph before the last can go
  * whole (`paragraphsRemovableWhole`); otherwise the rule falls back to `'join'`, which keeps a
- * section mark, a comment range, a field, or a bookmark that reaches outside the range.
+ * section mark, a comment range, an incomplete field, or a bookmark that reaches outside the range.
  */
 export function rangeDeletionEdgeRule(
   part: OoxmlPart,

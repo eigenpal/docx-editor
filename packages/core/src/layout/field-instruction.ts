@@ -19,6 +19,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import {
+  fieldOnOffAttribute,
   isDeletedInstrText,
   MAX_FIELD_INSTRUCTION_CHARS,
   MAX_FIELD_NESTING,
@@ -275,6 +276,8 @@ interface NestedInstructionLevel {
 
 export interface ComplexFieldParseState {
   nesting: number;
+  /** Depth of the first locked field. A parent lock covers fields in its saved result. */
+  lockedAt: number;
   /**
    * Level 1 (outermost) LIVE instruction buffer; levels 2+ live in
    * {@link ComplexFieldParseState.inner}.
@@ -329,6 +332,7 @@ const INERT_FORMULA: FormulaCapture = Object.freeze({ operands: [], inert: true 
 export function createFieldParseState(): ComplexFieldParseState {
   return {
     nesting: 0,
+    lockedAt: 0,
     instruction: '',
     instructionOverflow: false,
     deletedInstruction: '',
@@ -343,6 +347,7 @@ export function createFieldParseState(): ComplexFieldParseState {
 
 export function resetFieldParseState(state: ComplexFieldParseState): void {
   state.nesting = 0;
+  state.lockedAt = 0;
   state.instruction = '';
   state.instructionOverflow = false;
   state.deletedInstruction = '';
@@ -397,7 +402,7 @@ export function trackedDeletionLeavesNoInstruction(state: ComplexFieldParseState
   return operands.every((operand) => operand.match !== 'open');
 }
 
-export function onFldCharBegin(state: ComplexFieldParseState): void {
+export function onFldCharBegin(state: ComplexFieldParseState, begin?: OoxmlNode): void {
   if (state.nesting === 0) {
     state.instruction = '';
     state.instructionOverflow = false;
@@ -412,6 +417,10 @@ export function onFldCharBegin(state: ComplexFieldParseState): void {
     noteNestedBegin(state);
   }
   state.nesting += 1;
+  // Only a begin marker can lock the result (fldChar CT_FldChar §17.16.18,
+  // fldLock ST_OnOff §22.9.2.7). A locked operand cannot supply a live page value.
+  if (!state.lockedAt && begin && fieldOnOffAttribute(begin, 'fldLock'))
+    state.lockedAt = state.nesting;
   if (state.nesting > MAX_FIELD_NESTING) {
     state.nestingOverflow = true;
   } else if (state.nesting >= 2) {
@@ -655,7 +664,7 @@ export function onFldCharSeparate(state: ComplexFieldParseState): AllowlistedPag
   if (state.nesting === 1) {
     if (state.phase !== 'instruction') return null;
     state.phase = 'result';
-    if (state.nestingOverflow) return null;
+    if (state.lockedAt || state.nestingOverflow) return null;
     const effective = effectiveFieldInstruction(state);
     if (effective.overflow) return null;
     return (
@@ -666,6 +675,7 @@ export function onFldCharSeparate(state: ComplexFieldParseState): AllowlistedPag
   const level = innerLevelOf(state);
   if (!level || level.separated) return null;
   level.separated = true;
+  if (state.lockedAt) return null;
   const effective = effectiveLevelInstruction(level);
   if (effective.overflow) return null;
   // A formula nested in another field's result evaluates the same way as one at level 1.
@@ -687,6 +697,7 @@ export function pageFieldWithoutResult(
   if (
     state.nesting !== 1 ||
     state.phase !== 'instruction' ||
+    state.lockedAt ||
     state.nestingOverflow ||
     state.inner.length > 0 ||
     !state.sawLiveInstruction ||
@@ -705,7 +716,9 @@ export function onFldCharEnd(state: ComplexFieldParseState): void {
     const level = innerLevelOf(state);
     const effective = level ? effectiveLevelInstruction(level) : null;
     const match =
-      effective && !effective.overflow ? matchAllowlistedPageField(effective.instruction) : null;
+      !state.lockedAt && effective && !effective.overflow
+        ? matchAllowlistedPageField(effective.instruction)
+        : null;
     setFormula(
       state,
       outer,
@@ -717,6 +730,7 @@ export function onFldCharEnd(state: ComplexFieldParseState): void {
         : INERT_FORMULA
     );
   }
+  if (state.nesting === state.lockedAt) state.lockedAt = 0;
   if (state.nesting > 0) state.nesting -= 1;
   if (state.nesting === 0) resetFieldParseState(state);
 }
@@ -778,7 +792,7 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
     if (isOpenListFieldMarker(grand)) return;
 
     if (isFldChar(grand, 'begin')) {
-      onFldCharBegin(field);
+      onFldCharBegin(field, grand);
       if (field.nestingOverflow) paragraphPoisoned = true;
       return;
     }
@@ -896,6 +910,7 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
     // reused for every sheet, and a footer `PAGE` shows page one's number on every page.
     // A wrong number is not a smaller error than a missing one, it is a quieter one.
     if (isFldSimple(node)) {
+      if (field.lockedAt || fieldOnOffAttribute(node, 'fldLock')) return;
       const kind = allowlistedPageField(fldSimpleInstr(node) ?? '');
       if (kind) {
         note(kind);
