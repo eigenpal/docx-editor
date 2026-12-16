@@ -9,6 +9,7 @@ import { drainLayoutSteps, type LayoutSteps } from '../layout/layout-steps.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
 import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
+import type { HostTimers } from './host-realm.ts';
 import { showOpeningIndicator } from './surface-opening-indicator.ts';
 
 /** Upper bound for the first layout and its font scan. Keep short paragraphs on screen. */
@@ -59,11 +60,35 @@ export function continueProgressiveOpen(surface: object, budgetMs: number): bool
 }
 
 /**
- * What `surface`'s opening waits for before its next step can go on (fonts on their way), or
+ * What `surface`'s opening waits for before its next step can go on (fonts or typing), or
  * null. A driver runs the next step once it settles, instead of polling a step that only waits.
  */
 export function progressiveOpenWait(surface: object): Promise<void> | null {
   return steps.has(surface) ? (waits.get(surface)?.() ?? null) : null;
+}
+
+// Without a viewport, publishing a longer prefix builds every page it adds. Give
+// consecutive edits a chance to paint before that work. A single key, a reveal,
+// and synchronous reads of the full document must never wait for a typing pause.
+const TYPING_BURST_MS = 300;
+const TYPING_PAINT_MS = 70;
+
+export function openingTypingWait(timers: Pick<HostTimers, 'setTimeout'>, now: () => number) {
+  let last = -Infinity;
+  let resume = -Infinity;
+  return {
+    typed(): void {
+      const at = now();
+      if (at - last < TYPING_BURST_MS) resume = at + TYPING_PAINT_MS;
+      last = at;
+    },
+    wait(): Promise<void> | null {
+      if (resume === -Infinity) return null;
+      const delay = resume - now();
+      resume = -Infinity;
+      return delay > 0 ? new Promise((resolve) => timers.setTimeout(resolve, delay)) : null;
+    },
+  };
 }
 
 /** Whether `surface` is still laying out its opening slices. */
@@ -164,6 +189,8 @@ export interface OpeningSlicesHost {
   fontsAhead?(next: unknown, timeUp: () => boolean, force: boolean): boolean;
   /** Settles when a step that waits for fonts can go on; null when none waits. */
   fontsWaiting?(): Promise<void> | null;
+  /** Give a burst of edits priority over building all later pages in an unbounded host. */
+  typingWait?(): Promise<void> | null;
   /** The opening ended, by its last prefix or by a full layout. */
   fontsDone?(): void;
   /** Whether an edit's pass is still finishing the prefix; the next step waits for it. */
@@ -310,7 +337,12 @@ export function startOpeningSlices(
     if (!host.busy()) container().removeAttribute('data-docx-layout-pending');
     indicator.remove();
   };
-  if (host.fontsWaiting) waits.set(surface, host.fontsWaiting);
+  waits.set(surface, () => {
+    const fonts = host.fontsWaiting?.();
+    if (fonts) return fonts;
+    if (pendingReveals.has(surface)) return null;
+    return host.typingWait?.() ?? null;
+  });
   registerProgressiveOpen(surface, (budgetMs, force) => {
     const done = step(budgetMs, force);
     if (!done) {

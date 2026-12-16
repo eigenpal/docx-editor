@@ -105,6 +105,7 @@ import {
   PROGRESSIVE_OPEN_FIRST_BLOCKS,
   completeProgressiveOpen,
   openingReveals,
+  openingTypingWait,
   startOpeningSlices,
 } from './surface-progressive-open.ts';
 import { firstOpeningLimit } from './resolver-glyph-font-families.ts';
@@ -1587,6 +1588,7 @@ export function mountPaginatedSurface(
 
   /** Timers on the pages' own window: an opener's timers are throttled while it is hidden. */
   const timers = hostTimers(() => pagesLayer);
+  const openingInput = runtimeOptions.progressiveOpen ? openingTypingWait(timers, now) : null;
   let deferredPublishRender: number | null = null;
   /** Nonzero while `commitNow` applies its ops; see `renderPublishedLayout`. */
   let commitRunDepth = 0;
@@ -1690,7 +1692,10 @@ export function mountPaginatedSurface(
       const land = () => void surface.type(text);
       runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
     },
-    landed: () => typingHistory.landed(selection),
+    landed: () => {
+      typingHistory.landed(selection);
+      if (openingBlockLimit !== null && !materializedSet) openingInput?.typed();
+    },
     revision: () => session.packageRevision(),
   });
 
@@ -6259,6 +6264,7 @@ export function mountPaginatedSurface(
       inputPending: () => hasPendingBrowserInput(false),
       fontsAhead: runtimeOptions.openingFonts?.ahead,
       fontsWaiting: runtimeOptions.openingFonts?.waiting,
+      typingWait: openingInput?.wait,
       fontsDone: runtimeOptions.openingFonts?.done,
       busy: () => deferredLayout.pending(),
       finishBusy: () => deferredLayout.finish(),

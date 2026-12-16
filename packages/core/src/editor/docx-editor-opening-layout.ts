@@ -89,7 +89,7 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
       hooks.settled();
       return;
     }
-    // A step that waits for fonts goes on once they settle, not in a chain of empty tasks.
+    // Resume after the font request or typing pause, without polling in empty tasks.
     const wait = progressiveOpenWait(surface);
     if (wait) void wait.then(() => schedule(surface, slice, hooks.view()));
     else schedule(surface, slice, hooks.view());

@@ -2,7 +2,15 @@
 // prefixes and publishes the same pagination.
 
 import { describe, expect, test } from 'bun:test';
-import { bodyBlockWeight, nextPrefixLimit } from '../surface-progressive-open.ts';
+import { mountPaginatedSurface } from '../paginated-surface.ts';
+import {
+  bodyBlockWeight,
+  completeProgressiveOpen,
+  nextPrefixLimit,
+  openingTypingWait,
+  progressiveOpenWait,
+} from '../surface-progressive-open.ts';
+import { docx, paragraph as bodyParagraph } from './paginated-surface-fixtures.ts';
 
 const text = (value: string) => ({ kind: 'textValue', value });
 const paragraph = (length: number) => ({ kind: 'paragraph', children: [text('x'.repeat(length))] });
@@ -29,4 +37,83 @@ describe('nextPrefixLimit', () => {
     expect(bodyBlockWeight(block)).toBe(31);
     expect(bodyBlockWeight(block)).toBe(31);
   });
+});
+
+describe('painting a longer document while typing', () => {
+  test('only a burst delays the next task and time already spent counts', async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const input = openingTypingWait(
+      {
+        setTimeout(run, ms) {
+          waits.push(ms!);
+          run();
+          return waits.length;
+        },
+      },
+      () => now
+    );
+    input.typed();
+    expect(input.wait()).toBeNull();
+    now += 100;
+    input.typed();
+    now += 20;
+    await input.wait();
+    expect(waits).toEqual([50]);
+    expect(input.wait()).toBeNull();
+    now += 100;
+    input.typed();
+    now += 100;
+    expect(input.wait()).toBeNull();
+    now += 1000;
+    input.typed();
+    expect(input.wait()).toBeNull();
+  });
+
+  for (const viewport of [false, true]) {
+    test(`only a host that builds every page waits after typing (viewport: ${viewport})`, async () => {
+      const container = document.createElement('div');
+      if (viewport) {
+        const scroller = document.createElement('div');
+        scroller.className = 'docx-editor__scroll-container';
+        Object.defineProperty(scroller, 'clientHeight', { value: 800 });
+        scroller.append(container);
+      }
+      const bytes = docx(
+        bodyParagraph('A paragraph').repeat(95) + bodyParagraph('Final paragraph')
+      );
+      const mounted = mountPaginatedSurface(container, bytes, {
+        progressiveOpen: true,
+      } as Parameters<typeof mountPaginatedSurface>[2]);
+      if (!mounted.ok) throw new Error(mounted.reason);
+      const { surface } = mounted;
+      try {
+        const pages = container.querySelector('.docx-pages')!;
+        const type = (data: string) => {
+          pages.dispatchEvent(
+            new InputEvent('beforeinput', {
+              bubbles: true,
+              cancelable: true,
+              inputType: 'insertText',
+              data,
+            })
+          );
+          surface.flushPendingInput();
+        };
+        type('a');
+        expect(progressiveOpenWait(surface)).toBeNull();
+        type('b');
+        const pending = progressiveOpenWait(surface);
+        expect(pending !== null).toBe(!viewport);
+        // A synchronous reader can still finish opening immediately.
+        expect(completeProgressiveOpen(surface)).toBe(true);
+        expect(surface.session.storyText({ kind: 'body' })?.startsWith('abA paragraph')).toBe(true);
+        if (!viewport) expect(pages.textContent).toContain('Final paragraph');
+        expect(progressiveOpenWait(surface)).toBeNull();
+        await pending;
+      } finally {
+        surface.destroy();
+      }
+    });
+  }
 });
