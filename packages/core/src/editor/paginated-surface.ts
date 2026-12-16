@@ -1629,7 +1629,8 @@ export function mountPaginatedSurface(
   let heldScale = 1;
   /** Whether a paint now would replace the nodes an input method is composing into. */
   const paintHeld = (): boolean =>
-    heldLayout !== null && (currentLayout !== heldLayout || scale !== heldScale);
+    heldLayout !== null &&
+    (currentLayout !== heldLayout || scale !== heldScale || selectionSync.hasDrawingComposition());
   /** The viewport centre of a zoom that waited for a composition; restored by its paint. */
   let owedZoomAnchor: ReturnType<typeof viewportCentreAnchor> = null;
 

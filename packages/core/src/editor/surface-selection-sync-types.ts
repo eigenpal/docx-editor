@@ -223,6 +223,8 @@ export interface SurfaceSelectionSync {
   holdDomSelection(hold: boolean): void;
   /** Whether an IME is composing, which suspends repainting. */
   isComposing(): boolean;
+  /** Even a paint of the same layout would remove the temporary input target. */
+  hasDrawingComposition(): boolean;
   /** Whether a composition at the caret would start over text the last one left unpainted. */
   continuesComposition(): boolean;
   /** Commit queued composed text: every flush point calls this before anything else. */

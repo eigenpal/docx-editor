@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The browser displayed temporary text beside a selected picture until composition ended.",
+  "after": "The browser keeps temporary text outside the painted pages while the picture stays selected.",
+  "reason": "The temporary input target exists only in the local browser. Neither version sends a document edit for this input.",
+  "tests": [
+    "packages/core/src/editor/__tests__/drawing-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-picture-composition.test.ts"
+  ],
+  "changeset": "quiet-picture-input",
+  "migration": null
+}
