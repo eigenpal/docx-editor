@@ -1,7 +1,10 @@
 // Where the caret may stand in and around a generated table of contents (TOC field; ECMA-376
 // Part 1, 17.16.5.68). Rows take the caret but refuse writes; the paint-only placeholder of an
 // empty TOC takes no caret at all.
-import { en } from '@docx-editor.dev/i18n';
+import { controlStartPage } from './surface-toc-boundary.ts';
+import { emptyTocControlIds, emptyTocOwningParagraph } from './surface-toc-empty.ts';
+import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
+import { textFormTranslate } from './text-form-field-translations.ts';
 import {
   emptyTocPlaceholderParagraphIds,
   type SemanticLayout,
@@ -21,6 +24,7 @@ import { collapsedAt } from './surface-selection-ops.ts';
 import {
   selectionTouchesTocRange,
   tocAtPosition,
+  tocAtCaret,
   tocControlId,
   tocParagraphRanges,
 } from './surface-toc-ranges.ts';
@@ -194,35 +198,13 @@ export function menuUndoMark(
     : undefined;
 }
 
-const startPages = new WeakMap<SemanticLayout, Map<string, number | null>>();
-
-/**
- * The page where the content control `controlId` starts, or null when no page lists it. A
- * table of contents shows its label tab only there: on a page it continues to, a tab on top
- * of the region would cover that page's header.
- */
-export function controlStartPage(layout: SemanticLayout, controlId: string): number | null {
-  let cache = startPages.get(layout);
-  if (!cache) startPages.set(layout, (cache = new Map()));
-  if (cache.has(controlId)) return cache.get(controlId)!;
-  let start: number | null = null;
-  for (const [index, page] of layout.pages.entries()) {
-    if (page.contentControls?.some((control) => control.id === controlId)) {
-      start = index;
-      break;
-    }
-  }
-  cache.set(controlId, start);
-  return start;
-}
-
 /** The TOC whose label tab chrome carries the id `controlId`. */
 export function tocOfTabControl(part: OoxmlPart, controlId: string): DetectedToc | undefined {
   return detectBodyTocs(part).find((candidate) => tocControlId(candidate, part) === controlId);
 }
 
 /**
- * Gives the Refresh button of the caret's TOC label tab the state the context menu row has:
+ * Gives both buttons on the TOC label the state of the context menu command:
  * disabled, with the reason as its tooltip, when the refresh command is refused. Otherwise the
  * tooltip is the command's whole name, as a button in a narrow margin shows only its short
  * word, or the start of it.
@@ -232,14 +214,78 @@ export function markTocTabRefresh(
   refusal: string | null,
   translate?: (key: string) => string
 ): void {
-  const button = chrome.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
-  if (!button) return;
-  const translated = translate?.('toc.refresh');
-  const title =
-    refusal ?? (translated && translated !== 'toc.refresh' ? translated : en.toc.refresh);
-  if (button.title !== title) button.title = title;
-  if ((button.dataset.disabledReason ?? null) === refusal) return;
-  button.disabled = refusal !== null;
-  if (refusal === null) delete button.dataset.disabledReason;
-  else button.dataset.disabledReason = refusal;
+  const tab = chrome.querySelector<HTMLElement>('.docx-toc-tab');
+  if (!tab) return;
+  const t = textFormTranslate(translate);
+  const group = t('toc.tabLabel');
+  if (tab.getAttribute('aria-label') !== group) tab.setAttribute('aria-label', group);
+  for (const button of tab.querySelectorAll<HTMLButtonElement>('button')) {
+    const customize = button.dataset.docxCcWidget === 'tocCustomize';
+    const label = t(customize ? 'toc.customize' : 'toc.update');
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+    const title = refusal ?? (customize ? label : t('toc.refresh'));
+    if (button.title !== title) button.title = title;
+    if ((button.dataset.disabledReason ?? null) === refusal) continue;
+    button.disabled = refusal !== null;
+    if (refusal === null) delete button.dataset.disabledReason;
+    else button.dataset.disabledReason = refusal;
+  }
+}
+
+/**
+ * Chrome sends `mousedown` and then `contextmenu` for one right-click. Repainting on the
+ * pointermove that enters a TOC replaced the node the gesture started on, and the
+ * `contextmenu` that followed fired on a detached element, so it never bubbled to this
+ * layer and the first right-click on a TOC did nothing. So hover moves attributes only.
+ */
+export function paintTocTabState(
+  controls: Iterable<HTMLElement>,
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  currentLayout: SemanticLayout,
+  hoveredTocControlId: string | null,
+  showAllContentControls: boolean,
+  refresh: PaginatedSurfaceOptions['tocRefresh'],
+  translate: PaginatedSurfaceOptions['translate']
+): void {
+  // The caret's TOC shows its boundary and label tab: where a write at the caret is
+  // refused, and in a paragraph of the TOC's own `w:sdt` (`CT_SdtBlock`, ECMA-376
+  // §17.5.2.29) with `w:docPartObj` (`CT_SdtDocPart`, §17.5.2.13) that holds no field
+  // text, such as its heading, as hover does. An empty TOC has no row, so its heading
+  // counts too. Set here, not painted, as hover is.
+
+  const caretToc =
+    tocAtCaret(part, selection.head) ?? emptyTocOwningParagraph(part, selection.head.paragraphId);
+  const caretTocId = caretToc ? tocControlId(caretToc, part) : null;
+  const emptyIds = emptyTocControlIds(part);
+  // Written only when a value changes: this runs on every overlay render, typing included.
+  const toggle = (element: HTMLElement, name: string, on: boolean) => {
+    if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
+  };
+  // A tab shows for the caret's TOC, and for a hovered empty one: each gets the refusal of
+  // the refresh command, read once per TOC.
+  const refusals = new Map<string, string | null>();
+  const refusalOf = (controlId: string): string | null => {
+    if (!refusals.has(controlId)) {
+      const toc = controlId === caretTocId ? caretToc : tocOfTabControl(part, controlId);
+      refusals.set(controlId, toc ? (refresh?.refusal(toc.id) ?? null) : null);
+    }
+    return refusals.get(controlId)!;
+  };
+  for (const chrome of controls) {
+    const id = chrome.getAttribute('data-docx-content-control');
+    const empty = id !== null && emptyIds.has(id);
+    toggle(chrome, 'data-toc-empty', empty);
+    toggle(chrome, 'data-active', id === caretTocId);
+    const start = id === null ? null : controlStartPage(currentLayout, id);
+    const pageIndex = Number(chrome.closest<HTMLElement>('.docx-page')?.dataset.pageIndex);
+    toggle(chrome, 'data-toc-continued', start !== null && pageIndex !== start);
+    if (id !== null && (id === caretTocId || (empty && id === hoveredTocControlId)))
+      markTocTabRefresh(chrome, refusalOf(id), translate);
+    toggle(chrome, 'data-hover', id === hoveredTocControlId);
+    // Show-all keeps every boundary visible on its own account; only the hover- and
+    // caret-owned visibility goes back off here.
+    const visible = id === hoveredTocControlId || id === caretTocId;
+    if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
+  }
 }

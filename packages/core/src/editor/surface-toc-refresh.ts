@@ -5,6 +5,7 @@
 // table moves the headings it lists, so the numbers settle over several writes. Inside a
 // grouped command (insertToc), the refresh joins that command's step.
 
+import type { TocChanges } from '../store/package/toc-customize.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import {
   formatPageNumber,
@@ -60,7 +61,8 @@ export interface TocRefreshDeps {
   readonly undoMark: (toc: DetectedToc) => SelectionMark | undefined;
   readonly apply: (
     ops: readonly TreeDocOp[],
-    before: SelectionMark | null | undefined
+    before: SelectionMark | null | undefined,
+    changes?: TocChanges
   ) => TreeApplyResult;
   readonly refuse: (reason: string, raw: string) => void;
   readonly select: (at: SemanticPosition) => void;
@@ -84,16 +86,18 @@ export function createTocRefresh(deps: TocRefreshDeps) {
   function refreshToc(
     tocId?: string,
     mode: 'entire' | 'pageNumbers' = 'entire',
-    undoMark?: SelectionMark | null
+    undoMark?: SelectionMark | null,
+    changes?: TocChanges
   ): boolean {
-    const run = () => refreshNow(tocId, mode, undoMark);
+    const run = () => refreshNow(tocId, mode, undoMark, changes);
     return deps.history.value ? run() : deps.history.around(deps.owner(), run, (done) => done);
   }
 
   function refreshNow(
     tocId: string | undefined,
     mode: 'entire' | 'pageNumbers',
-    undoMark: SelectionMark | null | undefined
+    undoMark: SelectionMark | null | undefined,
+    changes?: TocChanges
   ): boolean {
     let toc = deps.target(tocId);
     if (!toc || !deps.canRefresh(toc.id)) return false;
@@ -127,7 +131,8 @@ export function createTocRefresh(deps: TocRefreshDeps) {
             bookmarksToCreate: plan.bookmarksToCreate,
           },
         ],
-        before
+        before,
+        changes
       );
       if (!replaced.committed) {
         deps.refuse(

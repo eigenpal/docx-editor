@@ -22,6 +22,7 @@ import { duplicateSetupStylesEdit } from '../store/package/setup-style-repair.ts
 import { FIELD_CODE_SPLIT_REFUSAL, opsAddFieldCodeMark } from './hidden-mark-joins.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import type { StablePositions } from './surface-stable-positions.ts';
+import { customizeTocStyles, type TocChanges } from '../store/package/toc-customize.ts';
 import { tocStyleEdits } from '../store/package/toc-style-edit.ts';
 
 type ApplyTreeOps = TreeDocxSessionView['applyTreeOps'];
@@ -32,6 +33,7 @@ export interface JournaledApplyDeps {
   readonly collaboration: EditorCollaborationSession | undefined;
   /** The history group of the commit in flight, if any. */
   readonly historyGroup: () => HistoryGroup | undefined;
+  readonly tocWidth: (id: string) => number | undefined;
   readonly defaultScope: () => StoryScope;
   /** Whether this editor may write now (not viewing, editable). Gates the repair. */
   readonly canRepair: () => boolean;
@@ -78,7 +80,8 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
     selectionBefore?: Parameters<ApplyTreeOps>[1],
     selectionAfter?: Parameters<ApplyTreeOps>[2],
     scope: StoryScope = deps.defaultScope(),
-    packageEdits?: PackageEdits
+    packageEdits?: PackageEdits,
+    tocChanges?: TocChanges
   ): ReturnType<ApplyTreeOps> {
     const refusal =
       collaboration?.gateOperations(ops, scope) ??
@@ -86,7 +89,7 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
         ? FIELD_CODE_SPLIT_REFUSAL
         : null);
     if (refusal) return { committed: false, rejected: true, opCount: 0, reason: refusal };
-    packageEdits = withTocRowStyles(ops, packageEdits);
+    packageEdits = withTocRowStyles(ops, packageEdits, tocChanges);
     const setup = collaboration ? (packageEdits ?? []).filter(isDocumentSetupEdit) : [];
     if (setup.length > 0) {
       const result = commitSetup(setup, scope);
@@ -114,17 +117,28 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
    * A TOC insert or rebuild names `TOC1` to `TOC9` on its rows, so it also defines the levels
    * the document lacks (#2353). A session never creates the styles part (`hyperlinkStyleFor`).
    */
-  function withTocRowStyles(ops: readonly TreeDocOp[], edits: PackageEdits): PackageEdits {
+  function withTocRowStyles(
+    ops: readonly TreeDocOp[],
+    edits: PackageEdits,
+    changes?: TocChanges
+  ): PackageEdits {
     const levels = ops.flatMap((op) =>
       op.op === 'insertToc' || op.op === 'replaceTocResult'
         ? op.entries.map((entry) => entry.level)
         : []
     );
+    if (changes?.size) {
+      levels.push(...changes.keys());
+      edits = [...(edits ?? []), customizeTocStyles(changes)];
+    }
     if (levels.length === 0) return edits;
+    const tocId = ops.find((op) => op.op === 'replaceTocResult')?.tocId;
     const styles = tocStyleEdits(session.currentPackage(), levels, {
       createPart: !collaboration,
+      tocId,
+      widthPt: tocId ? deps.tocWidth(tocId) : undefined,
     });
-    return styles.length > 0 ? [...(edits ?? []), ...styles] : edits;
+    return styles.length > 0 ? [...styles, ...(edits ?? [])] : edits;
   }
 
   /** In a session, remove the duplicate setup styles a merge left. Safe to call often. */

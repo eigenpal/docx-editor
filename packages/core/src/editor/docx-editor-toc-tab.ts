@@ -1,5 +1,5 @@
-// The Refresh button of a table of contents label tab, through the editor's command path. The
-// button and the context menu row then share one gate, one refusal sentence, one diagnostic
+// The Update menu on a table of contents label tab, through the editor's command path. The
+// menu and the context menu row then share one gate, one refusal sentence, one diagnostic
 // count, and the host's history groups.
 import type { Editor } from '../contracts/editor.ts';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
@@ -15,8 +15,8 @@ export function createTocTabRefresh(report: (reason: string) => void) {
       const result = editor?.can({ type: 'refreshToc', tocId });
       return result && !result.ok ? result.reason : null;
     },
-    run: (tocId) => {
-      const result = editor?.exec({ type: 'refreshToc', tocId });
+    run: (tocId, mode) => {
+      const result = editor?.exec({ type: 'refreshToc', tocId, mode });
       if (result && !result.ok) report(result.reason);
     },
   };

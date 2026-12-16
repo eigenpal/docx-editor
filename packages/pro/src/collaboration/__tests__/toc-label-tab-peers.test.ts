@@ -55,9 +55,30 @@ function press(target: Element): void {
   target.dispatchEvent(new MouseEvent('click', init));
 }
 
-test('Refresh from the label tab while the other participant has a caret in a row', async () => {
-  const harness = createPeerHarness('toc-label-tab-refresh');
-  const views: { editor: DocxEditorInstance; container: HTMLElement }[] = [];
+type View = { editor: DocxEditorInstance; container: HTMLElement };
+function customize(root: HTMLElement, value: string) {
+  press(root.querySelector('.docx-toc-tab__customize')!);
+  const after = root.querySelector<HTMLInputElement>('dialog [name=after]')!;
+  after.value = value;
+  after.dispatchEvent(new Event('input', { bubbles: true }));
+  return root.querySelector<HTMLButtonElement>('dialog [type=submit]')!;
+}
+
+async function withEditors(
+  name: string,
+  run: (context: {
+    left: View;
+    right: View;
+    views: View[];
+    flush: () => void;
+    pause: () => void;
+    resume: () => void;
+    styles: () => Promise<string[]>;
+    moveRight: (index: number) => boolean;
+  }) => Promise<void>
+) {
+  const harness = createPeerHarness('toc-label-tab-' + name);
+  const views: View[] = [];
   const mount = (peer: Peer) => {
     peer.detach();
     const container = document.createElement('div');
@@ -90,47 +111,23 @@ test('Refresh from the label tab while the other participant has a caret in a ro
     expect(caretIn(left.editor, pair.alice, 1)).toBe(true);
     expect(caretIn(right.editor, pair.bob, 2)).toBe(true);
 
-    // While the relay is paused, Alice presses Refresh. Bob types after the table, and then
-    // puts his caret back in a row that the refresh removes.
-    pair.pause();
-    const refresh = left.container.querySelector('.docx-toc-tab__refresh');
-    expect(refresh).not.toBeNull();
-    press(refresh!);
-    expect(left.editor.surface!.session.bodyText()).not.toContain('Entry one');
-    expect(caretIn(right.editor, pair.bob, 5)).toBe(true);
-    expect(right.editor.exec({ type: 'insertText', text: '!' }).ok).toBe(true);
-    expect(caretIn(right.editor, pair.bob, 2)).toBe(true);
-    flush();
-    pair.resume();
-    flush();
-    await until(() =>
-      views.every((view) => {
-        const text = view.editor.surface!.session.bodyText();
-        return !text.includes('Entry one') && text.includes('!');
-      })
-    );
-    // The new row names the heading. Bob's caret was in a removed row: his next keystroke
-    // lands after the field end, outside the generated rows, and reaches Alice.
-    for (const view of views)
-      expect(view.editor.surface!.session.bodyText().match(/Heading/g)).toHaveLength(2);
-    expect(right.editor.exec({ type: 'insertText', text: '?' }).ok).toBe(true);
-    flush();
-    await until(() => views.every((view) => view.editor.surface!.session.bodyText().includes('?')));
+    const styles = async () =>
+      Promise.all(
+        views.map(async (view) =>
+          strFromU8(unzipSync(new Uint8Array(await view.editor.save()))['word/styles.xml']!)
+        )
+      );
 
-    // One undo by Alice brings the old rows back on both sides; Bob's text stays.
-    expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
-    flush();
-    await until(() =>
-      views.every((view) => view.editor.surface!.session.bodyText().includes('Entry one'))
-    );
-    for (const view of views) expect(view.editor.surface!.session.bodyText()).toContain('!');
-    const saved = await Promise.all(
-      views.map(async (view) => {
-        const parts = unzipSync(new Uint8Array(await view.editor.save()));
-        return strFromU8(parts['word/document.xml']!);
-      })
-    );
-    expect(saved[0]).toBe(saved[1]);
+    await run({
+      left,
+      right,
+      views,
+      flush,
+      styles,
+      pause: () => pair.pause(),
+      resume: () => pair.resume(),
+      moveRight: (index) => caretIn(right.editor, pair.bob, index),
+    });
   } finally {
     for (const view of views) {
       view.editor.destroy();
@@ -138,4 +135,108 @@ test('Refresh from the label tab while the other participant has a caret in a ro
     }
     harness.cleanup();
   }
-});
+}
+
+for (const action of ['update', 'customize'] as const)
+  test(`${action} from the label tab while the other participant has a caret in a row`, () =>
+    withEditors(action, async ({ left, right, views, flush, styles, pause, resume, moveRight }) => {
+      // While the relay is paused, Alice updates the table. Bob types after the table, and then
+      // puts his caret back in a row that the refresh removes.
+      pause();
+      const root = left.container;
+      if (action === 'update') {
+        press(root.querySelector('.docx-toc-tab__refresh')!);
+        root.querySelector<HTMLButtonElement>('[data-toc-update=entire]')!.click();
+      } else {
+        customize(root, '12').click();
+      }
+      expect(left.editor.surface!.session.bodyText()).not.toContain('Entry one');
+      expect(moveRight(5)).toBe(true);
+      expect(right.editor.exec({ type: 'insertText', text: '!' }).ok).toBe(true);
+      expect(moveRight(2)).toBe(true);
+      flush();
+      resume();
+      flush();
+      await until(() =>
+        views.every((view) => {
+          const text = view.editor.surface!.session.bodyText();
+          return !text.includes('Entry one') && text.includes('!');
+        })
+      );
+      // The new row names the heading. Bob's caret was in a removed row: his next keystroke
+      // lands after the field end, outside the generated rows, and reaches Alice.
+      for (const view of views)
+        expect(view.editor.surface!.session.bodyText().match(/Heading/g)).toHaveLength(2);
+      expect(right.editor.exec({ type: 'insertText', text: '?' }).ok).toBe(true);
+      flush();
+      await until(() =>
+        views.every((view) => view.editor.surface!.session.bodyText().includes('?'))
+      );
+
+      if (action === 'customize') {
+        const [alice, bob] = await styles();
+        expect(alice).toContain('w:after="240"');
+        expect(bob).toBe(alice);
+      }
+      // One undo by Alice brings the old rows back on both sides; Bob's text stays.
+      expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
+      flush();
+      await until(() =>
+        views.every((view) => view.editor.surface!.session.bodyText().includes('Entry one'))
+      );
+      for (const view of views) expect(view.editor.surface!.session.bodyText()).toContain('!');
+      const saved = await Promise.all(
+        views.map(async (view) => {
+          const parts = unzipSync(new Uint8Array(await view.editor.save()));
+          return strFromU8(parts['word/document.xml']!);
+        })
+      );
+      expect(saved[0]).toBe(saved[1]);
+      if (action === 'customize') {
+        for (const xml of await styles()) expect(xml).not.toContain('w:after="240"');
+        expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
+        flush();
+        await until(() =>
+          views.every((view) => !view.editor.surface!.session.bodyText().includes('Entry one'))
+        );
+        for (const xml of await styles()) expect(xml).toContain('w:after="240"');
+        const container = document.createElement('div');
+        document.body.append(container);
+        const reopened = createDocxEditor({ container, document: await right.editor.save() });
+        try {
+          expect(reopened.exec({ type: 'refreshToc' }).ok).toBe(true);
+          expect(
+            strFromU8(unzipSync(new Uint8Array(await reopened.save()))['word/styles.xml']!)
+          ).toContain('w:after="240"');
+        } finally {
+          reopened.destroy();
+          container.remove();
+        }
+      }
+    }));
+
+for (const action of ['remove', 'restyle'] as const) {
+  test(`an open customization cannot overwrite a peer's ${action} action`, () =>
+    withEditors('stale-' + action, async ({ left, right, flush, styles }) => {
+      const submit = customize(left.container, '18');
+      if (action === 'remove') {
+        expect(right.editor.exec({ type: 'removeToc' }).ok).toBe(true);
+      } else {
+        customize(right.container, '8').click();
+      }
+      flush();
+      await until(() => !left.editor.surface!.session.bodyText().includes('Entry one'));
+      const before = await styles();
+      expect(before[0]).toBe(before[1]);
+      submit.click();
+      flush();
+      expect(await styles()).toEqual(before);
+      const text = left.editor.surface!.session.bodyText();
+      expect(text).toBe(right.editor.surface!.session.bodyText());
+      expect(text.match(/Heading/g)).toHaveLength(action === 'remove' ? 1 : 2);
+      if (submit.isConnected)
+        expect(left.container.querySelector('dialog [role=alert]')?.hasAttribute('hidden')).toBe(
+          false
+        );
+    }));
+}

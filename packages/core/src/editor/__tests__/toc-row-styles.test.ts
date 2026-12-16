@@ -272,3 +272,150 @@ describe('TOC row styles', () => {
     container.remove();
   });
 });
+
+const opening =
+  '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-2" \\h </w:instrText><w:fldChar w:fldCharType="separate"/></w:r>';
+const closing = '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+function cached(name: string, after: number, indent: number, first = false) {
+  return (
+    '<w:p><w:pPr><w:pStyle w:val="TOC1"/><w:tabs><w:tab w:val="right" w:pos="8800" w:leader="hyphen"/></w:tabs>' +
+    `<w:spacing w:after="${after}" w:line="276" w:lineRule="auto"/><w:ind w:left="${indent}"/></w:pPr>` +
+    (first ? opening : '') +
+    `<w:hyperlink w:anchor="_Toc123"><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:b/><w:sz w:val="26"/></w:rPr><w:t>${name}</w:t></w:r></w:hyperlink></w:p>`
+  );
+}
+test('missing level styles recover only common properties and survive another refresh after reopening', async () => {
+  const { editor, container } = mount(
+    docx(cached('A', 0, 360, true) + cached('B', 0, 480) + closing + HEADINGS)
+  );
+  try {
+    for (let i = 0; i < 2; i++) {
+      expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+      const style = tocStyles(await stylesXml(editor)).TOC1!;
+      expect(style).toContain('w:after="0"');
+      expect(style).toContain('w:line="276"');
+      expect(style).toContain('w:leader="hyphen"');
+      expect(style).toContain('w:pos="8800"');
+      expect(style).toContain('w:ascii="Arial"');
+      expect(style).toContain('<w:b/>');
+      expect(style).toContain('<w:sz w:val="26"/>');
+      expect(style).not.toContain('w:ind');
+      expect(await documentXml(editor)).toContain('<w:tab/>');
+      editor.load(await editor.save());
+    }
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('tab attributes can differ in order, while conflicting colors and spacing units stay out of the style', async () => {
+  const first = cached('A', 0, 200, true).replace(
+    '<w:b/>',
+    '<w:b/><w:color w:val="123456" w:themeColor="text1"/>'
+  );
+  const second = cached('B', 0, 200)
+    .replace('<w:b/>', '<w:b/><w:color w:val="ABCDEF" w:themeColor="text1"/>')
+    .replace('w:val="right" w:pos="8800"', 'w:pos="8800" w:val="right"')
+    .replace('w:lineRule="auto"', 'w:lineRule="exact"');
+  const { editor, container } = mount(docx(first + second + closing + HEADINGS));
+  try {
+    expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+    const level = tocStyles(await stylesXml(editor)).TOC1!;
+    expect(level).toContain('w:leader="hyphen"');
+    expect(level).toContain('w:after="0"');
+    expect(level).not.toContain('w:color');
+    expect(level).not.toContain('w:line');
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('a document style named toc 1 with a different id wins over direct formatting', async () => {
+  const own =
+    '<w:style w:type="paragraph" w:styleId="Sommaire1"><w:name w:val="toc 1"/><w:pPr><w:spacing w:after="300"/></w:pPr></w:style>';
+  const { editor, container } = mount(docx(cached('A', 0, 360, true) + closing + HEADINGS, own));
+  try {
+    expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+    expect(await documentXml(editor)).toContain('<w:pStyle w:val="Sommaire1"/>');
+    expect(await stylesXml(editor)).toContain('w:after="300"');
+    expect(tocStyles(await stylesXml(editor)).TOC1).toBeUndefined();
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});
+
+test('moving an inherited page stop cancels its old position and keeps unrelated style properties', async () => {
+  const base =
+    '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/>' +
+    '<w:pPr><w:tabs><w:tab w:val="right" w:pos="8200" w:leader="underscore"/></w:tabs></w:pPr>' +
+    '<w:rPr><w:sz w:val="28"/></w:rPr></w:style>';
+  const child =
+    '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/><w:basedOn w:val="Base"/>' +
+    '<w:pPr><w:keepNext/><w:spacing w:before="40" w:after="80"/></w:pPr>' +
+    '<w:rPr><w:lang w:val="fr-FR"/></w:rPr></w:style>';
+  const { editor, container } = mount(
+    docx(cached('A', 0, 360, true) + closing + HEADINGS, base + child)
+  );
+  try {
+    expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+    expect(await documentXml(editor)).toContain('<w:tab/>');
+    const customize = () => {
+      const button = container.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!;
+      button.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          pointerId: 1,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      return container.querySelector<HTMLDialogElement>('dialog')!;
+    };
+    const baseBefore = (await stylesXml(editor)).match(
+      /<w:style [^>]*w:styleId="Base"[^>]*>.*?<\/w:style>/
+    )![0];
+    const dialog = customize();
+    const field = (name: string) => dialog.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    expect(field('position').value).toBe('410');
+    expect(field('leader').value).toBe('underscore');
+    expect(field('size').value).toBe('14');
+    field('position').value = '445';
+    field('after').value = '8';
+    for (const key of ['position', 'after'])
+      field(key).dispatchEvent(new Event('input', { bubbles: true }));
+    dialog.querySelector<HTMLButtonElement>('[type=submit]')!.click();
+    const xml = await stylesXml(editor);
+    const level = tocStyles(xml).TOC1!;
+    for (const property of [
+      'w:pos="8200" w:val="clear"',
+      'w:pos="8900"',
+      'w:leader="underscore"',
+      'w:after="160"',
+      'w:before="40"',
+      '<w:keepNext/>',
+      '<w:lang w:val="fr-FR"/>',
+      '<w:basedOn w:val="Base"/>',
+    ])
+      expect(level).toContain(property);
+    expect(level).not.toContain('w:sz');
+    expect(xml).toContain(baseBefore);
+    expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+    expect(await stylesXml(editor)).toBe(xml);
+    const next = customize();
+    const position = next.querySelector<HTMLInputElement>('[name=position]')!;
+    expect(position.value).toBe('445');
+    position.value = '420';
+    position.dispatchEvent(new Event('input', { bubbles: true }));
+    next.querySelector<HTMLButtonElement>('[type=submit]')!.click();
+    const moved = tocStyles(await stylesXml(editor)).TOC1!;
+    expect(moved).toContain('w:pos="8200" w:val="clear"');
+    expect(moved).toContain('w:pos="8400"');
+    expect(moved).not.toContain('w:pos="8900"');
+  } finally {
+    editor.destroy();
+    container.remove();
+  }
+});

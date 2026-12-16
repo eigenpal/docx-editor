@@ -12,7 +12,8 @@ const HINTS = [
   ['--docx-hf-edit-header', 'headerFooter.editHeaderHint'],
   ['--docx-hf-edit-footer', 'headerFooter.editFooterHint'],
   ['--docx-toc-tab-name', 'toc.tabLabel'],
-  ['--docx-toc-tab-refresh', 'toc.tabRefresh'],
+  ['--docx-toc-tab-refresh', 'toc.update'],
+  ['--docx-toc-tab-customize', 'toc.customize'],
   ['--docx-toc-empty-hint', 'toc.emptyHint'],
 ] as const;
 

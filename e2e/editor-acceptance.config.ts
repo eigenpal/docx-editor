@@ -19,6 +19,7 @@ export default defineConfig(editorSmoke, {
     'image-drop.interaction.spec.ts',
     'table-editing.interaction.spec.ts',
     'text-form-field-save.interaction.spec.ts',
+    'toc-formatting.interaction.spec.ts',
     'vue.interaction.spec.ts',
   ],
   use: { trace: 'retain-on-failure' },

@@ -1112,7 +1112,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert one table of contents or refresh an existing TOC field. Editing a generated entry shows how to refresh it or move the cursor outside it. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
+      'Insert a table of contents, customize level styles, or update page numbers or the entire table. Generated entries are read-only. Unsupported source switches and suggesting mode prevent updates.',
   },
   {
     id: 'fields.cross-references',

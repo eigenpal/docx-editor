@@ -4,10 +4,12 @@
 // ECMA-376 Part 1: `w:style` (§17.7.4.17, `CT_Style`) with `w:name` (§17.7.4.9), `w:basedOn`
 // (§17.7.4.3), `w:next` (§17.7.4.10), `w:autoRedefine` (§17.7.4.2), `w:uiPriority`
 // (§17.7.4.19), `w:semiHidden` (§17.7.4.16), and `w:unhideWhenUsed` (§17.7.4.20); rows name the
-// style with `w:pStyle` (§17.3.1.27). Each level has spacing after of 100 twips (`w:spacing`,
+// style with `w:pStyle` (§17.3.1.27). A level without saved formatting defaults to 100 twips of spacing after (`w:spacing`,
 // §17.3.1.33) and a left indent (`w:ind`, §17.3.1.12) of one default-paragraph font size
 // (`w:sz`, §17.3.2.38) per level below the first: 240 twips per level at 12 points.
 
+import { cachedTocFormats, formatElements } from './toc-format.ts';
+import { detectBodyTocs, findDetectedToc } from './toc-detect.ts';
 import { readHalfPointMeasure } from '../units.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
@@ -46,7 +48,7 @@ function sizeOf(runProperties: OoxmlElement | undefined): number | undefined {
  * The font size of the default paragraph style, in half-points: its own `w:sz` or the nearest
  * one up its `w:basedOn` chain, then the document default (`w:rPrDefault`, §17.7.5.5).
  */
-function defaultParagraphHalfPoints(stylesRoot: OoxmlElement): number {
+export function defaultParagraphHalfPoints(stylesRoot: OoxmlElement): number {
   const styles = new Map<string, OoxmlElement>();
   for (const style of styleElementsOf(stylesRoot)) {
     const id = attributeOf(style, 'styleId');
@@ -93,7 +95,11 @@ function nameOf(style: { readonly children: readonly unknown[] }): string | unde
 export function tocStyleEdits(
   pkg: OoxmlPackage,
   levels: Iterable<number>,
-  options: { readonly createPart?: boolean } = {}
+  options: {
+    readonly createPart?: boolean;
+    readonly tocId?: string;
+    readonly widthPt?: number;
+  } = {}
 ): ((pkg: OoxmlPackage) => OoxmlPackage)[] {
   const root = stylesPartOf(pkg)?.root ?? null;
   if (!root && options.createPart === false) return [];
@@ -107,8 +113,12 @@ export function tocStyleEdits(
   }
   const edits: ((pkg: OoxmlPackage) => OoxmlPackage)[] = [];
   const wanted = new Set([...levels].map(tocStyleIdOf));
-  for (const styleId of [...wanted].sort()) {
-    if (taken.has(styleId.toLowerCase())) continue;
+  const missing = [...wanted].filter((id) => !taken.has(id.toLowerCase())).sort();
+  if (!missing.length) return edits;
+  const body = pkg.parts.get(pkg.mainDocumentPart);
+  const toc = body && options.tocId ? findDetectedToc(detectBodyTocs(body), options.tocId) : null;
+  const formats = body && toc ? cachedTocFormats(body, toc, options.widthPt) : undefined;
+  for (const styleId of missing) {
     const level = Number(styleId.slice(3)) - 1;
     edits.push(
       ensureStyleDefinition(styleId, (element, stylesRoot) => {
@@ -123,10 +133,11 @@ export function tocStyleEdits(
           element('uiPriority', { val: '39' }),
           element('semiHidden'),
           element('unhideWhenUsed'),
-          element('pPr', {}, [
-            element('spacing', { after: '100' }),
-            ...(indent > 0 ? [element('ind', { left: String(indent) })] : []),
-          ]),
+          ...formatElements(element, {
+            spacing: { after: '100' },
+            ...(indent > 0 ? { ind: { left: String(indent) } } : {}),
+            ...formats?.get(level),
+          }),
         ]);
       })
     );

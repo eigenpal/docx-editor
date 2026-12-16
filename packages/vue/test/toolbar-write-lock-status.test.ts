@@ -64,7 +64,7 @@ describe('DocxEditor.Toolbar write-lock status', () => {
       'Cursor in table of contents'
     );
     const reason =
-      'The table of contents is generated. Refresh it, or move the cursor out of it to edit.';
+      'Edit the source heading, then update the table of contents. Choose Customize to change its appearance.';
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     caretIn(view.editor(), 3);
