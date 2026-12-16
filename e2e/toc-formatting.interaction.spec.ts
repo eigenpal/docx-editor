@@ -49,6 +49,36 @@ async function leaders(page: Page) {
   );
 }
 
+async function rowStyles(page: Page) {
+  return page.locator(rows).evaluateAll((els) =>
+    els.map((el) => {
+      const text = [...el.querySelectorAll('.layout-run-text')].filter((run) =>
+        run.textContent?.trim()
+      );
+      if (text.length < 2 || !/^\d+$/.test(text.at(-1)!.textContent!.trim()))
+        return 'missing page number';
+      return [...new Set(text.map((run) => getComputedStyle(run).fontStyle))].join(',');
+    })
+  );
+}
+
+async function numberedPositions(page: Page) {
+  return page.locator(rows).evaluateAll((els) =>
+    els.map((row) => {
+      const sheet = row.closest('.docx-page')!.getBoundingClientRect();
+      const text = [...row.querySelectorAll('.layout-run-text')].filter((span) =>
+        span.textContent?.trim()
+      );
+      const number = text.at(-1)!;
+      return [
+        number.textContent!.trim(),
+        Math.round(((sheet.right - number.getBoundingClientRect().right) * 612) / sheet.width),
+        Math.round(((text[0]!.getBoundingClientRect().left - sheet.left) * 612) / sheet.width),
+      ];
+    })
+  );
+}
+
 async function geometry(page: Page) {
   return page.locator(rows).evaluateAll((elements) =>
     elements.map((element, index) => {
@@ -102,28 +132,13 @@ for (const adapter of ['React', 'Vue'] as const) {
       .locator('.docx-line')
       .click({ position: { x: 32, y: 8 } });
     const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
-    const positions = () =>
-      page.locator(rows).evaluateAll((els) =>
-        els.map((row) => {
-          const sheet = row.closest('.docx-page')!.getBoundingClientRect();
-          const text = [...row.querySelectorAll('.layout-run-text')].filter((span) =>
-            span.textContent?.trim()
-          );
-          const number = text.at(-1)!;
-          return [
-            number.textContent!.trim(),
-            Math.round(((sheet.right - number.getBoundingClientRect().right) * 612) / sheet.width),
-            Math.round(((text[0]!.getBoundingClientRect().left - sheet.left) * 612) / sheet.width),
-          ];
-        })
-      );
     // The fixture uses 72 pt margins and an inherited 3 pt left indent.
     const expected = Array(3).fill(['1', 72, 75]);
-    await expect.poll(positions).toEqual(expected);
+    await expect.poll(() => numberedPositions(page)).toEqual(expected);
     for (const mode of ['entire', 'pageNumbers']) {
       await tab.locator(update).click();
       await page.locator(`[data-toc-update="${mode}"]`).click();
-      await expect.poll(positions).toEqual(expected);
+      await expect.poll(() => numberedPositions(page)).toEqual(expected);
       expect(await leaders(page)).toEqual(['.', '.', '.']);
     }
     await tab.locator(customize).click();
@@ -143,11 +158,58 @@ for (const adapter of ['React', 'Vue'] as const) {
     await dialog.locator('[name=level]').selectOption('all');
     await dialog.getByLabel('Tab leader').selectOption({ label: 'Dashes' });
     await dialog.getByRole('button', { name: 'Apply and update' }).click();
-    await expect.poll(positions).toEqual(expected);
+    await expect.poll(() => numberedPositions(page)).toEqual(expected);
     expect(await leaders(page)).toEqual(['-', '-', '-']);
     await saveAndReopen(page);
-    await expect.poll(positions).toEqual(expected);
+    await expect.poll(() => numberedPositions(page)).toEqual(expected);
     expect(await leaders(page)).toEqual(['-', '-', '-']);
+  });
+
+  test(`${adapter} keeps a level 2 exception when its parent is level 1`, async ({
+    page,
+  }, info) => {
+    const port = info.project.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
+    await page.route('**/sample.docx', (route) =>
+      route.fulfill({ contentType: docxType, body: numberedContents({ inheritThird: true }) })
+    );
+    await page.goto(`http://localhost:${port}/`);
+    await expect(page.locator(rows)).toHaveCount(3, { timeout: 30_000 });
+    await page
+      .locator(rows)
+      .first()
+      .locator('.docx-line')
+      .click({ position: { x: 4, y: 8 } });
+    const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
+    await tab.locator(customize).click();
+    const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
+    const italic = dialog.getByRole('checkbox', { name: 'Italic' });
+    await italic.check();
+    await dialog.locator('[name=position]').fill('400');
+    await dialog.getByLabel('Tab leader').selectOption({ label: 'Dashes' });
+    await dialog.locator('[name=level]').selectOption({ label: '2' });
+    await italic.uncheck();
+    await dialog.locator('[name=position]').fill('468');
+    await dialog.getByLabel('Tab leader').selectOption({ label: 'Dots' });
+    await dialog.getByRole('button', { name: 'Apply and update' }).click();
+    const check = async () => {
+      // Only level 2 keeps its original stop at 468 pt. Level 3 inherits
+      // from level 2, but still takes the 400 pt stop from All levels.
+      await expect
+        .poll(() => numberedPositions(page))
+        .toEqual([
+          ['1', 140, 75],
+          ['1', 72, 75],
+          ['1', 140, 75],
+        ]);
+      await expect.poll(() => rowStyles(page)).toEqual(['italic', 'normal', 'italic']);
+      await expect.poll(() => leaders(page)).toEqual(['-', '.', '-']);
+    };
+    await check();
+    await tab.locator(update).click();
+    await page.locator('[data-toc-update="entire"]').click();
+    await check();
+    await saveAndReopen(page);
+    await check();
   });
 
   test(`${adapter} localizes table actions and fits right-to-left controls on narrow screens`, async ({
@@ -282,20 +344,9 @@ for (const adapter of ['React', 'Vue'] as const) {
     const tab = page.locator('.docx-content-control-chrome[data-active]:not([data-toc-continued])');
     const notice = page.locator('.docx-write-lock-notice');
     await expect(notice).toHaveCount(0);
-    const rowStyles = () =>
-      page.locator(rows).evaluateAll((els) =>
-        els.map((el) => {
-          const text = [...el.querySelectorAll('.layout-run-text')].filter((run) =>
-            run.textContent?.trim()
-          );
-          if (text.length < 2 || !/^\d+$/.test(text.at(-1)!.textContent!.trim()))
-            return 'missing page number';
-          return [...new Set(text.map((run) => getComputedStyle(run).fontStyle))].join(',');
-        })
-      );
     const initial = await geometry(page);
     expect(await leaders(page)).toEqual(Array(savedCount).fill('.'));
-    expect(await rowStyles()).toEqual(Array(savedCount).fill('normal'));
+    expect(await rowStyles(page)).toEqual(Array(savedCount).fill('normal'));
     await tab.locator(customize).click();
     const dialog = page.getByRole('dialog', { name: 'Customize table of contents' });
     await expect(dialog.locator('.docx-toc-preview')).toHaveCount(0);
@@ -314,28 +365,28 @@ for (const adapter of ['React', 'Vue'] as const) {
     await expect(dialog).toHaveCount(0);
     const dashed = Array(rebuiltCount).fill('-');
     const italics = Array(rebuiltCount).fill('italic');
-    await expect.poll(rowStyles).toEqual(italics);
+    await expect.poll(() => rowStyles(page)).toEqual(italics);
     await expect(notice).toHaveCount(0);
     await expect.poll(() => leaders(page)).toEqual(dashed);
     const rebuilt = await geometry(page);
     expectSameLayout(initial, rebuilt);
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => leaders(page)).toEqual(Array(savedCount).fill('.'));
-    await expect.poll(rowStyles).toEqual(Array(savedCount).fill('normal'));
+    await expect.poll(() => rowStyles(page)).toEqual(Array(savedCount).fill('normal'));
     await page.keyboard.press('ControlOrMeta+Shift+z');
-    await expect.poll(rowStyles).toEqual(italics);
+    await expect.poll(() => rowStyles(page)).toEqual(italics);
     await expect.poll(() => leaders(page)).toEqual(dashed);
     await expect(tab.locator(update)).toBeInViewport();
     for (const mode of ['pageNumbers', 'entire']) {
       await tab.locator(update).click();
       await page.locator(`[data-toc-update="${mode}"]`).click();
       await expect.poll(() => leaders(page)).toEqual(dashed);
-      await expect.poll(rowStyles).toEqual(italics);
+      await expect.poll(() => rowStyles(page)).toEqual(italics);
       await expect(notice).toHaveCount(0);
       await expect.poll(() => geometry(page)).toEqual(rebuilt);
     }
     await saveAndReopen(page);
-    await expect.poll(rowStyles).toEqual(italics);
+    await expect.poll(() => rowStyles(page)).toEqual(italics);
     expect(await leaders(page)).toEqual(dashed);
     expect(await geometry(page)).toEqual(rebuilt);
   });

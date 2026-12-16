@@ -9,80 +9,21 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { createDocxEditor } from '../docx-editor.ts';
+import {
+  STYLE_REL,
+  HEADINGS,
+  closing,
+  opening,
+  docx,
+  documentXml,
+  stylesXml,
+  tocStyles,
+  mount,
+  tocRowProperties,
+  openLevelEditor,
+  savedLevels,
+} from './toc-style-fixtures.ts';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
-
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
-const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
-const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
-
-function docx(
-  body: string,
-  extraStyles = '',
-  normal = '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>'
-): Uint8Array {
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${STYLE_REL}" Target="styles.xml"/></Relationships>`
-    ),
-    'word/styles.xml': strToU8(
-      `<w:styles xmlns:w="${W}">` +
-        normal +
-        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
-        '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style>' +
-        extraStyles +
-        '</w:styles>'
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body}<w:sectPr/></w:body></w:document>`
-    ),
-  });
-}
-
-const heading = (level: number, text: string) =>
-  `<w:p><w:pPr><w:pStyle w:val="Heading${level}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
-const HEADINGS = heading(1, 'Introduction') + heading(2, 'Details');
-
-async function documentXml(editor: ReturnType<typeof createDocxEditor>): Promise<string> {
-  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
-}
-
-/** The `w:pPr` of each paragraph styled `TOC1`…`TOC9`. */
-function tocRowProperties(xml: string): string[] {
-  return [...xml.matchAll(/<w:pPr><w:pStyle w:val="TOC\d"\/>.*?<\/w:pPr>/g)].map(
-    (match) => match[0]
-  );
-}
-
-async function stylesXml(editor: ReturnType<typeof createDocxEditor>): Promise<string> {
-  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
-}
-
-function tocStyles(xml: string): Record<string, string> {
-  const styles: Record<string, string> = {};
-  for (const match of xml.matchAll(/<w:style [^>]*w:styleId="(TOC\d)"[^>]*>.*?<\/w:style>/g)) {
-    styles[match[1]!] = match[0];
-  }
-  return styles;
-}
-
-function mount(bytes: Uint8Array) {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const editor = createDocxEditor({ container });
-  editor.load(bytes);
-  return { editor, container };
-}
 
 const DEFAULTS_12PT =
   '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' +
@@ -274,9 +215,6 @@ describe('TOC row styles', () => {
   });
 });
 
-const opening =
-  '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText> TOC \\o "1-2" \\h </w:instrText><w:fldChar w:fldCharType="separate"/></w:r>';
-const closing = '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
 function cached(name: string, after: number, indent: number, first = false) {
   return (
     '<w:p><w:pPr><w:pStyle w:val="TOC1"/><w:tabs><w:tab w:val="right" w:pos="8800" w:leader="hyphen"/></w:tabs>' +
@@ -424,33 +362,6 @@ test('moving an inherited page stop cancels its old position and keeps unrelated
     container.remove();
   }
 });
-
-function openLevelEditor(container: HTMLElement) {
-  container.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!.click();
-  const dialog = container.querySelector<HTMLDialogElement>('dialog.docx-toc-dialog')!;
-  const field = (name: string) => dialog.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
-  return {
-    field,
-    level: field('level'),
-    italic: dialog.querySelector<HTMLInputElement>('[name=italic]')!,
-    indent: dialog.querySelector<HTMLInputElement>('[name=indent]')!,
-    leader: field('leader'),
-    change(name: string, value: string) {
-      const node = field(name);
-      node.value = value;
-      node.dispatchEvent(new Event('change', { bubbles: true }));
-    },
-    apply: () => dialog.querySelector<HTMLButtonElement>('[type=submit]')!.click(),
-  };
-}
-
-const savedLevels =
-  '<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>' +
-  opening +
-  '<w:r><w:t>Introduction</w:t></w:r></w:p>' +
-  '<w:p><w:pPr><w:pStyle w:val="TOC2"/></w:pPr><w:r><w:t>Details</w:t></w:r></w:p>' +
-  closing +
-  HEADINGS;
 
 test('a saved level without spacing or indent keeps inheriting both after update and customization', async () => {
   const normal =

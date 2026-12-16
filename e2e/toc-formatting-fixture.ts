@@ -15,7 +15,7 @@ const text = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
 // TOC1 has only a numbering separator. TOC2 inherits it. TOC3 has no
 // definition and the saved entry inherits its paragraph properties.
 // A short first title ends before the separator, exposing misplaced page tabs.
-export function numberedContents() {
+export function numberedContents({ inheritThird = false } = {}) {
   const saved = levels
     .map((title, i) =>
       paragraph(
@@ -65,7 +65,11 @@ export function numberedContents() {
           definitions +
           '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/><w:basedOn w:val="Normal"/>' +
           '<w:pPr><w:tabs><w:tab w:val="left" w:pos="440"/></w:tabs></w:pPr></w:style>' +
-          '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="TOC1"/></w:style></w:styles>'
+          '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="TOC1"/></w:style>' +
+          (inheritThird
+            ? '<w:style w:type="paragraph" w:styleId="TOC3"><w:name w:val="toc 3"/><w:basedOn w:val="TOC2"/></w:style>'
+            : '') +
+          '</w:styles>'
       ),
       'word/document.xml': strToU8(
         `<w:document xmlns:w="${word}"><w:body>${saved}${headings}` +

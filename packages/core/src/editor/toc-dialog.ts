@@ -5,7 +5,7 @@ import type { TocChanges } from '../store/package/toc-customize.ts';
 import { textFormTranslate } from './text-form-field-translations.ts';
 
 type Translate = ReturnType<typeof textFormTranslate>;
-type Key = Exclude<keyof TocSettings, 'level'>;
+type Key = Exclude<keyof TocSettings, 'level' | 'base'>;
 
 /** Keep one draft per level until Apply. Changing scope never copies a whole style. */
 export function tocDialog(

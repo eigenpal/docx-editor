@@ -54,7 +54,10 @@ function patchProperty(
       }
   }
   if (name === 'ind') for (const key of ['start', 'startChars', 'leftChars']) replaced.add(key);
-  if (name === 'rFonts') for (const key of ['asciiTheme', 'hAnsiTheme']) replaced.add(key);
+  if (name === 'rFonts') {
+    for (const slot of ['ascii', 'hAnsi'])
+      if (attrs[slot] !== undefined) replaced.add(slot + 'Theme');
+  }
   if (name === 'color')
     for (const key of ['themeColor', 'themeTint', 'themeShade']) replaced.add(key);
   return {
@@ -86,8 +89,20 @@ function patchStyle(
     const props: OoxmlNode[] = [...(prior?.children ?? [])];
     let changed = false;
     for (const key of keys) {
-      const attrs = format[key];
-      if (!attrs) continue;
+      if (!format[key]) continue;
+      const attrs = { ...format[key] };
+      // Dropping a direct attribute would expose the parent's line units
+      // or automatic spacing. Explicit zero lets the edited point value
+      // win (w:spacing CT_Spacing §17.3.1.33, ST_TwipsMeasure §22.9.2.14,
+      // ST_DecimalNumber §17.18.10, ST_OnOff §22.9.2.7).
+      if (key === 'spacing' && previous?.inheritedSpacing) {
+        for (const side of ['before', 'after']) {
+          if (attrs[side] === undefined) continue;
+          for (const attr of [side + 'Lines', side + 'Autospacing']) {
+            if (previous.inheritedSpacing[attr] !== undefined) attrs[attr] ??= '0';
+          }
+        }
+      }
       changed = true;
       put(
         props,
@@ -146,6 +161,16 @@ function patchStyle(
       );
       if (index < 0) tabs.push(tab);
       else tabs[index] = tab;
+      // Cancel inherited page stops at the style level so the result
+      // survives a rebuild. Keep existing separators and clears (w:tab,
+      // CT_TabStop §17.3.1.37, w:val="clear" ST_TabJc §17.18.84).
+      for (const pos of previous?.clearInherited ?? []) {
+        if (at(readTwipsMeasure(pos)) < 0) {
+          tabs.push(
+            propertyElement({ localName: 'tab', attributes: { val: 'clear', pos } }, mint())
+          );
+        }
+      }
       put(
         props,
         {
@@ -176,7 +201,7 @@ export function customizeTocStyles(changes: TocChanges) {
     let part = stylesPartOf(pkg);
     if (!part) throw new PackageEditRefusal('Missing styles part');
     const definitions = tocDefinitions(part.root);
-    const styles = tocRowStyles(part.root);
+    const styles = tocRowStyles(part.root, changes);
     const mint = createNodeIdAllocator(part);
     for (const [level, format] of changes) {
       const style = definitions.get(level);

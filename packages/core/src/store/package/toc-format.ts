@@ -279,16 +279,19 @@ export function pageStop(format: TocFormat) {
   return pageStopOf(tabStops(format.tabs ?? []));
 }
 
+// A plain leading w:tab (CT_TabStop §17.3.1.37) can separate a heading
+// number from its text. Keep the margin w:ptab (CT_PTab §17.3.3.23)
+// unless the stop is right-aligned or specifies a leader. Customize
+// writes an explicit leader, including "none", for left and center tabs.
+function isPageStop(tab: Attributes) {
+  return tab.val === 'right' || tab.val === 'end' || tab.leader !== undefined;
+}
+
 function pageStopOf(stops: ReadonlyMap<number, Attributes>) {
   let rightmost: Attributes | undefined;
   let max = 0;
   for (const [position, tab] of stops) {
-    // A plain leading w:tab (CT_TabStop §17.3.1.37) can separate a heading
-    // number from its text. Keep the margin w:ptab (CT_PTab §17.3.3.23)
-    // unless the stop is right-aligned or specifies a leader. Customize
-    // writes an explicit leader, including "none", for left and center tabs.
-    if (tab.val !== 'right' && tab.val !== 'end' && tab.leader === undefined) continue;
-    if (position > max) {
+    if (position > max && isPageStop(tab)) {
       max = position;
       rightmost = tab;
     }
@@ -303,9 +306,13 @@ export interface TocRowStyle {
   earlierStops: string[];
   /** Moving the stop must also remove the stop at this position in a base style. */
   inheritedAtStop: boolean;
+  /** Competing inherited page tabs, including edits to parent levels. */
+  clearInherited?: string[];
+  /** Alternate spacing units to cancel when the user sets a value in points. */
+  inheritedSpacing?: Attributes;
 }
 
-export function tocRowStyles(root?: OoxmlElement) {
+export function tocRowStyles(root?: OoxmlElement, changes?: ReadonlyMap<number, TocFormat>) {
   const styles = new Map<number, TocRowStyle>();
   if (!root) return styles;
   const byId = new Map<string, OoxmlElement>();
@@ -314,25 +321,53 @@ export function tocRowStyles(root?: OoxmlElement) {
     if (id && attributeOf(style, 'type') === 'paragraph') byId.set(id, style);
   }
   const defaults = wordChild(wordChild(wordChild(root, 'docDefaults'), 'pPrDefault'), 'pPr');
-  for (const [level, style] of tocDefinitions(root)) {
+  const definitions = tocDefinitions(root);
+  const planned = new Map<OoxmlElement, Attributes>();
+  for (const [level, style] of definitions) {
+    const target = changes?.get(level)?.tabs?.[0];
+    if (target) planned.set(style, target);
+  }
+  for (const [level, style] of definitions) {
     const chain = new Set<OoxmlElement>();
     let current: OoxmlElement | undefined = style;
     while (current && !chain.has(current) && chain.size < 16) {
       chain.add(current);
       current = byId.get(valueOfChild(current, 'basedOn') ?? '');
     }
-    const ancestors = [...chain]
-      .slice(1)
-      .reverse()
-      .map((node) => wordChild(node, 'pPr'));
-    const inherited = [defaults, ...ancestors].flatMap((node) => tocFormatOf(node).tabs ?? []);
+    const ancestors = [...chain].slice(1).reverse();
+    const baseFormats = [
+      tocFormatOf(defaults),
+      ...ancestors.map((node) => tocFormatOf(wordChild(node, 'pPr'))),
+    ];
+    const inherited = baseFormats.flatMap((format) => format.tabs ?? []);
     const direct = tocFormatOf(wordChild(style, 'pPr')).tabs ?? [];
     const stops = tabStops([...inherited, ...direct]);
     const stop = pageStopOf(stops);
     const pos = readTwipsMeasure(stop?.pos);
+    const target = readTwipsMeasure(planned.get(style)?.pos);
+    let clearInherited: string[] | undefined;
+    if (target !== null) {
+      // A new ancestor stop before the target intercepts a run w:tab
+      // (CT_Empty §17.3.3.32). A later stop takes over on the next update.
+      // Cancel both in the child style, including changes several levels up.
+      const added = new Set(
+        ancestors.map((node) => planned.get(node)).filter((tab) => tab !== undefined)
+      );
+      clearInherited = [...tabStops([...inherited, ...added])]
+        .filter(
+          ([position, tab]) =>
+            position !== target && (position > target || added.has(tab)) && isPageStop(tab)
+        )
+        .slice(0, 64)
+        .map(([, tab]) => tab.pos!);
+    }
     styles.set(level, {
       id: attributeOf(style, 'styleId')!,
       stop,
+      clearInherited,
+      inheritedSpacing: changes?.get(level)?.spacing
+        ? baseFormats.reduce<Attributes>((attrs, format) => ({ ...attrs, ...format.spacing }), {})
+        : undefined,
       earlierStops:
         pos === null
           ? []

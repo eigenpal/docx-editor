@@ -254,6 +254,63 @@ for (const action of ['update', 'customize'] as const)
       }
     }));
 
+test('both participants keep a nested exception to a shared level style', () => {
+  const body = BODY.replace(
+    '<w:p>' + run('After'),
+    '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>' +
+      run('Details') +
+      '</w:p><w:p>' +
+      run('After')
+  );
+  const bytes = zipDocument(body, {
+    ...STYLES,
+    extraXml: {
+      'word/styles.xml': STYLES.extraXml['word/styles.xml'].replace(
+        '</w:styles>',
+        '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style>' +
+          '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/>' +
+          '<w:basedOn w:val="TOC1"/></w:style></w:styles>'
+      ),
+    },
+  });
+  return withEditors(
+    'inherited',
+    async ({ left, right, views, flush, styles, pause, resume }) => {
+      pause();
+      const submit = customize(left.container, '8');
+      const italic = left.container.querySelector<HTMLInputElement>('dialog [name=italic]')!;
+      const level = left.container.querySelector<HTMLSelectElement>('dialog [name=level]')!;
+      italic.click();
+      level.value = '1';
+      level.dispatchEvent(new Event('change', { bubbles: true }));
+      italic.click();
+      submit.click();
+      flush();
+      resume();
+      const updated = () =>
+        views.every(
+          ({ editor }) => editor.surface!.session.bodyText().split('Details').length === 3
+        );
+      await until(updated);
+      const [saved, remote] = await styles();
+      expect(remote).toBe(saved);
+      expect(remote).toContain('<w:basedOn w:val="TOC1"/>');
+      expect(remote!.match(/<w:i w:val="0"/g)).toHaveLength(1);
+      expect(remote!.match(/<w:i w:val="1"/g)).toHaveLength(2);
+      expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
+      flush();
+      await until(() => right.editor.surface!.session.bodyText().includes('Entry two'));
+      for (const xml of await styles()) expect(xml).not.toContain('<w:i ');
+      expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
+      flush();
+      await until(updated);
+      expect(await styles()).toEqual([saved, saved]);
+    },
+    bytes
+  );
+});
+
 for (const action of ['remove', 'restyle'] as const) {
   test(`an open customization cannot overwrite a peer's ${action} action`, () =>
     withEditors('stale-' + action, async ({ left, right, flush, styles }) => {
