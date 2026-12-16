@@ -218,7 +218,7 @@ describe('surface table interaction furniture', () => {
     expect(furniture.style.pointerEvents).toBe('none');
   });
 
-  test('the resize cursor appears immediately and the full guide waits for hover', async () => {
+  test('a borderless grid offers the resize cursor immediately but delays the full guide', async () => {
     const { pages, furniture, surface } = mount(TABLE);
     const layout = surface.layout();
     const table = tableOnPage(layout);
@@ -260,7 +260,7 @@ describe('surface table interaction furniture', () => {
     surface.destroy();
   });
 
-  test('hover matches the six CSS pixel handle at different zoom levels', () => {
+  test('a borderless grid keeps its six CSS pixel handle at different zoom levels', () => {
     for (const scale of [0.6, 1, 4 / 3, 2]) {
       const { pages, surface, furniture } = mount(TABLE, scale);
       const table = tableOnPage(surface.layout());
@@ -283,6 +283,45 @@ describe('surface table interaction furniture', () => {
         move(x, row.box.y + row.box.height + (side * 4) / scale);
         expect(furniture.childElementCount).toBe(0);
       }
+      surface.destroy();
+    }
+  });
+
+  test('moving onto a printed part of the same column shows the pending guide immediately', () => {
+    // The lower cell owns a w:tcBorders (CT_TcBorders, §17.4.66) trailing
+    // border (w:end, CT_Border, §17.4.12). The upper cell has none.
+    const body = TABLE.replace(
+      tc(p('A2'), 3000),
+      '<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/><w:tcBorders>' +
+        '<w:end w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>' +
+        p('A2') +
+        '</w:tc>'
+    );
+    for (const scale of [0.6, 1, 4 / 3, 2]) {
+      const { pages, surface, furniture, container } = mount(body, scale);
+      const table = tableOnPage(surface.layout());
+      const x = table.box.x + table.columnEdges[1]!;
+      const move = (offset: number, rowIndex: number, target: Element = pages) => {
+        const row = table.rows[rowIndex]!;
+        const y = row.box.y + row.box.height / 2;
+        target.dispatchEvent(
+          pointerAtPageContent(surface, pages, 0, x + offset / scale, y, 'pointermove', {}, scale)
+        );
+        return furniture.firstElementChild as HTMLElement | null;
+      };
+      expect(move(4, 0)).toBeNull();
+      const handle = move(0, 0)!;
+      expect(handle.dataset.active).toBeUndefined();
+      expect(move(0, 1)).toBe(handle);
+      expect(handle.dataset.active).toBe('true');
+      expect(handle.style.width).toBe('10px');
+      expect(move(4, 1)).toBe(handle);
+      expect(move(6, 1)).toBeNull();
+      // Row controls can overlap a printed divider when zoomed out. Another
+      // surface or a toolbar outside this page stack cannot activate it.
+      const controls = container.querySelector('.docx-table-select-layer')!;
+      expect(move(0, 1, controls)?.dataset.active).toBe('true');
+      expect(move(0, 1, document.body)).toBeNull();
       surface.destroy();
     }
   });

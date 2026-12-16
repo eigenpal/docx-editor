@@ -160,7 +160,7 @@ async function hoverEdge(
   );
   expect(point).not.toBeNull();
   if (kind === 'divider' || kind === 'right-edge') {
-    await page.mouse.move(point!.x + 4, point!.y);
+    await page.mouse.move(point!.x + 6, point!.y);
     await expect(
       page.locator('.docx-table-divider-handle, .docx-table-edge-handle-right')
     ).toHaveCount(0);

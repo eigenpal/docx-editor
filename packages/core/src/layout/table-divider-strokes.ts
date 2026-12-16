@@ -64,6 +64,16 @@ function strokesByDivider(table: TableFragmentRecord) {
   return result;
 }
 
+/** A shared grid line can have a border in one row and none in the next. */
+export function hasDividerStroke(
+  table: TableFragmentRecord,
+  divider: Divider,
+  along: number
+): boolean {
+  const strokes = strokesByDivider(table).get(divider);
+  return strokes?.segments.some((stroke) => along >= stroke.start && along <= stroke.end) ?? false;
+}
+
 /** Distance from the grid line to the farthest side of the stroke under the pointer. */
 export function dividerStrokeReach(
   table: TableFragmentRecord,

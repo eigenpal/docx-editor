@@ -37,6 +37,7 @@ import {
   findTableInteractionAt,
   tableInteractionIndex,
   tableInteractionTargetIdentity,
+  type TableDividerHit,
   type TableInteractionHit,
   type TableInteractionIndex,
 } from '../layout/semantic-table-interaction.ts';
@@ -63,19 +64,24 @@ import {
   type TableChromeRefusalHost,
 } from './surface-table-chrome-refusal.ts';
 
-const HOVER_GUIDE_MS = 300;
+const UNPAINTED_GUIDE_MS = 300;
 // The hit test uses points. Match the fixed CSS handle at every zoom level.
 // The guide follows the rendered w:gridCol (CT_TblGridCol, 17.4.16) or
 // w:trHeight (CT_Height, 17.4.80) boundary. ECMA-376 does not specify a hit radius.
-const HANDLE_RADIUS_PX = 3;
+const GRID_RADIUS_PX = 3;
+// At 100% zoom the former 4 pt search radius was about 5 CSS pixels.
+// Make the entire target draggable on printed borders at every zoom.
+const BORDER_RADIUS_PX = 5;
 const PT_TO_TWIPS = 20;
 
 // A thick w:sz (CT_Border, ECMA-376 Part 1 §17.3.4, ST_EighthPointMeasure,
-// §17.18.23) can extend past the six-pixel target. Keep the guide on the grid
+// §17.18.23) can extend past the usual target. Keep the guide on the grid
 // line and include the painted part under the pointer in the same handle.
-function handleRadiusPx(hit: TableInteractionHit, scale: number): number {
-  const reach = 'strokeReachPt' in hit ? (hit.strokeReachPt ?? 0) : 0;
-  return Math.max(HANDLE_RADIUS_PX, reach * scale);
+function handleRadiusPx(hit: TableDividerHit, scale: number): number {
+  return Math.max(
+    hit.painted ? BORDER_RADIUS_PX : GRID_RADIUS_PX,
+    (hit.strokeReachPt ?? 0) * scale
+  );
 }
 
 /** i18n keys for core-owned table insertion furniture — canonical in table-chrome.ts. @public */
@@ -137,10 +143,7 @@ interface DragState {
   /** Painted width of each grid column at drag start; the drag starts from these widths. */
   readonly layoutWidthsTwips: readonly number[] | null;
   readonly rowHeightTwips: number;
-  readonly target: Extract<
-    TableInteractionHit,
-    { kind: 'columnDivider' | 'rightEdge' | 'rowDivider' }
-  >;
+  readonly target: TableDividerHit;
   readonly ref: TableOccurrenceRef;
   readonly resizeTarget:
     TableColumnDividerResizeTarget | TableRightEdgeResizeTarget | TableRowOccurrenceTarget;
@@ -159,7 +162,7 @@ interface LastPointerSheet {
 
 // A vertical guide spans the table fragment. Crossing a row changes the drag
 // target, but the same grid edge keeps its guide and any pending hover delay.
-function sameGuide(a: TableInteractionHit, b: TableInteractionHit): boolean {
+function sameGuide(a: TableDividerHit, b: TableDividerHit): boolean {
   if (a.kind !== b.kind || a.tableId !== b.tableId || a.pageIndex !== b.pageIndex) return false;
   if (a.kind === 'columnDivider' && b.kind === 'columnDivider') {
     return (
@@ -293,7 +296,7 @@ export function createSurfaceTableInteraction(
   const timers = hostTimers(() => layer);
   let guideTimer: number | null = null;
   let hoverHandle: HTMLElement | null = null;
-  let hoverHit: TableInteractionHit | null = null;
+  let hoverHit: TableDividerHit | null = null;
   let index: TableInteractionIndex | null = null;
   let indexedLayoutRevision: number | null = null;
   let indexedStoreRevision: number | null = null;
@@ -351,10 +354,7 @@ export function createSurfaceTableInteraction(
     };
   }
 
-  function paintPreview(
-    edgePt: number,
-    hit: Extract<TableInteractionHit, { kind: 'columnDivider' | 'rightEdge' | 'rowDivider' }>
-  ): void {
+  function paintPreview(edgePt: number, hit: TableDividerHit): void {
     const input = host.read();
     const found = findTableOnPage(input.layout, hit.tableId, hit.pageIndex);
     if (!found) return;
@@ -462,19 +462,26 @@ export function createSurfaceTableInteraction(
     return { ...grid, leftTwips, rightTwips, minDeltaTwips, maxDeltaTwips };
   }
 
-  // Keep the 6px target live immediately. Only the full-length line waits for intent.
-  function guideHandle(): HTMLElement {
-    if (hoverHandle) return hoverHandle;
-    const handle = layer.ownerDocument.createElement('div');
-    hoverHandle = handle;
-    handle.style.position = 'absolute';
-    handle.style.pointerEvents = 'auto';
-    handle.addEventListener('pointerdown', onDividerPointerDown);
-    layer.append(handle);
-    guideTimer = timers.setTimeout(() => {
-      guideTimer = null;
+  // Show the guide on entry to a painted border. A borderless layout grid
+  // stays quiet during a pass over text, but still accepts an immediate drag.
+  function guideHandle(painted: boolean): HTMLElement {
+    if (!hoverHandle) {
+      hoverHandle = layer.ownerDocument.createElement('div');
+      hoverHandle.style.position = 'absolute';
+      hoverHandle.style.pointerEvents = 'auto';
+      hoverHandle.addEventListener('pointerdown', onDividerPointerDown);
+      layer.append(hoverHandle);
+    }
+    const handle = hoverHandle;
+    if (painted) {
+      cancelGuide();
       handle.dataset.active = 'true';
-    }, HOVER_GUIDE_MS);
+    } else if (guideTimer === null && !handle.dataset.active) {
+      guideTimer = timers.setTimeout(() => {
+        guideTimer = null;
+        handle.dataset.active = 'true';
+      }, UNPAINTED_GUIDE_MS);
+    }
     return handle;
   }
 
@@ -484,16 +491,14 @@ export function createSurfaceTableInteraction(
     clearFurniture();
   }
 
-  function paintHover(hit: TableInteractionHit, input: SurfaceTableInteractionInput): void {
+  function paintHover(hit: TableDividerHit, input: SurfaceTableInteractionInput): void {
     if (drag || input.editingMode === 'view') return;
-    if (hit.kind !== 'columnDivider' && hit.kind !== 'rightEdge' && hit.kind !== 'rowDivider')
-      return clearFurniture();
     const found = findTableOnPage(input.layout, hit.tableId, hit.pageIndex);
     if (!found || hit.isHeaderRepeat) return clearFurniture();
     const { table, origin } = found;
     if (hit.kind !== 'rowDivider' && !resizeWidths(hit, table, input.storeRevision))
       return clearFurniture();
-    const handle = guideHandle();
+    const handle = guideHandle(hit.painted);
     const radius = handleRadiusPx(hit, host.scale());
     if (hit.kind !== 'rowDivider') {
       handle.className =
@@ -521,13 +526,7 @@ export function createSurfaceTableInteraction(
     if (event.button !== 0) return;
     const input = host.read();
     if (input.editingMode === 'view') return;
-    if (
-      !hoverHit ||
-      (hoverHit.kind !== 'columnDivider' &&
-        hoverHit.kind !== 'rightEdge' &&
-        hoverHit.kind !== 'rowDivider')
-    )
-      return;
+    if (!hoverHit) return;
     event.preventDefault();
     event.stopPropagation();
     const target = hoverHit;
@@ -704,7 +703,7 @@ export function createSurfaceTableInteraction(
     clearFurniture();
   }
 
-  function hitAtLastPointer(input: SurfaceTableInteractionInput): TableInteractionHit | null {
+  function hitAtLastPointer(input: SurfaceTableInteractionInput): TableDividerHit | null {
     if (!lastPointerSheet) return null;
     index ??= tableInteractionIndex(input.layout);
     const pageOffsetX = host.pageOffsetX(lastPointerSheet.pageIndex);
@@ -715,8 +714,10 @@ export function createSurfaceTableInteraction(
       input.layout,
       pageOffsetX,
       lastPointerSheet.pageIndex,
-      HANDLE_RADIUS_PX / host.scale(),
+      GRID_RADIUS_PX / host.scale(),
       {
+        paintedRadiusPt: BORDER_RADIUS_PX / host.scale(),
+        follow: hoverHandle ? hoverHit : null,
         dividersOnly: true,
         pixelPt: 1 / host.scale(),
         includeTable: (id) => sameStoryPart(host.session(), id, input.selection.head.paragraphId),
@@ -765,6 +766,13 @@ export function createSurfaceTableInteraction(
     }
     if (drag) return;
     if (input.editingMode === 'view' || event.buttons !== 0) {
+      dismissHover();
+      return;
+    }
+    // Include the sibling selection controls. At low zoom they can overlap
+    // a divider. Ignore toolbars and menus outside this editor surface.
+    const surface = host.pagesLayer.parentElement ?? host.pagesLayer;
+    if (!event.composedPath().includes(surface)) {
       dismissHover();
       return;
     }

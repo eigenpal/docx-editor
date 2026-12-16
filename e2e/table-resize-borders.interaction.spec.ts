@@ -98,9 +98,11 @@ async function openTable(page: Page, content: string) {
     route.fulfill({ body: Buffer.from(bytes) })
   );
   await page.goto(
-    `http://localhost:${test.info().config.metadata.reactPort}/?fixture=resize-targets.docx`
+    `http://localhost:${test.info().config.metadata.reactPort}/?fixture=resize-targets.docx&e2e=1`
   );
   await expect(page.locator('.docx-page-content .docx-table-fragment').first()).toBeVisible();
+  // The editor replaces the initial table after it loads the font metrics.
+  await page.waitForFunction(() => window.__DOCX_EDITOR_E2E__?.fontMeasurer() === 'shaped');
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -114,7 +116,7 @@ test('every painted rule offers the expected resize cursor in the active story',
   await checkBorders(page, body);
 
   // The merged heading has no divider. Immediately below it, dragging the
-  // same grid line moves both rows, even before the hover delay expires.
+  // same grid line moves both rows.
   const cells = body.locator('[data-cell-id]');
   const heading = (await cells.nth(0).boundingBox())!;
   const first = (await cells.nth(1).boundingBox())!;
@@ -126,10 +128,10 @@ test('every painted rule offers the expected resize cursor in the active story',
   // Both cells must offer the same divider. A selection that starts in the
   // text and crosses that target must leave the document unchanged.
   for (const direction of [-1, 1]) {
-    await page.mouse.move(x + direction * 5, y);
+    await page.mouse.move(x + direction * 6, y);
     await expect(divider).toHaveCount(0);
-    await page.mouse.move(x + direction * 2, y);
-    expect(await cursorAt(page, x + direction * 2, y)).toBe('col-resize');
+    await page.mouse.move(x + direction * 4, y);
+    expect(await cursorAt(page, x + direction * 4, y)).toBe('col-resize');
   }
   await page.mouse.move(first.x + 14, y);
   await page.mouse.down();
@@ -155,6 +157,47 @@ test('every painted rule offers the expected resize cursor in the active story',
   await expect(page.locator('[data-docx-hf-active]')).toBeVisible();
   expect(await footer.boundingBox()).toEqual(before);
   await checkBorders(page, footer);
+});
+
+test('a moving pointer sees the guide immediately and keeps its direction across a junction', async ({
+  page,
+}) => {
+  await openTable(page, table());
+  const first = page.locator('.docx-page-content [data-cell-id]').nth(1);
+  const { x, y, left } = await first.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return { x: Math.round(b.right), y: Math.round(b.bottom), left: Math.round(b.left) };
+  });
+  // No hover timer can fire during these sweeps. Inspect the element under
+  // the mouse on every step, including the first one inside the target.
+  const now = new Date('2026-01-01T10:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 5000));
+  const move = async (dx: number, dy: number, cursor: string) => {
+    await page.mouse.move(x + dx, y + dy);
+    const state = await page.evaluate(
+      ({ x, y }) => {
+        const el = document.elementFromPoint(x, y)!;
+        const line = getComputedStyle(el, '::after');
+        return {
+          cursor: getComputedStyle(el).cursor,
+          visible: line.content !== 'none' && Number(line.opacity) > 0,
+        };
+      },
+      { x: x + dx, y: y + dy }
+    );
+    expect(state, `offset ${dx}, ${dy}`).toEqual({ cursor, visible: true });
+  };
+  await page.mouse.move(x - 12, y - 10);
+  for (const dx of [-4, -2, 0]) await move(dx, -10, 'col-resize');
+  for (let dy = -6; dy <= 6; dy++) await move(0, dy, 'col-resize');
+  await page.mouse.move(x - 12, y - 10);
+  for (const dy of [-4, -2, 0]) await move(-12, dy, 'row-resize');
+  for (let dx = -6; dx <= 6; dx++) await move(dx, 0, 'row-resize');
+  // The wider row target must stop short of the fixed left border.
+  await page.mouse.move(left, y - 4);
+  expect(await cursorAt(page, left, y - 4)).not.toBe('row-resize');
+  await move(left + 8 - x, -4, 'row-resize');
 });
 
 test('a nested table beside a visible divider leaves both tables independently resizable', async ({
@@ -203,9 +246,9 @@ test('a nested table beside a visible divider leaves both tables independently r
 test('thick borders accept drags across the painted width and leave adjacent text accessible', async ({
   page,
 }) => {
-  // w:sz="64" (CT_Border, §17.3.4, ST_EighthPointMeasure, §17.18.23)
-  // paints an 8 pt rule. Its far side falls outside the usual 6 px handle.
-  await openTable(page, table(64));
+  // w:sz="80" (CT_Border, §17.3.4, ST_EighthPointMeasure, §17.18.23)
+  // paints a 10 pt rule. Its far side falls outside the usual 10 px handle.
+  await openTable(page, table(80));
   const cells = page.locator('.docx-page-content [data-cell-id]');
   for (const [index, side] of [
     [0, 'bottom'],
@@ -224,7 +267,7 @@ test('thick borders accept drags across the painted width and leave adjacent tex
         edge: c[side],
       };
     }, side);
-    expect((vertical ? x : y) - edge).toBeGreaterThan(3);
+    expect((vertical ? x : y) - edge).toBeGreaterThan(5);
     await page.mouse.move(x, y);
     expect(await cursorAt(page, x, y)).toBe(vertical ? 'col-resize' : 'row-resize');
     await page.mouse.down();
