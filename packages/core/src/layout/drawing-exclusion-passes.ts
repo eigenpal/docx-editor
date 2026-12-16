@@ -4,21 +4,30 @@ import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { anchoredDrawingAtomsInParagraph } from './drawing-atom-walk.ts';
 import { knownWithoutDrawingAtoms } from './drawing-inline-walk.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import type { LayoutBox, PageRecord } from './semantic-records.ts';
+import { baselineShiftPtOf } from './run-style.ts';
 import {
   exclusionLayoutToken,
   exclusionMapsEqual,
   exclusionMapsToken,
+  WRAP_EDGE_TOUCH_PT,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
 
 type Zones = ReadonlyMap<number, readonly ExclusionZone[]>;
+
+export interface CyclePlacement {
+  readonly zones: Zones;
+  /** Restore the ordinary cycle once if a retained table moved or obscured content. */
+  readonly fallback?: (actual: Zones, pages: readonly PageRecord[]) => Zones | undefined;
+}
 
 /** What one reflow pass means for the loop: go on, publish this pass, or publish a cycle. */
 export type ExclusionTransition =
   | { readonly kind: 'continue' }
   | { readonly kind: 'stable' }
   /** The passes came back to an earlier map; `zones` (see `cycleZones`) is what it publishes. */
-  | { readonly kind: 'cycle'; readonly zones: Zones };
+  | ({ readonly kind: 'cycle' } & CyclePlacement);
 
 /** The reflow loop's pass bookkeeping: budget, pass index, and the maps it has reached. */
 export interface DrawingExclusionPasses {
@@ -97,7 +106,7 @@ export function createDrawingExclusionPasses(
         const members: Zones[] = [];
         for (const [visited, zones] of visitedMaps)
           if (members.length > 0 || visited === token) members.push(zones);
-        return { kind: 'cycle', zones: cycleZones(members) };
+        return { kind: 'cycle', ...cycleZones(members) };
       }
       visitedMaps.set(token, next);
       return { kind: 'continue' };
@@ -128,31 +137,163 @@ export function exclusionZoneChangeCount(previous: Zones, next: Zones): number {
 }
 
 /**
- * The zones a reflow cycle publishes under: the map the passes came back to (the first of
- * `cycle`, in visit order) plus every page-framed zone (`ExclusionZone.pageFramedBand`, header
- * and footer zones aside) of the cycle's other maps.
- *
- * Why: a page- or margin-positioned object cycles when it covers its own anchor near the page
- * bottom: the anchor moves on and takes the object along, which frees the anchor again. Its
- * vertical place follows only its page, so under every place the cycle puts it, text clears it
- * wherever it paints; the place it does not paint stays a gap, as at the bottom of the page the
- * anchor left. Zones that follow the text (pictures and text frames positioned against their
- * paragraph, text-anchored tables) come from the first map alone: a zone that moves with its
- * paragraph, taken from another phase, would keep text from a place where nothing paints.
+ * A page-positioned object can push its anchor onto the next page, follow
+ * it there, and free the anchor again. Combine the page-framed bands from
+ * all passes except headers and footers. For a known anchor, keep the full
+ * band on its destination page and turn the anchor away on earlier pages.
+ * Use only the first pass for objects that move with their paragraph.
+ * Reserving other positions for these objects would leave empty gaps.
  */
-export function cycleZones(cycle: readonly Zones[]): Zones {
-  const merged = new Map(cycle[0]!);
+export function cycleZones(cycle: readonly Zones[]): CyclePlacement {
+  const target = new Map<string, number>();
+  for (const zonesByPage of cycle)
+    for (const [page, zones] of zonesByPage)
+      for (const zone of zones)
+        if (zone.frameAnchorTop !== undefined)
+          target.set(zone.drawingNodeId, Math.max(page, target.get(zone.drawingNodeId) ?? page));
+  const { retained, anchorOnly } = separateTables(cycle, target);
+  if (!retained.size) return { zones: mergeCycle(cycle, target) };
+  return {
+    zones: mergeCycle(cycle, new Map([...target, ...retained]), anchorOnly),
+    fallback(actual, pages) {
+      // Another band or paragraph spacing can still displace the earlier
+      // table. Its new page then needs the band we left out of the trial.
+      for (const [id, page] of retained) {
+        const table = actual
+          .get(page)
+          ?.find((zone) => zone.drawingNodeId === id && !zone.continuedTablePart);
+        const body = pages[page];
+        if (!table || !body || coversBodyContent(table.input.contentBounds, body))
+          return mergeCycle(cycle, target);
+      }
+      return undefined;
+    },
+  };
+}
+
+// Exact w:spacing (CT_Spacing, ECMA-376 Part 1 §17.3.1.33) can let text
+// between anchors extend beyond its line. Check the actual w:tblpPr
+// (CT_TblPPr, §17.4.57) table after placement, including the offset of
+// w:position (CT_SignedHpsMeasure, §17.3.2.24).
+function coversBodyContent(table: LayoutBox, page: PageRecord): boolean {
+  const overlaps = (box: LayoutBox, rise = 0) =>
+    box.x < table.x + table.width - WRAP_EDGE_TOUCH_PT &&
+    box.x + box.width > table.x + WRAP_EDGE_TOUCH_PT &&
+    box.y - rise < table.y + table.height - WRAP_EDGE_TOUCH_PT &&
+    box.y + box.height - rise > table.y + WRAP_EDGE_TOUCH_PT;
+  for (const block of page.fragments) {
+    if (block.kind === 'table') {
+      // A w:tbl (CT_Tbl, §17.4.37) without w:tblpPr stays in the text flow.
+      // The positioned fragments include the floating table we are checking.
+      if (!block.positioned && overlaps(block.box)) return true;
+      continue;
+    }
+    if (block.marker && overlaps(block.marker.picture?.box ?? block.marker.box)) return true;
+    for (const line of block.lines) {
+      for (const span of line.spans) {
+        if (span.text.trim() && overlaps(span.box, baselineShiftPtOf(span.style))) return true;
+      }
+      if (line.drawings?.some((drawing) => overlaps(drawing.paintBounds))) return true;
+    }
+  }
+  return false;
+}
+
+function mergeCycle(
+  cycle: readonly Zones[],
+  target: ReadonlyMap<string, number>,
+  anchorOnly?: ReadonlySet<string>
+): Zones {
+  const placed = (zone: ExclusionZone, page: number): ExclusionZone | undefined => {
+    const destination = target.get(zone.drawingNodeId);
+    if (zone.frameAnchorTop === undefined || destination === undefined || destination === page)
+      return zone;
+    if (destination < page) return undefined;
+    return leftFrameTail(zone, zone.frameAnchorTop, anchorOnly?.has(zone.drawingNodeId) ?? false);
+  };
+  const merged = new Map<number, readonly ExclusionZone[]>();
+  for (const [page, zones] of cycle[0]!)
+    merged.set(
+      page,
+      zones.map((zone) => placed(zone, page)).filter((zone) => zone !== undefined)
+    );
   for (const zonesByPage of cycle.slice(1))
     for (const [page, zones] of zonesByPage) {
       const own = merged.get(page) ?? [];
       const known = new Set(own.map((zone) => exclusionLayoutToken([zone])));
-      const added = zones.filter(
-        (zone) =>
-          zone.pageFramedBand === true &&
-          zone.sourceKind !== 'furniture' &&
-          !known.has(exclusionLayoutToken([zone]))
-      );
+      const added = zones
+        .filter((zone) => zone.pageFramedBand === true && zone.sourceKind !== 'furniture')
+        .map((zone) => placed(zone, page))
+        .filter((zone) => zone !== undefined)
+        .filter((zone) => !known.has(exclusionLayoutToken([zone])));
       if (added.length) merged.set(page, [...own, ...added]);
     }
   return merged;
+}
+
+/**
+ * A page- or margin-relative w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57,
+ * ST_VAnchor §17.18.100) follows the page of its anchor. When two tables
+ * alternate pages together, the later table can cover the first anchor
+ * above the first table. Keep the first table there only when its anchor
+ * fits above it and the bands share horizontal space. Otherwise the first
+ * table can move with its anchor and cover text on the destination page.
+ * Only the later anchor must leave. Intervening lines can still fit under
+ * the earlier table, even past the later anchor's old position.
+ */
+function separateTables(cycle: readonly Zones[], target: ReadonlyMap<string, number>) {
+  const retained = new Map<string, number>();
+  const anchorOnly = new Set<string>();
+  if (target.size < 2) return { retained, anchorOnly };
+  for (const zonesByPage of cycle) {
+    for (const [page, zones] of zonesByPage) {
+      let earlier: ExclusionZone | undefined;
+      for (const zone of zones) {
+        if (
+          zone.sourceKind !== 'table' ||
+          zone.continuedTablePart ||
+          zone.frameAnchorTop === undefined ||
+          (retained.get(zone.drawingNodeId) ?? target.get(zone.drawingNodeId) ?? page) <= page
+        )
+          continue;
+        const top = earlier?.frameAnchorTop;
+        const band = zone.verticalBand;
+        if (
+          earlier &&
+          top !== undefined &&
+          earlier.columnIndex === zone.columnIndex &&
+          earlier.sourceOrder < zone.sourceOrder &&
+          earlier.verticalBand.x < band.x + band.width &&
+          band.x < earlier.verticalBand.x + earlier.verticalBand.width &&
+          top < zone.frameAnchorTop &&
+          earlier.frameAnchorBottom !== undefined &&
+          earlier.frameAnchorBottom <= earlier.verticalBand.y &&
+          band.y <= top &&
+          top < band.y + band.height
+        ) {
+          retained.set(earlier.drawingNodeId, page);
+          anchorOnly.add(zone.drawingNodeId);
+        }
+        earlier = zone;
+      }
+    }
+  }
+  return { retained, anchorOnly };
+}
+
+/**
+ * A page-framed text frame (`w:framePr`, CT_FramePr, ECMA-376 Part 1 §17.3.1.11) or floating
+ * table (`w:tblpPr`, CT_TblPPr, §17.4.57) that a cycle places on a later page leaves this one: the text before its anchor keeps its place here, and
+ * the anchor, with the frame, starts on the later page. So its zone here is only the band from
+ * the anchor top down, which turns the anchor away.
+ */
+function leftFrameTail(zone: ExclusionZone, top: number, anchorOnly: boolean): ExclusionZone {
+  const band = { x: zone.verticalBand.x, y: top, width: zone.verticalBand.width, height: 1e4 };
+  return {
+    ...zone,
+    ...(anchorOnly ? { anchorOnlyTail: true as const } : {}),
+    y: top,
+    verticalBand: band,
+    input: { ...zone.input, mode: 'topAndBottom', contentBounds: band, polygon: null },
+  };
 }

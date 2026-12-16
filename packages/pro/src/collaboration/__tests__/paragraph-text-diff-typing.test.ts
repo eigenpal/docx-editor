@@ -36,6 +36,29 @@ function embed(node: string): Token {
 }
 
 describe('the typing shortcut of the paragraph diff', () => {
+  test('a deletion keeps the selected UTF-16 offsets among equal words and surrogate pairs', () => {
+    const letters = (value: string) => value.split('').map((unit) => character(unit, 0));
+    for (const word of ['A', 'word ', '😃', '😃a']) {
+      const before = letters('😃' + word.repeat(3));
+      const after = letters('😃' + word.repeat(2));
+      for (const at of [2, 2 + word.length, 2 + 2 * word.length]) {
+        const steps = diffTokens(before, after, true, at);
+        expect(steps.filter((step) => step.op === 'del').map((step) => step.before)).toEqual(
+          Array.from({ length: word.length }, (_, i) => at + i)
+        );
+        expect(steps.some((step) => step.op === 'ins')).toBe(false);
+      }
+    }
+  });
+
+  test('a splice hint cannot override a different edit', () => {
+    const before = ['a', 'b', 'c'].map((unit) => character(unit, 0));
+    const after = [before[0]!, before[2]!];
+    for (const at of [-1, 0, 2, 3]) {
+      expect(diffTokens(before, after, true, at)).toEqual(diffTokens(before, after, false));
+    }
+  });
+
   test('gives the full diff script for every single insertion', () => {
     const next = random(1148);
     // Few letters, so equal letters border an insertion often, and an embedded node.

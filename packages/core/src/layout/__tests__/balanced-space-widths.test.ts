@@ -2,6 +2,7 @@
 // space beside East Asian text, and each space of a run of spaces, takes the balanced width:
 // half the font size beside a face that holds East Asian glyphs, otherwise the average
 // character width of the space's face. The rule holds in every compatibility mode.
+import { COMPAT_SETTING_URI } from '../compatibility/compatibility-profile.ts';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { loadBody } from './float-over-table-harness.ts';
@@ -45,11 +46,14 @@ function part(name: string, xml: string) {
   if (!read.ok) throw Error(read.reason);
   return read.part;
 }
+// Authored run defaults (`w:rPrDefault`, 17.7.5.5) that name an East Asian face, so spaces widen.
+const RUN_DEFAULTS =
+  '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsia="테스트 글꼴"/></w:rPr></w:rPrDefault></w:docDefaults>';
 const cascade = (balanced: boolean, mode: number, runDefaults = false) =>
   buildStyleCascadeTable(
     part(
       '/word/styles.xml',
-      `<w:styles xmlns:w="${W}">${runDefaults ? '<w:docDefaults><w:rPrDefault/></w:docDefaults>' : ''}</w:styles>`
+      `<w:styles xmlns:w="${W}">${runDefaults ? RUN_DEFAULTS : ''}</w:styles>`
     ).root,
     undefined,
     part(
@@ -57,7 +61,7 @@ const cascade = (balanced: boolean, mode: number, runDefaults = false) =>
       `<w:settings xmlns:w="${W}"><w:compat>` +
         (balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : '') +
         '<w:compatSetting w:name="compatibilityMode" ' +
-        `w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`
+        `w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`
     ).root
   );
 type Run =
@@ -119,6 +123,24 @@ function spaceAdvances(result: ReturnType<typeof layout>): number[] {
 }
 
 describe('which spaces take the balanced width', () => {
+  test.each(['☐', '☑', '☒'])(
+    'a space beside %s balances even when a fallback draws the box',
+    (mark) => {
+      const measure: TextMeasurer = { ...measurer, faceCovers: (text) => text !== mark };
+      const width = (runs: Run[], balanced = true, mode = 15) =>
+        linesOf(layout(runs, { measure, balanced, mode }))[0]!.spans.reduce(
+          (sum, span) => sum + span.box.width,
+          0
+        );
+      const runs = ['A ', { text: mark, font: LATIN_ONLY }, ' Label B'];
+      // Eight characters and three spaces. Only the two beside the box widen.
+      expect(width(runs)).toBe(80 + 5.5 + 5.5 + 4);
+      expect(width(runs, false)).toBe(80 + 3 * 4);
+      expect(width(['A ', mark, ' B'], true, 11)).toBe(30 + 2 * 5.5);
+      expect(width(['A ', '★', ' B'])).toBe(30 + 2 * 4);
+    }
+  );
+
   test('a space beside Hangul takes half the font size; one between Latin words keeps its own', () => {
     const text = '가가 나나 ab cd 다다 12 34 라라';
     // 가가|나나, 나나|ab, ab|cd, cd|다다, 다다|12, 12|34, 34|라라.
@@ -128,6 +150,17 @@ describe('which spaces take the balanced width', () => {
 
   test('a space beside an ideograph or kana takes it too', () => {
     expect(spaceAdvances(layout('ab 漢字 漢字 かな cd'))).toEqual([5.5, 5.5, 5.5, 5.5]);
+  });
+
+  test('a single space balances at a paragraph start but not at a run boundary', () => {
+    const advances = (result: ReturnType<typeof layout>) => {
+      const { paragraphId } = linesOf(result)[0]!.range;
+      const x = (offset: number) => caretAt(result, { paragraphId, offset }, measurer)!.x;
+      return [x(1) - x(0), x(4) - x(3)];
+    };
+    expect(advances(layout(' ab cd'))).toEqual([5.5, 4]);
+    expect(advances(layout([' ', 'ab', ' cd'], { mode: 14 }))).toEqual([5.5, 4]);
+    expect(advances(layout(' ab cd', { balanced: false }))).toEqual([4, 4]);
   });
 
   test('every space of a run of spaces takes it, between Latin words too', () => {
@@ -168,6 +201,48 @@ describe('which spaces take the balanced width', () => {
     expect(spaceAdvances(layout(latin('ab  cd')))).toEqual([4.41, 4.41]);
     // A space in that face beside Hangul in an East Asian face takes the average width.
     expect(spaceAdvances(layout(['가가', latin(' '), '나나']))).toEqual([4.41]);
+  });
+});
+
+describe('the document defaults decide whether spaces widen', () => {
+  const defaults = (rPr: string) =>
+    buildStyleCascadeTable(
+      part(
+        '/word/styles.xml',
+        `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${rPr}</w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
+      ).root,
+      undefined,
+      part(
+        '/word/settings.xml',
+        `<w:settings xmlns:w="${W}"><w:compat><w:balanceSingleByteDoubleByteWidth/>` +
+          '<w:compatSetting w:name="compatibilityMode" ' +
+          `w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`
+      ).root
+    );
+  // The width of the first line: four 10 pt letters and spaces of 4 pt, or wider when widened.
+  const width = (rPr: string, item: Run) =>
+    linesOf(
+      layoutSemanticDocument(
+        loadBody(
+          `<w:p>${run(item)}</w:p><w:sectPr><w:pgSz w:w="9000" w:h="6000"/>` +
+            '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr>'
+        ),
+        1,
+        { measurer, compatibilityMode: 15, styleCascade: defaults(rPr) }
+      )
+    )[0]!.spans.reduce((sum, span) => sum + span.box.width, 0);
+
+  test('defaults with an East Asian face widen runs of spaces', () => {
+    expect(width('<w:rFonts w:eastAsia="테스트 글꼴"/>', 'ab  cd')).toBeCloseTo(51, 6);
+    // A run that names a face without East Asian glyphs takes that face's average width.
+    expect(
+      width('<w:rFonts w:eastAsia="테스트 글꼴"/>', { text: 'ab  cd', font: LATIN_ONLY })
+    ).toBeCloseTo(48.82, 2);
+  });
+
+  test('defaults with a face without East Asian glyphs, or no East Asian font, keep every space', () => {
+    expect(width(`<w:rFonts w:eastAsia="${LATIN_ONLY}"/>`, 'ab  cd')).toBeCloseTo(48, 6);
+    expect(width('<w:sz w:val="22"/>', 'ab  cd')).toBeCloseTo(48, 6);
   });
 });
 
@@ -458,3 +533,29 @@ describe('distributed characters with balanced spaces', () => {
     expect(caret.x - origin.x).toBeCloseTo(after.box.x, 8);
   });
 });
+
+test.each([false, true])(
+  'a checkbox balances a space on each side without splitting the field (checked=%s)',
+  (checked) => {
+    const box =
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Choice"/><w:enabled/>' +
+      `<w:checkBox><w:sizeAuto/><w:checked w:val="${checked ? 1 : 0}"/></w:checkBox>` +
+      '</w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const content = loadBody(
+      `<w:p>${run('A')}${run(' ')}${box}${run(' ')}${run('B')}${run(' ')}${run('C')}</w:p>`
+    );
+    for (const balanced of [true, false]) {
+      const result = layoutSemanticDocument(content, 1, {
+        measurer,
+        compatibilityMode: 15,
+        styleCascade: cascade(balanced, 15),
+      });
+      const controls = linesOf(result)[0]!.spans.filter(
+        (s) => s.fieldAtom?.formControl?.kind === 'checkbox'
+      );
+      expect(controls.map((s) => s.text)).toEqual([checked ? '☒' : '☐']);
+      expect(spaceAdvances(result)).toEqual(balanced ? [5.5, 5.5, 4] : [4, 4, 4]);
+    }
+  }
+);

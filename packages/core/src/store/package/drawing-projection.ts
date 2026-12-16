@@ -1,3 +1,4 @@
+import type { VectorShapePoint } from './drawing-vector-point.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
 import type { DrawingChartSummary } from './chart-summary.ts';
 import { projectLegacyVml, type LegacyGraphicProjection } from './legacy-vml-projection.ts';
@@ -11,10 +12,10 @@ import { sanitizeHref } from './sinks.ts';
 import { readDistances } from './drawing-distances.ts';
 import { readBlipEffects, type DrawingImageEffects } from './drawing-image-effects.ts';
 import { freezeVectorShapeComponent } from './drawing-vector-freeze.ts';
-import { hostsTextboxStory } from './group-textbox-projection.ts';
-import type { GroupTextboxProjection } from './group-textbox-projection.ts';
+import { hostsTextboxStory, type GroupTextboxProjection } from './group-textbox-projection.ts';
 import { HYPERLINK_RELATIONSHIP_TYPE, type RelationshipTargetResolver } from './hyperlink.ts';
-import { resolveRelationship } from './relationships.ts';
+import { resolveContentType } from './content-types.ts';
+import { IMAGE_RELATIONSHIP_TYPE, resolveRelationship } from './relationships.ts';
 import { mergedDrawingLocks, shapeLocksOf } from './drawing-shape-locks.ts';
 import {
   MAX_XML_DEPTH,
@@ -230,15 +231,15 @@ export interface DrawingProjection {
   }> | null;
   readonly picture: PictureProjection | null;
   readonly vectorShape: VectorShapeProjection | null;
-  /** The picture member of a `wpg:wgp` group; `picture` stays null for a group. */
+  /** The first visible picture in a drawing group or canvas. */
   readonly groupPicture: GroupPictureProjection | null;
   /**
-   * The group's other picture members, in document order. Each paints above `groupPicture`
-   * and the ones before it, and below `vectorShape`. Absent when the group has one picture.
+   * Other pictures in document order. Each vector component's `picturesBelow`
+   * gives the number of pictures painted before that component.
    */
   readonly groupPictureLayers?: readonly GroupPictureProjection[];
   readonly textboxStory: TextboxStoryProjection | null;
-  /** Text box members of a `wpg:wgp` group, laid out read-only; absent when none has text. */
+  /** Read-only text boxes in a drawing group or canvas. Absent when none has text. */
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
   /**
    * With a member of `groupTextboxes` that fits its text (`fitsText`): the bottom, in extent
@@ -262,6 +263,8 @@ export interface DrawingProjection {
   readonly textArt?: import('./legacy-vml-text-art.ts').LegacyTextArtProjection;
   /** A horizontal rule; layout widens it to its line and gives it its `vectorShape`. */
   readonly horizontalRule?: import('./legacy-vml-rule.ts').HorizontalRuleProjection;
+  /** A fixed-width rule drawn by its embedded picture. */
+  readonly pictureRuleAlign?: 'left' | 'center' | 'right';
   readonly locks: DrawingLocks;
   readonly effects: DrawingImageEffects;
   readonly compatibilityBranchNodeId: string | null;
@@ -319,7 +322,7 @@ export interface PictureProjection {
   readonly transform: DrawingTransform;
   readonly presetGeometry: string | null;
   /** The clip ring of non-rectangular geometry, in the unit square of the extent. */
-  readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly clipUnit?: readonly VectorShapePoint[];
   /** Effects that change how the picture itself paints: a reflection, soft edges. */
   readonly frameEffects?: import('./drawing-picture-frame.ts').PictureFrameEffects;
 }
@@ -379,7 +382,7 @@ interface ProjectionContext {
   readonly resolveDiagramParts?: DiagramPartResolver;
 }
 
-/** Resolve `(ownerPartName, r:id)` against a package's relationship records. */
+/** Resolve a drawing's external hyperlink or embedded picture in its owning part. */
 export function createDrawingRelationshipResolver(
   pkg: OoxmlPackage,
   ownerPartName: string
@@ -405,6 +408,17 @@ export function createDrawingRelationshipResolver(
           sinkSafe: resolved.sinkSafe.ok,
         };
       }
+      // a:blip/@r:embed (CT_Blip, ECMA-376 Part 1 §20.1.8.13) requires an
+      // Image Part (§15.2.14). A dangling target cannot replace a saved alternate.
+      if (record.type !== IMAGE_RELATIONSHIP_TYPE || !resolved.target.ok) return null;
+      const { partName } = resolved.target;
+      const content = resolveContentType(pkg.contentTypes, partName);
+      if (
+        !content.ok ||
+        !content.contentType.toLowerCase().startsWith('image/') ||
+        !pkg.partBytes.get(partName)?.byteLength
+      )
+        return null;
       return { target: record.rawTarget, external: false };
     }
     return null;

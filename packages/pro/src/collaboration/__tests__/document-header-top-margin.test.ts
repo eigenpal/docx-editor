@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, expect, test } from 'bun:test';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { caretAt, type SemanticLayout } from '@docx-editor.dev/core/layout';
 import { writeOoxmlPackage } from '@docx-editor.dev/core/store';
@@ -19,7 +20,7 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
   harness.cleanup();
 });
-function fixture(topAndBottom: boolean) {
+function fixture(topAndBottom: boolean, mode: number) {
   const header =
     `<w:hdr xmlns:w="${W}" xmlns:r="${R}" ` +
     'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
@@ -39,7 +40,9 @@ function fixture(topAndBottom: boolean) {
     '</a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>' +
     '</wp:anchor></w:drawing></w:r></w:p></w:hdr>';
   return zipDocument(
-    '<w:p><w:r><w:t>Alpha beta gamma delta epsilon.</w:t></w:r></w:p>' +
+    '<w:p>' +
+      (mode === 14 ? '<w:pPr><w:spacing w:before="120"/></w:pPr>' : '') +
+      '<w:r><w:t>Alpha beta gamma delta epsilon.</w:t></w:r></w:p>' +
       '<w:p><w:r><w:t>Second paragraph.</w:t></w:r></w:p>' +
       '<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/>' +
       '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" ' +
@@ -51,7 +54,7 @@ function fixture(topAndBottom: boolean) {
       documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rIdHeader" Type="${R}/header" Target="header1.xml"/><Relationship Id="rIdSettings" Type="${R}/settings" Target="settings.xml"/></Relationships>`,
       extraXml: {
         'word/header1.xml': header,
-        'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
+        'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
       },
     }
   );
@@ -70,9 +73,13 @@ const savedGeometry = (layout: SemanticLayout) =>
     )
   );
 
-for (const topAndBottom of [false, true]) {
-  test(`header top-margin ${topAndBottom ? 'band' : 'square'} geometry survives real collaboration, history, conflicts, and reopen`, async () => {
-    const peers = await harness.pair(fixture(topAndBottom));
+for (const [topAndBottom, mode] of [
+  [false, 15],
+  [true, 15],
+  [true, 14],
+] as const) {
+  test(`header top-margin ${topAndBottom ? 'band' : 'square'} in mode ${mode} survives collaboration, history, conflicts, and reopen`, async () => {
+    const peers = await harness.pair(fixture(topAndBottom, mode));
     const mounted = [peers.alice, peers.bob].map((peer) => {
       peer.detach();
       const editor = createDocxEditor({
@@ -115,9 +122,14 @@ for (const topAndBottom of [false, true]) {
         const bodyLine = page.fragments.flatMap((fragment) =>
           fragment.kind === 'paragraph' ? fragment.lines : []
         )[0]!;
-        expect(story.box.y + line.box.y).toBeCloseTo(80, 5);
-        expect(page.contentBox.y).toBeCloseTo(80 + line.box.height, 5);
-        expect(page.contentBox.y + bodyLine.box.y).toBeCloseTo(80 + line.box.height, 5);
+        if (mode === 14) {
+          expect(page.contentBox.y).toBeCloseTo(72, 5);
+          expect(page.contentBox.y + bodyLine.box.y).toBeCloseTo(80 + 6, 5);
+        } else {
+          expect(story.box.y + line.box.y).toBeCloseTo(80, 5);
+          expect(page.contentBox.y).toBeCloseTo(80 + line.box.height, 5);
+          expect(page.contentBox.y + bodyLine.box.y).toBeCloseTo(80 + line.box.height, 5);
+        }
       }
       expect(drawing.paintBounds.height).toBe(80);
       const reopened = createDocxEditor({

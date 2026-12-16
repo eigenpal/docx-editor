@@ -2,7 +2,7 @@
 // Split out of `docx-editor.ts`, which is at its line cap.
 
 import { paragraphFragmentsOfBlocks, type SemanticLayout } from '../layout/index.ts';
-import { documentOrderIndex } from '../layout/document-order.ts';
+import { documentOrder, documentOrderIndex } from '../layout/document-order.ts';
 import { fragmentParagraphs } from '../layout/line-segments.ts';
 
 /**
@@ -26,6 +26,20 @@ export function noteScopeIndexOf(layout: SemanticLayout): Map<string, string> {
  */
 export function paragraphOrderOf(layout: SemanticLayout): ReadonlyMap<string, number> {
   return documentOrderIndex(layout);
+}
+
+// A w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) can be in a different
+// story. Use the body index only when that exact order is active.
+export function paragraphsInOrder(
+  layout: SemanticLayout,
+  order: readonly string[],
+  from: string,
+  to: string
+): readonly string[] | null {
+  const index = order === documentOrder(layout) ? documentOrderIndex(layout) : undefined;
+  const first = index ? (index.get(from) ?? -1) : order.indexOf(from);
+  const last = from === to ? first : index ? (index.get(to) ?? -1) : order.indexOf(to);
+  return first === -1 || last === -1 ? null : order.slice(first, last + 1);
 }
 
 /**

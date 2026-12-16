@@ -1,6 +1,7 @@
 // Table-level edges participate in measurement even when tcBorders omits them.
 // Keep authored borders separate: conflict resolution still needs their provenance.
 import {
+  borderExtentPt,
   resolveTableCellBorderGrid,
   type CellBorderBox,
   type TableBorderBox,
@@ -8,9 +9,13 @@ import {
   type ResolvedTableBorderEdge,
   type ResolvedCellBorders,
 } from './table-borders.ts';
-import { borderContentInset, ownTopBandWidthPt, simpleBandWidthPt } from './table-cell-geometry.ts';
+import { borderContentInset, ownTopBandWidthPt } from './table-cell-geometry.ts';
 import type { SemanticTableRow, SemanticTableCell } from './semantic-table.ts';
-import { buildColumnOwnershipIndexes, ownerAt } from './table-border-ownership.ts';
+import {
+  buildColumnOwnershipIndexes,
+  ownerAt,
+  type ColumnOwnershipIndexes,
+} from './table-border-ownership.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
 
@@ -43,11 +48,32 @@ export function physicalTableRows(
     : rows;
 }
 
+/** A w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1, 17.4.17) can cover several
+ * cells across a boundary. Check both ends, since rows can omit outer columns. */
+function spansSeveralCells(
+  row: SemanticTableRow,
+  neighbor: number,
+  ownership: ColumnOwnershipIndexes
+): boolean {
+  return row.cells.some(({ gridColumn, gridSpan }) => {
+    if (gridSpan < 2) return false;
+    const end = gridColumn + gridSpan;
+    const first = ownerAt(ownership, neighbor, gridColumn)?.cell;
+    const last = ownerAt(ownership, neighbor, end - 1)?.cell;
+    return (
+      first?.gridColumn === gridColumn &&
+      !!last &&
+      first !== last &&
+      last.gridColumn + last.gridSpan === end
+    );
+  });
+}
+
 /**
  * Clearance each authored ROW reserves above its content, per cell, in points.
  *
  * A collapsed horizontal band is charged entirely to the row BELOW it, at the full width of
- * the widest rule painted across the boundary, and the row above is charged nothing. Every
+ * the widest rule reserved across the boundary, and the row above is charged nothing. Every
  * column's stroke then starts at the shared boundary and runs DOWNWARD by its own width, so
  * a wider rule in one column reaches further into the row below without moving the boundary.
  *
@@ -59,6 +85,7 @@ function resolveRowTopBands(
   table: TableBorderBox,
   resolved: readonly (readonly ResolvedCellBorders[])[],
   merged: ReadonlyMap<string, number>,
+  ownership: ColumnOwnershipIndexes,
   columns: number
 ): readonly { readonly band: number; readonly ownsTop: boolean }[] {
   // Painted band width feeding each row, per grid column: the rule published by whichever
@@ -73,7 +100,7 @@ function resolveRowTopBands(
       if (!target) continue;
       for (const segment of resolved[rowIndex]![cellIndex]!.edgeSegments ?? []) {
         if (segment.side !== 'bottom') continue;
-        const width = simpleBandWidthPt(segment.edge);
+        const width = borderExtentPt(segment.edge);
         const end = Math.min(segment.gridEnd, columns);
         for (let column = Math.max(0, segment.gridStart); column < end; column += 1)
           target[column] = Math.max(target[column]!, width);
@@ -85,7 +112,24 @@ function resolveRowTopBands(
   return rows.map((row, rowIndex) => {
     let widest = 0;
     let ownsTop = rowIndex === 0;
+    // Inside w:vMerge (CT_VMerge, ECMA-376 Part 1, 17.4.84), the border grid
+    // omits the seam. For clearance, a row that inherits a visible w:top
+    // (CT_Border, 17.4.74) or splits or joins cells also clears the preceding
+    // member's w:bottom (CT_Border, 17.4.3). Otherwise its own top rules suffice.
+    const above = rows[rowIndex - 1];
+    const shareMergeBand =
+      above &&
+      merged.size > 0 &&
+      row.cells.some((cell) => cell.vMergeContinue) &&
+      (row.cells.some((cell) => !cell.vMergeContinue && cell.borders.top.state === 'omitted') ||
+        spansSeveralCells(row, rowIndex - 1, ownership) ||
+        spansSeveralCells(above, rowIndex, ownership));
     for (const cell of row.cells) {
+      if (shareMergeBand && cell.vMergeContinue) {
+        const member = ownerAt(ownership, rowIndex - 1, cell.gridColumn)?.cell;
+        if (member?.gridColumn === cell.gridColumn && member.gridSpan === cell.gridSpan)
+          widest = Math.max(widest, borderExtentPt(member.borders.bottom));
+      }
       // A row's `w:tblPrEx` (CT_TblPrEx, ECMA-376 §17.4.60) can state `w:tblBorders`
       // (CT_TblBorders, §17.4.39), which replace the table's `w:tblBorders` (§17.4.38) for
       // that row. The rule the row inherits above it is then the exception's `w:insideH`
@@ -196,6 +240,7 @@ export function withTableContentBorders(
       boxes.set(head.id, { ...box, [side]: candidate });
     }
   };
+  let closingRule: Extract<TableBorderSide, { state: 'edge' }> | undefined;
   for (let r = 0; r < rows.length; r++) {
     for (let c = 0; c < rows[r]!.cells.length; c++) {
       const cell = rows[r]!.cells[c]!;
@@ -214,6 +259,15 @@ export function withTableContentBorders(
           }
         } else if (segment.side === 'bottom') {
           const neighborRow = r + (merged.get(cell.id) ?? 1);
+          // The last row needs the widest collapsed w:bottom (CT_Border, ECMA-376 Part 1
+          // §17.4.3) in w:tcBorders (CT_TcBorders, §17.4.66) below its tallest content
+          // (w:trHeight, CT_Height, §17.4.80). A w:vMerge (CT_VMerge, §17.4.84) can
+          // prevent a later row probe. Reserve the band here without changing paint.
+          if (neighborRow === rows.length) {
+            if (!closingRule || segment.edge.widthPt > closingRule.widthPt)
+              closingRule = { state: 'edge', ...segment.edge };
+            continue;
+          }
           for (let column = segment.gridStart; column < segment.gridEnd; column++) {
             const owner = ownerAt(ownership, neighborRow, column);
             const neighbor = owner && rows[neighborRow]?.cells[owner.cellIndex];
@@ -235,7 +289,7 @@ export function withTableContentBorders(
     const side = effectiveBorderSide(cell.borders.left, (cell.rowTableBorders ?? table).insideV);
     return side.state === 'edge' ? side : { state: 'none' };
   };
-  const topBands = resolveRowTopBands(rows, table, resolved, merged, columns);
+  const topBands = resolveRowTopBands(rows, table, resolved, merged, ownership, columns);
   // Content borders answer for the merged head's whole SPAN; band clearance answers for the
   // authored ROW, so a continuation cell carries one and not the other.
   return rows.map((row, index) => {
@@ -256,14 +310,16 @@ export function withTableContentBorders(
         if (cell.vMergeContinue) return { ...cell, topBandClearancePt };
         const contentBorders = boxes.get(cell.id)!;
         const left = cell !== first ? ownLeftRule(cell) : contentBorders.left;
+        const contentBottomIsOuter = index + (merged.get(cell.id) ?? 1) === rows.length;
+        const bottom = contentBottomIsOuter && closingRule ? closingRule : contentBorders.bottom;
         return {
           ...cell,
           topBandClearancePt,
           contentBorders,
-          ...(sameSide(left, contentBorders.left)
+          ...(sameSide(left, contentBorders.left) && sameSide(bottom, contentBorders.bottom)
             ? {}
-            : { insetBorders: { ...contentBorders, left } }),
-          contentBottomIsOuter: index + (merged.get(cell.id) ?? 1) === rows.length,
+            : { insetBorders: { ...contentBorders, left, bottom } }),
+          contentBottomIsOuter,
         };
       }),
     };

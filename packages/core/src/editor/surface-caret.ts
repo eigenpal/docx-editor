@@ -43,7 +43,7 @@ import {
   type SemanticSelection,
   type TextMeasurer,
 } from '@docx-editor.dev/core/layout';
-import { isBottomToTopCaret } from '../layout/table-cell-text-direction.ts';
+import { isVerticalCellCaret } from '../layout/table-cell-text-direction.ts';
 import {
   baselineShiftPtOf,
   DEFAULT_RUN_STYLE,
@@ -61,7 +61,7 @@ interface CaretPlacement {
   readonly left: number;
   readonly top: number;
   readonly height: number;
-  readonly bottomToTop: boolean;
+  readonly verticalCell: boolean;
   /** Identifies the placement, so a repaint in place is told from a real move. */
   readonly key: string;
 }
@@ -319,7 +319,7 @@ export function createSurfaceCaret(
       if (
         line &&
         !line.drawings?.length &&
-        !isBottomToTopCaret(geometry) &&
+        !isVerticalCellCaret(geometry) &&
         (line.spans.length > 0 || line.box.height > 0)
       ) {
         const style = typingStyle();
@@ -368,7 +368,7 @@ export function createSurfaceCaret(
       left: (geometry.x - (scopedOrigin?.x ?? 0)) * currentScale,
       top: (geometry.y - (scopedOrigin?.y ?? 0)) * currentScale,
       height: geometry.height * currentScale,
-      bottomToTop: isBottomToTopCaret(geometry),
+      verticalCell: isVerticalCellCaret(geometry),
       key: `${geometry.pageIndex}:${hostKind}:${geometry.x}:${geometry.y}:${geometry.height}`,
     };
   }
@@ -417,8 +417,8 @@ export function createSurfaceCaret(
     element.style.left = `${at.left}px`;
     element.style.top = `${at.top}px`;
     element.style.height = `${at.height}px`;
-    element.style.transformOrigin = at.bottomToTop ? '0 0' : '';
-    element.style.transform = at.bottomToTop ? 'rotate(-90deg)' : '';
+    element.style.transformOrigin = at.verticalCell ? '0 0' : '';
+    element.style.transform = at.verticalCell ? 'rotate(-90deg)' : '';
     if (element.parentNode !== host) host.append(element);
     // Suppress the native caret only while ours is up, and inline so it beats the
     // `[contenteditable='true']` rule in the stylesheet — pages layer AND scoped story.
@@ -450,8 +450,8 @@ export function createSurfaceCaret(
     const left = origin.left + at.host.clientLeft + at.left;
     const top = origin.top + at.host.clientTop + at.top;
     // A bottom-to-top caret is rotated a quarter turn about its top-left corner.
-    const width = at.bottomToTop ? at.height : 0;
-    const height = at.bottomToTop ? 0 : at.height;
+    const width = at.verticalCell ? at.height : 0;
+    const height = at.verticalCell ? 0 : at.height;
     return { x: left, y: top, left, top, width, height, right: left + width, bottom: top + height };
   }
 

@@ -231,6 +231,35 @@ describe('textboxStoriesInPart after an edit', () => {
     );
   });
 
+  test('a reused row that crosses the scan limit still contributes its first story', () => {
+    const part = documentPart(
+      '<w:tbl><w:tr><w:tc>' +
+        `<w:p>${textbox(paragraph('first'), 1)}</w:p>` +
+        paragraph('between').repeat(20) +
+        `<w:p>${textbox(paragraph('last'), 2)}</w:p>` +
+        '</w:tc></w:tr></w:tbl>'
+    );
+    const table = elementNamed(part.root, W, 'tbl')!;
+    const row = elementNamed(table, W, 'tr')!;
+    const cell = elementNamed(row, W, 'tc')!;
+    const empty = elementNamed(documentPart('<w:p/>').root, W, 'p')!;
+    // Share the padding nodes. Each full row costs 1,000 visits, including the row and cell.
+    const padding = (count: number) => ({
+      ...row,
+      children: [{ ...cell, children: Array.from({ length: count }, () => empty) }],
+    });
+    const full = padding(998);
+    const prefix = Array.from({ length: 999 }, () => full);
+    const before = textboxStoriesInPart(part);
+    expect(before).toHaveLength(2);
+    const edited = withBody(part, [
+      { ...table, children: [...prefix, padding(970), row] } as OoxmlElement,
+    ]);
+    const stories = textboxStoriesInPart(edited);
+    expect(stories).toHaveLength(1);
+    expect(stories[0]).toBe(before[0]);
+  });
+
   test('walks a reused block again when the namespaces in scope change', () => {
     const part = documentPart(`<w:p>${wrappedTextbox(paragraph('wrapped'), 5)}</w:p>`);
     const root = part.root as OoxmlElement;

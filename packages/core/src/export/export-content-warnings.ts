@@ -27,7 +27,7 @@ export interface ExportContentWarning {
    * Content outside a supported layout subset stays preserved in the DOCX.
    * `hyphenation-patterns-unavailable`: the settings part turns on `w:autoHyphenation`
    * (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`), but the patterns of a language that layout needed
-   * failed to load or did not load by the export resource time limit, so those words stay whole.
+   * failed to load or did not load by the export resource time limit.
    */
   readonly code:
     | 'legacy-textbox'

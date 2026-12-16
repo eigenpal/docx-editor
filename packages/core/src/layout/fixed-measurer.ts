@@ -12,6 +12,27 @@ export const FIXED_MEASURER_LINE_HEIGHT = 14;
 /** Cache/diagnostic identity derived from the actual fallback defaults. @public */
 export const FIXED_MEASURER_FINGERPRINT = `fixed:char-width=${FIXED_MEASURER_CHAR_WIDTH}:line-height=${FIXED_MEASURER_LINE_HEIGHT}`;
 
+// Two independent reads can create different measurers with the same metrics.
+const fixedMetrics = new WeakMap<
+  TextMeasurer,
+  { key: string; measure: TextMeasurer['measure']; lineMetrics: TextMeasurer['lineMetrics'] }
+>();
+
+export function fixedMetricsOf(measurer: TextMeasurer): string | undefined {
+  const saved = fixedMetrics.get(measurer);
+  // The host can instrument or extend a measurer. Only pristine instances
+  // are interchangeable. An extended measurer keeps its own identity.
+  if (
+    !saved ||
+    saved.measure !== measurer.measure ||
+    saved.lineMetrics !== measurer.lineMetrics ||
+    Object.getPrototypeOf(measurer) !== Object.prototype ||
+    Reflect.ownKeys(measurer).length !== 2
+  )
+    return undefined;
+  return saved.key;
+}
+
 /**
  * A deterministic measurer for tests and headless use.
  *
@@ -25,7 +46,7 @@ export function createFixedMeasurer(
 ): TextMeasurer {
   // 11pt is the size the base width and height describe; everything else scales from it.
   const scale = (style: ResolvedRunStyle): number => style.fontSizePt / 11;
-  return {
+  const measurer: TextMeasurer = {
     measure: (text, style) => {
       // Advance, then horizontal scaling, then character spacing — the expected order for
       // them, and the order that makes `w:spacing` an absolute per-character addition
@@ -42,4 +63,10 @@ export function createFixedMeasurer(
       return { height, baseline: height * 0.8 };
     },
   };
+  fixedMetrics.set(measurer, {
+    key: `${charWidth}:${lineHeight}`,
+    measure: measurer.measure,
+    lineMetrics: measurer.lineMetrics,
+  });
+  return measurer;
 }

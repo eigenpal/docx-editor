@@ -526,19 +526,20 @@ test('shading that only the original defaults state is cleared after accept', ()
   expectBothLooks(result.bytes, base, revised);
 });
 
-test('a default style that names a Latin font keeps it whole', () => {
+test('a default style that names only the hAnsi theme keeps the ascii face of the defaults', () => {
   const base =
-    defaults('<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>', null) +
+    defaults('<w:rFonts w:ascii="Source Face" w:hAnsi="Source Face"/>', null) +
     normal('<w:rPr><w:rFonts w:hAnsiTheme="majorHAnsi"/></w:rPr>') +
     heading(48);
   const revised =
-    defaults('<w:rFonts w:ascii="Aptos"/>', null) +
+    defaults('<w:rFonts w:ascii="Revised Face"/>', null) +
     normal(
       '<w:pPr><w:keepLines w:val="0"/></w:pPr><w:rPr><w:rFonts w:hAnsiTheme="majorHAnsi"/></w:rPr>'
     ) +
     heading(48);
   const result = compare(base, revised);
-  expect(look(acceptedAndRejected(result.bytes).accepted).font).toBe('Heading Face');
+  // `hAnsiTheme` sets the hAnsi slot only; Latin text keeps the ascii face (§17.3.2.26).
+  expect(look(acceptedAndRejected(result.bytes).accepted).font).toBe('Revised Face');
   expectBothLooks(result.bytes, base, revised, ['body', 'heading']);
 });
 

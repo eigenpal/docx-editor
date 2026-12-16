@@ -2,12 +2,15 @@
 // evaluated at a shape size into flattened polyline subpaths in shape EMU space.
 //
 // Both sources share one definition form: adjust values (avLst), guides (gdLst), a text
-// rectangle and a list of paths. Curves are flattened here, so painters stay polyline-only:
-// arcs and Béziers split until the chord sag is below FLATTEN_TOLERANCE_EMU.
+// rectangle and a list of paths. Keep cubic controls for vector painters alongside the
+// samples that layout uses for bounds, hit tests and wrapping. ECMA-376 Part 1,
+// a:prstGeom (20.1.9.18, CT_PresetGeometry2D), a:custGeom (20.1.9.8, CT_CustomGeometry2D)
+// and a:pathLst (20.1.9.16, CT_Path2DList).
 //
 // Everything is bounded independently of file numbers: guide, path and command counts are
 // capped when a definition is read, and evaluation stops at MAX_GEOMETRY_POINTS.
 
+import { recordArc, recordCubic, type VectorShapePoint } from './drawing-vector-point.ts';
 import { isElement } from './drawing-projection-walk.ts';
 import { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 import { DRAWINGML_MAIN_NAMESPACE_URI, type OoxmlElement } from './ooxml-tree.ts';
@@ -62,10 +65,7 @@ export interface GeometryDefinition {
   readonly paths: readonly GeometryPath[];
 }
 
-export interface GeometryPoint {
-  readonly x: number;
-  readonly y: number;
-}
+export type GeometryPoint = VectorShapePoint;
 
 export interface EvaluatedSubpath {
   readonly points: readonly GeometryPoint[];
@@ -472,9 +472,25 @@ export function evaluateGeometry(
             MAX_CURVE_SEGMENTS,
             Math.max(quarterMinimum, Math.ceil(Math.abs(span) / angleStep), 1)
           );
+          // ECMA-376 Part 1, a:arcTo (20.1.9.4, CT_Path2DArcTo). Join existing samples
+          // with tangent cubics spanning at most 45 degrees. The signed tangent factor
+          // handles reverse sweeps. Scale the ellipse derivatives on each axis separately.
+          const stride = Math.max(1, Math.floor(((Math.PI / 4) * count) / Math.abs(span)));
+          let first = 0;
           for (let index = 1; ok && index <= count * pieces; index += 1) {
             const t = t0 + (span * index) / count;
             ok = emit(cx + rx * Math.cos(t), cy + ry * Math.sin(t));
+            if (!ok || !rx || !ry || !span || (index - first < stride && index < count * pieces))
+              continue;
+            recordArc(
+              state.current!.points,
+              index - first,
+              rx * sx,
+              ry * sy,
+              t0 + (span * first) / count,
+              t
+            );
+            first = index;
           }
           break;
         }
@@ -500,6 +516,24 @@ export function evaluateGeometry(
           for (let index = 1; ok && index <= count; index += 1) {
             const point = bezierPoint(controls, index / count);
             ok = emit(point.x, point.y);
+          }
+          if (ok) {
+            // ECMA-376 Part 1, a:quadBezTo (20.1.9.21, CT_Path2DQuadBezierTo).
+            // Elevate a quadratic exactly: move each endpoint 2/3 toward its control.
+            // a:cubicBezTo (20.1.9.7, CT_Path2DCubicBezierTo) already has both controls.
+            const a = controls[0]!,
+              b = controls[1]!,
+              c = controls[2]!;
+            const first = step.op === 'C' ? b : { x: (a.x + 2 * b.x) / 3, y: (a.y + 2 * b.y) / 3 };
+            const last = step.op === 'C' ? c : { x: (c.x + 2 * b.x) / 3, y: (c.y + 2 * b.y) / 3 };
+            recordCubic(
+              state.current!.points,
+              count,
+              first.x * sx,
+              first.y * sy,
+              last.x * sx,
+              last.y * sy
+            );
           }
           break;
         }

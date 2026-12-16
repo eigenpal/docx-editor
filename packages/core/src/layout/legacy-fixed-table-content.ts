@@ -1,7 +1,8 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import type { TableBorderBox } from './table-borders.ts';
+import { readBorderSide, type TableBorderBox } from './table-borders.ts';
+import { legacyOuterHalfPt } from './legacy-table-border-insets.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { cellSpacingGeometry } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -50,6 +51,31 @@ function repeatsTableProperty(property: OoxmlElement, tableProperties?: OoxmlNod
 }
 
 /**
+ * ECMA-376 Part 1 §17.4.60 w:tblPrEx (CT_TblPrEx) can override w:tblBorders
+ * (§17.4.39, CT_TblBorders) for one row. Horizontal rules and cleared vertical
+ * rules (CT_Border, §§17.4.36, 17.4.13, 17.4.24, ST_Border §17.18.2)
+ * add no width to a shared grid. A visible stroke can also fit when
+ * every cell margin covers its inner half.
+ */
+function fitsSharedMargins(property: OoxmlElement, marginPt = 0): boolean {
+  if (property.localName !== 'tblBorders' || property.namespaceUri !== WML_NAMESPACE_URI)
+    return false;
+  return property.children.every((side) => {
+    if (side.kind === 'textValue') return true;
+    if (side.namespaceUri !== WML_NAMESPACE_URI) return false;
+    if (['top', 'bottom', 'insideH'].includes(side.localName)) return true;
+    if (!['start', 'end', 'left', 'right', 'insideV'].includes(side.localName)) return false;
+    const value = side.attributes.find(
+      (attr) => attr.namespaceUri === WML_NAMESPACE_URI && attr.localName === 'val'
+    )?.value;
+    if (value === 'none' || value === 'nil') return true;
+    if (marginPt <= 0 || (value !== 'single' && value !== 'thick')) return false;
+    const edge = readBorderSide(side);
+    return edge.state === 'edge' && outerBandPt(edge) / 2 <= marginPt;
+  });
+}
+
+/**
  * Row exceptions or grid offsets whose geometry the structure reader does not resolve.
  * An exception that repeats the table's own property changes nothing, and a property
  * revision record keeps only an earlier state, so neither counts.
@@ -63,7 +89,14 @@ export function hasUnsupportedRowGeometry(
   {
     allowGridSkips = false,
     placedRows = false,
-  }: { allowGridSkips?: boolean; placedRows?: boolean } = {}
+    sharedGrid = false,
+    sharedMarginPt,
+  }: {
+    allowGridSkips?: boolean;
+    placedRows?: boolean;
+    sharedGrid?: boolean;
+    sharedMarginPt?: number;
+  } = {}
 ): boolean {
   const tableProperties = table.children.find(
     (child) =>
@@ -77,21 +110,37 @@ export function hasUnsupportedRowGeometry(
     if (++visited > 100_000) return true;
     const node = pending.pop()!;
     if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') continue;
-    if (node.namespaceUri === WML_NAMESPACE_URI && REVISION_RECORDS.has(node.localName)) continue;
-    // Row exceptions are preserved, but the structure reader does not resolve their geometry.
-    // A margin exception is resolved per cell; one stating only top and bottom sides leaves
-    // the leading edge, and so this placement, unchanged.
+    // Row properties live outside cells. Do not spend the row scan budget
+    // on w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69) in a large table.
+    if (
+      node.namespaceUri === WML_NAMESPACE_URI &&
+      (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
+    )
+      continue;
+    // ECMA-376 Part 1 §17.4.41 w:tblCellMar (CT_TblCellMar) in w:tblPrEx
+    // (§17.4.60, CT_TblPrEx) sets margins for one row. A table with a
+    // shared origin applies those margins inside its grid.
     if (
       node.localName === 'tblPrEx' &&
       node.children.some(
         (child) =>
           child.kind !== 'textValue' &&
           !(placedRows && PLACED_EXCEPTIONS.has(child.localName)) &&
+          !(
+            sharedGrid &&
+            node.namespaceUri === WML_NAMESPACE_URI &&
+            fitsSharedMargins(child, sharedMarginPt)
+          ) &&
           !repeatsTableProperty(child, tableProperties) &&
           (['tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'tblLayout'].includes(
             child.localName
           ) ||
             (child.localName === 'tblCellMar' &&
+              !(
+                sharedMarginPt !== undefined &&
+                node.namespaceUri === WML_NAMESPACE_URI &&
+                child.namespaceUri === WML_NAMESPACE_URI
+              ) &&
               child.children.some(
                 (side) => side.kind !== 'textValue' && !VERTICAL_SIDES.has(side.localName)
               )))
@@ -237,6 +286,11 @@ export function legacyFixedTableContentOffset(
     return edge?.state === 'edge' ? edge.widthPt : 0;
   };
   const edgeRule = edgeRow && edgeRuleOf(edgeRow);
+  // ECMA-376 Part 1 §§17.4.38, 17.4.66 w:tblBorders (CT_TblBorders) and
+  // w:tcBorders (CT_TcBorders) supply the side rules. An indented absolute
+  // grid can align its text if the margins cover the inner half of each
+  // dotted or double band, including its gap (ST_Border, §17.18.2).
+  const allowBands = placed && leadingAlignment && indentStated && shape.widthType === 'dxa';
   for (const row of rows) {
     const first = visualLeft(row);
     const last = visualRight(row);
@@ -252,19 +306,24 @@ export function legacyFixedTableContentOffset(
     for (const cell of row.cells) {
       if (cell.vMergeContinue) continue;
       const borders = cell.contentBorders ?? cell.borders;
-      // A row's exception borders leave rows placed alone where they are.
-      if (
+      const differentWidths =
         !(placed && cell.rowTableBorders) &&
         borders.left.state === 'edge' &&
         borders.right.state === 'edge' &&
-        borders.left.widthPt !== borders.right.widthPt
-      )
-        return undefined;
+        borders.left.widthPt !== borders.right.widthPt;
       for (const cellSide of ['left', 'right'] as const) {
         const edge = borders[cellSide];
         const margin = cell.margins[cellSide];
         if (!Number.isFinite(margin) || margin < 0) return undefined;
-        if (edge.state === 'edge' && !['single', 'thick'].includes(edge.style)) return undefined;
+        if (edge.state !== 'edge') continue;
+        if ((edge.style === 'single' || edge.style === 'thick') && (!differentWidths || !edge.line))
+          continue;
+        if (
+          !allowBands ||
+          (edge.style !== 'dotted' && edge.line !== 'double') ||
+          margin < outerBandPt(edge) / 2
+        )
+          return undefined;
       }
     }
   }
@@ -278,7 +337,7 @@ export function legacyFixedTableContentOffset(
   const inset = spaced
     ? spacedContentInsetPt(rows, edge, side, shape, tableBorders!)
     : leadingAlignment && rule.state === 'edge'
-      ? Math.max(leading, rule.widthPt / 2)
+      ? Math.max(leading, placed ? legacyOuterHalfPt(rule, rule.widthPt / 2) : rule.widthPt / 2)
       : leading;
   if (inset === undefined) return undefined;
   return side === 'left' && inset !== 0 ? -inset : inset;

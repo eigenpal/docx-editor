@@ -14,7 +14,7 @@ import { withoutTrailingZeroWidthSpaces } from './trailing-spaces.ts';
 import { authoredCjkGapMetric } from './cjk-auto-spacing-metric-port.ts';
 import { knownFamilyReverseGap } from './authored-average-widths.ts';
 import { opensWithWidenedSpaces } from './balanced-line-start.ts';
-import { isBalancedSpace } from './balanced-space-widths.ts';
+import { isBalancedSpace, unwidenedStyle } from './balanced-space-widths.ts';
 import { balancedStretchRatio } from './balanced-space-stretch.ts';
 import { PICTURE_CHAR } from './line-picture-alignment.ts';
 
@@ -40,17 +40,20 @@ const SPACES_ONLY = /^ +​*$/u;
 /**
  * Which spans of a justified line (`w:jc`, CT_Jc, ECMA-376 Part 1 §17.3.1.13) keep the
  * advance of their closing space when a rule without a floor shrinks the line's spaces: the
- * spaces before the line's first character, and a space directly before or after an inline
+ * spaces before the first word, and a space directly before or after an inline
  * object (`w:drawing`, CT_Drawing, §17.3.3.9), which takes one model unit at each offset in
  * `objects`. These spaces still stretch when the line stretches. Null when every space lends.
+ * A w:tab (CT_Empty, ECMA-376 Part 1, 17.3.3.32) advances to a new origin.
+ * Leading spaces in w:t (CT_Text, 17.3.3.31) start there after the last tab.
  */
 function edgeSpaces(
   spans: readonly StyleSpanRecord[],
-  objects: ReadonlySet<number> | undefined
+  objects: ReadonlySet<number> | undefined,
+  afterTab: number
 ): ((index: number) => boolean) | null {
-  let leadingEnd = 0;
+  let leadingEnd = afterTab;
   while (leadingEnd < spans.length && SPACES_ONLY.test(spans[leadingEnd]!.text)) leadingEnd += 1;
-  if (leadingEnd === 0 && !objects?.size) return null;
+  if (leadingEnd === afterTab && !objects?.size) return null;
   return (index) => {
     if (index < leadingEnd) return true;
     if (!objects?.size) return false;
@@ -63,11 +66,12 @@ function edgeSpaces(
 }
 
 /**
- * Whether a candidate ends at the break after a hyphen inside a word ("well-" of
- * "well-known"). That fragment can borrow inter-word space as a whole word does.
+ * A written hyphen after a letter or digit in w:t (CT_Text, ECMA-376 Part 1
+ * §17.3.3.31) can end the line. Justification (w:jc, CT_Jc, §17.3.1.13,
+ * ST_Jc, §17.18.44) can narrow the spaces between words to fit that fragment.
  */
 export function endsAtHyphenBreak(candidate: string): boolean {
-  return /\p{L}[-‐]$/u.test(candidate);
+  return /[\p{L}\p{Nd}][-‐]$/u.test(candidate);
 }
 
 /**
@@ -86,10 +90,13 @@ export function createShrinkProbe<Zone>(
     const active = zones();
     if (active.length === 0) return undefined;
     if (paragraphRtl) return Infinity;
+    const passages = intervals(active);
+    // A pen past the end of the last passage, after spaces that shrink, is still in it.
+    const last = passages.at(-1);
+    if (last && penX >= last.end) return last.start;
     return (
-      intervals(active).find(
-        (interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001
-      )?.start ?? Infinity
+      passages.find((interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001)
+        ?.start ?? Infinity
     );
   };
 }
@@ -116,6 +123,14 @@ function capacity(
 ): number {
   // The spaces of a fitted group keep the group's own spacing.
   if (span.lineEndWhitespace || span.equation || fitTextGroupOf(span) !== undefined) return 0;
+  // Under w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+  // §17.15.3.3), the added advance belongs to the balanced space. Keep it
+  // when testing line fit and when positioning the accepted line.
+  if (
+    floorKind === 'quarterEm' &&
+    span.style.characterSpacingPt > unwidenedStyle(span.style).characterSpacingPt
+  )
+    return 0;
   const style = styleForFontSlot(span.style, span.fontSlot);
   // A face whose space is no wider than its floor lends nothing: answer before the text
   // tests, so a line in such a face pays one lookup per span.
@@ -149,11 +164,13 @@ function lendingCapacity(
   return keepsBalancedSpaces && space > 0 && isBalancedSpace(span) ? 0 : space;
 }
 
-/** Space floors by face style and kind; one style serves every span and line that uses it. */
-const spaceFloors = new WeakMap<
-  ResolvedRunStyle,
-  Partial<Record<SpaceShrinkFloor, { value: number | undefined; noRoom: boolean }>>
->();
+// A w:jc line (CT_Jc, ECMA-376 Part 1 §17.3.1.13) must use the active
+// font metrics. A preview and a resolved face can share the exact same run
+// style, but have different space widths and different limits on compression.
+type SpaceFloors = Partial<
+  Record<SpaceShrinkFloor, { value: number | undefined; noRoom: boolean }>
+>;
+const spaceFloors = new WeakMap<TextMeasurer, WeakMap<ResolvedRunStyle, SpaceFloors>>();
 
 /**
  * The narrowest a space of `style` may become, and whether it is at least the face's plain
@@ -165,8 +182,10 @@ function spaceFloor(
   measurer: TextMeasurer,
   kind: SpaceShrinkFloor
 ): { value: number | undefined; noRoom: boolean } {
-  let byKind = spaceFloors.get(style);
-  if (!byKind) spaceFloors.set(style, (byKind = {}));
+  let byStyle = spaceFloors.get(measurer);
+  if (!byStyle) spaceFloors.set(measurer, (byStyle = new WeakMap()));
+  let byKind = byStyle.get(style);
+  if (!byKind) byStyle.set(style, (byKind = {}));
   let known = byKind[kind];
   if (!known) {
     const value =
@@ -184,53 +203,51 @@ function spaceFloor(
   return known;
 }
 
-/**
- * The spaces clipped at the margin just before span `end`, each at its natural advance and
- * without its line-end mark, with its index. A word that joins the line stands after them, so
- * they are inside the line again.
- */
-function clippedSpacesBefore(
-  spans: readonly StyleSpanRecord[],
-  end: number,
-  first: number,
-  measurer: TextMeasurer
-): (StyleSpanRecord & { readonly index: number })[] {
-  const restored: (StyleSpanRecord & { readonly index: number })[] = [];
-  for (let index = end - 1; index >= first && spans[index]!.lineEndWhitespace; index -= 1) {
-    const { lineEndWhitespace: _clipped, ...span } = spans[index]!;
-    const style = styleForFontSlot(span.style, span.fontSlot);
-    const width = Math.max(span.box.width, measureDisplayText(span.text, style, measurer));
-    restored.push({ ...span, index, box: { ...span.box, width } });
-  }
-  return restored;
+/** Find the spaces clipped at the margin immediately before the next word. */
+function clippedStart(spans: readonly StyleSpanRecord[], end: number, first: number): number {
+  let start = end;
+  while (start > first && spans[start - 1]!.lineEndWhitespace) start -= 1;
+  return start;
+}
+
+/** Restore a space without changing the pending line during a fit check. */
+function restoreSpace(clipped: StyleSpanRecord, measurer: TextMeasurer): StyleSpanRecord {
+  const { lineEndWhitespace: _clipped, ...span } = clipped;
+  const style = styleForFontSlot(span.style, span.fontSlot);
+  const width = Math.max(span.box.width, measureDisplayText(span.text, style, measurer));
+  return { ...span, box: { ...span.box, width } };
+}
+
+// A punctuation mark can continue the word that starts at the last clipped space.
+// Include that space in both the fit check and the accepted line. The legacy rule
+// always uses the original word boundary.
+function spaceEnd(spans: readonly StyleSpanRecord[], start: number, rule: SpaceShrinkRule): number {
+  return !rule.everyAlignment && spans.at(-1)?.lineEndWhitespace ? spans.length : start;
 }
 
 /**
- * Mark a line that kept a word under the legacy rule as one that compresses its spaces. The
- * spaces clipped at the margin before span `end` take their natural advance back, as the word
- * now stands after them, so that they shrink with the line's other spaces. Later spans move
- * right by the same amount. Answers the width the line gains.
+ * Once a word joins a justified line (w:jc, CT_Jc, ECMA-376 Part 1 §17.3.1.13),
+ * the preceding spaces in w:t (CT_Text, §17.3.3.31) are internal. Restore
+ * their widths before sharing the reduction across the line. Only legacy
+ * compression sets a space floor for other alignments.
  */
 export function compressLineSpaces(
   line: { spans: StyleSpanRecord[]; width: number; compressesSpaces?: SpaceShrinkFloor },
-  end: number,
+  start: number,
   measurer: TextMeasurer,
-  floor: SpaceShrinkFloor
+  rule: SpaceShrinkRule
 ): number {
-  line.compressesSpaces = floor;
+  if (rule.floor) line.compressesSpaces = rule.floor;
   const spans = line.spans;
+  const end = spaceEnd(spans, start, rule);
+  const first = clippedStart(spans, end, 0);
+  if (first === end) return 0;
   let gained = 0;
-  const restored = clippedSpacesBefore(spans, end, 0, measurer).reverse();
-  if (restored.length === 0) return 0;
-  for (let index = restored[0]!.index; index < spans.length; index += 1) {
-    const span = spans[index]!;
-    const space = restored.find((candidate) => candidate.index === index);
-    const box = { ...span.box, x: span.box.x + gained };
-    if (space) {
-      const { index: _index, ...plain } = space;
-      gained += space.box.width - span.box.width;
-      spans[index] = { ...plain, box: { ...box, width: space.box.width } };
-    } else spans[index] = { ...span, box };
+  for (let index = first; index < spans.length; index += 1) {
+    const original = spans[index]!;
+    const span = index < end ? restoreSpace(original, measurer) : original;
+    spans[index] = gained ? { ...span, box: { ...span.box, x: span.box.x + gained } } : span;
+    gained += span.box.width - original.box.width;
   }
   line.width += gained;
   return gained;
@@ -319,7 +336,8 @@ export function spaceShrinkFit(
     )
   )
     return false;
-  const first = Math.max(passageFirst, firstShrinkSlot(spans));
+  const afterTab = firstShrinkSlot(spans);
+  const first = Math.max(passageFirst, afterTab);
   const visible = measureDisplayText(
     ownSpace ? withoutSpaceSlot(candidate) : candidate,
     style,
@@ -334,26 +352,29 @@ export function spaceShrinkFit(
   // A space at the balanced width lends nothing, but the shorter line still stretches it, and
   // it still hangs at full width after the last word.
   const keepsBalancedSpaces = rule.keepsBalancedSpaces === true;
-  const beforeEnd = Math.max(first, Math.min(wordStart, spans.length));
+  const beforeEnd = Math.max(first, Math.min(spaceEnd(spans, wordStart, rule), spans.length));
   const capacities: number[] = [];
   let budget = 0;
   // A space that keeps its advance lends nothing, but the cost test below still spreads the
   // shrink over it, and the shorter line still stretches it.
-  const keeps = rule.floor === undefined ? edgeSpaces(spans, word.objects) : null;
+  const keeps = rule.floor === undefined ? edgeSpaces(spans, word.objects, afterTab) : null;
+  const clipped = clippedStart(spans, beforeEnd, first);
   let kept = 0;
+  let restoredWidth = 0;
   for (let index = first; index < spans.length; index += 1) {
-    const space = capacity(spans[index]!, measurer, rule.limit, rule.floor);
+    const original = spans[index]!;
+    // The fit must include the full width of internal spaces. If the word wraps,
+    // the shorter line still ends before those spaces.
+    const span =
+      index >= clipped && index < beforeEnd ? restoreSpace(original, measurer) : original;
+    restoredWidth += span.box.width - original.box.width;
+    const space = capacity(span, measurer, rule.limit, rule.floor);
     capacities.push(space);
-    const lends = lendingCapacity(spans[index]!, space, keepsBalancedSpaces);
+    const lends = lendingCapacity(span, space, keepsBalancedSpaces);
     if (keeps?.(index)) kept += lends;
     else budget += lends;
   }
-  if (rule.everyAlignment)
-    for (const space of clippedSpacesBefore(spans, beforeEnd, first, measurer)) {
-      // Inside the line again, the space takes back its natural advance and lends as any other.
-      needed += space.box.width - spans[space.index]!.box.width;
-      budget += capacity(space, measurer, rule.limit, rule.floor);
-    }
+  needed += restoredWidth;
   // The spaces shrink to at most their limit: past it, only a mark that hangs can make room.
   const markInside = needed <= budget + 0.001;
   if (!markInside && (!rule.hangsMarks || mark <= 0 || needed - mark > budget + 0.001))
@@ -373,8 +394,15 @@ export function spaceShrinkFit(
     beforeSpaces += capacities[index - first]! / rule.limit;
   }
   const existingSpaces = beforeSpaces - terminalSpace;
-  if (existingSpaces <= 0) return false;
-  const shorterSlack = Math.max(0, available - wordStartWidth + terminalSpace);
+  // A shorter line of one word has no space to stretch, so any shrink within the limit costs
+  // less than it: a justified cell line keeps its second word when its one space gives up at
+  // most a quarter of its advance.
+  // A line of tabs and spaces alone keeps no word to stretch against, so its first word wraps.
+  if (existingSpaces <= 0) {
+    const holdsWord = spans.slice(first, beforeEnd).some((span) => /[^\s]/u.test(span.text));
+    return holdsWord ? (markInside ? 'inside' : 'hangs') : false;
+  }
+  const shorterSlack = Math.max(0, available - wordStartWidth - restoredWidth + terminalSpace);
   // With balanced spaces, the shorter line widens its narrower spaces first.
   const expansion =
     (keepsBalancedSpaces
@@ -492,7 +520,7 @@ export function shrinkJustifiedSpans(
   if (floor === undefined)
     for (const span of spans)
       if (span.text === PICTURE_CHAR) (objects ??= new Set()).add(span.range.start);
-  const keeps = floor === undefined ? edgeSpaces(spans, objects) : null;
+  const keeps = floor === undefined ? edgeSpaces(spans, objects, first) : null;
   // Admission kept `needed` within the paragraph's rule; equal shares never pass a quarter.
   const capacities = spans.map((span, index) =>
     index >= first && index < slotEnd && !keeps?.(index)

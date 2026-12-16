@@ -151,12 +151,13 @@ If you attach the editor to your own scroll container instead of `DocxEditor.Vie
 
 ## Configure PDF fonts
 
-PDF export keeps Arabic joining and writes Arabic, Persian, and Hebrew text in logical order. Default fallback fonts cover Arabic and Hebrew.
+PDF export keeps Arabic letters joined. Default fallback fonts cover Arabic and Hebrew. If the italic face lacks Arabic, fallback tries the same family's upright face at the requested weight. The editor and PDF export keep the slant.
 
 Browser fonts do not configure the PDF server. For server fonts, see [Configure PDF fonts](/docs/2.x/export/pdf/fonts).
 
 ## Limits
 
+- Some PDF readers reverse the letters when you copy a lam-alef ligature alone on a line.
 - The editor has no command to add or remove `w:bdo` or `w:dir` wrappers. Saving keeps existing wrappers.
 - A paragraph with a positional tab (`w:ptab`) keeps LTR order for its text.
 - Kerning and cursive offsets across formatting run boundaries are not applied.

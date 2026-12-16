@@ -523,6 +523,7 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
             declaresScript: AliasDeclaresScript;
             /** The alias of the text face for Latin characters only, which leads the stack. */
             textFallbackAlias?: () => string | undefined;
+            arabicUprightAlias?: (alias: string, weight: number) => string | undefined;
           }
         | null
         | undefined
@@ -531,7 +532,8 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
         lookup,
         demand.families().map((family) => faces?.alias(family)),
         faces ? (alias, script) => faces.declaresScript(alias, script) : undefined,
-        demand.has(TEXT_GLYPH_FALLBACK_FAMILY) ? faces?.textFallbackAlias?.() : undefined
+        demand.has(TEXT_GLYPH_FALLBACK_FAMILY) ? faces?.textFallbackAlias?.() : undefined,
+        faces?.arabicUprightAlias
       ),
     /**
      * Apply the family rules to one answer of the host. `key` names the document load and font

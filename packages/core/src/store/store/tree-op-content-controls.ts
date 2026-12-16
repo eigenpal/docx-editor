@@ -47,6 +47,7 @@ import {
   contentControlContentNodeOf,
   contentControlPropertiesContainerOf,
   contentControlPropertiesOf,
+  controlAccessProperties,
   contentControlsIn,
   lockForbidsEdit,
   lockForbidsRemoval,
@@ -90,6 +91,7 @@ import { scopedRevisionRoot } from './tree-op-revision-scope.ts';
 import { encloses, intersects } from './control-span-overlap.ts';
 import { strikesWholeControl } from './tree-op-control-strike.ts';
 import { holdsRevisionContainer } from './revision-container-presence.ts';
+import { pathsToSparseTargets } from './node-ancestors.ts';
 import {
   changesOnlyLockFreeParagraphProperties,
   restoresOnlyLockFreeParagraphProperties,
@@ -197,9 +199,7 @@ export function enclosingContentControls(part: OoxmlPart, nodeId: string): reado
 /** The lock in force at a node: every enclosing control's, resolved conservatively. */
 export function contentControlLockAt(part: OoxmlPart, nodeId: string): ContentControlLock {
   return resolveContentControlLock(
-    enclosingContentControls(part, nodeId).map(
-      (control) => contentControlPropertiesOf(control).lock
-    )
+    enclosingContentControls(part, nodeId).map((control) => controlAccessProperties(control).lock)
   );
 }
 
@@ -650,7 +650,7 @@ interface ResolvedReach {
 const NOTHING: ResolvedReach = { touches: [], unprotected: [] };
 
 function locksOf(chain: readonly OoxmlNode[]): readonly ContentControlLock[] {
-  return chain.map((control) => contentControlPropertiesOf(control).lock);
+  return chain.map((control) => controlAccessProperties(control).lock);
 }
 
 /** Each control of a chain, outermost first, edited and not removed, with its own locks. */
@@ -771,23 +771,26 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
           ? insertionLandingNodeId(targetNode, target.range.start, null, target.bias)
           : targetNode.id;
       const controls = enclosingContentControls(part, landing);
-      touches.push(...editedChain(controls));
       if (controls.length === 0) unprotected.push(target.nodeId);
+      else touches.push(...editedChain(controls));
       continue;
     }
     const chain = enclosingContentControls(part, target.nodeId);
-    const enclosing = chain.filter((node) => node.id !== target.nodeId);
-    touches.push(...editedChain(enclosing));
+    const enclosing = chain.length ? chain.filter((node) => node.id !== target.nodeId) : chain;
+    if (enclosing.length) touches.push(...editedChain(enclosing));
     const node = targetNode;
     if (!node || node.kind === 'textValue') {
       if (enclosing.length === 0) unprotected.push(target.nodeId);
       continue;
     }
-    const inherited = locksOf(enclosing);
-
     // Controls INSIDE the named node. A removal takes them with it; a restructuring moves them;
     // and a range addresses the ones whose own characters it overlaps.
     const inside = contentControlsIn(node);
+    if (!inside.length) {
+      if (!enclosing.length) unprotected.push(target.nodeId);
+      continue;
+    }
+    const inherited = locksOf(enclosing);
     // Built only for a paragraph that actually holds a control, because this runs on the path a
     // keystroke takes and nearly every paragraph holds none.
     let offsets: ParagraphOffsetIndex | null = null;
@@ -927,10 +930,14 @@ function resolveRevisionReach(
     ...(siteNodeIds === undefined ? {} : { siteNodeIds }),
     ...(scopeRootId === undefined ? {} : { scopeRootId }),
   });
+  // isRevisionNode requires a named site when the op supplies ids. Keep
+  // its entire enclosing w:sdt chain (CT_SdtRun, §17.5.2.31). Removed
+  // wrappers and structural changes still inspect every control below.
+  const paths = siteNodeIdSet && pathsToSparseTargets(part, siteNodeIdSet);
   let seen = 0;
   const walk = (node: OoxmlNode, controls: readonly OoxmlNode[]): void => {
     if (node.kind === 'textValue' || seen > MAX_REVISION_NODES) return;
-    if (!holdsRevisionContainer(node)) return;
+    if (paths ? !paths.has(node.id) : !holdsRevisionContainer(node)) return;
     // A row or cell the decision removes whole takes its controls along: their removal is asked
     // below, and the changes inside them edit nothing that survives.
     if (structural.get(node.id) === true) return;
@@ -1006,22 +1013,33 @@ function resolveRevisionReach(
 /** Bounds the revision scan the way every other file-driven walk in this module is bounded. */
 const MAX_REVISION_NODES = 50_000;
 
-/**
- * Whether a lock refuses an op, checked before any tree work.
- *
- * Resolved from the op's REACH rather than from a list of op names: a template that locks a field
- * means the field, and a caller who could still restyle it, renumber it, accept a tracked change
- * inside it or retarget the link it holds has not been stopped by anything.
- */
-export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeOpRejection | null {
-  if (isTableStructureOp(op)) {
+// A w:lock (CT_Lock, §17.5.2.23) and a w:dataBinding (CT_DataBinding,
+// §17.5.2.6) ask different questions about the same controls. Resolve
+// the op once, lazily, and keep the result only for these two checks.
+export function contentControlEditRefusal(
+  part: OoxmlPart,
+  op: TreeDocOp,
+  skipLock = false
+): TreeOpRejection | null {
+  if (!skipLock && isTableStructureOp(op)) {
     const refusal = tableStructureLockRefusal(part, op);
     if (refusal) return refusal;
   }
-  // Alignment, indents, and spacing place the paragraph around the locked text; binding and
-  // forms checks still run.
-  if (changesOnlyLockFreeParagraphProperties(part, op)) return null;
   const reach = treeOpReach(op);
+  let resolved: ResolvedReach | undefined;
+  // Alignment, indents, and spacing place the paragraph around the locked text.
+  if (!skipLock && !changesOnlyLockFreeParagraphProperties(part, op)) {
+    resolved = resolveReach(part, reach);
+    const refusal = contentControlLockRefusal(reach, resolved.touches);
+    if (refusal) return refusal;
+  }
+  return contentControlBindingRefusal(part, op, reach, resolved);
+}
+
+function contentControlLockRefusal(
+  reach: TreeOpReach,
+  touches: readonly ControlTouch[]
+): TreeOpRejection | null {
   // Changing a control's METADATA and REMOVING it are refused by different halves of `ST_Lock`
   // than an edit is — `contentLocked` protects the contents and lets the control go, `sdtLocked`
   // the reverse — and each is resolved in the applier that already holds the control. A write
@@ -1033,7 +1051,7 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
   const namedControlAnswersForItself = reach.kind === 'control' && reach.intent !== 'value';
   // A control nested in one being removed goes with it, so only its removal half is asked.
   const removingNamedControl = reach.kind === 'control' && reach.intent === 'removal';
-  for (const touch of resolveReach(part, reach).touches) {
+  for (const touch of touches) {
     if ((namedControlAnswersForItself && !touch.discarded) || touch.keepsContent) continue;
     const resolved = resolveContentControlLock(touch.locks);
     if (touch.discarded && removingNamedControl) {
@@ -1072,16 +1090,13 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
  * but as the collateral of one about something else. A script that means to drop a bound field
  * can still name it and delete it.
  */
-export function contentControlBindingRefusal(
+function contentControlBindingRefusal(
   part: OoxmlPart,
-  op: TreeDocOp
+  op: TreeDocOp,
+  reach: TreeOpReach,
+  resolved: ResolvedReach | undefined
 ): TreeOpRejection | null {
-  const reach = treeOpReach(op);
-  // Metadata and removal do not touch the NAMED control's bound value. A VALUE write does, and is
-  // refused here rather than left to an applier: `setContentControlValue` has one that answers
-  // this, but an insertion that merely NAMES the control it writes into reaches the same content
-  // through the ordinary text path, where no applier was looking. Either way, a bound control
-  // discarded along with the content is answered below whatever the intent was.
+  // Metadata and removal leave the named control's value alone.
   const namedControlAnswersForItself = reach.kind === 'control' && reach.intent !== 'value';
   // A document-scoped op does not write the bound value either: page setup and note settings
   // cannot desync a custom XML part, and refusing them would make a bound field freeze the
@@ -1093,7 +1108,7 @@ export function contentControlBindingRefusal(
   }
   // The binding mirrors text, so paragraph properties stay free (`bound-paragraph-properties.ts`).
   if (writesOnlyParagraphProperties(op)) return null;
-  for (const touch of resolveReach(part, reach).touches) {
+  for (const touch of (resolved ?? resolveReach(part, reach)).touches) {
     if (namedControlAnswersForItself && !touch.discarded) continue;
     if (touch.removed || touch.paragraphPropertiesOnly) continue;
     if (isBoundContentControl(touch.control)) return 'bound';
@@ -1644,7 +1659,7 @@ export function applySetContentControlProperties(
     ? resolveContentControlLock(
         enclosingContentControls(part, control.id)
           .slice(0, -1)
-          .map((ancestor) => contentControlPropertiesOf(ancestor).lock)
+          .map((ancestor) => controlAccessProperties(ancestor).lock)
       )
     : lock;
   if (lockForbidsEdit(effective) || lockForbidsRemoval(effective))

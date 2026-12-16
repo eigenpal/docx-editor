@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Exercise packed artifacts outside workspace aliases. Build PDF, Pro, and Markdown first.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -241,6 +241,118 @@ async function main(pdf) {
     );
     for (const script of ['cjk.cjs', 'cjk.mjs']) process.stdout.write(run('node', [script]));
   }
+  // A Next.js route set up as docs/integrations.md says: the converter external, built by
+  // Turbopack (the default) and webpack, then served, with one conversion direct and one through
+  // the worker pool. Node.js alone does not catch what a bundler reads: 2.45.0 passed every check
+  // above while Turbopack refused to build any app that imported it.
+  const app = path.join(temporary, 'next-app');
+  mkdirSync(path.join(app, 'app/api/convert'), { recursive: true });
+  writeFileSync(
+    path.join(app, 'package.json'),
+    JSON.stringify({ private: true, scripts: { build: 'next build' } })
+  );
+  run(
+    'npm',
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      ...tarballs,
+      'next',
+      'react',
+      'react-dom',
+    ],
+    app
+  );
+  writeFileSync(
+    path.join(app, 'next.config.mjs'),
+    `export default {
+  serverExternalPackages: [
+    '@docx-editor.dev/docx-to-pdf',
+    '@docx-editor.dev/core',
+    '@docx-editor.dev/fonts',
+    '@docx-editor.dev/fonts-cjk',
+  ],
+};
+`
+  );
+  writeFileSync(
+    path.join(app, 'app/layout.js'),
+    'export default function Layout({ children }) {\n  return <html lang="en"><body>{children}</body></html>;\n}\n'
+  );
+  writeFileSync(
+    path.join(app, 'app/page.js'),
+    'export default function Page() {\n  return null;\n}\n'
+  );
+  writeFileSync(
+    path.join(app, 'app/api/convert/route.js'),
+    `import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createPdfExportPool, exportPdf } from '@docx-editor.dev/docx-to-pdf';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const source = await readFile(path.join(process.cwd(), 'document.docx'));
+  const direct = await exportPdf(source, { useSystemFonts: false });
+  const pool = createPdfExportPool({ workers: 1 });
+  try {
+    const pooled = await pool.exportPdf(source, { useSystemFonts: false });
+    return Response.json({ direct: direct.pageCount, pooled: pooled.pageCount });
+  } finally {
+    await pool.close();
+  }
+}
+`
+  );
+  writeFileSync(
+    path.join(app, 'document.docx'),
+    readFileSync(path.join(consumer, 'document.docx'))
+  );
+  const nextEnv = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' };
+  const nextBin = path.join(app, 'node_modules/next/dist/bin/next');
+  for (const args of [['build', '--webpack'], ['build']]) {
+    const built = spawnSync(process.execPath, [nextBin, ...args], {
+      cwd: app,
+      env: nextEnv,
+      encoding: 'utf8',
+      timeout: 300_000,
+    });
+    if (built.error || built.status !== 0)
+      throw new Error(
+        `next ${args.join(' ')} failed: ${built.error ?? ''}\n${built.stdout}\n${built.stderr}`
+      );
+  }
+  // Turbopack built last, so `next start` serves its output.
+  const port = 3800 + Math.floor(Math.random() * 100);
+  const server = spawn(process.execPath, [nextBin, 'start', '--port', String(port)], {
+    cwd: app,
+    env: nextEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  server.stdout.on('data', (chunk) => (log += chunk));
+  server.stderr.on('data', (chunk) => (log += chunk));
+  try {
+    let body;
+    for (const deadline = Date.now() + 90_000; Date.now() < deadline && server.exitCode === null;) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/api/convert`);
+        body = { status: response.status, text: await response.text() };
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    assert.ok(body, `next start never answered\n${log}`);
+    assert.equal(body.status, 200, `${body.text}\n${log}`);
+    assert.deepEqual(JSON.parse(body.text), { direct: 1, pooled: 1 });
+  } finally {
+    server.kill();
+  }
+  console.log('Packed PDF Next.js consumer (Turbopack and webpack, direct and pool) passed');
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

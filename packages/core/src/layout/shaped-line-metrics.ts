@@ -1,3 +1,4 @@
+import { substituteLineBox } from './authored-line-boxes.ts';
 import { cjkLineMetrics } from './cjk-line-metrics.ts';
 import type { ResolvedFont } from './font-resource.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -10,6 +11,17 @@ import {
 import type { TextShaper } from './shaped-run.ts';
 import { faceLineGapPt, takesLegacyLineGap } from './times-new-roman-leading.ts';
 import { sameFontFamily } from '../store/package/default-font-faces.ts';
+
+/** The external leading above the baseline that each cached face answer holds, in points. */
+const faceLineGaps = new WeakMap<object, number>();
+
+/**
+ * The part of a line-metrics answer's ascent that is the face's line gap, or 0 when the answer
+ * does not come from a measured face. The glyph band of the face is the rest of the box.
+ */
+export function lineGapOf(metrics: { readonly height: number; readonly baseline: number }) {
+  return faceLineGaps.get(metrics) ?? 0;
+}
 
 /** Half-point keys are integers, so a half step marks the named-face entry of a size. */
 const NAMED_FACE_KEY = 0.5;
@@ -94,7 +106,13 @@ export function createShapedLineMetrics(
 
     let metrics: { height: number; baseline: number };
     let scalable = true;
-    const substitutionMetrics = font.substitution?.lineMetrics;
+    // A host can supply a width-compatible alias without specifying its line box.
+    // Keep the requested family's box unless the host supplied metrics or synthesized
+    // another style of the same family (ECMA-376 Part 1 §17.8.2, w:rFonts,
+    // CT_Fonts, §17.3.2.26).
+    const sub = font.substitution;
+    const substitutionMetrics =
+      sub && (sub.lineMetrics ?? substituteLineBox(sub.requested.family, sub.resolved.family));
     if (substitutionMetrics) {
       const baseSizePt = halfPoints / 2;
       metrics = {
@@ -147,14 +165,16 @@ export function createShapedLineMetrics(
         );
         const height = faceBox + lineGap;
         if (height > 0) {
+          const faceMetrics = { height, baseline: ascent * squeeze + lineGap };
           metrics = cjkLineMetrics(
             font,
             baseSizePt,
-            { height, baseline: ascent * squeeze + lineGap },
+            faceMetrics,
             lineGap,
             2 / baseEnvironment.fixedPointScale,
             namedFace
           );
+          if (metrics === faceMetrics && lineGap > 0) faceLineGaps.set(metrics, lineGap);
         } else {
           metrics = fallback.lineMetrics(style);
           scalable = false;

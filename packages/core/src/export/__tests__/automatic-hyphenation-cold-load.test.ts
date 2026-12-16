@@ -26,27 +26,47 @@ afterAll(() => installHyphenationProvider(null));
 const run = (text: string, lang: string) =>
   `<w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
-function document(settings = '<w:autoHyphenation/>'): Uint8Array {
+type NoteStory = 'footnote' | 'endnote';
+
+function document(settings = '<w:autoHyphenation/>', note?: NoteStory): Uint8Array {
   const body =
     `<w:p>${run('Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt', 'de-DE')}</w:p>` +
     '<w:tbl><w:tblPr><w:tblW w:w="2200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid>' +
     `<w:tr><w:tc><w:p>${run('Et stort forsikringsselskap og arbeidsmarkedsdepartementet', 'nb-NO')}</w:p></w:tc></w:tr></w:tbl>` +
-    '<w:p/>';
+    (note ? `<w:p><w:r><w:${note}Reference w:id="1"/></w:r></w:p>` : '<w:p/>');
   const header = `<w:p>${run('Et forsikringsselskab og arbejdsmarkedet', 'da-DK')}</w:p>`;
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         `<Override PartName="/word/document.xml" ContentType="${MAIN}.document.main+xml"/>` +
         `<Override PartName="/word/settings.xml" ContentType="${MAIN}.settings+xml"/>` +
-        `<Override PartName="/word/header1.xml" ContentType="${MAIN}.header+xml"/></Types>`
+        `<Override PartName="/word/header1.xml" ContentType="${MAIN}.header+xml"/>` +
+        (note
+          ? `<Override PartName="/word/${note}s.xml" ContentType="${MAIN}.${note}s+xml"/>`
+          : '') +
+        '</Types>'
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/>` +
-        `<Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/></Relationships>`
+        `<Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/>` +
+        (note ? `<Relationship Id="rId3" Type="${R}/${note}s" Target="${note}s.xml"/>` : '') +
+        '</Relationships>'
     ),
+    ...(note
+      ? {
+          [`word/${note}s.xml`]: strToU8(
+            `<w:${note}s xmlns:w="${W}"><w:${note} w:id="1"><w:p>` +
+              run(
+                'Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt',
+                'de-DE'
+              ) +
+              `</w:p></w:${note}></w:${note}s>`
+          ),
+        }
+      : {}),
     'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}">${settings}</w:settings>`),
     'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header}</w:hdr>`),
     'word/document.xml': strToU8(
@@ -58,13 +78,15 @@ function document(settings = '<w:autoHyphenation/>'): Uint8Array {
   });
 }
 
-async function exportedLines(): Promise<string> {
-  const opened = openDocumentForExport(document());
+async function exportedLines(note?: NoteStory): Promise<string> {
+  const opened = openDocumentForExport(document(undefined, note));
   if (!opened.ok) throw new Error('The document did not open');
   try {
     const layout = await opened.session.layout();
     const spans: string[] = [];
-    forEachSemanticSpan(layout, ({ span }) => spans.push(span.text));
+    forEachSemanticSpan(layout, ({ story, span }) => {
+      if (!note || story === note) spans.push(span.text);
+    });
     return spans.join('|');
   } finally {
     opened.session.dispose();
@@ -82,6 +104,16 @@ test('the first export in a process hyphenates the body, a table cell, and the h
   expect(cold).toContain('arbeidsmarkeds|-');
   expect(cold).toContain('forsikrings|-');
 });
+
+for (const story of ['footnote', 'endnote'] as const) {
+  test(`the first export hyphenates ${story} text when its patterns arrive`, async () => {
+    forgetHyphenationLanguageForTest('de');
+    const cold = await exportedLines(story);
+    const warm = await exportedLines(story);
+    expect(warm).toContain('Bundesver|-');
+    expect(cold).toBe(warm);
+  });
+}
 
 // A provider whose loads never settle, as a host loader that waits on a network fetch that hangs.
 const hangingProvider = {

@@ -40,6 +40,59 @@ function lineTexts(content: string, compatibilityMode: number | undefined): stri
 
 const MODES = [undefined, 11, 14, 15] as const;
 
+describe('paired center and right stops at the text edge', () => {
+  const label = 'x'.repeat(36);
+  const stops = (pos = 8000) =>
+    '<w:tabs><w:tab w:val="center" w:pos="4000"/>' +
+    `<w:tab w:val="right" w:pos="${pos}"/></w:tabs>`;
+  const lines = (text: string, after: string, properties = stops(), mode = 15) =>
+    lineTexts(`<w:p><w:pPr>${properties}</w:pPr>${run(text)}${after}</w:p>`, mode);
+
+  test('both tabs move with their text after the label passes the center stop', () => {
+    for (const pair of [
+      tabs(2),
+      tabs(1) + tabs(1),
+      '<w:r><w:t xml:space="preserve">\t\t</w:t></w:r>',
+    ]) {
+      expect(lines(label, pair + run('Page'))).toEqual([label, '\t\tPage']);
+    }
+    expect(lines(label, tabs(2) + run('Page'), stops(), 14)).toEqual([label + '\t\tPage']);
+  });
+
+  test('a short label, a single tab, and a pair without text retain their stops', () => {
+    expect(lines('Short', tabs(2) + run('Page'))).toEqual(['Short\t\tPage']);
+    expect(lines(label, tabs(1) + run('Page'))).toEqual([label + '\tPage']);
+    expect(lines(label, tabs(2))).toEqual([label + '\t', '\t']);
+    expect(lines(label, tabs(2) + run('Page'), stops(6800))).toEqual([label + '\t\tPage']);
+  });
+
+  test('an unreachable center stop cannot receive the pair on the next line', () => {
+    const indent = '<w:ind w:left="4200"/>';
+    expect(lines('Label', tabs(2) + run('Page'), indent + stops())).toEqual(['Label\t', '\tPage']);
+  });
+
+  test('each center stop can take one tab before the final pair', () => {
+    for (const group of [tabs(3), tabs(1) + tabs(1) + tabs(1)]) {
+      expect(lines('Short', group + run('Page'))).toEqual(['Short\t', '\t\tPage']);
+    }
+  });
+
+  test('four tabs leave a line with a center tab before the page number', () => {
+    for (const group of [tabs(4), tabs(1) + tabs(3), tabs(1).repeat(4)]) {
+      expect(lines('Short', group + run('Page'))).toEqual(['Short\t', '\t', '\t\tPage']);
+    }
+    expect(lines(label, tabs(3) + run('Page'))).toEqual([label, '\t', '\t\tPage']);
+  });
+
+  test('an earlier stop or a visible leader keeps the first tab on the original line', () => {
+    const earlier = stops().replace('<w:tabs>', '<w:tabs><w:tab w:val="left" w:pos="1000"/>');
+    const leader = stops().replace('w:val="right"', 'w:val="right" w:leader="dot"');
+    for (const properties of [earlier, leader]) {
+      expect(lines(label, tabs(2) + run('Page'), properties)).toEqual([label + '\t', '\tPage']);
+    }
+  });
+});
+
 describe('trailing tabs whose next default stop lies past the edge', () => {
   test('wrap in a table cell in every mode', () => {
     // "Field:" ends at 36pt; five tabs reach 72..216pt, past the 200pt cell edge from the fifth.
@@ -66,9 +119,12 @@ describe('trailing tabs whose next default stop lies past the edge', () => {
     }
   });
 
-  test('a custom left stop past the cell edge still takes a single tab on its line', () => {
+  test('a custom left stop past the cell edge takes a single tab on its line before mode 15', () => {
     const paragraph = `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="4200" w:leader="underscore"/></w:tabs></w:pPr>${run('Field:')}${tabs(1)}</w:p>`;
-    for (const mode of MODES) expect(lineTexts(cell(paragraph), mode)).toEqual(['Field:\t']);
+    for (const mode of MODES)
+      expect(lineTexts(cell(paragraph), mode)).toEqual(
+        mode !== undefined && mode >= 15 ? ['Field:', '\t'] : ['Field:\t']
+      );
   });
 });
 

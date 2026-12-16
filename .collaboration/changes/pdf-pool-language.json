@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "PDF workers rejected defaultLanguage. Diagnostics said words stayed whole without patterns.",
+  "after": "Workers accept the default language. Diagnostics explain that optional hyphens still work.",
+  "reason": "Export options and local guidance do not change operations, room data, or stored document settings.",
+  "tests": [
+    "packages/core/src/editor/__tests__/hyphenation-setup-warning.test.ts",
+    "packages/docx-to-pdf/test/pool.test.ts"
+  ],
+  "changeset": "pdf-pool-language",
+  "migration": null
+}

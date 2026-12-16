@@ -4,7 +4,7 @@
 // paginator's live state through getters: the cursor, the row's measured height, its open
 // merge, and how far it has split.
 
-import { bottomToTopTextKeepsRowWhole } from './table-cell-text-direction.ts';
+import { verticalTextKeepsRowWhole } from './table-cell-text-direction.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { probeBodyRowStart, probeRowFragmentProgress } from './table-row-progress-probe.ts';
 import { ruleRoomPt } from './table-exact-terminal-border.ts';
@@ -77,6 +77,8 @@ export interface TableRowRules {
    * split here: it keeps whole, has an exact height, or cannot start every cell.
    */
   movesWhole(closingEdge: number): boolean;
+  /** Can the first part be placed whole without losing its closing border? */
+  fitsUnsplit(remaining: number, closingEdge: number, pinned: boolean): boolean;
 }
 
 export function tableRowRules(input: TableRowRuleInput): TableRowRules {
@@ -87,10 +89,10 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
   const pageHoldsRow = (): boolean => input.naturalHeight() <= input.freshBand() + 0.001;
   // `btLr` text takes its line length from the whole row, so such a row also moves whole to
   // a page that can hold it when its authored minimum does not fit the room below `top`
-  // (`bottomToTopTextKeepsRowWhole`).
+  // (`verticalTextKeepsRowWhole`).
   const keepsWholeAt = (top: number): boolean =>
     input.cantSplit ||
-    bottomToTopTextKeepsRowWhole(
+    verticalTextKeepsRowWhole(
       row,
       input.bottom() - top,
       (cell) =>
@@ -206,7 +208,28 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
         ))
     );
   };
+  // A splittable row can fit without its bottom rule and still need a cut.
+  // The cut reserves its own inside rule (w:insideH, CT_Border, ECMA-376 Part 1
+  // §17.4.22). The outer rule (w:bottom, CT_Border, §17.4.4) is only a fit test.
+  // Exact rows and kept rows already had their move decision (w:trHeight,
+  // CT_Height, §17.4.80, w:cantSplit, CT_OnOff, §17.4.6). Preserve the opening
+  // placement on a fresh page, where another move cannot recover space.
+  const fitsUnsplit = (remaining: number, closingEdge: number, pinned: boolean): boolean => {
+    if (input.isContinuation()) return false;
+    const height = input.naturalHeight();
+    if (height > remaining + 0.001) return false;
+    if (height + closingEdge <= remaining + 0.001) return true;
+    return (
+      pinned ||
+      row.height.rule === 'exact' ||
+      input.cantSplit ||
+      input.vMerge() !== undefined ||
+      input.top() <= input.bandTop() ||
+      input.rowDeps().rowAtPageStart === true
+    );
+  };
   return {
+    fitsUnsplit,
     movesWhole,
     admitsRepeatedHeaders,
     pageHoldsRow,

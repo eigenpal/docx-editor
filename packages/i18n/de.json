@@ -1080,7 +1080,8 @@
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
     "compareDocuments": "Dokumente vergleichen",
-    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen."
+    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen.",
+    "commentTargetLost": "Die ursprüngliche Auswahl hat sich geändert. Kopieren Sie den Entwurf, brechen Sie den Vorgang ab und wählen Sie den Text erneut aus."
   },
   "imageAltText": {
     "description": "Beschreibung",
@@ -1526,8 +1527,11 @@
       "unrecordedSettings": "Die andere Version fügt Abschnitts- oder Tabelleneinstellungen hinzu, die sich durch Ablehnen der Änderungen nicht rückgängig machen lassen.",
       "unresolvedRevisions": "Ein Dokument enthält nachverfolgte Änderungen, die nicht angenommen werden können. Nehmen Sie sie in diesem Dokument an oder lehnen Sie sie ab und vergleichen Sie erneut.",
       "untrackedContent": "Die Dokumente unterscheiden sich in Inhalten, die nicht als nachverfolgte Änderungen angezeigt werden können, zum Beispiel einer eingebetteten Datei.",
-      "unverified": "Das Vergleichsergebnis würde nicht beide Dokumente wiedergeben und wurde daher nicht übernommen."
-    }
+      "unverified": "Das Vergleichsergebnis würde nicht beide Dokumente wiedergeben und wurde daher nicht übernommen.",
+      "originalRevisions": "Der Vergleich kann einige nachverfolgte Änderungen im geöffneten Dokument nicht beibehalten. Beispiele sind verschobener Text, geänderte Tabelleneinstellungen und Formatierungen, die beide Versionen ändern. Vergleichen Sie erneut, ohne sie beizubehalten."
+    },
+    "keepTrackedChanges": "Nachverfolgte Änderungen des geöffneten Dokuments beibehalten",
+    "trackedChangesKept": "Das geöffnete Dokument enthält nachverfolgte Änderungen. Der Vergleich behält sie bei und zeichnet die Unterschiede darüber auf."
   },
   "chart": {
     "insert": "Diagramm",

@@ -16,7 +16,7 @@ import {
 import { legacyTemplateOf } from './legacy-vml-textbox-geometry.ts';
 import { legacyVectorGroup, type LegacyVectorGroup } from './legacy-vml-group.ts';
 import { inlineLegacyProjection, legacyPlaceholderProjection } from './legacy-vml-placeholder.ts';
-import { legacyHorizontalRule } from './legacy-vml-rule.ts';
+import { legacyHorizontalRule, pictureRuleAlign } from './legacy-vml-rule.ts';
 import { legacyPathShape } from './legacy-vml-path-shape.ts';
 import {
   legacyLineReach,
@@ -601,6 +601,7 @@ function readProjection(node: OoxmlElement, preview?: OoxmlElement): DrawingProj
     ownerPartName: '',
     kind: floating ? 'anchored' : 'inline',
     relationshipId: photo?.relationshipId ?? null,
+    pictureRuleAlign: photo && !border && !floating ? pictureRuleAlign(root) : undefined,
     docPrId: null,
     name: a(root, 'id') ?? 'Legacy graphic',
     title: a(root, 'title') ?? '',
@@ -752,9 +753,9 @@ function soleImage(
  * atom. Dead MC fallbacks are not visited.
  */
 export function isLegacyVmlAtom(node: OoxmlNode): boolean {
-  if (!element(node)) return false;
-  const object = named(node, WML_NAMESPACE_URI, 'object');
-  if (!object && !named(node, WML_NAMESPACE_URI, 'pict')) return false;
+  if (!element(node) || (node.localName !== 'object' && node.localName !== 'pict')) return false;
+  if (node.namespaceUri !== WML_NAMESPACE_URI) return false;
+  const object = node.localName === 'object';
   if (!memo.has(node)) {
     const preview = object ? embeddedObjectPreview(node) : undefined;
     // A drawing on the line that cannot paint still keeps its box, with a placeholder.

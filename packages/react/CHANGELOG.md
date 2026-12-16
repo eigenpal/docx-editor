@@ -1,5 +1,22 @@
 # @eigenpal/docx-js-editor
 
+## 2.45.1
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/i18n@2.45.1
+
+## 2.45.0
+
+### Minor Changes
+
+- 2c257b8: The insert-image action, drag and drop, and pasted image files now accept TIFF pictures and store them as PNG, using the first page and keeping the TIFF resolution. The new `prepareImageBytes` function in the React and Vue adapters runs the same conversion for custom insert flows, and TIFF decoding now stays within the image resource limits for sample layout and compressed data. Fixes #2791
+
+### Patch Changes
+
+- ee65cc6: The React editor no longer reports “Maximum update depth exceeded” during repeated navigation, deletion, image adjustments, or review actions. React and Vue keep your reply when navigation returns to the same change or another reviewer resolves it. Fixes #2869
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/i18n@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

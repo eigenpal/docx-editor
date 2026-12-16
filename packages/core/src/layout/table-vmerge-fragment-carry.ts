@@ -1,3 +1,4 @@
+import { readOnlyBreakCache } from './paragraph-cache-peek.ts';
 // Carry bounded merged text between physical row groups without changing the tree.
 // The carried record keeps the authored head row and cell identity on every page.
 //
@@ -19,10 +20,9 @@
 // unless the head row is `hRule="exact"`: a fixed row clips its own content, so the merged
 // text continues here in the part of the merge on the next page.
 //
-// Merges that share rows take this path only as a family of fixed merges: every row they
-// cover is `hRule="exact"` (`fixedFamily`). They can start in the same row or in rows that
-// an earlier merge of the family covers. Each merge carries its own text through its own
-// rows, and the family activates together.
+// Overlapping merges carry their text together when the row heights are stable.
+// A merge can start in a row that an earlier merge covers. Each merge keeps
+// its own text and its own last row.
 //
 // Each fragment of a carried merge paints its share of the text in one head row: the placed
 // head row on the first page, and a zero-height carried head row on each later page. Merges
@@ -48,6 +48,7 @@ import {
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
+import { fragmentTopBandPt } from './table-fragment-content-insets.ts';
 import { sharedCellContentInsets } from './cell-content-insets-memo.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
@@ -95,8 +96,10 @@ interface Group {
    */
   fragmentStart?: { readonly index: number; readonly top: number; pending?: boolean };
   headRecord?: TableRowFragmentRecord;
-  /** The fixed merges that share rows and take this path with it (`fixedFamily`). */
+  /** The merges that share rows and take this path with it (`stableFamily`). */
   family?: readonly Group[];
+  /** Growing this row leaves every merge start in place. */
+  commonLast?: number;
 }
 
 export interface VMergeFragmentCarry {
@@ -162,10 +165,12 @@ export function createVMergeFragmentCarry(
   structure: SemanticTableStructure,
   rows: readonly SemanticTableRow[],
   deps: TableFlowDeps,
-  left: () => number
+  left: () => number,
+  tableTop: number
 ): VMergeFragmentCarry {
   const groups: Group[] = [];
   const atRow = new Map<number, Group[]>();
+  const headsAtRow = new Map<number, Set<string>>();
   const rowIndex = new Map(rows.map((row, index) => [row.id, index]));
   // Most tables continue no merge; a structure read keeps its rows, so each row is asked once.
   const spans = rows.some(continuesMerge) ? resolveVMergeSpans(rows) : new Map<string, number>();
@@ -201,7 +206,10 @@ export function createVMergeFragmentCarry(
     work <= 100_000 &&
     grouped.size < 4096 &&
     !structure.float &&
-    !deps.pageExclusionZones?.().length
+    // A floating object above the table cannot change any of these row heights.
+    !deps
+      .pageExclusionZones?.()
+      .some(({ verticalBand: band }) => band.y + band.height > tableTop + EPSILON)
   ) {
     const candidates = [...grouped.values()].sort((a, b) => a.first - b.first);
     const nodeBudget = { remaining: 100_000 };
@@ -209,7 +217,11 @@ export function createVMergeFragmentCarry(
       let fixed = true;
       for (let index = group.first; index <= group.last; index++)
         fixed &&= rows[index]!.height.rule === 'exact';
-      if (!group.heads.every((head) => flowsAcrossPages(head.cell, nodeBudget, fixed)))
+      if (
+        !group.heads.every((head) =>
+          flowsAcrossPages(head.cell, nodeBudget, fixed, deps.inlineDrawingLayout)
+        )
+      )
         return false;
       for (let index = group.first; index <= group.last; index++) {
         const row = rows[index]!;
@@ -233,13 +245,23 @@ export function createVMergeFragmentCarry(
       return true;
     };
     // Merges that share a row form one cluster. A cluster of one merge group takes this path
-    // alone. A larger cluster takes it only as a family of fixed merges (`fixedFamily`).
+    // alone. A larger cluster takes it only if the merges agree on shared heights.
     for (const { members, last } of overlappingClusters(candidates)) {
-      if (members.length > 1 && !fixedFamily(members, last)) continue;
+      if (members.length > 1 && !stableFamily(members, last)) continue;
       if (!members.every(validGroup)) continue;
+      const commonLast = members.every((member) => member.last === last);
       for (const group of members) {
-        if (members.length > 1) group.family = members;
+        if (members.length > 1) {
+          group.family = members;
+          if (commonLast) group.commonLast = last;
+        }
         groups.push(group);
+        let ids = headsAtRow.get(group.first);
+        if (!ids) {
+          ids = new Set();
+          headsAtRow.set(group.first, ids);
+        }
+        for (const head of group.heads) ids.add(head.cell.id);
         for (let index = group.first; index <= group.last; index++) {
           const here = atRow.get(index);
           if (here) here.push(group);
@@ -250,22 +272,28 @@ export function createVMergeFragmentCarry(
   }
 
   /**
-   * Merges that share rows, over rows that are all `hRule="exact"` (`w:trHeight`, `CT_Height`,
-   * §17.4.80; `ST_HeightRule`, §17.18.37). No merged text can change the height of a fixed row,
-   * so the merges cannot affect each other's rows, and each one carries its own text through
-   * its own rows. This holds for merges from one row and for a merge that starts in a row an
-   * earlier one covers. They take this path together or not at all: a head left on the older
-   * path would size its row, and the row clips what it cannot hold. The first merge decides
-   * for the family when its head row is placed.
+   * ECMA-376 Part 1, w:vMerge (CT_VMerge, §17.4.84), w:cantSplit (CT_OnOff, §17.4.6)
+   * and w:trHeight (CT_Height, §17.4.80, ST_HeightRule, §17.18.37).
+   * Each physical row can have an exact height or a minimum that moves
+   * as a whole. Only a common last row can grow during preparation.
    */
-  function fixedFamily(cluster: readonly Group[], last: number): boolean {
+  function stableFamily(cluster: readonly Group[], last: number): boolean {
     const first = cluster[0]!.first;
-    // A later member's top is predicted from the fixed rows above it (`activate`). Cell
+    // Predict a later merge start from the heights of the rows above it. Cell
     // spacing adds gaps between rows that the prediction does not hold, so such a table keeps
     // families to one head row.
     if (structure.cellSpacingPt > 0 && cluster.some((group) => group.first !== first)) return false;
     for (let index = first; index <= last; index++) {
-      if (rows[index]!.height.rule !== 'exact') return false;
+      const { height, cantSplit } = rows[index]!;
+      if (height.rule === 'exact') continue;
+      if (
+        !cantSplit ||
+        height.rule !== 'atLeast' ||
+        height.valuePt <= 0 ||
+        structure.cellSpacingPt > 0
+      ) {
+        return false;
+      }
     }
     return true;
   }
@@ -292,15 +320,15 @@ export function createVMergeFragmentCarry(
   function activate(group: Group, top: number, bottom: number): void {
     const family = group.family ?? [group];
     if (!family.every(prepare)) return;
-    // A merge that starts in a later row starts below the rows above it. They are fixed rows of
-    // the family, so `prepare` has measured each one.
-    const topOf = (member: Group): number => {
-      let at = top;
-      for (let index = group.first; index < member.first; index++)
-        at += fixedRowHeight.get(index) ?? 0;
-      return at;
-    };
-    if (!family.some((member) => wantsCarry(member, topOf(member), bottom))) return;
+    // Members are ordered by start row. Walk the shared rows once, even
+    // when many merges start inside a long one.
+    let at = top;
+    let index = group.first;
+    const needsCarry = family.some((member) => {
+      while (index < member.first) at += sharedRowHeight.get(index++) ?? 0;
+      return wantsCarry(member, at, bottom);
+    });
+    if (!needsCarry) return;
     if (!family.every((member) => member.physicalHeights.every((h) => h <= bottom + EPSILON)))
       return;
     for (const member of family) member.active = true;
@@ -310,12 +338,12 @@ export function createVMergeFragmentCarry(
   const activeAt = (index: number): Group[] =>
     (atRow.get(index) ?? []).filter((group) => group.active);
 
-  /** Dependencies for a measuring layout: no caches, sinks, or budgets, and its own line ids. */
+  /** Dependencies for a measuring layout: no writes, sinks, or budgets, and its own line ids. */
   function probeDepsFor(linePrefix: string): TableFlowDeps {
     let lineId = 0;
     return {
       ...stripAnchorSinksForProbe(deps),
-      cache: undefined,
+      cache: readOnlyBreakCache(deps.cache),
       borderOwnershipBudget: undefined,
       vMergeResolveBudget: undefined,
       onCellBreakKey: undefined,
@@ -323,14 +351,11 @@ export function createVMergeFragmentCarry(
     };
   }
 
-  /**
-   * `row` with the merge's head cells emptied. Only the head row holds them, so every other
-   * row stays the same object: row deps such as the table's closing rule
-   * (`table-exact-terminal-border.ts`) find their row by identity.
-   */
-  function emptied(group: Group, row: SemanticTableRow): SemanticTableRow {
-    const headIds = new Set(group.heads.map((head) => head.cell.id));
-    if (!row.cells.some((cell) => headIds.has(cell.id))) return row;
+  // Remove all heads that start here together. A later merge must not size
+  // a shared row while we measure an earlier merge against the same row.
+  function emptied(index: number, row: SemanticTableRow): SemanticTableRow {
+    const headIds = headsAtRow.get(index);
+    if (!headIds) return row;
     return {
       ...row,
       cells: row.cells.map((cell) =>
@@ -339,22 +364,22 @@ export function createVMergeFragmentCarry(
     };
   }
 
-  // A fixed row's height does not depend on its cells' content, so the merges of a family,
-  // which share their rows, measure each row once.
-  const fixedRowHeight = new Map<number, number>();
+  // Every member uses the same measurement of a shared row.
+  const sharedRowHeight = new Map<number, number>();
 
   function prepare(group: Group): boolean {
-    const probeDeps = probeDepsFor('probe-vmerge-fragment');
+    // The probe runs at zero, above the real table. Omit earlier wrap bands.
+    const probeDeps = { ...probeDepsFor('probe-vmerge-fragment'), pageExclusionZones: undefined };
     const cols = structure.columnWidthsPt;
     const spacing = structure.cellSpacingPt;
     const heights: number[] = [];
     for (let index = group.first; index <= group.last; index++) {
       const row = rows[index]!;
-      const fixed = row.height.rule === 'exact';
+      const shared = group.family !== undefined;
       const height =
-        (fixed ? fixedRowHeight.get(index) : undefined) ??
-        measureRowHeight(emptied(group, row), cols, left(), 0, probeDeps, spacing);
-      if (fixed) fixedRowHeight.set(index, height);
+        sharedRowHeight.get(index) ??
+        measureRowHeight(emptied(index, row), cols, left(), 0, probeDeps, spacing);
+      if (shared) sharedRowHeight.set(index, height);
       heights.push(height);
     }
     if (heights.some((height) => !Number.isFinite(height) || height <= EPSILON)) return false;
@@ -381,6 +406,9 @@ export function createVMergeFragmentCarry(
         // No row can grow: the fixed rows carry what they hold, and `clipsTail` (set above,
         // because every row is fixed) clips the rest in the last fragment.
         if (grow < group.first) continue;
+        // No later merge starts below a common last row. Each member can
+        // request room there. `optionsAt` takes the maximum once for the row.
+        if (group.family && group.commonLast !== grow) return false;
         heights[grow - group.first]! += needed - total;
         total = needed;
       }
@@ -389,13 +417,48 @@ export function createVMergeFragmentCarry(
     return true;
   }
 
+  // At a page break a w:vMerge (CT_VMerge, ECMA-376 Part 1, §17.4.84)
+  // keeps the original cell's padding. Its top border comes from the opening
+  // row's w:top (CT_Border, §17.4.74) or w:tblBorders (CT_TblBorders, §17.4.38).
+  // Repeated headers have a separate boundary with the following row.
+  const openingBands = new Map<number, number>();
+  function openingInsets(
+    group: Group,
+    index: number
+  ): ReadonlyMap<string, CellContentInsets> | undefined {
+    if (index <= group.first || structure.cellSpacingPt > 0 || structure.rows[0]?.isHeader)
+      return undefined;
+    let band = openingBands.get(index);
+    if (band === undefined) {
+      band = fragmentTopBandPt(structure, rows[index]!);
+      openingBands.set(index, band);
+    }
+    const result = new Map<string, CellContentInsets>();
+    for (const { cell } of group.heads) {
+      const before = deps.cellContentInsets?.get(cell.id) ?? sharedCellContentInsets(cell, true);
+      const top = cell.margins.top + band;
+      if (Math.abs(top - before.top) > EPSILON) result.set(cell.id, { ...before, top });
+    }
+    return result.size ? result : undefined;
+  }
+
+  function withOpening(
+    base: TableFlowDeps,
+    opening: ReadonlyMap<string, CellContentInsets> | undefined
+  ): TableFlowDeps {
+    return opening
+      ? { ...base, cellContentInsets: new Map([...(base.cellContentInsets ?? []), ...opening]) }
+      : base;
+  }
+
   function placeHead(
     group: Group,
     head: Head,
     first: TableRowFragmentRecord,
     bottom: number,
     x: number,
-    final: boolean
+    final: boolean,
+    placementDeps: TableFlowDeps
   ): TableCellFragmentRecord {
     // The fragment that ends the span places the rest of the text as one exact row, so the
     // line it cuts shows partly and the text below the span stays in the document.
@@ -422,7 +485,7 @@ export function createVMergeFragmentCarry(
         false,
         head.cursor !== null,
         0,
-        deps,
+        placementDeps,
         cursors,
         structure.cellSpacingPt
       );
@@ -468,7 +531,10 @@ export function createVMergeFragmentCarry(
     let grow = group.last;
     while (grow >= index && rows[grow]!.height.rule === 'exact') grow--;
     if (grow < index) return;
-    const probeDeps = probeDepsFor('probe-vmerge-remainder');
+    const probeDeps = withOpening(
+      probeDepsFor('probe-vmerge-remainder'),
+      openingInsets(group, group.fragmentStart?.index ?? index)
+    );
     const available =
       top -
       textTop +
@@ -514,7 +580,10 @@ export function createVMergeFragmentCarry(
     bottom: number
   ): LayoutRowBoundedResult {
     const top = group.fragmentStart?.top ?? placed.record.box.y;
-    const probeDeps = probeDepsFor('probe-vmerge-final-row');
+    const probeDeps = withOpening(
+      probeDepsFor('probe-vmerge-final-row'),
+      openingInsets(group, group.fragmentStart?.index ?? group.last)
+    );
     let requiredBottom = placed.bottom;
     const pending = group.heads
       .filter((head) => !head.complete)
@@ -642,11 +711,12 @@ export function createVMergeFragmentCarry(
     group: Group,
     first: TableRowFragmentRecord,
     last: TableRowFragmentRecord,
+    opening: ReadonlyMap<string, CellContentInsets> | undefined,
     insets: ReadonlyMap<TableRowFragmentRecord, ReadonlyMap<string, CellContentInsets>>
   ): ReadonlyMap<string, CellContentInsets> | undefined {
     if (structure.cellSpacingPt > 0) return undefined;
     const lastRow = rows[rowIndex.get(last.id)!]!;
-    const cut = new Map<string, CellContentInsets>();
+    const cut = new Map(opening);
     for (const { cell } of group.heads) {
       const closing = lastRow.cells.find((other) => other.gridColumn === cell.gridColumn);
       if (!closing) continue;
@@ -657,7 +727,10 @@ export function createVMergeFragmentCarry(
           : last.hasContinuation && own
             ? own.bottom
             : cellContentInsets({ ...cell, contentBottomIsOuter: false }, true).bottom;
-      const before = insets.get(first)?.get(cell.id) ?? sharedCellContentInsets(cell, true);
+      const before =
+        opening?.get(cell.id) ??
+        insets.get(first)?.get(cell.id) ??
+        sharedCellContentInsets(cell, true);
       if (before.bottom !== bottom) cut.set(cell.id, { ...before, bottom });
     }
     return cut.size > 0 ? cut : undefined;
@@ -715,8 +788,13 @@ export function createVMergeFragmentCarry(
     const startedBefore = new Set(
       group.heads.filter((head) => head.started).map((head) => head.cell.id)
     );
+    const opening = openingInsets(group, rowIndex.get(first.id)!);
+    const placementDeps = withOpening(deps, opening);
     const placed = new Map(
-      group.heads.map((head) => [head.cell.id, placeHead(group, head, first, bottom, x, final)])
+      group.heads.map((head) => [
+        head.cell.id,
+        placeHead(group, head, first, bottom, x, final, placementDeps),
+      ])
     );
     group.fragmentStart = undefined;
     // When the last row splits while the text goes on, that row ends at its lowest line,
@@ -741,7 +819,7 @@ export function createVMergeFragmentCarry(
         source: topAligned.size > 0 ? withTopAlignedCells(source, topAligned) : source,
       },
       previous,
-      final ? undefined : cutInsets(group, first, last, insets)
+      final ? opening : cutInsets(group, first, last, opening, insets)
     );
 
     if (
@@ -765,9 +843,7 @@ export function createVMergeFragmentCarry(
         if (index === group.first && !group.active && leadsFamily(group))
           activate(group, top, bottom);
       }
-      let placed = row;
-      for (const group of here) if (group.active) placed = emptied(group, placed);
-      return placed;
+      return here.some((group) => group.active) ? emptied(index, row) : row;
     },
     optionsAt(index, top, _bottom) {
       const active = activeAt(index);

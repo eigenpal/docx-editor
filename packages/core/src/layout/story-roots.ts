@@ -4,7 +4,7 @@ import { tocCodeRanges } from './field-code-toc.ts';
 import { holdsFieldBoundary, inBodyToc } from '../store/package/toc-detect.ts';
 import { tocFieldChromeParagraphIds, emptyTocSuppressedResultParagraphIds } from './toc-layout.ts';
 import type { NumberingIndex } from './numbering-index.ts';
-import { withStyleSeparatorParagraphs } from './style-separator-flow.ts';
+import { hiddenStyleSeparatorMark, withStyleSeparatorParagraphs } from './style-separator-flow.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 // Story roots over the canonical tree (phase 2 of the legacy-lane retirement).
 //
@@ -43,9 +43,11 @@ import { markRemovedInMode, revisionRemovesParagraph } from './revision-visibili
 import {
   carryNumberingFlow,
   insideFieldCodeSpan,
+  numberingFlowBlocks,
   withoutHiddenMarkParagraphs,
 } from './hidden-paragraph-mark.ts';
 import { projectRevisionFormatting } from './revision-formatting-projection.ts';
+import { framedTableAsFloat } from './framed-table-float.ts';
 import { fieldCodeMergedParagraph } from './field-code-paragraph-merge.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 
@@ -233,9 +235,11 @@ export function mergedFlowBlocks(
   numberingIndex?: NumberingIndex,
   excludedParagraphs?: ReadonlySet<string> | (() => ReadonlySet<string>)
 ): OoxmlElement[] {
+  // A body table inside a text frame floats as the frame (see `framedTableAsFloat`).
+  const bodyFloat = (block: OoxmlElement) => (styleSeparators ? framedTableAsFloat(block) : block);
   const blocks = flowBlocksWithParent(children).map((entry) => ({
     ...entry,
-    block: projectRevisionFormatting(entry.block, displayMode, authorFilter),
+    block: bodyFloat(projectRevisionFormatting(entry.block, displayMode, authorFilter)),
   }));
   const revisionBlocks = withMergedParagraphs(blocks, displayMode, authorFilter).filter((entry) =>
     acceptStoryBlock(entry.block, displayMode, authorFilter)
@@ -267,7 +271,8 @@ export function mergedFlowBlocks(
             balanced: fieldCharsBalanced,
             register: (merged, members) =>
               mergeGroups.set(merged, { merged, members, fieldCode: true }),
-          })
+          }),
+    styles
   );
 }
 
@@ -494,6 +499,19 @@ interface LastBlocks {
 const lastBlocks = new Map<string, LastBlocks>();
 const MAX_LAST_BLOCKS = 32;
 
+// Only the accepted substitutions below establish these positions. Neither a
+// rebuilt projection nor a different part with matching ids proves an edit.
+interface BlockChange {
+  readonly previous: WeakRefOf<readonly OoxmlElement[]>;
+  readonly replaced: readonly number[];
+  readonly inserted?: number;
+}
+const blockChanges = new WeakMap<readonly OoxmlElement[], BlockChange>();
+
+export function storyBlockChange(blocks: readonly OoxmlElement[]): BlockChange | undefined {
+  return blockChanges.get(blocks);
+}
+
 function rememberBlocks(
   key: string,
   children: readonly OoxmlNode[],
@@ -552,6 +570,73 @@ function markReachesNeighbours(properties: OoxmlNode | undefined): boolean {
 const MAX_CARRIED_CHANGES = 8;
 
 /**
+ * An ordinary Enter replaces one top-level w:p (CT_P, ECMA-376 Part 1
+ * §17.3.1.22) with two. Check the unchanged prefix and suffix by identity.
+ * The two adjacent paragraphs must already stand alone. Check the new
+ * local flow too, including w:vanish and w:specVanish (CT_OnOff, §§17.3.2.41,
+ * 17.3.2.36). A hidden or merged mark can change either neighbour.
+ */
+function splitBlocks(
+  previous: readonly OoxmlNode[],
+  children: readonly OoxmlNode[],
+  blocks: OoxmlElement[],
+  flow: (children: readonly OoxmlNode[]) => OoxmlElement[],
+  reachesFields: (before: OoxmlElement, after: OoxmlElement) => boolean,
+  styles?: StyleCascadeTable
+): OoxmlElement[] | undefined {
+  // A separate numbering flow also needs the removed paragraphs in order.
+  if (numberingFlowBlocks(blocks) !== blocks) return;
+  const index = previous.findIndex((child, i) => child !== children[i]);
+  if (index < 1 || index + 1 >= previous.length) return;
+  const before = previous[index]!;
+  const head = children[index]!;
+  const tail = children[index + 1]!;
+  if (
+    before.kind !== 'paragraph' ||
+    head.kind !== 'paragraph' ||
+    tail.kind !== 'paragraph' ||
+    head.id !== before.id ||
+    paragraphProperties(head) !== paragraphProperties(before) ||
+    insideFieldCodeSpan(blocks, before.id)
+  )
+    return;
+  for (let i = index + 1; i < previous.length; i++) {
+    if (previous[i] !== children[i + 1]) return;
+  }
+  const position = blocks.indexOf(before);
+  if (
+    position < 1 ||
+    blocks[position - 1] !== previous[index - 1] ||
+    blocks[position + 1] !== previous[index + 1] ||
+    reachesFields(before, head) ||
+    reachesFields(before, tail)
+  )
+    return;
+  const local = children.slice(index - 1, index + 3);
+  if (
+    local.some(
+      (node) =>
+        node.kind !== 'paragraph' ||
+        markReachesNeighbours(paragraphProperties(node)) ||
+        hiddenStyleSeparatorMark(node, styles, false)
+    )
+  )
+    return;
+  const check = flow(local);
+  if (check.length !== local.length || !check.every((block, i) => block === local[i])) return;
+  const next = blocks.slice();
+  next.splice(position, 1, head, tail);
+  blockChanges.set(next, {
+    previous: weakRefOf(blocks),
+    replaced: [position],
+    inserted: position + 1,
+  });
+  // The split is outside every field. Keep the evidence for later edits.
+  carryNumberingFlow(blocks, next, new Map());
+  return next;
+}
+
+/**
  * The previous block list with each edited paragraph's block swapped in, when the edit cannot
  * have changed anything else. A keystroke makes a new story root whose children are the
  * previous objects but the edited paragraph, and the whole list was built again per keystroke.
@@ -576,13 +661,21 @@ function carriedBlocks(
   children: readonly OoxmlNode[],
   flow: (children: readonly OoxmlNode[]) => OoxmlElement[],
   reachesFields: (before: OoxmlElement, after: OoxmlElement) => boolean,
-  unlisted: object | undefined
+  unlisted: object | undefined,
+  styles: StyleCascadeTable | undefined,
+  allowSplit: boolean
 ): OoxmlElement[] | undefined {
   const last = lastBlocks.get(key);
   const previous = last?.children.deref();
   const lastList = last?.blocks.deref();
-  if (!last || !previous || !lastList || previous.length !== children.length) return undefined;
+  if (!last || !previous || !lastList) return undefined;
   if (last.unlisted !== unlisted) return undefined;
+  if (previous.length !== children.length) {
+    if (!allowSplit || previous.length + 1 !== children.length) return;
+    const split = splitBlocks(previous, children, lastList, flow, reachesFields, styles);
+    if (split) rememberBlocks(key, children, split, unlisted);
+    return split;
+  }
   const changed: number[] = [];
   for (let index = 0; index < children.length; index += 1) {
     if (children[index] === previous[index]) continue;
@@ -598,6 +691,7 @@ function carriedBlocks(
   }
   const blocks = [...lastList];
   const replaced = new Map<OoxmlElement, OoxmlElement>();
+  const replacedPositions: number[] = [];
   for (const index of changed) {
     const before = previous[index]!;
     const after = children[index]!;
@@ -621,8 +715,10 @@ function carriedBlocks(
     const replacement = flow([after]);
     if (replacement.length !== 1 || replacement[0]!.id !== after.id) return undefined;
     replaced.set(lastList[position]!, replacement[0]!);
+    replacedPositions.push(position);
     blocks[position] = replacement[0]!;
   }
+  blockChanges.set(blocks, { previous: last.blocks, replaced: replacedPositions });
   carryNumberingFlow(lastList, blocks, replaced);
   // The ids stand at the same places, so the positions carry over.
   rememberBlocks(key, children, blocks, unlisted, positions);
@@ -671,7 +767,15 @@ export function storyBlocks(
       holdsFieldBoundary(after) ||
       (root.kind === 'body' && inBodyToc(part, after.id));
     const unlisted = authorFilter?.unlisted;
-    const carried = carriedBlocks(lastKey, root.children, flow, reachesFields, unlisted);
+    const carried = carriedBlocks(
+      lastKey,
+      root.children,
+      flow,
+      reachesFields,
+      unlisted,
+      styles,
+      displayMode === 'all-markup' && !revisionFilterSelects(authorFilter)
+    );
     blocks = carried ?? flow(root.children);
     if (!carried) rememberBlocks(lastKey, root.children, blocks, unlisted);
   }

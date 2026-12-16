@@ -28,12 +28,16 @@ function sameRecord(left: unknown, right: unknown, budget: { left: number }): bo
   }
   if (Array.isArray(right) || !plainObject(left) || !plainObject(right)) return false;
   const keys = Object.keys(left);
-  if (keys.length !== Object.keys(right).length) return false;
-  for (const key of keys) {
-    if (!Object.prototype.hasOwnProperty.call(right, key)) return false;
+  // Layout usually creates both records in the same order. A matching
+  // own key needs no further lookup. Still allow another property order.
+  const other = Object.keys(right);
+  if (keys.length !== other.length) return false;
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]!;
+    if (key !== other[index] && !Object.hasOwn(right, key)) return false;
     const a = (left as Record<string, unknown>)[key];
     const b = (right as Record<string, unknown>)[key];
-    if (!sameRecord(a, b, budget)) return false;
+    if (a !== b && !sameRecord(a, b, budget)) return false;
   }
   return true;
 }

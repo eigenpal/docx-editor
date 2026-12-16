@@ -186,6 +186,26 @@ function typeThrough(
   return previous;
 }
 
+test('moving only the footer invalidates its control placement', () => {
+  const part = load(p('body'));
+  const input = fresh(lay(part), true);
+  const first = attachContentControlBoundaries(input, part);
+  const again = attachContentControlBoundaries(input, part);
+  expect(again.contentControls).toBe(first.contentControls);
+
+  const [page] = input.pages;
+  const footer = page!.footer!;
+  const shifted = { ...footer, box: { ...footer.box, y: footer.box.y - 12 } };
+  const moved = attachContentControlBoundaries(
+    { ...input, pages: [{ ...page!, footer: shifted }] },
+    part
+  );
+  const before = first.contentControls![0]!.fragments[0]!;
+  const after = moved.contentControls![0]!.fragments[0]!;
+  expect(after.box.y).toBeCloseTo(before.box.y - 12, 8);
+  expect(moved.pages[0]!.contentControls![0]!.fragments[0]).toEqual(after);
+});
+
 test('a footer control skips every table fragment, and width edits carry the facts', () => {
   let widthEdits = 0;
   typeThrough(load(autofit(ROWS)), 13, 'wider ', (layout, part, widthChanged) => {

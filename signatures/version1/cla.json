@@ -341,6 +341,12 @@
       "id": 5086369,
       "signed_at": "2026-11-24T05:23:48Z",
       "pull_request_no": 2110
+    },
+    {
+      "name": "leo123-tto",
+      "id": 178181756,
+      "signed_at": "2026-12-16T03:06:10Z",
+      "pull_request_no": 2906
     }
   ]
 }

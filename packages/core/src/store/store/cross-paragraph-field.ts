@@ -13,6 +13,13 @@
 // story and is skipped. `w:fldSimple` (17.16.19) holds its result as children; callers check
 // its ancestors.
 
+import { cachedUniqueNode } from '../package/ooxml-edit.ts';
+import {
+  FIELD,
+  NESTED_PARAGRAPH,
+  paragraphContentFlags,
+} from '../package/paragraph-content-flags.ts';
+import { elementTreeKey } from '../package/subtree-memo-policy.ts';
 import { fldCharType } from '../package/field-nodes.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 
@@ -38,26 +45,70 @@ function step(depth: number, node: OoxmlNode): number {
   return depth;
 }
 
-const carriedByRoot = new WeakMap<OoxmlElement, Map<string, number>>();
+// A w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) can cross a
+// paragraph or table boundary. Skip a shared block only if it started
+// and ended outside every field and added no paragraph to the result.
+// Reparenting can change the depth limit, so the level must also match.
+const selfContainedAt = new WeakMap<OoxmlElement, number>();
+const carriedByRoot = new WeakMap<object, Map<string, number>>();
 
 /** The field depth at the start of each paragraph of `part`, for the paragraphs inside one. */
 function carriedDepths(part: OoxmlPart): Map<string, number> {
-  const cached = carriedByRoot.get(part.root);
+  // The start depths use only paragraph ids and w:fldChar attributes.
+  const key = elementTreeKey(part.root);
+  const cached = carriedByRoot.get(key);
   if (cached) return cached;
   const carried = new Map<string, number>();
   let depth = 0;
   const walk = (node: OoxmlNode, level: number): void => {
     if (node.kind === 'textValue' || level > MAX_DEPTH || skipped(node)) return;
-    if (node.kind === 'paragraph' && depth > 0) carried.set(node.id, depth);
+    if (node.kind === 'paragraph') {
+      if (depth > 0) carried.set(node.id, depth);
+      if (!(paragraphContentFlags(node) & (depth ? FIELD | NESTED_PARAGRAPH : FIELD))) return;
+    }
+    const candidate =
+      depth === 0 &&
+      (node.kind === 'paragraph' ||
+        node.kind === 'table' ||
+        node.kind === 'tableRow' ||
+        node.kind === 'contentControl');
+    if (candidate && selfContainedAt.get(node) === level) return;
+    const size = carried.size;
     if (fldCharType(node) !== null) {
       depth = step(depth, node);
       return;
     }
     for (const child of node.children) walk(child, level + 1);
+    if (candidate && depth === 0 && size === carried.size) selfContainedAt.set(node, level);
   };
   walk(part.root, 0);
-  carriedByRoot.set(part.root, carried);
+  carriedByRoot.set(key, carried);
   return carried;
+}
+
+/**
+ * Rebuilding the runs of one w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) under
+ * w:ins or w:del (CT_RunTrackChange, §§17.13.5.18, 17.13.5.14) leaves the
+ * incoming depth intact.
+ * Without a w:fldChar (CT_FldChar, §17.16.18) or nested paragraph, this
+ * paragraph also contributes no change to any other paragraph's entry.
+ */
+export function carryFieldDepthsAfterParagraphEdit(
+  before: OoxmlPart,
+  paragraph: OoxmlElement,
+  after: OoxmlPart,
+  tail?: OoxmlElement
+): void {
+  const saved = carriedByRoot.get(elementTreeKey(before.root));
+  if (!saved) return;
+  const next = cachedUniqueNode(after.root, paragraph.id);
+  if (next?.kind !== 'paragraph') return;
+  if ((paragraphContentFlags(paragraph) | paragraphContentFlags(next)) & (FIELD | NESTED_PARAGRAPH))
+    return;
+  // A new w:p inside an open field needs its own entry in the depth map.
+  if (tail && (saved.has(paragraph.id) || paragraphContentFlags(tail) & (FIELD | NESTED_PARAGRAPH)))
+    return;
+  carriedByRoot.set(elementTreeKey(after.root), saved);
 }
 
 /** How many complex fields earlier paragraphs leave open at the start of `paragraphId`. */

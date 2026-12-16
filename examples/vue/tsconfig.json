@@ -46,6 +46,7 @@
       "@docx-editor.dev/core/export": ["../../packages/core/src/export/index.ts"],
       "@docx-editor.dev/docx-to-markdown": ["../../packages/docx-to-markdown/src/index.ts"],
       "@docx-editor.dev/fonts": ["../../packages/fonts/src/index.ts"],
+      "@docx-editor.dev/fonts/emoji": ["../../packages/fonts/src/emoji.ts"],
       "@docx-editor.dev/fonts/google": ["../../packages/fonts/src/google-fonts.ts"],
       "@docx-editor.dev/pro": ["../../packages/pro/src/index.ts"],
       "@docx-editor.dev/pro/*": ["../../packages/pro/src/*"],

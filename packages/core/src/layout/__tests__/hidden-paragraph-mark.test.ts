@@ -336,3 +336,23 @@ describe('contextual spacing still sees a removed paragraph as the neighbour', (
     expect(gap(cell(first + hiddenIn('ListParagraph') + second))).toBe(10);
   });
 });
+
+test('a character style can hide both the mark and content, with direct overrides on either', () => {
+  const styleCascade = buildStyleCascadeTable(
+    read(
+      `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
+      '/word/styles.xml'
+    ).root
+  );
+  const hide = '<w:rStyle w:val="Hide"/>';
+  const show = hide + '<w:vanish w:val="0"/>';
+  const visible = (mark: string, run: string) =>
+    lineTexts(
+      layout(para(text('note', run), `<w:rPr>${mark}</w:rPr>`) + para(text('next')), {
+        styleCascade,
+      })
+    );
+  expect(visible(hide, hide)).toEqual(['next']);
+  expect(visible(show, hide)).toEqual(['', 'next']);
+  expect(visible(hide, show)).toEqual(['notenext']);
+});

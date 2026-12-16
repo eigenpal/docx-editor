@@ -132,6 +132,43 @@ test('default-equivalent direct geometry admits the same display group', () => {
   expect(linesOf(layout(paragraph('Lead', both) + tail).result)).toHaveLength(1);
 });
 
+const indentedLead = (mark = both) =>
+  `<w:p><w:pPr><w:ind w:left="420"/><w:rPr>${mark}</w:rPr></w:pPr>${run('Lead')}</w:p>`;
+const continuation = (extra: string, text = ' Body') =>
+  '<w:p><w:pPr><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>' +
+  `<w:adjustRightInd w:val="0"/>${extra}</w:pPr>${run(text)}</w:p>`;
+
+test('a style separator carries the leading indent across lines and preserves each caret owner', () => {
+  const { part, result } = layout(indentedLead() + continuation('', ' Body' + ' more'.repeat(16)));
+  const [first, next] = linesOf(result);
+  const segments = lineSegments(first!);
+  expect(segments).toHaveLength(2);
+  expect(first!.box.x).toBe(21);
+  expect(next!.box.x).toBe(21);
+  const follower = segments[1]!.paragraphId;
+  expect(paragraphTextOf(part, follower)).toStartWith(' Body');
+  expect(lineSegments(next!)[0]!.paragraphId).toBe(follower);
+  const caret = caretAt(result, { paragraphId: follower, offset: 2 });
+  expect(caret!.y).toBeCloseTo(
+    caretAt(result, { paragraphId: segments[0]!.paragraphId, offset: 2 })!.y,
+    3
+  );
+});
+
+test('a plain hidden mark and conflicting indents or line rules still break the paragraph', () => {
+  expect(linesOf(layout(indentedLead('<w:vanish/>') + paragraph(' Body')).result)).toHaveLength(2);
+  expect(linesOf(layout(indentedLead() + continuation('', '漢字')).result)).toHaveLength(2);
+  for (const property of [
+    '<w:ind w:left="240"/>',
+    '<w:ind w:right="420"/>',
+    '<w:wordWrap w:val="0"/>',
+    '<w:bidi/>',
+    '<w:spacing w:line="400" w:lineRule="exact"/>',
+  ]) {
+    expect(linesOf(layout(indentedLead() + continuation(property)).result)).toHaveLength(2);
+  }
+});
+
 test('an accepted separator preserves its number and the following counter', () => {
   const parsed = readOoxmlPart(
     `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,

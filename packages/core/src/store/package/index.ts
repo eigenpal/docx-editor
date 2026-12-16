@@ -683,6 +683,7 @@ export type {
   VectorShapeComponent,
   VectorShapeProjection,
 } from './drawing-shape-projection.ts';
+export type { VectorShapePoint } from './drawing-vector-point.ts';
 export type { ShapeColor } from './drawing-shape-color.ts';
 export type { ShapeEffectList, ShapeReflection, ShapeShadow } from './drawing-shape-effects.ts';
 export type { VectorGradient } from './drawing-gradient.ts';

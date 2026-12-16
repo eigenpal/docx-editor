@@ -515,7 +515,9 @@ export function check(base, release = false, target = null) {
   const integratedRelease =
     !release &&
     target === FORMAT_BRANCH &&
-    succeeds('merge-base', '--is-ancestor', latest.commit, 'HEAD') &&
+    // During a merge commit the pre-commit hook still sees the old HEAD.
+    (succeeds('merge-base', '--is-ancestor', latest.commit, 'HEAD') ||
+      succeeds('merge-base', '--is-ancestor', latest.commit, 'MERGE_HEAD')) &&
     succeeds('merge-base', '--is-ancestor', latest.commit, 'refs/remotes/origin/main');
   const publishedChanges = integratedRelease
     ? new Set(

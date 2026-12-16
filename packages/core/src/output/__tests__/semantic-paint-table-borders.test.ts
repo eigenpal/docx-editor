@@ -29,6 +29,61 @@ describe('table cell border paint', () => {
   const tc = (content: string, tcPr = '') => `<w:tc>${tcPr}${content}</w:tc>`;
   const tr = (cells: string) => `<w:tr>${cells}</w:tr>`;
 
+  test('a repeated cell keeps its own identity and border paint at each scale', () => {
+    const body =
+      '<w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="8"/></w:tblBorders></w:tblPr>' +
+      tr(tc(p('a'))) +
+      tr(tc(p('b'))) +
+      '</w:tbl>';
+    const layout = layoutOf(body);
+    const paint = (scale: number) => {
+      const container = document.createElement('div');
+      paintSemanticLayout(container, layout, { scale });
+      return [...container.querySelectorAll<HTMLElement>('.docx-table-cell')];
+    };
+    const [a, b] = paint(1);
+    expect(a!.dataset.cellId).toBeTruthy();
+    expect(b!.dataset.cellId).not.toBe(a!.dataset.cellId);
+    const width = parseFloat(a!.style.width);
+    const stroke = (cell: HTMLElement) =>
+      cell.querySelector<HTMLElement>('.docx-table-border-edge-stroke')!;
+    const height = parseFloat(stroke(a!).style.height);
+    a!.style.width = '1px';
+    a!.dataset.gridSpan = '20';
+    stroke(a!).style.height = '1px';
+    stroke(a!).parentElement!.className = 'changed';
+    const again = paint(1)[0]!;
+    expect(again.textContent).toBe('a');
+    expect(again.dataset.gridSpan).toBe('1');
+    expect(parseFloat(again.style.width)).toBe(width);
+    expect(parseFloat(stroke(again).style.height)).toBe(height);
+    expect(stroke(again).parentElement!.className).toBe('docx-table-border-edge');
+    const zoomed = paint(2)[0]!;
+    expect(parseFloat(zoomed.style.width)).toBeCloseTo(width * 2);
+    expect(parseFloat(stroke(zoomed).style.height)).toBeCloseTo(height * 2);
+  });
+
+  test('identical stroke coordinates can carry different colors and line styles', () => {
+    const stroke: TableBorderStrokeRecord = {
+      side: 'top',
+      role: 'edge',
+      color: '112233',
+      x: 1,
+      y: 2,
+      width: 30,
+      height: 1,
+      cssStyle: 'solid',
+    };
+    const paint = (edge: TableBorderStrokeRecord) =>
+      applyCellBorders(document, document.createElement('div'), { strokes: [edge] }, 1)![0]!;
+    const first = paint(stroke);
+    const second = paint({ ...stroke, color: 'abcdef', cssStyle: 'dotted' });
+    expect(first.style.borderTopStyle).toBe('solid');
+    expect(second.style.borderTopStyle).toBe('dotted');
+    expect(first.style.borderTopColor).not.toBe(second.style.borderTopColor);
+    expect(paint(stroke).style.borderTop).toBe(first.style.borderTop);
+  });
+
   // A vertical rule straddles its grid line, so an interior rule lands half inside the NEXT
   // cell's box and the outer left rule starts half a width outside the table. Neither fits
   // CSS border-box, which draws inside its own element, so both leave CSS for a stroke.

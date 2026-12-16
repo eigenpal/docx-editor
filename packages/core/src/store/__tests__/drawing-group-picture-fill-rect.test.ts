@@ -565,6 +565,18 @@ describe('a picture fill that does not turn with its shape', () => {
     expect(picture.frameEmu).toEqual({ x: 0, y: 0, cx: 6_000_000, cy: 2_000_000 });
   });
 
+  test('a slight turn keeps the full diameter of a circular picture fill', () => {
+    const picture = pictureOf(
+      shapeMember(`<a:blipFill rotWithShape="0"><a:blip r:embed="rIdImg"/>${STRETCH}</a:blipFill>`)
+        .replace('<a:xfrm>', '<a:xfrm rot="150000">')
+        .replace('cx="3000" cy="1000"', 'cx="635" cy="635"')
+        .replace(RECT, ELLIPSE)
+    );
+    const diameter = 635 * SCALE;
+    expect(Math.abs(picture.frameEmu.cx / diameter - 1)).toBeLessThan(0.000005);
+    expect(Math.abs(picture.frameEmu.cy / diameter - 1)).toBeLessThan(0.000005);
+  });
+
   test('an ellipse takes the bounding box of the turned ellipse, with small child units', () => {
     // The child space is 3000 by 4000 units for 6 000 000 by 8 000 000 EMU. The ring flattens
     // at the painted size, so the box is that of the true ellipse: for semi-axes a = 3 000 000
@@ -575,9 +587,12 @@ describe('a picture fill that does not turn with its shape', () => {
         .replace('prst="rect"', 'prst="ellipse"')
     );
     const side = 2 * Math.sqrt((3_000_000 ** 2 + 1_000_000 ** 2) / 2);
-    expect(Math.abs(picture.frameEmu.cx - side) / side).toBeLessThan(0.002);
-    expect(Math.abs(picture.frameEmu.cy - side) / side).toBeLessThan(0.002);
+    // Sampled bounds cut off the extrema. A cubic spanning at most 45 degrees
+    // has a relative radial error below five parts per million.
+    expect(Math.abs(picture.frameEmu.cx - side) / side).toBeLessThan(0.000005);
+    expect(Math.abs(picture.frameEmu.cy - side) / side).toBeLessThan(0.000005);
     expect(picture.memberClipUnit!.length).toBeGreaterThan(40);
+    expect(picture.memberClipUnit!.some((point) => point.cubicTo)).toBe(true);
   });
 });
 

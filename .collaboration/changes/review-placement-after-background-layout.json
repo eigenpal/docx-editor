@@ -1,0 +1,19 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A background layout could leave cards at old positions. A draft could use old offsets after a peer moved its text.",
+  "after": "The rail follows the published layout. A peer deletes the selected copy of repeated text. A draft follows its original characters and rejects a different range.",
+  "reason": "The editor uses the existing text deletion at the author's offset and tracks the selected characters locally. The operation, attributes, and update encoding stay the same. Released participants can read and merge these edits.",
+  "tests": [
+    "packages/core/src/store/__tests__/canonical-primitive-journal.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-diff-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-review-placement-background-peers.test.ts",
+    "packages/core/src/editor/__tests__/review-placement-background-layout.test.ts",
+    "packages/core/src/editor/__tests__/review-anchor-carry.test.ts",
+    "e2e/collaboration.reviewwrites.spec.ts",
+    "e2e/comment-edit.interaction.spec.ts",
+    "e2e/review-card-layout.interaction.spec.ts"
+  ],
+  "changeset": "review-cards-after-background-layout",
+  "migration": null
+}

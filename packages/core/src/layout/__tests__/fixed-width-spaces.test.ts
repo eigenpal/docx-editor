@@ -1,6 +1,6 @@
 // EN SPACE (U+2002), EM SPACE (U+2003) and FOUR-PER-EM SPACE (U+2005) are line-end white space,
 // as U+0020 is (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31; `w:jc`, CT_Jc, §17.3.1.13). The run
-// of U+2002 that opens the result of a text form field (FORMTEXT, §17.16.5.22) is a placeholder
+// of U+2002 in the result of a text form field (FORMTEXT, §17.16.5.22) is a placeholder
 // that takes room.
 
 import { describe, expect, test } from 'bun:test';
@@ -224,6 +224,44 @@ describe('fixed-width spaces and paragraph alignment', () => {
   });
 });
 
+describe('a blank dropdown choice', () => {
+  const size = '<w:sz w:val="44"/>';
+  function dropdown(value: string, saved: boolean) {
+    return (
+      '<w:r><w:fldChar w:fldCharType="begin"><w:ffData>' +
+      '<w:name w:val="Selection"/><w:enabled/><w:ddList>' +
+      `<w:listEntry w:val="${value}"/><w:listEntry w:val="Item"/>` +
+      '</w:ddList></w:ffData></w:fldChar></w:r>' +
+      `<w:r><w:rPr>${size}</w:rPr><w:instrText> FORMDROPDOWN </w:instrText></w:r>` +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      (saved ? run(value) : '') +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    );
+  }
+
+  for (const saved of [false, true]) {
+    test(`one field keeps its height, width, and model range (saved result: ${saved})`, () => {
+      for (const value of ['   ', EN.repeat(3)]) {
+        for (const alignment of ['right', 'center']) {
+          const layout = (end: string) => rows(paragraph(run('A') + end, aligned(alignment)))[0]!;
+          const selected = layout(dropdown(value, saved));
+          const control = layout(run('000', size));
+          expect(selected.text).toBe('A' + value);
+          expect(selected.height).toBeCloseTo(control.height, 4);
+          expect(selected.start).toBeCloseTo(control.start!, 4);
+          const spans = selected.spans.filter((span) => span.fieldAtom);
+          expect(spans.length).toBeGreaterThan(0);
+          for (const span of spans) {
+            expect(span.fieldAtom?.formControl?.kind).toBe('dropdown');
+            expect(span.range).toMatchObject({ start: 1, end: 2 });
+          }
+          expect(layout(run(value, size)).height).toBeLessThan(selected.height);
+        }
+      }
+    });
+  }
+});
+
 describe('the placeholder of an empty text form field', () => {
   const placeholder = textFormField(run(EN.repeat(5)));
 
@@ -252,6 +290,44 @@ describe('the placeholder of an empty text form field', () => {
     expect(right!.end).toBeCloseTo(MEASURE - 30 - 6, 6);
     const [center] = rows(paragraph(run('LABEL: ') + placeholder, aligned('center')));
     expect(center!.start).toBeCloseTo((MEASURE - 12 * 6) / 2, 6);
+  });
+
+  test('aligned tabs measure a blank field with the same digit advances as the line', () => {
+    const lines = (result: string, align: 'right' | 'center' | 'decimal') => {
+      const stop = align === 'center' ? 1200 : 2400;
+      const body = paragraph(
+        '<w:r><w:tab/></w:r>' + run('Label ') + result,
+        `<w:tabs><w:tab w:val="${align}" w:pos="${stop}"/></w:tabs>`
+      );
+      return linesOf(
+        layoutSemanticDocument(load(body), 1, {
+          measurer: {
+            ...measurer,
+            measure: (text) => text.length * 6 + (text.match(/0/g)?.length ?? 0) * 2,
+          },
+          geometry: {
+            width: MEASURE,
+            height: 400,
+            margin: { top: 0, bottom: 0, left: 0, right: 0 },
+          },
+        })
+      );
+    };
+    // The label uses 36 pt. Five en spaces use 40 pt in a field and 30 pt in ordinary text.
+    for (const field of [placeholder, textFormField(run(EN).repeat(5))]) {
+      for (const align of ['right', 'center', 'decimal'] as const) {
+        const result = lines(field, align);
+        expect(result).toHaveLength(1);
+        const spans = result[0]!.spans;
+        expect(spans.find((span) => span.text === 'Label ')!.box.x).toBe(
+          align === 'center' ? 22 : 44
+        );
+        expect(spans.map((span) => span.text).join('')).toBe('\tLabel ' + EN.repeat(5));
+        const last = spans.at(-1)!;
+        expect(last.box.x + last.box.width).toBe(align === 'center' ? 98 : 120);
+      }
+    }
+    expect(lines(run(EN.repeat(5)), 'right')[0]!.spans[1]!.box.x).toBe(54);
   });
 
   test('sets the height of a line that holds nothing else', () => {
@@ -440,5 +516,54 @@ describe('isolateFixedWidthSpaces', () => {
       [FOUR_PER_EM, 10, 11],
     ]);
     expect(out.some(isFormFieldPlaceholder)).toBe(false);
+  });
+});
+
+describe('lines of only spaces', () => {
+  /** A paragraph mark of 22 pt: twice the height of the 11 pt runs. */
+  const bigMark = '<w:rPr><w:sz w:val="44"/></w:rPr>';
+
+  test('a wrapped blank line uses its final space or tab, even across run sizes', () => {
+    const stop = '<w:tabs><w:tab w:val="left" w:pos="2300"/></w:tabs>';
+    const large = '<w:sz w:val="32"/>';
+    const tab = `<w:r><w:rPr>${large}</w:rPr><w:tab/></w:r>`;
+    const wrapped = (lead: string) => {
+      const lines = rows(paragraph(lead + run('Tail'), stop + bigMark));
+      expect(lines).toHaveLength(2);
+      expect(lines[0]!.text).toMatch(/^[ \t]+$/);
+      expect(lines[1]!.text).toBe('Tail');
+      return lines[0]!.height;
+    };
+    expect(wrapped(tab)).toBeCloseTo((12 * 16) / 11, 3);
+    expect(wrapped(tab + run(' '))).toBeCloseTo(12, 3);
+    expect(wrapped(run(' '.repeat(5), large) + run(' '.repeat(12)))).toBeCloseTo(12, 3);
+    expect(rows(paragraph(tab, stop + bigMark))[0]!.height).toBeCloseTo(24, 3);
+  });
+
+  test('a line of only spaces that does not end its paragraph takes the height of its spaces', () => {
+    const lines = rows(paragraph(run(' '.repeat(25)) + run('x'), bigMark));
+    expect(lines.map((line) => line.text.trim())).toEqual(['', 'x']);
+    expect(lines[0]!.height).toBeCloseTo(lines[1]!.height, 3);
+    // An en space that hangs after the spaces is a space there too.
+    const withEn = rows(paragraph(run(' '.repeat(25)) + run(`${EN}x`), bigMark));
+    expect(withEn[0]!.height).toBeCloseTo(lines[0]!.height, 3);
+  });
+
+  test('the last line of only spaces keeps the height of the paragraph mark', () => {
+    const [only] = rows(paragraph(run(' '.repeat(5)), bigMark));
+    const [text] = rows(paragraph(run('x'), bigMark));
+    expect(only!.height).toBeCloseTo(2 * text!.height, 3);
+  });
+
+  test('a later run of U+2002 in a text form field result opens the next line after spaces', () => {
+    const lines = rows(paragraph(textFormField(run(' '.repeat(25)) + run(EN))));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]!.text).toContain(EN);
+    // One run for each en space, as saved fields hold them: the whole run opens the next line.
+    const split = rows(paragraph(textFormField(run(' '.repeat(25)) + run(EN).repeat(3))));
+    expect(split).toHaveLength(2);
+    expect(split[1]!.text).toContain(EN.repeat(3));
+    // Outside a field the same en space hangs with the spaces.
+    expect(rows(paragraph(run(' '.repeat(25)) + run(EN)))).toHaveLength(1);
   });
 });

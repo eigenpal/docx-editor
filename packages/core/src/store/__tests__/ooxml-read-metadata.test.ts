@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { OoxmlReadMetadata } from '../package/ooxml-read-metadata.ts';
 import {
   canonicalOoxmlFingerprint,
+  WML_NAMESPACE_URI,
   readOoxmlPart,
   serializeOoxmlPart,
   type OoxmlAttribute,
@@ -61,6 +62,24 @@ describe('immutable metadata during OOXML reads', () => {
     expect(new Set(shared).size).toBe(values.length);
   });
 
+  test('freezes distinct revision attributes even when they bypass the shared pool', () => {
+    const root = parse(
+      `<root xmlns:w="${WML_NAMESPACE_URI}">` +
+        '<w:rPrChange w:id="4" w:author="A"/><w:rPrChange w:id="5" w:author="A"/>' +
+        '<w:rPrChange w:id="4" w:author="B"/></root>'
+    );
+    const nodes = root.children as readonly OoxmlElement[];
+    expect(nodes.map((n) => n.attributes.map((a) => a.value))).toEqual([
+      ['4', 'A'],
+      ['5', 'A'],
+      ['4', 'B'],
+    ]);
+    for (const node of nodes) {
+      expect(Object.isFrozen(node.attributes)).toBe(true);
+      expect(node.attributes.every(Object.isFrozen)).toBe(true);
+    }
+  });
+
   test('evicts unique metadata and keeps the cache local to one read', () => {
     const pool = new OoxmlReadMetadata();
     const first = pool.shareAttributes(attributes('first'));
@@ -85,4 +104,42 @@ describe('immutable metadata during OOXML reads', () => {
     expect(pool.shareAttributes(oversized)).toBe(oversized);
     expect(pool.shareAttributes(attributes(oversized[0]!.value))).not.toBe(oversized);
   });
+});
+
+test('identical start tags read their own children, parent kind, bindings, and XML space', () => {
+  const xml =
+    `<root xmlns:w="${WML_NAMESPACE_URI}" xmlns:x="urn:one">` +
+    '<w:p><w:r><w:t>A</w:t><w:t>B</w:t></w:r><w:t>C</w:t></w:p>' +
+    '<box><x:item x:attr="x"/></box><box xmlns:x="urn:two"><x:item x:attr="x"/></box>' +
+    '<box><x:item x:attr="x"/></box>' +
+    '<box xml:space="preserve"><item> <inner/> </item></box>' +
+    '<box><item> <inner/> </item></box></root>';
+  const root = parse(xml);
+  const [p, first, second, third, preserved, ordinary] = root.children as readonly OoxmlElement[];
+  const run = p!.children[0] as OoxmlElement;
+  expect(run.children.map((n) => n.kind)).toEqual(['text', 'text']);
+  expect(p!.children[1]!.kind).toBe('generic');
+  expect(run.children.map((n) => (n as OoxmlElement).children[0])).toMatchObject([
+    { value: 'A' },
+    { value: 'B' },
+  ]);
+  const item = (box: OoxmlElement) => box.children[0] as OoxmlElement;
+  for (const [box, uri] of [
+    [first!, 'urn:one'],
+    [second!, 'urn:two'],
+    [third!, 'urn:one'],
+  ] as const) {
+    expect(item(box).namespaceUri).toBe(uri);
+    expect(item(box).attributes[0]!.namespaceUri).toBe(uri);
+  }
+  expect(item(preserved!).children).toHaveLength(3);
+  expect(item(ordinary!).children).toHaveLength(1);
+});
+
+test('a successful prefix lookup cannot authorize a later unbound prefix', () => {
+  const part = readOoxmlPart(
+    '<root><group xmlns:x="urn:a"><x:n/></group><group><x:n/></group></root>',
+    metadata
+  );
+  expect(part).toMatchObject({ ok: false, reason: 'undeclared-prefix' });
 });

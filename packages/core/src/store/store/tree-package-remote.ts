@@ -274,7 +274,8 @@ function reject(detail: string): RemotePublishResult {
  */
 export function validateRemoteCanonicalPackage(
   pkg: OoxmlPackage,
-  installed?: OoxmlPackage
+  installed?: OoxmlPackage,
+  onInstall?: (() => void)[]
 ): RemotePublishResult | null {
   if (!pkg.parts.get(pkg.mainDocumentPart)) {
     return reject('no-main-document');
@@ -286,7 +287,7 @@ export function validateRemoteCanonicalPackage(
     if (!result.ok) {
       return reject(`invalid-part:${name}:${result.issues[0]?.code ?? 'invalid'}`);
     }
-    if (previous && duplicateIdAgainstPrevious(previous, part) !== null) {
+    if (previous && duplicateIdAgainstPrevious(previous, part, onInstall) !== null) {
       return reject(`invalid-part:${name}:duplicate-id`);
     }
   }
@@ -324,7 +325,8 @@ export function publishRemoteCanonicalPackage(
   if (delta.equal) {
     return { ok: true, change: null };
   }
-  const rejection = validateRemoteCanonicalPackage(pkg, current);
+  const onInstall: (() => void)[] = [];
+  const rejection = validateRemoteCanonicalPackage(pkg, current, onInstall);
   if (rejection) return rejection;
   // Shared state holds an unread part as bytes and not the reader's list of such parts.
   const installable = withRemoteUnreadParts(pkg, current);
@@ -337,6 +339,7 @@ export function publishRemoteCanonicalPackage(
     () => {
       const fromRevision = store.packageRevision;
       store.installAuthoritativePackageSnapshot(installable);
+      for (const carry of onInstall) carry();
       const change = store.publishStoryWrite({
         change: 'model-change',
         fromRevision,

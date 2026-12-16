@@ -1,4 +1,4 @@
-// Where an insertion lands in the text values beside its paragraph offset, for the journal.
+// Where a text edit starts in each affected text value, for the journal.
 import {
   isCanonicalPrimitiveCaptureActive,
   withTextSpliceHints,
@@ -6,21 +6,18 @@ import {
 import { findNode } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import type { TreeDocOp } from './tree-op-types.ts';
 
 /**
- * Run an insertion at `offset` of a paragraph with the offset it names in each text value that
- * holds or borders it. Text compared before and after reads typing `[` before a `[` as typing
- * it after, and a peer's caret, which follows letters by identity, then jumps into the new
- * text. The lowering uses a hint only where it explains the change exactly.
+ * A run (r, CT_R, ECMA-376 Part 1, 17.3.2.25) can contain repeated literal text
+ * (t, CT_Text, 17.3.3.31). Two different deletions can then leave the same text.
+ * Keep the offset the author edited so a peer can follow the surviving letters.
+ * The journal uses a hint only when it explains the change exactly.
  */
-export function withInsertionHints<T>(
-  part: OoxmlPart,
-  paragraphId: string,
-  offset: number,
-  run: () => T
-): T {
+export function withTextEditHints<T>(part: OoxmlPart, op: TreeDocOp, run: () => T): T {
+  if (op.op !== 'insertText' && (op.op !== 'deleteText' || op.revision)) return run();
   if (!isCanonicalPrimitiveCaptureActive()) return run();
-  const paragraph = findNode(part, paragraphId);
+  const paragraph = findNode(part, op.paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return run();
   const index = paragraphOffsetIndex(paragraph);
   const hints = new Map<string, number>();
@@ -28,7 +25,12 @@ export function withInsertionHints<T>(
     if (node.kind === 'textValue') {
       const span = index.spanOf(node);
       if (span && span.end - span.start === node.value.length) {
-        if (span.start <= offset && offset <= span.end) hints.set(node.id, offset - span.start);
+        if (op.op === 'insertText') {
+          if (span.start <= op.offset && op.offset <= span.end)
+            hints.set(node.id, op.offset - span.start);
+        } else if (op.start < span.end && op.end > span.start) {
+          hints.set(node.id, Math.max(0, op.start - span.start));
+        }
       }
       return;
     }

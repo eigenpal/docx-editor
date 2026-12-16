@@ -7,7 +7,7 @@
 // effective value the way a font box does.
 //
 // Reads the CANONICAL trees, never the DOM or the layout. Every name that leaves this
-// module is validated here (the same `FONT_NAME` bound as document-catalog): style ids,
+// module is validated here (the same name bound as document-catalog): style ids,
 // font names and sizes are authored file content, and the chrome that displays them must
 // only receive values this module has bounded. Chain walks are cycle-safe and capped —
 // a `basedOn` loop is file content too.
@@ -29,7 +29,6 @@ export interface RunPropertyLike {
   readonly attributes?: Record<string, string>;
 }
 
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_]{1,64}$/u;
 const STYLE_ID_MAX = 128;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
 /** `basedOn` walk cap: real style chains sit far below this. */
@@ -118,7 +117,8 @@ export function hAnsiFamilyFromRFonts(
 
 /** A validated literal family name from another font-bearing attribute such as `w:sym`. */
 export function validFontFamily(raw: string | undefined): string | null {
-  return raw !== undefined && FONT_NAME.test(raw) ? raw : null;
+  const family = fontFamilyName(raw);
+  return family && !family.includes(',') && !family.includes(';') ? family : null;
 }
 
 /**

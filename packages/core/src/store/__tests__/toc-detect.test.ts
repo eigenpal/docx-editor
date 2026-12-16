@@ -78,6 +78,32 @@ describe('detectBodyTocs memoization', () => {
     expect(after[0]).toBe(before[0]);
   });
 
+  test('a body split preserves control fields but can extend a bare result', () => {
+    const wrapped = `<w:sdt><w:sdtPr/><w:sdtContent>${TOC}</w:sdtContent></w:sdt>`;
+    const source = load(`<w:p><w:r><w:t>Before</w:t></w:r></w:p>${wrapped}`);
+    const body = source.root.children[0]!;
+    if (body.kind !== 'body') throw Error('Expected body');
+    const before = detectBodyTocs(source);
+    const split = applyTreeOp(source, {
+      op: 'splitParagraph',
+      paragraphId: body.children[0]!.id,
+      offset: 2,
+    });
+    if (!split.ok) throw Error(split.reason);
+    expect(detectBodyTocs(split.part)).toBe(before);
+
+    const mixed = load(wrapped + TOC);
+    const fields = detectBodyTocs(mixed);
+    const entry = fields[1]!.resultParagraphIds[0]!;
+    const edited = applyTreeOp(mixed, { op: 'splitParagraph', paragraphId: entry, offset: 3 });
+    if (!edited.ok) throw Error(edited.reason);
+    const next = detectBodyTocs(edited.part);
+    expect(next[0]).toBe(fields[0]);
+    expect(next[1]!.resultParagraphIds).toHaveLength(2);
+    expect(next[1]!.resultParagraphIds[0]).toBe(entry);
+    expect(fields[1]!.resultParagraphIds).toEqual([entry]);
+  });
+
   test('recomputes after an edit replaces the part identity', () => {
     const part = load(TOC);
     const before = detectBodyTocs(part);

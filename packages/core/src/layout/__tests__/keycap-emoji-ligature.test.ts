@@ -19,12 +19,12 @@ import type { LayoutShapingOptions } from '../shaped-measurer.ts';
 import { withGlyphFallbacks } from '../glyph-fallback-shaper.ts';
 
 await initializeHarfBuzz();
-const asset = (name: string) =>
-  new Uint8Array(readFileSync(new URL(`../../../../fonts/assets/${name}`, import.meta.url)));
+const face = (name: string) =>
+  new Uint8Array(readFileSync(new URL(`../../../../${name}`, import.meta.url)));
 const faces: Record<string, Uint8Array> = {
-  'Times New Roman': asset('LiberationSerif-Regular.ttf'),
-  'Twemoji Mozilla': asset('TwemojiMozilla.ttf'),
-  'Noto Emoji': asset('NotoEmoji-Regular.ttf'),
+  'Times New Roman': face('fonts/assets/LiberationSerif-Regular.ttf'),
+  'Twemoji Mozilla': face('fonts/test/emoji/TwemojiMozilla.ttf'),
+  'Noto Emoji': face('fonts/test/emoji/NotoEmoji-Regular.ttf'),
 };
 const request = (family: string) => ({ family, weight: 400, style: 'normal' as const });
 const fonts = createFontResourceSnapshot({

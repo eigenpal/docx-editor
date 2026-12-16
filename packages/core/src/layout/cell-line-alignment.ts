@@ -42,6 +42,22 @@ export function alignCellLine(
   shared: CellLineAlignment
 ): ReturnType<typeof alignLineWithPictures> {
   const { alignment } = shared;
+  if (!pendingLine.spans.length && !placedDrawings.length) {
+    // An empty line has no runs to align, but w:jc (CT_Jc, ST_Jc,
+    // ECMA-376 Part 1, 17.3.1.13 and 17.18.44) still positions the caret.
+    const { available, used } = lineAlignmentMeasure(
+      pendingLine,
+      penX,
+      lineIndent,
+      lineAvailableWidth
+    );
+    const spans = pendingLine.spans;
+    return {
+      spans,
+      offset: lineAlignOffset(spans, spans, alignment, available, used),
+      drawings: placedDrawings,
+    };
+  }
   const ordinary =
     !shared.rtl && placedDrawings.length === 0
       ? placeOrdinaryCellLine(

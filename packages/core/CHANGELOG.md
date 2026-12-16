@@ -1,5 +1,163 @@
 # @docx-editor.dev/core
 
+## 2.45.1
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/i18n@2.45.1
+
+## 2.45.0
+
+### Minor Changes
+
+- 9a7380c: Data-bound plain text, checkbox, date, combo box, and dropdown content controls are now editable, and each edit writes the value back to the bound custom XML node, including XPath descendant steps such as `//field`. In content controls, Tab and Shift+Tab move between controls, Space toggles a checkbox, Alt+Down opens a list or calendar, Shift+Enter breaks a line in a plain text control, and the press after a value is emptied removes the control. Typing into one of several adjacent placeholder controls no longer clears the others.
+- f163ceb: The automation API reads and writes the document hyphenation settings `autoHyphenation`, `hyphenateCaps`, `hyphenationZone`, and `consecutiveHyphensLimit`. `Range.languageId` reads the language of text through the styles and sets it by `LanguageId` name, so text an agent inserts hyphenates in its own language.
+- f163ceb: Text that names no language can now hyphenate in a language that you choose, with the `defaultLanguage` option of `hyphenationModule()` and of exports. `blankDocumentBytes({ language })` gives a new document a language, and `inspectHyphenationSupport()` reports the default language of a document.
+- f163ceb: Add a Format menu item that turns automatic hyphenation on or off, and a Review menu picker that sets the language of text, in React and Vue. Hosts can choose the offered languages with the `languages` prop and replace both controls like other toolbar parts. Developers also get `inspectHyphenationSupport()` and `hyphenation.*` diagnostics when hyphenation cannot work.
+- d4c59e3: Text typed over the end or start of a hyperlink, content control, or editable field result now stays inside it letter by letter, also over your own pending insertion, in editing and suggesting modes. A caret placed at the end of a hyperlink still types after it, and the `TextInsertionBias` type names the side that inserted text joins.
+- 9692f6c: Top-to-bottom table labels use the row height in the editor and PDF export. Carets and selections follow the direction of the text.
+
+### Patch Changes
+
+- d4c59e3: Emptying a content control by a deletion, or by accepting or rejecting a tracked change, keeps a control inside it that is locked against removal, such as `sdtLocked`. The locked control shows its placeholder, and the outer control shows no placeholder of its own.
+- d5fe9e5: Keep blank text fields on the same line as their labels when they fit after an aligned tab.
+- d5fe9e5: Table rows leave room for square-wrapped pictures aligned to the center or bottom of the cell margin. Text in the next row keeps its full width.
+- d5fe9e5: Align automatic floating tables with their outer borders. Keep the cell margins relative to the grid.
+- d5fe9e5: Forms keep balanced spacing beside checkbox symbols and page numbers, and before answer lines. Picture rules follow their alignment, and text wraps around pictures in cells or beside floating tables.
+- de2efa2: A text border on a legacy check box form field no longer makes its line taller, so rows of bordered check boxes keep their authored spacing. The border stays inside the line of its check box.
+- de2efa2: An empty paragraph that holds a section break before a continuous section takes no height also when it has paragraph borders, and it draws none of those borders.
+- 2ad0ac3: A line break after text or an inline picture no longer makes that line taller: a picture line ended by a break keeps the picture height, and a larger run that holds the break does not raise the text line. Table cells with simple side borders in more table shapes now measure their margins from the border center, so their text sits and wraps correctly.
+- de2efa2: A page or column break after text no longer raises its line when the run that holds the break has a larger font.
+- d5fe9e5: Keep the leading paragraph's indent when a style separator joins text with no left indent.
+- d5fe9e5: Reserve space for square-wrapped pictures positioned from a cell margin. Keep the picture with its anchor line when the row splits across pages.
+- d5fe9e5: Vertically centered pages ignore a leading page break when the paragraph continues on the next page.
+- 43cde73: Changing a chart's type keeps each series' data labels, data points, trendlines, and error bars when the new type supports them, and drops only the label positions and parts it cannot hold. Fixes #2844
+- de2efa2: An automatically sized table cell measures a legacy check box at its drawn width, so the line that holds the box no longer wraps inside the cell.
+- d5fe9e5: Legacy checkboxes display their saved state and accept edits when the field instruction ends with a separate group of underscores.
+- de2efa2: A legacy check box after a right, center, or decimal tab stop aligns at the stop by its drawn width, so a stop at the right margin keeps the box on the line.
+- 7e19da8: A Latin opening bracket, opening quote, or currency sign after Chinese or Japanese text no longer ends a line when no East Asian language is set. A citation such as `不平等[3]` stays whole.
+- d5fe9e5: A section break can keep its spacing after a table with a bottom border or a specified final row height.
+- d5fe9e5: Keep nested table columns aligned when rows have different side borders. Single-row tables and tables with horizontal grid lines reserve the widest closing border below exact rows.
+- d4c59e3: Text composed with an input method while the caret is inside deleted text now leaves the caret after the composed text, so the next key follows it.
+- dee2365: Reorganize internal content control code. Behavior does not change.
+- d5fe9e5: Keep merged text and pictures together across pages in tables with both fixed and minimum row heights. Merges that end together can share extra space in the last row.
+- 5a64a5e: Cutting and pasting whole words in the same editor keeps the spaces between neighboring words. This applies to body text and table cells.
+- d5fe9e5: A missing display font can use its loaded base family. This keeps heading sizes closer to the original while preserving explicit font choices.
+- d5fe9e5: Dotted and dot-dash borders leave the correct space for text in cells that share a grid line.
+- 322d890: Backspace and Delete remove an emoji whole, also when it is more than one UTF-16 unit (a surrogate pair, a skin-tone sequence, a flag). Delete removes a letter with its combining marks, and Backspace removes one combining mark, such as a vowel sign or an accent, without its base letter. Arrow keys step over an emoji or a marked letter and do not put the caret inside it.
+- d4c59e3: Removing or emptying a content control, and accepting a tracked deletion or rejecting a tracked insertion, keep each bookmark, comment, or permission range end in the removed content whose other end is outside it, also inside nested controls and links. An emptied control still shows its placeholder.
+- d5fe9e5: A full-width floating table can move an earlier paragraph mark below it without moving the picture on that line.
+- d5fe9e5: Keep narrow columns when an empty table paragraph has an end indent. This prevents extra line breaks in adjacent cells.
+- a7f69f2: An exact-height table row that starts a new page no longer keeps the space of the border left on the previous page, so the rows below it sit at the correct height. Fixes #2805
+- d4c59e3: A command that the document refuses, such as a section break over a locked content control, returns `locked` or `unsupported` with the reason, and the editor tells the reader why. Typing, delete, cut, and paste that the document refuses return `ok: false` instead of `ok: true` with `changed: false`, and `invalidArgs` and `notFound` stay for calls that the caller must fix.
+- 27c6fc2: PDF export uses configured emoji fonts for SYMBOL fields, symbol characters, and list markers.
+- d5fe9e5: Percentage tables keep fitted column widths when merged cells or rounded width preferences would shift the columns.
+- d5fe9e5: Tables keep column alignment when later rows omit borders. Indents and merged cells can preserve the saved column widths.
+- 051b247: Fixed tables can preserve single-column percentage widths beside automatic columns. This prevents extra line and page breaks.
+- d5fe9e5: Keep independent paragraph gaps when a document adds adjacent spacing. Preserve tabs at custom stops between the right indent and the cell margin in mode 15.
+- d5fe9e5: Tables with pictures, controls, or skipped columns keep space for the closing border below a fixed-height last row.
+- d5fe9e5: Wrap text around a floating table that extends into the next column. Move text below the table when it blocks the column.
+- d5fe9e5: Keep text aligned in fixed-width floating tables when some rows hide the borders between cells.
+- d5fe9e5: Keep body text and paragraph spacing above footnotes that a floating table cites.
+- d5fe9e5: Position left-aligned tables inside centered and right-aligned floating frames without changing column widths.
+- d5fe9e5: Include explicit outer cell margins when sizing floating tables in older layout modes. This prevents unnecessary line breaks and extra pages.
+- d5fe9e5: Floating tables with percentage widths account for equal side borders when positioning columns and cell text.
+- 9692f6c: Older forms place pictures beside square images and keep punctuation inside table cells. Justified text stretches nonbreaking spaces before punctuation consistently across runs.
+- 9692f6c: Use the document default for missing proportional Latin fonts with no known class. Keep framed headings above split tables and wrap cell text at the saved picture position.
+- 9692f6c: Hidden instructions no longer leave an extra line when a character style hides both text and paragraph mark. Cross-references preserve placeholder spacing across split field instructions.
+- 9692f6c: Older documents keep more accurate column widths and page breaks around table headers and merged cells. Pictures and punctuation in separate runs fit more accurately in frames and justified paragraphs.
+- 9692f6c: Table borders, floating tables, continuous sections, and legacy page breaks now keep more forms on the correct pages. Scaled text preserves the line gap of the affected font.
+- 9692f6c: Forms keep more consistent page breaks around pictures, tables, and text fields. Single-section documents recalculate wrapping headers and footers when edits change the page count.
+- 9692f6c: Keep tight spacing between Latin letters and punctuation across matching text runs when the document enables kerning.
+- 9692f6c: The editor accounts for table borders, hidden cell marks, and paragraphs that must stay together when it calculates page breaks. Bold and italic text can use intermediate font weights.
+- d5fe9e5: Left-aligned tables keep their indent inside text frames. Tables and paragraphs stay in order when the frame has no separate body paragraph.
+- d5fe9e5: Honor East Asian font hints for missing checkbox symbols when the Latin font has a different glyph.
+- 9692f6c: Automatic hyphenation can now break a Latin word across matching text runs without changing the saved text.
+- de2efa2: Automatic hyphenation breaks a word that ends its run with a space. Before, such a word stayed whole when the next run started with a letter.
+- e3b2259: Arrow keys now move through committed text immediately after composition beside an inline picture. Fixes #2873
+- d4c59e3: The editor refuses Enter, a page or section break, a table, and a paste with paragraph breaks inside an inline content control, with a reason, in editing and suggesting mode. These edits no longer split the control into two controls with the same `w:id`, and a break at either edge of the control still goes beside it.
+- de2efa2: An inline picture after text on a line beside a wrapped floating object stays on that line when the space beside the object holds it.
+- c2811f4: Inserting a picture while text is selected now replaces the selection, as typed text does, instead of failing as a stale insert target. In suggesting mode the selected text is proposed for deletion and the picture is proposed after it. A selection that reaches placeholder text in a content control is refused with a clear reason.
+- d4c59e3: Typed text and the `insertText` command start a new paragraph at each `\n`, `\r`, `\r\n`, or form feed, as `replaceText` and a plain-text paste do, instead of writing the character into run text. Right-to-left letters in that text are marked as right-to-left, as typed text is, and text with a character that XML 1.0 does not allow is refused with `invalidArgs`.
+- d5fe9e5: Justified lines can narrow spaces between words to fit part of a number up to a written hyphen.
+- d5fe9e5: Justified left-to-right paragraphs keep a single nonbreaking space between letters at its original width across formatting changes.
+- d5fe9e5: Justified lines align the last word with the margin even when multiple spaces follow it. When a word fits after a blank, each space keeps its caret position.
+- d5fe9e5: Justified paragraphs distribute extra width according to the size of each space. PDF export keeps body text indents relative to the page margin.
+- d5fe9e5: Keep ellipses and periods with the preceding word in justified text when formatting changes within the punctuation.
+- d5fe9e5: Keep headings with the following text when a floating table leaves too little space for both.
+- d5fe9e5: Keep a table together when it fits its fixed text frame and the frame fits on the page.
+- 407439f: Typing in a table that follows a keep-with-next paragraph, such as a heading, updates the changed row in place instead of laying out the whole table again.
+- 408175d: Backspace now clears the last letter of a Korean composition from the page before it deletes preceding text. Fixes #2874
+- 3e135d9: The editor opens large documents with tables, footnotes, and form fields faster. It also responds faster when you type, scroll, or zoom.
+- d5fe9e5: Keep the last word on its line when only the space after its final character crosses the margin. The caret stops at the margin.
+- 991232f: A Latin letter, digit, or punctuation mark that a run's font lacks now draws in the text fallback face (Times New Roman or its substitute), in layout and in paint. It drew in Noto Sans Symbols 2, whose digits are 1.1 em wide, so `1.2` in a heading whose embedded font is a subset without digits showed as `1 . 2`. Symbols, mathematical operators, and joining scripts keep their fallback order.
+- d5fe9e5: Missing Latin symbol fonts can use the document’s theme font for printable ASCII characters. Explicit font choices take priority.
+- d5fe9e5: Keep the first line below a wide floating table when a paragraph starts with a line break.
+- d5fe9e5: A number that starts with a period can wrap after a space. Table columns use the same rule when the period and digits have different formatting.
+- 0e2ed51: A legacy check box form field takes the width of one text line at its size, so the text after it starts at the correct position. PDF export draws the box as a square of that size, with an X when it is checked.
+- d5fe9e5: A missing legacy symbol keeps its placeholder width without changing the font of nearby characters. The editor preserves checkbox widths when it uses the bundled symbol fallback.
+- d5fe9e5: Keep the final pair of tabs with right-aligned text. In mode 15, a hyphen after a space can end a line before a Latin letter.
+- 6d63502: Selecting to the end of a paragraph includes its mark when another paragraph follows. At the end of a table cell, the shortcut selects the cell.
+- de2efa2: Spaces at the end of a line beside a square-wrapped object hang at the edge of the passage. They no longer move to an empty line of their own, so form labels that end in spaces keep the text after them in place.
+- d5fe9e5: Documents that request style updates without naming a template use the built-in Normal style for layout. Saved styles stay unchanged.
+- 46eb501: Equations now align glyphs, rules, and vertically stretched delimiters and radical signs to the laid-out baseline in math faces with a non-zero line gap such as Latin Modern Math and STIX Two Math. Non-grown stacked n-ary limits and already-tall matched delimiters now place from glyph ink instead of font boxes.
+- d5fe9e5: PDF export uses the same smaller capitals for line breaks and drawing. Copying the text preserves its original case.
+- d5fe9e5: Text in a vertically merged cell clears the top border of the row that starts the next page.
+- 9692f6c: Text stays visible and editable when a paragraph contains misplaced run properties. Saving keeps those properties in place.
+- d5fe9e5: Keep lines with different font heights aligned by using the tallest run to set extra line spacing.
+- de2efa2: A tab on the first line of a paragraph with a hanging indent stops at the left indent also when that indent is negative. Text after such tabs no longer moves one stop too far.
+- d5fe9e5: Use the marker language for German, Polish, and French ordinal lists so text starts at the correct tab.
+- d5fe9e5: Overlapping merged cells can continue across pages without stretching the first row. Each row must have a minimum height and stay on one page.
+- d5fe9e5: Keep fixed-width page frames in position across text columns. Text wraps around the frame in each column it covers.
+- d5fe9e5: Keep paired tabs with right-aligned text when the preceding text passes the center stop.
+- de2efa2: A side-wrapping floating object positioned from its paragraph wraps the lines of that paragraph before its anchor too, on both of its sides.
+- d5289b2: PDF exports use less memory when forms need several fallback fonts. Text layout and PDF painting create fewer copies of glyph data.
+- 3a8f4c1: The editor and PDF export stop highlight, shading, underline, and strikethrough at the last visible character of a line. PDF export also draws adjacent highlights without a gap and keeps the highlight of a symbol character level with the text beside it. Fixes #2824. Fixes #2825.
+- d5fe9e5: Percentage tables that extend into both margins keep their indent when the first cell has no leading border.
+- d5fe9e5: Percentage-width tables keep their columns aligned when a full-width cell interrupts otherwise uniform side borders.
+- d5fe9e5: A tab immediately after a full-width inline picture starts a new line, including in older documents.
+- de2efa2: A page-positioned table that has exact-height rows and reaches below the bottom margin breaks across pages. Its rows past the first page are no longer cut off.
+- d5fe9e5: Keep parenthesized labels when matching font families. This preserves text widths and line heights when a document uses a qualified family name.
+- 4a21858: Text keeps its line height more reliably with substitute fonts, superscripts, and subscripts. Text aligns more accurately in tables, after tabs and numbered notes, and in italic Arabic runs.
+- d5fe9e5: Keep split words together before tabs and line breaks in justified text. Honor zero default tab intervals while keeping custom stops and editable tabs.
+- 07409d1: A radical sign now meets its rule and covers its radicand in any math face, including faces such as Latin Modern Math that hang the sign below the baseline. The rule keeps its gap from the radicand glyphs, not from the font box.
+- d5fe9e5: Update footnote and endnote line breaks when hyphenation patterns load, including on the first export.
+- 85c583b: The editor opens and saves large documents faster. Typing, formatting, and reviewing changes take less time in long documents with tables or tracked changes.
+- d5fe9e5: Keep lines with repeated checkboxes aligned when an East Asian font sets the line height.
+- 1c5041c: In a right-to-left paragraph, the period, parentheses, and right-to-left letters of a numbered list marker draw in the marker's complex-script font, and a taller font raises the line. Digits keep the Latin font, and bullets keep their own font.
+- d5fe9e5: Tables with collapsed borders leave room for the widest bottom border below the tallest cell, even after vertical merges.
+- d5fe9e5: Keep columns aligned when individual rows remove side borders. Left-aligned tables keep their indent when the first row skips columns and has no leading border.
+- d5fe9e5: An empty paragraph mark can move below its floating table without moving its picture.
+- d5fe9e5: Keep tables, captions, and signature lines in document order when they share a text frame.
+- d4c59e3: A tracked deletion over an inline content control that holds one end of a bookmark or other range no longer splits the range on accept. An unlocked control keeps its range ends and only its content is proposed for deletion, and any other such control, or one that holds an `sdtLocked` or `sdtContentLocked` control, refuses the deletion.
+- de2efa2: A line no longer breaks at a space before a closing mark such as `:`, `;`, `!`, `?`, `,`, `.`, `)`, or `%`. The mark wraps with the word before the space, as in French `mot :`, and an automatic table column is wide enough for both. A space before a leader such as `.....` still breaks.
+- de2efa2: A table row that breaks across pages no longer adds an empty line for cells that already ended on the earlier page, so the rows below keep their position.
+- d5fe9e5: A short table row can move to the next page with its footnote when the reference would remain alone.
+- d5fe9e5: Text wraps at the picture edge even when a picture extends into the cell margin. A body cell moves the paragraph mark below a picture when square wrapping leaves no space beside it.
+- 5c713a0: Links that do not name a host, links with control characters, and relative external links no longer open or copy as active links. Directory entries in a document archive count toward the archive entry limit, and a directory entry whose name leaves the archive refuses the document.
+- 875429b: Removing a content control whole also removes a tracked change (`w:ins`, `w:del`, `w:moveFrom`, or `w:moveTo`) that held only that control, including a deletion inside an insertion. The empty tracked change no longer stays as a review item with no text.
+- d4c59e3: Typing with the caret inside a content control that a tracked deletion removes now puts the text beside the deletion, as it does beside other deleted text. A write that targets such a control, such as `ContentControl.insertText` or `setValue`, is refused with `NotImplemented`.
+- d4c59e3: Delete in suggesting mode moves the cursor past each character it strikes, so repeated presses strike the following characters instead of stopping after the first. Deleting a word forward and Delete at a paragraph end do the same, and Delete and Backspace step over a paragraph mark that is already deleted or moved.
+- d4c59e3: In suggesting mode, deleting from the start of a paragraph through its paragraph mark proposes an inline content control at that start as one tracked deletion. Accepting the change no longer leaves an empty control in the joined paragraph.
+- 63773c5: An empty check box drawn with a Wingdings or Webdings space keeps the width of that space and shows its strikethrough. The Wingdings check mark draws with a light stroke, and the Wingdings boxed X keeps its box. Fixes #2819
+- d5fe9e5: Calculate table spacing in whole twips for each border stroke. This keeps text aligned across repeated rows without changing saved border widths.
+- d40dd4c: Vertically merged table cells draw each row's own side borders and the last row's bottom border, keep the side spacing of their first row, and a merge that fits on a page no longer breaks early. Rows share their largest bottom cell margin, centered cells align anchored drawings with their text, and metafile pictures no longer show a dark bar where a bitmap's source area overreaches it. Fixes #2795, #2796, #2797, #2798, #2799, #2800, #2806
+- de4df63: A table cell's right border no longer moves the text of the cell beside it. The cell on the right of a shared edge keeps the inset of its own left border. Fixes #2807
+- 9692f6c: An empty section mark that anchors a floating table no longer adds a line before a continuous section.
+- d5fe9e5: Table rows can move their last line to the next page to keep the bottom border above the margin.
+- b1db315: Table rules of one width paint at one width on screen. A thin rule no longer looks thicker or thinner than its neighbors because of where it falls on the device pixel grid. Fixes #2820
+- de2efa2: A page-positioned table taller than a page breaks across pages also when its anchor paragraph starts a new page or shares the anchor with another table. Rows below the first page are no longer cut off.
+- d5fe9e5: Keep the full vertical offset of a table anchored to text. This prevents small position errors from accumulating across successive tables.
+- de2efa2: A text frame positioned relative to its anchor paragraph measures its vertical offset from the top of that paragraph, above its space before, and the paragraph keeps its space before below a full-width frame.
+- d5fe9e5: Keep text clear of a fixed-width frame when the frame moves with its anchor to another page.
+- 10af290: Extend text-face-first glyph fallback beyond Basic Latin and Latin-1 to cover Latin Extended, spacing modifiers, combining diacritical marks, Greek and Cyrillic prose letters, typographic spaces, curly quotes, dashes, ellipsis, Euro, and plain trademark. Previously, Noto Sans Symbols 2 and Noto Sans Math intercepted these characters when a run's font lacked them, producing sans-serif letters, straight-tick quotes, and detached combining accents. Symbols, mathematical operators, Greek math variants, and joining scripts keep their fallback order.
+- de2efa2: A line with multiple line spacing stays above a top-and-bottom wrapped object below it when only the extra line spacing reaches the object.
+- 5d695f2: With TrackMineOnly, deleting or replacing your own pending inserted text in one paragraph through the editing API, such as a range that a tracked write returned, now revises that insertion as typing does: the words leave rather than being struck, and the new text joins your insertion. Typing over your own pending insertion that holds an equation also places the new text where the insertion was.
+- 3389f12: With `TrackMineOnly`, `Paragraph.delete()`, `Range.delete()`, and `Range.insertText(text, 'Replace')` across paragraphs now propose the removal of an inline content control that the deletion holds whole, so accept removes the control with its paragraph and reject restores it. A control that the deletion can't remove whole, such as a locked, empty, or too deeply nested control, still refuses with `NotSupported`. Fixes #2784
+- d4c59e3: Refused tracked and range edits report a `debugInfo.innerError.code` that names the cause, and the editor explains them in a sentence. A tracked deletion of a locked content control that holds a tracked change, and a plain replacement inside a tracked deletion, now fail with `NotImplemented` and `edit.revision-unsupported` instead of `GeneralException` or `InvalidArgument`.
+- d5fe9e5: Keep floating tables together when preceding content moves their anchors to the next page.
+- Updated dependencies: @docx-editor.dev/i18n@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

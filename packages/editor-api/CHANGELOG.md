@@ -1,5 +1,17 @@
 # @docx-editor.dev/editor-api
 
+## 2.45.1
+
+No changes in this release.
+
+## 2.45.0
+
+### Patch Changes
+
+- 67c5ed6: `Document.hyphenationZone` reports the same rounded value after `context.sync()` and after you reopen the document.
+- 4836b49: Tracked replacements can add paragraphs after an inline content control they delete in full. The editor rejects paragraph breaks inside an inline control with `edit.indivisible-content`. Fixes #2783
+- Updated dependencies: @docx-editor.dev/core@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

@@ -8,15 +8,15 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // scroller is on screen is `use-rail-window.ts`. Split out of `DocxEditorReview.tsx`, which is
 // at its max-lines cap.
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { useBeforePaintEffect } from './use-rail-window.ts';
 import {
   INITIAL_REVIEW_RAIL_METRICS,
   observeReviewRailMetrics,
   sameReviewRailMetrics,
   type RenderScaleSource,
   type ReviewRailGeometry,
-  type ReviewRailObservation,
 } from '../review/rail-metrics.ts';
 
 export { COMPACT_CARD_WIDTH } from '../review/rail-metrics.ts';
@@ -43,48 +43,52 @@ export function useRailMetrics(
   trackScroll = false
 ): ReviewRailGeometry {
   const [metrics, setMetrics] = useState<ReviewRailGeometry>(INITIAL_REVIEW_RAIL_METRICS);
-  const observation = useRef<ReviewRailObservation | null>(null);
-  useEffect(() => {
+  const measure = useRef<(() => void) | null>(null);
+  // An observer measures immediately. A replacement column beside the same
+  // page can report the same geometry on every key. Compare across bindings.
+  const last = useRef<ReviewRailGeometry>(INITIAL_REVIEW_RAIL_METRICS);
+  useBeforePaintEffect(() => {
     const rail = railRef.current;
     if (!editor || !rail) return undefined;
-    let bound = false;
-    let last: ReviewRailGeometry | null = null;
+    let fromObserver = false;
     const stop = observeReviewRailMetrics(
       rail,
       editor,
-      (next) => {
-        const previous = last;
-        if (previous && sameReviewRailMetrics(previous, next)) return;
-        last = next;
-        const update = () =>
-          setMetrics((current) => (sameReviewRailMetrics(current, next) ? current : next));
-        // An observer reports after layout and before paint. A plain state update renders
-        // after that paint, so the column stood one frame where the page used to be. Only a
-        // moved column pays for the synchronous render: a scroll that moves just the compact
-        // card's offset batches as before.
+      (next, resizing) => {
+        const previous = last.current;
+        if (sameReviewRailMetrics(previous, next)) return;
+        last.current = next;
+        const update = () => setMetrics(next);
+        // A synchronous flush inside ResizeObserver can also commit a pending
+        // toolbar resize. Firefox then drops notifications for the new controls.
+        // Let React batch those writes. Keep scroll and mutation updates immediate.
         const moved =
-          !previous ||
-          previous.left !== next.left ||
-          previous.top !== next.top ||
-          previous.scale !== next.scale;
-        if (bound && moved) flushSync(update);
+          previous.left !== next.left || previous.top !== next.top || previous.scale !== next.scale;
+        if (fromObserver && !resizing && moved) flushSync(update);
         else update();
       },
       { trackScroll }
     );
-    bound = true;
-    observation.current = stop;
+    fromObserver = true;
+    measure.current = () => {
+      fromObserver = false;
+      try {
+        stop.measure();
+      } finally {
+        fromObserver = true;
+      }
+    };
     return () => {
       stop();
-      if (observation.current === stop) observation.current = null;
+      measure.current = null;
     };
   }, [editor, railRef, mounted, trackScroll]);
   // The first pass skips: the binding effect just measured.
   const measuredFor = useRef(remeasure);
-  useEffect(() => {
+  useBeforePaintEffect(() => {
     if (Object.is(measuredFor.current, remeasure)) return;
     measuredFor.current = remeasure;
-    observation.current?.measure();
+    measure.current?.();
   }, [remeasure]);
   return metrics;
 }

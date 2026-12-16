@@ -47,6 +47,64 @@ function after(width: number, empties = 2, paragraph = '<w:p/>'): ParagraphFragm
   );
 }
 
+describe('a picture with no wrapping and a floating table', () => {
+  function place(width: number, y = 95, anchor: 'text' | 'page' = 'page') {
+    const image = float(30).replace('<wp:wrapSquare wrapText="bothSides"/>', '<wp:wrapNone/>');
+    const picture = `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${image}</w:p>`;
+    const floating =
+      `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="${anchor}" w:tblpY="${y * 20}"/>` +
+      `<w:tblW w:type="dxa" w:w="${width}"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
+      '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1200"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl>';
+    const part = load(
+      `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
+        '<w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>' +
+        (anchor === 'page' ? picture + floating : floating + picture) +
+        '<w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>'
+    );
+    const { pages } = layoutSemanticDocument(part, 1, {
+      measurer: createFixedMeasurer(6, 14),
+      inlineDrawingLayout: layoutContext(part),
+    });
+    expect(pages).toHaveLength(1);
+    const page = pages[0]!;
+    const [lead, mark, after] = page.fragments.filter((f) => f.kind === 'paragraph');
+    const table = page.fragments.find((f) => f.kind === 'table')!;
+    return {
+      image: page.anchoredDrawings![0]!.y,
+      leadEnd: lead!.box.y + lead!.box.height,
+      mark: mark!.lines[0]!.box,
+      after: after!.box.y,
+      bottom: table.box.y + table.box.height,
+    };
+  }
+
+  test('only the mark moves below the table, with the space before applied once', () => {
+    const placed = place(9360);
+    expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    expect(placed.mark.y).toBeCloseTo(placed.bottom + 3, 3);
+    expect(placed.after).toBeCloseTo(placed.mark.y + placed.mark.height, 3);
+  });
+
+  test('the picture and a text-anchored table can share a paragraph', () => {
+    const placed = place(9360, 4, 'text');
+    expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    expect(placed.mark.y).toBeCloseTo(placed.bottom + 3, 3);
+    expect(placed.after).toBeCloseTo(placed.mark.y + placed.mark.height, 3);
+  });
+
+  test('the mark stays beside a narrow table or above a lower one', () => {
+    for (const placed of [
+      place(3500),
+      place(9360, 140),
+      place(3500, 4, 'text'),
+      place(9360, 35, 'text'),
+    ]) {
+      expect(placed.mark.y).toBeCloseTo(placed.leadEnd + 3, 3);
+      expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    }
+  });
+});
+
 describe('an empty paragraph beside a square float', () => {
   test('moves below a float that covers the whole column', () => {
     const [, first, second, next] = after(468);
@@ -78,26 +136,63 @@ describe('an empty paragraph beside a square float', () => {
     expect(empty!.lines[0]!.box.y).toBeCloseTo(text!.lines[0]!.box.y, 3);
   });
 
-  test('the empty paragraphs a floating table anchors to keep their place', () => {
+  // A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57) leaves the paragraph
+  // mark a passage only when it is wider than the minimum passage beside a table, as for text.
+  const besideTable = (width: number, firstContent = '') => {
     const table =
       '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
       'w:horzAnchor="margin" w:tblpX="-90" w:tblpY="86"/>' +
-      '<w:tblW w:w="9200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9200"/></w:tblGrid>' +
+      `<w:tblW w:w="${width}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
       '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr><w:tc><w:tcPr>' +
-      '<w:tcW w:w="9200" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+      `<w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
     const part = load(
       `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>` +
-        `${table}<w:p/><w:p/>` +
+        `${table}<w:p>${firstContent}</w:p><w:p/>` +
         '<w:p><w:r><w:t>Next</w:t></w:r></w:p></w:body></w:document>'
     );
     const layout = layoutSemanticDocument(part, 1, {
       measurer: createFixedMeasurer(6, 14),
     });
-    const [lead, first, second] = (layout.pages[0]!.fragments as ParagraphFragmentRecord[]).filter(
+    const fragments = layout.pages[0]!.fragments;
+    const floating = fragments.find((fragment) => fragment.kind === 'table')!;
+    const [lead, first, second] = (fragments as ParagraphFragmentRecord[]).filter(
       (fragment) => fragment.kind === 'paragraph'
     );
-    expect(first!.box.y).toBeCloseTo(lead!.box.height, 3);
-    expect(second!.box.y).toBeCloseTo(first!.box.y + first!.box.height, 3);
+    return { floating, lead: lead!, first: first!, second: second! };
+  };
+
+  test('the empty paragraphs a floating table anchors move below it without a passage', () => {
+    const { floating, first, second } = besideTable(9200);
+    expect(first.box.y).toBeCloseTo(floating.box.y + floating.box.height, 3);
+    expect(second.box.y).toBeCloseTo(first.box.y + first.box.height, 3);
+  });
+
+  test('the empty paragraphs a floating table anchors keep their place beside a passage', () => {
+    const { lead, first, second } = besideTable(8000);
+    expect(first.box.y).toBeCloseTo(lead.box.height, 3);
+    expect(second.box.y).toBeCloseTo(first.box.y + first.box.height, 3);
+  });
+
+  const clearAll = '<w:br w:type="textWrapping" w:clear="all"/>';
+  for (const br of ['<w:br/>', clearAll]) {
+    test(`a blocked opening line keeps both lines around ${br}`, () => {
+      const { floating, first, second } = besideTable(9200, `<w:r>${br}</w:r>`);
+      const bottom = floating.box.y + floating.box.height;
+      const [before, after] = first.lines;
+      expect(first.lines).toHaveLength(2);
+      expect(before!.box.y).toBeCloseTo(bottom, 3);
+      expect(after!.box.y).toBeCloseTo(bottom + before!.box.height, 3);
+      expect(second.box.y).toBeCloseTo(after!.box.y + after!.box.height, 3);
+      expect(before!.spans.map((s) => s.text)).toEqual(['\n']);
+      expect(before!.range.end - before!.range.start).toBe(1);
+    });
+  }
+
+  test('a break beside a narrow table clears only the following line', () => {
+    const { lead, floating, first } = besideTable(8000, `<w:r>${clearAll}<w:t>Label</w:t></w:r>`);
+    expect(first.lines[0]!.box.y).toBeCloseTo(lead.box.height, 3);
+    expect(first.lines[1]!.box.y).toBeCloseTo(floating.box.y + floating.box.height, 3);
+    expect(first.lines[1]!.spans[0]!.text).toBe('Label');
   });
 
   test('keeps its place beside a float that leaves a passage', () => {

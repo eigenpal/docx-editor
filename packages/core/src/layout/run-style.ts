@@ -151,6 +151,8 @@ export interface ResolvedRunStyle {
    */
   readonly shading: string | null;
   readonly verticalAlign: VerticalAlign;
+  /** Resolved after the run selects a face. Both values are fractions of the em. @internal */
+  readonly scriptMetrics?: { readonly sizeEm: number; readonly offsetEm: number };
   /** `w:position`, in points. Positive raises the baseline. */
   readonly baselineShiftPt: number;
   readonly caps: boolean;
@@ -171,7 +173,7 @@ export interface ResolvedRunStyle {
     readonly discretionary: boolean;
   };
   /**
-   * `w:vanish` (ECMA-376 §17.3.2.45): the run is hidden text.
+   * `w:vanish` (CT_OnOff, ECMA-376 Part 1, 17.3.2.41): the run is hidden text.
    *
    * Layout does not draw it AND does not paginate it — hidden index or comment text takes no
    * space at all. So this cannot be a paint-time opacity: a hidden run that is still measured
@@ -327,6 +329,8 @@ export function resolveRunStyle(
   // Theme references resolve through the document's theme language only; the run's own
   // language never selects a theme face.
   let hasLatinFontReference = false;
+  // An `w:ascii` or `w:asciiTheme` at some level: a later hAnsi face then keeps its own slot.
+  let asciiAuthored = false;
   // The complex-script lane, resolved beside the Latin one and chosen at the end.
   const complex: ComplexScriptLane = { ...COMPLEX_SCRIPT_DEFAULTS };
   // Each effect is one element, so a later level replaces the whole effect of an earlier one.
@@ -366,17 +370,25 @@ export function resolveRunStyle(
         // ascii face beside an `w:hAnsiTheme`, which `applyHAnsiFontSlots` applies.
         const theme = (token: string | undefined) =>
           themeFonts ? themeFontFamilyOf(token, themeFonts) : null;
+        // Each attribute inherits on its own (`rFonts`, CT_Fonts, §17.3.2.26): an hAnsi face
+        // stands in for the ascii face only while no level has named an ascii face.
+        const namesAscii = attributes?.asciiTheme !== undefined || attributes?.ascii !== undefined;
         const family =
           theme(attributes?.asciiTheme) ??
           paintedFontFamilyName(attributes?.ascii) ??
-          theme(attributes?.hAnsiTheme) ??
-          paintedFontFamilyName(attributes?.hAnsi);
+          (asciiAuthored && !namesAscii
+            ? undefined
+            : (theme(attributes?.hAnsiTheme) ?? paintedFontFamilyName(attributes?.hAnsi)));
         if (family) style.fontFamily = family;
         // A theme reference with no theme face to resolve to still replaces the format
         // default beneath it, so the run takes the surface default face. (A built-in
         // theme would give Aptos here; probe n01.)
-        else if (attributes?.asciiTheme !== undefined || attributes?.hAnsiTheme !== undefined)
+        else if (
+          attributes?.asciiTheme !== undefined ||
+          (attributes?.hAnsiTheme !== undefined && !asciiAuthored)
+        )
           style.fontFamily = null;
+        asciiAuthored ||= namesAscii;
         // The eastAsia slot resolves independently, on the same theme-over-explicit rule.
         // An rFonts that authors only Latin faces leaves an inherited eastAsia face alone,
         // which is how the docDefaults' `w:eastAsiaTheme` survives a style chain that only
@@ -575,6 +587,38 @@ export function resolveRunStyle(
   return style;
 }
 
+interface RecentStyle {
+  readonly props: readonly OoxmlProperty[];
+  readonly style: ResolvedRunStyle;
+}
+
+const recentByTheme = new WeakMap<ThemeFonts, RecentStyle[]>();
+
+/**
+ * Consecutive w:r (CT_R, ECMA-376 Part 1, 17.3.2.25) often share all
+ * w:rPr entries (CT_RPr, §17.3.2.28). The reader interns immutable properties.
+ * Check the complete sequence under the same theme, including its order.
+ * Only layout uses this path. Public resolveRunStyle accepts caller-owned lists.
+ */
+export function resolveLayoutRunStyle(
+  props: readonly OoxmlProperty[],
+  themeFonts?: ThemeFonts
+): ResolvedRunStyle {
+  if (!themeFonts || props.length > 64) return resolveRunStyle(props, themeFonts);
+  let recent = recentByTheme.get(themeFonts);
+  if (!recent) recentByTheme.set(themeFonts, (recent = []));
+  for (const entry of recent) {
+    if (entry.props.length !== props.length) continue;
+    let left = props.length;
+    while (left && entry.props[left - 1] === props[left - 1]) left--;
+    if (!left) return entry.style;
+  }
+  const style = resolveRunStyle(props, themeFonts);
+  if (recent.length === 8) recent.shift();
+  recent.push({ props: props.slice(), style });
+  return style;
+}
+
 /** `CT_OnOff` (ECMA-376 Part 1, 17.17.4): on unless `w:val` is false, 0, or off. */
 function onOff(property: OoxmlProperty): boolean {
   const value = property.attributes?.val;
@@ -689,6 +733,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.highlight === b.highlight &&
     a.shading === b.shading &&
     a.verticalAlign === b.verticalAlign &&
+    a.scriptMetrics?.sizeEm === b.scriptMetrics?.sizeEm &&
+    a.scriptMetrics?.offsetEm === b.scriptMetrics?.offsetEm &&
     a.baselineShiftPt === b.baselineShiftPt &&
     a.caps === b.caps &&
     a.smallCaps === b.smallCaps &&
@@ -706,6 +752,8 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
   );
 }
 
+const SCRIPT_SCALE = 0.65;
+
 /**
  * How far a run's glyphs are lifted off the line's baseline, in points. Positive is up.
  *
@@ -714,20 +762,35 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
  * painter, and the caret — has to apply this itself, and from one place, or the two drift.
  */
 export function baselineShiftPtOf(style: ResolvedRunStyle): number {
-  if (style.verticalAlign === 'superscript') return style.baselineShiftPt + style.fontSizePt * 0.33;
-  if (style.verticalAlign === 'subscript') return style.baselineShiftPt - style.fontSizePt * 0.16;
-  return style.baselineShiftPt;
+  if (style.verticalAlign === 'baseline') return style.baselineShiftPt;
+  // ECMA-376 Part 1 §17.3.2.42, w:vertAlign (CT_VerticalAlignRun,
+  // ST_VerticalAlignRun §22.9.2.17), specifies direction, not distance.
+  // Approximate the lost height for a raised glyph and the lost descent
+  // (one fifth of that height) for a lowered glyph. Round the displacement
+  // in half points like w:position (CT_SignedHpsMeasure, §17.3.2.24).
+  const reduction = style.fontSizePt * (1 - SCRIPT_SCALE);
+  const raised = style.verticalAlign === 'superscript';
+  // Faces with a smaller vertical offset keep their own displacement.
+  const limit = raised ? reduction : reduction / 5;
+  const distance = style.scriptMetrics
+    ? Math.min(limit, style.fontSizePt * style.scriptMetrics.offsetEm)
+    : limit;
+  const shift = Math.max(1, Math.round(2 * distance)) / 2;
+  return style.baselineShiftPt + (raised ? shift : -shift);
 }
 
 /**
  * Shared glyph-size factor for baseline, superscript, and subscript text.
  *
- * The 65% script scale follows the common default font metrics (Arial, Calibri, Times New
- * Roman) and improves the match with expected output at 10pt and 11pt. It is a uniform policy;
- * per-face script metrics and output-device rounding are not modeled here.
- * Layout, surface paint, and exporters must apply the same factor to avoid caret drift.
+ * ECMA-376 Part 1 §17.3.2.42, w:vertAlign (CT_VerticalAlignRun), permits
+ * smaller glyphs. The measured reduction rounds to the half-point unit of
+ * w:sz (CT_HpsMeasure, §17.3.2.38). Keep the original line box and use one
+ * ratio for measured advances, caret positions, and painted glyphs.
  * @public
  */
 export function glyphSizeFactorOf(style: ResolvedRunStyle): number {
-  return style.verticalAlign === 'baseline' ? 1 : 0.65;
+  if (style.verticalAlign === 'baseline') return 1;
+  if (!style.scriptMetrics) return SCRIPT_SCALE;
+  const base = Math.max(1, Math.round(2 * style.fontSizePt));
+  return Math.max(1, Math.round(base * style.scriptMetrics.sizeEm)) / base;
 }

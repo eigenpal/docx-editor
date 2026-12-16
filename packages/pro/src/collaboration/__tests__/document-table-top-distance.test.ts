@@ -32,7 +32,7 @@ const p = (text: string) =>
   `<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const float =
   '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="142" w:rightFromText="284" w:topFromText="567" ' +
-  'w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="1"/><w:tblOverlap w:val="never"/>' +
+  'w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="0"/><w:tblOverlap w:val="never"/>' +
   '<w:tblW w:w="3000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
   '<w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1600"/></w:trPr>' +
   `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>`;

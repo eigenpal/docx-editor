@@ -86,7 +86,7 @@ The result includes `bytes`, `pageCount`, `layoutRevision`, `displayMode`, `font
 
 Use `fonts` to provide font sources before the installed and packaged sources. Use `fallbackFonts` to add sources after the packaged fonts. The exporter also reads embedded fonts before using a generic substitute for an unresolved family. Use `lastResortFonts` after embedded fonts and before generic substitutes.
 
-`glyphFallbacks` specifies an ordered list of fonts for missing glyphs. The defaults cover symbols, Arabic, Hebrew, mathematics, and color emoji. Their font files ship in `@docx-editor.dev/fonts`, and the editor uses the same fallback rules. They also cover CJK text when `@docx-editor.dev/fonts-cjk` is installed. Emoji from a COLR font retain their palette colors and extractable text.
+`glyphFallbacks` specifies an ordered list of fonts for missing glyphs. The defaults cover symbols, Arabic, Hebrew, and mathematics. Their font files ship in `@docx-editor.dev/fonts`, and the editor uses the same fallback rules. They also cover CJK text when `@docx-editor.dev/fonts-cjk` is installed. For Twemoji Mozilla and Noto Emoji, [call `prepareEmojiFonts()` at startup](docs/fonts.md#save-emoji-fonts-for-pdf-export). Emoji from a COLR font retain their palette colors and extractable text.
 
 `fontPolicy` controls font-source failures and family coverage. `fidelityPolicy: 'best-effort'`, the default, uses substitutes that can change pagination and reports them. `fidelityPolicy: 'strict'` rejects them. Inspect `result.fontResolution` for selected faces and source failures.
 
@@ -108,7 +108,7 @@ Editing PDF annotations does not update the DOCX.
 - Static TrueType and CFF fonts, including selected faces from font collections.
 - Page sizes, page frames, headers, footers, footnotes, and endnotes.
 - Text and image list markers, paragraph fills, and paragraph borders.
-- Table text, shading, and resolved borders.
+- Table text, including top-to-bottom and bottom-to-top labels, shading, and resolved borders.
 - Textboxes and structured equations.
 - Supported vector shapes, horizontal and vertical lines, and outlines that retain their full width.
 - PNG and JPEG images with cropping, transforms, alpha transparency, and fixed opacity.
@@ -118,9 +118,13 @@ The converter reads PNG and JPEG images even when DOCX metadata declares another
 
 ## Limitations
 
-The converter includes the drawing module from `@docx-editor.dev/pro/drawing`, so charts, DrawingML diagrams, shape effects, VML text paths, and EMF and WMF pictures render. Treemap, sunburst, and map charts, and charts that combine a pie or radar plot with other plot types, do not render. Such a chart exports its saved fallback picture when it has one. Otherwise, it is left out with a `drawing` diagnostic, so a strict export (`fidelityPolicy: 'strict'`) refuses the document. Drawings that the module cannot render, rotated table-cell text, unsupported equation fallbacks, some revision presentation, and other unsupported media produce diagnostics. Brightness and grayscale adjustments are not supported.
+The converter includes `@docx-editor.dev/pro/drawing`. It renders charts, DrawingML diagrams, shape effects, VML text paths, and EMF and WMF pictures. It cannot render treemap, sunburst, or map charts. It also cannot combine pie or radar plots with other plot types. For these charts, the converter uses the saved fallback picture when available. Otherwise, it omits the chart and reports a `drawing` diagnostic. Strict export rejects the document.
 
-The writer embeds a variable font as a static instance at the weight that layout used. It rejects missing glyphs, prohibited embedding, fonts that prohibit subsetting, and font containers that cannot be encoded. Tagged PDF, PDF/A, encryption, and forms are not supported.
+Unsupported drawings, equation fallbacks, some revision display options, and other unsupported media produce diagnostics. The converter does not support brightness or grayscale adjustments.
+
+The writer embeds a variable font as a static instance at the weight that layout used. It cannot embed fonts that prohibit embedding or subsetting, or fonts in unsupported containers. By default, export omits text it cannot draw and reports diagnostics such as `missing-glyph` or `font-embedding`. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+The converter does not support tagged PDF, PDF/A, encryption, or forms.
 
 ## Errors and resource limits
 

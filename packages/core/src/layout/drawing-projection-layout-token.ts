@@ -110,7 +110,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
           picture.embeddedRelationshipId ?? '',
           picture.linkedRelationshipId ?? '',
           picture.presetGeometry ?? '',
-          picture.clipUnit?.map((point) => `${point.x},${point.y}`).join(' ') ?? '',
+          picture.clipUnit ? pointsDigest(picture.clipUnit) : '',
           picture.frameEffects ? JSON.stringify(picture.frameEffects) : '',
           picture.fillMode,
         ])
@@ -122,6 +122,7 @@ export function drawingProjectionLayoutToken(projection: DrawingProjection): str
     legacyGraphic: projection.legacyGraphic ? JSON.stringify(projection.legacyGraphic) : '',
     textArt: JSON.stringify(projection.textArt) ?? '',
     horizontalRule: JSON.stringify(projection.horizontalRule) ?? '',
+    pictureRuleAlign: projection.pictureRuleAlign ?? '',
     vectorShape: vector ? vectorShapeLayoutToken(vector) : '',
     wrapGeometry: wrap
       ? framedTokenJoin([

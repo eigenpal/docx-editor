@@ -46,6 +46,9 @@ interface SectionSpec {
   readonly trailingLines?: number;
   /** The section starts on the page where the one before it ends. */
   readonly continuous?: boolean;
+  /** Put the final citation inside a table and leave the section mark in the next paragraph. */
+  readonly closingTable?: boolean;
+  readonly markText?: string;
 }
 
 interface DocSpec {
@@ -99,6 +102,13 @@ function layoutOf(spec: DocSpec) {
         { length: section.trailingLines ?? 0 },
         (_, i) => `<w:p><w:r><w:t>S${n} after ${i}</w:t></w:r></w:p>`
       ).join('');
+      if (section.closingTable)
+        return (
+          lines +
+          '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+          `<w:tr><w:tc><w:p><w:r><w:t>Cell</w:t>${refs}</w:r></w:p></w:tc></w:tr></w:tbl>` +
+          `<w:p>${pPr}${section.markText ? `<w:r><w:t>${section.markText}</w:t></w:r>` : ''}</w:p>`
+        );
       if (trailing && pPr) throw new Error('trailing lines only in the last section');
       return `${lines}<w:p>${pPr}<w:r><w:t>S${n} cites</w:t>${refs}</w:r></w:p>${trailing}`;
     })
@@ -192,6 +202,31 @@ function bodyLineCount(page: PageRecord): number {
 }
 
 describe('end-note runs', () => {
+  test('section endnotes follow the table when a legacy closing paragraph contains only its mark', () => {
+    const firstPage = (mode: number, markText = '', endnotePos: 'sectEnd' | 'docEnd' = 'sectEnd') =>
+      layoutOf({
+        sections: [
+          { bodyLines: 1, notes: [{ kind: 'endnote', lines: 1 }], closingTable: true, markText },
+          { bodyLines: 1, notes: [] },
+        ],
+        compatibilityMode: mode,
+        endnotePos,
+      }).pages[0]!;
+    for (const mode of [11, 12, 14]) {
+      const first = firstPage(mode);
+      const table = first.fragments[0]!;
+      expect(table.kind).toBe('table');
+      expect(first.fragments.at(-1)?.outOfFlow).toBe(true);
+      expect(first.endnotes?.box.y).toBeCloseTo(
+        first.contentBox.y + table.box.y + table.box.height,
+        5
+      );
+    }
+    for (const first of [firstPage(15), firstPage(14, 'Text'), firstPage(14, '', 'docEnd')]) {
+      expect(first.fragments.at(-1)?.outOfFlow).not.toBe(true);
+    }
+  });
+
   // Each section's run draws the separator on its first page and the continuation separator
   // on every later page of the run, in every compatibility mode.
   test('two sectEnd runs that split each start with the separator', () => {

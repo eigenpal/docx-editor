@@ -27,7 +27,9 @@ const fixture = zipDocument(
   p('alpha', '<w:pPr><w:tabs><w:tab w:val="left" w:pos="1440.5"/></w:tabs></w:pPr>') +
     '<w:tbl><w:tblGrid><w:gridCol w:w="2000.6"/><w:gridCol w:w="2000.6"/></w:tblGrid>' +
     `<w:tr><w:tc>${p('A')}</w:tc><w:tc>${p('B')}</w:tc></w:tr></w:tbl>` +
-    p('Tail')
+    p('Tail') +
+    '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="-360"/></w:tabs>' +
+    '<w:ind w:left="0" w:hanging="720"/></w:pPr><w:r><w:tab/><w:t>Margin</w:t></w:r></w:p>'
 );
 
 async function peer(name: string, host?: { ydoc: Y.Doc }) {
@@ -81,6 +83,17 @@ async function mainXml(peer: Peer) {
 async function converged(a: Peer, b: Peer): Promise<string> {
   const [left, right] = [await mainXml(a), await mainXml(b)];
   expect(left.fingerprint).toBe(right.fingerprint);
+  expect(left.xml).toContain('w:pos="-360"');
+  for (const peer of [a, b]) {
+    const spans = peer.editor
+      .surface!.layout()
+      .pages.flatMap((page) =>
+        page.fragments.flatMap((fragment) =>
+          fragment.kind === 'paragraph' ? fragment.lines.flatMap((line) => line.spans) : []
+        )
+      );
+    expect(spans.find((span) => span.text === 'Margin')?.box.x).toBeCloseTo(-18, 6);
+  }
   return left.xml;
 }
 

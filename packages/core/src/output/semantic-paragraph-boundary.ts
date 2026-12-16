@@ -37,7 +37,24 @@ export function appendParagraphBoundary(
   const last = fragment.lines[fragment.lines.length - 1];
   const lastElement = lineElements[lineElements.length - 1];
   if (!last || !lastElement || last.spans.length === 0) return;
-  if (appendAtomCaretAnchor(document, lastElement)) return;
+  // Only a projected span can produce the atom that needs a caret anchor.
+  if (last.spans.some((span) => span.projected) && appendAtomCaretAnchor(document, lastElement))
+    return;
+  let template = boundaries.get(document);
+  if (!template) {
+    template = makeBoundary(document);
+    boundaries.set(document, template);
+  }
+  const boundary = template.cloneNode(true) as HTMLElement;
+  boundary.style.left = `${(lineTerminatorEdge(last, paragraphIsRtl(fragment.props)).x - last.contentX) * scale}px`;
+  lastElement.append(boundary);
+}
+
+// Each w:p (CT_P, ECMA-376 Part 1, 17.3.1.22) ends with the same inert break.
+// Only its horizontal position varies. Never expose the template to an editor.
+const boundaries = new WeakMap<Document, HTMLElement>();
+
+function makeBoundary(document: Document): HTMLElement {
   const boundary = document.createElement('span');
   boundary.className = PARAGRAPH_BOUNDARY_CLASS;
   boundary.dataset.docxMarker = '';
@@ -45,7 +62,6 @@ export function appendParagraphBoundary(
   boundary.setAttribute('contenteditable', 'false');
   const style = boundary.style;
   style.position = 'absolute';
-  style.left = `${(lineTerminatorEdge(last, paragraphIsRtl(fragment.props)).x - last.contentX) * scale}px`;
   style.top = '0';
   style.width = '0';
   style.height = '0';
@@ -54,7 +70,7 @@ export function appendParagraphBoundary(
   style.lineHeight = '0';
   style.pointerEvents = 'none';
   boundary.append(document.createElement('br'));
-  lastElement.append(boundary);
+  return boundary;
 }
 
 /** The class of the editable caret anchor after an atom that ends a paragraph. */

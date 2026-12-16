@@ -53,10 +53,17 @@ export type BlockLayoutOptions<HostOptions extends object = object> = HostOption
   readonly continuedPageInsets?: PageContentInsets;
   /** The host sheet, whose furniture drawings and earlier floats the continued text wraps around. */
   readonly continuedPageFurniture?: ContinuedPageHost;
+  /**
+   * The section-local page that shows the `first` header and footer (`w:titlePg`). It is 1 when
+   * a continued section leaves its host sheet empty, so its first own sheet is its first page.
+   */
+  readonly titlePageIndex?: 1;
   /** Balance a continuous section's columns instead of filling each to the page bottom. */
   readonly balanceColumns?: boolean;
   /** A continuous section follows, so an empty section-mark paragraph takes no flow height. */
   readonly sectionMarkCollapses?: boolean;
+  /** Page-anchored floats of the next section, laid out after this section's mark. */
+  readonly trailingHostFloats?: number;
   /**
    * A later section opens the next sheet, so an empty mark right after a page break stays on
    * the sheet the break closed.
@@ -248,10 +255,25 @@ export function* layoutBlocksWithColumnBalanceSteps<HostOptions extends object>(
   // An authored column break owns a line in the column it closes. A shorter band can
   // overflow that line before applying the break and incorrectly remove its flow height.
   let breakBottom = regionTop;
+  let columnBreakParagraph: string | undefined;
   for (const fragment of natural.pages[balancePage]!.fragments) {
     if (fragment.kind !== 'paragraph' || isOutOfFlowFragment(fragment)) continue;
+    // A final w:br (CT_Br, ECMA-376 Part 1, 17.3.3.1) can leave a blank
+    // line with w:spacing before it (CT_Spacing, 17.3.1.33). Balancing
+    // w:cols (CT_Columns, 17.6.4) must not advance that line a second time
+    // and lose its gap before a continuous section (w:type, CT_SectType, 17.6.22).
+    if (
+      fragment.paragraphId === columnBreakParagraph &&
+      fragment.paragraphEnd &&
+      fragment.range.start === fragment.range.end &&
+      fragment.lines.length === 1 &&
+      fragment.spacing.before > 0
+    )
+      breakBottom = Math.max(breakBottom, fragment.box.y + fragment.box.height);
+    columnBreakParagraph = undefined;
     for (const line of fragment.lines) {
       if (line.breakAfter === 'column') {
+        columnBreakParagraph = fragment.paragraphId;
         breakBottom = Math.max(breakBottom, line.box.y + line.box.height);
       }
     }

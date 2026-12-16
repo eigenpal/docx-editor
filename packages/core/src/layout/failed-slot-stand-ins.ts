@@ -22,3 +22,24 @@ export function markFailedSlotStandIn<T extends object>(substitution: T): T {
 export function isFailedSlotStandIn(substitution: object): boolean {
   return failedSlotStandIns.has(substitution);
 }
+
+// Only the built-in resolver marks an automatic substitute. A host can
+// deliberately supply an identical mapping, including the match kind.
+type GenericKind = 'text' | 'symbol';
+const generic = new WeakMap<object, GenericKind>();
+
+export function markGenericStandIn(substitution: object, kind: GenericKind): void {
+  generic.set(substitution, kind);
+}
+
+export function genericStandInKind(substitution: object): GenericKind | undefined {
+  return generic.get(substitution);
+}
+
+/** Preserve the built-in resolver's decisions when validating and copying its answer. */
+export function copyStandInKind<T extends object>(original: object, copy: T): T {
+  const kind = generic.get(original);
+  if (kind) generic.set(copy, kind);
+  if (isFailedSlotStandIn(original)) return markFailedSlotStandIn(copy);
+  return copy;
+}

@@ -1,6 +1,7 @@
 // The revision queue of a story edited without touching anything the queue reads.
 
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
+import { reviewItemsAfterBlockEdit } from './review-block-patch.ts';
 import type { ReviewRevisionItem } from './review-items.ts';
 import { locatedSitesIfKnown, locateSites, type SiteLocation } from './review-site-locations.ts';
 import { collectRevisionSites, type RevisionSite } from './tree-op-revisions.ts';
@@ -124,8 +125,8 @@ function sameSite(
 }
 
 /**
- * The previous version's queue, when the edit since cannot have changed it; otherwise
- * undefined and the caller derives the queue again.
+ * Recompute the affected blocks for a new run, split, or join. Otherwise reuse the previous
+ * queue if the edit cannot have changed it. Undefined requests a full derivation.
  *
  * Holds when only body paragraphs changed, each replaced by one with the same id and the same
  * length, holding no paragraph of its own, and every revision site is the same node, classified
@@ -134,15 +135,18 @@ function sameSite(
  * what adding one cost. Same paragraphs in the same order with the same lengths and the same
  * sites at the same offsets is everything the derivation reads from a body paragraph.
  */
-export function unchangedRevisionItems(
+export function reusedRevisionItems(
   part: OoxmlPart,
-  itemsOf: (root: OoxmlNode) => readonly ReviewRevisionItem[] | undefined
+  itemsOf: (root: OoxmlNode) => readonly ReviewRevisionItem[] | undefined,
+  derive: (part: OoxmlPart, sort: boolean) => readonly ReviewRevisionItem[]
 ): readonly ReviewRevisionItem[] | undefined {
   const previousRoot = lastRoots.get(part.name)?.deref();
   if (!previousRoot || previousRoot === part.root) return undefined;
   const previousItems = itemsOf(previousRoot);
   if (!previousItems) return undefined;
   const previousPart = { ...part, root: previousRoot } as OoxmlPart;
+  const patched = reviewItemsAfterBlockEdit(previousPart, part, previousItems, derive);
+  if (patched) return patched;
   const before = locatedSitesIfKnown(previousPart);
   if (!before) return undefined;
   const blocks = bodyBlocksOf(previousRoot, part.root);

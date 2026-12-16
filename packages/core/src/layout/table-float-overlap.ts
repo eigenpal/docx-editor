@@ -137,11 +137,22 @@ export function noOverlapShift(
  * the two overlap, or the later one moved off the earlier one. Other wrap zones still apply.
  * The filtered list keeps its identity while the page's zones do.
  */
-export function withoutFloatingTableZones(deps: TableFlowDeps): TableFlowDeps {
+export function withoutFloatingTableZones(
+  deps: TableFlowDeps,
+  frameTableId?: string
+): TableFlowDeps {
   const zonesOf = deps.pageExclusionZones;
   if (!zonesOf) return deps;
-  const cached = withoutTableZones.get(deps);
+  const cached = frameTableId === undefined ? withoutTableZones.get(deps) : undefined;
   if (cached) return cached;
+  // When a table anchors its own w:framePr (CT_FramePr, ECMA-376 Part 1
+  // §17.3.1.11), its cells are inside the frame. Clearing that band would
+  // increase the row height by the previous frame height on every pass.
+  const skip = (zone: ExclusionZone): boolean =>
+    zone.sourceKind === 'table' ||
+    (frameTableId !== undefined &&
+      zone.sourceKind === 'frame' &&
+      zone.anchorParagraphId === frameTableId);
   let source: readonly ExclusionZone[] | undefined;
   let filtered: readonly ExclusionZone[] = [];
   const derived: TableFlowDeps = {
@@ -150,14 +161,12 @@ export function withoutFloatingTableZones(deps: TableFlowDeps): TableFlowDeps {
       const zones = zonesOf();
       if (zones !== source) {
         source = zones;
-        filtered = zones.some((zone) => zone.sourceKind === 'table')
-          ? zones.filter((zone) => zone.sourceKind !== 'table')
-          : zones;
+        filtered = zones.some(skip) ? zones.filter((zone) => !skip(zone)) : zones;
       }
       return filtered;
     },
   };
-  withoutTableZones.set(deps, derived);
+  if (frameTableId === undefined) withoutTableZones.set(deps, derived);
   return derived;
 }
 

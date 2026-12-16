@@ -90,6 +90,12 @@ When a paragraph turns off word wrapping (`w:wordWrap`), lines break at any char
 - A space that does not fit starts the next line. Right and centered lines count the spaces that end them. A distributed line that ends in spaces spreads its extra room over every character, the end spaces included. A justified line spreads the same way only when the document defaults select an East Asian font.
 - In a paragraph whose mark uses the Korean language, line-end spaces hang and field results stay whole. Latin words stay whole only in the Korean-language runs of such a paragraph.
 
+## Compose Korean text
+
+You can start a composition at the beginning of a line with a tab leader. The leader fills the space between the text and the tab stop.
+
+Press **Backspace** to remove one letter at a time during composition. When you remove the last letter, the caret stays between the surrounding characters. Press **Backspace** again to delete the preceding character.
+
 ## Limits
 
 - The font picker treats a font as East Asian when its name is a known CJK font, uses CJK characters, or contains CJK, JP, or KR. A custom CJK font with another Latin name counts as Latin.

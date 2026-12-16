@@ -80,7 +80,33 @@ export interface SelectionOverlayOptions {
 }
 
 /** What a painted rect shows, so an identical rect in the next pass keeps its element. */
-const overlaySignatures = new WeakMap<Element, string>();
+interface PaintedBand {
+  readonly className: string;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly author: string | undefined;
+  readonly slot: number | undefined;
+  readonly color: string | undefined;
+  readonly background: string | undefined;
+}
+
+const paintedBands = new WeakMap<Node, PaintedBand>();
+
+function bandSignature(band: PaintedBand): string {
+  return [
+    band.className,
+    band.left,
+    band.top,
+    band.width,
+    band.height,
+    band.author,
+    band.slot,
+    band.color,
+    band.background,
+  ].join('\u0001');
+}
 
 /**
  * Draw a set of rectangles over the pages.
@@ -97,38 +123,66 @@ export function paintSelectionOverlay(
 ): void {
   const document = layer.ownerDocument;
   const scale = options.scale;
-  // Bands are repainted on every commit while almost all of them stay put. Rebuilding them
-  // restyled the layer per keystroke; an unchanged band now keeps its element.
-  const available = new Map<string, Element[]>();
-  for (const child of layer.children) {
-    const signature = overlaySignatures.get(child);
-    if (signature === undefined) continue;
-    const list = available.get(signature);
-    if (list) list.push(child);
-    else available.set(signature, [child]);
-  }
-  const painted: Element[] = [];
+  // Compare the painted prefix in order. A keystroke often leaves every
+  // w:commentRangeStart / w:commentRangeEnd band (CT_MarkupRange,
+  // ECMA-376 Part 1 §§17.13.4.4, 17.13.4.3) unchanged. Compare the final
+  // coordinates so changes to the page origin, centering or zoom still paint.
+  let cursor = layer.firstChild;
+  let available: Map<string, ChildNode[]> | undefined;
+  const painted: ChildNode[] = [];
   for (const rect of rects) {
     const page = layout.pages[rect.pageIndex];
     if (!page) continue;
     const className = rect.className ?? options.className ?? 'docx-cell-selection-rect';
     // Page-content coordinates to the sheet space the layer is laid out in.
     const offsetX = options.pageOffsetX?.get(rect.pageIndex) ?? 0;
-    const left = `${(page.contentBox.x + rect.x + offsetX) * scale}px`;
-    const top = `${(page.contentBox.y + rect.y) * scale}px`;
-    const width = `${rect.width * scale}px`;
-    const height = `${rect.height * scale}px`;
+    const left = (page.contentBox.x + rect.x + offsetX) * scale;
+    const top = (page.contentBox.y + rect.y) * scale;
+    const width = rect.width * scale;
+    const height = rect.height * scale;
     const author = rect.reviewAuthor;
-    const signature = [
+    if (!available && cursor) {
+      const prior = paintedBands.get(cursor);
+      if (
+        prior &&
+        prior.left === left &&
+        prior.top === top &&
+        prior.width === width &&
+        prior.height === height &&
+        prior.className === className &&
+        prior.author === author?.author &&
+        prior.slot === author?.slot &&
+        prior.color === author?.color &&
+        prior.background === rect.activeBackground
+      ) {
+        cursor = cursor.nextSibling;
+        continue;
+      }
+      // Match the remaining duplicates in their original order. The prefix
+      // already consumed the first occurrence of each matching band.
+      available = new Map();
+      const stop = cursor.previousSibling;
+      for (let child = layer.lastChild; child && child !== stop; child = child.previousSibling) {
+        const previous = paintedBands.get(child);
+        if (!previous) continue;
+        const key = bandSignature(previous);
+        const list = available.get(key);
+        if (list) list.push(child);
+        else available.set(key, [child]);
+      }
+    }
+    const band = {
       className,
       left,
       top,
       width,
       height,
-      author ? `${author.author}\u0000${author.slot}\u0000${author.color}` : '',
-      rect.activeBackground ?? '',
-    ].join('\u0001');
-    const reused = available.get(signature)?.pop();
+      author: author?.author,
+      slot: author?.slot,
+      color: author?.color,
+      background: rect.activeBackground,
+    };
+    const reused = available?.get(bandSignature(band))?.pop();
     if (reused) {
       painted.push(reused);
       continue;
@@ -136,10 +190,10 @@ export function paintSelectionOverlay(
     const element = document.createElement('div');
     element.className = className;
     element.style.position = 'absolute';
-    element.style.left = left;
-    element.style.top = top;
-    element.style.width = width;
-    element.style.height = height;
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.width = `${width}px`;
+    element.style.height = `${height}px`;
     // Author hooks, when the rect carries them. `setAttribute`/`dataset` with the raw value —
     // never interpolated into markup — because `w:author` is attacker-controlled; the colour
     // is engine-resolved or host-declared, and `setProperty` drops a value it cannot parse.
@@ -159,15 +213,26 @@ export function paintSelectionOverlay(
       element.style.backgroundColor = rect.activeBackground;
       element.style.boxShadow = 'none';
     }
-    overlaySignatures.set(element, signature);
+    paintedBands.set(element, band);
     painted.push(element);
   }
-  const children = layer.children;
-  if (
-    children.length === painted.length &&
-    painted.every((element, index) => children[index] === element)
-  ) {
-    return;
+  if (!cursor && !painted.length) return;
+  // Remove old bands before inserting replacements. A change near the
+  // start then leaves every later sibling attached and in place. Keep the
+  // caller's order even when several bands overlap.
+  const keep = new Set<Node>(painted);
+  for (const element of painted) {
+    while (cursor && !keep.has(cursor)) {
+      const old = cursor;
+      cursor = cursor.nextSibling;
+      old.remove();
+    }
+    if (cursor === element) cursor = cursor.nextSibling;
+    else layer.insertBefore(element, cursor);
   }
-  layer.replaceChildren(...painted);
+  while (cursor) {
+    const old = cursor;
+    cursor = cursor.nextSibling;
+    old.remove();
+  }
 }

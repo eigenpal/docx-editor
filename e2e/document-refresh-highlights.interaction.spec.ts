@@ -335,3 +335,45 @@ test('CSS decoration, border options, custom easing, and separate exit timing wo
   });
   expect(result.shadow).not.toBe('none');
 });
+
+test('only marked text receives the spelling and grammar underline rules', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { editor } = window.__refreshMotion;
+    const ranges = editor.findMatches('delivery');
+    editor.setHighlights('grammar', ranges, { kind: 'grammar' });
+    editor.setHighlights('spelling', ranges, { kind: 'spelling' });
+  });
+
+  async function checkBothMarks() {
+    const marked = page.locator('[data-start][aria-invalid="spelling"]').first();
+    await expect(marked).toContainText('delivery');
+    const styles = await marked.evaluate((span) => {
+      const decoration = (element: Element, name: string) => {
+        const style = getComputedStyle(element, `::highlight(docx-${name}-error)`);
+        return [style.textDecorationLine, style.textDecorationStyle];
+      };
+      const other = window.__refreshMotion.scroll.querySelector(
+        '[data-start]:not([aria-invalid])'
+      )!;
+      return {
+        spelling: decoration(span, 'spelling'),
+        grammar: decoration(span, 'grammar'),
+        ordinary: decoration(other, 'spelling'),
+      };
+    });
+    expect(styles.spelling).toEqual(['underline', 'wavy']);
+    expect(styles.grammar).toEqual(['underline', 'wavy']);
+    expect(styles.ordinary).not.toEqual(styles.spelling);
+  }
+
+  await checkBothMarks();
+  await page.evaluate(() => window.__refreshMotion.editor.setZoom(1.1));
+  await checkBothMarks();
+  await page.evaluate(() => window.__refreshMotion.editor.clearHighlights('spelling'));
+  await expect(page.locator('[data-start][aria-invalid="grammar"]').first()).toContainText(
+    'delivery'
+  );
+  await page.evaluate(() => window.__refreshMotion.editor.clearHighlights('grammar'));
+  await expect(page.locator('[data-start][aria-invalid]')).toHaveCount(0);
+});

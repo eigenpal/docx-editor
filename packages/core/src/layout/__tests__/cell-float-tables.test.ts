@@ -109,7 +109,7 @@ test('a nested table with w:tblpPr floats in its cell and the next paragraph wra
   expect(b.box.y).toBeCloseTo(a.box.y + a.box.height, 3);
   // `w:tblpX` from the cell's text edge, `w:tblpY` from the top of the following paragraph.
   expect(float!.box.x - a.lines[0]!.box.x).toBeCloseTo(74.95, 2);
-  expect(float!.box.y - b.box.y).toBeCloseTo(9.95, 2);
+  expect(float!.box.y - b.box.y).toBeCloseTo(10, 5);
   // Lines beside the table keep clear of it and of its side distances.
   const band = { top: float!.box.y, bottom: float!.box.y + float!.box.height };
   const beside = b.lines.filter(
@@ -133,7 +133,7 @@ test('the cell grows to hold a float taller than the text beside it', () => {
   const [float] = floats(cell.blocks);
   expect(tableTexts(float!)).toHaveLength(10);
   // The paragraph after the table sits beside it, not below it.
-  expect(paragraph(cell.blocks, 'B0').box.y).toBeCloseTo(float!.box.y, 3);
+  expect(float!.box.y - paragraph(cell.blocks, 'B0').box.y).toBeCloseTo(0.05, 5);
   expect(cell.box.y + cell.box.height).toBeGreaterThanOrEqual(
     float!.box.y + float!.box.height - 0.001
   );
@@ -313,4 +313,13 @@ test('floats nested in floats stay bounded: the deepest ones keep to the flow', 
   walk(outerCell(layout).blocks);
   expect(depths.filter(([, floating]) => floating).map(([depth]) => depth)).toEqual([1, 2, 3, 4]);
   expect(depths.length).toBeGreaterThan(4);
+});
+
+test('a fixed nested table with an absolute width can extend past its host cell', () => {
+  for (const position of ['', at('w:vertAnchor="text" w:tblpY="1"')]) {
+    const cell = outerCell(lay(outer([nested(position, 'wide', 1, 7200) + p('after')])));
+    const inner = cell.blocks.find((block) => block.kind === 'table')!;
+    expect(cell.box.width).toBeCloseTo(300);
+    expect(inner.box.width).toBeCloseTo(360);
+  }
 });

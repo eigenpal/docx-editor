@@ -1,7 +1,6 @@
 // `noBreakSpacesStretch`: on a justified line (`w:jc` `both`, CT_Jc, ECMA-376 Part 1 §17.3.1.13)
-// a no-break space (U+00A0 in `w:t`, CT_Text, §17.3.3.31) that stands in a run of its own, as
-// in "(1)" followed by two of them, stretches in legacy modes as U+0020 does. Modern modes keep
-// its advance.
+// consecutive no-break spaces (U+00A0 in `w:t`, CT_Text, §17.3.3.31) stretch in legacy modes.
+// A single no-break space between letters keeps its width in all modes.
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/index.ts';
 import { loadBody } from './float-over-table-harness.ts';
@@ -45,7 +44,7 @@ function firstLine(mode: number, separator: string) {
   };
 }
 
-test('legacy modes stretch a no-break space that ends a span as a space', () => {
+test('legacy modes stretch consecutive no-break spaces between words', () => {
   for (const mode of [11, 12, 14]) {
     const line = firstLine(mode, NBSP);
     expect(line.stretch).toBeGreaterThan(0);
@@ -60,4 +59,23 @@ test('modern modes keep the advance of a no-break space on a justified line', ()
   expect(line.stretch).toBeGreaterThan(0);
   expect(line.gap).toBeCloseTo(8, 6);
   expect(cascadeOf(15).noBreakSpacesStretch).toBeUndefined();
+});
+
+test('a no-break space before punctuation stretches equally within and across runs', () => {
+  for (const mode of [12, 14, 15]) {
+    for (const mark of ['?', '!', ':', ';']) {
+      const split = firstLine(mode, run('word\u00a0') + run(mark + ' '));
+      const single = firstLine(mode, run('word\u00a0' + mark + ' '));
+      expect(single.gap).toBeCloseTo(split.gap, 6);
+      expect(single.stretch).toBeCloseTo(split.stretch, 6);
+    }
+  }
+});
+
+test('a single no-break space between letters keeps its width across runs', () => {
+  for (const mode of [11, 12, 14, 15]) {
+    const line = firstLine(mode, run('\u00a0'));
+    expect(line.gap).toBeCloseTo(4, 6);
+    expect(line.stretch).toBeGreaterThan(0);
+  }
 });

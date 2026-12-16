@@ -194,8 +194,30 @@ function withBody(
 }
 
 /**
- * How far each fragment moves, or `null` when nothing moves. Silent marks and the final empty
- * paragraph that carries the section break take no room; each moves with the fragment before it.
+ * A leading page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) leaves a
+ * caret stop on the preceding page. When the paragraph continues, that stop
+ * takes no space in the centered body (w:vAlign, CT_VerticalJc, §17.6.23).
+ * A separate break paragraph has its own paragraph end and keeps its line.
+ */
+function isLeadingPageBreak(fragment: ParagraphFragmentRecord): boolean {
+  const [line] = fragment.lines;
+  return (
+    !fragment.paragraphEnd &&
+    !fragment.marker &&
+    !fragment.shading &&
+    !fragment.borders?.length &&
+    !fragment.bottomBorder &&
+    fragment.lines.length === 1 &&
+    line?.breakAfter === 'page' &&
+    !line.drawings?.length &&
+    line.spans.length === 1 &&
+    line.spans[0]!.text === '\f'
+  );
+}
+
+/**
+ * How far each fragment moves, or `null` when nothing moves. Marks excluded
+ * from the measured height move with the preceding fragment.
  */
 function bodyOffsets(
   fragments: readonly BlockFragmentRecord[],
@@ -214,8 +236,8 @@ function bodyOffsets(
       (index === last &&
         fragment.kind === 'paragraph' &&
         fragment.fragmentIndex === 0 &&
-        carriers.has(fragment.paragraphId) &&
-        isEmptyParagraph(fragment));
+        ((carriers.has(fragment.paragraphId) && isEmptyParagraph(fragment)) ||
+          (alignment === 'center' && isLeadingPageBreak(fragment))));
     measured.push(!excluded);
     if (excluded) continue;
     count += 1;
@@ -306,20 +328,22 @@ function holdsClippedInlineDrawing(blocks: readonly BlockFragmentRecord[]): bool
 }
 
 /**
- * Whether an inline drawing may be cut: its extent reaches past its line (an exact line height
- * cuts it there, at any rotation), or, upright, its painted bounds do not cover its extent.
- * Effects and flips only grow the painted bounds around the extent.
+ * w:vAlign (CT_VerticalJc, ECMA-376 Part 1 §17.6.23) moves the whole body.
+ * Check the line against wp:extent (CT_PositiveSize2D, §20.4.2.7), then
+ * check the visible bounds against the fitted content. An upright picture
+ * can leave space inside its frame without losing any of its content.
  */
 function inlineDrawingClipped(drawing: InlineDrawingRecord, line: LayoutBox): boolean {
   if (drawing.y < line.y - 0.01 || drawing.y + drawing.height > line.y + line.height + 0.01)
     return true;
   if (drawing.transform.rotationDegrees % 180 !== 0) return false;
   const paint = drawing.paintBounds;
+  const content = drawing.geometry.contentBounds;
   return (
-    paint.y > drawing.y + 0.01 ||
-    paint.y + paint.height < drawing.y + drawing.height - 0.01 ||
-    paint.x > drawing.x + 0.01 ||
-    paint.x + paint.width < drawing.x + drawing.width - 0.01
+    paint.y > content.y + 0.01 ||
+    paint.y + paint.height < content.y + content.height - 0.01 ||
+    paint.x > content.x + 0.01 ||
+    paint.x + paint.width < content.x + content.width - 0.01
   );
 }
 

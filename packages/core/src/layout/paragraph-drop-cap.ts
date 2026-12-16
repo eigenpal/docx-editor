@@ -29,11 +29,45 @@ export function resolveParagraphFrame(
   measurer: TextMeasurer,
   styles: StyleCascadeTable | undefined,
   drawings?: InlineDrawingLayoutContext,
-  compatibilityMode?: number
+  compatibilityMode?: number,
+  pageOnly = false
 ): ParagraphFrame | undefined {
   const ordinary = readParagraphFrame(inputs.props);
+  // In w:cols (CT_Columns, ECMA-376 Part 1 §17.6.4), a fixed-width
+  // w:framePr (CT_FramePr, §17.3.1.11) with both anchors on the page
+  // (ST_HAnchor §17.18.35, ST_VAnchor §17.18.100) has one rectangle
+  // independent of the column that contains its anchor paragraph.
+  if (
+    pageOnly &&
+    (!ordinary ||
+      ordinary.autoWidth ||
+      ordinary.horizontalAnchor !== 'page' ||
+      ordinary.verticalAnchor !== 'page' ||
+      (ordinary.wrap !== 'around' && ordinary.wrap !== 'auto'))
+  )
+    return undefined;
   if (ordinary) {
-    if (!supportsParagraphFrameContent(paragraph, drawings)) return undefined;
+    let pictureAnchor = false;
+    const exact = !ordinary.autoWidth && ordinary.heightRule === 'exact';
+    if (
+      !supportsParagraphFrameContent(
+        paragraph,
+        drawings,
+        exact
+          ? () => {
+              pictureAnchor = true;
+            }
+          : undefined
+      )
+    )
+      return undefined;
+    // Use the margin for an omitted vertical anchor on a fixed
+    // picture frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11,
+    // ST_VAnchor §17.18.100). Keep explicit text anchors text-relative.
+    if (pictureAnchor && paragraphFrameAttributes(inputs.props)?.vAnchor === undefined)
+      return { ...ordinary, verticalAnchor: 'margin', token: ordinary.token + ':picture-margin' };
+    if (pictureAnchor && ordinary.verticalAnchor === 'page' && ordinary.y < 0)
+      return { ...ordinary, y: 0, token: ordinary.token + ':picture-page' };
     if (!ordinary.autoWidth) return ordinary;
     const width = inputs.available + inputs.indent.left + inputs.indent.right;
     return width > 0 && width <= 1584 ? { ...ordinary, width } : undefined;

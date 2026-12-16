@@ -109,9 +109,76 @@ test('a right-to-left hanging indent starts the first word at the leading edge t
   expect(cell.width).toBeCloseTo(word, 6);
 });
 
-test('an empty indented paragraph keeps its indent as a minimum', () => {
-  const empty = '<w:pPr><w:ind w:left="1440"/></w:pPr>';
-  expect(middle(tableOf(empty, 400), fixed)[1]!.width).toBeCloseTo(72, 6);
+test.each([11, 14, 15])(
+  'an empty paragraph and a preserved space have different minimum widths in mode %i',
+  (mode) => {
+    const props = '<w:pPr><w:ind w:left="1440"/></w:pPr>';
+    for (const body of [props, props + run('')]) {
+      expect(middle(tableOf(body, 400), fixed, mode)[1]!.width).toBeCloseTo(20, 6);
+    }
+    expect(middle(tableOf(props + run(' '), 400), fixed, mode)[1]!.width).toBeCloseTo(72, 6);
+  }
+);
+
+test('the trailing indent needs content before it can widen a cell', () => {
+  const props = '<w:pPr><w:ind w:right="1440"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
+  const cell = middle(tableOf(props + run('ab'), 400), fixed)[1]!;
+  const textWidth = cell.lines[0]!.spans.reduce((sum, span) => sum + span.box.width, 0);
+  expect(cell.width).toBeCloseTo(72 + textWidth, 6);
+  const both = '<w:pPr><w:ind w:left="720" w:right="1440"/></w:pPr>';
+  expect(middle(tableOf(both, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
+});
+
+test('a page break reserves the trailing indent without starting a second line in a cell', () => {
+  const content = '<w:pPr><w:ind w:right="1440"/></w:pPr><w:r><w:br w:type="page"/></w:r>';
+  const cell = middle(tableOf(content, 400), fixed, 15)[1]!;
+  expect(cell.width).toBeCloseTo(72, 6);
+  expect(cell.lines).toHaveLength(1);
+});
+
+test.each(['w:left="-1440"', 'w:hanging="1440"'])(
+  'typing past a negative first-line offset keeps the trailing indent with %s',
+  (start) => {
+    const props = `<w:pPr><w:ind ${start} w:right="1080"/></w:pPr>`;
+    for (const text of [' ', 'abc', 'abcd']) {
+      expect(middle(tableOf(props + run(text), 400), fixed, 15)[1]!.width).toBeCloseTo(54, 6);
+    }
+  }
+);
+
+test('a negative end indent reduces the minimum of a preserved space in mode 14', () => {
+  const props = '<w:pPr><w:ind w:start="1440" w:end="-720"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed, 14)[1]!.width).toBeCloseTo(20, 6);
+  expect(middle(tableOf(props + run(' '), 400), fixed, 14)[1]!.width).toBeCloseTo(36, 6);
+});
+
+test('a right-to-left empty paragraph leaves the column at its preferred width', () => {
+  const props = '<w:pPr><w:bidi/><w:ind w:start="720" w:end="1440"/></w:pPr>';
+  expect(middle(tableOf(props, 400), fixed)[1]!.width).toBeCloseTo(20, 6);
+});
+
+test.each([11, 14, 15])(
+  'only the final empty paragraph uses the cell end mark in mode %i',
+  (mode) => {
+    const props = '<w:pPr><w:ind w:left="720" w:right="360"/></w:pPr>';
+    const width = (content: string) => middle(tableOf(content, 400), fixed, mode)[1]!.width;
+    expect(width(props + '</w:p><w:p>')).toBeCloseTo(54, 6);
+    expect(width(props + '</w:p><w:p>' + run('x'))).toBeCloseTo(54, 6);
+    expect(width(props + run(' '))).toBeCloseTo(54, 6);
+    expect(width(run('x') + '</w:p><w:p>' + props)).toBeCloseTo(20, 6);
+  }
+);
+
+test.each([
+  [14, 36, 36, 20],
+  [15, 72, 54, 54],
+] as const)('mode %i measures indents around a paragraph mark', (mode, end, start, first) => {
+  const width = (attrs: string) =>
+    middle(tableOf(`<w:pPr><w:ind ${attrs}/></w:pPr></w:p><w:p>`, 400), fixed, mode)[1]!.width;
+  expect(width('w:left="1440" w:right="-720"')).toBeCloseTo(end, 6);
+  expect(width('w:left="-360" w:right="1080"')).toBeCloseTo(start, 6);
+  expect(width('w:left="360" w:firstLine="720"')).toBeCloseTo(first, 6);
 });
 
 test('an empty paragraph with a hanging indent reserves only its first line', () => {

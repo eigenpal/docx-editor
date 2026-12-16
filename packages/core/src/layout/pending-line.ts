@@ -4,7 +4,7 @@ import { automaticTextSpacingBefore } from './cjk-automatic-spacing.ts';
 // budgets, before placement publishes a LineRecord from it. Extracted from paragraph-flow
 // so the flow module stays under its line budget; paragraph-flow re-exports everything here.
 
-import { baselineShiftPtOf, type ResolvedRunStyle } from './run-style.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 import { lineEffectRoom, textEffectLineBox } from './run-text-effect-extent.ts';
 import { isIdeographicForLineBreak, lastCodePointOf } from './cjk-line-break.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
@@ -15,7 +15,7 @@ import { topAndBottomSkipBeforeLine, type ExclusionZone } from './drawing-exclus
 import type { ModelRange } from './field-pieces.ts';
 import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WrapSegment } from './line-wrap-passages.ts';
-import type { SpaceShrinkFloor } from './space-shrink-rule.ts';
+import type { SpaceShrinkFloor, SpaceShrinkRule } from './space-shrink-rule.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
@@ -42,6 +42,8 @@ export interface PendingLine {
    * bottom, while paint keeps the full box and padding.
    */
   trailingSpacing: number;
+  /** Height that floating objects must clear after line spacing and marker alignment. */
+  wrapHeight?: number;
   /** Room of text effects below the glyph band (`LineEffectRoom`); it must fit on the page. */
   effectDepth?: number;
   /** The part of {@link leading} that is room of text effects (`LineEffectRoom`). */
@@ -50,6 +52,11 @@ export interface PendingLine {
   hangingMarkBlank?: number;
   /** Character highlight and shading band shared by the line's runs (`setCharacterFillBand`). */
   characterFillBand?: LineRecord['characterFillBand'];
+  /**
+   * The line holds only the section mark after a closing text-wrapping break
+   * (`section-mark-tail.ts`). At a page bottom all of it may cross the bottom text margin.
+   */
+  sectionMarkOnly?: true;
   /** When true, layout must start a new page after this line is placed. */
   pageBreakAfter?: boolean;
   /** When true, layout must advance to the next authored section column. */
@@ -77,6 +84,8 @@ export interface PendingLine {
    * overflow such as hanging punctuation.
    */
   spaceShrink?: true;
+  /** The justified line keeps its spacing rule across measurement and placement. */
+  readonly proportionalStretch?: true;
   /**
    * The flow admitted a word on this line by borrowing inter-word space, so its natural
    * content can run past its float passage while the compressed line stays inside it.
@@ -109,6 +118,8 @@ export interface PendingLine {
    * first line after page breaks that open it ({@link holdsOnlyPageBreak}). Absent when zero.
    */
   firstLineOffset?: number;
+  /** Where the list marker sits against the line's baseline (`LineMarkerDrop`). */
+  markerDrop?: number;
   /**
    * The horizontal passage a float left this line, when that passage is narrower than the
    * paragraph's measure and holds the whole line.
@@ -230,7 +241,8 @@ export function onlyPageBreaksBefore(
  */
 export function emptyPendingLine(
   start: number,
-  typography: Parameters<typeof spreadsCharacterGaps>[0]
+  typography: Parameters<typeof spreadsCharacterGaps>[0],
+  spacing?: SpaceShrinkRule
 ): PendingLine {
   return {
     spans: [],
@@ -242,6 +254,7 @@ export function emptyPendingLine(
     baseline: 0,
     leading: 0,
     trailingSpacing: 0,
+    ...(spacing?.proportionalStretch ? { proportionalStretch: true } : {}),
     ...(breaksAtCharacters(typography) ? { spacesAreContent: true as const } : {}),
     ...(spreadsCharacterGaps(typography) ? { spreadsCharacterGaps: true as const } : {}),
   };
@@ -326,7 +339,9 @@ export function positionedRunMetrics(
   metrics: { readonly height: number; readonly baseline: number },
   style?: ResolvedRunStyle
 ): { readonly height: number; readonly baseline: number } {
-  const shift = style?.baselineShiftPt ? baselineShiftPtOf(style) : 0;
+  // Only w:position (CT_SignedHpsMeasure, ECMA-376 Part 1 §17.3.2.24)
+  // moves the line band. The script displacement belongs to the glyphs.
+  const shift = style?.baselineShiftPt ?? 0;
   return shift ? { height: metrics.height, baseline: metrics.baseline + shift } : metrics;
 }
 
@@ -349,8 +364,7 @@ export function growLineMetricsForText(
   style?: ResolvedRunStyle
 ): void {
   if (isHeightlessWhitespace(text)) return;
-  // Face metrics already include script scaling. Only translate their baseline;
-  // paint keeps the original face box and applies the same glyph displacement.
+  // The full-size script band is added by growScriptLineMetrics after wrapping.
   growLineMetrics(line, runLineBox(metrics, style));
 }
 
@@ -511,14 +525,28 @@ export function pendingLineFlowExtent(
   );
 }
 
+/** Keep the line breaker's clearance height when the page moves the line to a different band. */
+export function heightForWrap(line: Pick<PendingLine, 'height' | 'wrapHeight'>): number {
+  return line.wrapHeight ?? line.height;
+}
+
+/**
+ * Keep the same clearance after placement. A w:tblpPr table (CT_TblPPr, ECMA-376
+ * Part 1 §17.4.57) can overlap the extra w:spacing (CT_Spacing, §17.3.1.33)
+ * below a line without moving its anchor to a new page.
+ */
+export function lineBoxForWrap(line: LineRecord): LineRecord['box'] {
+  return line.wrapHeight === undefined ? line.box : { ...line.box, height: line.wrapHeight };
+}
+
 /** Recompute topAndBottom skip at placement time from live page zones and absolute line top. */
 export function pendingLineExclusionSkipAtPlacement(
-  line: Pick<PendingLine, 'height' | 'exclusionSkipBefore'>,
+  line: Pick<PendingLine, 'height' | 'wrapHeight' | 'exclusionSkipBefore'>,
   lineTopY: number,
   zones: readonly ExclusionZone[]
 ): number {
   return Math.max(
-    topAndBottomSkipBeforeLine(lineTopY, line.height, zones),
+    topAndBottomSkipBeforeLine(lineTopY, heightForWrap(line), zones),
     line.exclusionSkipBefore ?? 0
   );
 }
@@ -527,7 +555,7 @@ export function pendingLineFlowExtentAtPlacement(
   lineTopY: number,
   line: Pick<
     PendingLine,
-    'height' | 'trailingSpacing' | 'exclusionSkipBefore' | 'anchorClearanceBefore'
+    'height' | 'wrapHeight' | 'trailingSpacing' | 'exclusionSkipBefore' | 'anchorClearanceBefore'
   >,
   zones: readonly ExclusionZone[],
   tail = 0
@@ -566,6 +594,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       baseline: line.baseline,
       leading: line.leading,
       trailingSpacing: line.trailingSpacing,
+      ...(line.wrapHeight !== undefined ? { wrapHeight: line.wrapHeight } : {}),
       ...lineEffectRoom(line),
       ...(line.hangingMarkBlank ? { hangingMarkBlank: line.hangingMarkBlank } : {}),
       ...(line.characterFillBand ? { characterFillBand: line.characterFillBand } : {}),
@@ -575,6 +604,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       ...(line.spacesAreContent ? { spacesAreContent: true } : {}),
       ...(line.spreadsCharacterGaps ? { spreadsCharacterGaps: true } : {}),
       ...(line.spaceShrink ? { spaceShrink: true } : {}),
+      ...(line.proportionalStretch ? { proportionalStretch: true } : {}),
       ...(line.compressesSpaces ? { compressesSpaces: line.compressesSpaces } : {}),
       ...(line.deletedRanges ? { deletedRanges: Object.freeze(line.deletedRanges) } : {}),
       ...(line.exclusionSkipBefore ? { exclusionSkipBefore: line.exclusionSkipBefore } : {}),
@@ -584,6 +614,7 @@ export function frozenLine(line: PendingLine): PendingLine {
         ? { anchorClearanceBefore: line.anchorClearanceBefore }
         : {}),
       ...(line.firstLineOffset ? { firstLineOffset: line.firstLineOffset } : {}),
+      ...(line.markerDrop ? { markerDrop: line.markerDrop } : {}),
       ...(line.wrapSegment ? { wrapSegment: Object.freeze({ ...line.wrapSegment }) } : {}),
       ...(line.wrapPassages
         ? {
@@ -611,6 +642,36 @@ export function lineContentX(
   fallback: number
 ): number {
   return lineContentEdges(spans, drawings)?.left ?? fallback;
+}
+
+/** The last column of w:gridSpan (CT_DecimalNumber, ECMA-376 Part 1 §17.4.17)
+ * has a shared edge when w:tblGrid (CT_TblGrid, §17.4.48) has another column. */
+export interface CellLineBounds {
+  readonly left: number;
+  readonly right: number;
+  readonly sharedRight: boolean;
+  readonly sharedLeft?: boolean;
+}
+
+/**
+ * A negative w:ind (CT_Ind, ECMA-376 Part 1 §17.3.1.12) can put the mark
+ * inside w:tcMar (CT_TcMar, §17.4.68) or w:tblCellMar (CT_TblCellMar, §17.4.42).
+ * Test the physical cell edges. If w:jc (CT_Jc, §17.3.1.13)
+ * puts the mark on a shared edge, a click would select the next cell.
+ */
+export function cellLineContentX(
+  spans: readonly StyleSpanRecord[],
+  drawings: readonly InlineDrawingRecord[],
+  fallback: number,
+  cell: CellLineBounds | undefined
+): number {
+  const content = lineContentEdges(spans, drawings);
+  if (content) return content.left;
+  if (!cell) return fallback;
+  if (fallback <= cell.left)
+    return cell.sharedLeft ? Math.min(cell.right, cell.left + 1) : cell.left;
+  if (fallback < cell.right || (fallback === cell.right && !cell.sharedRight)) return fallback;
+  return Math.max(cell.left, cell.right - 1);
 }
 
 /**

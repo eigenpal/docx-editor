@@ -300,6 +300,13 @@ function hashText(hash: number, text: string, cap = DIGEST_MAX_CHARS): number {
   return Math.imul(next ^ text.length, 0x01000193);
 }
 
+// For w:ins and w:del (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18
+// and 17.13.5.14), a surface reserves each author's slot for the session.
+// Adding or removing another author cannot recolor unchanged content.
+// Only maps from that resolver carry this identity, never standalone paints.
+const slotSessions = new WeakMap<ReadonlyMap<string, number>, number>();
+let nextSlotSession = 0;
+
 /**
  * The paint-reuse key for a resolved context.
  *
@@ -316,7 +323,12 @@ function computeContextKey(
   // Seeded by the scheme, then fed the author list IN SLOT ORDER (so a reordering moves the
   // key) and every declared style field.
   let hash = hashText(0x811c9dc5, others);
-  for (const author of authorSlots.keys()) hash = hashText(hash, author);
+  const session = slotSessions.get(authorSlots);
+  if (session === undefined) {
+    for (const [author, slot] of authorSlots) {
+      hash = hashText(hashText(hash, author), String(slot));
+    }
+  }
   for (const [author, style] of styles) {
     hash = hashText(hash, author);
     // UNCAPPED. These are host-supplied and bounded by the host, and two long class lists
@@ -324,7 +336,8 @@ function computeContextKey(
     // the old classes are reused verbatim.
     for (const field of PAINTED_STYLE_KEYS) hash = hashText(hash, style[field] ?? '', Infinity);
   }
-  return `${authorSlots.size}.${styles.size}.${(hash >>> 0).toString(36)}`;
+  const slots = session === undefined ? authorSlots.size : `session-${session}`;
+  return `${slots}.${styles.size}.${(hash >>> 0).toString(36)}`;
 }
 
 /** The key for a context, or the constant for the default scheme. */
@@ -543,6 +556,7 @@ export interface StableReviewAuthorSlots {
 }
 
 export function createStableReviewAuthorSlots(): StableReviewAuthorSlots {
+  const session = ++nextSlotSession;
   const reserved = new Map<string, number>();
   let nextSlot = 0;
   return {
@@ -553,11 +567,13 @@ export function createStableReviewAuthorSlots(): StableReviewAuthorSlots {
         reserved.set(author, nextSlot);
         nextSlot += 1;
       }
-      return new Map(
+      const visible = new Map(
         [...current.keys()]
           .map((author) => [author, reserved.get(author)!] as const)
           .sort((left, right) => left[1] - right[1])
       );
+      slotSessions.set(visible, session);
+      return visible;
     },
   };
 }

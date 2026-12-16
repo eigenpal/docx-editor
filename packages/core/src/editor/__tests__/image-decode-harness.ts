@@ -8,7 +8,11 @@
 // invalidation deleted. Nothing here touches the DOM at module scope.
 
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
-import { validateRasterHeader, type ImageDecodePort } from '../../store/package/image-resources.ts';
+import {
+  validateRasterHeader,
+  type ImageDecodePort,
+  type SupportedImageMime,
+} from '../../store/package/image-resources.ts';
 import { resolveImageResourceLimits } from '../../store/runtime/limits.ts';
 import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
 
@@ -99,7 +103,7 @@ export function textboxWithClippedPicture(): string {
 
 export function decodeBytes(
   bytes: Uint8Array,
-  mime: string
+  mime: SupportedImageMime
 ): { pixelWidth: number; pixelHeight: number } {
   const header = validateRasterHeader(bytes, mime);
   if (!header) throw new Error('invalid raster');
@@ -110,7 +114,7 @@ export function decodeBytes(
 
 /** Validates the real bytes, like the browser port does, but without a browser. */
 export function decodePort(): ImageDecodePort {
-  return Object.freeze({
+  return Object.freeze<ImageDecodePort>({
     async decode(bytes, mime) {
       return Object.freeze({ ...decodeBytes(bytes, mime), dpiX: 96, dpiY: 96 });
     },
@@ -131,7 +135,7 @@ export function deferredDecodePort(): { port: ImageDecodePort; release: () => vo
     release = resolve;
   });
   return {
-    port: Object.freeze({
+    port: Object.freeze<ImageDecodePort>({
       async decode(bytes, mime) {
         await gate;
         return Object.freeze({ ...decodeBytes(bytes, mime), dpiX: 96, dpiY: 96 });

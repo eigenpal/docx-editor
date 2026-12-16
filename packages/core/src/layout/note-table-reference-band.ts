@@ -29,16 +29,14 @@
 // break, the note stays whole on the reference page, and the rest of the row moves. A row
 // the paginator already split at the page end (`hasContinuation`) takes the line itself. Every
 // other row budgets below its whole box, which includes the cells' space after, bottom
-// margins, and a minimum height. An eviction always moves the whole row: `top` is the row's.
+// margins, and a minimum height. A split row under a kept heading may move its last
+// paragraph pair independently. See referencePairTop.
 // The reserve pass evicts a row only when its note would place fewer than two lines below the
 // band ({@link evictsReferenceLine}); otherwise the note splits.
 //
-// `evictable` additionally needs the row to be movable as one unit to the next page without
-// recreating the same shape there: it must not continue a split row, a body row of this
-// fragment must precede it (a row under only header rows reopens the next page the same
-// way), that row must not keep with it, and the page's blocks must stack in one column. The
-// last row of a table that ends the page (`endsPage`) must also not be the head of a split
-// row, which only the next page shows ({@link rowContinuesOn}).
+// A move must leave earlier content in the same column. Repeated headers alone
+// would recreate the same break. For a split row, the next page supplies the
+// remaining height (see continuedRow).
 
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { fragmentOwnsPosition, lineSegments, segmentOwnsAtomOffset } from './line-segments.ts';
@@ -59,7 +57,7 @@ interface NoteRefSite {
 }
 
 export interface TableReferenceRowBand {
-  /** The row's top: an eviction moves the whole row. */
+  /** Start of the content that would move with the note. */
   readonly top: number;
   /**
    * When the row can continue on the next page below the reference line, the lowest legal
@@ -69,14 +67,13 @@ export interface TableReferenceRowBand {
    */
   readonly bottom: number;
   /**
-   * Where the row's content starts when it moves: the row's top minus the header rows that
-   * repeat above it on the next page.
+   * Start of the moving content including any headers repeated on the next page.
    */
   readonly blockTop: number;
   readonly evictable: boolean;
   /**
    * The row is the last row of a table that ends the page's flow, so it may be the head of
-   * a split row. The eviction guard reads the next page to decide ({@link rowContinuesOn}).
+   * a split row. The eviction guard reads the next page to decide ({@link continuedRow}).
    */
   readonly endsPage: boolean;
   /** The referencing row fragment. */
@@ -114,14 +111,16 @@ export function tableReferenceRowBand(
       continue;
     }
     if (row.isHeaderRow || (cell.rowSpan ?? 1) > 1 || rowKeepsWithNext(row)) return 'table';
-    const lineBottom = referenceLineBottom(cell, row, ref);
+    const lineBottom = referenceLineBottom(cell, row, ref, compatibilityMode);
     if (lineBottom === null) return 'table';
     const top = row.box.y;
     const evictable =
       row.isContinuation !== true &&
-      previous !== undefined &&
-      !previous.isHeaderRow &&
-      !rowKeepsWithNext(previous) &&
+      (previous
+        ? !previous.isHeaderRow && !rowKeepsWithNext(previous)
+        : table.fragmentIndex === 0 &&
+          row === table.rows[0] &&
+          canLeaveOpeningRow(page.fragments[page.fragments.indexOf(table) - 1])) &&
       stacksInOneColumn(page);
     // A row the paginator split at the page end already continues below its reference line,
     // whatever its keeps say: its rest opens the next page.
@@ -133,9 +132,41 @@ export function tableReferenceRowBand(
           : referenceRowCut(withCarriedHeads(carried, row), cell, lineBottom, compatibilityMode);
     const bottom = cut ?? top + row.box.height;
     const endsPage = endsPageFlow(page, table, row);
+    if (
+      endsPage &&
+      row.hasContinuation &&
+      !row.isContinuation &&
+      !row.placesWhole &&
+      headerHeight === 0 &&
+      previous &&
+      !previous.isHeaderRow &&
+      rowKeepsWithNext(previous) &&
+      lineBottom !== undefined &&
+      stacksInOneColumn(page)
+    ) {
+      const pair = referencePairTop(row, ref);
+      if (pair !== null && pair > top + 0.001) {
+        return { top: pair, bottom, blockTop: pair, evictable: true, endsPage, row };
+      }
+    }
     return { top, bottom, blockTop: top - headerHeight, evictable, endsPage, row };
   }
   return null;
+}
+
+/**
+ * A first w:tr (CT_Row, ECMA-376 Part 1, 17.4.78) can move with its
+ * w:footnoteReference (CT_FtnEdnRef, 17.11.14) after a paragraph that
+ * does not set w:keepNext (CT_OnOff, 17.3.1.15). Use the same check
+ * when testing whether the row can return to that page.
+ */
+export function canLeaveOpeningRow(block: BlockFragmentRecord | undefined): boolean {
+  return (
+    block?.kind === 'paragraph' &&
+    !block.positionedFrame &&
+    !isOutOfFlowFragment(block) &&
+    !paragraphKeeps(block.props).keepNext
+  );
 }
 
 /** Whether `row` (a body-table row fragment) holds the reference in any of its cells. */
@@ -162,8 +193,8 @@ export function stacksInOneColumn(page: PageRecord): boolean {
 
 /**
  * Whether `row` is the last row of a table that ends the page's flow. Such a row may be the
- * head of a row split onto the next page. Moving a split head moves the whole row, and at
- * its destination the rest of the row still fills the band below the reference.
+ * head of a row split onto the next page. Moving the head must leave room for the rest
+ * of the row and the footnote.
  */
 function endsPageFlow(
   page: PageRecord,
@@ -182,32 +213,25 @@ function endsPageFlow(
 }
 
 /**
- * Whether `page` opens with the rest of the row `rowId`, split from the page before. Without
- * a next page, a row that ends the page cannot be proven whole, so it counts as continuing.
+ * First body row when the next page opens with a split row's remaining content.
+ * Without a page the continuation is unknown. A known page that starts elsewhere
+ * returns null. The reserve cache also uses this record to track changes in height.
  */
-export function rowContinuesOn(page: PageRecord | undefined, rowId: string): boolean {
-  const opening = continuedRowId(page);
-  return opening === null || opening === rowId;
-}
-
-/**
- * The id of the split row whose rest opens `page`: its first in-flow block is a table
- * continuation whose first body row continues a row. `''` when the page opens otherwise,
- * `null` without a page.
- */
-export function continuedRowId(page: PageRecord | undefined): string | null {
-  if (!page) return null;
+export function continuedRow(
+  page: PageRecord | undefined
+): TableRowFragmentRecord | null | undefined {
+  if (!page) return undefined;
   for (const fragment of page.fragments) {
     if (isOutOfFlowFragment(fragment)) continue;
     if (fragment.kind === 'paragraph' && fragment.positionedFrame) continue;
-    if (fragment.kind !== 'table') return '';
-    // A carried head row continues a merge, not a split row: its head row is complete.
+    if (fragment.kind !== 'table') return null;
+    // A carried head row continues a merge, not a split row.
     const first = fragment.rows.find(
       (candidate) => !candidate.isHeaderRepeat && !isCarriedHeadRow(candidate)
     );
-    return first?.isContinuation === true ? first.id : '';
+    return first?.isContinuation === true ? first : null;
   }
-  return '';
+  return null;
 }
 
 function owningCell(row: TableRowFragmentRecord, ref: NoteRefSite): TableCellFragmentRecord | null {
@@ -248,19 +272,33 @@ export function rowKeepsWithNext(row: TableRowFragmentRecord): boolean {
 }
 
 /**
- * The bottom of the reference's line when it is a direct paragraph line of a horizontal
- * cell, which is laid out in page-content coordinates; `undefined` when only the row box
- * bounds the reference (nested tables, rotated cells); `null` when the line lies outside
- * the row box (content an exact row height clips).
+ * The first provable boundary below the reference in page coordinates. Return
+ * undefined for a row-only bound and null for a clipped reference line.
  */
 function referenceLineBottom(
   cell: TableCellFragmentRecord,
   row: TableRowFragmentRecord,
-  ref: NoteRefSite
+  ref: NoteRefSite,
+  compatibilityMode?: number
 ): number | null | undefined {
   if (cell.textDirection) return undefined;
   for (const block of cell.blocks) {
-    if (block.kind !== 'paragraph') continue;
+    if (block.kind === 'table') {
+      // A w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65) can contain a w:tbl
+      // (CT_Tbl, 17.4.37). In a continuing row, reserve below the whole
+      // nested table only if every cell can break there or farther down.
+      if (!row.hasContinuation || !blocksOwn([block], ref)) continue;
+      const end = block.box.y + block.box.height;
+      if (
+        block.positioned ||
+        block.floatingWrap ||
+        isOutOfFlowFragment(block) ||
+        block.box.y < row.box.y - 0.001 ||
+        end > row.box.y + row.box.height + 0.001
+      )
+        return undefined;
+      return referenceRowCut(row, cell, end, compatibilityMode) ?? undefined;
+    }
     if (!fragmentOwnsPosition(block, ref.paragraphId, ref.atomOffset)) continue;
     for (const line of block.lines) {
       for (const segment of lineSegments(line)) {
@@ -274,4 +312,62 @@ function referenceLineBottom(
     return null;
   }
   return undefined;
+}
+
+/**
+ * A w:keepNext (CT_OnOff, ECMA-376 Part 1, 17.3.1.15) can bind a heading
+ * to the start of a w:tr (CT_Row, 17.4.78) without binding its last lines.
+ * In a single cell, keep a blank w:p (CT_P, 17.3.1.22) with the lone
+ * opening line of a split paragraph carrying w:footnoteReference
+ * (CT_FtnEdnRef, 17.11.14). Recognize the same pair on its return path.
+ */
+export function referencePairTop(row: TableRowFragmentRecord, ref: NoteRefSite): number | null {
+  const cell = row.cells[0];
+  if (
+    !cell ||
+    row.cells.length !== 1 ||
+    cell.textDirection ||
+    cell.vMergeContinue ||
+    (cell.rowSpan ?? 1) > 1
+  )
+    return null;
+  const blocks = cell.blocks;
+  const blankIndex = row.isContinuation ? 0 : blocks.length - 2;
+  const blank = blocks[blankIndex];
+  const text = blocks[blankIndex + 1];
+  if (blank?.kind !== 'paragraph' || text?.kind !== 'paragraph') return null;
+  const line = blank.lines[0];
+  if (
+    !line ||
+    blank.lines.length !== 1 ||
+    blank.fragmentIndex !== 0 ||
+    !blank.paragraphEnd ||
+    blank.marker ||
+    line.spans.length ||
+    line.drawings?.length ||
+    line.range.start !== line.range.end ||
+    blank.positionedFrame ||
+    isOutOfFlowFragment(blank) ||
+    blank.box.height <= 0 ||
+    text.fragmentIndex !== 0 ||
+    text.positionedFrame ||
+    isOutOfFlowFragment(text)
+  )
+    return null;
+  if (!row.isContinuation) {
+    const before = blocks[blankIndex - 1];
+    if (!before || (before.kind === 'paragraph' && paragraphKeeps(before.props).keepNext))
+      return null;
+    if (text.paragraphEnd || text.lines.length !== 1) return null;
+  } else if (text.lines.length < 2) {
+    // A one-line paragraph could not have split at this boundary.
+    return null;
+  }
+  const first = text.lines[0];
+  return first &&
+    lineSegments(first).some((segment) =>
+      segmentOwnsAtomOffset(segment, ref.paragraphId, ref.atomOffset)
+    )
+    ? blank.box.y
+    : null;
 }

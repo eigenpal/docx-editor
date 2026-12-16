@@ -1,4 +1,5 @@
 import { fragmentParagraphs } from '../layout/line-segments.ts';
+import { pageMayNameParagraph } from '../layout/story-fragments.ts';
 import { tableFormattingMembers } from '../layout/table-fragment-facts.ts';
 import type {
   BlockFragmentRecord,
@@ -185,10 +186,12 @@ function draws(fragment: ParagraphFragmentRecord, id: string): boolean {
  * fragment that draws it, given the first empty style of a later one on the page. Tables that
  * draw no such paragraph are not entered.
  */
-function pageEntry(index: PageIndex, id: string): Entry | undefined {
+function pageEntry(page: PageRecord, id: string): Entry | undefined {
+  const index = pageIndex(page);
   if (index.complete) return index.complete.get(id);
   const known = index.sparse.get(id);
   if (known !== undefined) return known ?? undefined;
+  if (!pageMayNameParagraph(page, id)) return;
   if (index.sparse.size >= SPARSE_READS) return completeEntries(index).get(id);
   let found: Entry | undefined;
   /** True once the entry has an empty style: no later fragment changes it. */
@@ -227,7 +230,7 @@ function promote(layout: SemanticLayout, state: LayoutIndex, progress: Map<strin
 /** Merge pages `next..frontier - 1` into `id`'s entry: what the complete index already holds. */
 function catchUp(layout: SemanticLayout, state: LayoutIndex, id: string, next: number): void {
   for (let at = next; at < state.frontier; at += 1) {
-    const entry = pageEntry(pageIndex(layout.pages[at]!), id);
+    const entry = pageEntry(layout.pages[at]!, id);
     if (entry) mergeEntry(state.entries, id, entry);
   }
 }
@@ -256,7 +259,7 @@ export function paragraphFormattingEntry(
     // Load each page at most once, stopping when this read has its answer. A caret read
     // must not build formatting entries for every later page in a long document.
     while (!entry && state.frontier < layout.pages.length) {
-      const page = pageEntry(pageIndex(layout.pages[state.frontier++]!), id);
+      const page = pageEntry(layout.pages[state.frontier++]!, id);
       if (page) mergeEntry(state.entries, id, page);
       entry = ready();
     }

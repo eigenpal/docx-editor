@@ -11,6 +11,8 @@ import {
   type PinnedTableBreak,
 } from './table-pinned-break.ts';
 import { isInFlowTextTable } from './table-text-float-break.ts';
+import { tableTextFrame } from './framed-table-float.ts';
+import { tableWidthReuseScope } from './table-width-reuse-scope.ts';
 import { withoutFloatingTableZones } from './table-float-overlap.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 
@@ -52,7 +54,12 @@ export function readFlowTable(table: OoxmlElement, flow: TableFlowCursor): FlowT
   // Both kinds of breaking positioned table may split any row (`table-text-float-break.ts`).
   const textFlow = isInFlowTextTable(authored, outOfFlow);
   const structure = pinnedBreak || textFlow ? withSplittableRows(authored) : authored;
-  const flowDeps = outOfFlow || textFlow ? withoutFloatingTableZones(flow.deps) : flow.deps;
+  // A w:tblpPr table (CT_TblPPr, ECMA-376 Part 1 §17.4.57) still floats when it
+  // breaks at the margin. Its cells must not wrap around its own previous fragments.
+  const flowDeps =
+    outOfFlow || textFlow || pinnedBreak
+      ? withoutFloatingTableZones(flow.deps, tableTextFrame(table) ? table.id : undefined)
+      : flow.deps;
   const cellDeps = withParentTableLayout(authored, flowDeps);
   return { structure, pinnedBreak, outOfFlow, textFlow, cellDeps };
 }
@@ -68,11 +75,17 @@ export function withParentTableLayout(
 ): TableFlowDeps {
   if (deps.parentTableFixed || !structure.layoutFixed || !holdsNestedTable(structure)) {
     return deps.parentTableFixed && !structure.layoutFixed
-      ? { ...deps, parentTableFixed: undefined }
+      ? { ...deps, parentTableFixed: undefined, nestedRowScope: undefined }
       : deps;
   }
   let known = fixedParentDeps.get(deps);
-  if (!known) fixedParentDeps.set(deps, (known = { ...deps, parentTableFixed: true }));
+  if (!known) {
+    const nestedRowScope = tableWidthReuseScope(deps);
+    fixedParentDeps.set(
+      deps,
+      (known = { ...deps, parentTableFixed: true, ...(nestedRowScope ? { nestedRowScope } : {}) })
+    );
+  }
   return known;
 }
 const fixedParentDeps = new WeakMap<TableFlowDeps, TableFlowDeps>();

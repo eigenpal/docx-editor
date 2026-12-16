@@ -1,0 +1,11 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    network_mode: none
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-h', '127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 45

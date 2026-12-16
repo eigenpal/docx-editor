@@ -1,4 +1,8 @@
-import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import { sameOrderedChildren } from '../store/package/same-ordered-children.ts';
+import { findParagraphProperties } from './style-definition-reader.ts';
+import { styleSeparatorMembersOf } from './style-separator-group.ts';
+import { ordinaryTableParagraph } from './table-ordinary-paragraph.ts';
+import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { ResolvedListItem } from './list-resolve.ts';
 import {
   resolveParagraphLayoutInputs,
@@ -27,6 +31,55 @@ interface Memo {
 }
 const memos = new WeakMap<OoxmlElement, Memo>();
 
+// Adjacent w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65) frequently contain the
+// same w:pPr (CT_PPr, §17.3.1.26), even when the w:t values differ. A
+// conditional w:tblStylePr (CT_TblStylePr, §17.7.6.6) can change the
+// inherited properties, so the resolved cell style must match by identity.
+// Keep only ordinary paragraphs. In particular, math, style separators,
+// revision ids and lists introduce dependencies outside these properties.
+interface RecentFormatting {
+  readonly pPr: OoxmlElement | undefined;
+  readonly memo: Memo;
+}
+
+const recentByCascade = new WeakMap<StyleCascadeTable, RecentFormatting[]>();
+
+function matchingFormatting(
+  paragraph: OoxmlElement,
+  cascade: StyleCascadeTable,
+  cell: TableCellStyleFormatting | undefined,
+  lineUnit: number | undefined,
+  width: number
+): Memo | undefined {
+  if (styleSeparatorMembersOf(paragraph) || !ordinaryTableParagraph(paragraph)) return;
+  const pPr = findParagraphProperties(paragraph);
+  let recent = recentByCascade.get(cascade);
+  if (!recent) recentByCascade.set(cascade, (recent = []));
+  for (const entry of recent) {
+    const memo = entry.memo;
+    if (
+      memo.cell === cell &&
+      memo.lineUnit === lineUnit &&
+      memo.width === width &&
+      (entry.pPr === pPr || (entry.pPr && pPr && sameOrderedChildren(entry.pPr, pPr)))
+    )
+      return { ...memo };
+  }
+  const inputs = resolveParagraphLayoutInputs(
+    paragraph,
+    width,
+    cascade,
+    undefined,
+    cell,
+    true,
+    lineUnit
+  );
+  const memo = { cascade, cell, lineUnit, width, list: undefined, inputs };
+  if (recent.length === 12) recent.shift();
+  recent.push({ pPr, memo });
+  return memo;
+}
+
 /** Internal immutable tree inputs; available width is the only width-dependent field. */
 export function cellParagraphInputs(
   paragraph: OoxmlElement,
@@ -52,6 +105,13 @@ export function cellParagraphInputs(
       };
     }
     return memo.inputs;
+  }
+  if (cascade && !list) {
+    const shared = matchingFormatting(paragraph, cascade, cell, lineUnit, width);
+    if (shared) {
+      memos.set(paragraph, shared);
+      return shared.inputs;
+    }
   }
   const inputs = resolveParagraphLayoutInputs(
     paragraph,
@@ -144,4 +204,42 @@ export function cellParagraphBreakInputs(
   rememberLayoutProperties(value.properties);
   if (memo?.inputs === inputs) memo.prepared = { interval, dependencies, value };
   return value;
+}
+
+export function sameCellBreakProperties(
+  a: readonly OoxmlProperty[],
+  b: readonly OoxmlProperty[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    const x = a[index]!;
+    const y = b[index]!;
+    if (x === y) continue;
+    if (x.localName !== y.localName) return false;
+    const left = x.attributes;
+    const right = y.attributes;
+    if (left === right) continue;
+    if (!left || !right) return false;
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) return false;
+    for (const key of keys) if (left[key] !== right[key]) return false;
+  }
+  return true;
+}
+
+export function sameInputsExceptWidth(a: ParagraphLayoutInputs, b: ParagraphLayoutInputs): boolean {
+  if (a === b) return true;
+  // Key loops without key arrays: this runs for every moved cell.
+  let count = 0;
+  for (const key in a) {
+    count += 1;
+    if (
+      key !== 'available' &&
+      a[key as keyof ParagraphLayoutInputs] !== b[key as keyof ParagraphLayoutInputs]
+    )
+      return false;
+  }
+  for (const _key in b) count -= 1;
+  return count === 0;
 }

@@ -1,5 +1,7 @@
 // Document-aware font resolution shared by every headless exporter.
 
+import { symbolDisplayText } from '../store/package/symbol-glyph.ts';
+import { prefersEmojiPresentation } from '../layout/color-font-tables.ts';
 import { drawingPartFontFamilies } from '../store/package/drawing-part-fonts.ts';
 import { textPathFontFamily } from '../store/package/legacy-vml-text-art.ts';
 import { collectRenderedFontFamilyCandidates } from '../store/package/rendered-fonts.ts';
@@ -25,7 +27,11 @@ import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
 import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
-import { isScriptFallbackFace, reportsSubstitution } from '../layout/font-fallback-rules.ts';
+import {
+  GLYPH_FALLBACK_FACES,
+  isScriptFallbackFace,
+  reportsSubstitution,
+} from '../layout/font-fallback-rules.ts';
 import {
   complexSymbolFieldFonts,
   usedNumberingFontFamilies,
@@ -48,9 +54,8 @@ import {
 } from '../layout/field-form.ts';
 import { parseSymbolInstruction } from '../layout/field-symbol.ts';
 import { isInsideOpenFieldInstruction } from '../layout/field-instruction-scope.ts';
-import { collectNoteReferences, resolveNotesPart } from '../store/package/note-references.ts';
-import { noteIdOf, noteTypeOf, type NoteKind } from '../store/package/note-nodes.ts';
 import { hasLegacyFormFieldData, openListFieldMarkerTest } from '../store/package/field-nodes.ts';
+import { referencedNoteRoots } from './export-note-roots.ts';
 import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
@@ -432,7 +437,16 @@ export async function acquireDocumentExportShaping(
         // Family names are file-supplied, so the cap truncates rather than refuses the document.
         // documentFontFamilies orders body before furniture before notes, which makes the cut
         // safe: a hostile header cannot crowd the body's faces out. The editor caps the same way.
-        const families = documentFontFamilies(view).slice(0, MAX_RESOLVER_FAMILIES);
+        const catalog = documentFontFamilies(view);
+        const families = catalog.families.slice(0, MAX_RESOLVER_FAMILIES);
+        // Keep explicit host lists intact. The default PDF list also contains the two
+        // network-backed emoji families. A directly named family still enters through the catalog.
+        const fallbacks =
+          options.glyphFallbacks === GLYPH_FALLBACK_FACES && !catalog.emoji
+            ? GLYPH_FALLBACK_FACES.filter(
+                (face) => face.family !== 'Twemoji Mozilla' && face.family !== 'Noto Emoji'
+              )
+            : (options.glyphFallbacks ?? []);
         const documentFonts = documentFontSubstitutionPlan(view, families);
         const originFailures: FontOriginFailure[] = [];
         const embeddedFontDiagnostics: DocumentEmbeddedFontDiagnostics = { dropped: [] };
@@ -448,10 +462,7 @@ export async function acquireDocumentExportShaping(
             // Explicit fallback requests must reach demand-driven resolvers. Reserve their
             // bounded slots before the body-first document catalog; keep the total cap.
             families: [
-              ...new Set([
-                ...(options.glyphFallbacks ?? []).map((face) => face.family),
-                ...documentFonts.families,
-              ]),
+              ...new Set([...fallbacks.map((face) => face.family), ...documentFonts.families]),
             ].slice(0, MAX_RESOLVER_FAMILIES),
             defaultFamily: DEFAULT_FONT.family,
             signal: controller.signal,
@@ -573,7 +584,12 @@ function throwIfAborted(signal: AbortSignal): void {
   if (signal.aborted) throw exportAbortError(signal);
 }
 
-function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
+function documentFontFamilies(view: HeadlessDocumentView) {
+  let emoji = false;
+  const noteText = (text: string): void => {
+    // ECMA-376 Part 1 §17.3.3.31, w:t (CT_Text). A keycap can omit U+FE0F.
+    emoji ||= prefersEmojiPresentation(text) || text.includes('\u20E3');
+  };
   const bodyRoots: OoxmlElement[] = [view.part().root];
   const furnitureRoots: OoxmlElement[] = [];
   const noteRoots: OoxmlElement[] = [];
@@ -618,11 +634,12 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
       roots,
       view.numberingRoot(),
       view.stylesRoot(),
-      theme
+      theme,
+      noteText
     );
     for (const family of [
       ...rendered.direct,
-      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs),
+      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs, noteText),
       ...markerFamilies,
       ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
       ...rendered.inherited,
@@ -642,31 +659,7 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
   }
   appendStoryTier(furnitureRoots, 'furniture');
   appendStoryTier(noteRoots, 'note');
-  return [...byFold.values()];
-}
-
-function referencedNoteRoots(view: HeadlessDocumentView, kind: NoteKind): readonly OoxmlElement[] {
-  const part = resolveNotesPart(view.currentPackage(), kind);
-  if (!part) return [];
-  const referenced = new Set(
-    collectNoteReferences(view.part())
-      .filter((hit) => hit.noteKind === kind)
-      .map((hit) => hit.noteId)
-  );
-  const roots: OoxmlElement[] = [];
-  for (const child of part.root.children) {
-    if (child.kind === 'textValue') continue;
-    const type = noteTypeOf(child);
-    const id = noteIdOf(child);
-    if (
-      type === 'separator' ||
-      type === 'continuationSeparator' ||
-      (id !== null && referenced.has(id))
-    ) {
-      roots.push(child as OoxmlElement);
-    }
-  }
-  return roots;
+  return { families: [...byFold.values()], emoji };
 }
 
 const OMML_NAMESPACE_URI = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
@@ -944,7 +937,8 @@ function revisionWrapperVisibility(node: OoxmlElement): number {
  */
 function layoutSynthesizedFontFamilies(
   roots: readonly OoxmlElement[],
-  fieldParagraphs: ReadonlySet<OoxmlElement>
+  fieldParagraphs: ReadonlySet<OoxmlElement>,
+  noteText: (text: string) => void
 ): readonly string[] {
   const byFold = new Map<string, string>();
   const add = (candidate: string | null): void => {
@@ -965,6 +959,8 @@ function layoutSynthesizedFontFamilies(
         // `symbolFontFamily` is the same rule the editor's own symbol-face collection
         // applies, so both ask for exactly the faces a sink could paint with.
         add(symbolFontFamily(wmlAttributeValue(node, 'font')));
+        // ECMA-376 Part 1 §17.3.3.30, w:sym (CT_Sym) stores its glyph as hex.
+        noteText(symbolDisplayText(node));
       }
       // Text art (a text watermark) paints its string as outlines of the face it names.
       if (node.localName === 'textpath') add(textPathFontFamily(node));
@@ -973,11 +969,12 @@ function layoutSynthesizedFontFamilies(
         add(parseSymbolInstruction(instruction ?? '')?.font ?? null);
       }
       if (fieldParagraphs.has(node)) {
-        for (const family of complexSymbolFieldFonts(node)) add(family);
+        for (const family of complexSymbolFieldFonts(node, noteText)) add(family);
       }
       for (let index = node.children.length - 1; index >= 0; index -= 1) {
         const child = node.children[index]!;
         if (child.kind !== 'textValue') stack.push(child as OoxmlElement);
+        else noteText(child.value);
       }
     }
   }

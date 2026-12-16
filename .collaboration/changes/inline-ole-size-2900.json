@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The editor refused to resize inline embedded objects.",
+  "after": "A resize updates the width and height in the existing preview shape style.",
+  "reason": "Peers already synchronize shape attribute edits. The operation adds no fields or new part types.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/embedded-object-replace-editors.test.ts"
+  ],
+  "changeset": "resize-inline-object",
+  "migration": null
+}

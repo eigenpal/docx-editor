@@ -1,3 +1,4 @@
+import { createSubtreeAggregateMemo } from '../package/subtree-memo-policy.ts';
 import { createTableReadCache } from './table-read-cache.ts';
 // Bounded direct-child table topology for store validation (table-editing task 2).
 //
@@ -130,6 +131,11 @@ type LookupResult =
   | { readonly ok: true; readonly node: OoxmlNode }
   | { readonly ok: false; readonly reason: TableTopologyRejection; readonly detail?: string };
 
+// An unchanged w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) costs the same
+// traversal budget. A completed walk below an already matched table also
+// proved that none of its descendants repeated that particular table id.
+const rowVisits = new WeakMap<OoxmlTableRowNode, { tableId: string; descendants: number }>();
+
 /** Iterative, budgeted lookup that rejects duplicate ids and stack recursion. */
 function lookupNodeById(
   root: OoxmlElement,
@@ -139,8 +145,16 @@ function lookupNodeById(
   const stack: OoxmlNode[] = [root];
   let visits = 0;
   let match: OoxmlNode | undefined;
+  const insideTable = root.kind === 'table' && root.id === nodeId;
+  let row: OoxmlTableRowNode | undefined;
+  let pending = 0;
+  let rowStart = 0;
 
   while (stack.length > 0) {
+    if (row && stack.length === pending) {
+      rowVisits.set(row, { tableId: nodeId, descendants: visits - rowStart });
+      row = undefined;
+    }
     if (visits >= maxTraversalNodes) {
       return { ok: false, reason: 'resource-limit', detail: 'traversal' };
     }
@@ -154,6 +168,22 @@ function lookupNodeById(
     }
     if (node.kind === 'textValue') continue;
 
+    if (insideTable && !row && node.kind === 'tableRow') {
+      const known = rowVisits.get(node);
+      if (
+        known?.tableId === nodeId &&
+        known.descendants <= maxTraversalNodes - visits - stack.length
+      ) {
+        visits += known.descendants;
+        continue;
+      }
+      // Keep counting inside nested tables. The saved stack depth marks
+      // the first node after this entire row, including its nested rows.
+      row = node;
+      pending = stack.length;
+      rowStart = visits;
+    }
+
     const childCount = node.children.length;
     const pendingCapacity = maxTraversalNodes - visits - stack.length;
     if (childCount > pendingCapacity) {
@@ -165,9 +195,17 @@ function lookupNodeById(
     }
   }
 
+  if (row) rowVisits.set(row, { tableId: nodeId, descendants: visits - rowStart });
   if (match === undefined) return { ok: false, reason: 'unknown-table', detail: nodeId };
   return { ok: true, node: match };
 }
+
+// Only keep w:trPr (CT_TrPr, ECMA-376 Part 1 §17.4.81) and w:tcPr
+// (CT_TcPr, §17.4.69) checks for rows that passed every bound below.
+const checkedRows = createSubtreeAggregateMemo<{
+  entry: EditableTableTopology['rows'][number];
+  hasMerge: boolean;
+}>();
 
 const cachedTopology = createTableReadCache<OoxmlNode, EditableTableTopologyResult>();
 
@@ -235,6 +273,11 @@ function readTableTopology(
   let maxCellsInRow = 0;
   for (const child of table.children) {
     if (child.kind !== 'tableRow') continue;
+    const known = checkedRows.get(child);
+    if (known) {
+      maxCellsInRow = Math.max(maxCellsInRow, known.entry.cells.length);
+      continue;
+    }
     if (hasDuplicateWmlProperty(child, 'trPr')) {
       return reject('duplicate-property-container', 'trPr');
     }
@@ -255,18 +298,27 @@ function readTableTopology(
 
   const gridCols = grid ? collectWmlGridColumns(grid, gridColumnCount) : [];
 
-  const rows: { row: OoxmlTableRowNode; cells: OoxmlTableCellNode[] }[] = [];
+  const rows: EditableTableTopology['rows'][number][] = [];
   let hasMerge = false;
 
   for (const child of table.children) {
     if (child.kind !== 'tableRow') continue;
+    const known = checkedRows.get(child);
+    if (known) {
+      rows.push(known.entry);
+      if (known.hasMerge) hasMerge = true;
+      continue;
+    }
     const cells: OoxmlTableCellNode[] = [];
     for (const cellChild of child.children) {
       if (cellChild.kind !== 'tableCell') continue;
-      if (cellHasMerge(cellChild)) hasMerge = true;
       cells.push(cellChild);
     }
-    rows.push({ row: child, cells });
+    const entry = { row: child, cells };
+    const merged = cells.some(cellHasMerge);
+    checkedRows.set(child, { entry, hasMerge: merged }, cells.length);
+    if (merged) hasMerge = true;
+    rows.push(entry);
   }
 
   return {

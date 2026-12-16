@@ -81,6 +81,7 @@ To open and save files, continue with the [quickstart](/docs/2.x/quickstart). In
 | --- | --- | --- |
 | Edit DOCX in a React or Vue app | `@docx-editor.dev/react` or `@docx-editor.dev/vue`, plus `@docx-editor.dev/core` | [Quickstart](/docs/2.x/quickstart) |
 | Show tracked changes and comments | Add `@docx-editor.dev/pro` | [Pro package](/docs/2.x/pro) |
+| Hyphenate words automatically | Add `@docx-editor.dev/pro` and supply language patterns | [Automatic hyphenation](/docs/2.x/pro/hyphenation) |
 | Check spelling with the browser, Grammarly, LanguageTool, or Harper | Add `@docx-editor.dev/pro` | [Browser spellcheck](/docs/2.x/pro/spellcheck) |
 | Edit from a server, worker, or agent | `@docx-editor.dev/editor-api` | [Editing API](/docs/2.x/editor-api) |
 | Automate an open browser editor | `@docx-editor.dev/editor-api/browser` | [Editing API](/docs/2.x/editor-api) |
@@ -107,6 +108,8 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Supply fonts and font substitutes](/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
+For a Hocuspocus server, [store collaboration rooms](/docs/2.x/recipes/collaboration-storage) with `CollaborationRoomStorage`. Check the installed format and bridge support before deployment.
+
 For worked examples, see [Task recipes](/docs/2.x/recipes).
 
 ## Check packages and licenses
@@ -122,7 +125,7 @@ For worked examples, see [Task recipes](/docs/2.x/recipes).
 | [`@docx-editor.dev/pro`](/docs/2.x/pro) | Tracked changes, comments, custom nodes, collaboration, and browser spellcheck | EigenPal Pro License |
 | [`@docx-editor.dev/telemetry`](/docs/2.x/telemetry) | Anonymous diagnostics, metrics, and error reporting | EigenPal Pro License |
 | [`@docx-editor.dev/i18n`](/docs/2.x/i18n) | Shared interface translations | Apache 2.0 |
-| [`@docx-editor.dev/fonts`](/docs/2.x/guides/fonts) | Open-licensed substitutes for common DOCX default fonts | Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License |
+| [`@docx-editor.dev/fonts`](/docs/2.x/guides/fonts) | Open-licensed substitutes for common DOCX default fonts | Apache-2.0 AND OFL-1.1 AND LicenseRef-GUST-Font-License |
 | [`@docx-editor.dev/fonts-cjk`](/docs/2.x/guides/cjk#packaged-browser-fallback) | Optional Chinese, Japanese, and Korean fallback font | Apache-2.0 AND OFL-1.1 |
 
 Compare EigenPal Pro License and support options on the [pricing page](https://www.docx-editor.dev/pricing). The Nuxt module is a private workspace package. External Nuxt apps follow the [Nuxt guide](/docs/2.x/frameworks/nuxt).

@@ -11,7 +11,7 @@
 // same one, or one document wraps at different places in each.
 
 import { LOCALIZED_EAST_ASIAN_FAMILIES } from '../store/package/default-font-faces.ts';
-import type { FontRequest } from './font-resource.ts';
+import type { FontRequest, FontSubstitution } from './font-resource.ts';
 import {
   FONT_SUBSTITUTIONS,
   fontSubstitutionFor,
@@ -108,15 +108,17 @@ export function takesTextGlyphFallbackFirst(text: string): boolean {
 const SYMBOL_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 2);
 const TEXT_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 5);
 const EAST_ASIAN_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 8);
+// For w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31), try the color face first.
+// Only an uncovered cluster needs the second emoji download.
+const COLOR_EMOJI_FALLBACKS = [...TEXT_GLYPH_FALLBACKS, 'Twemoji Mozilla'];
 const EMOJI_GLYPH_FALLBACKS = [...TEXT_GLYPH_FALLBACKS, ...GLYPH_FALLBACK_FAMILIES.slice(8)];
 
 /**
- * The step of {@link GLYPH_FALLBACK_FAMILIES} that emoji presentation loads: the faces before
- * the East Asian ones, then the emoji faces. A host that holds it holds a start of the chain
- * for every character that step carries.
+ * The first step for emoji presentation includes the text faces and Twemoji Mozilla.
+ * Later steps can add Noto Emoji and the East Asian faces for uncovered characters.
  */
 export const EMOJI_GLYPH_FALLBACK_FAMILIES: readonly string[] =
-  Object.freeze(EMOJI_GLYPH_FALLBACKS);
+  Object.freeze(COLOR_EMOJI_FALLBACKS);
 
 /**
  * {@link GLYPH_FALLBACK_FAMILIES} in the steps a host loads them on demand, by the kind of
@@ -130,7 +132,10 @@ const GLYPH_FALLBACK_STEPS: readonly (readonly [RegExp, readonly (readonly strin
     [EAST_ASIAN_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
   ],
   // Emoji presentation takes a color face first, whatever the faces before it cover.
-  [/\p{Emoji_Presentation}|\uFE0F/u, [EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES]],
+  [
+    /\p{Emoji_Presentation}|\uFE0F/u,
+    [COLOR_EMOJI_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
+  ],
   // Letters, marks, digits, and mathematics. The symbol, math, and Arabic faces map the Latin
   // digits and letters too, so the shaper and the painter take the text face first for those
   // ({@link TEXT_GLYPH_FALLBACK_FAMILY}).
@@ -325,6 +330,11 @@ export function isSimilarSubstitution(family: string, target: string): boolean {
  * Times New Roman entry was reached.
  */
 export function genericStandInFamily(family: string): string {
+  return classifiedStandInFamily(family) ?? SANS_STAND_IN_FAMILY;
+}
+
+/** A name with no class lets a document default take precedence over generic sans. */
+export function classifiedStandInFamily(family: string): string | undefined {
   const name = canonicalFontFamily(family).family;
   if (/mono|courier|consol|menlo|typewriter|\bcode\b|fixed/i.test(name))
     return MONO_STAND_IN_FAMILY;
@@ -336,7 +346,7 @@ export function genericStandInFamily(family: string): string {
     )
   )
     return SERIF_STAND_IN_FAMILY;
-  return SANS_STAND_IN_FAMILY;
+  return undefined;
 }
 
 /**
@@ -350,6 +360,37 @@ const SYMBOL_STAND_IN_LINE_BOX: FallbackLineBox = Object.freeze({
   heightEm: 2509 / 2048,
   baselineEm: 2059 / 2048,
 });
+
+const BALLOT_BOX_METRICS = Object.freeze({
+  codePoints: Object.freeze([0x2610, 0x2611, 0x2612]),
+  unitsPerEm: 1000,
+  nativeAdvance: 821,
+  advance: Math.round((1764 / 2048) * 1000),
+});
+
+/**
+ * ECMA-376 Part 1 §17.8.2 leaves substitution for w:rFonts (CT_Fonts,
+ * §17.3.2.26) to the consumer. The first symbol face gives all three
+ * ballot boxes in w:t (CT_Text, §17.3.3.31) the same 1764/2048 em.
+ * Preserve that advance on its coverage fallback. A direct request for
+ * the substitute keeps its own widths, as does a different font revision.
+ * @internal
+ */
+export function standInCheckboxMetrics(substitution: FontSubstitution | null):
+  | {
+      readonly codePoints: readonly number[];
+      readonly unitsPerEm: number;
+      readonly nativeAdvance: number;
+      readonly advance: number;
+    }
+  | undefined {
+  return substitution?.match === 'coverage' &&
+    substitution.lineMetrics &&
+    substitution.requested.family === GLYPH_FALLBACK_FAMILIES[0] &&
+    substitution.resolved.family === SYMBOL_STAND_IN_FAMILY
+    ? BALLOT_BOX_METRICS
+    : undefined;
+}
 
 /**
  * The line box that a stand-in keeps for the missing family `canonical` (see

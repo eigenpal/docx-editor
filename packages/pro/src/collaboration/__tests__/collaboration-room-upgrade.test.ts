@@ -330,6 +330,183 @@ test('a drain stops editing, stores every edit, and editing resumes after a rest
   }
 }, 30_000);
 
+for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
+  test(`a later ${hook} hook can refuse a room without holding it indefinitely`, async () => {
+    const memory = memoryStorage();
+    const roomId = await storedRoom(memory, 'RETRY');
+    const extension = collaborationServerExtension({ storage: memory.storage });
+    let deny = true;
+    const server = new Hocuspocus({
+      extensions: [extension],
+      quiet: true,
+      async [hook]() {
+        if (deny) throw new Error('Rejected by host');
+      },
+    });
+    try {
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+      expect(memory.holders.has(roomId)).toBe(false);
+      deny = false;
+      const connection = await server.openDirectConnection(roomId);
+      try {
+        expect(memory.holders.has(roomId)).toBe(true);
+      } finally {
+        await connection.disconnect();
+      }
+    } finally {
+      await extension.onDestroy();
+    }
+  });
+}
+
+test.each(['release', 'renewal'] as const)(
+  'a late %s cannot change a new hold after the old lease expires',
+  async (operation) => {
+    const memory = memoryStorage();
+    const roomId = await storedRoom(memory, 'RETRY');
+    let finishOperation!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finishOperation = resolve;
+    });
+    let pending = false;
+    const events: CollaborationServerEvent[] = [];
+    const extension = collaborationServerExtension({
+      serverId: 'server-a',
+      holdMs: 1200,
+      onEvent: (event) => events.push(event),
+      storage: {
+        ...memory.storage,
+        async hold(name, holder, owner) {
+          if (owner && (holder ? 'renewal' : 'release') === operation) {
+            pending = true;
+            await finished;
+          }
+          return memory.storage.hold!(name, holder, owner);
+        },
+      },
+    });
+    let deny = true;
+    const server = new Hocuspocus({
+      extensions: [extension],
+      quiet: true,
+      async afterLoadDocument() {
+        if (deny) {
+          if (operation === 'renewal') await until(() => pending, 'renewal to start');
+          throw new Error('Rejected by host');
+        }
+      },
+    });
+    try {
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
+      deny = false;
+      // Storage would allow a new claim, but the delayed write still carries this server's ID.
+      expect(pending).toBe(true);
+      memory.holders.delete(roomId);
+      await expect(server.openDirectConnection(roomId)).rejects.toThrow('room-upgrade-pending');
+      expect(events).toContainEqual({
+        type: 'room-upgrade-deferred',
+        roomName: roomId,
+        heldBy: 'server-a',
+      });
+      finishOperation();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const connection = await server.openDirectConnection(roomId);
+      try {
+        expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
+      } finally {
+        await connection.disconnect();
+      }
+    } finally {
+      finishOperation();
+      await extension.onDestroy();
+    }
+  }
+);
+
+test.each(['accept', 'refuse'])(
+  'a save during a pending load waits for the host to %s it',
+  async (decision) => {
+    const memory = memoryStorage();
+    const documentName = await storedRoom(memory, 'First');
+    const previous = memory.rooms.get(documentName)!;
+    const document = new Y.Doc();
+    const load = Promise.withResolvers<Y.Doc>();
+    const instance = {
+      documents: new Map<string, Y.Doc>(),
+      loadingDocuments: new Map([[documentName, load.promise]]),
+    };
+    const extension = collaborationServerExtension({
+      storage: memory.storage,
+      backfillExports: false,
+    });
+    try {
+      await extension.onConfigure({ instance });
+      await extension.onLoadDocument({ documentName, document, context: {} });
+      document.getMap('application').set('touched', true);
+      const saving = extension.onStoreDocument!({ documentName, document });
+      if (decision === 'accept') load.resolve(document);
+      else load.reject(new Error('Rejected by host'));
+      await saving;
+      if (decision === 'accept') {
+        expect(memory.rooms.get(documentName)!.state).toEqual(Y.encodeStateAsUpdate(document));
+      } else {
+        expect(memory.rooms.get(documentName)).toBe(previous);
+      }
+    } finally {
+      await extension.afterUnloadDocument({ documentName });
+      await extension.onDestroy();
+      document.destroy();
+    }
+  }
+);
+
+test('a queued save from a refused load cannot overwrite a later edit', async () => {
+  const memory = memoryStorage();
+  const id = await storedRoom(memory, 'First');
+  const first = startServer(memory.storage, { serverId: 'one' });
+  const server = first.hocuspocus;
+  // Keep the save queued until a different server has stored its edit and released the room.
+  server.configuration.debounce = 30_000;
+  server.configuration.maxDebounce = 60_000;
+  let refuse = true;
+  server.configuration.extensions.push({
+    async afterLoadDocument({ document }) {
+      if (!refuse) return;
+      document.getMap('application').set('touched', true);
+      throw new Error('Rejected by host');
+    },
+  });
+  const saved = () => bodyOf(memory.rooms.get(id)!.export!.docx);
+  try {
+    await expect(server.openDirectConnection(id)).rejects.toThrow('Rejected by host');
+    expect(memory.holders.has(id)).toBe(false);
+    const key = 'onStoreDocument-' + id;
+    expect(server.debouncer.isDebounced(key)).toBe(true);
+    const desk = workspace();
+    const other = startServer(memory.storage, { serverId: 'two' });
+    try {
+      const bob = await desk.join(other.url, id, 'Bob');
+      expect(bob.editor.exec({ type: 'insertText', text: 'Second' }).ok).toBe(true);
+      await until(() => saved().includes('Second'), 'the later edit to reach storage');
+    } finally {
+      desk.close();
+      await other.stop();
+    }
+    refuse = false;
+    const connection = await server.openDirectConnection(id);
+    try {
+      expect(memory.holders.get(id)?.serverId).toBe('one');
+      expect(saved()).toContain('Second');
+      await server.debouncer.executeNow(key);
+      expect(saved()).toContain('Second');
+    } finally {
+      await connection.disconnect();
+    }
+  } finally {
+    await first.stop();
+  }
+}, 30_000);
+
 test('a server holds each open room in storage, and lets go when the room unloads', async () => {
   const memory = memoryStorage();
   const desk = workspace();
@@ -505,6 +682,29 @@ test('each stored room without a current export gets one when a server starts', 
   }
 }, 30_000);
 
+test('drain reports connected clients without the protocol separately from missing answers', async () => {
+  const events: CollaborationServerEvent[] = [];
+  const extension = collaborationServerExtension({ onEvent: (event) => events.push(event) });
+  const document = new Y.Doc();
+  const socket = { documentName: 'a', socketId: 'old', requestParameters: new URLSearchParams() };
+  try {
+    await extension.onConfigure({ instance: { documents: new Map([['a', document]]) } });
+    await extension.connected(socket);
+    await extension.connected(socket);
+    const result = await extension.drain();
+    expect(result).toEqual({ rooms: 1, asked: 0, answered: 0, unsupported: 1 });
+    expect(events).toEqual([{ type: 'rooms-drained', ...result }]);
+    await extension.onDisconnect(socket);
+    expect(await extension.drain()).toEqual({ rooms: 1, asked: 0, answered: 0 });
+    await extension.connected(socket);
+    await extension.afterUnloadDocument({ documentName: 'a' });
+    expect(await extension.drain()).toEqual({ rooms: 1, asked: 0, answered: 0 });
+  } finally {
+    await extension.onDestroy();
+    document.destroy();
+  }
+});
+
 test('concurrent drains count each requested socket once in its own room', async () => {
   const extension = collaborationServerExtension();
   const document = new Y.Doc();
@@ -522,6 +722,11 @@ test('concurrent drains count each requested socket once in its own room', async
       requestParameters: new URLSearchParams('collaborationUpgrade=1'),
     });
   }
+  await extension.connected({
+    documentName: 'a',
+    socketId: 'legacy',
+    requestParameters: new URLSearchParams('collaborationUpgrade=unknown'),
+  });
   const first = extension.drain({ timeoutMs: 100 });
   const second = extension.drain({ timeoutMs: 100 });
   const reply = (documentName: string, socketId: string) =>
@@ -534,8 +739,9 @@ test('concurrent drains count each requested socket once in its own room', async
   await reply('a', 'alice');
   await reply('b', 'bob');
   await reply('a', 'unknown');
+  await reply('a', 'legacy');
   for (const result of await Promise.all([first, second])) {
-    expect(result).toEqual({ rooms: 1, asked: 2, answered: 1 });
+    expect(result).toEqual({ rooms: 1, asked: 2, answered: 1, unsupported: 1 });
   }
   document.destroy();
 });

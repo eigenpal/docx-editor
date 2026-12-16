@@ -9,7 +9,7 @@ import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   bindingLocksContent,
-  contentControlPropertiesOf,
+  controlAccessProperties,
   contentControlsIn,
   lockForbidsEdit,
   resolveContentControlLock,
@@ -81,7 +81,8 @@ const WHOLE = Number.MAX_SAFE_INTEGER;
 /** The paragraphs a format write reaches, with the same coverage rule the writer uses. */
 export function selectedSpans(
   surface: PaginatedSurface,
-  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
+  range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null,
+  required?: keyof StoryControlFacts
 ): SelectedSpan[] {
   const state = surface.state();
   const cells = state.cellSelection;
@@ -119,6 +120,20 @@ export function selectedSpans(
   }
   const [from, to] = a < b ? [anchor, head] : [head, anchor];
   const [first, last] = a < b ? [a, b] : [b, a];
+  // Every id with the same part prefix resolves to the same part in
+  // partOfNodeId. Read w:dataBinding (CT_DataBinding, §17.5.2.6) or
+  // w:lock (CT_Lock, §17.5.2.23) once for an unrestricted story. Keep
+  // individual checks for logical ids, mixed stories, and possible locks.
+  if (required && last - first > 1) {
+    const hash = from.paragraphId.indexOf('#');
+    const part = hash > 0 ? partOfNodeId(surface.session, from.paragraphId) : null;
+    if (part && !storyControlFacts(part)[required]) {
+      const prefix = from.paragraphId.slice(0, hash + 1);
+      let i = first + 1;
+      while (i <= last && order[i]!.startsWith(prefix)) i++;
+      if (i > last) return [];
+    }
+  }
   const spans = order.slice(first, last + 1).map((paragraphId, index, all) => ({
     paragraphId,
     start: index === 0 ? from.offset : 0,
@@ -140,7 +155,7 @@ export function selectedSpans(
 const BOUND_REFUSAL = { ok: false, code: 'locked', reason: DATA_BOUND_REASON } as const;
 
 function isBound(control: OoxmlNode): boolean {
-  return bindingLocksContent(contentControlPropertiesOf(control));
+  return bindingLocksContent(controlAccessProperties(control));
 }
 
 /**
@@ -152,7 +167,7 @@ function selectionReachesBoundContent(
   surface: PaginatedSurface,
   range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null
 ): boolean {
-  for (const span of selectedSpans(surface, range)) {
+  for (const span of selectedSpans(surface, range, 'bound')) {
     const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
     if (!storyControlFacts(part).bound) continue;
     if (enclosingContentControls(part, span.paragraphId).some(isBound)) return true;
@@ -193,7 +208,7 @@ function storyControlFacts(part: OoxmlPart): StoryControlFacts {
   let bound = false;
   let contentLock = false;
   for (const entry of contentControlsIn(part.root)) {
-    const properties = contentControlPropertiesOf(entry.node);
+    const properties = controlAccessProperties(entry.node);
     bound ||= bindingLocksContent(properties);
     contentLock ||= lockForbidsEdit(properties.lock);
     if (bound && contentLock) break;
@@ -299,7 +314,7 @@ function selectionReachesContentLock(
   range?: { readonly from: SemanticPosition; readonly to: SemanticPosition } | null,
   removesWhole = false
 ): boolean {
-  const spans = selectedSpans(surface, range);
+  const spans = selectedSpans(surface, range, 'contentLock');
   const removed = removesWhole ? paragraphsOfLockedBlocksHeld(surface, spans) : NONE;
   for (const span of spans) {
     // A pure ancestry read of the story that holds the paragraph.
@@ -325,7 +340,7 @@ function selectionReachesContentLock(
         : at.end > span.start && at.start < span.end;
       if (!reached) continue;
       const locks = enclosingContentControls(part, entry.node.id).map(
-        (control) => contentControlPropertiesOf(control).lock
+        (control) => controlAccessProperties(control).lock
       );
       const lock = resolveContentControlLock(locks);
       // `contentLocked` lets the control be deleted, but only in its entirety (ST_Lock,

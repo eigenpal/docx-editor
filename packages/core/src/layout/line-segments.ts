@@ -7,7 +7,7 @@ import { fragmentPageRoute, rememberFragmentPageRoute } from './fragment-page-ro
 import type { InlineDrawingRecord } from './drawing-layout.ts';
 import { documentOrderIndex } from './document-order.ts';
 import { paragraphFragmentsOf } from './semantic-records.ts';
-import { paragraphFragmentsOnPage } from './story-fragments.ts';
+import { pageMayNameParagraph, paragraphFragmentsOnPage } from './story-fragments.ts';
 import type {
   LineRecord,
   ListMarkerRecord,
@@ -157,7 +157,34 @@ function splitLineByParagraph(line: LineRecord): readonly LineSegment[] {
 
 /** The segment a paragraph owns on this line, or null when it owns none of it. */
 export function lineSegmentFor(line: LineRecord, paragraphId: string): LineSegment | null {
-  return lineSegments(line).find((segment) => segment.paragraphId === paragraphId) ?? null;
+  const segments = lineSegments(line);
+  for (let i = 0; i < segments.length; i++) {
+    if (segments[i]!.paragraphId === paragraphId) return segments[i]!;
+  }
+  return null;
+}
+
+// A plain w:p (CT_P, §17.3.1.22) often spells its exact w:t content
+// (CT_Text, §17.3.3.31) in source order. No range keys or sorting are
+// needed in that case. Use the full reconstruction for repeated ranges,
+// gaps, drawings, reordered text, or a field with a different model width.
+export function contiguousParagraphText(
+  lines: readonly { readonly line: LineRecord }[],
+  paragraphId: string
+): string | null {
+  let text = '';
+  for (const { line } of lines) {
+    const segment = lineSegmentFor(line, paragraphId);
+    if (!segment) continue;
+    if (segment.drawings.length) return null;
+    for (const span of segment.spans) {
+      const { start, end } = span.range;
+      if (start === end) continue;
+      if (start !== text.length || end - start !== span.text.length) return null;
+      text += span.text;
+    }
+  }
+  return text;
 }
 
 /**
@@ -174,7 +201,7 @@ export function segmentOverlap(
   segment: LineSegment,
   from: SemanticPosition,
   to: SemanticPosition,
-  index: ReadonlyMap<string, number> = documentOrderIndex(layout)
+  index?: ReadonlyMap<string, number>
 ): { start: number; end: number } | null {
   if (from.paragraphId === to.paragraphId) {
     if (segment.paragraphId !== from.paragraphId) return null;
@@ -182,6 +209,7 @@ export function segmentOverlap(
       end = Math.min(segment.end, to.offset);
     return end > start ? { start, end } : null;
   }
+  index ??= documentOrderIndex(layout);
   const lineParagraph = index.get(segment.paragraphId);
   const fromParagraph = index.get(from.paragraphId);
   const toParagraph = index.get(to.paragraphId);
@@ -360,9 +388,16 @@ export function fragmentHolding(
   layout: SemanticLayout,
   paragraphId: string
 ): ParagraphFragmentRecord | null {
+  const known = HOLDING_INDEXES.get(layout)?.named.get(paragraphId);
+  if (known) return known;
   const route = fragmentPageRoute(layout, paragraphId);
   if (route !== undefined) {
-    const page = layout.pages.find((candidate) => candidate.index === route);
+    // A projected view can contain a non-contiguous subset of the pages.
+    const direct = layout.pages[route];
+    const page =
+      direct?.index === route
+        ? direct
+        : layout.pages.find((candidate) => candidate.index === route);
     if (page) {
       const fragments = paragraphFragmentsOnPage(page);
       const named = fragments.find((fragment) => fragment.paragraphId === paragraphId);
@@ -404,6 +439,8 @@ export function fragmentHolding(
  * Layouts are immutable, so identity is the key.
  */
 interface HoldingIndex {
+  /** Pages read for a single caret before the first multi-paragraph selection. */
+  readonly prefetched: PageRecord[];
   /** Pages `0..loadedPages - 1` are in `named`. */
   loadedPages: number;
   readonly named: Map<string, ParagraphFragmentRecord>;
@@ -416,7 +453,7 @@ const HOLDING_INDEXES = new WeakMap<SemanticLayout, HoldingIndex>();
 function holdingIndexOf(layout: SemanticLayout): HoldingIndex {
   let index = HOLDING_INDEXES.get(layout);
   if (!index) {
-    index = { loadedPages: 0, named: new Map(), pages: new WeakMap(), drawn: null };
+    index = { prefetched: [], loadedPages: 0, named: new Map(), pages: new WeakMap(), drawn: null };
     HOLDING_INDEXES.set(layout, index);
   }
   return index;
@@ -427,9 +464,28 @@ function namedFragment(
   index: HoldingIndex,
   paragraphId: string
 ): ParagraphFragmentRecord | undefined {
+  // A caret usually asks for just one w:p (CT_P, ECMA-376 Part 1
+  // §17.3.1.22) before the next edit. Keep its route without indexing
+  // every preceding fragment. Further names share the incremental index.
+  if (index.loadedPages === 0 && !index.prefetched.length) {
+    for (const page of layout.pages) {
+      index.prefetched.push(page);
+      if (!pageMayNameParagraph(page, paragraphId)) continue;
+      for (const fragment of paragraphFragmentsOnPage(page)) {
+        if (fragment.paragraphId === paragraphId) {
+          index.named.set(paragraphId, fragment);
+          index.pages.set(fragment, page.index);
+          return fragment;
+        }
+      }
+    }
+    return undefined;
+  }
   let found = index.named.get(paragraphId);
   while (!found && index.loadedPages < layout.pages.length) {
-    const page = layout.pages[index.loadedPages++]!;
+    const at = index.loadedPages++;
+    const page = index.prefetched[at] ?? layout.pages[at]!;
+    if (index.loadedPages === index.prefetched.length) index.prefetched.length = 0;
     for (const fragment of paragraphFragmentsOnPage(page)) {
       if (!index.pages.has(fragment)) index.pages.set(fragment, page.index);
       if (!index.named.has(fragment.paragraphId)) index.named.set(fragment.paragraphId, fragment);
@@ -451,6 +507,10 @@ export function markerHolding(
 ): ListMarkerRecord | null {
   const first = fragmentHolding(layout, paragraphId);
   if (!first || first.marker) return first?.marker ?? null;
+  // A leading w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) can push a
+  // marker to a continuation. A complete empty w:p (CT_P, §17.3.1.22)
+  // has no continuation, even though its empty spans pass every().
+  if (first.paragraphEnd) return null;
   const opensWithBreak = first.lines.every((line) =>
     line.spans.every((span) => !/[^\f]/.test(span.text))
   );

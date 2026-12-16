@@ -43,6 +43,7 @@ import {
 } from '../layout/field-ref-refresh.ts';
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
 import { matchAllowlistedPageField } from '../layout/field-instruction.ts';
+import { readWithoutDirtyFields } from '../store/package/ooxml-read-metadata.ts';
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts';
 import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
@@ -294,22 +295,29 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     // Only a table of contents an update can rebuild asks: a locked one, or one whose entry
     // sources the editor cannot read, would leave a request that every update refuses.
     const part = session.part();
-    const tocs = detectBodyTocs(part).filter(
-      (toc) =>
-        !tocFieldFlag(part, toc, 'fldLock') &&
-        resolveTocSources(part, session.documentOutline(), toc.instruction) !== null
-    );
-    if (settings && readOnOffChild(settings, 'updateFields'))
-      return (requested = documentFieldsOf().supported || tocs.length > 0);
-    if (tocs.some((toc) => tocFieldFlag(part, toc, 'dirty'))) return (requested = true);
+    // w:updateFields (CT_OnOff, ECMA-376 Part 1 §17.15.1.90) asks
+    // independently of w:dirty on w:fldChar and w:fldSimple (CT_FldChar,
+    // §17.16.18 and CT_SimpleField, §17.16.19). Notes have their own flags.
+    const all = !!settings && readOnOffChild(settings, 'updateFields');
+    const clean = !all && readWithoutDirtyFields(part.root);
+    if (
+      !clean &&
+      detectBodyTocs(part).some(
+        (toc) =>
+          (all || tocFieldFlag(part, toc, 'dirty')) &&
+          !tocFieldFlag(part, toc, 'fldLock') &&
+          resolveTocSources(part, session.documentOutline(), toc.instruction) !== null
+      )
+    )
+      return (requested = true);
+    if (all) return (requested = documentFieldsOf().supported);
     const pkg = session.currentPackage();
-    const stories: [OoxmlPart, readonly string[]][] = [
-      [part, session.paragraphIds()],
-      [part, textboxParagraphIds(part)],
-    ];
+    const stories: [OoxmlPart, readonly string[]][] = [];
+    if (!clean) stories.push([part, session.paragraphIds()], [part, textboxParagraphIds(part)]);
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
-      if (notesPart) stories.push([notesPart, paragraphIdsOf(notesPart)]);
+      if (notesPart && !readWithoutDirtyFields(notesPart.root))
+        stories.push([notesPart, paragraphIdsOf(notesPart)]);
     }
     requested = stories.some(([story, ids]) =>
       ids.some((paragraphId) =>

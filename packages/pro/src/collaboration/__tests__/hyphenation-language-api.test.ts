@@ -105,10 +105,11 @@ test('hyphenation settings and languageId converge between real editor sessions'
     // peer types into the same paragraph, and a language write on a paragraph the other deletes.
     pair.pause();
     await peers[0]!.runtime.run(async (c) => {
-      c.document.hyphenationZone = 9;
+      c.document.hyphenationZone = 9.02;
       c.document.body.paragraphs.getFirst().getRange().languageId = 'Danish';
       c.document.body.paragraphs.getLast().getRange().languageId = 'Swedish';
       await c.sync();
+      expect(c.document.hyphenationZone).toBe(9);
     });
     await peers[1]!.runtime.run(async (c) => {
       c.document.consecutiveHyphensLimit = 2;
@@ -167,6 +168,7 @@ test('hyphenation settings and languageId converge between real editor sessions'
       await c.sync();
       expect(c.document.autoHyphenation).toBe(true);
       expect(c.document.hyphenateCaps).toBe(false);
+      expect(c.document.hyphenationZone).toBe(9);
       expect(first.languageId as string | null).toBe(final.paragraphs[0]![1]!);
     });
     reopened.dispose();

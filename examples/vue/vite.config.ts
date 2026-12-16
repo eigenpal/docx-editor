@@ -77,8 +77,11 @@ export default defineConfig({
             find: '@docx-editor.dev/pro/vue',
             replacement: path.join(monorepoRoot, 'packages/pro/dist/vue/index.js'),
           },
-          // examples/shared imports it, and node_modules lookup from there never
-          // reaches this app's workspace link.
+          // The shared language and export controls cannot see this app's workspace links.
+          {
+            find: /^@docx-editor\.dev\/i18n$/,
+            replacement: path.join(monorepoRoot, 'packages/i18n/dist/index.mjs'),
+          },
           {
             find: /^@docx-editor\.dev\/docx-to-markdown$/,
             replacement: path.join(monorepoRoot, 'packages/docx-to-markdown/dist/index.js'),
@@ -159,15 +162,16 @@ export default defineConfig({
             find: '@docx-editor.dev/pro',
             replacement: path.join(monorepoRoot, 'packages/pro/src/index.ts'),
           },
-          // Before the bare `fonts` entry: matching is prefix-based, so the shorter find
-          // would rewrite `@docx-editor.dev/fonts/google` to `…/src/index.ts/google` and
-          // fail with "Not a directory". The React config carries the same pair.
+          {
+            find: '@docx-editor.dev/fonts/emoji',
+            replacement: path.join(monorepoRoot, 'packages/fonts/src/emoji.ts'),
+          },
           {
             find: '@docx-editor.dev/fonts/google',
             replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
           },
           {
-            find: '@docx-editor.dev/fonts',
+            find: /^@docx-editor\.dev\/fonts$/,
             replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
           },
           {

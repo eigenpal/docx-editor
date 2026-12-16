@@ -6,6 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import { collectLines, unitsOf } from '../scripts/lib/layout-lines.ts';
 import { paintedBaselineUnits, shiftedBaselinePt } from '../src/baseline-grid.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
@@ -47,6 +48,12 @@ interface LineShape {
   readonly centering?: number;
   readonly before?: number;
   readonly after?: number;
+  /** Total rule and gap on each side, in points. */
+  readonly opening?: number;
+  readonly between?: boolean;
+  readonly closing?: number;
+  /** Vertical character alignment, in style and direct formatting order. */
+  readonly textAlignment?: readonly ('center' | 'baseline')[];
   /** Where the line sits in its paragraph fragment. Default: the only line. */
   readonly position?: 'first' | 'middle' | 'last';
   /** False on a fragment that a later page continues. */
@@ -88,9 +95,19 @@ function baselineUnits(shape: LineShape): number {
         : position === 'last'
           ? [other, line]
           : [line];
-  const held = shape.continues ? 0 : before;
+  const opening = shape.opening ?? 0;
+  const closing = shape.closing ?? 0;
+  const held = shape.continues ? 0 : before + opening;
+  const stroke = (space: number) => ({ box: { height: space - 1 }, edge: { spacePt: 1 } });
   const paragraph = {
-    box: { x: 0, y: top - held, width: 400, height: held + line.box.height + after },
+    box: { x: 0, y: top - held, width: 400, height: held + line.box.height + after + closing },
+    ...(opening
+      ? { borders: [{ ...stroke(opening), side: shape.between ? 'between' : 'top' }] }
+      : {}),
+    ...(closing ? { bottomBorder: stroke(closing) } : {}),
+    props:
+      shape.textAlignment?.map((val) => ({ localName: 'textAlignment', attributes: { val } })) ??
+      [],
     lines,
     paragraphEnd: shape.paragraphEnd ?? true,
     spacing: { before, after },
@@ -107,6 +124,55 @@ test('a single-spaced line gives the unit to the part with the larger fraction',
   expect(baselineUnits({ face: SERIF, sizePt: 12, top: 72 })).toBe(300 + 46);
   // 14.5pt sans: ascent 56.67, descent 12.80. The ascent gives way.
   expect(baselineUnits({ face: SANS, sizePt: 14.5, top: 72 })).toBe(300 + 56);
+});
+
+test('an opening rule and its gap shift the first baseline, including a shared rule', () => {
+  const shape = { face: SERIF, sizePt: 12, top: 781.20215 };
+  expect(baselineUnits(shape)).toBe(3301);
+  expect(baselineUnits({ ...shape, opening: 1.5 })).toBe(3302);
+  expect(baselineUnits({ ...shape, opening: 1.5, between: true })).toBe(3302);
+  expect(baselineUnits({ ...shape, opening: 1.5, position: 'last' })).toBe(3301);
+  expect(baselineUnits({ ...shape, opening: 1.5, continues: true })).toBe(3301);
+});
+
+test('a closing border adds room only under the last line of the final fragment', () => {
+  const shape = { face: SANS, sizePt: 10, top: 691.33589 };
+  expect(baselineUnits(shape)).toBe(2919);
+  expect(baselineUnits({ ...shape, closing: 28.5 })).toBe(2920);
+  expect(baselineUnits({ ...shape, closing: 28.5, paragraphEnd: false })).toBe(2919);
+  expect(baselineUnits({ ...shape, closing: 28.5, position: 'first' })).toBe(2919);
+});
+
+test('a closing rule does not round two half units in the same direction', () => {
+  // 147.5 units from the page top plus 41.5 units within the frame.
+  const shape = { face: SANS, sizePt: 10.5, top: 35.4, closing: 1.5 };
+  expect(baselineUnits(shape)).toBe(189);
+  expect(baselineUnits({ ...shape, top: 35.45 })).toBe(190);
+});
+
+test('wrapped lines with centered characters retain the rounded ascent', () => {
+  const shape = { face: SERIF, sizePt: 12, top: 72, textAlignment: ['center'] } as const;
+  expect(baselineUnits({ ...shape, position: 'first' })).toBe(346);
+  expect(baselineUnits({ ...shape, position: 'middle' })).toBe(347);
+  expect(baselineUnits({ ...shape, position: 'last' })).toBe(347);
+  expect(baselineUnits({ ...shape, position: 'last', textAlignment: ['center', 'baseline'] })).toBe(
+    346
+  );
+  expect(baselineUnits({ ...shape, position: 'last', exact: 10.35 })).toBe(334);
+});
+
+test('centered characters use the face band without external leading', () => {
+  const centered = { face: SANS, sizePt: 10, top: 72, textAlignment: ['center'] } as const;
+  // The glyph band has a half-height of 23.27 units. Its center rounds
+  // to 23 and its baseline sits 15 units below that center.
+  expect(baselineUnits(centered)).toBe(340);
+  expect(baselineUnits({ ...centered, atLeast: 12 })).toBe(342);
+  expect(baselineUnits({ ...centered, top: 90, before: 3, atLeast: 12 })).toBe(417);
+  expect(baselineUnits({ ...centered, sizePt: 16, atLeast: 20 })).toBe(370);
+  // A taller face fills the same minimum line. Its half-height rounds up.
+  expect(baselineUnits({ ...centered, sizePt: 18, atLeast: 20 })).toBe(370);
+  expect(baselineUnits({ ...centered, textAlignment: ['baseline'] })).toBe(339);
+  expect(baselineUnits({ ...centered, exact: 12 })).toBe(340);
 });
 
 // 9.5pt sans: ascent 37.13 and descent 8.39 both round down while the 45.52-unit box rounds
@@ -161,6 +227,22 @@ test('after-spacing counts as slack below the last line', () => {
   expect(baselineUnits({ face: SANS, sizePt: 9.5, top: 72, multiple: 1.15 })).toBe(300 + 37);
 });
 
+test('rounding a two-unit surplus splits it across the baseline', () => {
+  // The two 3pt gaps round to 13 units each. The 82-unit frame leaves
+  // 58 units above the baseline from below, but 60 from above.
+  for (const face of [SANS, SERIF]) {
+    expect(baselineUnits({ face, sizePt: 12, top: 75, before: 3, after: 3 })).toBe(300 + 59);
+  }
+});
+
+test('rounding a two-unit shortfall splits it across the baseline', () => {
+  // The rounded parts add up to 29 units in a 31-unit frame.
+  const face = { ...SERIF, lineGap: 0 };
+  expect(baselineUnits({ face, sizePt: 6, top: 72.35, before: 0.35, multiple: 1.05 })).toBe(
+    300 + 24
+  );
+});
+
 // Slack above only: the rounded descent stands on the device bottom. 12pt sans under a 15pt
 // `atLeast` line keeps all 11 descent units, where the single-spaced line gave one up.
 test('a line grown above its glyphs keeps its rounded descent', () => {
@@ -211,6 +293,27 @@ test('an exact pitch counts paragraph spacing as slack', () => {
   expect(
     baselineUnits({ face: SANS, sizePt: 12, top: 158, exact: 14.5, before: 4, after: 6 })
   ).toBe(707);
+});
+
+test('a half-unit descent uses the exact pitch without moving an aligned baseline', () => {
+  const at = (top: number, exact: number) => baselineUnits({ face: SANS, sizePt: 8, top, exact });
+  // A 9pt pitch puts 30 units above the baseline and 7.5 below it.
+  expect(at(50.4, 9)).toBe(240);
+  expect(at(71.85, 9)).toBe(330);
+  expect(at(80.85, 9)).toBe(367);
+  // Check both directions at other half-unit descents.
+  expect(at(135.65, 7.8)).toBe(592);
+  expect(at(33.3, 12.6)).toBe(180);
+  expect(at(70.9, 15)).toBe(345);
+});
+
+test('a minimum line adds its extra height to the space above the text when space follows', () => {
+  const shape = { face: SANS, sizePt: 12 };
+  // The extra height and the preceding space together occupy 17.505 units.
+  expect(baselineUnits({ ...shape, top: 75.2, atLeast: 16, before: 2, after: 2 })).toBe(370);
+  expect(baselineUnits({ ...shape, top: 120.83672, atLeast: 18, after: 6 })).toBe(568);
+  // With no space below, the descent still rests on the bottom of the line.
+  expect(baselineUnits({ ...shape, top: 75.2, atLeast: 16, before: 2 })).toBe(369);
 });
 
 // Slack above from both sources: a 15pt `atLeast` line under 4pt of before-spacing. The frame
@@ -345,6 +448,27 @@ const lines = (count: number): string =>
     { length: count },
     (_, i) => `<w:r>${i ? '<w:br/>' : ''}<w:t xml:space="preserve">L${i}</w:t></w:r>`
   ).join('');
+
+test.each([0, 120])(
+  'exact lines keep the preceding gap separate at a tie with %i twips after',
+  async (after) => {
+    const paragraph = (label: string, height: number, gap: number) =>
+      `<w:p><w:pPr><w:spacing w:before="0" w:after="${gap}" w:line="${height}" w:lineRule="exact"/>` +
+      `</w:pPr><w:r><w:t>${label}</w:t></w:r></w:p>`;
+    const second = async (gap: number) => {
+      const body = paragraph('L0', 732 - gap, gap) + paragraph('L1', 240, after);
+      const input = docx(body + SECTION);
+      const painted = (await itemsOf(input)).find((item) => item.text === 'L1')!.units;
+      const report = await collectLines(input, { useSystemFonts: false });
+      expect(unitsOf(report.lines[1]!.painted)).toBeCloseTo(painted);
+      return painted;
+    };
+    // Both second lines start at 108.6pt. The two measured advances
+    // (20.65pt and 15.95pt) fall just below the tie for a single 36.6pt advance.
+    expect(await second(0)).toBe(493);
+    expect(await second(319)).toBe(492);
+  }
+);
 
 // End to end, on the faces the package ships. Five single-spaced 12pt lines from a 72pt
 // margin: the first baseline is 47 units under the margin, and the lines advance 57.495.

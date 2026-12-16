@@ -219,6 +219,43 @@ test('external root rebuilds retain allocations after a preview steals the index
   expect(collectNodeIds(preview.part).has(next)).toBe(false);
 });
 
+test('redo of a document replacement rebuilds only the small index and preserves reserved ids', () => {
+  const full = load(Array.from({ length: 1_600 }, (_, i) => `Block ${i}`));
+  const short = load(['Replacement']);
+  const tailId = paragraphIdsOf(full).at(-1)!;
+  const before = createNodeIdAllocator(full)();
+  carryIndexToRebuiltRoot(full.root, short.root);
+  const after = createNodeIdAllocator(short)();
+  carryIndexToHistoryRoot(short.root, full.root);
+  expectIndexMatchesTree(full, 'undo replacement');
+  const undo = createNodeIdAllocator(full)();
+
+  const recorder = nodeIndexTestRecorder();
+  recorder.reset();
+  carryIndexToHistoryRoot(full.root, short.root);
+  expect(findNode(short, tailId)).toBeNull();
+  expectIndexMatchesTree(short, 'redo replacement');
+  expect(recorder.completeVisits).toBe(walk(short).nodes.size);
+  const redo = createNodeIdAllocator(short)();
+  expect(new Set([before, after, undo, redo]).size).toBe(4);
+  expectIndexMatchesTree(full, 'detached original');
+});
+
+test('a short list of blocks can still have a large subtree to restore', () => {
+  const prior = load(
+    Array.from({ length: 60 }, (_, i) => `Block ${i}`),
+    true
+  );
+  const expanded = load(Array.from({ length: 1_600 }, (_, i) => `Block ${i}`));
+  expect(findNode(prior, prior.root.id)).toBe(prior.root);
+  carryIndexToRebuiltRoot(prior.root, expanded.root);
+  const recorder = nodeIndexTestRecorder();
+  recorder.reset();
+  carryIndexToHistoryRoot(expanded.root, prior.root);
+  expectIndexMatchesTree(prior, 'undo expansion');
+  expect(recorder.completeVisits).toBe(0);
+});
+
 test('history reuses node indexes while restoring exact nodes and parents', () => {
   const store = new TreeDocumentStore(
     load(Array.from({ length: 256 }, (_, i) => `Paragraph ${i}`))

@@ -7,6 +7,8 @@
 // authored file content, and downstream sinks (CSS font-family, dropdown labels) must
 // only ever receive names this module has already bounded.
 
+import { isFontFamilyName } from '../store/package/font-family-name.ts';
+import { composeFontSubtrees, elementTreeKey } from '../store/package/subtree-memo-policy.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { runIsDirectlyHidden } from '../store/package/run-hidden.ts';
@@ -14,17 +16,6 @@ import { themeFontFamilyOf, type ThemeSchemeFaces } from '../store/package/theme
 import { symbolFontFamily } from '../store/package/run-defaults.ts';
 import { symbolGlyphOf } from '../store/package/symbol-glyph.ts';
 import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
-
-/**
- * The same shape `semantic-paint.ts` enforces at the CSS sink (its `FONT_NAME`):
- * Unicode letters/digits/marks plus the join punctuation real family names use,
- * bounded to 64 characters. Controls, quotes, backslashes, and empty names fail.
- * Commas and semicolons belong to one name, never a list of fallback faces.
- * Kept in sync by value rather than import because the
- * paint module is a different lane (output) and deliberately re-validates at its own
- * sink either way.
- */
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
 /** `w:rFonts` attributes that name a font family (theme* attributes name theme SLOTS). */
 const RFONTS_FAMILY_ATTRS = ['ascii', 'hAnsi', 'cs', 'eastAsia'] as const;
@@ -91,16 +82,7 @@ interface SubtreeFontsMemo {
   readonly minorBidi: string | null;
   readonly byFold: ReadonlyMap<string, string>;
 }
-const subtreeFontsMemos = new WeakMap<OoxmlElement, SubtreeFontsMemo>();
-
-/**
- * Containers at least this wide compose from their children's memos instead of walking:
- * `w:body` (thousands of blocks) must not be one memo entry, or the first edit under it
- * re-walks the whole story anyway.
- */
-const COMPOSE_CHILD_THRESHOLD = 16;
-/** Compose recursion stops here; deeper subtrees take the iterative terminal walk. */
-const MAX_COMPOSE_DEPTH = 32;
+const subtreeFontsMemos = new WeakMap<object, SubtreeFontsMemo>();
 
 /** One wide container's composition, kept for its next revision; see {@link composedFonts}. */
 interface FontComposition {
@@ -191,7 +173,10 @@ function subtreeFontsOf(
   const minorEastAsia = themeFonts?.minorEastAsia ?? null;
   const majorBidi = themeFonts?.majorBidi ?? null;
   const minorBidi = themeFonts?.minorBidi ?? null;
-  const cached = subtreeFontsMemos.get(subtree);
+  // w:rFonts and w:sym (CT_Fonts, CT_Sym, §§17.3.2.26, 17.3.3.30)
+  // depend on element attributes. Avoid a second memo per paragraph.
+  const key = depth === 0 && subtree.kind === 'body' ? elementTreeKey(subtree) : subtree;
+  const cached = subtreeFontsMemos.get(key);
   if (
     cached &&
     cached.major === major &&
@@ -203,13 +188,9 @@ function subtreeFontsOf(
   ) {
     return cached.byFold;
   }
-  if (
-    subtree.children.length >= COMPOSE_CHILD_THRESHOLD &&
-    depth < MAX_COMPOSE_DEPTH &&
-    subtree.localName !== 'rFonts'
-  ) {
+  if (composeFontSubtrees(subtree, depth) && subtree.localName !== 'rFonts') {
     const merged = composedFonts(subtree, themeFonts, depth);
-    subtreeFontsMemos.set(subtree, {
+    subtreeFontsMemos.set(key, {
       major,
       minor,
       majorEastAsia,
@@ -222,7 +203,7 @@ function subtreeFontsOf(
   }
   const byFold = new Map<string, string>();
   const add = (family: string | null | undefined): void => {
-    if (!family || !FONT_NAME.test(family)) return;
+    if (!family || !isFontFamilyName(family)) return;
     const fold = family.toLowerCase();
     if (!byFold.has(fold)) byFold.set(fold, family);
   };
@@ -249,7 +230,7 @@ function subtreeFontsOf(
     }
     for (let i = node.children.length - 1; i >= 0; i -= 1) stack.push(node.children[i]!);
   }
-  subtreeFontsMemos.set(subtree, {
+  subtreeFontsMemos.set(key, {
     major,
     minor,
     majorEastAsia,
@@ -314,7 +295,7 @@ export function collectUnmappedSymbolFaces(roots: readonly OoxmlElement[]): read
  * per-keystroke cost the moment any chrome reads it in a selector. No theme in the key —
  * `w:sym/@w:font` is a literal family name, never a theme slot.
  */
-const subtreeSymbolFontsMemos = new WeakMap<OoxmlElement, SubtreeSymbolFaces>();
+const subtreeSymbolFontsMemos = new WeakMap<object, SubtreeSymbolFaces>();
 
 /** A subtree's symbol faces: every one, and those an unmapped glyph needs. Both by fold. */
 interface SubtreeSymbolFaces {
@@ -330,7 +311,8 @@ const NO_FACES: ReadonlyMap<string, string> = new Map();
 const NO_SYMBOL_FONTS: SubtreeSymbolFaces = { all: NO_FACES, unmapped: NO_FACES };
 
 function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFaces {
-  const cached = subtreeSymbolFontsMemos.get(subtree);
+  const key = depth === 0 && subtree.kind === 'body' ? elementTreeKey(subtree) : subtree;
+  const cached = subtreeSymbolFontsMemos.get(key);
   if (cached) return cached;
   const byFold = new Map<string, string>();
   const unmapped = new Map<string, string>();
@@ -339,7 +321,7 @@ function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFa
       byFold.size === 0
         ? NO_SYMBOL_FONTS
         : { all: byFold, unmapped: unmapped.size === 0 ? NO_FACES : unmapped };
-    subtreeSymbolFontsMemos.set(subtree, answer);
+    subtreeSymbolFontsMemos.set(key, answer);
     return answer;
   };
   // The compose branch never inspects the node itself, so a `w:sym` wide enough to take it
@@ -347,8 +329,7 @@ function subtreeSymbolFontsOf(subtree: OoxmlElement, depth = 0): SubtreeSymbolFa
   // `w:sym` is a generic node, so a hand-built package can give it children. A run never
   // composes either: its children's memos cannot know that the run hides them.
   if (
-    subtree.children.length >= COMPOSE_CHILD_THRESHOLD &&
-    depth < MAX_COMPOSE_DEPTH &&
+    composeFontSubtrees(subtree, depth) &&
     subtree.localName !== 'sym' &&
     subtree.localName !== 'r'
   ) {
@@ -610,7 +591,7 @@ export function collectDocumentStyles(
       // Re-validated at THIS boundary even though the resolver bounds it too: the preview
       // is rendered into a font-family declaration, and this module is the one that
       // promises every string leaving it is safe for that sink.
-      fontFamily: family !== null && FONT_NAME.test(family) ? family : null,
+      fontFamily: family !== null && isFontFamilyName(family) ? family : null,
       fontSizePt:
         defaults?.fontSizeHalfPoints != null && defaults.fontSizeHalfPoints > 0
           ? defaults.fontSizeHalfPoints / 2

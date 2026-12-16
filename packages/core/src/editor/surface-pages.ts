@@ -12,6 +12,7 @@ import {
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
 import type { HeadlessDocumentView } from '@docx-editor.dev/core/store';
+import { retainedPaints, type RetainedPage } from '../output/semantic-paint-retained.ts';
 import { hostWindowOf } from './host-realm.ts';
 
 export const createSurfaceStyleDeps = createDocumentStyleDependencies;
@@ -232,13 +233,17 @@ export function surfaceExtent(
 ): SurfaceExtent {
   const last = layout.pages[layout.pages.length - 1];
   const height = last ? last.box.y + last.box.height : 0;
-  const widthPages = materialize
-    ? layout.pages.filter((page) => materialize.has(page.index))
-    : layout.pages;
   let width = 0;
-  for (const page of widthPages) width = Math.max(width, page.box.x + page.box.width);
+  let firstWidth: number | undefined;
+  let mixed = false;
+  for (const page of layout.pages) {
+    if (materialize && !materialize.has(page.index)) continue;
+    firstWidth ??= page.box.width;
+    mixed ||= firstWidth !== page.box.width;
+    width = Math.max(width, page.box.x + page.box.width);
+  }
   const pageOffsetX = new Map<number, number>();
-  if (new Set(widthPages.map((page) => page.box.width)).size > 1) {
+  if (mixed) {
     for (const page of layout.pages) {
       pageOffsetX.set(page.index, (width - page.box.width) / 2 - page.box.x);
     }
@@ -260,6 +265,12 @@ export function equalSurfaceExtents(left: SurfaceExtent, right: SurfaceExtent): 
   return true;
 }
 
+// A uniform page width needs no overrides unless the previous paint centered mixed widths.
+const centeredLayers = new WeakSet<HTMLElement>();
+// Mixed w:pgSz widths (CT_PageSz, ECMA-376 Part 1 §17.6.13) can centre
+// hundreds of sheets. A replacement frame gets a fresh retained entry.
+const appliedLeft = new WeakMap<RetainedPage, number>();
+
 /**
  * Place each built page horizontally inside the extent.
  *
@@ -273,10 +284,18 @@ export function applyPageOffsets(
   extent: SurfaceExtent,
   scale: number
 ): void {
+  if (extent.pageOffsetX.size) centeredLayers.add(pagesLayer);
+  else if (!centeredLayers.delete(pagesLayer)) return;
+  const paint = retainedPaints.get(pagesLayer);
+  const frames = paint?.records === layout.pages && paint.visible ? paint.pages : undefined;
   for (const page of layout.pages) {
+    const offsetX = extent.pageOffsetX.get(page.index) ?? 0;
+    const left = (page.box.x + offsetX) * scale;
+    const frame = frames?.[page.index];
+    if (frame?.record === page && appliedLeft.get(frame) === left) continue;
     const element = pagesLayer.children.item(page.index) as HTMLElement | null;
     if (element?.dataset.pageIndex !== String(page.index)) continue;
-    const offsetX = extent.pageOffsetX.get(page.index) ?? 0;
-    element.style.left = `${(page.box.x + offsetX) * scale}px`;
+    if (element.style.left !== `${left}px`) element.style.left = `${left}px`;
+    if (frame?.element === element) appliedLeft.set(frame, left);
   }
 }

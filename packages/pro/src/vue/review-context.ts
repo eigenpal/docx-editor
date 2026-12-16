@@ -71,6 +71,8 @@ export interface ReviewRailValue extends Omit<ReviewCardRailValue, 'review'> {
   readonly drafting: boolean;
   readonly review: ReviewActions;
   readonly allItems: readonly ReviewItemView[];
+  /** The synchronous activation under the same replacement pairing as allItems. */
+  readonly unfilteredActivatedKey: string | null;
   readonly byId: ReadonlyMap<string, ReviewItemView>;
   readonly measure: (node: HTMLElement | null, key: string) => void;
 }
@@ -124,6 +126,7 @@ const INERT_RAIL: ReviewRailValue = {
   drafting: false,
   review: INERT_REVIEW,
   allItems: [],
+  unfilteredActivatedKey: null,
   authorSlots: new Map(),
   authorInfo: new Map(),
   draftAuthor: null,

@@ -48,6 +48,7 @@ function emptyWork(): ContentControlBoundaryWork {
   };
 }
 
+// Use a fresh part for the indexing bounds below. The same index can skip every lookup.
 function indexedAgain(
   part: OoxmlPart,
   layout: SemanticLayout
@@ -63,6 +64,30 @@ function indexedAgain(
 }
 
 describe('content-control boundary indexes', () => {
+  test('a cached placement needs the same controls and the same geometry', () => {
+    const body = (alias: string) => control(alias, paragraph(run('wrapped line')));
+    const part = load(body('old'));
+    const layout = layoutSemanticDocument(part, 1, { measurer, geometry });
+    const { result, work } = indexedAgain(part, layout);
+    expect(result).toBe(layout);
+    expect(work).toEqual(emptyWork());
+
+    const renamed = load(body('new'));
+    const changed = attachContentControlBoundaries(layout, renamed);
+    expect(changed.contentControls?.[0]?.alias).toBe('new');
+    expect(changed.pages[0]!.contentControls?.[0]?.alias).toBe('new');
+
+    const narrow = { ...geometry, width: 26 };
+    const smaller = layoutSemanticDocument(part, 2, { measurer, geometry: narrow });
+    expect(smaller.contentControls?.[0]?.fragments).not.toEqual(
+      layout.contentControls?.[0]?.fragments
+    );
+    expect(indexedAgain(part, smaller).work).toEqual(emptyWork());
+    const restored = indexedAgain(part, layout);
+    expect(restored.result).toBe(layout);
+    expect(restored.work.blockLookups).toBe(1);
+  });
+
   test('a document without controls skips the page-geometry index', () => {
     const part = load(Array.from({ length: 100 }, () => paragraph(run('plain'))).join(''));
     const layout = layoutSemanticDocument(part, 1, { measurer, geometry });
@@ -91,7 +116,7 @@ describe('content-control boundary indexes', () => {
     );
     const part = load(body);
     const layout = layoutSemanticDocument(part, 1, { measurer, geometry });
-    const { result, work } = indexedAgain(part, layout);
+    const { result, work } = indexedAgain(structuredClone(part), layout);
 
     expect(result).toBe(layout);
     expect(layout.contentControls).toHaveLength(count);
@@ -119,7 +144,7 @@ describe('content-control boundary indexes', () => {
       )
     );
     const layout = layoutSemanticDocument(part, 1, { measurer, geometry });
-    const { result, work } = indexedAgain(part, layout);
+    const { result, work } = indexedAgain(structuredClone(part), layout);
 
     expect(result).toBe(layout);
     expect(layout.contentControls).toHaveLength(count);
@@ -138,7 +163,7 @@ describe('content-control boundary indexes', () => {
     }
     const part = load(nested);
     const layout = layoutSemanticDocument(part, 1, { measurer, geometry });
-    const { result, work } = indexedAgain(part, layout);
+    const { result, work } = indexedAgain(structuredClone(part), layout);
 
     expect(result).toBe(layout);
     expect(layout.contentControls).toHaveLength(nesting);

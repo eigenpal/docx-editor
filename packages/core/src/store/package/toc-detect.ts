@@ -368,6 +368,32 @@ function carriedTocs(container: OoxmlElement): readonly DetectedToc[] | undefine
 /** Memoized per immutable part identity for repeated reads within one revision. */
 const detectBodyTocsCache = new WeakMap<OoxmlPart, readonly DetectedToc[]>();
 
+/**
+ * Splitting a plain w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) directly in
+ * w:body (CT_Body, §17.2.2) leaves every sibling w:sdt (CT_SdtBlock,
+ * §17.5.2.29) intact. A bare TOC (§17.16.5.68) can gain a result
+ * paragraph even if neither half has a w:fldChar (CT_FldChar, §17.16.18).
+ */
+export function carryTocsAcrossBodySplit(
+  body: OoxmlElement,
+  next: OoxmlElement,
+  original: OoxmlElement,
+  head: OoxmlElement,
+  tail: OoxmlElement
+): void {
+  const tocs = detectedTocsByContainer.get(body);
+  if (
+    !tocs ||
+    tocs.some((toc) => !toc.contentControlId) ||
+    holdsFieldBoundary(original) ||
+    holdsFieldBoundary(head) ||
+    holdsFieldBoundary(tail)
+  )
+    return;
+  detectedTocsByContainer.set(next, tocs);
+  rememberDetection(next, tocs);
+}
+
 /** Discover refreshable body TOCs without evaluating any field instruction. */
 export function detectBodyTocs(part: OoxmlPart): readonly DetectedToc[] {
   const cached = detectBodyTocsCache.get(part);

@@ -124,6 +124,20 @@ export function fragmentsForBlockControl(
   blocksById: ReadonlyMap<string, readonly PlacedBlockBox[]>,
   work?: BlockFragmentWork
 ): ContentControlGeometryFragment[] {
+  // A w:sdt (CT_SdtBlock, §17.5.2.29) around a single paragraph often
+  // occupies one box. Keep the union arithmetic for fractional coordinates.
+  if (blockIds.length === 1) {
+    const entries = blocksById.get(blockIds[0]!);
+    if (!entries || entries.length <= 1) {
+      work && (work.blockLookups += 1);
+      const entry = entries?.[0];
+      if (!entry) return [];
+      work && (work.blockCandidates += 1);
+      const box = unionLayoutBoxes([entry.box])!;
+      const paintBox = entry.paintBox && unionLayoutBoxes([entry.paintBox]);
+      return [{ pageIndex: entry.pageIndex, box, ...(paintBox ? { paintBox } : {}) }];
+    }
+  }
   const byPage = new Map<number, { boxes: LayoutBox[]; paints: LayoutBox[]; painted: boolean }>();
   const seen = new Set<string>();
   for (const blockId of blockIds) {

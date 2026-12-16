@@ -26,6 +26,8 @@ React and Vue share these slots. The **Insert** menu offers the same commands. I
 
 The reference number uses the note reference character style, and the note body uses the note text paragraph style. If the document does not define these styles, the first insert adds them: a superscript reference style and a 10-point text style. Existing styles with the built-in ID or name stay unchanged. A document without a styles part gets a new styles part that holds only these styles, so the rest of the document keeps its look. In a collaboration session, a document without a styles part gets no styles, because two participants could each create the part. Undo removes the note and the styles that it added. In a collaboration session, undo keeps the styles, because a note from another participant can use them.
 
+If you delete the space, you can type directly after the number. The text uses the adjacent text run’s formatting or the paragraph formatting. The number keeps its own style.
+
 ## Read and edit notes
 
 Use the Office.js-shaped `Body.footnotes` and `Body.endnotes` collections in automation. Read note text in two batches:

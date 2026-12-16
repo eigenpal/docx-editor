@@ -75,6 +75,14 @@ async function exported(body: string) {
   }
 }
 
+test('a DrawingML ellipse keeps its curved text box outline', async () => {
+  const fill = '<a:solidFill><a:srgbClr val="2F1D79"/></a:solidFill>';
+  const oval = textbox(paragraph('Oval'), false, fill).replace('prst="rect"', 'prst="ellipse"');
+  const { stream, text } = await exported(`<w:p><w:r>${oval}</w:r></w:p>`);
+  expect(stream).toContain(' c h f');
+  expect(text).toContain('Oval');
+});
+
 test('a textbox paints its fill, then its clipped text, at its place in the drawing order', async () => {
   const fill = '<a:solidFill><a:srgbClr val="2F1D79"/></a:solidFill>';
   const { result, stream, text } = await exported(
@@ -101,6 +109,31 @@ test('a textbox paints its fill, then its clipped text, at its place in the draw
   expect(stream.indexOf(' Tm ', clipAt)).toBeGreaterThan(clipAt);
 });
 
+function inlineBox(label: string, fill = ''): string {
+  return (
+    `<w:drawing ${NS}><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    '<wp:extent cx="1828800" cy="457200"/><wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+    '<wp:docPr id="1" name="TB"/>' +
+    `<a:graphic><a:graphicData uri="${WPS}"><wps:wsp>` +
+    '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="457200"/></a:xfrm>' +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</wps:spPr>` +
+    `<wps:txbx><w:txbxContent>${paragraph(label)}</w:txbxContent></wps:txbx>` +
+    '<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/>' +
+    '</wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>'
+  );
+}
+
+test('an inline text box does not split the body before a floating table', async () => {
+  const aside =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="margin" w:tblpX="5000" w:tblpY="100"/>' +
+    '<w:tblW w:type="dxa" w:w="2600"/></w:tblPr><w:tblGrid><w:gridCol w:w="2600"/></w:tblGrid>' +
+    `<w:tr><w:tc>${paragraph('Aside')}</w:tc></w:tr></w:tbl>`;
+  const { text } = await exported(
+    aside + paragraph('First') + `<w:p><w:r>${inlineBox('Above')}</w:r></w:p>` + paragraph('Last')
+  );
+  expect(text.replace(/\s/g, '')).toBe('FirstLastAsideAbove');
+});
+
 test('a behind-text textbox paints before the body text', async () => {
   const { result, stream, text } = await exported(
     `<w:p><w:r>${textbox(paragraph('Under'), true)}</w:r></w:p>${paragraph('Body')}`
@@ -122,16 +155,7 @@ test('a behind-text textbox paints before the body text', async () => {
 
 test('an inline textbox paints its fill and text on the line instead of a placeholder', async () => {
   const fill = '<a:solidFill><a:srgbClr val="2F1D79"/></a:solidFill>';
-  const inline =
-    `<w:drawing ${NS}><wp:inline distT="0" distB="0" distL="0" distR="0">` +
-    '<wp:extent cx="1828800" cy="457200"/><wp:effectExtent l="0" t="0" r="0" b="0"/>' +
-    '<wp:docPr id="1" name="TB"/>' +
-    `<a:graphic><a:graphicData uri="${WPS}"><wps:wsp>` +
-    '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="457200"/></a:xfrm>' +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</wps:spPr>` +
-    `<wps:txbx><w:txbxContent>${paragraph('Inline')}</w:txbxContent></wps:txbx>` +
-    '<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/>' +
-    '</wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>';
+  const inline = inlineBox('Inline', fill);
   const { result, stream, text } = await exported(
     `<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r><w:r>${inline}</w:r></w:p>`
   );

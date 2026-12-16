@@ -3,34 +3,37 @@
 // or else the zones of header and footer tables.
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
-
-export interface PreviousPassZoneSources {
-  readonly byPage?: ReadonlyMap<number, readonly ExclusionZone[]>;
-  /** The host sheet's zones when this section continues on it (page 0 only). */
-  readonly hostZones?: readonly ExclusionZone[];
-  /** Header and footer zones hold tables, so pages without host zones add them. */
-  readonly furnitureHoldsTables: boolean;
-  readonly furnitureZones: (index: number) => readonly ExclusionZone[];
-}
+import type { BlockLayoutOptions } from './semantic-layout-options.ts';
 
 const NO_ZONES: readonly ExclusionZone[] = Object.freeze([]);
 
 /** A getter for page `index`'s zones that recomputes only when the page changes. */
 export function createPreviousPassZones(
-  sources: PreviousPassZoneSources
+  options: Pick<
+    BlockLayoutOptions,
+    'drawingExclusionZonesByPage' | 'priorZoneReads' | 'yieldHiddenFurnitureZones'
+  >,
+  continued: readonly ExclusionZone[] | undefined,
+  furnitureHoldsTables: boolean,
+  furnitureZones: (index: number, omitHidden?: boolean) => readonly ExclusionZone[]
 ): (index: number) => readonly ExclusionZone[] {
+  const { drawingExclusionZonesByPage, priorZoneReads: reads, yieldHiddenFurnitureZones } = options;
   let cachedIndex = -1;
   let cached = NO_ZONES;
   return (index) => {
     if (cachedIndex === index) return cached;
-    const bodyZones = sources.byPage?.get(index) ?? NO_ZONES;
+    if (reads) {
+      reads.first = Math.min(index, reads.first);
+      reads.last = Math.max(index, reads.last);
+    }
+    const bodyZones = drawingExclusionZonesByPage?.get(index) ?? NO_ZONES;
     cachedIndex = index;
     cached = bodyZones;
-    const hostZones = index === 0 ? sources.hostZones : undefined;
+    const hostZones = index === 0 ? continued : undefined;
     if (hostZones) {
       if (hostZones.length) cached = Object.freeze([...bodyZones, ...hostZones]);
-    } else if (sources.furnitureHoldsTables) {
-      const zones = sources.furnitureZones(index);
+    } else if (furnitureHoldsTables) {
+      const zones = furnitureZones(index, yieldHiddenFurnitureZones);
       if (zones.length) cached = Object.freeze([...bodyZones, ...zones]);
     }
     return cached;

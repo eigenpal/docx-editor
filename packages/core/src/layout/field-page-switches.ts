@@ -14,7 +14,7 @@
 //   in any case; for roman and alphabetic the FIRST character of the argument picks the
 //   variant (`Roman` is upper case, `rOMAN` lower case). When several appear, the last wins.
 //   A number format outranks a `\#` picture and the section's `w:pgNumType/@w:fmt`.
-// - `\* MERGEFORMAT` and `\* CHARFORMAT` only concern result formatting, so they are inert.
+// - `\* MERGEFORMAT` and `\* CHARFORMAT` select the result style independently of the number format.
 // - Every other switch or argument (`\* Ordinal`, `\* Upper`, `\n`, a stray word, an empty or
 //   unterminated argument) fails the parse.
 //
@@ -33,6 +33,8 @@ export interface PageFieldSwitches {
   readonly picture?: string;
   /** The `\*` number format. Absent when the field has none. */
   readonly numberFormat?: PageFieldNumberFormat;
+  /** A final \* MERGEFORMAT selects the stored result's run properties. */
+  readonly mergeFormat?: true;
 }
 
 /** One instruction split into its upper-cased keyword and its recognized switches. */
@@ -54,14 +56,17 @@ const MAX_ROMAN_VALUE = 32767;
 /** The largest value an alphabetic page field renders: 30 repeats of `Z`. */
 const MAX_LETTER_VALUE = 780;
 
-function numberFormatOf(argument: string): PageFieldNumberFormat | 'inert' | null {
+function generalFormatOf(
+  argument: string
+): PageFieldNumberFormat | 'result' | 'instruction' | null {
   // ASCII letters only: Unicode case mapping folds other letters onto these names (`ı` → `I`).
   if (!/^[A-Za-z]+$/.test(argument)) return null;
   const upperCaseVariant = argument[0] === argument[0]!.toUpperCase();
   switch (argument.toUpperCase()) {
     case 'MERGEFORMAT':
+      return 'result';
     case 'CHARFORMAT':
-      return 'inert';
+      return 'instruction';
     case 'ARABIC':
       return 'decimal';
     case 'ARABICDASH':
@@ -116,6 +121,7 @@ export function parsePageFieldInstruction(instruction: string): ParsedPageFieldI
   let picture: string | undefined;
   let sawPicture = false;
   let sawFormatSwitch = false;
+  let mergeFormat = false;
   let numberFormat: PageFieldNumberFormat | undefined;
 
   while (index < instruction.length) {
@@ -141,14 +147,18 @@ export function parsePageFieldInstruction(instruction: string): ParsedPageFieldI
       continue;
     }
     if (argument.value.length === 0) return null;
-    const format = numberFormatOf(argument.value);
+    const format = generalFormatOf(argument.value);
     if (format === null) return null;
     sawFormatSwitch = true;
-    if (format !== 'inert') numberFormat = format;
+    if (format === 'result' || format === 'instruction') mergeFormat = format === 'result';
+    else numberFormat = format;
   }
 
-  if (numberFormat !== undefined) return { keyword, numberFormat };
-  return picture === undefined ? { keyword } : { keyword, picture };
+  return {
+    keyword,
+    ...(numberFormat !== undefined ? { numberFormat } : picture !== undefined ? { picture } : {}),
+    ...(mergeFormat ? { mergeFormat: true as const } : {}),
+  };
 }
 
 const ROMAN_HUNDREDS = ['', 'C', 'CC', 'CCC', 'CD', 'D', 'DC', 'DCC', 'DCCC', 'CM'];

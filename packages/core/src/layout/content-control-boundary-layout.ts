@@ -369,7 +369,7 @@ interface PlacedGeometryIndex {
 /** More lines than one page can carry; keeps composite line keys ordered across pages. */
 const PAGE_LINE_ORDINAL_SPAN = 1 << 20;
 
-interface PageGeometryContribution {
+export interface PageGeometryContribution {
   /** Version of the needed-id sets this contribution was filtered under. */
   readonly neededStamp: number;
   readonly blocks: readonly PlacedBlockBox[];
@@ -527,17 +527,11 @@ function pageContribution(
   return contribution;
 }
 
-function placedGeometryOf(
-  layout: SemanticLayout,
-  index: CollectedControlIndex,
-  work?: ContentControlBoundaryWork
-): PlacedGeometryIndex {
-  const stamp = neededStampOf(index.neededToken);
+function placedGeometryOf(contributions: readonly PageGeometryContribution[]): PlacedGeometryIndex {
   const blocksById = new Map<string, PlacedBlockBox[]>();
   const spansByParagraph = new Map<string, PlacedSpanBox[]>();
   const repeatedParagraphs = new Set<string>();
-  for (const page of layout.pages) {
-    const contribution = pageContribution(page, index, stamp, work);
+  for (const contribution of contributions) {
     for (const entry of contribution.blocks) {
       const entries = blocksById.get(entry.blockId);
       if (entries) entries.push(entry);
@@ -716,9 +710,7 @@ function boundaryRecordOf(
     collected.level === 'inline' && collected.paragraphId && collected.range
       ? fragmentsForInlineControl(collected.paragraphId, collected.range, geometry, work)
       : fragmentsForBlockControl(collected.blockIds, geometry.blocksById, work);
-  // One source for the chrome fields: a field added to the record has one place to be
-  // forgotten, not two, and the no-geometry path can never drift from this one.
-  return { ...recordWithoutGeometry(collected), fragments };
+  return boundaryRecord(collected, fragments);
 }
 
 function sameBoundaryRecord(
@@ -748,7 +740,8 @@ function sameBoundaryList(
   if (!left) return right.length === 0;
   if (left.length !== right.length) return false;
   for (let index = 0; index < left.length; index += 1) {
-    if (!sameBoundaryRecord(left[index]!, right[index]!)) return false;
+    if (left[index] !== right[index] && !sameBoundaryRecord(left[index]!, right[index]!))
+      return false;
   }
   return true;
 }
@@ -783,6 +776,7 @@ const wrappedPages = new WeakMap<
  * an identity-reused page. When no page wrapper needs rewriting, the prior `pages` array is
  * kept by reference so a no-change resume still satisfies `layout.pages` identity.
  */
+import { placedControlBoundaries } from './content-control-placement.ts';
 import {
   boundaryParts,
   collectedControlIndexOverParts,
@@ -837,18 +831,17 @@ export function attachContentControlBoundaries(
   }
 
   const index = collectedControlIndexOverParts(parts);
-  const geometry = placedGeometryOf(layout, index, work);
-  const contentControls = index.controls.map((entry) => boundaryRecordOf(entry, geometry, work));
-  const byPage = new Map<number, ContentControlBoundaryRecord[]>();
-  for (const record of contentControls) {
-    for (const fragment of record.fragments) {
-      work && (work.pageFragments += 1);
-      const list = byPage.get(fragment.pageIndex);
-      const pageRecord = { ...record, fragments: [fragment] };
-      if (list) list.push(pageRecord);
-      else byPage.set(fragment.pageIndex, [pageRecord]);
-    }
-  }
+  const stamp = neededStampOf(index.neededToken);
+  const contributions = layout.pages.map((page) => pageContribution(page, index, stamp, work));
+  const { contentControls, byPage } = placedControlBoundaries(
+    index,
+    contributions,
+    () => {
+      const geometry = placedGeometryOf(contributions);
+      return index.controls.map((entry) => boundaryRecordOf(entry, geometry, work));
+    },
+    work
+  );
 
   if (
     layout.controlContextToken === token &&
@@ -925,7 +918,7 @@ export function contentControlRecordsInPart(
     // wrapping a table matched nothing and dropped out of the roster entirely.
     return paragraphsUnder(collected.control).some((id) => withinParagraphs.has(id));
   });
-  return controls.map(recordWithoutGeometry);
+  return controls.map((entry) => boundaryRecord(entry));
 }
 
 /** Every paragraph id anywhere under a control, tables and nested controls included. */
@@ -973,10 +966,13 @@ export function contentControlHoldingParagraph(
     if (!holds) continue;
     if (!found || collected.nestingDepth >= found.nestingDepth) found = collected;
   }
-  return found ? recordWithoutGeometry(found) : null;
+  return found ? boundaryRecord(found) : null;
 }
 
-function recordWithoutGeometry(collected: CollectedControl): ContentControlBoundaryRecord {
+function boundaryRecord(
+  collected: CollectedControl,
+  fragments: readonly ContentControlGeometryFragment[] = []
+): ContentControlBoundaryRecord {
   const chrome = controlChromeOf(collected.control);
   return {
     id: collected.control.id,
@@ -989,7 +985,7 @@ function recordWithoutGeometry(collected: CollectedControl): ContentControlBound
     bound: chrome.bound,
     nestingDepth: collected.nestingDepth,
     level: collected.level,
-    fragments: [],
+    fragments,
     ...modelRangeOf(collected),
   };
 }

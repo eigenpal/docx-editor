@@ -154,6 +154,16 @@ jobs:
       - name: CLA logic tests
         if: "matrix.check == 'typecheck'"
         run: bash .github/cla/cla.test.sh
+      # Reuse the full checkout and one existing runner. The selector exits
+      # before invoking Docker when no storage implementation changed.
+      - name: Check affected collaboration storage services
+        if: "matrix.check == 'typecheck'"
+        timeout-minutes: 8
+        env:
+          # A PR checkout is a merge commit. Its first parent is the actual
+          # base used for this run, even if main advanced after the event.
+          STORAGE_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: node scripts/collaboration/storage/probe.mjs --changed "$STORAGE_BASE"
       # Informational: never fails the lane. The step summary says when no report was made.
       - name: Office.js editing report (informational)
         if: "matrix.check == 'typecheck'"
@@ -200,9 +210,9 @@ jobs:
       - name: Check table revision grouping in the editor
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/table-review-grouping.interaction.spec.ts
-      - name: Check comment editing in React and Vue
+      - name: Check comment editing and review card layout in React and Vue
         if: "matrix.check == 'review-tables'"
-        run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/comment-edit.interaction.spec.ts
+        run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/comment-edit.interaction.spec.ts e2e/review-card-layout.interaction.spec.ts
       - name: Check Markdown page layout and review controls
         if: "matrix.check == 'browser'"
         run: "bun run --filter './examples/docx-to-markdown' check:preview"

@@ -57,7 +57,8 @@ function coordinate(value: string | undefined): number | null {
 /** Reject content whose pagination or external anchors need a separate frame story. */
 export function supportsParagraphFrameContent(
   paragraph: OoxmlElement,
-  drawings?: InlineDrawingLayoutContext
+  drawings?: InlineDrawingLayoutContext,
+  onPictureAnchor?: () => void
 ): boolean {
   const pending = [paragraph];
   let count = 0;
@@ -74,7 +75,25 @@ export function supportsParagraphFrameContent(
         resource?.kind === 'ready' ||
         (resource?.kind === 'unrenderable' &&
           (resource.mime === 'image/x-emf' || resource.mime === 'image/x-wmf'));
-      if (projection?.kind !== 'inline' || projection.textboxStory || !drawable) return false;
+      if (!projection || projection.textboxStory || !drawable) return false;
+      if (projection.kind !== 'inline') {
+        // Only a nonwrapping picture has no independent flow to resolve.
+        // wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) with
+        // wp:wrapNone (CT_WrapNone, §20.4.2.15).
+        const position = projection.position;
+        if (
+          !onPictureAnchor ||
+          projection.kind !== 'anchored' ||
+          !projection.picture ||
+          projection.wrapGeometry?.element !== 'none' ||
+          position?.horizontal.relativeFrom !== 'column' ||
+          position.horizontal.offsetEmu === null ||
+          position.vertical.relativeFrom !== 'paragraph' ||
+          position.vertical.offsetEmu === null
+        )
+          return false;
+        onPictureAnchor();
+      }
       continue;
     }
     if (node.namespaceUri !== W) return false;
@@ -219,7 +238,10 @@ export function readParagraphFrame(properties: readonly OoxmlProperty[]): Paragr
     ...(effectiveYAlign ? { yAlign: effectiveYAlign as TableFloatYSpec } : {}),
     anchorLocked: ['1', 'true', 'on'].includes(anchorLock ?? ''),
     wrap: (yAlign === 'inline' ? 'notBeside' : wrap) as ParagraphFrameWrap,
-    hSpace: wrap === 'around' || wrap === 'auto' ? hSpace : 0,
+    // w:framePr (CT_FramePr, ECMA-376 Part 1, 17.3.1.11) defines hSpace
+    // for around. A rectangular text frame has no custom contour, so we
+    // use around spacing for auto, tight and through (ST_Wrap, 17.18.104).
+    hSpace: wrap === 'none' || wrap === 'notBeside' ? 0 : hSpace,
     vSpace,
     horizontalAnchor: horizontalAnchor as ParagraphFrame['horizontalAnchor'],
     verticalAnchor: verticalAnchor as ParagraphFrame['verticalAnchor'],

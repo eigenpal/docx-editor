@@ -36,18 +36,13 @@
 // next page at the top of the body instead of at its authored top.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
-import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
+import type { TableRowFragmentRecord } from './semantic-records.ts';
+import { measureTableForPagination, tallestRowPiece } from './table-pagination-measure.ts';
 import { tableRefusesOverlap } from './table-float-overlap.ts';
-import {
-  createTableBorderOwnershipBudget,
-  createTableVMergeResolveBudget,
-  layoutTableFragment,
-  type TableFlowDeps,
-} from './semantic-table-layout.ts';
+import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { SemanticTableStructure, TableAnchorFrames } from './semantic-table.ts';
 import { tableFloatOriginY, type TableVerticalAnchorFrames } from './table-float-position.ts';
 import { positionedTableOriginX } from './table-origin.ts';
-import { measuringFlowDeps } from './table-probe-deps.ts';
 import type { TableFlowCursor } from './table-flow-cursor.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 
@@ -96,39 +91,62 @@ export interface PinnedTableBreak {
   readonly firstBottom: number;
 }
 
-const probes = new WeakMap<
-  TableFlowDeps,
-  WeakMap<OoxmlElement, Map<number, TableFragmentRecord>>
->();
+type TableBreakMeasure = ReturnType<typeof measureTableForPagination>;
+
+interface TableProbe {
+  readonly frame: string;
+  readonly width: number;
+  readonly structure: SemanticTableStructure;
+  readonly fragment: TableBreakMeasure;
+  readonly room: number | undefined;
+}
+
+const probes = new WeakMap<TableFlowDeps, WeakMap<OoxmlElement, TableProbe>>();
 
 /**
- * A positioned table laid out whole from 0, without breaks, for measurement only. Page
- * exclusion zones are left out, so the probe does not depend on the cursor; it is memoized per
- * body pass and width.
+ * ECMA-376 Part 1, w:tblpPr (CT_TblPPr, §17.4.57), wp:anchor (CT_Anchor, §20.4.2.3).
+ * Both the float decision and row pagination measure the whole table at (0, 0)
+ * without page exclusion zones. Share that measurement within one body pass.
+ * Drawings also read the current page and column. Keep only the latest frame.
  */
 export function probeTable(
   table: OoxmlElement,
   structure: SemanticTableStructure,
   width: number,
-  deps: TableFlowDeps
-): TableFragmentRecord {
-  // Inline drawing layout can place cell drawings against the page, so its probes are not reused.
-  let widths: Map<number, TableFragmentRecord> | undefined;
-  if (!deps.inlineDrawingLayout) {
-    let tables = probes.get(deps);
+  deps: TableFlowDeps,
+  opening?: number | { readonly room: number }
+): TableBreakMeasure {
+  const firstBodyRow = typeof opening === 'number' ? opening : undefined;
+  const room = typeof opening === 'object' ? opening.room : undefined;
+  // The opening needs w:tblHeader rows (CT_OnOff, ECMA-376 Part 1 §17.4.49)
+  // and one body row. If w:vMerge (CT_VMerge, §17.4.84) crosses that boundary,
+  // w:vAlign (CT_VerticalJc, §17.4.83) can move the first line. Keep the full probe.
+  const count =
+    firstBodyRow !== undefined &&
+    !structure.rows[firstBodyRow + 1]?.cells.some((cell) => cell.vMergeContinue)
+      ? firstBodyRow + 1
+      : structure.rows.length;
+  const frame = deps.inlineDrawingLayout ? deps.tableProbeFrame?.() : '';
+  let tables = probes.get(deps);
+  if (frame !== undefined) {
+    const known = tables?.get(table);
+    if (
+      known &&
+      known.frame === frame &&
+      known.width === width &&
+      known.structure === structure &&
+      (known.fragment.rows.length >= count ||
+        (known.room !== undefined && room !== undefined && room <= known.room))
+    )
+      return known.fragment;
     if (!tables) probes.set(deps, (tables = new WeakMap()));
-    widths = tables.get(table);
-    if (!widths) tables.set(table, (widths = new Map()));
-    const cached = widths.get(width);
-    if (cached) return cached;
   }
-  const { fragment } = layoutTableFragment(structure, 0, 0, 0, table.id, 0, {
-    ...measuringFlowDeps(deps, false),
-    onCellBreakKey: undefined,
-    borderOwnershipBudget: createTableBorderOwnershipBudget(),
-    vMergeResolveBudget: createTableVMergeResolveBudget(),
-  });
-  widths?.set(width, fragment);
+  const measured =
+    count < structure.rows.length
+      ? { ...structure, rows: structure.rows.slice(0, count) }
+      : structure;
+  const fragment = measureTableForPagination(measured, deps, room);
+  if (frame !== undefined) tables!.set(table, { frame, width, structure, fragment, room });
   return fragment;
 }
 
@@ -153,7 +171,7 @@ function lineBottoms(row: TableRowFragmentRecord, out: number[]): number[] {
  * Height the first fragment needs to open: the header rows, which move as one group, and the
  * first line of the first body row.
  */
-export function openingHeight(fragment: TableFragmentRecord): number {
+export function openingHeight(fragment: TableBreakMeasure): number {
   let bottom = 0;
   let index = 0;
   for (; index < fragment.rows.length && fragment.rows[index]!.isHeaderRow; index++) {
@@ -188,24 +206,15 @@ export function openingHeight(fragment: TableFragmentRecord): number {
  */
 function paginates(
   structure: SemanticTableStructure,
-  fragment: TableFragmentRecord,
+  fragment: TableBreakMeasure,
   band: number
 ): boolean {
   if (structure.rows.some((row) => row.height.rule === 'atLeast' && row.height.valuePt > band))
     return false;
-  const fits = (rows: readonly TableRowFragmentRecord[], nested: boolean): boolean =>
-    rows.every(
-      (row) =>
-        (!nested || row.box.height <= band + EPSILON) &&
-        row.cells.every((cell) =>
-          cell.blocks.every((block) =>
-            block.kind === 'table'
-              ? fits(block.rows, true)
-              : block.lines.every((line) => line.box.height <= band + EPSILON)
-          )
-        )
-    );
-  return fits(fragment.rows, false);
+  return (
+    fragment.tallest <= band + EPSILON &&
+    fragment.rows.every((row) => tallestRowPiece(row) <= band + EPSILON)
+  );
 }
 
 /**
@@ -213,7 +222,7 @@ function paginates(
  * the lines of the next row that fit below them. A split row keeps the space its cells leave
  * below their last line. Every box of the probe shares one frame, with the table top at 0.
  */
-export function leadingPartHeight(fragment: TableFragmentRecord, room: number): number {
+export function leadingPartHeight(fragment: TableBreakMeasure, room: number): number {
   let whole = 0;
   let next: TableRowFragmentRecord | undefined;
   for (const row of fragment.rows) {
@@ -266,7 +275,7 @@ export function pinnedTableBreak(
     left - distances.left >= column.left + column.width - EPSILON
   )
     return undefined;
-  const probe = probeTable(table, structure, flow.width, deps);
+  const probe = probeTable(table, structure, flow.width, deps, { room: flow.bottom - flow.top });
   const height = probe.box.height;
   // An anchor that keeps whole-table placement keeps only a table that a page band holds.
   // A taller table breaks whatever its anchor, so none of its rows is cut off.

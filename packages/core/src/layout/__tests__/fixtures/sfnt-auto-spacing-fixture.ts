@@ -1,9 +1,18 @@
+import {
+  createFontResourceSnapshot,
+  FontResolutionError,
+  sha256FontBytes,
+  type ResolvedFont,
+} from '../../font-resource.ts';
+import { readCjkAutoSpacingFontMetrics } from '../../sfnt-auto-spacing-metrics.ts';
+
 /** Metadata-only font fixtures. They contain no outlines or third-party font bytes. */
 export function autoSpacingSfntFixture(
   averageWidth = 128,
   unitsPerEm = 256,
   tableCount = 2,
-  base = 0
+  base = 0,
+  codePages = 0
 ): Uint8Array {
   const head = base + 12 + tableCount * 16;
   const os2 = head + 56;
@@ -23,6 +32,7 @@ export function autoSpacingSfntFixture(
   view.setUint16(head + 18, unitsPerEm);
   view.setUint16(os2, 3);
   view.setInt16(os2 + 2, averageWidth);
+  view.setUint32(os2 + 78, codePages);
   return bytes;
 }
 
@@ -39,4 +49,26 @@ export function autoSpacingCollectionFixture(): Uint8Array {
   view.setUint32(12, 20);
   view.setUint32(16, first.length);
   return bytes;
+}
+
+export function resolveMetricFixture(
+  bytes = autoSpacingSfntFixture(),
+  faceIndex = 0
+): ResolvedFont {
+  const request = { family: 'Metadata fixture', weight: 400, style: 'normal' as const };
+  const snapshot = createFontResourceSnapshot({
+    epoch: 1,
+    maxFontBytes: 128 * 1024,
+    resources: [
+      { request, id: 'metadata-fixture', bytes, hash: sha256FontBytes(bytes), faceIndex },
+    ],
+    // This injected validator admits metadata fixtures only. These tests never shape glyphs.
+    validateFont: (value, index) =>
+      readCjkAutoSpacingFontMetrics(value, index)
+        ? { valid: true }
+        : { valid: false, diagnostic: 'Invalid metadata fixture' },
+  });
+  const font = snapshot.resolve(request);
+  if (font instanceof FontResolutionError) throw font;
+  return font;
 }

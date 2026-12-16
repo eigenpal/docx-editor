@@ -5,6 +5,8 @@ import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree
 import { indexInlineDrawingProjectionsInPart } from '../../store/package/drawing-projection.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf } from '../semantic-records.ts';
+import { DEFAULT_RUN_STYLE } from '../run-style.ts';
+import { anchorLineStartsByModelOffset } from '../anchor-line-probe.ts';
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const DML = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -33,14 +35,7 @@ const picture =
   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData>' +
   '</a:graphic></wp:inline></w:drawing></w:r>';
 
-/** Where the text after the tab starts, and its own width. */
-function textBox(
-  alignment: 'center' | 'right' | 'decimal',
-  text = 'AB'
-): { x: number; width: number } {
-  const body =
-    `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
-    `<w:r><w:tab/><w:t>${text}</w:t></w:r>${picture}</w:p>`;
+function paragraphLines(body: string, width = 400, mode?: number) {
   const parsed = readOoxmlPart(`<w:document ${NS}><w:body>${body}</w:body></w:document>`, {
     name: '/word/document.xml',
     contentType: 'application/xml',
@@ -49,7 +44,8 @@ function textBox(
   const projections = indexInlineDrawingProjectionsInPart(parsed.part);
   const layout = layoutSemanticDocument(parsed.part, 1, {
     measurer: createFixedMeasurer(6, 14),
-    geometry: { width: 400, height: 400, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    ...(mode !== undefined && { compatibilityMode: mode }),
+    geometry: { width, height: 400, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
     inlineDrawingLayout: {
       ownerPartName: parsed.part.name,
       projectionForAtom: (id) => projections.get(id) ?? null,
@@ -57,8 +53,59 @@ function textBox(
       resourceOf: () => resource,
     },
   });
-  return linesOf(layout)[0]!.spans.find((span) => span.text.startsWith(text.slice(0, 2)))!.box;
+  return linesOf(layout);
 }
+
+/** Where the text after the tab starts, and its own width. */
+function textBox(
+  alignment: 'center' | 'right' | 'decimal',
+  text = 'AB'
+): { x: number; width: number } {
+  const body =
+    `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
+    `<w:r><w:tab/><w:t>${text}</w:t></w:r>${picture}</w:p>`;
+  return paragraphLines(body)[0]!.spans.find((span) => span.text.startsWith(text.slice(0, 2)))!.box;
+}
+
+test('a floating picture takes no space between an aligned tab and its text', () => {
+  const floating = picture
+    .replace(
+      /<wp:inline [^>]+>/,
+      '<wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
+        '<wp:simplePos x="0" y="0"/>' +
+        '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+    )
+    .replace('</wp:inline>', '</wp:anchor>')
+    .replace('<wp:docPr', '<wp:wrapNone/><wp:docPr');
+  for (const alignment of ['center', 'right', 'decimal']) {
+    const line = (object: string) =>
+      paragraphLines(
+        `<w:p><w:pPr><w:tabs><w:tab w:val="${alignment}" w:pos="4000"/></w:tabs></w:pPr>` +
+          `<w:r><w:tab/></w:r>${object}<w:r><w:t>12.50</w:t></w:r></w:p>`
+      )[0]!;
+    const control = line('');
+    const actual = line(floating);
+    expect(actual.spans.map((span) => span.box)).toEqual(control.spans.map((span) => span.box));
+    expect(actual.range.end).toBe(control.range.end + 1);
+  }
+});
+
+test('a floating picture at a full line edge stays on its text line', () => {
+  const base = { props: [], style: DEFAULT_RUN_STYLE };
+  const starts = anchorLineStartsByModelOffset({
+    pieces: [
+      { ...base, text: 'AB', start: 0, end: 2 },
+      { ...base, text: '\uFFFC', start: 2, end: 3, projected: true, anchoredAtom: true },
+    ],
+    measurer: createFixedMeasurer(6, 14),
+    available: 12,
+    firstLineOffset: 0,
+    anchorStarts: [2],
+    equationLayoutOf: () => null,
+  });
+  expect(starts.get(2)).toBe(0);
+});
 
 test('the segment after a centered or right tab includes its inline picture', () => {
   // The segment is the text and the 60pt picture, aligned on the stop at 200pt.
@@ -80,4 +127,24 @@ test('an inline picture after a number ends the number that a decimal stop align
   // The number "12" ends before the picture, so its end and not the picture's lands on 200pt.
   const number = textBox('decimal', '12');
   expect(number.x + number.width).toBeCloseTo(200, 5);
+});
+
+test('a tab after a full-width inline picture opens a line even at a custom edge stop', () => {
+  const atEdge = (width: number, afterPicture = '') =>
+    `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="${width * 20}"/></w:tabs></w:pPr>` +
+    picture +
+    afterPicture +
+    '<w:r><w:tab/><w:tab/></w:r></w:p>';
+  for (const mode of [14, 15]) {
+    const lines = paragraphLines(atEdge(60), 60, mode);
+    expect(lines[0]!.drawings).toHaveLength(1);
+    // Modern modes also wrap the second tab once the first one reaches the stop.
+    expect(lines.slice(1).map((line) => line.spans.map((s) => s.text).join(''))).toEqual(
+      mode === 14 ? ['\t\t'] : ['\t', '\t']
+    );
+  }
+  // Once text reaches the stop, the legacy exception for trailing tabs still applies.
+  const withText = atEdge(72, '<w:r><w:t>AB</w:t></w:r>');
+  expect(paragraphLines(withText, 72, 14)).toHaveLength(1);
+  expect(paragraphLines(withText, 72, 15)).toHaveLength(2);
 });

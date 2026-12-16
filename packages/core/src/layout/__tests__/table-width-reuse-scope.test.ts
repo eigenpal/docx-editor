@@ -84,7 +84,7 @@ test('placement inputs invalidate the key even when measurement scope remains eq
     { outOfCellFloatParagraphs: new Set<string>() },
     { paragraphLineUnitPt: 12 },
     { displayMode: 'original' as const },
-    { anchorsWrapText: false },
+    { headerFooterAnchorsWrapText: false },
     { tableNestingOffset: 1 as const },
     { textBoxStory: true as const },
   ]) {

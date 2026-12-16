@@ -36,6 +36,8 @@ export function widenedTableStructure(
       depth: context.depth,
       bidiVisual: base.bidiVisual === true,
       floating: base.float !== undefined,
+      legacyContentAlignment: base.legacyContentAlignment === true,
+      frameAlignment: base.float?.xSpec,
       cellSpacingPt: base.cellSpacingPt,
       widthType: base.tableWidth.type,
       ...(base.tableWidth.type === 'dxa' ? { statedWidthPt: base.tableWidth.value } : {}),

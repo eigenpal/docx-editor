@@ -20,12 +20,15 @@ import {
 } from '../index.ts';
 import {
   DEFAULT_TAB_INTERVAL_PT,
+  automaticTabIntervalFromSettings,
+  withDefaultTabInterval,
   cascadedTabStops,
   defaultTabIntervalFromSettings,
   nextTabDestination,
   paragraphTabStops,
   tabStopsFingerprint,
 } from '../paragraph-tabs.ts';
+import { nextAutofitTabStop } from '../autofit-unwrapped-text.ts';
 import { cascadeParagraphFormatting, buildStyleCascadeTable } from '../style-cascade.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -203,6 +206,20 @@ describe('w:defaultTabStop is read from settings.xml and bounded', () => {
     );
   });
 
+  test('only an exact zero disables automatic stops, and indent commands keep a positive step', () => {
+    for (const value of ['0', '00', '0pt', '0.00cm']) {
+      const settings = loadSettings(`<w:defaultTabStop w:val="${value}"/>`);
+      expect(automaticTabIntervalFromSettings(settings)).toBe(0);
+      expect(defaultTabIntervalFromSettings(settings)).toBe(DEFAULT_TAB_INTERVAL_PT);
+    }
+    for (const value of ['0.4', '0.01pt', '-1', '', '1e3', '999999999', 'bad']) {
+      expect(
+        automaticTabIntervalFromSettings(loadSettings(`<w:defaultTabStop w:val="${value}"/>`))
+      ).toBe(DEFAULT_TAB_INTERVAL_PT);
+    }
+    expect(automaticTabIntervalFromSettings(loadSettings(''))).toBe(DEFAULT_TAB_INTERVAL_PT);
+  });
+
   test('an absent part or element falls back to the schema default', () => {
     expect(defaultTabIntervalFromSettings(null)).toBe(DEFAULT_TAB_INTERVAL_PT);
     expect(defaultTabIntervalFromSettings(loadSettings(''))).toBe(DEFAULT_TAB_INTERVAL_PT);
@@ -225,6 +242,50 @@ describe('w:defaultTabStop is read from settings.xml and bounded', () => {
 
 describe('the default interval moves default-interval tabs', () => {
   const BODY = `<w:p><w:r><w:t>Hi</w:t><w:tab/><w:t>Z</w:t></w:r></w:p>`;
+
+  test('a trailing tab after overflowing spaces moves to the next line even with zero advance', () => {
+    const lines = (spaces: string) =>
+      linesOf(
+        lay(
+          load(
+            '<w:p><w:r><w:t xml:space="preserve">End' +
+              spaces +
+              '</w:t><w:tab/></w:r></w:p>' +
+              '<w:sectPr><w:pgSz w:w="1600" w:h="5000"/>' +
+              '<w:pgMar w:left="500" w:right="500" w:top="400" w:bottom="400"/></w:sectPr>'
+          ),
+          0
+        )
+      );
+    const short = lines(' ');
+    expect(short).toHaveLength(1);
+    expect(short[0]!.spans.at(-1)!.box.width).toBe(0);
+    const full = lines('     ');
+    expect(full).toHaveLength(2);
+    expect(full[1]!.spans.map((s) => [s.text, s.box.width, s.range.start])).toEqual([['\t', 0, 8]]);
+  });
+
+  test('zero keeps custom stops, then consecutive tabs keep their positions and ranges', () => {
+    const part = load(
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="600"/></w:tabs></w:pPr>' +
+        '<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>Hi</w:t><w:tab/><w:t>Z</w:t><w:tab/><w:tab/><w:t>End</w:t></w:r></w:p>'
+    );
+    const spans = linesOf(lay(part, 0))[0]!.spans;
+    expect(spans.find((s) => s.text === 'Z')!.box.x).toBe(30);
+    expect(spans.find((s) => s.text === 'End')!.box.x).toBe(36);
+    expect(
+      spans.filter((s) => s.text === '\t').map((s) => [s.range.start, s.range.end, s.box.width])
+    ).toEqual([
+      [2, 3, 18],
+      [4, 5, 0],
+      [5, 6, 0],
+    ]);
+    const custom = paragraphTabStops(pPrOf(part));
+    const stops = withDefaultTabInterval(custom, 0);
+    expect(nextAutofitTabStop(stops, 12)).toBe(30);
+    expect(nextAutofitTabStop(stops, 36)).toBe(36);
+    expect(tabStopsFingerprint(stops)).not.toBe(tabStopsFingerprint(custom));
+  });
 
   test('a body tab lands on the authored grid, not the 0.5" one', () => {
     const at720 = linesOf(lay(load(BODY)))[0]!.spans.find((span) => span.text === 'Z')!;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DocxEditor, useDocxSource } from '@docx-editor.dev/react';
+import { RoomJoinError, RoomStatus, usePendingEditWarning } from '../../shared/RoomRecovery';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { reviewModule } from '@docx-editor.dev/pro';
 import {
@@ -274,15 +275,16 @@ function ReviewRoom({
     [config, room.roomId, identity]
   );
   const collaboration = useHocuspocusCollaboration({ room: connection, modules: MODULES });
+  usePendingEditWarning(collaboration.unsyncedChanges);
   const source = useDocxSource(collaboration.document, { fonts: FONTS });
-  if (collaboration.error)
+  if (collaboration.error && !collaboration.document)
     return (
       <main className="connection-screen">
-        <h1>We couldn’t join this room.</h1>
-        <p role="alert">{collaboration.error.detail ?? collaboration.error.code}</p>
-        <button className="primary" onClick={() => location.reload()}>
-          Reconnect
-        </button>
+        <RoomJoinError
+          failure={collaboration.error}
+          serverUrl={config.url}
+          onRetry={() => void collaboration.connect(connection)}
+        />
       </main>
     );
   return (
@@ -367,7 +369,11 @@ function Workspace({ config, room, upload }: { config: Config; room: Room; uploa
           <h1>{room.title}</h1>
           <span>
             <span className={`status-dot ${connection.live ? '' : 'offline'}`} />
-            {connection.live ? 'Live document' : 'Reconnecting document…'}
+            {connection.live
+              ? 'Live document'
+              : connection.diverged
+                ? 'Document offline'
+                : 'Reconnecting document…'}
           </span>
         </div>
         <div className="room-actions">
@@ -418,6 +424,7 @@ function Workspace({ config, room, upload }: { config: Config; room: Room; uploa
       </header>
       <div className="workspace-columns">
         <section className="document-pane" aria-label="Shared document">
+          <RoomStatus />
           <DocxEditor.Toolbar />
           <DocxEditor.Viewport className="document-viewport">
             <DocxEditor.Content />

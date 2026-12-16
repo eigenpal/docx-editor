@@ -11,11 +11,14 @@ import { readTableStructure, tableOriginX } from '../semantic-table.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const ROOM = 300;
 interface Shape {
+  readonly indent?: number;
+  readonly rows?: (row: string) => string;
   readonly width?: string;
   readonly type?: string;
   readonly jc?: string;
   readonly sz?: number;
   readonly innerSz?: number;
+  readonly rightOverride?: number;
   readonly margin?: number;
   readonly fixed?: boolean;
   readonly bidi?: boolean;
@@ -34,16 +37,22 @@ function source(shape: Shape = {}) {
       ? ''
       : `<w:tblBorders>${sides}${rule('insideH', inner)}${rule('insideV', inner)}</w:tblBorders>`;
   const col = shape.col ?? 1440;
-  const cell = (text: string) =>
-    `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const lastBorder =
+    shape.rightOverride === undefined
+      ? ''
+      : `<w:tcBorders>${rule('right', shape.rightOverride)}</w:tcBorders>`;
+  const cell = (text: string, border = '') =>
+    `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/>${border}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const row = `<w:tr>${cell(shape.text ?? 'A')}${cell('B', lastBorder)}</w:tr>`;
   const xml =
     `<w:tbl><w:tblPr>${shape.bidi ? '<w:bidiVisual/>' : ''}` +
     `<w:tblW w:w="${shape.width ?? '5000'}" w:type="${type}"/>` +
     `${shape.jc ? `<w:jc w:val="${shape.jc}"/>` : ''}${shape.fixed ? '<w:tblLayout w:type="fixed"/>' : ''}` +
+    (shape.indent ? `<w:tblInd w:w="${shape.indent}" w:type="dxa"/>` : '') +
     `${borders}<w:tblCellMar><w:left w:w="${margin * 20}" w:type="dxa"/>` +
     `<w:right w:w="${margin * 20}" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
     `<w:tblGrid><w:gridCol w:w="${col}"/><w:gridCol w:w="${col}"/></w:tblGrid>` +
-    `<w:tr>${cell(shape.text ?? 'A')}${cell('B')}</w:tr></w:tbl>`;
+    `${shape.rows?.(row) ?? row}</w:tbl>`;
   const parsed = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body>${xml}<w:p/></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
@@ -96,14 +105,89 @@ test('the text starts a margin from the rule centre, or at its inner half', () =
   expect(run(5.4)).toEqual({ grid: 1.5, text: 6.9 });
 });
 
-test('mixed and absent rules keep the previous percentage geometry', () => {
-  for (const shape of [{ innerSz: 4 }, { sz: 0 }] satisfies Shape[]) {
-    const structure = read(shape);
-    expect(structure.outerRuleOffsetPt).toBeUndefined();
-    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+const separator =
+  '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
+  '<w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc></w:tr>';
+
+test('a full-width gap between ruled rows keeps the common column grid', () => {
+  for (const fixed of [false, true]) {
+    const structure = read({ fixed, rows: (row) => row + separator + row });
+    expect(grid(structure)).toBeCloseTo(ROOM - 3);
+    expect(structure.outerRuleOffsetPt).toBe(1.5);
+    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+    expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+    expect(structure.rows[2]!.cells[0]!.centeredSideRules).toBe(true);
   }
-  // The legacy modes keep their own reference box.
+});
+
+test('a percentage grid can end with open sides or change its dividers', () => {
+  const partial = separator.replace('<w:right w:val="nil"/>', '');
+  for (const rows of [
+    (row: string) => row + separator,
+    (row: string) => row + partial + row,
+    (row: string) => row + separator + row,
+  ]) {
+    const structure = read({ rows, innerSz: 4 });
+    expect(grid(structure)).toBeCloseTo(ROOM - 3);
+    expect(structure.outerRuleOffsetPt).toBe(1.5);
+    for (const cell of structure.rows[0]!.cells) {
+      expect(cell.centeredSideRules).toBe(true);
+      expect(cell.centeredSidePaint).toBe(true);
+    }
+    expect(read({ rows }, 14).outerRuleOffsetPt).toBeUndefined();
+  }
+});
+
+test('open sides in the first row leave the full percentage width for later rows', () => {
+  for (const fixed of [false, true]) {
+    for (const [width, indent, jc, x] of [
+      ['5000', 0, 'left', 0],
+      ['6000', -360, 'left', -18],
+      ['6000', -360, 'center', -30],
+      ['6000', -360, 'right', -60],
+    ] as const) {
+      const result = read({
+        width,
+        indent,
+        jc,
+        fixed,
+        col: 3600,
+        innerSz: 4,
+        rows: (row) => separator + row,
+      });
+      expect(grid(result)).toBeCloseTo(width === '5000' ? 300 : 360);
+      expect(tableOriginX(result, ROOM)).toBeCloseTo(x);
+      expect(result.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+      for (const cell of result.rows[1]!.cells) expect(cell.centeredSideRules).toBe(true);
+    }
+  }
+});
+
+test('a cell override changes the outer box used for all three alignments', () => {
+  // Half of the 3pt and 0.5pt edges lies outside the grid.
+  const width = (ROOM - 1.5 - 0.25) / 2;
+  for (const fixed of [false, true]) {
+    for (const [jc, origin] of [
+      ['left', 1.5],
+      ['center', (ROOM - width) / 2 + 0.625],
+      ['right', ROOM - width - 0.25],
+    ] as const) {
+      const result = read({ jc, fixed, width: '2500', innerSz: 8, rightOverride: 4 });
+      expect(grid(result)).toBeCloseTo(width, 6);
+      expect(tableOriginX(result, ROOM)).toBeCloseTo(origin, 6);
+    }
+  }
+});
+
+test('absent rules, legacy modes and mixed right-to-left rules keep their reference box', () => {
+  const plain = read({ sz: 0 });
+  expect(plain.outerRuleOffsetPt).toBeUndefined();
+  expect(plain.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+  const reversed = read({ innerSz: 4, bidi: true });
+  expect(reversed.outerRuleOffsetPt).toBe(-1.5);
+  expect(reversed.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
   expect(read({}, 14).outerRuleOffsetPt).toBeUndefined();
+  expect(read({ innerSz: 4 }, 14).outerRuleOffsetPt).toBeUndefined();
 });
 
 test('a widened percentage column keeps the shared insets', () => {

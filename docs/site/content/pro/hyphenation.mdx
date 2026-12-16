@@ -7,15 +7,15 @@ order: 69
 
 The hyphenation module hyphenates words at line ends, in the editor and in PDF export. It requires the EigenPal Pro License. Import it from `@docx-editor.dev/pro/hyphenation`.
 
-Without the module, the editor keeps every word whole at line ends. The document still keeps its hyphenation settings when you save it.
+Without the module, the editor skips automatic hyphenation. It can still break words at optional hyphens. The document still keeps its hyphenation settings when you save it.
 
 ## Languages and patterns
 
 The module hyphenates a language when you give it hyphenation patterns for that language. The module holds no pattern data and installs no pattern package. You choose each pattern file, check its license, and pass it with the `patterns` option. See [Add languages](#add-languages).
 
-| Language                     | Key in `patterns`                                     |
-| ---------------------------- | ----------------------------------------------------- |
-| Any language                 | Its primary subtag, such as `de` or `sv`              |
+| Language | Key in `patterns` |
+| --- | --- |
+| Any language | Its two-letter or three-letter primary subtag, such as `de` or `sv` |
 | Norwegian Bokmål and Nynorsk | `nb`, `nn`, and `no`, because documents use all three |
 
 ## What controls hyphenation
@@ -27,26 +27,26 @@ The document controls hyphenation. The editor reads the settings that the DOCX f
 | Automatic hyphenation | `w:autoHyphenation` in the settings part | Turns hyphenation on for the whole document |
 | Hyphenation zone | `w:hyphenationZone` | A word hyphenates only when the room left on the line is at least this wide. The default is 0.25 in. Documents in compatibility mode 15 or later do not use the zone |
 | Consecutive hyphen limit | `w:consecutiveHyphenLimit` | The most lines in a row that can end with a hyphen |
-| Capitals | `w:doNotHyphenateCaps` | Keeps words in capitals whole |
-| One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Keeps the words of that paragraph whole |
+| Capitals | `w:doNotHyphenateCaps` | Disables automatic hyphenation for words in capitals |
+| One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Disables automatic hyphenation for the paragraph |
 | Language | `w:lang` on the run, its style, or the document defaults | Selects the patterns |
 
 The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the patterns of the `de` key. Text that you type takes the language of the text at the caret.
 
-Text in a language without patterns keeps its words whole. Text with no language uses the default language that you set, or keeps its words whole. See [Text with no language](#text-with-no-language).
+Automatic hyphenation requires patterns for the selected language. Text with no language uses the default language that you set. See [Text with no language](#text-with-no-language).
 
 ## What users see
 
 - A word that does not fit at the end of a line breaks at a hyphenation point, and the line ends with a hyphen.
 - The hyphen is not document text. Copy, search, and saved files do not contain it.
 - When you edit a hyphenated word, the line breaks again at the new hyphenation points.
-- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. An optional hyphen limits breaks to the specified positions.
 - A word that does not fit on a full line hyphenates before the editor cuts it at a character.
 - The part of a word that moves to the next line has at least three letters.
 - A justified line can shrink its spaces a little to keep a longer first part.
-- In a collaboration session, each participant hyphenates the same text the same way.
+- In a collaboration session, supply the same language patterns and default language to each participant for consistent line breaks.
 
-The patterns of a language load the first time a document needs them. Until they arrive, the first layout keeps words whole. Then the editor lays out the document again. To hyphenate in the first layout, preload the languages that you expect.
+The patterns of a language load the first time a document needs them. The first layout skips automatic hyphenation until the patterns arrive. Then the editor lays out the document again. To hyphenate in the first layout, preload the languages that you expect.
 
 ## Register the hyphenation module
 
@@ -289,7 +289,7 @@ const modules = [hyphenationModule({ licenseKey, patterns, defaultLanguage: work
 - It applies only to text whose run, style, and document defaults name no language. A language in the document always wins.
 - It applies to this editor only, so editors for users in different countries can use different values. Give every participant of a collaboration session the same value, or their line breaks can differ.
 - It is not written to the document. Other applications use their own default language for that text.
-- A language without patterns keeps its words whole, as for text that names it.
+- Supply patterns for the default language to enable automatic hyphenation.
 - A value that is not a language tag is refused with a `TypeError`.
 
 To give a new document a language, create it with `blankDocumentBytes({ language })` from `@docx-editor.dev/core/editor`. The language is written to the document defaults, so other applications read it too:
@@ -410,7 +410,7 @@ To check which languages of a document have patterns, read the headless report. 
 
 ## Check hyphenation support
 
-Without the module, or for a language that the module has no patterns for, words stay whole and the layout can differ from the original. The editor and a headless check both tell you when this happens.
+Without the module or matching language patterns, the editor skips automatic hyphenation. Line breaks can differ from the original. The editor and a headless check both tell you when this happens.
 
 ### Read the headless report
 
@@ -470,18 +470,20 @@ import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 
 installHyphenation({
   licenseKey: process.env.DOCX_LICENSE,
-  patterns: { de: () => import('./hyphenation/de.json') },
+  patterns: { de: () => import('./hyphenation/de.json', { with: { type: 'json' } }) },
 });
 ```
 
+Node.js requires the `type: 'json'` import attribute for JSON files. For [PDF worker pools](/docs/2.x/export/pdf/scaling#set-export-options-for-a-pool), call `installHyphenation()` in the options module. Each worker needs its own registration.
+
 To set the language of text with no language, pass `defaultLanguage` to the export, for example `exportPdf(bytes, { defaultLanguage: 'de-DE' })`. It works as the module option does, for one export.
 
-An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
+You can start an export without waiting for `installHyphenation()`. Export waits for the required patterns for up to half the resource time limit (`resourceTimeoutMs`). If a loader fails or times out, export skips automatic hyphenation for the affected languages. Core reports the content warning `hyphenation-patterns-unavailable`. PDF export reports `core-hyphenation-patterns-unavailable` with severity `approximation`.
 
-A loader that uses a dynamic `import()` needs ES module support. A test runner that runs CommonJS without it, such as Jest without `--experimental-vm-modules`, cannot load the data. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
+To retry, call `installHyphenation()` again with the same options and include the language in `preload`. If your loader uses dynamic `import()`, check that your runtime supports ES modules.
 
 | Package | Hyphenation setup |
 | --- | --- |
-| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, words stay whole and the export reports no diagnostic. Check `moduleInstalled` in `inspectHyphenationSupport()` to find documents that need it. |
+| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, export skips automatic hyphenation without a diagnostic. Check `moduleInstalled` in `inspectHyphenationSupport()` to find documents that need it. |
 | `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
 | `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |

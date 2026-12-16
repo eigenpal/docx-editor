@@ -12,6 +12,8 @@ import {
   runChangeIsInert,
   type PropertyChangeContext,
 } from './revision-property-effect.ts';
+import { repeatedRunChange } from '../store/store/repeated-run-change.ts';
+import { directFormattingReader } from '../store/store/review-direct-formatting.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { linkRevisionReplies } from '../store/store/review-reads.ts';
 import { numberingRootOf, stylesPartOf } from '../store/package/ooxml-indexes.ts';
@@ -83,43 +85,72 @@ function paragraphAbove(part: OoxmlPart, id: string): OoxmlElement | null {
   return current ? null : paragraph;
 }
 
+// The same immutable list of sites under the same paragraph has the
+// same answer. Keep a token, not a reference back to a discarded tree.
+const decisions = new WeakMap<
+  readonly string[],
+  { readonly owner: object; readonly context: PropertyChangeContext; readonly inert: boolean }
+>();
+
+function checksFor(inputs: InertPropertyChangeInputs, count: number) {
+  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
+  const checkRun = repeatedRunChange((change, current, paragraph) =>
+    runChangeIsInert(context, change, current, paragraph)
+  );
+  return { context, checkRun, directOwner: directFormattingReader(count) };
+}
+
+type Checks = ReturnType<typeof checksFor>;
+
 function siteIsInert(
   part: OoxmlPart,
   id: string,
-  context: PropertyChangeContext,
-  located: ReadonlySet<string>
+  { context, checkRun }: Checks,
+  located: string | ReadonlySet<string>,
+  owner: ReturnType<Checks['directOwner']>
 ): boolean {
   const change = findNode(part, id);
   if (!change || change.kind === 'textValue') return false;
-  const current = parentNodeOf(part, id);
+  const known = answers.get(change);
+  const direct = owner?.properties.get(id);
+  const current = direct ?? parentNodeOf(part, id);
   if (!current) return false;
-  const paragraph = paragraphAbove(part, current.id);
+  const paragraph = direct ? owner!.paragraph : paragraphAbove(part, current.id);
   // A site in a paragraph the item has no range in could not be left unmarked on the page, so
   // the record keeps its card.
-  if (!paragraph || !located.has(paragraph.id)) return false;
+  if (
+    !paragraph ||
+    !(typeof located === 'string' ? located === paragraph.id : located.has(paragraph.id))
+  )
+    return false;
   const pPr = findParagraphProperties(paragraph);
-  const known = answers.get(change);
-  if (known && known.context === context && known.current === current && known.paragraph === pPr) {
+  if (known && known.context === context && known.current === current && known.paragraph === pPr)
     return known.inert;
-  }
   const inert =
     change.localName === 'pPrChange'
       ? current === pPr && paragraphChangeIsInert(context, change, current)
-      : change.localName === 'rPrChange' && runChangeIsInert(context, change, current, pPr);
+      : change.localName === 'rPrChange' && checkRun(change, current, pPr);
   answers.set(change, { context, current, paragraph: pPr, inert });
   return inert;
 }
 
-function isInert(
-  item: ReviewItem,
-  inputs: InertPropertyChangeInputs,
-  context: PropertyChangeContext
-): boolean {
+function isInert(item: ReviewItem, inputs: InertPropertyChangeInputs, checks: Checks): boolean {
   if (!isCandidate(item)) return false;
   const part = inputs.pkg.parts.get(item.ranges[0]!.partName);
   const ids = revisionSiteNodeIdsOf(item);
-  const located = new Set(item.ranges.map((range) => range.start.paragraphId));
-  return !!part && ids.length > 0 && ids.every((id) => siteIsInert(part, id, context, located));
+  if (!part || !ids.length) return false;
+  const located =
+    item.ranges.length === 1
+      ? item.ranges[0]!.start.paragraphId
+      : new Set(item.ranges.map((range) => range.start.paragraphId));
+  const owner = typeof located === 'string' ? checks.directOwner(part, located) : undefined;
+  if (owner) {
+    const known = decisions.get(ids);
+    if (known?.owner === owner.token && known.context === checks.context) return known.inert;
+  }
+  const inert = ids.every((id) => siteIsInert(part, id, checks, located, owner));
+  if (owner) decisions.set(ids, { owner: owner.token, context: checks.context, inert });
+  return inert;
 }
 
 export function withoutInertPropertyChanges<T extends ReviewItem>(
@@ -127,8 +158,8 @@ export function withoutInertPropertyChanges<T extends ReviewItem>(
   inputs: InertPropertyChangeInputs
 ): readonly T[] {
   if (!items.some(isCandidate)) return items;
-  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
-  const kept = items.filter((item) => !isInert(item, inputs, context));
+  const checks = checksFor(inputs, items.length);
+  const kept = items.filter((item) => !isInert(item, inputs, checks));
   // A comment on exactly the hidden change's characters answered that card; relink so it hangs
   // on whatever card now holds those characters, or stands alone.
   return kept.length === items.length ? items : linkRevisionReplies(kept);
@@ -143,6 +174,6 @@ export function inertPropertyChanges(
   inputs: InertPropertyChangeInputs
 ): readonly ReviewRevisionItem[] {
   if (!items.some(isCandidate)) return [];
-  const context = propertyChangeContext(inputs.stylesRoot, inputs.numberingRoot);
-  return items.filter((item) => isInert(item, inputs, context));
+  const checks = checksFor(inputs, items.length);
+  return items.filter((item) => isInert(item, inputs, checks));
 }

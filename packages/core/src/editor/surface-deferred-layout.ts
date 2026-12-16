@@ -12,8 +12,7 @@
 // then lays out from there; any other layout first finishes the paused pass. A pass that
 // cannot be put back (several sections, footnotes) is asked to wrap up and finished instead of
 // dropped: a footnote search then stops after its current round, and the next pass continues
-// it. A document
-// whose pass finishes within its budget, or that never reports pages, lays out as before.
+// it. A pass that finishes within its budget, or that never reports pages, lays out as before.
 
 import { drainLayoutSteps, type LayoutProgress, type LayoutSteps } from '../layout/layout-steps.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
@@ -181,6 +180,11 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
       const owed = timed ? carried : 0;
       if (timed) carried = 0;
       const deadline = began + foregroundMs;
+      // Once every body page and the visible w:hdr and w:ftr are ready
+      // (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4, 17.10.3), only offscreen
+      // projections such as NUMPAGES (§17.16.5.42) remain. Give that work
+      // the shorter background budget, measured from the same start.
+      const furnitureDeadline = Math.min(deadline, began + BACKGROUND_SLICE_MS);
       const after = pageAfterViewForTest ?? host.pageAfterView();
       const previous = host.current();
       const partial = host.partial?.() === true;
@@ -196,7 +200,7 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
           after === undefined ||
           !progress?.finalize ||
           progress.pages.length <= after ||
-          host.now() < deadline ||
+          host.now() < (progress.settled ? furnitureDeadline : deadline) ||
           !previous ||
           (!partial &&
             !progress.settled &&

@@ -166,3 +166,39 @@ describe('an empty body paragraph beside a header floating table', () => {
     expect(lines[9]!.y).toBeGreaterThanOrEqual(178 - 0.01);
   });
 });
+
+describe('a body floating table under a wrapping header picture', () => {
+  test('floats beside the text, as it does without the header picture', () => {
+    // A 100pt table at the column's left; the header picture is far below it on the page.
+    const width = 100 * 20;
+    const table =
+      '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="0" w:rightFromText="0" w:vertAnchor="text" ' +
+      `w:tblpY="1"/><w:tblW w:w="${width}" w:type="dxa"/></w:tblPr>` +
+      `<w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
+      `<w:tr><w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr>${p('Ref')}</w:tc></w:tr></w:tbl>`;
+    const body =
+      table +
+      p('alpha beta gamma') +
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
+      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>';
+    const part = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
+      name: '/word/document.xml',
+      contentType: 'app/xml',
+    });
+    if (!part.ok) throw new Error(part.reason);
+    const furniture: PageFurniture = {
+      titlePage: false,
+      evenAndOddHeaders: false,
+      headers: new Map([['default', wrappingHeader(600, 50)]]) as PageFurniture['headers'],
+      footers: new Map(),
+    };
+    const page = layoutSemanticDocument(part.part, 1, { measurer, sectionFurniture: [furniture] })
+      .pages[0]!;
+    const line = page.fragments.flatMap((fragment) =>
+      fragment.kind === 'paragraph' ? fragment.lines : []
+    )[0]!;
+    // The first line sits beside the table, not below it.
+    expect(line.box.y).toBeCloseTo(0, 6);
+    expect(line.spans[0]!.box.x).toBeGreaterThanOrEqual(99.5 - 0.01);
+  });
+});

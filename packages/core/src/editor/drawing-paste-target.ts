@@ -30,6 +30,7 @@ import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
 import { htmlHasVisibleText } from './clipboard-plain-text.ts';
 import { chartClipboardToken } from './chart-clipboard.ts';
+import { readEmbeddedObjectMarkup } from '../store/package/embedded-object.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement } from '../store/package/ooxml-tree.ts';
 import { DRAWINGML_MAIN_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
@@ -205,6 +206,11 @@ export function drawingPasteTarget(
   const selected = selectedDrawingAt(surface);
   if (!selected) return null;
   const { record } = selected;
+  const part = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
+  const drawing = findNode(part, record.drawingNodeId);
+  // The size frame on w:object (CT_Object, ECMA-376 Part 1 §17.3.3.19)
+  // does not authorize replacing the embedded data with clipboard content.
+  if (drawing && readEmbeddedObjectMarkup(drawing)) return { kind: 'anchor', ...selected.point };
   // Content replaces only a drawing the reader selected and sees selected: a press, or a
   // `selectDrawing` call, names it, and its selection frame shows. A caret a host write or an
   // undo left beside a drawing names none, and a drawing that cannot be selected shows no
@@ -219,8 +225,6 @@ export function drawingPasteTarget(
     selectedDrawingOverlayTargetOf(surface)?.id === record.drawingNodeId;
   const atAnchor: DrawingPasteTarget = { kind: replaces ? 'replace' : 'anchor', ...selected.point };
   if (content === 'drawing') return atAnchor;
-  const part = partOfNodeId(surface.session, record.drawingNodeId) ?? surface.session.part();
-  const drawing = findNode(part, record.drawingNodeId);
   const kind = drawing ? drawingTextKind(drawing) : 'other';
   if (kind === 'group' && selectedGroupMember(surface, record.drawingNodeId) !== null)
     return { kind: 'refused', reason: GROUP_MEMBER_PASTE_REASON };

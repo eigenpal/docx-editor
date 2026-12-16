@@ -292,6 +292,14 @@ describe('vector shape layout token', () => {
     };
   };
 
+  test('a change to a curve control invalidates reuse even when its samples match', () => {
+    const token = (y1: number) => {
+      const start = { x: 0, y: 0, cubicTo: { steps: 1, x1: 5, y1, x2: 10, y2: 0 } };
+      return vectorShapeLayoutToken(shape({ points: [start, point(15, 0)] }));
+    };
+    expect(token(1)).not.toBe(token(2));
+  });
+
   // The point stream and the subpath COUNT are both equal here, so only the per-subpath
   // length in the token separates them: 8 points split [3,5] against the same 8 split [4,4]
   // produce identical FNV accumulators.
@@ -336,7 +344,8 @@ describe('vector shape layout token', () => {
     const open = shape({ open: true, strokeHex: '000000', strokeWidthEmu: 12_700 });
     const styled = (fields: {
       strokeCap?: 'butt' | 'round' | 'square';
-      strokeJoin?: 'round' | 'bevel';
+      strokeJoin?: 'round' | 'bevel' | 'miter';
+      strokeMiterLimit?: number;
     }) => ({
       ...open,
       components: [{ ...open.components[0]!, ...fields }],
@@ -348,6 +357,8 @@ describe('vector shape layout token', () => {
       styled({ strokeCap: 'square' }),
       styled({ strokeJoin: 'round' }),
       styled({ strokeJoin: 'bevel' }),
+      styled({ strokeJoin: 'miter', strokeMiterLimit: 1 }),
+      styled({ strokeJoin: 'miter', strokeMiterLimit: 4 }),
     ].map(vectorShapeLayoutToken);
     expect(new Set(tokens).size).toBe(tokens.length);
   });

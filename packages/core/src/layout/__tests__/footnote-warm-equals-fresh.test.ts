@@ -214,12 +214,14 @@ describe('a warm footnote pass matches a fresh one after each edit', () => {
     readonly timeoutMs?: number;
   }[] = [
     { label: 'one section', shape: {}, modes: [15, 14], seeds: ALL_SEEDS },
-    {
-      label: 'odd-page sections and columns',
+    // Each sectioned document runs ten edits and two layouts per edit. Give each
+    // document its own test so slow runs identify the seed that took the time.
+    ...ALL_SEEDS.map((seed) => ({
+      label: `odd-page sections and columns, seed ${seed}`,
       shape: { minCount: 60, sections: true },
       modes: [15, 14],
-      seeds: ALL_SEEDS,
-    },
+      seeds: [seed],
+    })),
     // These seeds make an edit remove or add a blank parity sheet: the pages after it start
     // where earlier pages did, one page off, so the previous decisions do not apply.
     {
@@ -389,6 +391,41 @@ describe('a warm footnote pass matches a fresh one after each edit', () => {
     );
     expect(progressive).toBeLessThan(fresh * 1.5);
   }, 60000);
+
+  test('page-local note numbers do not restart the reserve walk on earlier sections', () => {
+    const loaded = readOoxmlPackage(documentBytes(random(493), { minCount: 190, sections: true }));
+    if (!loaded.ok) throw new Error(loaded.reason);
+    const part = loaded.package.parts.get(loaded.package.mainDocumentPart)!;
+    const footnotes = resolveNotesPart(loaded.package, 'footnote');
+    const eachPage = resolveFootnoteProperties({
+      numFmt: 'decimal',
+      numStart: 1,
+      numRestart: 'eachPage',
+    });
+    const options = layoutOptions(footnotes, 15);
+    options.notes.documentFootnoteProps = eachPage;
+    options.notes.footnotePropsBySection = Array.from({ length: 20 }, () => eachPage);
+    const session = createLayoutSession();
+    let progressive = 0;
+    const run = (bodyBlockLimit?: number, incremental = true) => {
+      const steps = layoutSemanticDocumentSteps(part, 1, {
+        ...options,
+        bodyBlockLimit,
+        session: incremental ? session : undefined,
+      });
+      let reports = 0;
+      for (;;) {
+        const next = steps.next();
+        if (next.done) return { reports, layout: next.value };
+        reports++;
+      }
+    };
+    for (const limit of [35, 66, 97, 128, 159, 190]) progressive += run(limit).reports;
+    const final = run();
+    const fresh = run(undefined, false);
+    expect(JSON.stringify(final.layout.pages) === JSON.stringify(fresh.layout.pages)).toBe(true);
+    expect(progressive + final.reports).toBeLessThan(fresh.reports * 2);
+  }, 30000);
 
   test('an edit that moves every later page reuses the rounds of a sectioned document', () => {
     // One long section and a short last one, with a note every few pages. An edit at the top

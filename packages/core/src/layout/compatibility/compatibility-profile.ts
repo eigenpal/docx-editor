@@ -20,6 +20,7 @@ import {
 } from './compatibility-rules.ts';
 
 const COMPAT_SETTING_URI = 'http://schemas.microsoft.com/office/word';
+export { COMPAT_SETTING_URI };
 
 /**
  * How each option is read, as the reader it replaced read it. `on-or-missing`: a missing value
@@ -39,6 +40,7 @@ const LEGACY_OPTIONS = {
   noColumnBalance: ['on-or-missing', 'last'],
   noExtraLineSpacing: ['on-or-missing', 'last'],
   splitPgBreakAndParaMark: ['on-or-missing', 'last'],
+  suppressTopSpacing: ['on-or-missing', 'last'],
   useAltKinsokuLineBreakRules: ['on-or-missing', 'last'],
 } as const satisfies Record<string, Reading>;
 

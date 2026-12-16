@@ -1,6 +1,7 @@
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { carryFragmentPageRoutes } from './fragment-page-routes.ts';
-import { carryParagraphPageRoutes, carryPageParagraphNames } from './paragraph-lines.ts';
+import { carryParagraphPageRoutes } from './paragraph-lines.ts';
+import { carryPageParagraphNames } from './story-fragments.ts';
 import { carryPageOrder } from './document-order.ts';
 import type { LayoutSession } from './layout-session.ts';
 import type { SectionPrepass } from './section-prepass-types.ts';
@@ -10,6 +11,7 @@ import { withContentControlMetadata } from './content-control-boundary-layout.ts
 import { autofitContextMatches } from './autofit-context-reuse.ts';
 import { valueDigest } from './autofit-value-token.ts';
 import { autofitContextOf, carryTableAutofitScope } from './table-autofit-widths.ts';
+import { restoreTableReflow } from './table-reflow-history.ts';
 import { updateTableText } from './table-text-update.ts';
 import { carryTableTextUpdate } from './table-page-restart.ts';
 import { registerTableWidthReuseScope } from './table-width-reuse-scope.ts';
@@ -77,6 +79,11 @@ export function tryUpdateTableSession(input: {
    */
   rowInputsEqual?: boolean;
   eligible: boolean;
+  /** Effective keys after the section mark's page-break rule. */
+  flowKeys: string[];
+  /** Only restore a pass without note reserves or note-only sheets. */
+  canRestore: boolean;
+  startPageParity: number;
   firstChanged: number;
   commonSuffix: number;
   deps: TableFlowDeps;
@@ -137,6 +144,19 @@ export function tryUpdateTableSession(input: {
     keptOpening
   );
   if (!update) {
+    if (
+      input.canRestore &&
+      restoreTableReflow(
+        session,
+        previous,
+        prepass,
+        firstChanged,
+        input.flowKeys,
+        input.startPageParity
+      )
+    )
+      return reuseUnchangedLayout(session, revision, lineCounterStart);
+
     // The full pagination that follows can still reuse every unchanged row, in place or moved
     // by a row inserted, deleted or grown above it. A moved row keeps its old row and cell
     // fields, so reuse proves them against the new structure (`placedRowFieldsHold`).
@@ -174,7 +194,10 @@ export function tryUpdateTableSession(input: {
       carryPageOrder(before, after);
     }
   }
-  session.keys = prepass.flowKeys;
+  // w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.18) can put the last
+  // two blocks on a break page. Keep those dependencies after a row edit,
+  // as a complete pagination does. The prepass has not applied them yet.
+  session.keys = input.flowKeys;
   session.checkpoints = session.checkpoints.map((mark, index) => {
     // Checkpoints precede their block. A table edit cannot change an earlier checkpoint.
     if (index <= firstChanged) return mark;

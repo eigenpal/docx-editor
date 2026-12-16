@@ -81,4 +81,13 @@ describe('saving a table with no rows', () => {
     const pkg = load(p('Before') + table(row(p('R1'))) + p('After'));
     expect(withoutRowlessTables(pkg)).toBe(pkg);
   });
+
+  test('checks for a rowless table inside the fallback of an otherwise plain paragraph', () => {
+    const pkg = load(
+      '<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+        `<mc:Fallback>${SHELL}</mc:Fallback></mc:AlternateContent></w:r></w:p>`
+    );
+    expect(saved(writeOoxmlPackageKeepingRevisionIds(pkg))).toContain('<w:tbl>');
+    expect(saved(writeOoxmlPackage(pkg))).not.toContain('<w:tbl>');
+  });
 });

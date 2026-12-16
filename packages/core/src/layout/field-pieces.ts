@@ -202,6 +202,8 @@ export interface FieldAwarePiece {
    * reservation). Paint still uses `text`.
    */
   readonly measureText?: string;
+  /** Width of an automatic note number after choosing a font. */
+  readonly noteAdvancePt?: number;
   /** Inline rule represented by a separator atom inside a note separator story. */
   readonly noteSeparator?: 'separator' | 'continuationSeparator';
   /** Note citation / mark navigation for paint (body ↔ note). */
@@ -239,6 +241,8 @@ export interface FieldAwarePiece {
   readonly changeSites?: readonly RevisionAttribution[];
   /** Present when this piece is a field's displayed result; literal or projected. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Decimal page value from a header or footer with known pagination. */
+  readonly resolvedPageNumber?: true;
   /**
    * This zero-width piece marks an ADVANCE field (ECMA-376 Part 1, 17.16.5.2). Line layout
    * moves the text after it on its line; see `advance-field-flow.ts`.
@@ -354,6 +358,7 @@ export function projectedPieceFields(extras: PieceEmitExtras | undefined) {
     ...(extras?.equation ? { equation: extras.equation } : {}),
     ...(extras?.equationLayout ? { equationLayout: extras.equationLayout } : {}),
     ...(extras?.unsupported ? { unsupported: extras.unsupported } : {}),
+    ...(extras?.resolvedPageNumber ? { resolvedPageNumber: true as const } : {}),
     ...(extras?.fieldAtom ? { fieldAtom: extras.fieldAtom } : {}),
     ...(extras?.advance ? { advance: extras.advance } : {}),
   };
@@ -468,6 +473,8 @@ export interface PieceEmitExtras {
   readonly directivesOverride?: { readonly bidiDirectives?: readonly BidiDirective[] };
   /** Marks this piece as a field's displayed result, for the shading drawn under one. */
   readonly fieldAtom?: FieldAtomMarker;
+  /** Decimal page value from a header or footer with known pagination. */
+  readonly resolvedPageNumber?: true;
   /** Marks the zero-width piece of an ADVANCE field; see {@link FieldAwarePiece.advance}. */
   readonly advance?: AdvanceFieldSpec;
 }
@@ -555,6 +562,8 @@ export interface PendingFieldProjection {
    * TIME picture shows day and month names in that run's language (ECMA-376 Part 1, 17.16.4.1).
    */
   instructionProps?: readonly OoxmlProperty[];
+  /** Resolved alongside instructionProps, before the result runs donate their own style. */
+  instructionStyle?: ResolvedRunStyle;
   /** The same for the first `w:delInstrText` run; used only when no live instruction exists. */
   deletedInstructionProps?: readonly OoxmlProperty[];
   /**
@@ -636,6 +645,8 @@ export interface PendingFieldProjection {
    * far, or -1 after other result content. See `fixed-width-spaces.ts`.
    */
   placeholderEnd?: number;
+  /** FORMTEXT only: U+0020 ends the result text so far. See `fixed-width-spaces.ts`. */
+  resultEndsWithSpace?: boolean;
   /**
    * The revision wrappers this field's displayed text sits inside, captured while the walk was
    * still INSIDE them.

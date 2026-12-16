@@ -1,3 +1,4 @@
+import { standInCheckboxMetrics } from './font-fallback-rules.ts';
 import { fontUnitsConverter, exactFontUnitsConverter } from './harfbuzz-font-units.ts';
 import {
   assertValidatedResolvedFont,
@@ -859,6 +860,7 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         input.fontSizeHalfPoints,
         environment.fixedPointScale
       );
+      const boxes = standInCheckboxMetrics(environment.font.substitution);
       const exactAdvancesX: number[] = [];
       let originX = fixedPoint(0);
       let originY = fixedPoint(0);
@@ -867,7 +869,15 @@ class ProductionHarfBuzzTextShaper implements HarfBuzzTextShaper {
         const position = positions[index];
         // The face's own mark glyph and advance replace the spacing form it was shaped as.
         const soundMark = soundMarks?.get(shapedText.charCodeAt(glyph.cluster));
-        const xAdvance = soundMark?.advance ?? position?.xAdvance ?? 0;
+        const native = soundMark?.advance ?? position?.xAdvance ?? 0;
+        // Keep w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) selection and wrap widths together.
+        const xAdvance =
+          boxes &&
+          face.upem === boxes.unitsPerEm &&
+          native === boxes.nativeAdvance &&
+          boxes.codePoints.includes(shapedText.charCodeAt(glyph.cluster))
+            ? boxes.advance
+            : native;
         exactAdvancesX.push(exactAdvance(xAdvance));
         const advanceX = convert(xAdvance);
         const advanceY = convert(position?.yAdvance ?? 0);

@@ -1,15 +1,16 @@
 // `docx-editor-fonts`: the command-line form of `mirrorFonts()`.
 
+import { EMOJI_FACES } from '../emoji-catalog.ts';
 import { parseArgs } from 'node:util';
 import { mirrorFonts, type MirrorReport } from './node.ts';
 
 const USAGE = `Usage: docx-editor-fonts mirror <directory> [options]
 
-Download the pinned Google Fonts catalog into <directory>, one file per key.
-Serve the directory and pass its URL to googleFonts({ source }).
+Mirror Google Fonts or save only the emoji fonts and their notices.
 
 Options:
-  --families <a,b>     Only these families, by serving name (for example Carlito,Tinos)
+  --emoji-only         Save Twemoji Mozilla, Noto Emoji, and their license notices
+  --families <a,b>     Only these families, for example Carlito,Tinos
   --cjk                Include the Chinese, Japanese, and Korean faces (23.6 MB)
   --check              Download nothing; exit 1 when a file is missing or invalid
   --concurrency <n>    Downloads at once, 1 to 16 (default 4)
@@ -43,6 +44,7 @@ export async function runCli(argv: readonly string[], io: CliIo = processIo): Pr
       args: [...argv],
       allowPositionals: true,
       options: {
+        'emoji-only': { type: 'boolean' },
         families: { type: 'string' },
         cjk: { type: 'boolean' },
         check: { type: 'boolean' },
@@ -69,10 +71,16 @@ export async function runCli(argv: readonly string[], io: CliIo = processIo): Pr
     io.stderr(`--concurrency must be a positive integer\n`);
     return 2;
   }
-  const families = values.families
-    ?.split(',')
-    .map((family) => family.trim())
-    .filter(Boolean);
+  if (values['emoji-only'] && (values.families !== undefined || values.cjk)) {
+    io.stderr('--emoji-only cannot be combined with --families or --cjk\n');
+    return 2;
+  }
+  const families = values['emoji-only']
+    ? EMOJI_FACES.map((face) => face.family)
+    : values.families
+        ?.split(',')
+        .map((family) => family.trim())
+        .filter(Boolean);
   if (families && families.length === 0) {
     io.stderr(`--families needs at least one family name\n`);
     return 2;

@@ -115,6 +115,7 @@ class DocumentSession implements DocumentCollaborationSession {
   >();
   private readonly localOrigin = Object.freeze({ kind: 'docx-document-local' });
   private readonly caretAnchors: CaretAnchors;
+  readonly anchorRetainedRange: CaretAnchors['retain'];
   private readonly editWait: EditWait;
   private readonly undoManager: Y.UndoManager;
   private port: CollaborationDocumentPort | null = null;
@@ -186,6 +187,7 @@ class DocumentSession implements DocumentCollaborationSession {
       embedOf: (id) => materializer.builtNode(id),
       viewIsCurrent: () => !this.viewWaiting,
     });
+    this.anchorRetainedRange = this.caretAnchors.retain;
     ydoc.on('beforeTransaction', this.onBeforeYjsTransaction);
     ydoc.on('afterTransaction', this.onYjsTransaction);
     awareness.on('change', this.onAwarenessChange);

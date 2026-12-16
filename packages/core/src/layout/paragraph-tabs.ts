@@ -15,7 +15,7 @@ import { readTwipsMeasure, type OoxmlElement, type OoxmlNode } from '@docx-edito
 export const MAX_TAB_STOPS = 64;
 
 /**
- * Soft ceiling on a tab position (31_680 twips ≈ 22"), matching paragraph-spacing bounds so
+ * Limit on the magnitude of a tab position (31_680 twips ≈ 22"), matching paragraph-spacing bounds so
  * a hostile stop cannot shove layout into pathological widths.
  */
 export const MAX_TAB_POSITION_TWIPS = 31_680;
@@ -106,7 +106,7 @@ export interface TabStop {
 export interface ResolvedTabStops {
   /** Custom stops sorted by ascending position. */
   readonly stops: readonly TabStop[];
-  /** Default-tab interval in points (always positive and bounded). */
+  /** Automatic tab interval in points. Zero leaves only the custom stops. */
   readonly defaultIntervalPt: number;
   /**
    * `w:doNotUseIndentAsNumberingTabStop` (§17.15.3): a numbering suffix tab goes to the
@@ -174,8 +174,11 @@ function integerTwips(raw: string | undefined): number | null {
 
 function clampPositionTwips(twips: number): number | null {
   if (!Number.isFinite(twips)) return null;
-  if (twips < 0) return null;
-  return twips > MAX_TAB_POSITION_TWIPS ? MAX_TAB_POSITION_TWIPS : twips;
+  // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) has a signed
+  // w:pos (ST_SignedTwipsMeasure, 17.18.81). A line that starts
+  // in the margin can reach a stop there, including a list suffix
+  // (w:suff, CT_LevelSuffix, 17.9.28). Bound both directions equally.
+  return Math.max(-MAX_TAB_POSITION_TWIPS, Math.min(twips, MAX_TAB_POSITION_TWIPS));
 }
 
 /**
@@ -266,27 +269,32 @@ export function withDefaultTabInterval(
   defaultIntervalPt: number | undefined
 ): ResolvedTabStops {
   if (defaultIntervalPt === undefined) return tabs;
-  if (!Number.isFinite(defaultIntervalPt) || defaultIntervalPt <= 0) return tabs;
+  if (!Number.isFinite(defaultIntervalPt) || defaultIntervalPt < 0) return tabs;
   if (defaultIntervalPt === tabs.defaultIntervalPt) return tabs;
   return { ...tabs, defaultIntervalPt };
 }
 
 /**
- * Read `w:settings/w:defaultTabStop` (ECMA-376 §17.15.1.25), in points.
- *
- * The document's own interval, not a constant: a metric-locale template writes `w:val="1134"` (2cm)
- * and every default-interval tab in the document lands on that grid instead of the 0.5"
- * one. The value is FILE-DERIVED, so a non-integer, non-positive or out-of-range `val` falls
- * back to the schema default rather than being trusted into layout arithmetic.
- *
- * `ST_TwipsMeasure` also admits a universal measure (`"2cm"`); files usually hold plain twips, and
- * the spelled form falls back to the default rather than being parsed here.
+ * Return a positive default tab interval in points for indentation commands.
+ * When automatic stops are off, the command still needs a nonzero step.
  */
 export function defaultTabIntervalFromSettings(settings: OoxmlNode | null | undefined): number {
+  return automaticTabIntervalFromSettings(settings) || DEFAULT_TAB_INTERVAL_PT;
+}
+
+/**
+ * ECMA-376 Part 1 §17.15.1.25, w:defaultTabStop (CT_TwipsMeasure,
+ * ST_TwipsMeasure §22.9.2.14). Omission sets a 720-twip interval.
+ * In measured layouts an explicit zero disables automatic stops.
+ */
+export function automaticTabIntervalFromSettings(settings: OoxmlNode | null | undefined): number {
   if (!settings || !isElement(settings)) return DEFAULT_TAB_INTERVAL_PT;
   const element = childNamed(settings, 'defaultTabStop');
   if (!element) return DEFAULT_TAB_INTERVAL_PT;
-  const twips = integerTwips(attributeValue(element, 'val'));
+  const raw = attributeValue(element, 'val');
+  const twips = integerTwips(raw);
+  // A positive fraction that truncates to zero must keep the safe default.
+  if (twips === 0 && raw !== undefined && !/[1-9-]/.test(raw)) return 0;
   if (twips === null || twips <= 0 || twips > MAX_TAB_POSITION_TWIPS) {
     return DEFAULT_TAB_INTERVAL_PT;
   }
@@ -345,6 +353,9 @@ export function nextTabDestination(
       };
     }
   }
+  // A w:tab (CT_Empty, §17.3.3.32) and a numbering w:suff (CT_LevelSuffix,
+  // §17.9.28) both use custom stops first. Avoid division by a zero interval.
+  if (tabs.defaultIntervalPt === 0) return { positionPt: currentX, alignment: 'left' };
   const interval = tabs.defaultIntervalPt > 0 ? tabs.defaultIntervalPt : DEFAULT_TAB_INTERVAL_PT;
   let next = Math.ceil((currentX + TAB_PEN_TOLERANCE_PT) / interval) * interval;
   if (!tabStopPastPen(next, currentX)) next += interval;

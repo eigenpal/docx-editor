@@ -4,6 +4,8 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import { linesOf } from '../semantic-records.ts';
 import { everyStoryOrder } from '../document-order.ts';
 import { caretStops } from '../semantic-interaction.ts';
+import { orderedSpanBands, rangeBandsWithinLine } from '../line-geometry.ts';
+import { lineSegments } from '../line-segments.ts';
 import {
   selectionRects,
   keyedRangeRects,
@@ -147,4 +149,91 @@ test('LTR paragraph marks follow the visual right edge after a Hebrew ending', (
 test('unmarked mixed Hebrew uses LTR run context while selection remains source-based', () => {
   for (const actual of bands('אבג ABC דהו', 0, 5, false))
     expect(actual).toEqual([{ x: 54, width: 30 }]);
+});
+
+test('many local ranges keep the same rectangles and order as a mixed selection', () => {
+  const doc = layout('אבג דהו זחט', 42, 'יכל מנס עפצ');
+  const order = everyStoryOrder(doc);
+  const ranges = Array.from({ length: 16 }, (_, i) => {
+    const paragraphId = order[i % 2]!;
+    return {
+      key: 'revision-' + (i % 7),
+      from: { paragraphId, offset: i % 8 },
+      to: { paragraphId, offset: (i % 8) + 3 },
+    };
+  });
+  const mixed = keyedRangeRects(
+    doc,
+    [
+      ...ranges,
+      {
+        key: 'comment',
+        from: ranges[0]!.from,
+        to: ranges[1]!.to,
+      },
+    ],
+    undefined,
+    measurer
+  );
+  expect(mixed.delete('comment')).toBe(true);
+  expect(mixed.size).toBe(7);
+  const local = keyedRangeRects(doc, ranges, undefined, measurer);
+  expect([...local]).toEqual([...mixed]);
+});
+
+test('dense review ranges match single range geometry across lines and paragraphs', () => {
+  const doc = layout('אבגדה '.repeat(24), 90, 'אבגדה');
+  const [first, second] = everyStoryOrder(doc);
+  const local = Array.from({ length: 80 }, (_, i) => ({
+    key: String(i),
+    from: { paragraphId: first!, offset: i },
+    to: { paragraphId: first!, offset: i + 3 },
+  }));
+  const spanning = {
+    key: 'cross',
+    from: { paragraphId: first!, offset: 85 },
+    to: { paragraphId: second!, offset: 2 },
+  };
+  const nested = {
+    key: 'nested',
+    from: { paragraphId: first!, offset: 1 },
+    to: { paragraphId: first!, offset: 82 },
+  };
+  for (const ranges of [
+    local,
+    local.slice().reverse(),
+    [local[0]!, nested, ...local.slice(1)],
+    [...local, spanning],
+  ]) {
+    const together = keyedRangeRects(doc, ranges, undefined, measurer);
+    for (const range of ranges) {
+      expect(together.get(range.key)).toEqual(
+        keyedRangeRects(doc, [range], undefined, measurer).get(range.key)
+      );
+    }
+  }
+});
+
+test('ordered whole spans keep justification, wrap jumps, duplicate ranges and fractional widths', () => {
+  const doc = layout('abcdefghijklmnop', 120, '', false);
+  const line = linesOf(doc)[0]!;
+  const segment = lineSegments(line)[0]!;
+  const first = segment.spans[0]!;
+  const spans = Array.from({ length: 8 }, (_, i) => ({
+    ...first,
+    text: 'ab',
+    range: { ...first.range, start: i * 2, end: i * 2 + 2 },
+    box: { ...first.box, x: i * 13.12, width: 10.37 },
+    wrapAdvanceBefore: i === 3 ? 2.75 : 0,
+  }));
+  const part = { ...segment, spans };
+  const measure = orderedSpanBands(part)!;
+  for (const { range } of spans) {
+    const expected = rangeBandsWithinLine(line, range.start, range.end, measurer, part);
+    expect(measure(range.start, range.end)).toEqual(expected);
+    expect(measure(range.start, range.end)).toEqual(expected);
+    expect(measure(range.start + 1, range.end)).toBeUndefined();
+  }
+  expect(orderedSpanBands({ ...part, spans: spans.slice().reverse() })).toBeUndefined();
+  expect(orderedSpanBands({ ...part, spans: [spans[0]!, ...spans] })).toBeUndefined();
 });

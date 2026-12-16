@@ -4,6 +4,7 @@
 // transforms (`a:xfrm`, preset clip) affect paint/hit/wrap geometry. `a:srcRect` crops
 // image pixels only — it must not shrink or remap `a:prstGeom` clip or wrap contours.
 
+import type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 import type { DrawingTransform, SourceCrop } from '../store/package/drawing-projection.ts';
 import { DEFAULT_IMAGE_RESOURCE_LIMITS } from '../store/runtime/limits.ts';
 import { clipBoxToRegion, EMU_PER_POINT, emuToPointsSafe } from './drawing-layout.ts';
@@ -44,6 +45,8 @@ export interface DrawingGeometry {
   /** Unclipped image corners for affine encoding; clipping must not stretch the image. */
   readonly imageTransformCorners?: readonly DrawingPoint[];
   readonly clipPolygon: readonly DrawingPoint[] | null;
+  /** Curved picture outline in the unit square of the uncut frame, for vector output. */
+  readonly curveClipUnit?: readonly VectorShapePoint[];
   readonly clipFallback: DrawingClipFallback;
   readonly effectInsets: DrawingInsets;
   /**
@@ -105,7 +108,7 @@ export interface DrawingGeometryInput {
   readonly transform: DrawingTransform;
   readonly presetGeometry: string | null;
   /** The geometry's clip ring in the unit square of the frame; it overrides the preset. */
-  readonly clipUnit?: readonly DrawingPoint[];
+  readonly clipUnit?: readonly VectorShapePoint[];
 }
 
 const EMPTY_INSETS: DrawingInsets = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -773,6 +776,15 @@ export function computeDrawingGeometry(input: DrawingGeometryInput): DrawingGeom
   const paintBounds = expandBoxByInsets(clipBounds, effectInsets);
   const hitBounds = paintBounds;
 
+  // Allow rounding at ellipse extrema. A clamped or truncated ring keeps its polygon.
+  const preserveCurve =
+    input.clipUnit &&
+    input.clipUnit.length === clipPolygon.length &&
+    clipPolygon.length >= 3 &&
+    input.clipUnit.some((point) => point.cubicTo) &&
+    input.clipUnit.every(
+      ({ x, y }) => x >= -1e-12 && x <= 1 + 1e-12 && y >= -1e-12 && y <= 1 + 1e-12
+    );
   return Object.freeze({
     contentBounds,
     paintBounds,
@@ -780,6 +792,7 @@ export function computeDrawingGeometry(input: DrawingGeometryInput): DrawingGeom
     transformedCorners,
     imageTransformCorners: transformedCorners,
     clipPolygon: clipPolygon.length >= 3 ? clipPolygon : transformedCorners,
+    ...(preserveCurve ? { curveClipUnit: input.clipUnit } : {}),
     clipFallback,
     effectInsets,
   });

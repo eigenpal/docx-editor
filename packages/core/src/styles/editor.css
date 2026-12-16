@@ -424,7 +424,9 @@
      twice: the lifted `#ff8a80` inverted to `#b54a41` on a `#333` page, 2.4:1 and below
      AA. The same reason `--doc-revision-insertion` / `-deletion` are not overridden here.
      The CARDS sit outside the filter and lift the accent themselves, further down. */
-  --doc-revision-format: #9fb3bf;
+  /* Keep --doc-revision-format in the light palette. The page filter also applies to
+     paragraph marks (w:rPr, CT_ParaRPr, ECMA-376 Part 1 §17.3.1.29) and formatting
+     revision underlines (w:rPrChange, CT_RPrChange, §17.13.5.31). */
   /* Painted on the sheet, outside the content-box inversion, so this value is the ink. */
   --doc-review-change-bar: #9e9e9e;
   --doc-bookmark-mark: #9e9e9e;
@@ -3795,6 +3797,14 @@ a.docx-hyperlink:focus-visible {
   user-select: text;
   -webkit-user-select: text;
 }
+/* The page already establishes its own stacking context. During editing,
+   let the browser compose a dense table separately from the caret and
+   the other pages. The painter limits both page area and layer count. */
+@media screen {
+  .docx-paginated-surface .docx-pages:focus-within > .docx-page[data-docx-dense-table] {
+    will-change: opacity;
+  }
+}
 /* Only the open story shows the browser highlight. The selection is one DOM range in
    document order, so a range in one story crosses the others painted between its lines: a
    body range crosses the header, footer, and note bands, and a note range crosses the body
@@ -6780,8 +6790,29 @@ a.docx-hyperlink:focus-visible {
   top: 0;
   right: 0;
   width: 300px;
+  min-height: var(--docx-review-bottom, 0px);
   pointer-events: none;
   z-index: 3;
+}
+
+/* The open card stays beside its text. Earlier cards can then start above
+ * the first page. Keep them reachable by scrolling up in the same viewport. */
+.docx-review__spacer {
+  display: none;
+}
+
+@media screen {
+  .docx-review__spacer {
+    display: block;
+    order: -1;
+    flex: none;
+  }
+
+  /* When the stack shrinks or a page is shorter than the viewport, keep
+   * enough room for both the current scroll position and the spacer. */
+  .docx-editor__scroll-container[data-review-overflow] > .docx-review {
+    height: calc(100% + var(--docx-review-scroll-floor));
+  }
 }
 
 /* Closed, the rail is a strip of markers: it keeps every anchor and gives up the width. */
@@ -6792,8 +6823,22 @@ a.docx-hyperlink:focus-visible {
 /* Compact rail (`data-compact`: the pane is open but the viewport reserved only the
  * mirrored marker strip, which `overflow: 'scroll'` never does). The strip shows the
  * markers, and the ONE active card floats at
- * column width, pinned inside the viewport's right edge — over the page, where a shadow
+ * up to column width, clear of the markers — over the page, where a shadow
  * has to separate it from the ink underneath. Its slot is positioned inline by the rail. */
+.docx-review__slot--compact {
+  max-width: var(--docx-review-compact-width, none);
+}
+
+/* The clear margin can fall over the text of a comment (CT_Comment, ECMA-376
+ * Part 1, §17.13.4.2). Only the visible card takes clicks. Keep custom slots intact. */
+.docx-review__slot--compact:has(> .docx-review__card) {
+  pointer-events: none;
+}
+
+.docx-review__slot--compact > .docx-review__card {
+  pointer-events: auto;
+}
+
 .docx-review__slot--compact .docx-review__card {
   box-shadow: var(--doc-shadow-lg);
   /* A popover from its marker: it grows from the column's side, which is the right here. */
@@ -7753,7 +7798,8 @@ a.docx-hyperlink:focus-visible {
    accept/reject collapses; during a scroll it animated the height-correction shifts of
    every card below a newly measured one, and the moving cards over the moving page read
    as a second scroll. The rail sets the attribute at scroll frequency without React. */
-.docx-review[data-scrolling] .docx-review__slot {
+.docx-review[data-scrolling] .docx-review__slot,
+.docx-review__slot:focus-within {
   transition: none;
 }
 
@@ -8389,13 +8435,19 @@ p.docx-review__refused {
 /* Highlight sets with a `kind`: the covered text joins a shared `spelling-error` or
  * `grammar-error` highlight where the browser has the CSS Custom Highlight API. The browser
  * exposes that type to assistive technology; this rule draws the usual wavy underline. The
- * overlay marks above still paint the set's own color and classes in every browser. */
-.docx-editor ::highlight(docx-spelling-error) {
+ * overlay marks above still paint the set's own color and classes in every browser.
+ * Limit both rules to the spans marked by highlight-accessibility and their text layers.
+ * Spelling and grammar can overlap, so either aria-invalid value admits both highlights.
+ * Keep the descendant selector outside :where(). Browsers can then reject it when
+ * none of the ancestors has aria-invalid, without walking the tree for every box. */
+.docx-editor :where([aria-invalid][data-start])::highlight(docx-spelling-error),
+.docx-editor :where([aria-invalid][data-start]) *::highlight(docx-spelling-error) {
   text-decoration: underline wavy var(--doc-proofing-spelling-color);
   text-decoration-skip-ink: none;
 }
 
-.docx-editor ::highlight(docx-grammar-error) {
+.docx-editor :where([aria-invalid][data-start])::highlight(docx-grammar-error),
+.docx-editor :where([aria-invalid][data-start]) *::highlight(docx-grammar-error) {
   text-decoration: underline wavy var(--doc-proofing-grammar-color);
   text-decoration-skip-ink: none;
 }

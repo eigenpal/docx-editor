@@ -1,6 +1,11 @@
 // Which subtrees hold a revision container, memoized per immutable node.
 
 import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import {
+  isMoveKind,
+  MOVE_NODE,
+  paragraphContentFlags,
+} from '../package/paragraph-content-flags.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 
@@ -41,24 +46,16 @@ export function holdsRevisionContainer(node: OoxmlNode): boolean {
   return result;
 }
 
-const MOVE_KINDS: ReadonlySet<string> = new Set([
-  'moveFromRangeStart',
-  'moveFromRangeEnd',
-  'moveToRangeStart',
-  'moveToRangeEnd',
-  'revisionMoveFrom',
-  'revisionMoveTo',
-]);
-
 const movePresence = new WeakMap<OoxmlNode, boolean>();
 
 /** Whether a move range marker or a move wrapper sits strictly below `node`. */
 export function holdsMoveNode(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & MOVE_NODE)) return false;
   const cached = movePresence.get(node);
   if (cached !== undefined) return cached;
   const result = node.children.some(
-    (child) => child.kind !== 'textValue' && (MOVE_KINDS.has(child.kind) || holdsMoveNode(child))
+    (child) => child.kind !== 'textValue' && (isMoveKind(child.kind) || holdsMoveNode(child))
   );
   if (keepsSubtreeMemo(node)) movePresence.set(node, result);
   return result;
@@ -66,5 +63,5 @@ export function holdsMoveNode(node: OoxmlNode): boolean {
 
 /** Whether `node` is a move range marker or a move wrapper, or holds one. */
 export function isOrHoldsMoveNode(node: OoxmlNode): boolean {
-  return node.kind !== 'textValue' && (MOVE_KINDS.has(node.kind) || holdsMoveNode(node));
+  return node.kind !== 'textValue' && (isMoveKind(node.kind) || holdsMoveNode(node));
 }

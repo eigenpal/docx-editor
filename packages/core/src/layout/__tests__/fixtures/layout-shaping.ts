@@ -7,8 +7,15 @@ import {
   harfBuzzFontValidator,
   initializeHarfBuzz,
   sha256FontBytes,
-  type LayoutOptions,
+  type LayoutShapingOptions,
 } from '../../index.ts';
+
+interface LayoutOptions {
+  pageWidth: number;
+  pageHeight: number;
+  margin: number;
+  shaping: LayoutShapingOptions;
+}
 
 await initializeHarfBuzz();
 
@@ -17,6 +24,9 @@ const fixture = (name: string): Uint8Array =>
 
 const regularBytes = fixture('DejaVuSans.ttf');
 const boldBytes = fixture('DejaVuSans-Bold.ttf');
+
+export const regularFaceBytes = () => regularBytes.slice();
+export const boldFaceBytes = () => boldBytes.slice();
 
 export const createHarfBuzzLayoutOptions = (
   overrides: Partial<Pick<LayoutOptions, 'pageWidth' | 'pageHeight' | 'margin'>> = {}
@@ -84,6 +94,7 @@ export const createHarfBuzzLayoutOptions = (
         shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
         unicodeDataVersion: '16.0.0',
         normalization: 'none',
+        script: 'Latn',
         language: 'en',
         features: { kern: 1, liga: 1 },
         fixedPointScale: 20,

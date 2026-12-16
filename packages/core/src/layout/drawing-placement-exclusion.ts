@@ -9,7 +9,8 @@ import {
   synthesizeParagraphTopAndBottomZones,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
-import type { PendingLine } from './pending-line.ts';
+import { heightForWrap, lineHoldsContent, type PendingLine } from './pending-line.ts';
+import { lineBandSkip } from './table-band-space-after.ts';
 import { holdsClearingBreak } from './text-wrapping-break-clear.ts';
 
 // By context first, like `anyAnchorMemo`: whether an atom is anchored, and how it wraps, can
@@ -134,7 +135,7 @@ export function anchorsAnyDrawing(
 }
 
 /** Placeholder lines preceding a floating atom do not inherit its placement skip. */
-export function anchorLineSkipsExclusion(
+function anchorLineSkipsExclusion(
   paragraph: OoxmlElement,
   context: InlineDrawingLayoutContext | undefined,
   line: PendingLine
@@ -220,7 +221,9 @@ interface PlacedParagraphEntry {
  * anchors resolve across, the paragraph top after earlier bands displaced it, and the frame of
  * the sheet being filled, all read when a line is placed.
  */
-export function createLinePlacementZones<Entry extends PlacedParagraphEntry>(story: {
+export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
+  readonly cursorY: () => number;
+  readonly paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>;
   readonly drawingLayout: InlineDrawingLayoutContext | undefined;
   readonly displayMode: PlacementOptions['displayMode'];
   readonly revisionAuthorFilter?: PlacementOptions['revisionAuthorFilter'];
@@ -231,7 +234,7 @@ export function createLinePlacementZones<Entry extends PlacedParagraphEntry>(sto
   readonly frameBase: () => NonNullable<PlacementOptions['frameBase']>;
   readonly layoutTextboxStory?: PlacementOptions['layoutTextboxStory'];
 }) {
-  return (
+  const placementZonesForLine = (
     entry: Entry,
     entryIndex: number,
     brokenLines: readonly PendingLine[],
@@ -263,4 +266,73 @@ export function createLinePlacementZones<Entry extends PlacedParagraphEntry>(sto
       appliedSkipByLineIndex,
     });
   };
+
+  const placementSkipBefore = (
+    entry: Entry,
+    entryIndex: number,
+    brokenLines: readonly PendingLine[],
+    lineIndex: number,
+    fragmentFirstLine: number,
+    fragmentParagraphStartY: number,
+    pendingLine: PendingLine,
+    appliedSkipByLineIndex: ReadonlyMap<number, number>,
+    spaceBefore: number,
+    bandAfter: number,
+    ownBefore: number
+  ): number => {
+    if (anchorLineSkipsExclusion(entry.paragraph, story.drawingLayout, pendingLine)) {
+      if (brokenLines.length !== 1 || lineHoldsContent(pendingLine, false)) return 0;
+      // ECMA-376 Part 1, wp:wrapNone (CT_WrapNone, §20.4.2.15) leaves the picture
+      // at its anchor. A w:tblpPr table (CT_TblPPr, §17.4.57, ST_VAnchor,
+      // §17.18.100) can share that anchor or cover it from a later paragraph
+      // when fixed to the page or margin.
+      // Move the mark with its w:spacing (CT_Spacing, §17.3.1.33) once.
+      const order = story.paragraphOrder.get(entry.paragraph.id);
+      if (order === undefined) return 0;
+      const tables = story
+        .pageZones(entry, entryIndex)
+        .filter(
+          (zone) =>
+            zone.sourceKind === 'table' &&
+            (zone.pageFramedBand
+              ? zone.input.mode === 'topAndBottom' &&
+                (story.paragraphOrder.get(zone.anchorParagraphId) ?? -1) > order
+              : zone.anchorParagraphId === entry.paragraph.id && !zone.continuedTablePart)
+        );
+      // The line breaker also checks narrow passages beside a square table.
+      const square = tables.some((zone) => zone.input.mode === 'square');
+      return Math.max(
+        square ? (pendingLine.exclusionSkipBefore ?? 0) : 0,
+        lineBandSkip(
+          story.cursorY() - spaceBefore,
+          heightForWrap(pendingLine) + spaceBefore,
+          tables,
+          0,
+          bandAfter
+        )
+      );
+    }
+    // Own bands frame from above the spacing before, as `paragraph-flow` synthesizes them.
+    const zones = placementZonesForLine(
+      entry,
+      entryIndex,
+      brokenLines,
+      lineIndex,
+      fragmentFirstLine,
+      fragmentParagraphStartY - spaceBefore,
+      appliedSkipByLineIndex
+    );
+    const above = lineIndex === fragmentFirstLine ? spaceBefore : 0;
+    const live =
+      zones.length > 0
+        ? lineBandSkip(story.cursorY(), heightForWrap(pendingLine), zones, above, bandAfter, {
+            id: entry.paragraph.id,
+            spaceAbove: lineIndex === fragmentFirstLine ? ownBefore : 0,
+          })
+        : 0;
+    const breakSkip = pendingLine.exclusionSkipBefore ?? 0;
+    return Math.max(live, breakSkip);
+  };
+
+  return { placementZonesForLine, placementSkipBefore };
 }

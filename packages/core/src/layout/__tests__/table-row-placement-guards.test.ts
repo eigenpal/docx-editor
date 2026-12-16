@@ -158,3 +158,52 @@ for (const numeric of [false, true])
     if (numeric)
       expect(placementFromPrevious(row, candidate, [100, 100, 110], 2.5, top, deps)).toBeNull();
   });
+
+test('a row at its original width and origin keeps its ordinary cells only while the line is cached', () => {
+  const { row, deps, top, previous } = setup();
+  const widths = [90, 100, 110];
+  const same = placementFromPrevious(row, previous, widths, 3, top, deps);
+  expect(same!.record.cells[0]).toBe(previous.cells[0]);
+  const moved = placementFromPrevious(row, previous, widths, 4, top, deps);
+  expect(moved!.record.cells[0]).not.toBe(previous.cells[0]);
+  const fresh = layoutRowFragment(row, widths, 4, top, false, 0, {
+    ...deps,
+    cache: createParagraphLayoutCache<never>(),
+  });
+  expect(moved!.record).toEqual(fresh.record);
+  expect(
+    placementFromPrevious(row, previous, widths, 3, top, {
+      ...deps,
+      cache: createParagraphLayoutCache<never>(),
+    })
+  ).toBeNull();
+});
+
+test('the previous placement checks all authored row and cell fields before reuse', () => {
+  const { row, deps, wide, top, previous } = setup();
+  const changed = [
+    { revisionAuthor: 'Ada' },
+    { revisionId: '6' },
+    { revisionDate: '2021-01-01' },
+    { placesWhole: true },
+    { isHeaderRow: true },
+  ];
+  for (const change of changed) {
+    expect(placementFromPrevious(row, { ...previous, ...change }, wide, 3, top, deps)).toBeNull();
+  }
+  for (const change of [
+    { gridColumn: 7 },
+    { logicalGridColumn: 4 },
+    { gridColumnId: 'B' },
+    { rowSpan: 2 },
+    { gridSpan: 3 },
+    { vMergeContinue: true },
+    { revisionShadingAuthor: 'Sam' },
+    { paintInert: true as const },
+  ]) {
+    const cells = previous.cells.map((cell, index) =>
+      index === 1 ? { ...cell, ...change } : cell
+    );
+    expect(placementFromPrevious(row, { ...previous, cells }, wide, 3, top, deps)).toBeNull();
+  }
+});

@@ -41,11 +41,7 @@ const TABLE_FORMATTING_RECORDS: ReadonlySet<string> = new Set([
 
 /** Standalone alignment/grid snapshots without row or cell history record nothing a decision applies.
  * Keep live properties and clean only the unambiguous metadata on unfiltered bulk actions. */
-export function unboundTableHistories(
-  part: OoxmlPart,
-  sites: readonly RevisionSite[]
-): ReadonlySet<string> {
-  const histories = alignmentHistories(part, sites);
+function unbound(histories: ReturnType<typeof alignmentHistories>): ReadonlySet<string> {
   const snapshots = new Set(histories.map(({ history }) => history));
   const result = new Set<string>();
   for (const { history, others } of histories)
@@ -53,16 +49,15 @@ export function unboundTableHistories(
   return result;
 }
 
-/** Alignment-only table changes that row or cell history keeps a pending decision. */
-export function boundTableAlignments(
-  part: OoxmlPart,
-  sites: readonly RevisionSite[]
-): ReadonlySet<string> {
-  const unbound = unboundTableHistories(part, sites);
+// Both decisions use the same w:tblGridChange and w:tblPrChange snapshots
+// (CT_TblGridChange and CT_TblPrChange, ECMA-376 Part 1 §§17.13.5.33, 17.13.5.34).
+export function tableHistoryDecisions(part: OoxmlPart, sites: readonly RevisionSite[]) {
+  const histories = alignmentHistories(part, sites);
+  const excluded = unbound(histories);
   const result = new Set<string>();
-  for (const { history, alignment } of alignmentHistories(part, sites))
-    if (alignment && !unbound.has(history)) result.add(history);
-  return result;
+  for (const { history, alignment } of histories)
+    if (alignment && !excluded.has(history)) result.add(history);
+  return { histories, unboundHistories: excluded, boundAlignments: result };
 }
 
 /**
@@ -70,9 +65,10 @@ export function boundTableAlignments(
  * that history, so deciding either decides them all.
  */
 export function bundledTableHistories(
-  part: OoxmlPart,
+  histories: ReturnType<typeof alignmentHistories>,
   sites: readonly RevisionSite[]
 ): readonly (readonly string[])[] {
+  if (!histories.length) return [];
   // An inserted or deleted cell's own history goes with the cell, not with the table.
   const ownedByCell = (site: RevisionSite) =>
     !!site.parent &&
@@ -85,12 +81,9 @@ export function bundledTableHistories(
       .map((site) => site.node.id)
   );
   if (!cells.size) return [];
-  const alignments = new Set(
-    sites.filter((site) => site.node.localName === 'tblPrChange').map((site) => site.node.id)
-  );
-  return alignmentHistories(part, sites).flatMap(({ history, others }) => {
+  return histories.flatMap(({ history, alignment, others }) => {
     const bundled = others.filter((id) => cells.has(id));
-    return alignments.has(history) && bundled.length ? [[history, ...bundled]] : [];
+    return alignment && bundled.length ? [[history, ...bundled]] : [];
   });
 }
 
@@ -104,21 +97,34 @@ function alignmentHistories(
   readonly others: readonly string[];
 }[] {
   const result: { history: string; alignment: boolean; others: string[] }[] = [];
-  if (!sites.some((s) => ['tblPrChange', 'tblGridChange'].includes(s.node.localName)))
-    return result;
+  // Only identities that occur on w:tblGridChange or w:tblPrChange can
+  // disqualify one of these snapshots (CT_TblGridChange, CT_TblPrChange,
+  // ECMA-376 Part 1 §§17.13.5.33, 17.13.5.34). Still count a matching id
+  // on any kind of revision, including a missing id on both records.
+  const ids = new Set<string | undefined>();
+  for (const site of sites) {
+    if (site.node.localName === 'tblPrChange' || site.node.localName === 'tblGridChange')
+      ids.add(attr(site.node, 'id'));
+  }
+  if (ids.size === 0) return result;
   const identity = (site: RevisionSite) =>
     JSON.stringify(['id', 'author', 'date'].map((name) => attr(site.node, name)));
   const identities = new Map<string, number>();
   const tableRecords = new Map<string, string[]>();
   for (const site of sites) {
-    const key = identity(site);
-    identities.set(key, (identities.get(key) ?? 0) + 1);
+    if (ids.has(attr(site.node, 'id'))) {
+      const key = identity(site);
+      identities.set(key, (identities.get(key) ?? 0) + 1);
+    }
     // Inserted or deleted rows and text are not formatting history of the table.
     if (!TABLE_FORMATTING_RECORDS.has(site.node.localName)) continue;
     let ancestor = site.parent;
     while (ancestor && ancestor.kind !== 'table') ancestor = parentNodeOf(part, ancestor.id);
-    if (ancestor)
-      tableRecords.set(ancestor.id, [...(tableRecords.get(ancestor.id) ?? []), site.node.id]);
+    if (ancestor) {
+      const records = tableRecords.get(ancestor.id);
+      if (records) records.push(site.node.id);
+      else tableRecords.set(ancestor.id, [site.node.id]);
+    }
   }
   for (const site of sites) {
     if (

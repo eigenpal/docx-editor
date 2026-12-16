@@ -136,8 +136,8 @@ export interface OpenDocumentForExportOptions {
   /**
    * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
    * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it, as the editor's
-   * hyphenation module option `defaultLanguage` does. Absent, that text keeps its words whole.
-   * A value that is not a language tag is ignored.
+   * hyphenation module option `defaultLanguage` does. Optional hyphens work without a language.
+   * Core ignores invalid language tags. PDF export rejects them with a `TypeError`.
    */
   readonly defaultLanguage?: string;
 }
@@ -706,7 +706,11 @@ export function openDocumentForExport(
         assertActive();
         continue;
       }
-      if (!layoutHasPendingImages(layout)) {
+      // w:lvlPicBulletId (CT_DecimalNumber, ECMA-376 Part 1 §17.9.9) can
+      // reference a w:numPicBullet (CT_NumPicBullet, §17.9.20). A marker
+      // is not a drawing. Wait for the bundle even when no drawing needs
+      // another pass, so a pending marker cannot reach a PDF or print.
+      if (state.drawingBundle.pendingResourceCount() === 0 && !layoutHasPendingImages(layout)) {
         const restartedBeforePublish = restartOnRevisionDrift();
         if (restartedBeforePublish) return restartedBeforePublish;
         if (!reuseAcrossRevisions) {

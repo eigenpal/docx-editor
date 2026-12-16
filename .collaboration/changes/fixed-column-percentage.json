@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Fixed columns could divide the table width equally.",
+  "after": "Automatic columns share the space left by percentage cells. Tables with absolute cell widths keep proportional fitting.",
+  "reason": "Both editors compute widths locally from unchanged table properties.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-framed-table-indent.test.ts",
+    "packages/core/src/layout/__tests__/table-preferred-width.test.ts"
+  ],
+  "changeset": "fixed-column-percentage",
+  "migration": null
+}

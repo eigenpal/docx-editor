@@ -34,7 +34,16 @@ export function registerTableWidthReuseScope(
   const context = autofitContextOf(deps);
   setVerifiedAutofitScope(context, undefined);
   if (!sectionInputsEqual) return;
-  const scope = autofitReuseScope(context);
+  const key = tableMeasureSeed(deps);
+  if (!key) return;
+  flowKeys.set(deps, key);
+  setVerifiedAutofitScope(context, key);
+}
+
+// A first pass may supply measurements, never consume them. Check the
+// section, projection and drawing proof before a subsequent pass reads one.
+export function tableMeasureSeed(deps: TableFlowDeps): string | undefined {
+  const scope = autofitReuseScope(autofitContextOf(deps));
   if (!scope) return;
   const inputs = [
     identity(deps.styleCascade),
@@ -47,7 +56,7 @@ export function registerTableWidthReuseScope(
     deps.displayMode,
     identity(deps.revisionAuthorFilter),
     deps.revisionAuthorFilter?.cacheKey,
-    deps.anchorsWrapText,
+    deps.headerFooterAnchorsWrapText,
     deps.tableNestingOffset,
     deps.textBoxStory,
   ];
@@ -56,8 +65,7 @@ export function registerTableWidthReuseScope(
     known = { inputs, key: `cell-width-scope:${nextKey++}` };
     scopes.set(scope, known);
   }
-  flowKeys.set(deps, known.key);
-  setVerifiedAutofitScope(context, known.key);
+  return known.key;
 }
 
 /** Missing registration means the caller must use full cell validation and placement. */

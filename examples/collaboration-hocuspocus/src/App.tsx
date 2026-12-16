@@ -39,6 +39,7 @@ import { CollaboratorCaret, PersonAvatar } from './CollaboratorCaret';
 import { useColorMode, type ColorMode } from './useColorMode';
 import { actorIdFor, PEOPLE, type Person } from './people';
 import { encodeDemoToken } from '../shared/admission';
+import { usePendingEditWarning, useRoomCopy } from '../../shared/RoomRecovery';
 import { failureMessage, versionMismatch, serverAddress } from '../shared/failure-message';
 import { exampleText as t } from '../../shared/example-text';
 import { roomAddress } from './room-address';
@@ -303,41 +304,7 @@ function RoomBar({
   // The clipboard rejects without permission, and off a secure origin it is absent entirely.
   // Either way the failure has to land where the user can act on it, not in the console.
   const [copyFailed, setCopyFailed] = useState(false);
-  const [copyState, setCopyState] = useState<'idle' | 'saving' | 'download' | 'failed'>('idle');
-  const downloadCopy = async () => {
-    if (!editor || copyState === 'saving') return;
-    setCopyState('saving');
-    try {
-      const bytes = await editor.save();
-      if (!bytes) throw new Error('No document');
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(
-        new Blob([bytes], {
-          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        })
-      );
-      link.download = 'Room copy.docx';
-      link.href = url;
-      try {
-        link.click();
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-      }
-      setCopyState('download');
-    } catch {
-      setCopyState('failed');
-    }
-  };
-  const saveCopy = (
-    <button
-      type="button"
-      className="collab-button"
-      disabled={!editor || copyState === 'saving'}
-      onClick={() => void downloadCopy()}
-    >
-      {copyState === 'saving' ? 'Preparing copy…' : 'Save a copy'}
-    </button>
-  );
+  const { copyState, saveCopy } = useRoomCopy();
   const disconnected = status.status === 'disconnected';
   const state = transportState(status);
   const recovery =
@@ -549,12 +516,7 @@ export function App() {
 
   const collaboration = useHocuspocusCollaboration({ modules: MODULES, room });
 
-  useEffect(() => {
-    if (collaboration.unsyncedChanges === 0) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [collaboration.unsyncedChanges]);
+  usePendingEditWarning(collaboration.unsyncedChanges);
 
   const join = useCallback((person: Person) => {
     const invited = roomFromUrl();

@@ -680,6 +680,23 @@
   background: var(--demo-bg);
 }
 
+/* Let the page scroll behind the corner controls. Leave room to scroll the
+   last comment (w:comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) above them. */
+.demo-app .demo-viewport[data-review-pane] {
+  --demo-control-clearance: 54px;
+  scroll-padding-block-end: var(--demo-control-clearance);
+}
+
+.demo-app .demo-viewport[data-review-pane] .docx-review__slot::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  inset-inline-start: 0;
+  width: 1px;
+  height: var(--demo-control-clearance);
+  pointer-events: none;
+}
+
 /* Loading is a separate editor root with its own default tokens. Keep its canvas
    aligned with the demo viewport while the document opens. */
 .demo-app .docx-editor__loading--overlay {
@@ -731,6 +748,12 @@
   border: 0;
   border-radius: 999px;
   box-shadow: var(--demo-shadow-2);
+}
+
+/* Keep the selected line and its add button still when they reach zoom. */
+.demo-app .docx-toolbar.demo-zoombar[data-overlap] {
+  /* Clear both 34px controls and leave 4px between them. */
+  translate: 0 -72px;
 }
 
 .demo-app .demo-zoombar .docx-toolbar__button {

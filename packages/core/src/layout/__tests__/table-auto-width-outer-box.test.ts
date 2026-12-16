@@ -87,3 +87,16 @@ test('typing into a cell lays out like a cold pass', () => {
     expect(layout.pages).toEqual(layoutSemanticDocument(cold.part, 1, options).pages);
   }
 });
+
+test('AutoFit settles shared edges on whole twips without reducing the text minimum', () => {
+  const widths = grid([3340, 3100, 3099], ['aa', 'aa', 'aa'], 'left');
+  expect(total(widths)).toBeCloseTo(465, 6);
+  for (const width of widths) expect(width * 20).toBeCloseTo(Math.round(width * 20), 6);
+  // A column forced to its word minimum cannot lose room to rounding.
+  const part = source([4300, 4360, 1000], ['a', 'b', 'x'.repeat(16)], 'left');
+  const fragment = layoutSemanticDocument(part, 1, options).pages[0]!.fragments[0]!;
+  if (fragment.kind !== 'table') throw Error('Missing table');
+  const block = fragment.rows[0]!.cells[2]!.blocks[0]!;
+  if (block.kind !== 'paragraph') throw Error('Missing paragraph');
+  expect(block.lines).toHaveLength(1);
+});

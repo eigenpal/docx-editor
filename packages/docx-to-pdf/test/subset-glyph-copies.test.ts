@@ -16,8 +16,110 @@ import {
   decodePDFRawStream,
 } from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
+import {
+  GLYPH_FALLBACK_FAMILIES,
+  SYMBOL_STAND_IN_FAMILY,
+  sha256FontBytes,
+  standInLineBox,
+} from '@docx-editor.dev/core/layout';
 import { Work } from '../src/context.ts';
 import { EmbeddedFace } from '../src/fonts.ts';
+import { exportPdf } from '../src/index.ts';
+import { docx } from './fixture.ts';
+import { glyphPositions } from './glyph-positions.ts';
+
+function subsetMetrics(pdf: PDFDocument, glyphIds: number[]) {
+  return pdf.context.enumerateIndirectObjects().flatMap(([, entry]) => {
+    if (!(entry instanceof PDFDict) || !entry.has(PDFName.of('FontFile2'))) return [];
+    const program = entry.lookup(PDFName.of('FontFile2'));
+    if (!(program instanceof PDFRawStream)) throw new Error('Missing font program');
+    const subset = create(Buffer.from(decodePDFRawStream(program).decode()));
+    if (!('unitsPerEm' in subset)) throw new Error('Expected a single face');
+    const scale = 1000 / subset.unitsPerEm;
+    expect(entry.lookup(PDFName.of('Ascent'), PDFNumber).asNumber()).toBeCloseTo(
+      subset.ascent * scale,
+      4
+    );
+    expect(entry.lookup(PDFName.of('Descent'), PDFNumber).asNumber()).toBeCloseTo(
+      subset.descent * scale,
+      4
+    );
+    return [
+      {
+        ascent: subset.ascent,
+        descent: subset.descent,
+        advances: glyphIds.map((id) => subset.getGlyph(id).advanceWidth),
+        em: subset.unitsPerEm,
+      },
+    ];
+  });
+}
+
+test.each(['direct', 'alias'])(
+  'a shared face keeps separate selection metrics with the %s request first',
+  async (order) => {
+    const bytes = new Uint8Array(
+      readFileSync(new URL('../../fonts/assets/LiberationSans-Regular.ttf', import.meta.url))
+    );
+    const request = { family: 'Body', weight: 400, style: 'normal' as const };
+    const from = { ...request, family: 'Helvetica' };
+    const names = [request.family, from.family, from.family];
+    if (order === 'alias') names.reverse();
+    const paragraph = (name: string) =>
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="${name}" w:hAnsi="${name}"/></w:rPr><w:t>abc</w:t></w:r></w:p>`;
+    const result = await exportPdf(docx(names.map(paragraph).join('')), {
+      useSystemFonts: false,
+      fonts: {
+        sources: [{ request, bytes, hash: sha256FontBytes(bytes), faceIndex: 0, id: 'shared' }],
+        substitutions: [{ from, to: request }],
+      },
+    });
+    const boxes = subsetMetrics(await PDFDocument.load(result.bytes), [1, 2, 3]);
+    expect(boxes).toHaveLength(2);
+    const [own, alias] = order === 'alias' ? boxes.reverse() : boxes;
+    const source = create(Buffer.from(bytes)) as FontkitFont;
+    expect(own!.ascent).toBe(source.ascent);
+    expect(own!.descent).toBe(source.descent);
+    expect(alias!.ascent).toBe(1577);
+    expect(alias!.descent).toBe(-471);
+    expect(alias!.advances).toEqual(own!.advances);
+  }
+);
+
+test.each(['direct', 'fallback'])(
+  'a fallback and its own face keep separate line boxes with the %s request first',
+  async (order) => {
+    const fallback = GLYPH_FALLBACK_FAMILIES[0]!;
+    const box = standInLineBox(fallback, SYMBOL_STAND_IN_FAMILY)!;
+    const run = (family: string) =>
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>☐☑☒★</w:t></w:r></w:p>`;
+    const names = [SYMBOL_STAND_IN_FAMILY, fallback, fallback];
+    if (order === 'fallback') names.reverse();
+    const result = await exportPdf(docx(names.map(run).join('')), {
+      useSystemFonts: false,
+    });
+    const pdf = await PDFDocument.load(result.bytes);
+    const boxes = subsetMetrics(pdf, [1, 2, 3, 4]);
+    expect(boxes).toHaveLength(2);
+    const [own, substitute] = order === 'fallback' ? boxes.reverse() : boxes;
+    expect(own!.advances).toEqual([821, 821, 821, 960]);
+    expect(substitute!.advances).toEqual([861, 861, 861, 960]);
+    expect(substitute!.ascent).toBe(Math.round(box.baselineEm * substitute!.em));
+    expect(substitute!.descent).toBe(-Math.round((box.heightEm - box.baselineEm) * substitute!.em));
+    expect(substitute!.descent).not.toBe(own!.descent);
+  }
+);
+
+test('ballot box advances agree with the positions of following glyphs in the PDF', async () => {
+  const face = GLYPH_FALLBACK_FAMILIES[0]!;
+  const body =
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/>` +
+    '<w:sz w:val="24"/></w:rPr><w:t>☐☑☒★</w:t></w:r></w:p>';
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  const ink = await glyphPositions(result.bytes, true);
+  expect(ink).toHaveLength(4);
+  for (let i = 1; i < ink.length; i++) expect(ink[i]! - ink[i - 1]!).toBeCloseTo(12 * 0.861, 2);
+});
 
 // A glyph that extracts as two different texts is listed twice in the subset. Noto Sans
 // Arabic has short `loca` offsets, which address 131070 bytes of `glyf`; the face's own

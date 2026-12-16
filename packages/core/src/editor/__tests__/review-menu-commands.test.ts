@@ -262,6 +262,29 @@ describe('shared Review menu commands', () => {
       editor.destroy();
     });
   }
+  test('changing activation exclusions refreshes the same placed and unplaced queues', () => {
+    const editor = mountEditor(ins(1) + ins(2));
+    const flags = () =>
+      [true, false].map((placement) =>
+        editor.getReviewItems({ placement }).map((item) => item.activatable)
+      );
+    expect(flags()).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    editor.setReviewActivationExclusions(['insert']);
+    expect(flags()).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    editor.setReviewActivationExclusions(null);
+    expect(flags()).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    editor.destroy();
+  });
+
   test('navigation wraps visible revisions and honors activation exclusions', () => {
     const editor = mountEditor(ins(1) + ins(2, 'Grace') + ins(3));
     const keys = editor.getReviewItems({ pairReplacements: false }).map((item) => item.key);

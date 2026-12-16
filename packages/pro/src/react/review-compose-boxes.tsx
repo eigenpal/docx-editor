@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
 import type { ReviewAuthorInfo } from '@docx-editor.dev/core/editor';
@@ -20,6 +20,13 @@ import {
   type ReviewWriteRefusal,
 } from '../review/review-refusal.ts';
 import { useDocxEditor } from '@docx-editor.dev/react';
+import { replyDraftKey, replyDrafts } from '../review/comment-edit-drafts.ts';
+import {
+  focusReviewDraft,
+  rememberReviewFieldFocus,
+  restoreReviewFieldFocus,
+} from '../review/review-field-focus.ts';
+import { useBeforePaintEffect } from './use-rail-window.ts';
 
 interface ComposePartDeps {
   readonly useRail: () => {
@@ -129,7 +136,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
     // steals focus from the toolbar, a reply box, or the document.
     useEffect(() => {
       if (readOnly) return;
-      fieldRef.current?.focus({ preventScroll: true });
+      if (fieldRef.current) focusReviewDraft(fieldRef.current);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- open identity, not mode transitions
     }, []);
 
@@ -239,30 +246,47 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
     );
   }
 
-  /** Draft state and submission for one reply line, held by whichever part owns it. */
-  function useReplyDraft(entry: ReviewItemView | null) {
+  /** Cards can unmount on scroll. A balloon owns its own orphaned reply. */
+  function useReplyDraft(entry: ReviewItemView | null, cardKey?: string) {
     const { review, readOnly } = deps.useCardRail();
-    const [draft, setDraft] = useState('');
+    const editor = useDocxEditor();
+    const store = editor && cardKey ? replyDrafts(editor) : null;
+    const [local, setLocal] = useState('');
+    const subscribe = useCallback(
+      (notify: () => void) => (store && cardKey ? store.subscribe(cardKey, notify) : () => {}),
+      [store, cardKey]
+    );
+    const get = useCallback(
+      () => (store && cardKey ? (store.get(cardKey) ?? '') : local),
+      [store, cardKey, local]
+    );
+    const draft = useSyncExternalStore(subscribe, get, get);
+    const setDraft = useCallback(
+      (text: string) => {
+        if (store && cardKey) store.set(cardKey, text || null);
+        else setLocal(text);
+      },
+      [store, cardKey]
+    );
     const [refused, setRefused] = useState(false);
     // Taken when the reply is refused, so the sentence holds still while it shows.
     const [refusedCode, setRefusedCode] = useState<ReviewWriteRefusal['code'] | undefined>(
       undefined
     );
-    const editor = useDocxEditor();
     const submit = useCallback(() => {
       if (!entry || readOnly || draft.trim().length === 0) return;
       const landed = review.reply(entry, draft.trim());
       setRefused(!landed);
       setRefusedCode(landed || !editor ? undefined : reviewRefusalStore(editor).get()?.code);
       if (landed) setDraft('');
-    }, [entry, readOnly, draft, review, editor]);
+    }, [entry, readOnly, draft, review, editor, setDraft]);
     // The editor's store drops a refusal once its cause is gone; the notice goes with it.
     useEffect(() => {
       if (review.lastRefusal || refusedCode === undefined) return;
       setRefused(false);
       setRefusedCode(undefined);
     }, [review.lastRefusal, refusedCode]);
-    return { draft, setDraft, refused, setRefused, refusedCode, submit };
+    return { editor, cardKey, draft, setDraft, refused, setRefused, refusedCode, submit };
   }
 
   /**
@@ -282,7 +306,14 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
     const { readOnly, draftAuthor, draftAuthorInfo, draftAuthorSlot } = deps.useCardRail();
     const t = deps.useLabel();
     const fieldId = useId();
-    const { draft, setDraft, refused, setRefused, submit } = state;
+    const { editor, cardKey, draft, setDraft, refused, setRefused, submit } = state;
+    const input = useRef<HTMLInputElement>(null);
+    useBeforePaintEffect(() => {
+      const field = input.current;
+      if (!editor || !cardKey || !field) return;
+      restoreReviewFieldFocus(editor, cardKey, field);
+      return () => rememberReviewFieldFocus(editor, cardKey, field);
+    }, [editor, cardKey]);
     const refusedLabel = reviewRefusalLabelKey(state.refusedCode, 'review.replyRefused');
     const avatarUrl = draftAuthorInfo?.style?.avatarUrl;
     return (
@@ -320,6 +351,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
         ) : null}
         <input
           id={fieldId}
+          ref={input}
           data-testid="review-reply-input"
           className="docx-review__input"
           autoComplete="off"
@@ -394,8 +426,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
   function ReviewReply({ className, hidden, children }: ReviewPartProps) {
     const { review } = deps.useCardRail();
     const entry = deps.useItem();
-    // Held here, not in the line: the draft survives the card closing and reopening.
-    const state = useReplyDraft(entry);
+    const state = useReplyDraft(entry, entry ? replyDraftKey(entry) : undefined);
     if (hidden || !entry || !entry.isActive || (entry.kind === 'comment' && entry.resolved)) {
       return null;
     }

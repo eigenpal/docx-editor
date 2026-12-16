@@ -14,7 +14,7 @@ import {
   paragraphLinesPageTraversals,
   type PlacedLine,
 } from '../paragraph-lines.ts';
-import { fragmentParagraphs, mergedPredecessorsOf } from '../line-segments.ts';
+import { fragmentHolding, fragmentParagraphs, mergedPredecessorsOf } from '../line-segments.ts';
 import { paragraphFragmentsOf, type SemanticLayout } from '../semantic-records.ts';
 import type { RevisionDisplayMode } from '../revision-projection.ts';
 
@@ -56,6 +56,17 @@ const shape = (lines: readonly PlacedLine[] | undefined) =>
 const MANY = Array.from({ length: 120 }, (_, index) => plain(`paragraph ${index}`)).join('');
 
 describe('bulk paragraph reads', () => {
+  test('one caret read and subsequent range reads use the first fragment of each paragraph', () => {
+    const part = load(MANY + plain('long '.repeat(120)));
+    const layout = lay(part);
+    const ids = paragraphIds(part).reverse();
+    const fragments = layout.pages.flatMap((page) => paragraphFragmentsOf(page));
+    for (const id of [...ids, ids[0]!]) {
+      expect(fragmentHolding(layout, id)).toBe(fragments.find((f) => f.paragraphId === id)!);
+    }
+    expect(fragmentHolding(layout, 'missing')).toBeNull();
+  });
+
   test('reading every paragraph visits O(pages) pages, not paragraphs × pages', () => {
     const part = load(MANY);
     const ids = paragraphIds(part);

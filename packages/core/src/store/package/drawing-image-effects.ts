@@ -23,6 +23,61 @@ function parseLumPercent(value: string | undefined): number | null {
   return parsed === null ? null : Math.max(-100, Math.min(100, parsed / 1000));
 }
 
+/**
+ * A canvas must preserve the whole image. a:blip (CT_Blip, ECMA-376 Part 1
+ * §20.1.8.13) can repeat effects in order. The renderer has one opacity
+ * and one color operation. For example, it cannot apply a:alphaRepl
+ * (CT_AlphaReplaceEffect, §20.1.8.8) by multiplying the existing alpha.
+ */
+export function supportedCanvasEffects(blip: OoxmlElement): boolean {
+  let opacity = false;
+  let color = false;
+  for (const effect of blip.children) {
+    if (effect.kind === 'textValue') continue;
+    if (effect.namespaceUri !== DRAWINGML_MAIN_NAMESPACE_URI) return false;
+    if (effect.localName === 'extLst') {
+      // a:extLst (CT_OfficeArtExtensionList, §20.1.2.2.15) can add image layers.
+      for (const extension of effect.children) {
+        if (extension.kind === 'textValue') continue;
+        if (
+          extension.children.some(
+            (part) => part.kind !== 'textValue' && part.localName !== 'useLocalDpi'
+          )
+        )
+          return false;
+      }
+      continue;
+    }
+    const percent = (name: string, minimum: number, optional = false) => {
+      const raw = schemaAttributeValue(effect.attributes, name);
+      if (raw === undefined) return optional;
+      const value = parseDrawingPercentage(raw);
+      return value !== null && value >= minimum && value <= 100_000;
+    };
+    // a:alphaModFix (CT_AlphaModulateFixedEffect, §20.1.8.6) accepts more than
+    // 100% (ST_PositivePercentage, §22.9.2.11). A layer opacity cannot.
+    if (effect.localName === 'alphaModFix') {
+      if (opacity || !percent('amt', 0, true)) return false;
+      opacity = true;
+      continue;
+    }
+    if (color) return false;
+    color = true;
+    // a:grayscl (CT_GrayscaleEffect, §20.1.8.34), a:biLevel (CT_BiLevelEffect,
+    // §20.1.8.11), and a:lum (CT_LuminanceEffect, §20.1.8.42).
+    if (effect.localName === 'grayscl') continue;
+    if (effect.localName === 'biLevel' && percent('thresh', 0)) continue;
+    if (
+      effect.localName === 'lum' &&
+      percent('bright', -100_000, true) &&
+      percent('contrast', -100_000, true)
+    )
+      continue;
+    return false;
+  }
+  return true;
+}
+
 /** Bounded picture colour modes; projection never rewrites source media. */
 export function readBlipEffects(blip: OoxmlElement): DrawingImageEffects {
   let opacity: number | undefined;

@@ -144,6 +144,10 @@ export function listNumSignatureOf(paragraph: OoxmlElement): string {
   return signature;
 }
 
+// A change to one w:tc (CT_Tc, ECMA-376 Part 1, 17.4.65) replaces its
+// containing w:tbl. Keep the LISTNUM (§17.16.5.33) exclusion for each
+// unchanged w:tr (CT_Row, §17.4.78), including nested table content.
+const rowHasField = new WeakMap<OoxmlElement, boolean>();
 const blockHasListNum = new WeakMap<OoxmlElement, boolean>();
 
 /**
@@ -153,11 +157,20 @@ const blockHasListNum = new WeakMap<OoxmlElement, boolean>();
  * without any of them needs no paragraph scan. Most blocks of a long document have no field, and
  * this walk only tests each node's kind and name, with no field state.
  */
-function mayHoldField(block: OoxmlElement): boolean {
+function mayHoldField(block: OoxmlElement, checkRows = true): boolean {
   const stack: OoxmlNode[] = [block];
   while (stack.length > 0) {
     const node = stack.pop()!;
     if (node.kind === 'textValue') continue;
+    if (checkRows && node.kind === 'tableRow') {
+      let field = rowHasField.get(node);
+      if (field === undefined) {
+        field = mayHoldField(node, false);
+        rowHasField.set(node, field);
+      }
+      if (field) return true;
+      continue;
+    }
     if (isInstrText(node) || isFldSimple(node)) return true;
     for (const child of node.children) stack.push(child);
   }

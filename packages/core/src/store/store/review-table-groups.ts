@@ -167,7 +167,7 @@ function groupRowRevisions(
   // Only a table holding a row marker forms a group; the walk keeps to the markers' ancestors.
   const reached = ancestorIdsOf(part, rowSites.keys());
   const walk = (node: OoxmlNode, tableDepth = 0): void => {
-    if (node.kind === 'textValue' || !reached.has(node.id) || !holdsTableStructure(node)) return;
+    if (node.kind === 'textValue' || !reached.has(node.id)) return;
     if (isW(node, 'tr') && tableDepth > 1) {
       const properties = node.children.find((child) => isW(child, 'trPr'));
       if (properties && properties.kind !== 'textValue') {
@@ -282,7 +282,10 @@ function groupRowRevisions(
       }
     }
   };
-  nestedFlow(part.root);
+  // Only nested w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) with a tracked
+  // w:ins or w:del (CT_TrackChange, §§17.13.5.17, 17.13.5.12) can set
+  // pending. The ancestor walk above already identified those markers.
+  if (nestedRows.size) nestedFlow(part.root);
   items = items.map((item) => {
     const ids = revisionSiteNodeIdsOf(item);
     if (item.revisionKind !== 'structural' || !ids.length || !ids.every((id) => nestedRows.has(id)))
@@ -390,15 +393,19 @@ export function groupTableRevisions(
   sites: readonly RevisionSite[],
   locations: ReadonlyMap<string, SiteLocation>,
   order: ReadonlyMap<string, number>,
-  segmentOf: (item: ReviewRevisionItem) => string = () => ''
+  runSignatures: ReadonlyMap<string, string>,
+  boundAlignments: ReadonlySet<string>,
+  segmentOf: (item: ReviewRevisionItem) => string = () => '',
+  sortByPosition = false
 ): ReviewRevisionItem[] {
   const grouped = groupAdjacentRunFormatting(
     groupTableFormatting(
       part,
       groupCellColumns(part, groupRowRevisions(part, items, sites, locations), sites),
-      sites
+      sites,
+      boundAlignments
     ),
-    sites,
+    runSignatures,
     segmentOf
   );
   // Row markers start in property XML but nested decisions belong at row ends.
@@ -410,7 +417,8 @@ export function groupTableRevisions(
       )
       .map((site) => site.node.id)
   );
-  return rangeIds.size > 0 ||
+  return sortByPosition ||
+    rangeIds.size > 0 ||
     sites.some(
       (site) => site.parent?.localName === 'trPr' && ['ins', 'del'].includes(site.node.localName)
     )

@@ -105,6 +105,7 @@ export type CompareDocumentsEngineErrorCode =
 export interface CompareDocumentsEngineOptions {
     readonly authorName?: string;
     readonly detectFormatChanges?: boolean;
+    readonly keepOriginalRevisions?: boolean;
     readonly removeDateAndTime?: boolean;
 }
 
@@ -182,6 +183,13 @@ export type CompareDocumentsRefusalReason =
 /** The result needs a part type that the original document does not declare. */
 | 'packageStructure'
 /**
+* With `keepOriginalRevisions`: the original holds a tracked change that the compare cannot
+* keep, such as a move or a table property change, the revised document changes formatting
+* that the original records a change on, or the result does not prove that it keeps them.
+* Compare again without the option.
+*/
+| 'originalRevisions'
+/**
 * The result fails the check: accepting all changes does not give the revised text, rejecting
 * them does not give the original text, or a tracked change cannot be accepted or rejected.
 */
@@ -191,6 +199,7 @@ export type CompareDocumentsRefusalReason =
 export interface CompareDocumentsRequest {
     readonly authorName?: string;
     readonly detectFormatChanges?: boolean;
+    readonly keepOriginalRevisions?: boolean;
     readonly removeDateAndTime?: boolean;
     readonly revised: Uint8Array;
 }

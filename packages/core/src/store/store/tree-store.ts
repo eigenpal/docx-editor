@@ -47,7 +47,11 @@ import {
 } from './tree-op-content-controls.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { PROPERTY_CHANGE_WRAPPER_OF_OP } from './tree-op-tracked-properties.ts';
-import type { ContentLockPolicy, TransactionRevisionIds } from '../package/ooxml-edit.ts';
+import {
+  carryIndexToHistoryRoot,
+  type ContentLockPolicy,
+  type TransactionRevisionIds,
+} from '../package/ooxml-edit.ts';
 
 import {
   IMPORTS_REVISION_IDS,
@@ -743,7 +747,18 @@ export class TreeDocumentStore {
     }
 
     // Ops that left every part as it was change nothing: no revision, no undo step, no update.
-    if (applied === 0 || unchangedPackage(before, working)) return { ok: true, change: null };
+    if (applied === 0) return { ok: true, change: null };
+    if (unchangedPackage(before, working)) {
+      // Reapplying the same w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28)
+      // can move the index to a discarded root. Restore the original
+      // pointers before the next command reads the unchanged part.
+      for (const name of touched) {
+        const from = working.parts.get(name);
+        const to = before.parts.get(name);
+        if (from && to && from.root !== to.root) carryIndexToHistoryRoot(from.root, to.root);
+      }
+      return { ok: true, change: null };
+    }
 
     const selectionAfter = selectionAfterExplicit ? explicitSelectionAfter : opCaret;
 

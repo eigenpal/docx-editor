@@ -1,3 +1,5 @@
+import { tocContentKey } from '../store/package/toc-content-key.ts';
+import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 // Field boundaries, rather than paragraph ownership, define the generated read-only region.
 import { paragraphOffsetIndex, type OoxmlPart, type TreeDocOp } from '@docx-editor.dev/core/store';
@@ -24,15 +26,12 @@ export interface TocParagraphRange {
   readonly startsHere: boolean;
   readonly endsHere: boolean;
 }
-const cache = new WeakMap<OoxmlPart, readonly TocParagraphRange[]>();
+const cache = new FieldResultsModeMemo<object, readonly TocParagraphRange[]>();
 export function tocParagraphRanges(part: OoxmlPart): readonly TocParagraphRange[] {
-  const cached = cache.get(part);
+  const key = tocContentKey(part);
+  const cached = cache.get(key);
   if (cached) return cached;
   const tocs = detectBodyTocs(part);
-  if (tocs.length === 0) {
-    cache.set(part, []);
-    return [];
-  }
   const ranges: TocParagraphRange[] = [];
   for (const toc of tocs) {
     const field = tocFieldRange(toc);
@@ -60,16 +59,34 @@ export function tocParagraphRanges(part: OoxmlPart): readonly TocParagraphRange[
       });
     }
   }
-  cache.set(part, ranges);
+  cache.set(key, ranges);
   return ranges;
 }
-const paragraphIdCache = new WeakMap<OoxmlPart, ReadonlySet<string>>();
+// A document may have many TOC fields (ECMA-376 Part 1 §17.16.5.68).
+// Group their paragraphs once for the hover and lock checks on this revision.
+const rangesByToc = new FieldResultsModeMemo<object, Map<string, TocParagraphRange[]>>();
+export function rangesForToc(part: OoxmlPart, id: string): readonly TocParagraphRange[] {
+  const key = tocContentKey(part);
+  let groups = rangesByToc.get(key);
+  if (!groups) {
+    groups = new Map();
+    for (const range of tocParagraphRanges(part)) {
+      const list = groups.get(range.toc.id);
+      if (list) list.push(range);
+      else groups.set(range.toc.id, [range]);
+    }
+    rangesByToc.set(key, groups);
+  }
+  return groups.get(id) ?? [];
+}
+const paragraphIdCache = new FieldResultsModeMemo<object, ReadonlySet<string>>();
 /** The paragraphs that hold part of a TOC field, from {@link tocParagraphRanges}. */
 export function tocParagraphIdSet(part: OoxmlPart): ReadonlySet<string> {
-  const cached = paragraphIdCache.get(part);
+  const key = tocContentKey(part);
+  const cached = paragraphIdCache.get(key);
   if (cached) return cached;
   const ids = new Set(tocParagraphRanges(part).map((range) => range.paragraphId));
-  paragraphIdCache.set(part, ids);
+  paragraphIdCache.set(key, ids);
   return ids;
 }
 export function fullyProtectedTocParagraphs(part: OoxmlPart): ReadonlySet<string> {
@@ -420,8 +437,8 @@ export function tocRefusesParagraphFormatting(
 }
 
 export function tocControlId(toc: DetectedToc, part: OoxmlPart): string {
-  const partial = tocParagraphRanges(part).some(
-    (range) => range.toc.id === toc.id && (range.start > 0 || range.end < range.length)
+  const partial = rangesForToc(part, toc.id).some(
+    (range) => range.start > 0 || range.end < range.length
   );
   return !partial && toc.contentControlId ? toc.contentControlId : `toc:${toc.id}`;
 }

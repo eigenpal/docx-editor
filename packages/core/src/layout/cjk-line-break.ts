@@ -161,21 +161,34 @@ export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
  * Marks that never open a line after a space, so a space before one is no break opportunity
  * (UAX #14 LB13): closing brackets, `!` and `?`, and the separators `,` `.` `:` `;`. A French
  * `mot :` therefore wraps as one unit. The percent sign `%` (class PO) is held the same way.
- * A tab before them still breaks, and so does a space before a leader, a run of one mark such
- * as `.....`: a label then ends its line and the leader opens the next.
+ * A tab before them still breaks, and so does a space before a leader: a mark followed by the
+ * same mark, a period, or an ellipsis, such as `.....` or `:……`. A label then ends its line and
+ * the leader opens the next.
  */
 const GLUED_AFTER_SPACE = new Set(['!', '?', ',', '.', ':', ';', ')', ']', '}', '%']);
+
+/** Whether the mark at `text[at]` opens a leader (above). */
+const opensLeader = (text: string, at: number): boolean => {
+  const next = text[at + 1];
+  return next === text[at] || next === '.' || next === '\u2026';
+};
+
+/**
+ * In literal w:t text (CT_Text, ECMA-376 Part 1 §17.3.3.31), a period followed
+ * by an ASCII digit starts a number after a space. The space can end a line.
+ * This is a layout rule. The text element itself defines no line breaks.
+ */
+export function startsDecimal(mark: string | undefined, digit: string | undefined): boolean {
+  return mark === '.' && digit !== undefined && digit >= '0' && digit <= '9';
+}
 
 /** Whether the space that ends `candidate` holds to a mark at `text[at]` (LB13 above). */
 export const spaceHoldsToMark = (candidate: string, text: string, at: number): boolean =>
   GLUED_AFTER_SPACE.has(text[at] ?? '') &&
-  text[at + 1] !== text[at] &&
+  !opensLeader(text, at) &&
+  !startsDecimal(text[at], text[at + 1]) &&
   !candidate.endsWith('\t') &&
   ENDS_WITH_BREAKING_SPACE.test(candidate);
-
-/** {@link spaceHoldsToMark} at `at`, or at the start of `next` when `at` ends `text`. */
-export const spaceHoldsAcross = (candidate: string, text: string, at: number, next = '') =>
-  at < text.length ? spaceHoldsToMark(candidate, text, at) : spaceHoldsToMark(candidate, next, 0);
 
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
@@ -235,7 +248,11 @@ function mergeBoundaries(latin: readonly number[], cjk: readonly number[]): numb
  * A dash run breaks only after its LAST dash, mirroring how a run of spaces is one
  * boundary; a dash beside a space adds nothing the space boundary does not already give.
  */
-export function wordBoundaries(text: string, ideographic: boolean): number[] {
+export function wordBoundaries(
+  text: string,
+  ideographic: boolean,
+  breakAfterInitialHyphen = false
+): number[] {
   const boundaries: number[] = [];
   for (let index = 0; index < text.length; index += 1) {
     const ch = text[index]!;
@@ -252,10 +269,15 @@ export function wordBoundaries(text: string, ideographic: boolean): number[] {
     } else if (
       BREAK_AFTER_DASH.has(ch) &&
       index > 0 &&
-      // A dash after a space opens its word ("-word") and stays with it, except before a
-      // right-to-left letter: there the dash may end the line alone, as the reference
-      // renders "... -word" in Arabic.
-      (text[index - 1] !== ' ' || RIGHT_TO_LEFT_LETTER.test(text[index + 1] ?? '')) &&
+      // After a space, a dash can end a line before a right-to-left letter.
+      // Modern lines also allow a literal hyphen-minus in w:t (CT_Text,
+      // ECMA-376 Part 1 §17.3.3.31) before a Latin letter. A minus sign
+      // before digits and w:noBreakHyphen (CT_Empty, §17.3.3.18) stay attached.
+      (text[index - 1] !== ' ' ||
+        RIGHT_TO_LEFT_LETTER.test(text[index + 1] ?? '') ||
+        (breakAfterInitialHyphen &&
+          ch === '-' &&
+          /\p{Script=Latin}/u.test(text[index + 1] ?? ''))) &&
       index + 1 < text.length &&
       text[index + 1] !== ' ' &&
       text[index + 1] !== ZERO_WIDTH_SPACE &&
@@ -416,7 +438,9 @@ export type LineOpenDecision =
 export function lineOpenDecisionAt(
   lastEmitted: string,
   candidate: string,
-  afterIntraPieceCut: boolean
+  afterIntraPieceCut: boolean,
+  /** False under the rule `spaceBreaksBeforeClosingMark`: no space holds to a mark. */
+  spaceHoldsMarks = true
 ): LineOpenDecision {
   const opportunity =
     afterIntraPieceCut ||
@@ -437,7 +461,7 @@ export function lineOpenDecisionAt(
   // A combining mark never opens a line, even where grapheme rules end a cluster before it.
   if (marksContinue(lastUnit || undefined) && isCombiningMark(candidate.codePointAt(0)))
     return 'forbidden';
-  if (spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
+  if (spaceHoldsMarks && spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
   if (lastUnit < FIRST_IDEOGRAPHIC_UNIT && firstUnit < FIRST_IDEOGRAPHIC_UNIT) {
     // A run seam can split a combining mark, tone mark, or vowel sign from its base. Below
     // U+0300 no code point extends a cluster, so ASCII seams skip the check.

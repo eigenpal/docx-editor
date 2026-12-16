@@ -18,7 +18,7 @@
 // selector (module-level or `useCallback`); an inline selector still renders correctly,
 // it just re-primes the memo each render.
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import { useDocxEditor } from './context';
 import { deferredTick } from './deferred-notifier';
@@ -131,4 +131,25 @@ export function useEditorState<T>(
   const getServerSnapshot = useCallback(() => getSelection(LOADING_SNAPSHOT), [getSelection]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+/**
+ * Mirror an editor value that can arrive through both events and effects.
+ * Even a setter that returns the previous state can leave React work pending
+ * after every repeated key. Compare before dispatch, against the last request
+ * so that a second change before React commits can also reverse the first.
+ * @internal
+ */
+export function useMirroredState<T>(initial: T, equal: (a: T, b: T) => boolean = Object.is) {
+  const [value, setValue] = useState(() => initial);
+  const requested = useRef(initial);
+  const sync = useCallback(
+    (next: T) => {
+      if (equal(requested.current, next)) return;
+      requested.current = next;
+      setValue(() => next);
+    },
+    [equal]
+  );
+  return [value, sync] as const;
 }

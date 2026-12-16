@@ -17,17 +17,12 @@ import {
   type LegacyTableContentWidth,
 } from './legacy-table-content-width.ts';
 import type { SemanticTableRow, TableAlignment } from './semantic-table.ts';
-import type { TableBorderBox, TableBorderSide } from './table-borders.ts';
+import type { TableBorderBox } from './table-borders.ts';
+import { simpleRulePt } from './table-cell-geometry.ts';
 import { outerBandPt } from './table-spacing-band.ts';
 import type { CellWidthClaim, PreferredWidth } from './table-widths.ts';
 
-/** The painted width of a simple outer side rule; other rules have no captured geometry. */
-function simpleRulePt(side: TableBorderSide): number {
-  if (side.state !== 'edge' || (side.style !== 'single' && side.style !== 'thick')) return 0;
-  return Number.isFinite(side.widthPt) && side.widthPt > 0 ? side.widthPt : 0;
-}
-
-/** The painted widths of a table's two visual outer side rules, where they are simple. */
+/** Space reserved for the two visual outer side rules, where they are simple. */
 function outerSideRulesPt(
   borders: TableBorderBox,
   rows: readonly SemanticTableRow[],
@@ -329,14 +324,19 @@ export function resolveTableWidthPlacement(input: {
     (legacy && leading && !input.indentStated && input.propertyNodes.length === 0
       ? (rows[0]?.cells[0]?.margins.left ?? 0)
       : input.indentPt);
-  // A top-level AutoFit table without a width fits the room its leading indent leaves.
-  const autoRoomPt =
+  // For automatic w:tblW (CT_TblWidth, ECMA-376 Part 1, 17.4.63) and
+  // AutoFit w:tblLayout (CT_TblLayoutType, 17.4.52), measure the room
+  // from the leading edge. A negative w:tblInd (CT_TblWidth, 17.4.50)
+  // moves that edge into the margin and leaves the far edge in place.
+  const autoIndentPt =
     tableWidth.type === 'auto' &&
     !input.layoutFixed &&
     depth === 0 &&
     !input.floating &&
     input.alignment === 'left'
-      ? Math.max(0, indentPt)
+      ? leading
+        ? indentPt
+        : Math.max(0, indentPt)
       : 0;
   // A nested table without a width of its own may also use its outer margins in older modes.
   const nestedRoomPt = legacy ? undefined : legacyNestedAutoRoomPt(input);
@@ -369,7 +369,7 @@ export function resolveTableWidthPlacement(input: {
     ...(textBoxShift ? { textBoxBidiShiftPt: TEXT_BOX_BIDI_SHIFT_PT } : {}),
     legacy,
     tableWidth: resolvedWidth,
-    contentWidthPt: nestedRoomPt ?? (legacy?.widthPt ?? contentWidthPt) - autoRoomPt,
+    contentWidthPt: nestedRoomPt ?? (legacy?.widthPt ?? contentWidthPt) - autoIndentPt,
     claims: legacy?.gridConfirmed
       ? legacyRoundedCellClaims(
           input.claims,

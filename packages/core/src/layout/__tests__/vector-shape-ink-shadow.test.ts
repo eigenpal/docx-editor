@@ -31,6 +31,28 @@ const RECT = [
 ];
 
 describe('vector shape ink clip with shadows', () => {
+  test('a curved stroke and its shadow include the unsampled peak', () => {
+    const item = drawing({
+      subpathsEmu: [
+        [
+          { x: 0, y: 0, cubicTo: { steps: 1, x1: 0, y1: -254000, x2: 1270000, y2: -254000 } },
+          { x: 1270000, y: 0 },
+        ],
+      ],
+      subpathsClosed: [false],
+      fillHex: null,
+      fillAlpha: 1,
+      strokeHex: '4472C4',
+      strokeAlpha: 1,
+      strokeWidthEmu: 25400,
+      shadow: { dxEmu: 0, dyEmu: -25400, blurEmu: 0, hex: '000000', alpha: 0.4 },
+    });
+    const shape = { ...item.vectorShape!, overflowVisible: true as const };
+    const clip = vectorShapeInkClip({ ...item, vectorShape: shape }, BOX);
+    // Both controls sit 20 pt above the box. The peak is at 15 pt.
+    expect(clip.y).toBeCloseTo(BOX.y - 15 - 1 - 2, 6);
+  });
+
   test('a downward shadow grows the bottom by its offset and blur reach', () => {
     const clip = vectorShapeInkClip(
       drawing({

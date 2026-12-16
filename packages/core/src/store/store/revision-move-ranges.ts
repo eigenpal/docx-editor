@@ -1,3 +1,4 @@
+import { MOVE_START, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
 import { isOrHoldsMoveNode } from './revision-container-presence.ts';
@@ -21,6 +22,7 @@ const cache = new WeakMap<OoxmlNode, readonly OrdinaryMoveRange[]>();
 const containsRangeCache = new WeakMap<OoxmlNode, boolean>();
 function containsRange(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & MOVE_START)) return false;
   const cached = containsRangeCache.get(node);
   if (cached !== undefined) return cached;
   const result =
@@ -211,8 +213,11 @@ export function planOrdinaryMoves(
     own.push(range);
     byName.set(range.name, own);
   }
-  const siteIds = new Set(sites.map((site) => site.node.id));
+  // Only moves that take other records with them need a site index
+  // (w:moveFrom, w:moveTo, CT_RunTrackChange, §§17.13.5.22, 17.13.5.25).
+  let siteIds: ReadonlySet<string> | undefined;
   const selectDescendants = (node: OoxmlNode, dependencies: string[]): void => {
+    siteIds ??= new Set(sites.map((site) => site.node.id));
     if (siteIds.has(node.id)) {
       selected.add(node.id);
       dependencies.push(node.id);

@@ -28,11 +28,12 @@ import {
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
 import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
+import { endnotePropsFor, sectionEndnoteContext } from './section-endnotes.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
-import { paragraphSectionIndexOf } from './note-paragraph-section-index.ts';
+import { paragraphSectionIndexOf, referenceScope } from './note-paragraph-section-index.ts';
 import {
   customMarkFollows,
   formatNoteScopeId,
@@ -56,6 +57,7 @@ import {
 import {
   layoutNoteCached,
   noteSeparatorAreaBox,
+  noteSeparatorClearancePt,
   MAX_NOTES_LAID_OUT,
   type NoteStoryLayoutCache,
   type NoteLayoutFallbackReason,
@@ -84,7 +86,7 @@ import {
 } from './note-fragment-geometry.ts';
 import { splitNoteFragments } from './note-splitting.ts';
 import { evictsReferenceLine } from './note-eviction-guard.ts';
-import { continuedRowId } from './note-table-reference-band.ts';
+import { continuedRow } from './note-table-reference-band.ts';
 import { holdOutReserveNeed } from './note-reserve-holdout.ts';
 import { searchFootnoteReserves, type ReserveSearchState } from './note-reserve-search.ts';
 export { noteRoundBlocks } from './note-reserve-search.ts';
@@ -332,8 +334,8 @@ interface NotesPassMemo {
       readonly pageRefs: readonly PageRefHit[];
       readonly marks: NoteMarkContext;
       readonly allowOrphanDeferral: boolean;
-      /** Whether the next page opens with a split row's rest ({@link continuedRowId}). */
-      readonly nextOpening: string | null;
+      /** A different continuation can change how much room the row and its note need. */
+      readonly nextOpening: ReturnType<typeof continuedRow>;
       /**
        * The next page's content box, which decides whether a reference line may move there.
        * A resumed body pass keeps this page while the next page's reserve, and so its box,
@@ -603,13 +605,6 @@ function footnotePropsFor(
   );
 }
 
-function endnotePropsFor(input: NotesLayoutInput, sectionIndex: number): ResolvedEndnoteProperties {
-  return (
-    input.endnotePropsBySection[sectionIndex] ??
-    input.endnotePropsBySection[0] ??
-    input.documentEndnoteProps
-  );
-}
 function effectiveNoteMarkStyle(
   noteKind: NoteKind,
   styleCascade: StyleCascadeTable | undefined
@@ -638,39 +633,37 @@ function selectEachPageReservedMarkText(
   footnoteSites: readonly NoteReferenceSite[],
   endnoteSites: readonly NoteReferenceSite[]
 ): string | undefined {
+  // ECMA-376 Part 1 §17.11.19, w:numRestart (CT_NumRestart, ST_RestartNumber
+  // §17.18.74). A page can contain at most the automatic references seen so far
+  // for that kind, even if it spans sections. Count w:footnoteReference and
+  // w:endnoteReference (CT_FtnEdnRef, §§17.11.14, 17.11.7) separately.
+  const limits = new Map<ResolvedFootnoteProperties | ResolvedEndnoteProperties, number>();
+  const collect = (
+    sites: readonly NoteReferenceSite[],
+    properties: typeof footnotePropsFor | typeof endnotePropsFor
+  ) => {
+    let count = 0;
+    for (const site of sites) {
+      if (site.customMarkFollows) continue;
+      count = Math.min(count + 1, MAX_EACH_PAGE_MARK_CANDIDATES);
+      const props = properties(input, site.sectionIndex);
+      if (props.numRestart === 'eachPage') limits.set(props, count);
+    }
+  };
+  collect(footnoteSites, footnotePropsFor);
+  collect(endnoteSites, endnotePropsFor);
+  if (!limits.size) return undefined;
+
+  // Format the reachable window from w:numStart (CT_DecimalNumber, §17.11.20)
+  // using w:numFmt (CT_NumFmt, §§17.11.17–17.11.18). Keep actual marks beyond it.
   const candidates = new Set<string>();
-  for (const mark of marks.values()) {
-    if (mark && mark.length > 0) candidates.add(mark);
-  }
-
-  const sectionCount = Math.max(
-    input.footnotePropsBySection.length,
-    input.endnotePropsBySection.length,
-    1,
-    ...footnoteSites.map((site) => site.sectionIndex + 1),
-    ...endnoteSites.map((site) => site.sectionIndex + 1)
-  );
-
-  let usesEachPage = false;
-  for (let sectionIndex = 0; sectionIndex < sectionCount; sectionIndex += 1) {
-    const fn = footnotePropsFor(input, sectionIndex);
-    if (fn.numRestart === 'eachPage') {
-      usesEachPage = true;
-      for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(fn.numFmt, fn.numStart + i, fn.format);
-        if (text.length > 0) candidates.add(text);
-      }
-    }
-    const en = endnotePropsFor(input, sectionIndex);
-    if (en.numRestart === 'eachPage') {
-      usesEachPage = true;
-      for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(en.numFmt, en.numStart + i, en.format);
-        if (text.length > 0) candidates.add(text);
-      }
+  for (const mark of marks.values()) if (mark) candidates.add(mark);
+  for (const [props, limit] of limits) {
+    for (let i = 0; i < limit; i++) {
+      const text = formatNumFmt(props.numFmt, props.numStart + i, props.format);
+      if (text) candidates.add(text);
     }
   }
-  if (!usesEachPage || candidates.size === 0) return undefined;
 
   const style = effectiveNoteMarkStyle('footnote', input.styleCascade);
   let best: string | undefined;
@@ -967,7 +960,9 @@ function buildFootnoteArea(
 
   const noticeHeight = options?.continuationNotice?.flowHeight ?? 0;
   const paragraphSplitAllowed = paragraphNoteSplitsAllowed(page);
-  const textBottom = bodyFitBottomPt(page);
+  const atBottom = placement === 'pageBottom';
+  const refsOf = atBottom ? () => pageRefs : undefined;
+  const textBottom = bodyFitBottomPt(page, input.compatibilityMode, refsOf);
   const slackBudget = Math.max(0, page.contentBox.height - textBottom - separator.flowHeight);
   const columnBudget = noteColumnBudgetPt(page.contentBox.height, separator.flowHeight);
   const availableForNotes = Math.max(
@@ -1107,17 +1102,12 @@ function buildFootnoteArea(
       overRow = true;
       continue;
     }
+    const border = atBottom ? band?.floatingBorderPt : undefined;
+    const clearance = noteSeparatorClearancePt(separator, border, input.compatibilityMode);
+    const floor = Math.max(MIN_FOOTNOTE_BODY_BAND_PT, band?.bottom ?? 0);
+    const roomBelow = page.contentBox.height - floor - clearance - noticeHeight;
     const refBudget = band
-      ? Math.min(
-          availableForNotes,
-          Math.max(
-            0,
-            page.contentBox.height -
-              Math.max(MIN_FOOTNOTE_BODY_BAND_PT, band.bottom) -
-              separator.flowHeight -
-              noticeHeight
-          )
-        )
+      ? Math.min(availableForNotes, Math.max(0, roomBelow))
       : availableForNotes;
     const cap = options?.reserveBandOf ? refBudget : Math.min(refBudget, placedBudget);
     const room = Math.max(0, cap - stackHeight);
@@ -2121,7 +2111,7 @@ function computeFootnoteReservesWithPolicy(
         cached &&
         cached.marks === noteMarks &&
         cached.allowOrphanDeferral === allowOrphanDeferral &&
-        cached.nextOpening === continuedRowId(nextPage) &&
+        cached.nextOpening === continuedRow(nextPage) &&
         cached.nextBox === contentBoxToken(nextPage) &&
         pageRefsEqual(fnRefs, cached.pageRefs)
       ) {
@@ -2186,7 +2176,7 @@ function computeFootnoteReservesWithPolicy(
     if (memo && carryWasEmpty && carry.size === 0) {
       memo.pageReserve.set(page, {
         allowOrphanDeferral,
-        nextOpening: continuedRowId(nextPage),
+        nextOpening: continuedRow(nextPage),
         nextBox: contentBoxToken(nextPage),
         pageRefs: fnRefs,
         marks: noteMarks,
@@ -2212,7 +2202,7 @@ function computeFootnoteReservesWithPolicy(
   for (const page of layout.pages.slice(range?.from ?? 0, end)) {
     const needed = reserves.get(page.index) ?? 0;
     if (needed <= 0) continue;
-    const used = bodyFitBottomPt(page);
+    const used = bodyFitBottomPt(page, input.compatibilityMode, pageBottomRefsOf);
     if (used + needed > page.contentBox.height + 0.5) {
       stable = false;
       break;
@@ -2540,7 +2530,8 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
     authorFilter,
     optionsWithLists.session,
     optionsWithLists.styleCascade,
-    optionsWithLists.numberingIndex
+    optionsWithLists.numberingIndex,
+    referenceScope(notesInput, packageRefs)
   );
   const builtHits = buildPageRefHits(packageRefs, paragraphSectionIndex);
   // The session memo hands back the previous pass's hit array by identity when nothing
@@ -2571,6 +2562,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
   const session = optionsWithLists.session as LayoutSession | undefined;
   // The rounds of this walk share it; see `SemanticLayoutOptions.noteRoundContext`.
   const noteRoundContext = {};
+  const endnoteContext = sectionEndnoteContext(allHits, notesInput);
   const search = yield* searchFootnoteReserves({
     session,
     state: (notesMemo?.walk ?? null) as ReserveSearchState | null,
@@ -2600,6 +2592,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
     body: (reserves, blockLimit, follow) =>
       bodySteps({
         ...optionsWithLists,
+        ...endnoteContext,
         noteMarks,
         pageBottomReserves: reserves,
         ...(follow

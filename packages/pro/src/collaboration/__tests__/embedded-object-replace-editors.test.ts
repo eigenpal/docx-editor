@@ -482,3 +482,58 @@ test('a peer that reconnects after replacements while it was away converges', as
     cleanup();
   }
 }, 20_000);
+
+for (const remove of [false, true]) {
+  test(
+    'an object resize converges with a concurrent ' + (remove ? 'deletion' : 'text edit'),
+    async () => {
+      const { peers, mount, cleanup } = harness('embedded-resize-' + remove);
+      try {
+        const pair = await peers.pair(documentBytes());
+        const left = mount(pair.alice),
+          right = mount(pair.bob);
+        await until(() => !!left.surface && !!right.surface);
+        const paragraphId = peers.paragraphIdAt(pair.alice, 0);
+        pair.pause();
+        const id = left.query({ type: 'embeddedObjects' })[0]!.drawingNodeId;
+        expect(left.surface!.selectDrawing(id, paragraphId)).toBe(true);
+        expect(
+          left.exec({ type: 'setImageProperties', widthEmu: 40 * 12700, heightEmu: 20 * 12700 }).ok
+        ).toBe(true);
+        const range = {
+          anchor: { paragraphId, offset: remove ? 1 : 3 },
+          head: { paragraphId, offset: remove ? 2 : 3 },
+        };
+        expect(right.exec({ type: 'setSelection', range }).ok).toBe(true);
+        expect(
+          right.exec(remove ? { type: 'deleteText' } : { type: 'insertText', text: 'B' }).ok
+        ).toBe(true);
+        pair.alice.room.session.flushPendingJournals();
+        pair.bob.room.session.flushPendingJournals();
+        pair.resume();
+        const width = (editor: DocxEditorInstance) =>
+          editor.query({ type: 'embeddedObjects' })[0]?.widthPoints;
+        await until(
+          () =>
+            width(left) === width(right) &&
+            left.surface!.session.bodyText() === right.surface!.session.bodyText()
+        );
+        if (remove) expect(width(left)).toBeUndefined();
+        else expect(width(left)).toBe(40);
+        const reopened = mount(undefined, new Uint8Array(await right.save()));
+        await until(() => !!reopened.surface);
+        expect(objects(reopened)).toEqual(objects(left));
+        if (!remove) {
+          expect(left.exec({ type: 'undo' }).ok).toBe(true);
+          await until(() => width(right) === 20);
+          expect(left.exec({ type: 'redo' }).ok).toBe(true);
+          await until(() => width(right) === 40);
+          expect(right.surface!.session.bodyText()).toContain('ZB');
+        }
+      } finally {
+        cleanup();
+      }
+    },
+    20000
+  );
+}

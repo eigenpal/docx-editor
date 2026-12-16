@@ -27,6 +27,7 @@ import {
   type ReviewLabelParams,
 } from './review-context.ts';
 import { MARKER_STEP, reviewDateFormat, guardMousedown, initialsOf } from './review-shared.ts';
+import { cardInRailWindow } from '../review/rail-window.ts';
 import { repliesOf, reviewRootsOf } from '../review/review-roots.ts';
 import { ReviewListSlot } from './review-list-slot.tsx';
 import { cloneReviewCard, partitionReviewChildren } from './review-composition.tsx';
@@ -163,9 +164,9 @@ export function ReviewList({
       {roots.map((entry) => {
         const anchor = stack ? (positions?.get(entry.key) ?? entry.anchorY) : entry.anchorY;
         const top = anchor === null || anchor === undefined ? null : offset + anchor * scale;
-        // Outside the window: not rendered at all. A card the reader cannot see costs a
-        // subtree, a measurement and a transition, and two hundred of them cost a frame.
-        if (top !== null && visible && (top < visible.top || top > visible.bottom)) return null;
+        // Zoom can move the window before the page catches up. Keep the active
+        // card's focused input and selection through that transition.
+        if (!entry.isActive && !cardInRailWindow(visible, top, entry.key)) return null;
         return (
           <ReviewListSlot
             key={entry.key}
@@ -201,7 +202,7 @@ export function ReviewMarkers({
   const { review, authorSlots, authorInfo, commentMarkers } = useRail();
   const resolvedDisclosure = useResolvedDisclosure();
   const t = useReviewLabel();
-  const { roots, stackedTops } = useMemo(() => {
+  const { roots, stackedTops, bottom } = useMemo(() => {
     const entries = reviewRootsOf(review.items);
     const tops = new Map<string, number>();
     let cursor = Number.NEGATIVE_INFINITY;
@@ -211,11 +212,14 @@ export function ReviewMarkers({
       tops.set(entry.key, top);
       cursor = top + MARKER_STEP;
     }
-    return { roots: entries, stackedTops: tops };
+    return { roots: entries, stackedTops: tops, bottom: Math.max(0, cursor) };
   }, [review.items, offset, scale]);
   if (hidden) return null;
   return (
-    <div className={`docx-review__markers${className ? ` ${className}` : ''}`}>
+    <div
+      style={{ minHeight: bottom }}
+      className={`docx-review__markers${className ? ` ${className}` : ''}`}
+    >
       {roots.map((entry) => {
         const top = stackedTops.get(entry.key);
         if (top === undefined) return null;
@@ -359,41 +363,59 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
   const editor = useDocxEditor();
   const editorRef = useRef(editor);
   editorRef.current = editor;
-  const { review, allItems, byId, authorSlots, authorInfo, revisionsIn } = useRail();
+  const { review, allItems, unfilteredActivatedKey, byId, authorSlots, authorInfo, revisionsIn } =
+    useRail();
   const t = useReviewLabel();
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [anchor, setAnchor] = useState<BalloonAnchor | null>(null);
+  // An unmounted dialog drops focus on the document body. Only move focus
+  // when this balloon owns it, so another editor keeps its keyboard input.
+  const returnFocus = useCallback(() => {
+    const host = rootRef.current;
+    if (host?.contains(host.ownerDocument.activeElement)) editorRef.current?.focus();
+  }, []);
+  const [anchor, setRenderedAnchor] = useState<BalloonAnchor | null>(null);
+  // Next Change can revisit the same change before the next animation frame.
+  // Skip redundant closes, but let a close cancel an open that React has queued.
+  // ECMA-376 w:ins and w:del (CT_RunTrackChange §17.13.5.18 and §17.13.5.14),
+  // row w:ins (CT_TrackChange §17.13.5.17), w:rPrChange (CT_RPrChange §17.13.5.31).
+  const requestedAnchor = useRef<BalloonAnchor | null>(null);
+  const setAnchor = useCallback((next: BalloonAnchor | null) => {
+    if (requestedAnchor.current === next) return;
+    requestedAnchor.current = next;
+    setRenderedAnchor(next);
+  }, []);
   const navigationAnchorKeyRef = useRef<string | null>(null);
   const displayMode = useEditorState((snapshot) => snapshot.reviewDisplayMode ?? 'all-markup');
   // Whether the active item was opened on purpose (Next/Previous Change, `setActive`) rather
   // than by a caret that happened to land in it.
-  const explicit = review.activatedKey !== null;
+  const explicit = unfilteredActivatedKey !== null;
   useEffect(() => {
     navigationAnchorKeyRef.current = null;
     setAnchor(null);
-  }, [displayMode]);
+  }, [displayMode, setAnchor]);
   // Counts `reviewItemReveal` events. Next/Previous Change and `setActive` fire one on every
   // landing, the active item included, so a balloon the reader closed opens again even though
   // the active key did not move. A caret move fires none.
   const [revealCount, setRevealCount] = useState(0);
   // A change balloon that Next/Previous Change (or an announced `setActive`) opens takes the
   // focus, so a keyboard reader reaches Accept and Reject with Tab; Escape gives it back.
-  const focusPendingRef = useRef(false);
+  const pendingFocusKey = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useEditorEvent('reviewItemReveal', () => {
-    focusPendingRef.current = revisionsInRef.current === 'balloons';
+  useEditorEvent('reviewItemReveal', ({ key, pairKey }) => {
+    pendingFocusKey.current = revisionsInRef.current === 'balloons' ? (pairKey ?? key) : null;
     setRevealCount((count) => count + 1);
   });
-  const navigationActive = allItems.find((entry) => entry.isActive) ?? null;
+  // The list updates after the activation. Waiting for isActive can reopen
+  // a dismissed balloon or briefly point at the previous change.
+  const navigationActive =
+    allItems.find((entry) => (explicit ? entry.key === unfilteredActivatedKey : entry.isActive)) ??
+    null;
   const navigationActiveRef = useRef(navigationActive);
   navigationActiveRef.current = navigationActive;
   const navigationActiveKey = navigationActive?.key ?? null;
   const navigationNeedsBalloon =
     navigationActive !== null &&
     activeItemNeedsBalloon(navigationActive, review.items, review.paneOpen, revisionsIn, explicit);
-  // Whether a balloon is up, readable from the listeners without re-binding them.
-  const openRef = useRef(false);
-  openRef.current = anchor !== null;
   const revisionsInRef = useRef(revisionsIn);
   revisionsInRef.current = revisionsIn;
 
@@ -406,6 +428,7 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
   const served = entry && balloonServesRevisionKind(entry.revisionKind, revisionsIn) ? entry : null;
   const servedKeyRef = useRef<string | null>(null);
   servedKeyRef.current = served?.key ?? null;
+  const orphanRef = useRef<BalloonEntry | null>(null);
 
   useEffect(() => {
     const host = rootRef.current;
@@ -416,8 +439,12 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       rail?.offsetParent) as HTMLElement | null;
     if (!host || !rail || !scroller) return undefined;
 
+    // A user can dismiss a navigation request before its first painted frame.
+    const openOrPending = () =>
+      requestedAnchor.current !== null || navigationAnchorKeyRef.current !== null;
     const close = (): void => {
       navigationAnchorKeyRef.current = null;
+      pendingFocusKey.current = null;
       setAnchor(null);
     };
     // Capture-phase press listeners; nothing runs at pointer-movement frequency.
@@ -429,7 +456,7 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       // Pressing the balloon itself (accept, reject, the reply line) is not a dismissal.
       if (host.contains(target)) return;
       // A press keeps the focus where the reader put it.
-      focusPendingRef.current = false;
+      pendingFocusKey.current = null;
       const element = revisionElementAtPress(target, event);
       if (isHTMLElementNode(element) && scroller.contains(element)) {
         const structuralSite = element.classList.contains('docx-table-row--revision');
@@ -443,11 +470,11 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
           return;
         }
       }
-      if (openRef.current) close();
+      if (openOrPending()) close();
     };
     // Typing never happens under a change balloon. The reply line's own input is exempt.
     const onInput = (event: Event): void => {
-      if (revisionsInRef.current !== 'balloons' || !openRef.current) return;
+      if (revisionsInRef.current !== 'balloons' || !openOrPending()) return;
       if (isDomNode(event.target) && host.contains(event.target)) return;
       close();
     };
@@ -456,12 +483,10 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
     // Escape. A key that ends an IME composition is the input method's, not a dismissal.
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-      if (revisionsInRef.current !== 'balloons' || !openRef.current) return;
+      if (revisionsInRef.current !== 'balloons' || !openOrPending()) return;
       if (!isDomNode(event.target) || !scroller.contains(event.target)) return;
-      // Focus inside the balloon would land on `<body>` once it unmounts.
-      const hadFocus = host.contains(host.ownerDocument.activeElement);
+      returnFocus();
       close();
-      if (hadFocus) editorRef.current?.focus();
     };
     // BOTH press events, not mousedown alone. The surface cancels `pointerdown` when it
     // places the caret, and a cancelled pointerdown SUPPRESSES the compatibility mousedown
@@ -478,7 +503,7 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       scroller.removeEventListener('beforeinput', onInput, true);
       host.ownerDocument.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [returnFocus, setAnchor]);
 
   // Next/Previous Change (or a host's `setActive`) can activate a decision the rail does not
   // draw. The pointer path already opens the balloon on click; this mirrors that when the
@@ -491,6 +516,12 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
     if (!host || !rail || !scroller) return undefined;
 
     const active = navigationActiveRef.current;
+    // A remote decision removes the active change. Keep the local reply
+    // and its warning until the reader clears it or opens another change.
+    if (!navigationNeedsBalloon && orphanRef.current) {
+      navigationAnchorKeyRef.current = null;
+      return undefined;
+    }
     // A page click can move the caret without activating its rail-hidden format item.
     // Keep that click-opened balloon until a later press or display-mode change closes it.
     if (!active) {
@@ -509,17 +540,26 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       return undefined;
     }
 
-    // A reveal of the decision already open keeps its balloon rather than redrawing it.
-    if (openRef.current && navigationAnchorKeyRef.current === active.key) return undefined;
+    // Keep an unsent reply even when a click opened this change first.
+    if (
+      requestedAnchor.current &&
+      (navigationAnchorKeyRef.current === active.key || servedKeyRef.current === active.key)
+    ) {
+      navigationAnchorKeyRef.current = active.key;
+      return undefined;
+    }
     // Do not show the previous decision while the new painted site catches up.
+    // Keep Escape in this editor while its old dialog unmounts.
+    returnFocus();
     navigationAnchorKeyRef.current = active.key;
     setAnchor(null);
     let cancelled = false;
     const view = hostWindowOf(scroller);
     const frame = view.requestAnimationFrame(() => {
-      if (cancelled) return;
+      if (cancelled || navigationAnchorKeyRef.current !== active.key) return;
       const element = findPaintedRevisionElement(scroller, active);
       if (!element) {
+        navigationAnchorKeyRef.current = null;
         setAnchor(null);
         return;
       }
@@ -535,19 +575,25 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       cancelled = true;
       view.cancelAnimationFrame(frame);
     };
-  }, [displayMode, navigationActiveKey, navigationNeedsBalloon, revisionsIn, revealCount]);
+  }, [
+    displayMode,
+    navigationActiveKey,
+    navigationNeedsBalloon,
+    revisionsIn,
+    revealCount,
+    returnFocus,
+    setAnchor,
+  ]);
 
   // The balloon stands on painted geometry: measure it again after a repaint, a zoom change,
   // or a resize of the scroll container, or it drifts away from its text.
   const zoom = useEditorState((snapshot) => snapshot.zoom);
   const [layoutTick, setLayoutTick] = useState(0);
   const balloonOpen = anchor !== null;
-  const balloonOpenRef = useRef(balloonOpen);
-  balloonOpenRef.current = balloonOpen;
   // Only an open balloon re-measures, so a closed one does not re-render on each keystroke.
   // Opening measures anyway: the effect below runs when `balloonOpen` turns true.
   useEditorEvent('change', () => {
-    if (balloonOpenRef.current) setLayoutTick((tick) => tick + 1);
+    if (requestedAnchor.current) setLayoutTick((tick) => tick + 1);
   });
   const servedRef = useRef(served);
   servedRef.current = served;
@@ -557,10 +603,10 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
     const scroller = (rail?.closest('.docx-editor__scroll-container') ??
       rail?.offsetParent) as HTMLElement | null;
     if (!rail || !scroller) return undefined;
-    const remeasure = (): void =>
-      setAnchor((current) =>
-        current ? remeasureBalloonAnchor(current, scroller, rail, servedRef.current) : current
-      );
+    const remeasure = (): void => {
+      const current = requestedAnchor.current;
+      if (current) setAnchor(remeasureBalloonAnchor(current, scroller, rail, servedRef.current));
+    };
     // The scroller's own window: a hidden opener stops its frames.
     const view = hostWindowOf(scroller);
     let frame = view.requestAnimationFrame(remeasure);
@@ -576,7 +622,7 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       view.cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [balloonOpen, zoom, layoutTick]);
+  }, [balloonOpen, zoom, layoutTick, setAnchor]);
 
   // The sites of the open change carry a mark the stylesheet tints, again after each repaint.
   useEffect(() => {
@@ -601,13 +647,18 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
     !served && anchor !== null && revisionsIn === 'balloons' && replyDraftRef.current
       ? lastServedRef.current
       : null;
-  const orphanRef = useRef(orphan);
   orphanRef.current = orphan;
-  const onReplyDraft = useCallback((hasText: boolean) => {
-    replyDraftRef.current = hasText;
-    // A cleared line on a resolved change has nothing left to keep.
-    if (!hasText && orphanRef.current !== null) setAnchor(null);
-  }, []);
+  const onReplyDraft = useCallback(
+    (hasText: boolean) => {
+      replyDraftRef.current = hasText;
+      // A cleared line on a resolved change has nothing left to keep.
+      if (!hasText && orphanRef.current !== null) {
+        returnFocus();
+        setAnchor(null);
+      }
+    },
+    [returnFocus, setAnchor]
+  );
   useEffect(() => {
     if (served) {
       hadEntry.current = true;
@@ -617,14 +668,15 @@ export function ReviewBalloon({ className, hidden }: ReviewBalloonProps) {
       hadEntry.current = false;
       if (orphanRef.current === null) setAnchor(null);
     }
-  }, [served]);
+  }, [served, setAnchor]);
   const shownEntry = served ?? orphan;
 
   const changeBalloonKey = anchor !== null && revisionsIn === 'balloons' ? served?.key : undefined;
   useEffect(() => {
-    if (changeBalloonKey === undefined || !focusPendingRef.current) return;
-    focusPendingRef.current = false;
-    dialogRef.current?.focus({ preventScroll: true });
+    // A retiring dialog can still be mounted when the next reveal arrives.
+    if (changeBalloonKey !== pendingFocusKey.current || !dialogRef.current) return;
+    pendingFocusKey.current = null;
+    dialogRef.current.focus({ preventScroll: true });
   }, [changeBalloonKey, revealCount]);
 
   if (hidden) return null;

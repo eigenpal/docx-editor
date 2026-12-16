@@ -13,10 +13,23 @@
 // interleaved `let`s reset from three places, and the omission had no obvious home.
 
 import type { PaginatedSurface, PaginatedSurfaceState } from './paginated-surface-contract.ts';
-import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
+import type {
+  SemanticLayout,
+  SemanticSelection as SurfaceSelection,
+} from '@docx-editor.dev/core/layout';
 import { drawingSelectionIntentKey } from './group-member-selection.ts';
 import { selectionsMatch } from './docx-editor-support.ts';
 import { noteDisplayMarkOf } from './surface-note-state.ts';
+
+// Retaining the last layout in a subscriber would also retain all its pages after
+// the subscriber stops reading. The token can outlive the layout without keeping it alive.
+const layoutKeys = new WeakMap<SemanticLayout, { readonly revision: number }>();
+
+export function publishedLayoutKey(layout: SemanticLayout) {
+  let key = layoutKeys.get(layout);
+  if (!key) layoutKeys.set(layout, (key = { revision: layout.revision }));
+  return key;
+}
 
 /** The observable surface state one publish reported, reduced to comparable keys. */
 interface PublishKeys {
@@ -57,6 +70,7 @@ interface PublishKeys {
    * caret, so a page counter kept the partial total until something else moved.
    */
   pageCount: number;
+  layout: ReturnType<typeof publishedLayoutKey> | null;
   /**
    * The mark the pages show for the open note, or null when no note is open.
    *
@@ -76,6 +90,7 @@ const EMPTY: PublishKeys = {
   formatPainter: 'off/none',
   collaborationStatus: 'inactive',
   pageCount: 0,
+  layout: null,
   noteMark: null,
 };
 
@@ -90,6 +105,7 @@ export function openNoteMarkOf(surface: PaginatedSurface): string | null {
 
 function keysOf(state: PaginatedSurfaceState, surface: PaginatedSurface): PublishKeys {
   const hf = surface.headerFooterState?.();
+  const layout = surface.publishedLayout();
   return {
     selection: state.selection,
     pendingFormat: state.pendingFormat,
@@ -98,14 +114,13 @@ function keysOf(state: PaginatedSurfaceState, surface: PaginatedSurface): Publis
     formatPainter: `${state.formatPainter.mode}/${state.formatPainter.level}`,
     collaborationStatus: state.collaborationStatus,
     pageCount: state.pageCount,
+    layout: publishedLayoutKey(layout),
     noteMark: openNoteMarkOf(surface),
   };
 }
 
 /**
- * What a publish moved: nothing, only layout reads (the page count, the open note's mark, or
- * reads a host took from the last finished layout while a pass was pending), or other
- * observable state. @internal
+ * Whether a publish moved geometry, other observable state, or neither. @internal
  */
 export type PublishMove = 'nothing' | 'layout' | 'state';
 
@@ -142,8 +157,16 @@ export function createPublishSignal(): PublishSignal {
         next.collaborationStatus === last.collaborationStatus;
       // A published read (the snapshot, `isActive`) answered from the layout this pass replaced.
       const settled = surface.takeSettledPublishedRead?.() === true;
+      // Font metrics (rFonts, CT_Fonts, ECMA-376 Part 1, 17.3.2.26) can move the
+      // caret and review anchors without an edit, a pending read or a page count change.
+      // An edit already emits change. Only a second layout of the same revision needs
+      // an independent notice. A scroll or a repaint keeps the layout.
+      const reflow =
+        last.layout !== null &&
+        next.layout !== last.layout &&
+        next.layout?.revision === last.layout.revision;
       const layout =
-        settled || next.pageCount !== last.pageCount || next.noteMark !== last.noteMark;
+        reflow || settled || next.pageCount !== last.pageCount || next.noteMark !== last.noteMark;
       last = next;
       return !quiet ? 'state' : layout ? 'layout' : 'nothing';
     },
@@ -157,7 +180,7 @@ export function createPublishSignal(): PublishSignal {
 }
 
 /**
- * One layout notice (page count, open note's mark) per task, after the render that moved it.
+ * One layout notice per task, after the render that moved the geometry.
  * The relayout is still inside its render, so a host read that heard it there could commit
  * buffered typing in the middle of one.
  */

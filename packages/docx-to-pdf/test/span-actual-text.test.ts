@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { markerLogicalText } from '../src/marker-markup.ts';
 import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
@@ -17,17 +18,18 @@ const NUMBERING =
   '<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/>' +
   `<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr>${ARIAL}</w:rPr></w:lvl>` +
   '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>';
+const listParts = {
+  'word/_rels/document.xml.rels':
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
+  'word/numbering.xml': NUMBERING,
+};
 const input = docx(
   // A tab in its own run, a tab inside a run, hidden text, and a numbered paragraph.
   `<w:p>${run('Label:')}<w:r><w:rPr>${ARIAL}</w:rPr><w:tab/></w:r>${run('Value one')}</w:p>` +
     `<w:p><w:r><w:rPr>${ARIAL}</w:rPr><w:t>Name</w:t><w:tab/><w:t>Value two</w:t></w:r></w:p>` +
     `<w:p>${run('Shown ')}${run('hidden ', '<w:vanish/>')}${run('after')}</w:p>` +
     `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>${run('Item text')}</w:p>`,
-  {
-    'word/_rels/document.xml.rels':
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
-    'word/numbering.xml': NUMBERING,
-  }
+  listParts
 );
 
 async function pageStream(bytes: Uint8Array): Promise<string> {
@@ -46,29 +48,124 @@ async function pageStream(bytes: Uint8Array): Promise<string> {
 const decode = (hex: string) =>
   String.fromCharCode(...(hex.match(/.{4}/g) ?? []).map((unit) => parseInt(unit, 16)));
 
-// Extractors give a region's ActualText characters to its glyphs in order. A character with
-// no glyph of its own would move every later character onto the next glyph.
-test('each ActualText region has one character per painted glyph', async () => {
-  const stream = await pageStream((await exportPdf(input, { useSystemFonts: false })).bytes);
-  const regions = [
+function textRegions(stream: string) {
+  return [
     ...stream.matchAll(/\/Span << \/ActualText <FEFF([0-9A-Fa-f]*)> >> BDC\n([\s\S]*?)\nEMC/g),
   ].map(([, hex, body]) => ({
     text: decode(hex!),
     glyphs: [...body!.matchAll(/<([0-9A-Fa-f]{4})>/g)].length,
   }));
+}
+
+const label = (text: string) => `<w:p>${run(text)}</w:p>`;
+const table = (contents: string, position = '') =>
+  `<w:tbl><w:tblPr>${position}<w:tblW w:type="dxa" w:w="2600"/></w:tblPr>` +
+  '<w:tblGrid><w:gridCol w:w="2600"/></w:tblGrid>' +
+  `<w:tr><w:tc>${contents}</w:tc></w:tr></w:tbl>`;
+
+async function copiedText(input: Uint8Array) {
+  const result = await exportPdf(input, { useSystemFonts: false });
+  return textRegions(await pageStream(result.bytes))
+    .map((region) => region.text)
+    .join('');
+}
+
+test.each(['text', 'margin'])('copy the body before a table anchored to %s', async (anchor) => {
+  const position = `<w:tblpPr w:vertAnchor="${anchor}" w:tblpX="5000" w:tblpY="100"/>`;
+  const bytes = docx(
+    label('Start') +
+      table(label('Side') + table(label('Nested')) + '<w:p/>', position) +
+      label('Middle') +
+      table(label('Inline')) +
+      label('End')
+  );
+  expect(await copiedText(bytes)).toBe('StartMiddleInlineEndSideNested');
+});
+
+test('copy a table in a shared cell frame after the body', async () => {
+  const frame =
+    '<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="5000" w:y="2000"/>';
+  const framed = (text: string) => `<w:p><w:pPr>${frame}</w:pPr>${run(text)}</w:p>`;
+  const bytes = docx(
+    framed('Title') + table(framed('Left') + framed('Right')) + framed('Note') + label('Body')
+  );
+  expect(await copiedText(bytes)).toBe('BodyTitleLeftRightNote');
+});
+
+test('a drop cap stays with its opening text when copying the page', async () => {
+  const cap =
+    '<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="3"/></w:pPr>' +
+    run('S', '<w:sz w:val="88"/>') +
+    '</w:p>';
+  const aside = table(
+    label('Note'),
+    '<w:tblpPr w:vertAnchor="page" w:tblpX="7500" w:tblpY="2000"/>'
+  );
+  expect(await copiedText(docx(aside + cap + label('tart here')))).toBe('Start hereNote');
+});
+
+test('copy separate floating tables in order on their own page', async () => {
+  const aside = (text: string, y: number) =>
+    table(label(text), `<w:tblpPr w:vertAnchor="margin" w:tblpX="5000" w:tblpY="${y}"/>`);
+  const bytes = docx(
+    aside('First', 100) +
+      label('One') +
+      aside('Second', 1800) +
+      label('Two') +
+      '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+      aside('Third', 100) +
+      label('Next')
+  );
+  expect(await copiedText(bytes)).toBe('OneTwoFirstSecondNextThird');
+});
+
+// Extractors give a region's ActualText characters to its glyphs in order. A character with
+// no glyph of its own would move every later character onto the next glyph.
+test('each ActualText region has one character per painted glyph', async () => {
+  const stream = await pageStream((await exportPdf(input, { useSystemFonts: false })).bytes);
+  const regions = textRegions(stream);
   const texts = regions.map((region) => region.text);
   expect(texts.join('')).not.toMatch(/[\t\n\r\f]/);
   expect(texts.join('')).not.toContain('hidden');
   expect(texts).toEqual(expect.arrayContaining(['Label:', 'Value ', 'Name', 'after']));
   expect(texts).toContain('1. ');
   for (const region of regions) {
-    // The marker's trailing space keeps it apart from the text; it has no glyph.
-    const characters = region.text === '1. ' ? 2 : [...region.text].length;
     expect({ text: region.text, glyphs: region.glyphs }).toEqual({
       text: region.text,
-      glyphs: characters,
+      glyphs: [...region.text].length,
     });
   }
+});
+
+test.each([
+  ['space', 'Item', '1. '],
+  ['nothing', 'Item', '1.'],
+  ['space', ' Item', '1.'],
+] as const)(
+  'a list with suffix %s and text "%s" copies one gap at most',
+  async (suffix, item, marker) => {
+    const bytes = docx(
+      `<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr>${run(item)}</w:p>`,
+      {
+        ...listParts,
+        'word/numbering.xml': NUMBERING.replace(
+          '<w:lvlText',
+          `<w:suff w:val="${suffix}"/><w:lvlText`
+        ),
+      }
+    );
+    const output = await exportPdf(bytes, { useSystemFonts: false });
+    const regions = textRegions(await pageStream(output.bytes));
+    expect(regions).toContainEqual({ text: marker, glyphs: marker.length });
+    expect(regions.map(({ text }) => text).join('')).toBe(marker + item);
+  }
+);
+
+test('a private marker slot copies as Unicode only for a known encoding', () => {
+  expect(markerLogicalText('\uF0B7', 'Symbol', true)).toBe('• ');
+  expect(markerLogicalText('\uF0A7', 'Wingdings', false)).toBe('▪');
+  expect(markerLogicalText('\uF0B7', 'Other', false)).toBe('\uF0B7');
+  expect(markerLogicalText('1.', null, true)).toBe('1. ');
 });
 
 test('an n-ary equation region carries the operator it draws', async () => {

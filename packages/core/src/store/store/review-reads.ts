@@ -1,7 +1,8 @@
 import { answersComment } from '../package/comment-lifecycle-thread.ts';
-import { unboundTableHistories } from './revision-table-unbound-history.ts';
+import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
+import { reviewFormattingReader } from './review-run-format-groups.ts';
 import { groupTableRevisions } from './review-table-groups.ts';
 import { groupMovedRowCards } from './review-moved-row-cards.ts';
 import { structuralChangeOf } from './review-structural-details.ts';
@@ -16,11 +17,7 @@ import type { OoxmlElement, OoxmlPart } from '../package/ooxml-tree.ts';
 import { mergeParagraphBreakEdits } from './review-paragraph-breaks.ts';
 import { mergeParagraphMarkFormatting } from './review-paragraph-mark-formatting.ts';
 import { mergeConsecutiveParagraphPropertyChanges } from './review-paragraph-property-groups.ts';
-import {
-  changedLanguages,
-  changedFormatting,
-  type ReviewFormattingChange,
-} from './review-formatting.ts';
+import { type ReviewFormattingChange } from './review-formatting.ts';
 import { collectRevisionSites } from './tree-op-revisions.ts';
 import { sourcelessMoveSites } from './review-sourceless-moves.ts';
 import type { RevisionAddress } from './tree-op-types.ts';
@@ -33,8 +30,9 @@ import {
 } from './comment-reads.ts';
 import { locateSites } from './review-site-locations.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
+import { repositionTextReviews } from './review-text-change.ts';
 import { withStableCards } from './review-item-identity.ts';
-import { rememberRevisionRoot, unchangedRevisionItems } from './review-items-reuse.ts';
+import { rememberRevisionRoot, reusedRevisionItems } from './review-items-reuse.ts';
 import { deepParagraphOrderOfPart } from './review-paragraph-order.ts';
 // The vocabulary this derivation speaks — the item shapes and their pure helpers — lives in
 // `review-items.ts`, where the binding and layout lanes can reach it too.
@@ -138,41 +136,55 @@ function revisionItemsOfWith(
   part: OoxmlPart,
   dependencies: ReviewDerivationDependencies
 ): readonly ReviewRevisionItem[] {
-  const cacheable = part.root.kind !== 'paragraph';
-  if (cacheable && dependencies.retainRevisionItems) {
-    const cached = revisionItemsCache.get(part.root);
-    // The name rides along because the items embed it (`ranges[*].partName`): a root is
-    // the cache key, and serving one part's items to another part that shares the root
-    // under a different name would stamp every range with the wrong part.
-    if (cached && cached.name === part.name) {
-      rememberRevisionRoot(part);
-      return cached.items;
-    }
-    const unchanged = unchangedRevisionItems(part, (root) => {
-      const previous = revisionItemsCache.get(root);
-      return previous?.name === part.name ? previous.items : undefined;
-    });
-    if (unchanged) {
-      revisionItemsCache.set(part.root, { name: part.name, items: unchanged });
-      rememberRevisionRoot(part);
-      return unchanged;
-    }
+  if (part.root.kind === 'paragraph' || !dependencies.retainRevisionItems)
+    return computeRevisionItemsOf(part, dependencies);
+
+  const cached = revisionItemsCache.get(part.root) ?? latestBody.get(part.root);
+  // The name rides along because the items embed it (ranges[*].partName).
+  // A root shared by two different parts still needs two sets of ranges.
+  let entry = cached;
+  if (entry?.name !== part.name) {
+    const reused = reusedRevisionItems(
+      part,
+      (root) => {
+        const previous = revisionItemsCache.get(root) ?? latestBody.get(root);
+        return previous?.name === part.name ? previous.items : undefined;
+      },
+      (slice, sort) => computeRevisionItemsOf(slice, dependencies, sort)
+    );
+    const items = reused ?? withStableCards(part.name, computeRevisionItemsOf(part, dependencies));
+    entry = { name: part.name, items };
+    revisionItemsCache.set(part.root, entry);
   }
-  const computed = computeRevisionItemsOf(part, dependencies);
-  const items =
-    cacheable && dependencies.retainRevisionItems ? withStableCards(part.name, computed) : computed;
-  if (cacheable && dependencies.retainRevisionItems) {
-    revisionItemsCache.set(part.root, { name: part.name, items });
-    rememberRevisionRoot(part);
-  }
-  return items;
+  if (part.root.kind === 'document') latestBody.set(part.root, entry);
+  rememberRevisionRoot(part);
+  return entry.items;
 }
 
 /** Revision cards per part root, bounded like the site index above. */
-const revisionItemsCache = createRecentRootCache<{
+type RevisionQueue = {
   readonly name: string;
   readonly items: readonly ReviewRevisionItem[];
-}>(8);
+};
+const revisionItemsCache = createRecentRootCache<RevisionQueue>(8);
+// A document can have more header and footer stories than the cache has slots.
+// Keep the last body available to the next edit without retaining its root.
+const latestBody = createRecentRootCache<RevisionQueue>(1);
+
+/**
+ * A session can move visible ranges without asking the story to derive its
+ * decisions. Carry the unfiltered body queue separately so starting a run in
+ * another paragraph still compares two consecutive revisions. Never publish
+ * the visible queue here: it can omit hidden changes, or include comments.
+ */
+export function carryBodyRevisionItems(before: OoxmlPart, after: OoxmlPart, id: string): void {
+  const old = latestBody.get(before.root);
+  if (!old || old.name !== after.name || old.items.length < 64) return;
+  const items = repositionTextReviews(before, after, id, old.items);
+  if (!items) return;
+  latestBody.set(after.root, { name: after.name, items });
+  rememberRevisionRoot(after);
+}
 
 /** One key per distinct range: its part, and both ends. */
 function rangeKeyOf(range: ReviewRange): string {
@@ -181,7 +193,8 @@ function rangeKeyOf(range: ReviewRange): string {
 
 function computeRevisionItemsOf(
   part: OoxmlPart,
-  dependencies: ReviewDerivationDependencies
+  dependencies: ReviewDerivationDependencies,
+  sortByPosition = false
 ): readonly ReviewRevisionItem[] {
   // Sites FIRST, and the site index only when there is at least one. `locateSites` merges
   // an O(document) index per fresh root, and a structural keystroke on an untracked
@@ -222,22 +235,22 @@ function computeRevisionItemsOf(
   /** Each group's ranges by `rangeKeyOf`, built when the group takes its second site. */
   const rangeKeys = new Map<object, Set<string>>();
   const currentInlineGroup = new Map<string, string>();
-  const segments = revisionSegments(part);
-  const unboundHistories = unboundTableHistories(part, sites);
+  const segments = revisionSegments(part, sites.length);
+  const { read: readFormatting, signatures: runSignatures } = reviewFormattingReader();
+  const { unboundHistories, boundAlignments } = tableHistoryDecisions(part, sites);
   for (const site of sites) {
     // Unused history, and the legacy list history, lists as no change; bulk decisions drop it.
     if (unboundHistories.has(site.node.id) || site.node.localName === 'numberingChange') continue;
     const moveRange = moveRanges.get(site.node.id);
-    const siteText = reviewCardText(moveRange ? moveRange.content : [site.node]);
     const sourceId = wmlAttribute(site.node, 'id');
     const id = sourceId ?? `missing-${site.node.id}`;
     // `@w:author` is REQUIRED by `CT_TrackChange`, and files from other generators omit it
     // anyway. Skipping those made the revision invisible in the pane AND invisible to
     // Accept All, which then reported success over a document that still held tracked
     // markup. It is listed instead, read-only, because there is no author to resolve it as.
-    const author = wmlAttribute(site.node, 'author') ?? '';
-    const authorless =
-      wmlAttribute(site.node, 'author') === undefined && site.node.localName !== 'tblGridChange';
+    const sourceAuthor = wmlAttribute(site.node, 'author');
+    const author = sourceAuthor ?? '';
+    const authorless = sourceAuthor === undefined && site.node.localName !== 'tblGridChange';
     const date = wmlAttribute(site.node, 'date');
     const address: RevisionAddress = date === undefined ? { id, author } : { id, author, date };
 
@@ -252,6 +265,12 @@ function computeRevisionItemsOf(
     // survives: `w:pPr/w:rPr` holds the revision as a bare element, not as a wrapper kind.
     const markDirection = site.paragraphMark ? MARK_DIRECTIONS[site.node.localName] : undefined;
 
+    // Property changes such as w:rPrChange (CT_RPrChange, §17.13.5.31)
+    // have formatting summaries. Only content contributes preview text.
+    const siteText =
+      kind === 'format' || kind === 'paragraphMark'
+        ? ''
+        : reviewCardText(moveRange ? moveRange.content : [site.node]);
     const structuralChange = kind === 'structural' ? structuralChangeOf(site) : undefined;
     // A change inside an equation sits where the equation does.
     // A change inside a complex field's result sits where the field does: the field reads as
@@ -293,7 +312,7 @@ function computeRevisionItemsOf(
     const segment =
       kind === 'paragraphMark'
         ? segments.markSegmentOf(site.node.id, site.parent)
-        : segments.segmentOf(site.node.id, site.parent);
+        : segments.segmentOf(site.node.id, site.parent, own?.paragraphId);
     const sourceKey = `${sourceKeyOf(site.node, kind, address)}\u0000${segment}`;
     // Same attributes do not join text across an unchanged character.
     let key = currentInlineGroup.get(sourceKey) ?? sourceKey;
@@ -309,22 +328,22 @@ function computeRevisionItemsOf(
       key = `${sourceKey}\u0000site-${site.node.id}`;
     }
     if (kind === 'insert' || kind === 'delete') currentInlineGroup.set(sourceKey, key);
+    const formatting = readFormatting(site);
     const existing = byAddress.get(key);
     if (existing) {
       existing.siteNodeIds.push(site.node.id);
       if (structuralChange && !existing.structuralChanges?.includes(structuralChange)) {
         (existing.structuralChanges ??= []).push(structuralChange);
       }
-      if (site.propertyChange) {
+      if (formatting) {
         existing.formattingLanguages = [
-          ...new Set([...(existing.formattingLanguages ?? []), ...changedLanguages(site)]),
+          ...new Set([...(existing.formattingLanguages ?? []), ...formatting.formattingLanguages]),
         ];
         existing.formattingChanges = [
           ...new Map(
-            [...(existing.formattingChanges ?? []), ...changedFormatting(site)].map((change) => [
-              JSON.stringify(change),
-              change,
-            ])
+            [...(existing.formattingChanges ?? []), ...formatting.formattingChanges].map(
+              (change) => [JSON.stringify(change), change]
+            )
           ).values(),
         ];
       }
@@ -366,12 +385,7 @@ function computeRevisionItemsOf(
         ? { identitySuffix: `\u0000site-${site.node.id}` }
         : {}),
       ...(structuralChange ? { structuralChanges: [structuralChange] } : {}),
-      ...(site.propertyChange
-        ? {
-            formattingLanguages: changedLanguages(site),
-            formattingChanges: changedFormatting(site),
-          }
-        : {}),
+      ...formatting,
       revisionKind: kind,
       ...(markDirection ? { markDirection } : {}),
       author,
@@ -428,12 +442,21 @@ function computeRevisionItemsOf(
   // Formatting on text and on the paragraph mark it reaches is one decision.
   const firstSite = (item: ReviewRevisionItem) => revisionSiteNodeIdsOf(item)[0] ?? '';
   const tableItems = mergeParagraphMarkFormatting(
-    groupTableRevisions(part, items, sites, located, order, (item) =>
-      segments.segmentOf(firstSite(item))
+    groupTableRevisions(
+      part,
+      items,
+      sites,
+      located,
+      order,
+      runSignatures,
+      boundAlignments,
+      (item) => segments.segmentOf(firstSite(item)),
+      sortByPosition
     ),
     part,
     sites,
-    order
+    order,
+    runSignatures
   );
   // Finish inline chains before a paragraph mark connects their endpoints. Otherwise a
   // cross-paragraph group jumps past the zero-width instruction/result wrappers inside
@@ -623,27 +646,36 @@ export function collectReviewItemsWith(
   // orphaned in all the others.
   const revisions: ReviewRevisionItem[] = [];
   const anchors: ReturnType<typeof commentAnchorsOfStory> = [];
-  // With one story there is nothing to merge: the memoized per-part order IS the order,
-  // and copying it entry-by-entry was a measurable slice of every full derivation.
-  const order: ReadonlyMap<string, number> =
-    parts.length === 1 ? dependencies.deepOrder(parts[0]!) : new Map<string, number>();
   for (const part of parts) {
-    // Loops, not `push(...spread)`: a heavily tracked part yields tens of thousands of
-    // items, and spreading them as call arguments overflows the engine's argument limit.
+    // Large documents can have more items than the argument limit for spread.
     for (const item of revisionItemsOfWith(part, dependencies)) revisions.push(item);
-    for (const anchor of dependencies.commentAnchors(part)) anchors.push(anchor);
-    if (parts.length === 1) continue;
-    const merged = order as Map<string, number>;
-    const base = merged.size;
-    for (const [id, position] of dependencies.deepOrder(part)) {
-      if (!merged.has(id)) merged.set(id, base + position);
+    // A w:comment (CT_Comment, ECMA-376 Part 1, 17.13.4.2) supplies the
+    // card. A w:commentRangeStart or w:commentRangeEnd on its own cannot
+    // add one (CT_MarkupRange, Part 1, 17.13.4.4 and 17.13.4.3).
+    if (comments.length) {
+      for (const anchor of dependencies.commentAnchors(part)) anchors.push(anchor);
     }
   }
-
   const items: ReviewItem[] = linkRevisionReplies([
     ...revisions,
     ...commentItemsOf(comments, anchors, threadState),
   ]);
+  if (items.length < 2) return items;
+
+  // Build the paragraph order only when there are cards to sort.
+  let order: ReadonlyMap<string, number>;
+  if (parts.length === 1) {
+    order = dependencies.deepOrder(parts[0]!);
+  } else {
+    const merged = new Map<string, number>();
+    for (const part of parts) {
+      const base = merged.size;
+      for (const [id, position] of dependencies.deepOrder(part)) {
+        if (!merged.has(id)) merged.set(id, base + position);
+      }
+    }
+    order = merged;
+  }
   return items.sort((a, b) => reviewItemPositionRank(a, order) - reviewItemPositionRank(b, order));
 }
 

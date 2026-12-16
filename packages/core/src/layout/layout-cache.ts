@@ -1,20 +1,13 @@
+import { resetPreparedKeyScope } from './prepared-block-memo.ts';
 import { unsupportedContentOf } from './unsupported-content.ts';
+import { enableRepeatedParagraphs, clearRepeatedParagraphs } from './paragraph-repeat.ts';
 import { registerWidthAlternativeReader } from './paragraph-cache-width-reuse.ts';
 import { ParagraphCacheLru } from './paragraph-cache-lru.ts';
 import { estimatedParagraphCacheEntryBytes } from './paragraph-cache-weight.ts';
 import { registerParagraphCachePeek } from './paragraph-cache-peek.ts';
-// Reusing measured and broken lines across revisions (task 9.2).
-//
-// Breaking a paragraph into lines is the expensive half of layout: every piece is measured,
-// every word boundary tested. PLACING those lines — assigning y, cutting fragments at page
-// boundaries — is arithmetic over results already in hand. So the break is cached and the
-// placement is always redone, which keeps pagination correct after an edit anywhere above
-// while a paragraph nobody touched is never measured twice.
-//
-// A cache is only safe if its key covers everything the cached value depends on. Miss one
-// input and the editor shows geometry for a document that no longer exists — worse than no
-// cache at all, because it looks right. The key therefore spans:
-//
+// Cache line breaks separately from placement across revisions. Recompute
+// vertical positions and page boundaries when the preceding flow changes.
+// Keys include all inputs that can change a line break.
 //   CONTENT      the paragraph's text and the run properties over it
 //   PROPERTIES   the paragraph's own properties, which decide indents and alignment
 //   WIDTH        the space available, since the same text breaks differently in a narrower
@@ -44,6 +37,7 @@ import {
   XSI_NAMESPACE_URI,
 } from '../store/package/ooxml-shared.ts';
 import { keepsSubtreeMemo } from '../store/package/subtree-memo-policy.ts';
+import { createReparsedBlockMatcher } from './reparsed-block-matcher.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import { tableCellBreakKeyChunksOf } from './table-cell-break-keys.ts';
 
@@ -225,21 +219,23 @@ interface LayoutKeyMemoMap<K extends object, V> {
 }
 
 interface LayoutKeyMemoScope {
+  readonly reparsed?: (node: OoxmlNode) => OoxmlNode | undefined;
   readonly nodeDigests: LayoutKeyMemoMap<object, string>;
   readonly paragraphKeys: LayoutKeyMemoMap<object, ParagraphKeyMemo>;
 }
 
-/**
- * Content digests for live editing, shared by every live cache. A digest depends only on the
- * node's own immutable content, so two caches can never disagree about one. Sharing lets an
- * open compute them in short tasks before its first layout ({@link warmLayoutNodeDigests}).
- */
+/** All content-keyed caches can share digests of immutable nodes. */
 const liveNodeDigests = new WeakMap<object, string>();
 
-function createLayoutKeyMemoScope(retainAcrossPasses: boolean): LayoutKeyMemoScope {
+function createLayoutKeyMemoScope(
+  retainAcrossPasses: boolean,
+  byReference = false,
+  standalone = false
+): LayoutKeyMemoScope {
   return retainAcrossPasses
     ? {
-        nodeDigests: liveNodeDigests,
+        reparsed: standalone ? createReparsedBlockMatcher(layoutNodeDigest) : undefined,
+        nodeDigests: byReference ? new WeakMap<object, string>() : liveNodeDigests,
         paragraphKeys: new WeakMap<object, ParagraphKeyMemo>(),
       }
     : {
@@ -300,16 +296,6 @@ function nodeLayoutIdentity(node: OoxmlNode, scope: LayoutKeyMemoScope): string 
   const digest = layoutTokenDigest(computeNodeToken(node, scope));
   scope.nodeDigests.set(node, digest);
   return digest;
-}
-
-/**
- * Digest `nodes` into the live digest memo, so a later layout pass keys them without hashing
- * their content again. Hashing a long table's rows took about a second in the first pass.
- */
-export function warmLayoutNodeDigests(nodes: readonly OoxmlNode[]): void {
-  for (const node of nodes) {
-    if (node.kind !== 'textValue') nodeLayoutIdentity(node, sharedLayoutKeyMemoScope);
-  }
 }
 
 /** The layout digest of `node`'s content, from the live digest memo. */
@@ -546,7 +532,7 @@ export const PARAGRAPH_KEY_INPUT_ROLES = {
   'memo-identity' | 'memo-compared' | 'memo-derived'
 >;
 
-interface ParagraphKeyMemoEntry {
+export interface ParagraphKeyMemoEntry {
   readonly producerIdentity: string;
   readonly width: number;
   readonly drawingIdentity: string;
@@ -584,12 +570,12 @@ export function paragraphLayoutKey(inputs: ParagraphKeyInputs): ParagraphLayoutK
 function paragraphLayoutKeyInScope(
   inputs: ParagraphKeyInputs,
   scope: LayoutKeyMemoScope,
-  identityOf = nodeLayoutIdentity
+  identityOf = nodeLayoutIdentity,
+  exactWidth = false
 ): ParagraphLayoutKey {
-  // Width is quantized to a thousandth of a point: a width that differs by less than that
-  // cannot move a break, and keying on the raw float would miss on every scroll that
-  // recomputes it.
-  const width = Math.round(inputs.width * 1000);
+  // Preserve existing cache keys. Standalone w:tc probes (CT_Tc, ECMA-376 §17.4.65)
+  // need the exact width: the last adjusted space can absorb even a rounding residual.
+  const width = exactWidth ? inputs.width : Math.round(inputs.width * 1000);
   const drawingToken = inputs.drawingToken ?? '';
   const projectionToken = inputs.projectionToken ?? '';
   const exclusionToken = inputs.exclusionToken ?? '';
@@ -764,17 +750,34 @@ export function createParagraphLayoutCache<T>(
   return createBudgetedParagraphLayoutCache(options, DEFAULT_PARAGRAPH_CACHE_BUDGET);
 }
 
-// A byte export owns immutable nodes. Object identity distinguishes every change,
-// including two projections with the same authored id. A fresh projection may miss
-// the cache safely. Unique tokens keep retained layout keys distinct across cache clears.
-let nextExportNode = 0;
-function exportNodeIdentity(node: OoxmlNode, scope: LayoutKeyMemoScope): string {
-  let token = scope.nodeDigests.get(node);
-  if (token === undefined) {
-    token = `export-${++nextExportNode}`;
-    scope.nodeDigests.set(node, token);
-  }
+// The surface and export own immutable w:p (CT_P, ECMA-376 Part 1, 17.3.1.22)
+// and w:tbl (CT_Tbl, §17.4.37) subtrees. A change replaces the node and its
+// ancestors, even for projections with the same authored id. No tree walk is needed.
+// Keep tokens private to each cache and distinct across clears and content keys.
+let nextNodeToken = 0;
+function immutableNodeIdentity(node: OoxmlNode, scope: LayoutKeyMemoScope): string {
+  const keys = scope.nodeDigests;
+  const known = keys.get(node);
+  if (known !== undefined) return known;
+  const match = scope.reparsed?.(node);
+  const token = (match && keys.get(match)) ?? `node-${++nextNodeToken}`;
+  keys.set(node, token);
   return token;
+}
+
+/** @internal Standalone sessions match uncached geometry. Editors retain their usual width keys. */
+export function createSessionBreakCache<T>(
+  mode: 'shared' | 'local' | 'standalone' = 'local'
+): ParagraphLayoutCache<T> {
+  // A collaboration session can rebuild every w:p on attachment or reconnect.
+  // Preserve content keys there, so unchanged pages need no background reflow.
+  if (mode === 'shared') return createParagraphLayoutCache<T>();
+  return createBudgetedParagraphLayoutCache(
+    {},
+    DEFAULT_PARAGRAPH_CACHE_BUDGET,
+    immutableNodeIdentity,
+    mode === 'standalone'
+  );
 }
 
 /** Construction cache for an export that releases its incremental state after layout. */
@@ -782,7 +785,7 @@ export function createExportParagraphLayoutCache<T>(): ParagraphLayoutCache<T> {
   return createBudgetedParagraphLayoutCache(
     { retainAcrossPasses: false },
     DEFAULT_PARAGRAPH_CACHE_BUDGET,
-    exportNodeIdentity
+    immutableNodeIdentity
   );
 }
 
@@ -790,7 +793,8 @@ export function createExportParagraphLayoutCache<T>(): ParagraphLayoutCache<T> {
 export function createBudgetedParagraphLayoutCache<T>(
   options: ParagraphLayoutCacheOptions,
   budget: ParagraphLayoutCacheBudget,
-  identityOf = nodeLayoutIdentity
+  identityOf = nodeLayoutIdentity,
+  standalone = false
 ): ParagraphLayoutCache<T> {
   const softEntries =
     options.maxEntries === undefined ? Number.POSITIVE_INFINITY : Math.max(1, options.maxEntries);
@@ -801,7 +805,8 @@ export function createBudgetedParagraphLayoutCache<T>(
   const hardBytes = Math.max(softBytes, budget.hardBytes);
   const retainAcrossPasses = options.retainAcrossPasses ?? true;
   const entries = new ParagraphCacheLru<T>();
-  let keyMemoScope = createLayoutKeyMemoScope(retainAcrossPasses);
+  const byReference = identityOf === immutableNodeIdentity;
+  let keyMemoScope = createLayoutKeyMemoScope(retainAcrossPasses, byReference, standalone);
   let generation = 0;
   let retentionTick = 0;
   // Bytes written since the last retain, and the live bytes that retain named. A pass that
@@ -855,7 +860,7 @@ export function createBudgetedParagraphLayoutCache<T>(
   const cache: ParagraphLayoutCache<T> = {
     retainAcrossPasses,
     keyFor(inputs) {
-      return paragraphLayoutKeyInScope(inputs, keyMemoScope, identityOf);
+      return paragraphLayoutKeyInScope(inputs, keyMemoScope, identityOf, standalone);
     },
     get(key) {
       const entry = entries.entry(key, true);
@@ -918,11 +923,13 @@ export function createBudgetedParagraphLayoutCache<T>(
     clear() {
       clearedEntries += entries.size;
       entries.clear();
+      clearRepeatedParagraphs(cache);
       admittedBytes = 0;
       namedBytes = 0;
       // Reset both weak live-editor memos and strong one-shot memos. For byte exports this is
       // the phase boundary before review projection/publication, not merely cache housekeeping.
-      keyMemoScope = createLayoutKeyMemoScope(retainAcrossPasses);
+      if (byReference) resetPreparedKeyScope(cache);
+      keyMemoScope = createLayoutKeyMemoScope(retainAcrossPasses, byReference, standalone);
     },
 
     get stats() {
@@ -953,6 +960,11 @@ export function createBudgetedParagraphLayoutCache<T>(
       }
       return undefined;
     });
+  if (byReference) resetPreparedKeyScope(cache);
+  if (retainAcrossPasses && byReference)
+    enableRepeatedParagraphs(cache, (paragraph, key) =>
+      keyMemoScope.paragraphKeys.get(paragraph)?.entries.find((entry) => entry.key === key)
+    );
   registerParagraphCachePeek(cache, (key) => entries.get(key));
   registerParagraphCacheDiagnostics(cache, {
     snapshot() {

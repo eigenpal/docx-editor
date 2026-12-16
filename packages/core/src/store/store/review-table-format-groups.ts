@@ -1,5 +1,4 @@
 import { implicitTableRowAlignments } from './revision-table-implicit-alignment.ts';
-import { boundTableAlignments } from './revision-table-unbound-history.ts';
 import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import {
@@ -23,7 +22,8 @@ interface FormatGroup {
 export function groupTableFormatting(
   part: OoxmlPart,
   items: readonly ReviewRevisionItem[],
-  sites: readonly RevisionSite[]
+  sites: readonly RevisionSite[],
+  boundAlignments: ReadonlySet<string>
 ): ReviewRevisionItem[] {
   const supported = new Set([
     'tcPrChange',
@@ -39,7 +39,6 @@ export function groupTableFormatting(
   );
   if (!formatting.size) return [...items];
   const alignmentHistories = implicitTableRowAlignments(part, sites).tableHistories;
-  const boundAlignments = boundTableAlignments(part, sites);
   const groups: FormatGroup[] = [];
   const owner = new Map<string, FormatGroup>();
   const authorOf = (site: RevisionSite) =>

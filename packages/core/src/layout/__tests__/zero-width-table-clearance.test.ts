@@ -3,6 +3,7 @@ import { loadBody, squareWrapZone } from './float-over-table-harness.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type TextMeasurer } from '../semantic-records.ts';
 import { narrowRectangularWrapSkip } from '../narrow-wrap-clearance.ts';
+import { keptTableSkip } from '../table-float-exclusion.ts';
 import type { ExclusionZone } from '../drawing-exclusion.ts';
 
 const measurer: TextMeasurer = {
@@ -24,6 +25,20 @@ function tableZone(anchorParagraphId: string, left = 0): ExclusionZone {
     sourceKind: 'table',
   };
 }
+
+test('a kept line counts only the text-anchored table it clears', () => {
+  const table = tableZone('earlier');
+  expect(keptTableSkip([table], 12, 28)).toBe(28);
+  expect(keptTableSkip([table], 12, 30)).toBe(0);
+  expect(keptTableSkip([table], 12)).toBe(0);
+  for (const other of [
+    { ...table, pageFramedBand: true },
+    { ...table, continuedTablePart: true },
+    { ...table, sourceKind: 'frame' as const },
+  ]) {
+    expect(keptTableSkip([other], 12, 28)).toBe(0);
+  }
+});
 
 function layoutPrefix(
   control: string,

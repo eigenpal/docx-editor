@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A picture inside a drawing canvas hid the entire canvas, including its text and shapes.",
+  "after": "The editor displays supported embedded pictures with the other canvas members in their original positions.",
+  "reason": "The reader projects existing picture data into the same layers as grouped pictures. The shared tree, operations, image bytes, and saved document format stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/drawing-shape-geometry-projection.test.ts",
+    "packages/core/src/editor/__tests__/group-member-paint.test.ts",
+    "packages/pro/src/collaboration/__tests__/diagram-drawings.test.ts"
+  ],
+  "changeset": "clear-floating-tables",
+  "migration": null
+}

@@ -1,0 +1,104 @@
+import { expect, test } from 'bun:test';
+import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlElement } from '../package/ooxml-tree.ts';
+import {
+  BOOKMARK,
+  CONTROL,
+  DRAWING,
+  DESCENDANT_ID,
+  MOVE_NODE,
+  MOVE_START,
+  FIELD,
+  LINK,
+  NESTED_PARAGRAPH,
+  paragraphContentFlags,
+} from '../package/paragraph-content-flags.ts';
+
+function paragraph(inner: string): OoxmlElement {
+  const result = readOoxmlPart(
+    `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:x="urn:other"><w:body><w:p>${inner}</w:p></w:body></w:document>`,
+    { name: '/word/document.xml', contentType: 'application/xml' }
+  );
+  if (!result.ok) throw new Error('Invalid fixture');
+  const body = result.part.root.children[0];
+  const p = body?.kind === 'body' && body.children[0];
+  if (!p || p.kind !== 'paragraph') throw new Error('Missing paragraph');
+  return p;
+}
+
+test('only a paragraph with no relevant descendants can skip all scans', () => {
+  const plain = paragraph('<w:pPr/><w:r><w:t>plain text</w:t></w:r>');
+  expect(paragraphContentFlags(plain)).toBe(0);
+  expect(paragraphContentFlags(plain.children[1]!)).toBe(
+    FIELD |
+      BOOKMARK |
+      LINK |
+      DRAWING |
+      NESTED_PARAGRAPH |
+      DESCENDANT_ID |
+      MOVE_START |
+      MOVE_NODE |
+      CONTROL
+  );
+  expect(paragraphContentFlags(paragraph('<w:hyperlink w:anchor="here"/>')) & LINK).toBe(LINK);
+  expect(paragraphContentFlags(paragraph('<w:bookmarkStart w:name="here" w:id="1"/>'))).toBe(
+    BOOKMARK | DESCENDANT_ID
+  );
+  expect(paragraphContentFlags(paragraph('<w:r><w:fldChar w:fldCharType="end"/></w:r>'))).toBe(
+    FIELD
+  );
+});
+
+test('nested stories, alternate content, and unknown wrappers leave the full scans enabled', () => {
+  const outer = paragraph(
+    '<w:r><w:pict><w:txbxContent><w:p><w:pPr/><w:fldSimple w:instr="PAGE"/></w:p></w:txbxContent></w:pict></w:r>'
+  );
+  expect(paragraphContentFlags(outer)).toBe(DRAWING | NESTED_PARAGRAPH | FIELD);
+  const alternate = paragraph('<w:r><x:AlternateContent><x:fldChar/></x:AlternateContent></w:r>');
+  expect(paragraphContentFlags(alternate)).toBe(DRAWING | FIELD);
+  for (const element of ['drawing', 'object', 'pict']) {
+    expect(paragraphContentFlags(paragraph(`<w:r><w:${element}/></w:r>`)) & DRAWING).toBe(DRAWING);
+  }
+});
+
+test('the scan budget cannot turn a late marker into a negative result', () => {
+  const long = paragraph('<w:r/>'.repeat(4096) + '<w:fldSimple w:instr="PAGE"/>');
+  expect(paragraphContentFlags(long)).toBe(
+    FIELD |
+      BOOKMARK |
+      LINK |
+      DRAWING |
+      NESTED_PARAGRAPH |
+      DESCENDANT_ID |
+      MOVE_START |
+      MOVE_NODE |
+      CONTROL
+  );
+});
+
+test('a nested revision or move keeps the corresponding review scan', () => {
+  const nested = paragraph('<w:ins w:author="A" w:id="7"><w:r><w:t>text</w:t></w:r></w:ins>');
+  expect(paragraphContentFlags(nested) & DESCENDANT_ID).toBe(DESCENDANT_ID);
+  const moved = paragraph(
+    '<w:moveFromRangeStart w:id="1" w:author="A" w:name="test" w:date="2022-01-01T00:00:00Z"/>'
+  );
+  expect(paragraphContentFlags(moved) & MOVE_START).toBe(MOVE_START);
+  expect(paragraphContentFlags(moved) & MOVE_NODE).toBe(MOVE_NODE);
+});
+
+test('a move wrapper or end without a start still needs the move scan', () => {
+  for (const kind of ['moveFrom', 'moveTo', 'moveFromRangeEnd', 'moveToRangeEnd']) {
+    const node = paragraph(`<w:${kind} w:id="7" w:author="A"/>`);
+    const flags = paragraphContentFlags(node);
+    expect(flags & MOVE_NODE).toBe(MOVE_NODE);
+    expect(flags & MOVE_START).toBe(0);
+  }
+});
+
+test('the control scan covers typed wrappers, hidden controls and generic local names', () => {
+  for (const body of [
+    '<w:sdt><w:sdtContent><w:r><w:t>wrapped</w:t></w:r></w:sdtContent></w:sdt>',
+    '<w:r><w:rPr><w:vanish/></w:rPr><w:sdt/></w:r>',
+    '<x:sdt/>',
+  ])
+    expect(paragraphContentFlags(paragraph(body)) & CONTROL).toBe(CONTROL);
+});

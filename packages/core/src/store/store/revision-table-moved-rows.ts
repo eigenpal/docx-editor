@@ -50,7 +50,7 @@ const wmlAttribute = (node: OoxmlElement, name: string): string | undefined =>
   )?.value;
 
 /** The moved mark of a paragraph, when its mark properties carry exactly one. */
-function movedMarkOf(paragraph: OoxmlElement): OoxmlElement | null {
+export function movedMarkOf(paragraph: OoxmlElement): OoxmlElement | null {
   let found: OoxmlElement | null = null;
   for (const properties of paragraph.children) {
     if (properties.kind === 'textValue' || properties.localName !== 'pPr') continue;
@@ -133,6 +133,36 @@ const deletedRow = (row: OoxmlElement): boolean =>
       child.children.some((mark) => mark.kind !== 'textValue' && mark.localName === 'del')
   );
 
+// Only a nested paragraph or row, or a change to the open ranges, affects
+// this walk. A w:p (CT_P, §17.3.1.22) can contain thousands of unrelated
+// formatting decisions. Remember its relevant branches in document order.
+// Both range starts (CT_MoveBookmark, §§17.13.5.24, 17.13.5.28) and ends
+// (CT_MarkupRange, §§17.13.5.23, 17.13.5.27) can sit inside wrappers.
+const rowInputsByParagraph = new WeakMap<OoxmlElement, readonly OoxmlNode[]>();
+
+function affectsMovedRows(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    (node.kind === 'paragraph' ||
+      node.kind === 'tableRow' ||
+      node.kind === 'moveFromRangeStart' ||
+      node.kind === 'moveFromRangeEnd' ||
+      node.kind === 'moveToRangeStart' ||
+      node.kind === 'moveToRangeEnd' ||
+      node.children.some(affectsMovedRows))
+  );
+}
+
+function rowInputs(node: OoxmlElement): readonly OoxmlNode[] {
+  if (node.kind !== 'paragraph') return node.children;
+  let inputs = rowInputsByParagraph.get(node);
+  if (!inputs) {
+    inputs = node.children.filter(affectsMovedRows);
+    rowInputsByParagraph.set(node, inputs);
+  }
+  return inputs;
+}
+
 function walkMovedRows(root: OoxmlNode): Walked {
   const cached = rowCache.get(root);
   if (cached) return cached;
@@ -153,7 +183,7 @@ function walkMovedRows(root: OoxmlNode): Walked {
   const namesAtEnd = new Map<string, InnermostNames>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
-    for (const child of node.children) {
+    for (const child of rowInputs(node)) {
       if (child.kind === 'textValue') continue;
       if (child.kind === 'moveFromRangeStart' || child.kind === 'moveToRangeStart') {
         const name = wmlAttribute(child, 'name');

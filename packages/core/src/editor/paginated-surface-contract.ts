@@ -687,8 +687,8 @@ export interface PaginatedSurface
   /**
    * The insertion point at the selection head in client pixels, as the painted caret places
    * it, whether or not it paints right now. Null when the head is not on a painted page.
-   * Runs a pending layout pass first, so the geometry and a carried caret are current. Typed
-   * characters still buffered under input pressure stay buffered, as they stay unpainted.
+   * Runs a pending layout pass first, except inside readPublished, where the caller wants
+   * the last painted position. Typed characters still buffered under input pressure stay buffered.
    */
   caretClientRect(): import('../contracts/editor-highlights.ts').HighlightRect | null;
   /**

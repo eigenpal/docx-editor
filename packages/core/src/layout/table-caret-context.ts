@@ -106,6 +106,15 @@ function readTableCaretContext(
   layout: SemanticLayout,
   paragraphId: string
 ): TableCellContext | null {
+  // Most selections are outside a w:tbl (CT_Tbl, ECMA-376 Part 1, 17.4.37).
+  // Check membership before indexing w:tr rows (CT_Row, §17.4.78).
+  let location: Location | undefined;
+  for (const page of layout.pages) {
+    const candidate = contribution(page).paragraphs.get(paragraphId);
+    if (candidate && (!location || location.tableId.length < candidate.tableId.length))
+      location = candidate;
+  }
+  if (!location) return null;
   let summary = layoutSummaries.get(layout);
   if (!summary) {
     summary = new Map();
@@ -122,13 +131,6 @@ function readTableCaretContext(
     }
     layoutSummaries.set(layout, summary);
   }
-  let location: Location | undefined;
-  for (const page of layout.pages) {
-    const candidate = contribution(page).paragraphs.get(paragraphId);
-    if (candidate && (!location || location.tableId.length < candidate.tableId.length))
-      location = candidate;
-  }
-  if (!location) return null;
   const table = summary.get(location.tableId)!;
   return {
     tableId: location.tableId,

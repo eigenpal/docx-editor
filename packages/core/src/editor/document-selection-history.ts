@@ -2,6 +2,7 @@ import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { findNode, paraIdOf } from '../store/index.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { weakRefOf, type WeakRefOf } from '../store/package/weak-ref.ts';
 import { undoHistoryPosition } from '../store/store/undo-history-position.ts';
 
 interface SavedPosition {
@@ -11,6 +12,7 @@ interface SavedPosition {
 }
 interface SavedSelection {
   readonly partName: string;
+  readonly root: WeakRefOf<OoxmlPart['root']>;
   readonly anchor: SavedPosition;
   readonly head: SavedPosition;
   /** The selected picture or chart, so a step back selects it again rather than a caret. */
@@ -64,6 +66,7 @@ export class DocumentSelectionHistory {
     const selection = this.selection();
     return {
       partName: part.name,
+      root: weakRefOf(part.root),
       anchor: position(selection.anchor),
       head: position(selection.head),
       drawing: this.drawing(),
@@ -131,6 +134,13 @@ export class DocumentSelectionHistory {
   private resolve(saved: SavedSelection): SemanticSelection | null {
     const part = this.part();
     if (part.name !== saved.partName) return null;
+    // Local undo can restore the identical immutable tree. Its w:p nodes
+    // (CT_P, ECMA-376 Part 1 §17.3.1.22) still have the saved ids. A merged
+    // edit or a shared undo can supply a different tree. Resolve its stable ids below.
+    if (saved.root.deref() === part.root) {
+      const original = ({ nodeId, offset }: SavedPosition) => ({ paragraphId: nodeId, offset });
+      return { anchor: original(saved.anchor), head: original(saved.head) };
+    }
     const ids = new Map<string, string>();
     const pending = [part.root];
     while (pending.length) {

@@ -12,97 +12,61 @@ seoTitle: 'Hocuspocus server setup and room migration for DOCX collaboration'
 | --- | --- |
 | `onAuthenticate`: who can open which room | Refuses clients of another collaboration format |
 | `storage.load` and `storage.save`: where room bytes are | Checks each stored room before it becomes the live room |
-| `storage.backUp`, optional | Stores each room with a DOCX export |
-| `createRoom`, optional | Upgrades a stored room when the collaboration format changes |
+| `storage.backUp`, optional | Calls your backup method before replacing an earlier room. Without it, you must preserve the backup separately. |
+| `createRoom`, optional | Uses your initial state when storage has no room. |
 
 For every option and limit, see [Run a room server](/docs/2.x/pro/collaboration#run-a-room-server).
+
+Start with the [runnable storage examples](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#choose-room-storage) for files, SQLite, PostgreSQL, or S3. For the SDK contract and version checks, see [Store collaboration rooms](/docs/2.x/recipes/collaboration-storage).
 
 ## Quickstart
 
 ### 1. Install
 
-The Hocuspocus v4 server runs on Node.js, not on Bun.
+Use Node.js 24 and PostgreSQL 17 for this example. Install the server dependencies in your application.
 
 ```bash
-npm install @docx-editor.dev/pro yjs @hocuspocus/server
+npm install @docx-editor.dev/core @docx-editor.dev/pro yjs@13 @hocuspocus/server@4 pg@8
+npm install --save-dev @types/pg
 ```
 
 ### 2. Add storage for three values
 
-The SDK calls your storage code through `CollaborationRoomStorage`. You choose and operate the database. This SQL example assumes one writer and a coordinated shutdown. For overlapping servers, see [Check your storage implementation](#check-your-storage-implementation).
+Copy [room-storage.ts](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/storage/postgres/room-storage.ts) from the [PostgreSQL recipe](/docs/2.x/recipes/collaboration-storage#connect-postgresql-to-one-room-writer). Run its `schema` once through your database migration tool. Set `COLLAB_POSTGRES_URL` on the server.
 
-Each room has a state, a DOCX export, and the SHA-256 digest of the exported state. For example, in SQL:
-
-```sql
-create table rooms (
-  name    text primary key,
-  state   bytea not null,
-  docx    bytea,          -- The export. Null until the first export.
-  digest  text,           -- The digest that arrived with `docx`.
-  previous bytea          -- The state before the last upgrade.
-);
-```
+The table holds the room state, DOCX export, and digest of the exported state. The bridge checks the previous state before each replacement. Keep one writer per room. Finish all writes before a replacement server starts. For overlapping servers, see [Check your storage implementation](#check-your-storage-implementation).
 
 ### 3. Write the server
 
+Provide two functions from your application. Authenticate the token and authorize access to the tenant and document in `verifyDocumentAccess`. Return the original DOCX only for authorized room creation in `readInitialDocument`. Return `null` for unknown documents. Throw if a known room loses its state.
+
 ```ts
 import { Server } from '@hocuspocus/server';
-import {
-  collaborationServerExtension,
-  type CollaborationRoomStorage,
-} from '@docx-editor.dev/pro/collaboration';
+import { Pool } from 'pg';
+import { roomExtension } from './room-storage.ts';
 
-// Your database client and your access check.
-interface RoomRow {
-  state: Uint8Array;
-  docx: Uint8Array | null;
-  digest: string | null;
-}
-declare const db: { query(sql: string, values: unknown[]): Promise<RoomRow[]> };
 declare function verifyDocumentAccess(token: string, roomName: string): Promise<void>;
+declare function readInitialDocument(roomName: string): Promise<Uint8Array | null>;
 
-const storage: CollaborationRoomStorage = {
-  async load(name) {
-    const [room] = await db.query('select state, docx, digest from rooms where name = $1', [name]);
-    if (!room) return null;
-    const exported =
-      room.docx && room.digest ? { docx: room.docx, stateDigest: room.digest } : null;
-    return { state: room.state, export: exported };
-  },
-
-  async save(name, { state, export: exported }) {
-    // `exported` is null when this store has no new export: keep the stored one.
-    await db.query(
-      `insert into rooms (name, state, docx, digest) values ($1, $2, $3, $4)
-       on conflict (name) do update set
-         state = excluded.state,
-         docx = coalesce(excluded.docx, rooms.docx),
-         digest = coalesce(excluded.digest, rooms.digest)`,
-      [name, state, exported?.docx ?? null, exported?.stateDigest ?? null]
-    );
-  },
-
-  async backUp(name, state) {
-    await db.query('update rooms set previous = $2 where name = $1', [name, state]);
-  },
-};
+const connectionString = process.env.COLLAB_POSTGRES_URL;
+if (!connectionString) throw new Error('Set COLLAB_POSTGRES_URL on the server.');
+const pool = new Pool({ connectionString });
+pool.on('error', () => console.warn('Check the PostgreSQL connection.'));
 
 const server = new Server({
   port: 1234,
   async onAuthenticate({ token, documentName }) {
     await verifyDocumentAccess(token, documentName);
   },
-  extensions: [
-    collaborationServerExtension({
-      storage,
-      onEvent: (event) => console.log(JSON.stringify(event)),
-    }),
-  ],
+  extensions: [roomExtension(pool, readInitialDocument)],
+  async onDestroy() {
+    await pool.end();
+  },
 });
 await server.listen();
 ```
 
-Write the state and the export in one statement, as the sample does. If your storage cannot, write the state first.
+The example writes state and export in one statement. An update without a DOCX keeps the previous export and its digest.
 
 ### 4. Connect the client
 
@@ -115,7 +79,7 @@ const { document, modules, session, error } = useHocuspocusCollaboration({
     roomId,
     token,
     identity: { actorId, name },
-    bootstrap: { kind: 'create-or-join', document: bytes },
+    bootstrap: { kind: 'join' },
   },
 });
 ```
@@ -126,7 +90,7 @@ For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/colla
 
 1. Deploy clients of a release that has the extension. A server with the extension refuses clients that send no `collaborationFormat` parameter. If you cannot update all clients first, see [Admit earlier clients during a rollout](/docs/2.x/pro/collaboration#admit-earlier-clients-during-a-rollout).
 1. Add the export and the digest to your room storage.
-1. Write `load`, `save`, and `backUp` as the quickstart shows.
+1. Implement `load`, `save`, and `backUp` as shown in the [storage recipe](/docs/2.x/recipes/collaboration-storage).
 1. Remove your own room code, as the following table lists.
 1. Deploy the server on the same release and collaboration format as before.
 
@@ -152,15 +116,21 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 - Implement `list` to backfill exports on startup. Run `backfillExports()` and check the failure count before changing formats.
 - Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
+A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
+
+From format `1.6.6.2`, `rooms-drained.unsupported` counts connected clients without the drain protocol. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
+
 A drain cannot protect disconnected clients or guarantee storage after a crash. Keep the editor open so users can save a local copy before reloading.
 
 ### Check your storage implementation
 
-Use the [storage check](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/check-storage.ts) with a disposable database. It checks competing owners, conflicting saves, stale writers, room listing, and stored exports after reopening. Run it against each storage implementation you support. Also test failure and restart across your actual server processes.
+For implementations with room holds and listing, use the [storage check](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/check-storage.ts) with a disposable database. It checks competing owners, conflicting saves, stale writers, room listing, and stored exports after reopening. For the single-writer PostgreSQL and S3 examples, run `node scripts/collaboration/storage/probe.mjs postgres s3` from the repository root. Also test failure and restart across your actual server processes.
 
 The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
 
-When a client cannot reconnect, keep its room on the previous format. Offer a local DOCX download during the wait. Never replay updates into a different room generation.
+The SQLite example supports one previous format per recovery run. It waits up to 90 seconds for reconnects. The parent stops the recovery server after 120 seconds. If the database has several pending formats, restore each with its matching build before you continue.
+
+If a participant is missing, keep the room on its previous format. Route the original tab back to that build and retry recovery with the same database. Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
 
 ## Deploy a release that changes the format
 
@@ -168,9 +138,9 @@ Most releases keep the collaboration format, and you deploy them as any other re
 
 ### Upgrade with the bridge
 
-The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. Older tabs cannot confirm that they sent their edits.
+The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. For format `1.5.5.1`, the bridge starts with `2.45.0`. Tabs on `2.44.0` and earlier cannot confirm a drain. Ask users to save unsent edits and reload those tabs before the format change.
 
-1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep a backup and a current export for each room.
+1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep an independent backup and a current export for each room. For inactive rooms, run [the export job](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once) with the bridge. Check for failures before continuing.
 2. Route each room to one owner. Stop new connections to the retiring server and request a drain.
 3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. An equal count in `rooms-drained` covers only connected participants that support the protocol.
 4. Let the replacement server load and verify each room on first access. Monitor `room-upgraded` and `room-upgrade-refused`.
@@ -221,15 +191,17 @@ declare const metrics: { count(name: string, labels: Record<string, string>): vo
 export function onEvent(event: CollaborationServerEvent): void {
   const reason = event.type === 'room-upgrade-refused' ? event.reason : '';
   metrics.count('collaboration_room_events', { type: event.type, reason });
-  if (event.type !== 'room-upgraded') console.warn(JSON.stringify(event));
+  if (event.type !== 'room-upgraded' || event.backup === 'not-configured' || event.hidden > 0) {
+    console.warn(JSON.stringify(event));
+  }
 }
 ```
 
 | Event `type` | Meaning | Action |
 | --- | --- | --- |
-| `room-upgraded` | The server upgraded a stored room. | None, when `hidden` is 0. |
-| `rooms-drained` | The server requested confirmation before shutdown. | Compare `asked` and `answered`. Keep the previous build available if a tab did not answer. |
-| `room-upgrade-deferred` | Another server holds the room. | Wait for release. Check routing and lease renewal if this repeats. |
+| `room-upgraded` | The server upgraded a stored room. | Inspect `hidden`. If `backup` is `not-configured`, verify your independent backup. The value `completed` means the adapter finished `backUp`. |
+| `rooms-drained` | The server requested confirmation before shutdown. | Check `unsupported` and compare `answered` with `asked`. Keep the previous build available for missing or incompatible clients. |
+| `room-upgrade-deferred` | Another server holds the room, or a lock operation is pending. | Check `heldBy`. For this server, check pending renewals and releases. For another server, check routing and wait for release. |
 | `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
 | `room-export-backfilled` | The server created a missing or outdated export. | No action required. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
@@ -245,7 +217,7 @@ A refused upgrade leaves the room unchanged in storage. `reason` says why:
 | `stale-export` | The server stopped before it exported the last state. | Migrate the room in a job. |
 | `too-large` | The state is larger than `maxUpgradeStateBytes`, 64 MiB by default. | Migrate the room in a job, or raise the limit. |
 | `check-failed` | The upgraded room differs from the export. | Read `changedParts` in the event, and report the defect. |
-| `error` | The state or the export cannot be read. | Act on `code`. |
+| `error` | A read or backup failed. | For `backup-failed`, restore backup access and verify the original state before retrying. For other codes, check the state and export. |
 | `disabled` | `upgradeOnLoad` is `false`. | Migrate the room in a job. |
 
 The job exports each room with the earlier release and migrates it with the target release. See [Migrate rooms on a server](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
@@ -258,7 +230,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 
 | Code on the client | Cause | Fix |
 | --- | --- | --- |
-| `room-upgrade-pending` | The room is draining, recovering, or waiting for another server to release it. | Keep the tab open. Retry if the initial join times out. |
+| `room-upgrade-pending` | The room is draining, recovering, or waiting for a storage lock or a pending release. | Keep the tab open. Retry if the initial join times out. |
 | `collaboration-server-outdated` | The server needs an update. | Wait for the server deployment. Retry if the initial join times out. |
 | `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |

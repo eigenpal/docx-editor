@@ -1,3 +1,4 @@
+import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
 import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
 import { rowMoveDecision } from './revision-moved-row-decision.ts';
@@ -7,11 +8,11 @@ import {
   isInertMarker,
 } from './revision-marker-content.ts';
 import { retainedNestedRowSites } from './revision-table-preserve-nested.ts';
-import { unboundTableHistories } from './revision-table-unbound-history.ts';
-import { keepAlignmentRows } from './revision-table-alignment-rows.ts';
+import { tableHistoryDecisions } from './revision-table-unbound-history.ts';
+import { alignedTables, keepAlignmentRows } from './revision-table-alignment-rows.ts';
 import { trimDecidedExceptions } from './revision-row-exceptions.ts';
 import { restoreDecisionEmptiedControls } from './content-control-prompt-restore.ts';
-import { syncDecidedControlStates } from './content-control-decision-state.ts';
+import { decidedControls, syncDecidedControlStates } from './content-control-decision-state.ts';
 import { implicitTableRowProperties } from './revision-table-implicit-height.ts';
 import { ordinaryMoveRanges, planOrdinaryMoves } from './revision-move-ranges.ts';
 import {
@@ -170,13 +171,13 @@ const subtreeSitesCache = new WeakMap<OoxmlNode, readonly RevisionSite[]>();
  * Every revision-bearing element in the part, with the classification that decides whether it
  * can be resolved.
  *
- * One walk, so accept-all does not pay a traversal per revision — and paragraphs the last
- * commit did not touch are answered from {@link paragraphSitesCache} rather than re-walked.
+ * Reuse unchanged paragraphs and tables from subtreeSitesCache.
  */
 function collectRevisionSitesIn(
   part: OoxmlPart,
   scopeRootId?: string,
-  retainAcrossReads = true
+  retainAcrossReads = true,
+  presenceOnly = false
 ): RevisionSite[] {
   const sites: RevisionSite[] = [];
   const visit = (
@@ -186,6 +187,7 @@ function collectRevisionSitesIn(
     nesting: number
   ): void => {
     if (node.kind === 'textValue') return;
+    if (presenceOnly && sites.length) return;
     // Paragraphs, tables, and rows own the parents needed to classify their revision sites.
     // A row's structural markers sit inside its properties or cells, so an unchanged row
     // need not rescan those children after another row changes. Zero nesting makes its
@@ -195,12 +197,22 @@ function collectRevisionSitesIn(
       node.kind === 'table' ||
       (node.kind === 'tableRow' && nesting === 0)
     ) {
+      // Non-style sites require w:id below. Move ranges have an independent
+      // scan after this walk, even for an unaddressed marker.
+      if (
+        node.kind === 'paragraph' &&
+        retainAcrossReads &&
+        part.root.localName !== 'styles' &&
+        !(paragraphContentFlags(node) & DESCENDANT_ID)
+      )
+        return;
       const cached = retainAcrossReads ? subtreeSitesCache.get(node) : undefined;
       if (cached) {
         // A plain loop, not a spread: spreading is bounded by the engine's argument-count
         // limit, and one adversarial table can legally hold more tracked markers than that
         // — the first walk would succeed and every cache hit after it would throw.
-        for (const site of cached) sites.push(site);
+        if (presenceOnly && cached.length) sites.push(cached[0]!);
+        else for (const site of cached) sites.push(site);
         return;
       }
       const before = sites.length;
@@ -208,6 +220,7 @@ function collectRevisionSitesIn(
       // wherever that node sits. Nothing is lost: a content revision cannot enclose a
       // paragraph, so a content site's depth inside its paragraph IS its depth.
       for (const child of node.children) visit(child, node, parent, 0);
+      if (presenceOnly && sites.length) return; // Never publish a partial subtree.
       const own = sites.slice(before);
       if (retainAcrossReads) subtreeSitesCache.set(node, own);
       return;
@@ -304,6 +317,7 @@ function collectRevisionSitesIn(
   const root = scopeRootId === undefined ? part.root : findNode(part, scopeRootId);
   if (root !== null) {
     visit(root, null, null, 0);
+    if (presenceOnly && sites.length) return sites;
     for (const range of ordinaryMoveRanges(root))
       sites.push({
         node: range.start,
@@ -319,6 +333,10 @@ function collectRevisionSitesIn(
       sites.push(...lockedRowMoveSites(root));
   }
   return sites;
+}
+
+export function hasRevisionSite(part: OoxmlPart): boolean {
+  return collectRevisionSitesIn(part, undefined, true, true).length !== 0;
 }
 
 /** Every revision-bearing element in the part. */
@@ -395,7 +413,7 @@ export function revisionStructuralReach(
   }
   const moves = planOrdinaryMoves(
     options?.scopeRootId ? scopedRevisionRoot(part, options.scopeRootId)! : part.root,
-    collectRevisionSitesIn(part, options?.scopeRootId),
+    reachSites,
     new Set(matched.map((site) => site.node.id)),
     action
   );
@@ -741,7 +759,7 @@ export function resolveRevisions(
     return { ok: false, reason: 'invalid-property-value' };
   }
   const sites = collectRevisionSitesIn(part, options?.scopeRootId);
-  const unboundHistories = unboundTableHistories(part, sites);
+  const { unboundHistories, boundAlignments } = tableHistoryDecisions(part, sites);
   const retainedRows = retainedNestedRowSites(part, sites, action);
   let matched = matchingRevisionSites(
     sites,
@@ -946,11 +964,15 @@ export function resolveRevisions(
   if (rebuilt.length !== 1 || root === undefined || root.kind === 'textValue') {
     return { ok: false, reason: 'tree-invariant' };
   }
-  const replaced = replaceChildren(part, part.root.id, root.children, options);
+  // Read w:tblPrChange (CT_TblPrChange, §17.13.5.34) and its rows
+  // before replaceChildren transfers the index to the edited root.
+  const rowHistory = alignedTables(part, boundAlignments);
   const decided = new Set(matched.map((site) => site.node.id));
+  const controls = decidedControls(part, decided);
+  const replaced = replaceChildren(part, part.root.id, root.children, options);
   const kept = new Set(rejected.map((site) => site.node.id));
   const aligned =
-    replaced.ok && keepAlignmentRows(part, sites, kept, action, replaced.part, options);
+    replaced.ok && keepAlignmentRows(rowHistory, kept, action, replaced.part, options);
   const trimmed = aligned && trimDecidedExceptions(part, rejected, aligned, options);
   const settled = trimmed && rowMoves.settle(trimmed, plan.mint, options);
   if (!settled) {
@@ -959,8 +981,7 @@ export function resolveRevisions(
   return {
     ok: true,
     part: syncDecidedControlStates(
-      part,
-      decided,
+      controls,
       restoreDecisionEmptiedControls(part, decided, settled, options),
       options
     ),

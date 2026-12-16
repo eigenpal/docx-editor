@@ -4,8 +4,7 @@
 // The write rides the lifecycle lane that document protection and watermarks use, so it is one
 // undo step and reaches other participants as an ordinary settings-part change. A settings
 // change has no tracked form, so suggesting mode writes it directly. The style cascade keys on
-// the settings part (`document-style-deps.ts`), so the next layout pass hyphenates or keeps
-// words whole at once.
+// the settings part (`document-style-deps.ts`), so the next layout pass applies the setting.
 
 import type { ExecResult } from '../contracts/editor.ts';
 import { autoHyphenationWriteChanges } from '../store/package/settings-write.ts';

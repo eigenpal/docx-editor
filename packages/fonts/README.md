@@ -40,7 +40,7 @@ The package ships Caladea 1.002, which keeps the advance widths and line height 
 
 ## Fallback faces
 
-A document can name a font that no source supplies, or use a character that its font lacks. `packagedFonts()` then serves a fallback face, and PDF export from `@docx-editor.dev/docx-to-pdf` uses the same face. The editor and the exported PDF therefore break lines at the same places.
+The editor uses fallback fonts for missing families or characters. Configure the same optional fonts for PDF export to keep line breaks consistent.
 
 | Text | Fallback face |
 | --- | --- |
@@ -48,18 +48,36 @@ A document can name a font that no source supplies, or use a character that its 
 | Cambria Math, mathematical operators and letters | Noto Sans Math |
 | Symbols, a missing symbol family | Noto Sans Symbols 2 |
 | Arabic | Noto Sans Arabic |
-| Emoji | Twemoji Mozilla, then Noto Emoji |
+| Emoji with [`emojiFonts()`](#load-emoji-fonts-on-demand) | Twemoji Mozilla, then Noto Emoji |
 
 - A fallback face loads when the document's text needs it. A document whose fonts cover its text loads none.
 - A family that the browser has installed keeps its own face.
 - The font notice lists a family that renders in a fallback face with different widths.
-- To turn off the symbol, mathematics, Arabic, and emoji faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them. Such a character then draws in a font that the browser picks, and its line can differ from PDF export.
+- To turn off the symbol, mathematics, and Arabic faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them. Such a character then draws in a font that the browser picks, and its line can differ from PDF export.
 - For Chinese, Japanese, and Korean text, add `cjkFonts()` from `@docx-editor.dev/fonts-cjk`.
-- `GLYPH_FALLBACK_FACE_FAMILIES` lists the symbol, mathematics, Arabic, and emoji families.
+- `GLYPH_FALLBACK_FACE_FAMILIES` lists the symbol, mathematics, and Arabic families.
 
 `defaultFonts()` and `loadDefaultFonts()` load no fallback face. A custom resolver gets the same behavior when it serves these families under their own names.
 
 `loadDefaultFonts()` and `defaultFonts()` load five package defaults: Calibri, Cambria, Times New Roman, Arial, and Courier New. To include Century Gothic and Segoe UI, pass `families: ALL_DEFAULT_FONT_FAMILIES`. Their substitutes add about 709 KB and 88 KB. Alternatively, `packagedFonts()` and `googleFonts()` load them from packaged assets when the document requests them.
+
+## Load emoji fonts on demand
+
+`packagedFonts()` excludes Twemoji Mozilla and Noto Emoji. Add `emojiFonts()` to load them from jsDelivr as needed. Include `@docx-editor.dev/fonts/licenses/EMOJI-NOTICES.txt` in your app’s notices.
+
+```ts
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
+
+const fonts = useFonts(packagedFonts(), googleFonts(), emojiFonts());
+```
+
+To host both files yourself, run this command and use `emojiFonts({ source: '/fonts' })`.
+
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts --emoji-only
+```
+
+The command includes the license notices. For PDF export, [use `prepareEmojiFonts()` from Node.js](https://www.docx-editor.dev/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export).
 
 ## Default family names
 
@@ -315,11 +333,11 @@ From the repository root, run `bun run check:google-catalog` to check the commit
 
 ## Licenses
 
-The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. Caladea uses the Apache License 2.0. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
+The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. Caladea uses the Apache License 2.0. TeX Gyre Adventor uses the GUST Font License. The package code uses Apache-2.0.
 
-Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100.
+Noto Sans Arabic is a static instance generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100.
 
-Twemoji Mozilla is the v0.7.0 release with added ligatures, and its artwork is unchanged. The release draws an emoji sequence that contains U+FE0F from one `ccmp` ligature that includes U+FE0F, for example a keycap such as 1️⃣ or a ZWJ sequence such as 🏳️‍🌈. Chrome does not form those ligatures, so the sequence draws as its separate component glyphs, and a keycap draws blank. For each ligature that contains U+FE0F, the packaged face adds each variant with one or more U+FE0F components omitted, mapped to the same glyph, so Chrome and Safari form both bare and minimally qualified sequences. `scripts/derive-twemoji-mozilla.py` makes this change with FontTools 4.69 and reproduces the packaged file. This is a change to the material under CC BY 4.0.
+[Emoji font notices](licenses/EMOJI-NOTICES.txt) include the Twemoji attribution, ligature changes, and licenses for both downloads.
 
 The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
 

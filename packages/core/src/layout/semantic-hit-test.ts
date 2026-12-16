@@ -80,7 +80,7 @@ import {
 } from './hit-test-blocks.ts';
 import { paragraphContentBounds } from './paragraph-content-bounds.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
-import { bottomToTopCaretInLayout, pointInBottomToTopCell } from './table-cell-text-direction.ts';
+import { verticalCellCaretInLayout, pointInVerticalCell } from './table-cell-text-direction.ts';
 import { hitIndex, type MergedCellOrigin } from './semantic-hit-index.ts';
 
 /** A point in the coordinate space named by the function taking it. */
@@ -173,7 +173,7 @@ interface HitContext {
 }
 
 function bottomToTopHit(layout: SemanticLayout, hit: SemanticHit | null): SemanticHit | null {
-  return hit ? { ...hit, caret: bottomToTopCaretInLayout(layout, hit.caret) } : null;
+  return hit ? { ...hit, caret: verticalCellCaretInLayout(layout, hit.caret) } : null;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1045,7 +1045,10 @@ function prefixWidth(span: StyleSpanRecord, utf16: number, measurer: TextMeasure
           styleForFontSlot(span.style, span.fontSlot),
           measurer
         );
-  const width = span.lineEndWhitespace ? Math.min(measured, span.box.width) : measured;
+  // w:spacing (CT_SignedTwipsMeasure, ECMA-376 Part 1 §17.3.2.35)
+  // can leave part of the final gap outside the line. Stop at its edge.
+  const endGap = span.style.characterSpacingPt > 0 && utf16 === span.text.length;
+  const width = span.lineEndWhitespace || endGap ? Math.min(measured, span.box.width) : measured;
   widths.set(utf16, width);
   return width;
 }
@@ -1424,8 +1427,9 @@ function resolveTable(
     // the padding is outside every block box, so the nearest-block rule picks the block beside
     // it and the line clamp finishes the job — bottom padding lands at the end of the last
     // block.
-    const cellPoint =
-      cell.textDirection === 'btLr' ? pointInBottomToTopCell(point, cell.box) : point;
+    const cellPoint = cell.textDirection
+      ? pointInVerticalCell(point, cell.box, cell.textDirection === 'tbRl')
+      : point;
     const hit = resolveBlocks(cell.blocks, cellPoint, context, address);
     if (hit) return hit;
   }

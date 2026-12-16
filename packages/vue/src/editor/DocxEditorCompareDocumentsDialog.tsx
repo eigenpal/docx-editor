@@ -40,6 +40,12 @@ export interface CompareDocumentsDialogValues {
    * custom part sets it with `setValue('removeDateAndTime', true)`.
    */
   readonly removeDateAndTime: boolean;
+  /**
+   * Keep the open document's tracked changes and record the differences on top of them.
+   * Default `false`: the compare treats them as accepted. The preset shows its control only
+   * when the open document has tracked changes, and the request sets it only then.
+   */
+  readonly keepOriginalRevisions: boolean;
 }
 const composition = createDialogComposition<CompareDocumentsDialogValues>('CompareDocumentsDialog');
 /** Compare documents draft and actions. @public */
@@ -58,7 +64,10 @@ export interface UseCompareDocumentsDialogReturn extends UseDialogReturn<Compare
   readonly cancelable: Readonly<Ref<boolean>>;
   /** A message that is not an error, such as that the documents have no differences. */
   readonly notice: Readonly<Ref<string | undefined>>;
-  /** Whether the open document has tracked changes, which the compare treats as accepted. */
+  /**
+   * Whether the open document has tracked changes. The compare treats them as accepted unless
+   * `keepOriginalRevisions` is set.
+   */
   readonly originalHasTrackedChanges: Readonly<Ref<boolean>>;
 }
 /** Access the Compare documents draft and actions. @public */
@@ -89,6 +98,7 @@ const Impl = defineComponent({
       authorName: '',
       detectFormatChanges: true,
       removeDateAndTime: false,
+      keepOriginalRevisions: false,
     });
     const error = ref<string | undefined>();
     const notice = ref<string | undefined>();
@@ -117,6 +127,7 @@ const Impl = defineComponent({
           authorName: session.defaultAuthor,
           detectFormatChanges: true,
           removeDateAndTime: false,
+          keepOriginalRevisions: false,
         };
         const abort = () => {
           closed.value = true;
@@ -182,6 +193,9 @@ const Impl = defineComponent({
             authorName: values.value.authorName,
             detectFormatChanges: values.value.detectFormatChanges,
             ...(values.value.removeDateAndTime ? { removeDateAndTime: true } : {}),
+            ...(session.originalHasTrackedChanges && values.value.keepOriginalRevisions
+              ? { keepOriginalRevisions: true }
+              : {}),
           },
           {
             // A replaced or closed session's late steps never reach this form.
@@ -240,7 +254,7 @@ const Impl = defineComponent({
                 data-docx-part="trackedChanges"
                 class="docx-compare-documents-tracked"
               >
-                {t('trackedChangesAccepted')}
+                {t(v.keepOriginalRevisions ? 'trackedChangesKept' : 'trackedChangesAccepted')}
               </p>
             ) : null}
           </div>
@@ -283,6 +297,23 @@ const Impl = defineComponent({
               />
               {t('detectFormatting')}
             </label>
+            {originalHasTrackedChanges.value ? (
+              <label
+                data-docx-part="field"
+                data-docx-field="keepOriginalRevisions"
+                class="docx-compare-documents-check"
+              >
+                <input
+                  type="checkbox"
+                  checked={v.keepOriginalRevisions}
+                  disabled={busy.value}
+                  onChange={(event) =>
+                    setValue('keepOriginalRevisions', (event.target as HTMLInputElement).checked)
+                  }
+                />
+                {t('keepTrackedChanges')}
+              </label>
+            ) : null}
           </div>
           {busy.value ? (
             <div data-docx-part="progress" aria-busy="true">

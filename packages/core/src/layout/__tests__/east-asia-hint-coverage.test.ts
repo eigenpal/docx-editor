@@ -15,7 +15,7 @@ import {
   initializeHarfBuzz,
 } from '../harfbuzz-shaper.ts';
 import { createShapedMeasurer } from '../shaped-measurer.ts';
-import { DEFAULT_RUN_STYLE } from '../run-style.ts';
+import { DEFAULT_RUN_STYLE, type ResolvedRunStyle } from '../run-style.ts';
 
 await initializeHarfBuzz();
 
@@ -60,6 +60,34 @@ test('a hinted character the East Asian face cannot draw takes the Latin face an
     expect(hyphen.range).toEqual({ paragraphId: hyphen.range.paragraphId, start: 4, end: 5 });
     expect(line.box.height).toBeCloseTo(lineOf(run('longterm', false, lang)).box.height, 3);
   }
+});
+
+test('a symbol missing in the hinted face uses that slot for glyph fallback', () => {
+  const measure = {
+    ...coverageMeasurer(),
+    faceCovers: (_: string, style: ResolvedRunStyle) => style.fontFamily !== EAST_ASIAN,
+  };
+  const line = lineOf(run('A☐☑☒‑B', true), measure);
+  expect(line.spans.map((s) => [s.text, s.fontSlot ?? 'latin'])).toEqual([
+    ['A', 'latin'],
+    ['☐☑☒', 'eastAsia'],
+    ['‑', 'latin'],
+    ['B', 'latin'],
+  ]);
+  expect(line.box.height).toBeCloseTo(20, 3);
+  expect(line.range.end - line.range.start).toBe(6);
+});
+
+test('a symbol missing in both faces keeps the ordinary fallback metrics', () => {
+  const line = lineOf(run('☐', true), { ...coverageMeasurer(), faceCovers: () => false });
+  expect(line.spans[0]!.fontSlot).toBeUndefined();
+  expect(line.box.height).toBeCloseTo(lineOf(run('A', false)).box.height, 3);
+});
+
+test('an unhinted symbol stays in the Latin slot', () => {
+  const line = lineOf(run('☑', false));
+  expect(line.spans[0]!.fontSlot).toBeUndefined();
+  expect(line.box.height).toBeCloseTo(lineOf(run('A', false)).box.height, 3);
 });
 
 test('a hinted character the East Asian face draws keeps that face and its line', () => {

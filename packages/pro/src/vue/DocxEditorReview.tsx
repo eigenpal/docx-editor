@@ -31,14 +31,14 @@ import {
 } from 'vue';
 import {
   reviewPaneListsItem,
-  type DocxEditorInstance,
   type ReviewAuthorInfo,
   isDomNode,
   isHTMLElementNode,
   hostDocumentOf,
   hostWindowOf,
 } from '@docx-editor.dev/core/editor';
-import type { ReviewRevisionKind, SelectionPin } from '@docx-editor.dev/core/contracts/editor';
+import { pinCommentDraft, type CommentDraftTarget } from '../review/comment-draft-target.ts';
+import type { ReviewRevisionKind } from '@docx-editor.dev/core/contracts/editor';
 import {
   ReviewRailContext,
   useDocxEditor,
@@ -62,8 +62,6 @@ import {
 } from './review-composition.ts';
 import { hasFormattingBalloon } from './review-balloon-anchor.ts';
 import {
-  COLLAPSE_DISPLACEMENT_PX,
-  COLLAPSED_CARD_HEIGHT,
   COMPACT_CARD_WIDTH,
   COMPOSE_KEY,
   DEFAULT_CARD_HEIGHT,
@@ -78,7 +76,9 @@ import {
   selectRevisionsIn,
 } from './review-shared.ts';
 import { useRailWindow } from './use-rail-window.ts';
-import { railWindowFollowsScroll } from '../review/rail-window.ts';
+import { createRailOverflow } from '../review/rail-overflow.ts';
+import { revealFocusedReviewField } from '../review/review-field-focus.ts';
+import { cardWindowOf, railWindowFollowsScroll } from '../review/rail-window.ts';
 import {
   ReviewCardRailKey,
   ReviewContextKey,
@@ -91,7 +91,7 @@ import {
 } from './review-context.ts';
 import { reviewRootsOf, sameEntries, sameFields } from '../review/review-roots.ts';
 import type { ReviewActions } from './review-types.ts';
-import { stackRailCards } from '../review/rail-stack.ts';
+import { compactCardTop, stackReviewColumn } from '../review/rail-stack.ts';
 import { useCardSizer } from './use-review-card-heights.ts';
 import { resolveReviewAuthorInfo } from './review-author-styles.ts';
 import {
@@ -437,17 +437,16 @@ const ReviewRoot = defineComponent({
       () => exactBand.value
     );
 
-    const draftAnchorY = ref<number | null>(null);
-    const selectionRetainer = shallowRef<{
-      editor: DocxEditorInstance;
-      pin: SelectionPin;
-    } | null>(null);
-
+    const cardWindow = computed(() =>
+      cardWindowOf(scrollWindow.value, heights.value, metrics.value.spacerHeight)
+    );
+    const selectionRetainer = shallowRef<CommentDraftTarget | null>(null);
+    const draftAnchorY = computed(
+      () => selectionRetainer.value?.anchorY(reviewHook.selectionAnchorY.value) ?? null
+    );
     const releaseRetainedSelection = () => {
-      const retained = selectionRetainer.value;
-      if (retained) retained.editor.releaseSelection(retained.pin);
+      selectionRetainer.value?.release();
       selectionRetainer.value = null;
-      draftAnchorY.value = null;
     };
 
     watch(
@@ -461,15 +460,11 @@ const ReviewRoot = defineComponent({
 
     const beginDraft = () => {
       const editor = editorRef.value;
-      if (!editor || readOnly.value) return;
-      const anchorY = editor.getSelectionPlacement()?.anchorY ?? null;
-      if (anchorY === null) return;
-      releaseRetainedSelection();
-      const pin = editor.retainSelection();
-      if (!pin) return;
-      selectionRetainer.value = { editor, pin };
+      if (!editor || readOnly.value || selectionRetainer.value) return;
+      const target = pinCommentDraft(editor, releaseRetainedSelection);
+      if (!target) return;
+      selectionRetainer.value = target;
       reviewHook.setPaneOpen(true);
-      draftAnchorY.value = anchorY;
       instance?.proxy?.$forceUpdate();
     };
     let unregisterCommentDraft: (() => void) | undefined;
@@ -505,57 +500,40 @@ const ReviewRoot = defineComponent({
 
     const composeAnchorY = computed(() => draftAnchorY.value ?? reviewHook.selectionAnchorY.value);
 
-    const stackInput = computed(() => {
-      const draftY = draftAnchorY.value;
-      if (draftY === null) return roots.value;
-      const at = roots.value.findIndex((entry) => entry.anchorY !== null && entry.anchorY > draftY);
-      const compose = { key: COMPOSE_KEY, anchorY: draftY };
-      return at === -1
-        ? [...roots.value, compose]
-        : [...roots.value.slice(0, at), compose, ...roots.value.slice(at)];
-    });
+    const stackedLayout = computed(() =>
+      stackReviewColumn(roots.value, {
+        expanded: expanded.value,
+        draftAnchorY: draftAnchorY.value,
+        heights: heights.value,
+        gap: props.gap,
+        scale: metrics.value.scale,
+      })
+    );
 
-    const estimatedHeights = computed(() => {
-      const merged = new Map(heights.value);
-      for (const entry of roots.value) {
-        if (merged.has(entry.key)) continue;
-        const textLength =
-          entry.text.length + (entry.kind === 'revision' ? (entry.replacedText?.length ?? 0) : 0);
-        const lines = Math.min(6, Math.max(1, Math.ceil(textLength / 36)));
-        merged.set(entry.key, 64 + lines * 20);
-      }
-      return merged;
-    });
-
-    // The open card stays beside its text; see `stackRailCards`.
-    const stackedLayout = computed(() => {
-      const { positions, collapsed } = stackRailCards(
-        stackInput.value.map((entry) => ({
-          key: entry.key,
-          anchorY: entry.anchorY,
-          isActive: 'isActive' in entry && entry.isActive,
-        })),
-        {
-          gap: props.gap,
-          scale: metrics.value.scale,
-          collapseAfterPx: COLLAPSE_DISPLACEMENT_PX,
-          heightOf: (key, folded) =>
-            folded
-              ? COLLAPSED_CARD_HEIGHT
-              : (estimatedHeights.value.get(key) ?? DEFAULT_CARD_HEIGHT),
-          collapsible: (entry) => entry.key !== COMPOSE_KEY,
-        }
-      );
-      return { stacked: positions, collapsedKeys: collapsed };
-    });
+    const space = createRailOverflow();
+    watch(
+      [
+        () => (expanded.value && props.stack ? railRef.value : null),
+        () => stackedLayout.value.overflow,
+        () => stackedLayout.value.bottom,
+        () => metrics.value.top,
+      ],
+      ([rail, overflow, bottom, top]) =>
+        space.update(rail, overflow, bottom > 0 ? top + bottom : 0),
+      { flush: 'post' }
+    );
+    onBeforeUnmount(space.dispose);
+    watch(
+      [() => metrics.value.scale, compact, draftAnchorY],
+      () => revealFocusedReviewField(railRef.value),
+      { flush: 'post' }
+    );
 
     const composeTop = computed(() => {
       if (composeAnchorY.value === null) return null;
       return (
         metrics.value.top +
-        (compact.value
-          ? composeAnchorY.value
-          : (stackedLayout.value.stacked.get(COMPOSE_KEY) ?? composeAnchorY.value)) *
+        (stackedLayout.value.positions.get(COMPOSE_KEY) ?? composeAnchorY.value) *
           metrics.value.scale
       );
     });
@@ -610,8 +588,15 @@ const ReviewRoot = defineComponent({
       composeTop: composeTop.value,
       composeLeft: compact.value ? metrics.value.compactCardLeft : null,
       drafting: draftAnchorY.value !== null,
-      review: reviewActions.value,
+      review: selectionRetainer.value
+        ? {
+            ...reviewActions.value,
+            comment: (text, author) =>
+              selectionRetainer.value?.submit(reviewHook.comment, text, author) ?? false,
+          }
+        : reviewActions.value,
       allItems: allReview.items.value,
+      unfilteredActivatedKey: allReview.activatedKey.value,
       byId: byId.value,
       measure: observeSlot,
     });
@@ -678,18 +663,25 @@ const ReviewRoot = defineComponent({
         style:
           metrics.value.left === null
             ? undefined
-            : { left: `${metrics.value.left}px`, right: 'auto' },
+            : {
+                left: `${metrics.value.left}px`,
+                right: 'auto',
+                '--docx-review-compact-width':
+                  compact.value && metrics.value.compactWidth !== undefined
+                    ? metrics.value.compactWidth + 'px'
+                    : undefined,
+              },
       };
 
       const { asChildHost, parts: rootParts, rest: rootRest, listSlots } = childrenOf();
 
       const listProps = {
         stack: props.stack,
-        positions: stackedLayout.value.stacked,
-        collapsed: stackedLayout.value.collapsedKeys,
+        positions: stackedLayout.value.positions,
+        collapsed: stackedLayout.value.collapsed,
         scale: metrics.value.scale,
         offset: metrics.value.top,
-        window: scrollWindow.value,
+        window: cardWindow.value,
       };
 
       const markers = h(ReviewMarkers, {
@@ -700,7 +692,7 @@ const ReviewRoot = defineComponent({
       const activeRoot = compact.value
         ? (roots.value.find((entry) => entry.key === reviewHook.activeKey.value) ?? null)
         : null;
-      const compactTop =
+      const activeTop =
         activeRoot === null
           ? null
           : activeRoot.anchorY !== null
@@ -708,6 +700,13 @@ const ReviewRoot = defineComponent({
             : scrollWindow.value !== null && Number.isFinite(scrollWindow.value.top)
               ? scrollWindow.value.top + RAIL_OVERSCAN + 24
               : null;
+      const compactTop = compactCardTop(
+        activeTop,
+        selectionRetainer.value ? composeTop.value : null,
+        (activeRoot && heights.value.get(activeRoot.key)) ?? DEFAULT_CARD_HEIGHT,
+        heights.value.get(COMPOSE_KEY) ?? DEFAULT_CARD_HEIGHT,
+        props.gap
+      );
       // The same card template the List renders: a host's List part (its item slot, its
       // `Card` part, or part overrides plus extra children) must reach the floating card
       // too, or compact silently swaps in the packaged parts the host hid or replaced. With
@@ -740,7 +739,9 @@ const ReviewRoot = defineComponent({
           ? h(
               ReviewItemScope,
               {
+                key: activeRoot.key,
                 entry: activeRoot,
+                measureKey: activeRoot.key,
                 className: 'docx-review__slot--compact',
                 testId: 'review-compact-card',
                 style: {

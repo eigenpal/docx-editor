@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
-import { layoutTableFragment } from '../semantic-table-layout.ts';
+import { layoutTableFragment } from '../table-unpaginated-layout.ts';
 import { readTableStructure } from '../semantic-table.ts';
 import type {
   LineRecord,

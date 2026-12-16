@@ -70,7 +70,13 @@ describe('preset table', () => {
       expect(geometry.paths.length).toBeGreaterThan(0);
       for (const path of geometry.paths) {
         for (const subpath of path.subpaths) {
-          for (const point of subpath.points) {
+          for (const [index, point] of subpath.points.entries()) {
+            if (point.cubicTo) {
+              const { steps, x1, y1, x2, y2 } = point.cubicTo;
+              expect([x1, y1, x2, y2].every(Number.isFinite)).toBe(true);
+              expect(steps).toBeGreaterThan(0);
+              expect(index + steps).toBeLessThan(subpath.points.length);
+            }
             expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true);
             expect(point.x).toBeGreaterThanOrEqual(-2 * bound);
             expect(point.x).toBeLessThanOrEqual(3 * bound);
@@ -239,6 +245,32 @@ describe('custom geometry', () => {
     const offset = 1 / Math.sqrt(1 / 200 ** 2 + 1 / 100 ** 2);
     expect(outline.at(-1)!.x).toBeCloseTo(200 + offset, 6);
     expect(outline.at(-1)!.y).toBeCloseTo(100 + offset, 6);
+  });
+
+  test('a reverse elliptical arc follows its tangent and stays on the scaled ellipse', () => {
+    const definition = customGeometryDefinition(
+      custGeom(
+        '<a:pathLst><a:path w="200" h="100"><a:moveTo><a:pt x="200" y="50"/></a:moveTo>' +
+          '<a:arcTo wR="100" hR="50" stAng="0" swAng="-16200000"/></a:path></a:pathLst>'
+      )
+    )!;
+    const outline = points(evaluateGeometry(definition, 1000000, 300000)!);
+    expect(outline[0]!.cubicTo!.y1).toBeLessThan(150000);
+    let at = 0;
+    while (at < outline.length - 1) {
+      const start = outline[at]!;
+      const curve = start.cubicTo!;
+      expect(curve.steps).toBeGreaterThan(0);
+      at += curve.steps;
+      const end = outline[at]!;
+      // Check inside the span, away from the endpoints and the exact midpoint.
+      const x = (27 * start.x + 27 * curve.x1 + 9 * curve.x2 + end.x) / 64;
+      const y = (27 * start.y + 27 * curve.y1 + 9 * curve.y2 + end.y) / 64;
+      expect(Math.abs(Math.hypot(x / 500000 - 1, y / 150000 - 1) - 1)).toBeLessThan(0.000005);
+    }
+    expect(at).toBe(outline.length - 1);
+    expect(outline[at]!.x).toBeCloseTo(500000, 5);
+    expect(outline[at]!.y).toBeCloseTo(300000, 5);
   });
 
   test('guides, quadBezTo, cubicBezTo and close', () => {

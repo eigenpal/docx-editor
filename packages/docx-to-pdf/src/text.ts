@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch, missingClusters, penOrigins } from './glyph-batch.ts';
+import { createGlyphBatch, missingClusters, paintedGlyphScale, penOrigins } from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -17,10 +17,10 @@ import {
   depthBelowGlyphs,
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
+  standInCheckboxMetrics,
+  substituteGlyphBox,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
-  TAB_LEADER_GLYPH,
-  tabLeaderPattern,
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
@@ -28,8 +28,9 @@ import {
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
-import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
-import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
+import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
+import { frameGridInset, paragraphGridOffsetX } from './paragraph-grid-origin.ts';
+import { RtlTextSequence, rightToLeftOnly, visualLigatureText } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
 
@@ -55,18 +56,17 @@ const HIGHLIGHT_NAME =
 /**
  * Drawn size of a run in half points, after any superscript or subscript reduction.
  *
- * `w:sz` is authored in half points, and the reduction applies in that unit: an 11pt script
- * run is `round(22 * 0.65) = 14` half points, which is 7pt and draws at 6.96pt. Reducing the
- * point size instead gives 7.15pt and draws 7.20, a whole device unit away. Eleven
- * measured base sizes from 8pt to 24pt fit this and fit no rule applied to points.
- *
- * Paint only. Layout keeps its own script scale, so advances and line breaking do not move;
- * applying this reduction to layout instead made `footnote-overlap-regression.docx` worse
- * against its expected render, from 0.906% to 2.160%.
+ * A resolved w:vertAlign (CT_VerticalAlignRun, ECMA-376 Part 1 §17.3.2.42)
+ * carries the same reduction as layout. Round in w:sz units (CT_HpsMeasure,
+ * §17.3.2.38) before snapping to the output grid, also for fallback faces.
  */
 function reducedHalfPoints(fontSizePt: number, factor: number): number {
   const authored = Math.max(1, Math.round(fontSizePt * 2));
   return factor === 1 ? authored : Math.max(1, Math.round(authored * factor));
+}
+
+function paintedSize(points: number): number {
+  return roundedCoordinate(Math.max(1, Math.round(points / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT);
 }
 
 /**
@@ -117,7 +117,13 @@ export class TextWriter {
     const { line, paragraph } = visit;
     const known = this.lineBaselines.get(line);
     if (known && known.top === top && known.paragraph === paragraph) return known.units;
-    const units = paintedBaselineUnits(top, line, face, paragraph);
+    const units = paintedBaselineUnits(
+      top - frameGridInset(visit, 'y'),
+      line,
+      face,
+      paragraph,
+      visit.page
+    );
     this.lineBaselines.set(line, { top, paragraph, units });
     return units;
   }
@@ -126,7 +132,7 @@ export class TextWriter {
     visit: SemanticSpanVisit,
     page: PDFPage,
     marker = false,
-    repeat?: { at?: (absoluteX: number) => string },
+    repeat?: RepeatedGlyph,
     target?: string[]
   ): string {
     const { span, line, storyOrigin, absoluteBox } = visit;
@@ -138,11 +144,32 @@ export class TextWriter {
     const checkbox = legacyCheckboxOperators(visit, pageHeight(page));
     if (checkbox !== undefined) return checkbox;
     if (/^[\t\n\r\f]+$/.test(span.text)) {
-      if (span.tabLeader) return this.leader(visit, page);
+      if (span.tabLeader)
+        return tabLeaderOperators(visit, pageHeight(page), this.work, (part, repeated) =>
+          this.paint(part, page, false, repeated)
+        );
       // An underlined tab draws its rule across the tab: paint it as a space of the tab's
       // width, which places no ink of its own and keeps the run's underline metrics.
       if (span.text === '\t' && (span.style.underline || span.revisions?.length))
         return this.paint({ ...visit, span: { ...span, text: ' ' } }, page, marker);
+      // ECMA-376 Part 1 §17.3.3.32 w:tab (CT_Empty) advances to the next
+      // stop, even if the gap is narrower than a space. Give a short
+      // interior tab a blank glyph so copying the line keeps words apart.
+      // The next span still starts at its own absolute position.
+      if (
+        span.text === '\t' &&
+        !marker &&
+        absoluteBox.width > 0 &&
+        absoluteBox.width < span.style.fontSizePt &&
+        line.spans.length > 2 &&
+        span !== line.spans[0] &&
+        span !== line.spans.at(-1)
+      ) {
+        const style = { ...span.style, strike: false, doubleStrike: false };
+        return this.paint({ ...visit, span: { ...span, text: ' ', style } }, page, marker, {
+          padding: true,
+        });
+      }
       return '';
     }
     const report = (code: string, message: string): string => {
@@ -150,6 +177,10 @@ export class TextWriter {
       return '';
     };
     const shaped = this.session.shapeLaidOutText(span);
+    // A subset can cover the leader without covering the optional space.
+    // An unfilled end then stays empty, including in strict export.
+    if (repeat?.padding && (!shaped?.run.glyphs.length || shaped.run.glyphs.some((g) => !g.id)))
+      return '';
     // Name the font. Nearly every unshaped span is text in a family the document neither
     // embeds nor the bundle carries, and the reader's fix is to supply that family.
     const style = styleForFontSlot(span.style, span.fontSlot);
@@ -171,19 +202,16 @@ export class TextWriter {
     const face = this.embeddedFace(shaped.font, visit, page);
     if (!face) return '';
     const factor = glyphSizeFactorOf(style);
-    // The drawn size goes on the same 0.24pt device grid as baselines
-    // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
-    // 21 at 21.12. Eleven measured base sizes from 8pt to 24pt agree, and so do their
-    // superscripts once `glyphSizeFactorOf` reduces in half points: 11pt reduces to 7pt and
-    // draws at 6.96. Paint only — the shaped advances keep the size layout used, which is the
-    // same reduced size, so the run that follows a script still starts where it is painted.
-    const size = roundedCoordinate(
-      Math.max(1, Math.round(reducedHalfPoints(style.fontSizePt, factor) / 2 / PDF_PAINT_GRID_PT)) *
-        PDF_PAINT_GRID_PT
-    );
+    // ECMA-376 Part 1, 17.3.2.38, w:sz (CT_HpsMeasure), uses half points.
+    // Round each drawn size once on the device grid. For w:smallCaps
+    // (CT_OnOff, Part 1, 17.3.2.33) a 9pt run draws at 9.12pt, but a 7pt
+    // capital draws at 6.96pt. The grid does not change shaped advances.
+    const points = reducedHalfPoints(style.fontSizePt, factor) / 2;
+    const size = paintedSize(points);
     const horizontal = style.horizontalScalePercent / 100;
+    const paintedScale = paintedGlyphScale(face.font, size, style.horizontalScalePercent);
     const scale = factor / shaped.fixedPointScale;
-    const gridOffset = paragraphGridOffsetX(visit);
+    const gridOffset = paragraphGridOffsetX(visit, marker);
     const x = absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + gridOffset;
     // Every text baseline goes on a 0.24pt grid measured from the page top:
     // 109.44, 126.00, 141.84 and 168.72 are 456, 525, 591 and 703 units exactly.
@@ -246,7 +274,7 @@ export class TextWriter {
         only.id,
         composedPairOr(shaped.run.text.slice(cluster.textStart, cluster.textEnd))
       );
-      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(horizontal)} 0 0 1 `;
+      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(paintedScale)} 0 0 1 `;
       const suffix = ` ${n(gy)} Tm <${encoded}> Tj\nET`;
       if (repeat) {
         const pageX = visit.page.box.x;
@@ -285,7 +313,7 @@ export class TextWriter {
     const advances =
       ordered && exactAdvancesX?.length === shaped.run.glyphs.length ? exactAdvancesX : undefined;
     let pen = 0;
-    const batch = createGlyphBatch(out, horizontal);
+    const batch = createGlyphBatch(out, paintedScale);
     // The color glyphs of a COLR face are not written as text: a PDF font has no color
     // glyph, and the line's `ActualText` already carries the characters. Their palette
     // layers are filled after the text object, in place. The face's monochrome glyphs are
@@ -333,20 +361,24 @@ export class TextWriter {
     let stroked = false;
     let activeSize = size;
     let activeFace = face;
-    let activeIdentity = shaped.font.identity;
+    let activeIdentity = shaped.font;
     for (const cluster of ordered
       ? clusters
       : [...clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
       const identity = shaped.fonts?.[cluster.fontSpan];
-      if (identity && identity.identity !== activeIdentity) {
+      if (identity && identity !== activeIdentity) {
         const clusterFace = this.embeddedFace(identity, visit, page);
         if (!clusterFace) return '';
-        activeFace = clusterFace;
-        activeIdentity = identity.identity;
-        batch.flush();
-        if (!activeFace.colorLayers) {
-          out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
-          selected = { face: activeFace, size: activeSize };
+        activeIdentity = identity;
+        // Two requests for the same bytes can carry different selection
+        // metrics. Switch only when the resolved PDF resource changes.
+        if (clusterFace !== activeFace) {
+          activeFace = clusterFace;
+          batch.flush();
+          if (!activeFace.colorLayers) {
+            out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
+            selected = { face: activeFace, size: activeSize };
+          }
         }
       }
       const text = shaped.run.text.slice(cluster.textStart, cluster.textEnd);
@@ -360,7 +392,10 @@ export class TextWriter {
       for (let i = cluster.glyphStart; i < cluster.glyphEnd; i++) {
         this.work.tick();
         const glyph = shaped.run.glyphs[i]!;
-        const glyphSize = size * (glyph.drawScale ?? 1);
+        const glyphSize =
+          glyph.drawScale === undefined || glyph.drawScale === 1
+            ? size
+            : paintedSize(points * glyph.drawScale);
         if (glyphSize !== activeSize) {
           batch.flush();
           if (!activeFace.colorLayers) {
@@ -404,10 +439,10 @@ export class TextWriter {
             let advance = 0;
             for (let j = cluster.glyphStart; j < cluster.glyphEnd; j++)
               advance += shaped.run.glyphs[j]!.advanceX * scale;
-            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize;
+            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize * paintedScale;
             const stretch =
               carrierWidth > 0 && advance > 0
-                ? Math.min(10_000, Math.max(1, (100 * advance) / carrierWidth))
+                ? Math.min(10_000, Math.max(1, (100 * advance * horizontal) / carrierWidth))
                 : 100;
             batch.flush();
             out.push(`/${host.name} ${n(activeSize)} Tf 3 Tr ${n(stretch)} Tz`);
@@ -439,9 +474,10 @@ export class TextWriter {
         // one object an explicit space lets readers recover the word boundary.
         if (rightToLeft && !joined && /^ +$/.test(text) && rightToLeftOnly(line)) continue;
         if (i === textGlyph) {
-          // A kana and sound mark drawn as one glyph read as the precomposed character.
           const glyphText =
-            cluster.glyphEnd - cluster.glyphStart === 1 ? composedPairOr(text) : text;
+            cluster.glyphEnd - cluster.glyphStart === 1
+              ? composedPairOr(rightToLeft ? visualLigatureText(text) : text)
+              : text;
           // A monochrome glyph, of a text face or of a color face, is written as text in the
           // run's font (`w:rFonts`, CT_Fonts, ECMA-376 §17.3.2.26) and color (`w:color`,
           // CT_Color, §17.3.2.6). A color face is selected only here, where a glyph is
@@ -510,7 +546,7 @@ export class TextWriter {
       // synthetic skew, height and stroke the text object applies. The stroke is set in the
       // scaled space, so its width is divided back out.
       const matrix = [
-        glyph.scale * horizontal,
+        glyph.scale * paintedScale,
         0,
         glyph.skew * glyph.scale * glyph.vertical,
         glyph.scale * glyph.vertical,
@@ -551,7 +587,7 @@ export class TextWriter {
       for (const placement of placements) this.pendingOutlines.push(placement);
     }
     for (const { layers, x: gx, y: gy, scale: glyphScale } of colorGlyphs) {
-      out.push(`q ${n(glyphScale * horizontal)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
+      out.push(`q ${n(glyphScale * paintedScale)} 0 0 ${n(glyphScale)} ${n(gx)} ${n(gy)} cm`);
       for (const layer of layers) {
         // A translucent palette layer keeps its alpha through a graphics state.
         const alpha = layer.alpha < 1 ? this.alphaState(page, layer.alpha) : null;
@@ -916,9 +952,16 @@ export class TextWriter {
       this.work.report(code, message, visit.page.index);
       return undefined;
     };
-    // A variable face embeds one static instance per request weight.
-    const instanceKey = `${font.identity}@${font.request.weight}`;
-    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : font.identity);
+    // The same bytes can serve a direct w:rFonts request (CT_Fonts,
+    // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
+    // Use the same selection metrics for the cache key and the subset.
+    const box = substituteGlyphBox(font.substitution);
+    const variant = standInCheckboxMetrics(font.substitution) ? ':boxes' : '';
+    const key = box
+      ? `${font.identity}:${box.baselineEm}:${box.heightEm}${variant}`
+      : font.identity;
+    const instanceKey = `${key}@${font.request.weight}`;
+    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : key);
     try {
       if (this.refused.has(font.identity))
         return report('font-embedding', this.refused.get(font.identity)!);
@@ -926,9 +969,9 @@ export class TextWriter {
         const admitted = this.session.admittedFontFace(font.request);
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
-        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1);
+        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, font.substitution);
         if (face.variable) this.variableFaces.add(font.identity);
-        this.faces.set(face.variable ? instanceKey : font.identity, face);
+        this.faces.set(face.variable ? instanceKey : key, face);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Font embedding refused';
@@ -936,57 +979,5 @@ export class TextWriter {
       return report('font-embedding', reason);
     }
     return face;
-  }
-  private leader(visit: SemanticSpanVisit, page: PDFPage): string {
-    const glyph = TAB_LEADER_GLYPH.get(visit.span.tabLeader!);
-    if (!glyph || visit.absoluteBox.width <= 0) return '';
-    const advance = visit.span.tabLeaderAdvancePt;
-    if (!advance || advance <= 0) {
-      this.work.report(
-        'tab-leader-metrics',
-        'Tab leader has no measured advance',
-        visit.page.index
-      );
-      return '';
-    }
-    const x = visit.absoluteBox.x - visit.page.box.x;
-    const pattern = tabLeaderPattern(
-      visit.textboxDepth ? visit.span.box.x : x,
-      visit.absoluteBox.width,
-      advance
-    );
-    const y =
-      pageHeight(page) -
-      (visit.storyOrigin.y + visit.line.box.y - visit.page.box.y) -
-      visit.line.box.height;
-    const out = [
-      `q ${n(x)} ${n(y)} ${n(visit.absoluteBox.width)} ${n(visit.line.box.height)} re W n`,
-    ];
-    // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) repeats the same leader
-    // character. Its shape, font, and baseline stay fixed across the tab.
-    const absoluteBox = { ...visit.absoluteBox, width: advance };
-    const glyphVisit = {
-      ...visit,
-      absoluteBox,
-      span: {
-        ...visit.span,
-        text: glyph,
-        tabLeader: undefined,
-        style: {
-          ...visit.span.style,
-          characterSpacingPt: 0,
-          underline: null,
-          bold: visit.span.tabLeader === 'heavy' || visit.span.style.bold,
-        },
-      },
-    };
-    const repeat: { at?: (absoluteX: number) => string } = {};
-    for (let i = 0; i < pattern.count; i++) {
-      this.work.tick();
-      absoluteBox.x = visit.absoluteBox.x + pattern.offsetPt + i * advance;
-      out.push(repeat.at ? repeat.at(absoluteBox.x) : this.paint(glyphVisit, page, false, repeat));
-    }
-    out.push('Q');
-    return out.join('\n');
   }
 }

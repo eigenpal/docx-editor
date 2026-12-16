@@ -234,7 +234,7 @@ export interface ComposedLaneDeps {
   flushToPaint(): boolean;
   render(): void;
   holdPaint?(hold: boolean): void;
-  discardPaint?(): void;
+  discardPaint?(paragraphId?: string): void;
   hasPendingInput?(): boolean;
   /**
    * Commit with the caret landed after it. Without `publish`, the layout pass and the paint
@@ -414,7 +414,14 @@ export function createComposedLane(
     },
     unpainted: () => shown,
     painted() {
-      if (queued.length === 0) shown = null;
+      if (queued.length > 0) return;
+      // A second edit can restore the last painted w:t (CT_Text, ECMA-376 Part 1
+      // §17.3.3.31) before the composition paints. The records then agree, but the
+      // browser still shows the insertion. Rebuild when a later edit overtook it.
+      if (shown && !shown.queued && shown.revision !== session.packageRevision()) {
+        deps.discardPaint?.(shown.paragraphId);
+      }
+      shown = null;
     },
     echo(dom) {
       const mapped = shown ? lane.read(dom) : null;

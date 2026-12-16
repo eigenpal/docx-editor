@@ -43,8 +43,10 @@ const NORMALIZATION_POLICY = 'none' as const;
 // exporters, and future hosts shape the same document identically. Before this composition moved
 // into layout, the browser called createShapedMeasurer without either option and therefore executed
 // these defaults. Changing them is a pagination migration even though the old, ignored shaping
-// metadata happened to claim a different pair.
-const FIXED_POINT_SCALE = 1000;
+// metadata happened to claim a different pair. Advances keep 1/100000 pt: at 1/1000 pt the
+// rounding of each glyph adds up, and a line of many equal glyphs that exactly fills its measure
+// no longer fits it.
+const FIXED_POINT_SCALE = 100_000;
 const ROUNDING_MODE = 'halfToEven' as const;
 const LIGATURE_CARET_POLICY = 'cluster-edges-only' as const;
 const DEFAULT_SHAPING_SCRIPT = 'Latn';

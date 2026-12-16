@@ -1,5 +1,26 @@
 # @docx-editor.dev/pro
 
+## 2.45.1
+
+No changes in this release.
+
+## 2.45.0
+
+### Minor Changes
+
+- f163ceb: Add the `@docx-editor.dev/pro/hyphenation` module, which hyphenates words at line ends in documents that turn on automatic hyphenation. Your app supplies the patterns of each language with the `patterns` option, and each language loads only when a document needs it. Fixes #2689
+- 58b8195: Add `browserSpellcheckModule()` to `@docx-editor.dev/pro`, which lets the browser spellchecker and proofing extensions such as Grammarly, LanguageTool, and Harper check the document. Accepted fixes support undo, tracked changes, and collaboration, and painted text carries each run's language and no-proofing setting.
+- fe7b925: Add the `keepOriginalRevisions` option to document compare, which keeps the original's tracked changes and records the differences from its accepted text on top of them. Text that the original inserts and the revised document drops becomes a deletion inside that insertion, and the Compare documents dialog offers the option when the open document has tracked changes. Fixes #2852
+- f163ceb: `parseTexPatterns()` and `parseHyphenDic()` read TeX hyphenation pattern files and hyphen dictionaries into the data that the `patterns` option of the hyphenation module takes, and refuse features that the engine cannot apply.
+- 662c3e7: The collaboration client pauses editing during a room upgrade and tells you when to reload. The Hocuspocus server can drain clients, backfill exports, and coordinate room ownership with compatible storage.
+
+### Patch Changes
+
+- 32ba277: Use the collaboration bridge in the Hocuspocus examples. Try PostgreSQL or S3 with one server per room.
+- 88c847d: The collaboration server releases the lock when a room load fails. A queued save from that load cannot overwrite later edits.
+- d4c59e3: In a collaboration room, one participant can propose deleting a whole content control while another types inside it. The control stays one control, and the typed text joins the proposed deletion.
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/react@2.45.0, @docx-editor.dev/vue@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

@@ -14,7 +14,7 @@
 import type { SectionBreakKind } from '../contracts/editor-read-models.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { findNode } from '../store/package/ooxml-edit.ts';
+import { cachedUniqueNode, findNode } from '../store/package/ooxml-edit.ts';
 import {
   bodySectionOf,
   sectionBreakTypeOf,
@@ -92,6 +92,11 @@ export function endsSection(paragraph: OoxmlNode | null | undefined): boolean {
  * the same as `governingSectionAt` ignores it.
  */
 export function sectionBreakAfter(part: OoxmlPart, paragraphId: string): SectionBreakTarget | null {
+  // Only a w:p with w:pPr/w:sectPr (CT_SectPr, ECMA-376 Part 1, 17.6.18)
+  // can own the break. Selection reads normally have a unique node index.
+  // Keep the document-order walk for an absent index, duplicate ids or a mark.
+  const anchor = cachedUniqueNode(part.root, paragraphId);
+  if (anchor !== undefined && !endsSection(anchor)) return null;
   let seenAnchor = false;
   let mark: OoxmlNode | null = null;
   let markParent: OoxmlNode | null = null;

@@ -61,7 +61,7 @@ export function endsWithJustificationSlot(text: string, noBreakSpacesStretch: bo
   // A zero-width space after the space takes no room; the space is still the slot.
   const visible = withoutTrailingZeroWidthSpaces(text);
   // Under `noBreakSpacesStretch` a no-break space (U+00A0) in run text (`w:t`, CT_Text,
-  // ECMA-376 Part 1 §17.3.3.31) that ends a span is a slot too, on a justified line (`w:jc`,
-  // CT_Jc, §17.3.1.13; ST_Jc `both`, §17.18.44). A U+00A0 inside a span keeps its advance.
+  // ECMA-376 Part 1 §17.3.3.31) at a span end can stretch on a justified line (`w:jc`,
+  // CT_Jc, §17.3.1.13; ST_Jc `both`, §17.18.44). See splitPunctuationSpaces for internal slots.
   return visible.endsWith(' ') || (noBreakSpacesStretch && visible.endsWith('\u00a0'));
 }

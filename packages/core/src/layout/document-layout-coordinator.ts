@@ -10,7 +10,10 @@ import {
   createDocumentNotesInput,
   type CreateDocumentNotesInputOptions,
 } from './document-notes-input.ts';
-import type { DocumentFurnitureSource } from './document-furniture-source.ts';
+import {
+  readDocumentFurniture,
+  type DocumentFurnitureSource,
+} from './document-furniture-source.ts';
 import type { LayoutSession } from './layout-session.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
@@ -45,6 +48,7 @@ export const SEMANTIC_LAYOUT_OPTION_ROLES = Object.freeze({
   producer: 'document-coordinator',
   session: 'document-coordinator',
   furniture: 'document-coordinator',
+  furniturePageCount: 'layout-internal',
   displayMode: 'document-coordinator',
   revisionAuthorFilter: 'document-coordinator',
   sectionFurniture: 'document-coordinator',
@@ -250,8 +254,7 @@ function* layoutDocumentViewInModeSteps(
     defaultTabStopPt: semanticInputs.defaultTabStopPt,
     compatibilityMode: semanticInputs.compatibilityMode?.(),
     numberingIndex: semanticInputs.numberingIndex?.(),
-    sectionFurniture: semanticInputs.furniture.sectionFurniture(),
-    furniture: semanticInputs.furniture.furniture(),
+    ...readDocumentFurniture(semanticInputs.furniture),
     // A settings.xml flag: every section's resolved parts carry the same value.
     evenAndOddHeaders:
       semanticInputs.view.headerFooterPartsBySection()[0]?.evenAndOddHeaders === true,

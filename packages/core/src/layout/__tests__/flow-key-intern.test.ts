@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { extendedFlowKey, withFlowKeyIntern } from '../flow-key-intern.ts';
+import { keepNextFlowKeys } from '../pagination-keeps.ts';
+import { extendedFlowKey, keepChainDigest, withFlowKeyIntern } from '../flow-key-intern.ts';
 
 // The memo only changes which string object answers; every answer must equal the plain
 // concatenation, inside a pass, across passes, and outside any pass.
@@ -33,4 +34,41 @@ test('a nested pass restores the outer memo', () => {
   });
   expect(outer.result).toBe('outer~lbg');
   expect([...outer.intern.get('~lbg')!.keys()]).toEqual(['outer']);
+});
+
+test('a long keep chain reuses exact inputs for one pass and invalidates every affected head', () => {
+  const keys = ['a', 'b'.repeat(300), 'c'.repeat(320), 'tail'];
+  const fold = () => keepNextFlowKeys(keys, (i) => i < 3);
+  const first = withFlowKeyIntern(undefined, fold);
+  expect(first.result).toEqual(fold());
+  const second = withFlowKeyIntern(first.intern, fold);
+  expect(second.result).toEqual(first.result);
+  keys[3] = 'other';
+  const third = withFlowKeyIntern(second.intern, fold);
+  expect(third.result).toEqual(fold());
+  for (let i = 0; i < 3; i++) expect(third.result[i]).not.toBe(first.result[i]!);
+});
+
+test('keep digests charge only misses and forget unused inputs', () => {
+  let calls = 0;
+  class CountingEncoder extends TextEncoder {
+    override encode(input?: string) {
+      calls++;
+      return super.encode(input);
+    }
+  }
+  const encoder = new CountingEncoder();
+  const value = 'a'.repeat(256) + '😀';
+  const hash = () => keepChainDigest(value, encoder);
+  const first = withFlowKeyIntern(undefined, () => [hash(), hash()]);
+  expect(calls).toBe(1);
+  const second = withFlowKeyIntern(first.intern, hash);
+  expect(second.result).toBe(first.result[0]!);
+  expect(calls).toBe(1);
+  const skipped = withFlowKeyIntern(second.intern, () => keepChainDigest('short', encoder));
+  expect(skipped.result).toBe('short');
+  expect(withFlowKeyIntern(skipped.intern, hash).result).toBe(second.result);
+  expect(calls).toBe(2);
+  expect(hash()).toBe(second.result);
+  expect(calls).toBe(3);
 });

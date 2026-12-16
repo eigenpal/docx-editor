@@ -7,7 +7,7 @@ import { load, layoutContext, squareAnchorAtLeft } from './anchored-drawing-test
 
 const measurer = createFixedMeasurer(6, 14);
 const OWNER = '/word/header1.xml';
-/** `w:tblpX`/`w:tblpY` twips carry a one-twip storage bias (MS-OE376 2.1.163e). */
+/** Horizontal positions and vertical page or margin positions use a one-twip origin. */
 const offsetPt = (twips: number) => (twips - 1) / 20;
 const PAGE = {
   pageNumber: 1,
@@ -129,7 +129,7 @@ describe('floating tables in a header', () => {
     const { tables, title } = header(table(textAnchor) + table(PAGE_ANCHOR));
     expect(title.box.y).toBe(0);
     // The page-anchored table between them floats too, so `Title` is the anchor.
-    expect(tables[0]!.box.y).toBeCloseTo(offsetPt(200), 3);
+    expect(tables[0]!.box.y).toBeCloseTo(10, 3);
   });
 
   test('a picture inside a floating table is still published', () => {
@@ -181,7 +181,7 @@ describe('story blocks wrap around a floating table', () => {
 
   test('a table as wide as the story moves the next paragraph below it', () => {
     const { story, table: placed, title } = header(wide(), MODERN);
-    expect(placed.box.y).toBeCloseTo(0, 3);
+    expect(placed.box.y).toBeCloseTo(0.05, 3);
     expect(placed.box.height).toBeCloseTo(60, 0);
     const bottom = placed.box.y + placed.box.height;
     expect(title.lines[0]!.box.y).toBeGreaterThanOrEqual(bottom - 0.01);
@@ -229,7 +229,7 @@ describe('story blocks wrap around a floating table', () => {
     expect(title.lines[0]!.box.y).toBeGreaterThanOrEqual(placed.box.y + placed.box.height - 0.01);
     expect(story.flowHeight).toBeGreaterThan(60);
     // The table measures its text anchor from the footer's top edge, after the growth.
-    expect(placed.box.y).toBeCloseTo(0, 3);
+    expect(placed.box.y).toBeCloseTo(0.05, 3);
   });
 
   test('a page-framed footer table keeps its page position and never overlaps the text', () => {

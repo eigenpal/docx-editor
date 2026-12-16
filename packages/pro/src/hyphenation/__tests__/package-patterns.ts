@@ -10,11 +10,16 @@ import type { HyphenationLanguageLoader } from '../languages.ts';
 
 const norwegian = () => import('@docx-editor.dev/hyphenation-patterns/no');
 
-/** Danish, German, and Norwegian (`nb`, `nn`, and `no`) from the workspace pattern package. */
+/**
+ * Danish, German, French, Norwegian (`nb`, `nn`, and `no`), and Polish from the workspace
+ * pattern package.
+ */
 export const PACKAGE_PATTERNS: Readonly<Record<string, HyphenationLanguageLoader>> = Object.freeze({
   da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
   de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
+  fr: () => import('@docx-editor.dev/hyphenation-patterns/fr'),
   nb: norwegian,
   nn: norwegian,
   no: norwegian,
+  pl: () => import('@docx-editor.dev/hyphenation-patterns/pl'),
 });

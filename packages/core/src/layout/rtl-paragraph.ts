@@ -2,6 +2,9 @@ import { RIGHT_TO_LEFT_LETTER } from './rtl-letter.ts';
 import { arabicScriptLanguage } from './arabic-script-language.ts';
 import { unchangedLtrLine } from './unchanged-ltr-line.ts';
 import { PAGE_BREAK_CHAR, type OoxmlProperty } from '@docx-editor.dev/core/store';
+import type { ParagraphHyphenation } from './hyphenation/automatic-hyphen-break.ts';
+import { hyphenatorForLanguage } from './hyphenation/hyphenation-languages.ts';
+import { runTextLanguage } from './run-proofing.ts';
 import { coalesceBidiPieces } from './bidi-piece-coalescing.ts';
 import { bidiAlgorithm } from './bidi.ts';
 import {
@@ -118,7 +121,8 @@ export function bidiPieces(
   authoredPieces: readonly FieldAwarePiece[],
   rtl: boolean,
   sourceBoundaries?: ReadonlySet<number>,
-  pageBreaksIgnored = false
+  pageBreaksIgnored = false,
+  hyphenation?: ParagraphHyphenation
 ): readonly FieldAwarePiece[] {
   const pieces = withCarriedBidiDirectives(authoredPieces, (piece) => runIsRtl(piece.props));
   // Cached picture slices share an atomic field range, like projected field text.
@@ -142,8 +146,21 @@ export function bidiPieces(
     !RIGHT_TO_LEFT_LETTER.test(text) &&
     !hasRtlBidiDirective(pieces) &&
     !pieces.some((piece) => !isPicture(piece) && runIsRtl(piece.props))
-  )
-    return hasComplexScriptText(text) ? splitPiecesByScript(pieces) : pieces;
+  ) {
+    if (hasComplexScriptText(text)) return splitPiecesByScript(pieces);
+    if (!hyphenation || pieces.length < 2) return pieces;
+    // ECMA-376 Part 1: w:autoHyphenation (§17.15.1.10, CT_OnOff) applies to words.
+    // A w:r (§17.3.2.25, CT_R) boundary inside a word can be incidental. Join matching
+    // pieces only for a loaded w:lang (§17.3.2.20, CT_Language). The paragraph settings
+    // already exclude w:suppressAutoHyphens (§17.3.1.34, CT_OnOff).
+    const continuesWord = (left: FieldAwarePiece, right: FieldAwarePiece) =>
+      /\p{Script=Latin}$/u.test(left.text) &&
+      /^\p{Script=Latin}/u.test(right.text) &&
+      !!hyphenatorForLanguage(runTextLanguage(left.props) ?? hyphenation.defaultLanguage);
+    return pieces.some((piece, i) => i > 0 && continuesWord(pieces[i - 1]!, piece))
+      ? coalesceBidiPieces(pieces, sourceBoundaries, continuesWord)
+      : pieces;
+  }
   const resolvable = pieces.map((piece, index): FieldAwarePiece => {
     // Numeric fields and note marks occupy one model character regardless of display width.
     // Resolve one digit with the same bidi class, then restore the complete atom unchanged.

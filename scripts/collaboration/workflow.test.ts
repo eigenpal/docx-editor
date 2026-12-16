@@ -547,11 +547,16 @@ test('the format branch accepts only unchanged decisions with a published, consu
     [join(repo.dir, 'scripts/collaboration/cli.mjs'), 'catalog', '--table'],
     { cwd: repo.dir }
   );
-  repo.commit();
+  const catalogCommit = repo.commit();
   const check = () => repo.check('--base', repo.base, '--target', 'collaboration-format-next');
   expect(check().stderr).toContain('Missing Changeset');
   repo.git('update-ref', 'refs/remotes/origin/main', published);
   expect(check().status).toBe(0);
+  // A pending merge must prove the same release ancestry as the resulting commit.
+  repo.git('checkout', '-q', '--detach', repo.base);
+  repo.git('merge', '--no-ff', '--no-commit', catalogCommit);
+  expect(check().status).toBe(0);
+  expect(repo.check('--base', repo.base).stderr).toContain('Missing Changeset');
   const file = '.collaboration/changes/test-change.json';
   repo.data(file, {
     ...JSON.parse(readFileSync(join(repo.dir, file), 'utf8')),

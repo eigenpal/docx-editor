@@ -40,7 +40,7 @@ For published versions, you can also [compare the release data](#read-the-releas
 | Different formats and both builds have the helper | Verify that the target is newer. Follow the [bridge procedure](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) before allowing automatic migration. |
 | Target predates the stored format | Stop. Follow the [rollback procedure](#roll-back-a-migration). Never overwrite the room with an older server. |
 
-Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. A bridge can share that format.
+Check for a downgrade before selecting an upgrade path. The helper identifies SDK support only. Verify the running provider, connected tabs, exports, backups, and conditional storage writes. For example, `2.44.0` uses `docx-collaboration:1.5.5.1` and lacks the helper. Releases `2.45.0` and `2.45.1` use that format and include the bridge.
 
 For WebRTC or a custom provider, coordinate the change unless your application implements the upgrade protocol. Never force a reload with unsent edits. If recovery cannot account for a participant, keep the affected room on its previous format.
 
@@ -202,7 +202,9 @@ The server upgrades a room only when all of these are true:
 
 For these checks, the server leaves the stored room unchanged. It sends `saved-room-unavailable` to the client and `room-upgrade-refused` to `onEvent`. Repair the export with the original build or [migrate the room offline](#migrate-rooms-on-a-server).
 
-Check storage errors separately. A failed `backUp` can stop the upgrade without a `room-upgrade-refused` event. Verify the backup before you retry. If a conditional save returns `false`, the server reports `room-store-conflict` and sends `room-upgrade-pending` to the client. Load the latest state before you retry. Never force a stale write.
+Verify an independent backup before switching. From format `1.6.6.2`, `room-upgraded.backup` reports `completed` when the adapter finishes `backUp`. Without that method, migration can proceed and the event reports `not-configured`.
+
+Check storage errors separately. For format `1.6.6.2`, a failed `backUp` emits `room-upgrade-refused` with reason `error` and code `backup-failed`. Earlier builds can throw a storage exception without this event. Verify the backup before you retry. If a conditional save returns `false`, the server reports `room-store-conflict` and sends `room-upgrade-pending` to the client. Load the latest state before you retry. Never force a stale write.
 
 - **Adopt before the format changes.** A room gets its export when the server first loads or stores it with the extension. A room that nobody opens before the next format change has no export. To give every room an export, run [Export existing rooms once](#export-existing-rooms-once).
 - **Implement `backUp`.** The extension passes it the earlier state before it stores the upgraded room. Keep that state until you accept the upgrade. To roll back, follow [Roll back a migration](#roll-back-a-migration).
@@ -305,6 +307,8 @@ The upgrade column describes moving from the previous stable release. Matching f
 | 2.42.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.43.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.44.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
+| 2.45.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
+| 2.45.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 
 {/* collaboration-releases:end */}
 
@@ -320,7 +324,7 @@ Use the following steps for the formats you cross.
 | 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 | 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 | 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
-| `docx-collaboration:1.5.5.1` (includes 2.39.0 through 2.44.0 and compatible bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
+| `docx-collaboration:1.5.5.1` (2.39.0 through 2.44.0, then the 2.45.0 and 2.45.1 bridges) | [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662) |
 
 Refuse clients with a different format. A compatible client does not make an older room compatible.
 
@@ -366,7 +370,7 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 
 ### Upgrade rooms to format 1.6.6.2
 
-If you run `2.44.0`, deploy a bridge on `docx-collaboration:1.5.5.1` before switching formats. [Check each deployed build](#check-an-upgrade-before-deployment). The intermediate formats below describe included fixes. Do not install them as separate steps.
+For rooms on `docx-collaboration:1.5.5.1`, deploy the `2.45.1` bridge to servers, workers, and clients before switching formats. Refresh tabs that still use `2.44.0` or earlier after users save their pending edits. Those tabs cannot confirm a drain or show the directional reload prompt. [Check each deployed build](#check-an-upgrade-before-deployment). The intermediate formats below describe included fixes. Do not install them as separate steps.
 
 With the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge), the server can reseed a room from its verified export on first access. Check the export and preserve a backup before switching. If the server refuses the upgrade, stop and investigate. Use the [offline migration procedure](#upgrade-saved-rooms) for rooms that cannot upgrade on load.
 

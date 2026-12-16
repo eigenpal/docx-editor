@@ -4,31 +4,42 @@ import { WML_NAMESPACE_URI, type OoxmlElement } from '../package/ooxml-tree.ts';
 import { readTwipsMeasure } from '../units.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
-export function changedLanguages(site: RevisionSite): string[] {
-  if (!site.propertyChange || !site.parent) return [];
-  const language = (
-    properties: OoxmlElement | undefined,
-    attribute: string
-  ): string | undefined => {
+type FormattingSite = Pick<RevisionSite, 'node' | 'parent'>;
+
+export function formattingDetails(site: FormattingSite) {
+  return {
+    formattingLanguages: changedLanguages(site),
+    formattingChanges: changedFormatting(site),
+  };
+}
+
+function changedLanguages(site: FormattingSite): string[] {
+  if (!site.parent) return [];
+  // The three w:lang attributes share one property (CT_Language,
+  // ECMA-376 Part 1 §17.3.2.20).
+  const language = (properties: OoxmlElement | undefined) => {
     const lang = properties?.children.find(
       (child) =>
         child.kind !== 'textValue' &&
         child.namespaceUri === WML_NAMESPACE_URI &&
         child.localName === 'lang'
     );
-    return lang && lang.kind !== 'textValue'
-      ? lang.attributes.find(
-          (entry) => entry.namespaceUri === WML_NAMESPACE_URI && entry.localName === attribute
-        )?.value
-      : undefined;
+    return lang?.kind !== 'textValue' ? lang : undefined;
   };
+  const value = (lang: OoxmlElement | undefined, attribute: string) =>
+    lang?.attributes.find(
+      (entry) => entry.namespaceUri === WML_NAMESPACE_URI && entry.localName === attribute
+    )?.value;
   const previous = site.node.children.find(
     (child) => child.kind !== 'textValue' && child.localName === site.parent!.localName
   );
+  const now = language(site.parent);
+  if (!now) return [];
+  const before = language(previous?.kind !== 'textValue' ? previous : undefined);
   const codes: string[] = [];
   for (const attribute of ['val', 'eastAsia', 'bidi']) {
-    const current = language(site.parent, attribute);
-    const old = language(previous?.kind !== 'textValue' ? previous : undefined, attribute);
+    const current = value(now, attribute);
+    const old = value(before, attribute);
     if (current && current !== old && !codes.includes(current)) codes.push(current);
   }
   return codes;
@@ -64,8 +75,27 @@ const FORMATTING_PROPERTIES: readonly {
   { property: 'direction', element: 'bidi', attribute: 'val', kind: 'direction' },
 ];
 
-export function changedFormatting(site: RevisionSite): ReviewFormattingChange[] {
-  if (!site.propertyChange || !site.parent) return [];
+// A w:rPrChange (CT_RPrChange, §17.13.5.31) or w:pPrChange
+// (CT_PPrChange, §17.13.5.29) normally names few properties. Check only
+// those present on either side. The original lookup still decides namespace,
+// duplicate precedence and value. A bit collision can only add a lookup.
+const propertyBits = new Map<string, number>();
+FORMATTING_PROPERTIES.forEach(({ element }, index) => {
+  propertyBits.set(element, (propertyBits.get(element) ?? 0) | (1 << index));
+});
+
+function propertyMask(properties: OoxmlElement | undefined): number {
+  let mask = 0;
+  if (properties) {
+    for (const node of properties.children) {
+      if (node.kind !== 'textValue') mask |= propertyBits.get(node.localName) ?? 0;
+    }
+  }
+  return mask;
+}
+
+function changedFormatting(site: FormattingSite): ReviewFormattingChange[] {
+  if (!site.parent) return [];
   const old = site.node.children.find(
     (child) =>
       child.kind !== 'textValue' &&
@@ -73,7 +103,11 @@ export function changedFormatting(site: RevisionSite): ReviewFormattingChange[] 
       child.localName === site.parent!.localName
   );
   const changes: ReviewFormattingChange[] = [];
-  for (const spec of FORMATTING_PROPERTIES) {
+  const previous = old?.kind !== 'textValue' ? old : undefined;
+  const mask = propertyMask(site.parent) | propertyMask(previous);
+  for (let index = 0; index < FORMATTING_PROPERTIES.length; index++) {
+    if (!(mask & (1 << index))) continue;
+    const spec = FORMATTING_PROPERTIES[index]!;
     if (spec.kind === 'direction' && site.parent.localName !== 'pPr') continue;
     const valueOf = (properties: OoxmlElement | undefined): string | null => {
       const matches = (child: NonNullable<typeof properties>['children'][number]) =>
@@ -101,8 +135,7 @@ export function changedFormatting(site: RevisionSite): ReviewFormattingChange[] 
       return raw;
     };
     const value = valueOf(site.parent);
-    if (value !== valueOf(old?.kind !== 'textValue' ? old : undefined))
-      changes.push({ property: spec.property, value });
+    if (value !== valueOf(previous)) changes.push({ property: spec.property, value });
   }
   return changes;
 }

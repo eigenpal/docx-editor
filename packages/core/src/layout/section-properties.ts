@@ -28,7 +28,7 @@ import {
 import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
 import { parsePageBorders, type SectionPageBorders } from './page-borders.ts';
 import { DEFAULT_PAGE_GEOMETRY, type PageGeometry } from './semantic-records.ts';
-import { storyBlocks } from './story-roots.ts';
+import { storyBlockChange, storyBlocks } from './story-roots.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 
 /**
@@ -474,6 +474,8 @@ export function sectionLineGridPt(section: SectionProperties | undefined): numbe
  * for the last one — including the whole of a single-section document.
  */
 export function bodySectionNode(part: OoxmlPart): OoxmlNode | undefined {
+  const cached = bodySections.get(part.root);
+  if (cached !== undefined) return cached ?? undefined;
   const find = (node: OoxmlNode): OoxmlNode | undefined => {
     if (node.kind === 'textValue') return undefined;
     if (node.kind === 'body') return childNamed(node, 'sectPr');
@@ -483,8 +485,12 @@ export function bodySectionNode(part: OoxmlPart): OoxmlNode | undefined {
     }
     return undefined;
   };
-  return find(part.root);
+  const result = find(part.root);
+  bodySections.set(part.root, result ?? null);
+  return result;
 }
+
+const bodySections = new WeakMap<OoxmlElement, OoxmlNode | null>();
 
 /**
  * Each section's own `w:sectPr`: the one in the paragraph that closes it, or the body-level
@@ -647,9 +653,50 @@ export function enumerateDocumentSectionsFromBlocks(
 ): DocumentSectionsEnumeration {
   const cached = sectionsCache.get(blocks);
   if (cached && cached.part === part) return cached.result;
-  const result = enumerateSectionsUncached(part, blocks);
+  const result = carryDocumentSections(part, blocks) ?? enumerateSectionsUncached(part, blocks);
   sectionsCache.set(blocks, { part, result });
   return result;
+}
+
+// A paragraph w:sectPr (CT_SectPr, ECMA-376 Part 1 §17.6.18) closes
+// its section. The body's w:sectPr (§17.6.17) controls the final section.
+// Check every changed mark and shift bounds only for an interior split.
+function carryDocumentSections(
+  part: OoxmlPart,
+  blocks: readonly OoxmlElement[]
+): DocumentSectionsEnumeration | undefined {
+  const change = storyBlockChange(blocks);
+  const previous = change?.previous.deref();
+  if (!change || !previous) return;
+  const cached = sectionsCache.get(previous);
+  if (!cached || bodySectionNode(cached.part) !== bodySectionNode(part)) return;
+  for (const index of change.replaced) {
+    const before = previous[index]!;
+    const after = blocks[index]!;
+    if (before.kind !== after.kind) return;
+    if (before.kind === 'paragraph' && paragraphSectionNode(before) !== paragraphSectionNode(after))
+      return;
+  }
+  const at = change.inserted;
+  if (at === undefined) return cached.result;
+  if (
+    cached.result.truncated ||
+    paragraphSectionNode(blocks[at - 1]!) ||
+    paragraphSectionNode(blocks[at]!)
+  )
+    return;
+  return {
+    truncated: false,
+    sections: cached.result.sections.map((section) =>
+      section.blockEndExclusive <= at
+        ? section
+        : {
+            ...section,
+            blockStart: section.blockStart > at ? section.blockStart + 1 : section.blockStart,
+            blockEndExclusive: section.blockEndExclusive + 1,
+          }
+    ),
+  };
 }
 
 function enumerateSectionsUncached(

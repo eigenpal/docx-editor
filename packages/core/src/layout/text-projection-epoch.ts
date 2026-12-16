@@ -5,6 +5,7 @@ import type {
   HeadlessDocumentView,
   OoxmlNode,
 } from '@docx-editor.dev/core/store';
+import { FIELD, LINK, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { isFldChar, isFldSimple } from '../store/package/field-nodes.ts';
 import { sha256FontBytes } from '../store/package/sha256.ts';
 import type { DocumentPropertyKey } from './field-doc-property.ts';
@@ -230,6 +231,7 @@ export function createStoryProjectionDependencies(
   };
 
   const tokenForParagraphForPart = (partName: string, paragraph: OoxmlNode): string => {
+    if (!(paragraphContentFlags(paragraph) & (FIELD | LINK))) return '';
     const descriptor = descriptorOf(paragraph);
     if (descriptor.links.length === 0 && descriptor.documentProperties.length === 0) return '';
     const projectLink = projectLinkForPart(partName);

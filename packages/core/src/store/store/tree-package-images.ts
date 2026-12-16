@@ -17,7 +17,7 @@ import {
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
-import { findNode, replaceNode } from '../package/ooxml-edit.ts';
+import { carryIndexToHistoryRoot, findNode, replaceNode } from '../package/ooxml-edit.ts';
 import { withPart } from '../package/ooxml-package.ts';
 import {
   projectDrawing,
@@ -626,11 +626,7 @@ let insertImageDryRuns = 0;
 /** How many insert dry runs have run, for tests of the editor's cache. @internal */
 export const insertImageDryRunCount = (): number => insertImageDryRuns;
 
-/**
- * Why `insertImage` would refuse `input` in `part`, or null. The dry run applies the insert's
- * own ops, the removal of a replaced drawing and `insertDrawing` with a stand-in picture, so it
- * answers what the write will: a field, a note reference, or an atom it cannot go into.
- */
+/** Preview removal and insertion with a stand-in w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9). */
 export function insertImageRefusal(
   part: OoxmlPart,
   input: Pick<
@@ -668,6 +664,9 @@ export function insertImageRefusal(
     },
     options
   );
+  // The toolbar needs the answer, but the original story still needs its lookup index.
+  const preview = inserted.ok ? inserted.part : working;
+  if (preview.root !== part.root) carryIndexToHistoryRoot(preview.root, part.root);
   return inserted.ok ? null : inserted.reason;
 }
 

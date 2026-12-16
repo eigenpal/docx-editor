@@ -4,11 +4,31 @@
 // floats a table cell holds (`cell-float-tables.ts`), so a table wraps text the same way
 // wherever it floats.
 import { TABLE_WRAP_MIN_PASSAGE_PT, type ExclusionZone } from './drawing-exclusion.ts';
-import type { TableFragmentRecord } from './semantic-records.ts';
+import type { ParagraphFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 import { authoredLeftDistancePt } from './table-float-frame.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 
 const NO_DISTANCES = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
+
+/** Record the anchor interval before a page-framed table can displace it in the next pass. */
+export function withTableAnchor(
+  zone: ExclusionZone,
+  anchor: ParagraphFragmentRecord
+): ExclusionZone {
+  const top = anchor.box.y;
+  if (anchor.fragmentIndex !== 0 || !anchor.paragraphEnd || top >= zone.verticalBand.y)
+    return { ...zone, frameAnchorTop: top };
+  // Exact w:spacing (CT_Spacing, ECMA-376 Part 1 §17.3.1.33) can leave a
+  // text span taller than its line. Keep that text clear of the table too.
+  let bottom = top;
+  for (const line of anchor.lines) {
+    bottom = Math.max(bottom, line.box.y + (line.wrapHeight ?? line.box.height));
+    for (const span of line.spans)
+      if (span.text.length) bottom = Math.max(bottom, span.box.y + span.box.height);
+    if (bottom > zone.verticalBand.y) break;
+  }
+  return { ...zone, frameAnchorTop: top, frameAnchorBottom: bottom };
+}
 
 /**
  * How far a floating table's own outer rules reach past its grid, per side.
@@ -60,20 +80,20 @@ export function leavesNoPassage(
 }
 
 /**
- * Whether a text-anchored table rises above its anchor: an offset more negative than the one
- * twip of storage bias that an authored `w:tblpY="0"` carries, and no vertical alignment.
+ * A negative w:tblpY (ST_SignedTwipsMeasure, ECMA-376 Part 1 §17.18.81)
+ * raises a text-anchored table (w:tblpPr, CT_TblPPr, §17.4.57).
  */
 export function raisedAboveText(float: TableFloatPosition): boolean {
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < -0.051;
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < 0;
 }
 
 /**
- * Whether the band of a text-anchored table rises above its anchor top: the offset less the
- * `w:topFromText` distance is more negative than the one twip of storage bias.
+ * The band reaches above the anchor when w:topFromText (ST_TwipsMeasure,
+ * ECMA-376 Part 1 §22.9.2.14) exceeds the signed vertical offset.
  */
 export function bandRisesAboveText(float: TableFloatPosition): boolean {
   const top = float.distances?.top ?? 0;
-  return float.vertAnchor === 'text' && !float.ySpec && float.yPt - top < -0.051;
+  return float.vertAnchor === 'text' && !float.ySpec && float.yPt < top;
 }
 
 /** The text column a floating table wraps, and how its zone reaches earlier lines. */

@@ -4,6 +4,12 @@
 // its line budget. Every walk here is node/depth/character capped — the inputs are
 // attacker-controlled OOXML.
 
+import {
+  collectFieldRunChildren,
+  fldCharType,
+  isEditableFormTextInstruction,
+  type FieldRunChildRef,
+} from '../store/package/field-nodes.ts';
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
 import {
   hardBreakKind,
@@ -19,6 +25,8 @@ import {
 import {
   consumeScanNode,
   createScanBudget,
+  MAX_FIELD_INSTRUCTION_CHARS,
+  MAX_STORY_FIELD_SCAN_NODES,
   MAX_STORY_FIELD_SCAN_DEPTH,
 } from './field-instruction.ts';
 
@@ -90,6 +98,7 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
   let text = '';
   const budget = createScanBudget();
 
+  let placeholders: ReadonlySet<OoxmlNode> | undefined;
   const append = (value: string): void => {
     const room = MAX_REF_TEXT_CHARS - text.length;
     if (room <= 0) {
@@ -122,7 +131,15 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
         if (done || !consumeScanNode(budget)) return;
         if (grand.kind === 'text') {
           for (const value of grand.children) {
-            if (value.kind === 'textValue') append(value.value);
+            if (value.kind !== 'textValue') continue;
+            if (grand.children.length === 1 && value.value === '\u2002') {
+              placeholders ??= formPlaceholderSpaces(paragraph);
+              if (placeholders.has(grand)) {
+                append(' ');
+                continue;
+              }
+            }
+            append(value.value);
           }
         } else if (grand.kind === 'tab') {
           append('\t');
@@ -154,4 +171,61 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
   }
   memo.set(name, text);
   return text;
+}
+
+// REF (ECMA-376 Part 1 §17.16.5.51) can start or end inside FORMTEXT (§17.16.5.22).
+// w:bookmarkStart (CT_Bookmark, §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange,
+// §17.13.6.1) bound copied text, not the field. Read the complete paragraph only
+// when a reference contains an isolated en space. Combine w:instrText (CT_Text,
+// §17.16.23) across w:r (CT_R, §17.3.2.25) between w:fldChar markers (CT_FldChar,
+// §17.16.18). Only an individual w:t (CT_Text, §17.3.3.31) in the opening run of
+// placeholder spaces projects as a regular space. Keep malformed fields literal.
+const placeholderMemos = new WeakMap<OoxmlElement, ReadonlySet<OoxmlNode>>();
+
+function formPlaceholderSpaces(paragraph: OoxmlElement): ReadonlySet<OoxmlNode> {
+  const cached = placeholderMemos.get(paragraph);
+  if (cached) return cached;
+  const spaces = new Set<OoxmlNode>();
+  placeholderMemos.set(paragraph, spaces);
+  const entries: FieldRunChildRef[] = [];
+  if (!collectFieldRunChildren(paragraph, entries, { left: MAX_STORY_FIELD_SCAN_NODES }))
+    return spaces;
+  let depth = 0;
+  let code: string | null = null;
+  let prefix = false;
+  const pending: OoxmlNode[] = [];
+  for (const { node, hiddenInCurrent } of entries) {
+    if (hiddenInCurrent) continue;
+    const delimiter = fldCharType(node);
+    if (delimiter === 'begin') {
+      // Nested fields have their own results. Leave ambiguous placeholders untouched.
+      code = depth === 0 ? '' : null;
+      prefix = false;
+      pending.length = 0;
+      depth++;
+    } else if (delimiter === 'end') {
+      if (depth === 0) continue;
+      if (--depth === 0) for (const space of pending) spaces.add(space);
+    } else if (depth === 1) {
+      if (delimiter === 'separate') {
+        if (code === null) pending.length = 0;
+        prefix = code !== null && isEditableFormTextInstruction(code);
+        code = null;
+      } else if (node.kind === 'instrText' && code !== null) {
+        const part = node.children[0];
+        code =
+          node.children.length === 1 &&
+          part?.kind === 'textValue' &&
+          code.length + part.value.length <= MAX_FIELD_INSTRUCTION_CHARS
+            ? code + part.value
+            : null;
+      } else if (prefix) {
+        const value =
+          node.kind === 'text' && node.children.length === 1 ? node.children[0] : undefined;
+        if (value?.kind === 'textValue' && value.value === '\u2002') pending.push(node);
+        else prefix = false;
+      }
+    }
+  }
+  return spaces;
 }

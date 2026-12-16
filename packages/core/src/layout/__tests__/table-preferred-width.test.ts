@@ -54,6 +54,23 @@ const grid = (...cols: (number | string)[]) =>
   `<w:tblGrid>${cols.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
 const total = (widths: readonly number[]) => widths.reduce((sum, width) => sum + width, 0);
 
+test('a span cannot supply the width of an unrelated automatic cell', () => {
+  const first = cell(tcW('3000')) + cell(tcW('3000'));
+  const joined = cell('<w:tcPr><w:tcW w:w="6000" w:type="dxa"/><w:gridSpan w:val="2"/></w:tcPr>');
+  const row = (prefix: string) => `<w:tr>${prefix}${cell()}</w:tr>`;
+  const read = (last: string) => {
+    const tbl = tableNode(
+      '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/></w:tblPr>' +
+        grid(2000, 2000, 4640) +
+        row(first) +
+        row(last) +
+        '</w:tbl>'
+    );
+    return readTableStructure(tbl, 432, 0, undefined, 'proposed', undefined, 15)!.columnWidthsPt;
+  };
+  expect(read(joined)).toEqual(read(first));
+});
+
 describe('w:tcW is read onto the cell', () => {
   test('a dxa preference lands in points', () => {
     const structure = structureOf(
@@ -444,6 +461,45 @@ describe('the table fragment box reports the table’s own width', () => {
   const rightEdge = (fragment: TableFragmentRecord) =>
     Math.max(...fragment.rows.flatMap((row) => row.cells.map((c) => c.box.x + c.box.width)));
 
+  test('a quarter-width label leaves enough room for the second column to fit on one page', () => {
+    const value =
+      '<w:tc><w:p><w:r><w:t>Please confirm your registration number.</w:t></w:r></w:p></w:tc>';
+    const row = '<w:tr>' + cell(tcW('1250', 'pct')) + value + '</w:tr>';
+    const page =
+      '<w:sectPr><w:pgSz w:w="10000" w:h="6800"/>' +
+      '<w:pgMar w:left="1000" w:right="1000" w:top="900" w:bottom="900"/></w:sectPr>';
+    const pages = (columns: string) =>
+      layoutBody(
+        '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+          columns +
+          row.repeat(12) +
+          '</w:tbl>' +
+          page
+      ).pages;
+    expect(pages(grid(4000, 4000)).length).toBeGreaterThan(1);
+    expect(pages('<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>')).toHaveLength(1);
+  });
+
+  test('a fixed table with absolute, percentage, and automatic cells keeps short labels on one page', () => {
+    const label =
+      '<w:tc>' +
+      tcW('800') +
+      '<w:p><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>Employee number</w:t></w:r></w:p></w:tc>';
+    const row = '<w:tr>' + label + cell(tcW('1000', 'pct')) + cell() + '</w:tr>';
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>' +
+      row.repeat(12) +
+      '</w:tbl>';
+    const page =
+      '<w:sectPr><w:pgSz w:w="10000" w:h="6800"/>' +
+      '<w:pgMar w:left="1000" w:right="1000" w:top="900" w:bottom="900"/></w:sectPr>';
+    const { pages } = layoutBody(table + page);
+    expect(pages).toHaveLength(1);
+    const fragment = pages[0]!.fragments.find((item) => item.kind === 'table');
+    expect(fragment?.rows).toHaveLength(12);
+  });
+
   test('a table narrower than the page reports its own width, not the page’s', () => {
     const [fragment] = tableFragments(
       `<w:tbl><w:tblPr/>${grid(1440, 1440)}<w:tr>${cell(tcW('1440'))}${cell(tcW('1440'))}</w:tr></w:tbl>`
@@ -626,5 +682,122 @@ describe('a stated cell width replaces the grid width under a stated table width
       `<w:tbl><w:tblPr/>${grid(1440, 1440)}<w:tr>${cell(tcW('2880'))}${cell(tcW('2880'))}</w:tr></w:tbl>`
     );
     expect(structure.columnWidthsPt).toEqual([144, 144]);
+  });
+});
+
+describe('a complete grid at the width of a percentage table', () => {
+  function read(
+    cells: string,
+    { fixed = false, width = 300, columns = grid(1200, 1800, 3000), mode = 15, spacing = 0 } = {}
+  ) {
+    const props =
+      '<w:tblW w:type="pct" w:w="5000"/>' +
+      (fixed ? '<w:tblLayout w:type="fixed"/>' : '') +
+      (spacing ? `<w:tblCellSpacing w:type="dxa" w:w="${spacing}"/>` : '');
+    const node = tableNode(`<w:tbl><w:tblPr>${props}</w:tblPr>${columns}${cells}</w:tbl>`);
+    return readTableStructure(node, width, 0, undefined, 'proposed', undefined, mode)!;
+  }
+
+  const row = (widths: number[], type = 'dxa') =>
+    '<w:tr>' + widths.map((w) => cell(tcW(String(w), type))).join('') + '</w:tr>';
+  const span =
+    '<w:tr>' +
+    cell(tcW('1080')) +
+    cell('<w:tcPr><w:gridSpan w:val="2"/><w:tcW w:type="dxa" w:w="4320"/></w:tcPr>') +
+    '</w:tr>';
+
+  test('a resized row does not divide its spanning width over the fitted columns again', () => {
+    for (const fixed of [true, false]) {
+      const table = read(span, { fixed });
+      expect(table.columnWidthsPt).toEqual([60, 90, 150]);
+      expect(table.statedColumnWidthsPt).toBeUndefined();
+    }
+  });
+
+  test('the saved grid must match the percentage to the nearest twip', () => {
+    expect(read(span, { width: 300.02 }).columnWidthsPt).toEqual([60, 90, 150]);
+    expect(read(span, { width: 300.03 }).columnWidthsPt).not.toEqual([60, 90, 150]);
+    expect(read(span, { mode: 14 }).columnWidthsPt).not.toEqual([60, 90, 150]);
+    expect(read(span, { spacing: 20 }).columnWidthsPt).not.toEqual([60, 90, 150]);
+    const incomplete =
+      '<w:tblGrid><w:gridCol w:w="1200"/><w:gridCol/><w:gridCol w:w="3000"/></w:tblGrid>';
+    expect(read(span, { columns: incomplete }).columnWidthsPt.every(Number.isFinite)).toBe(true);
+  });
+
+  test('absolute preferences that fit the table still override an earlier grid', () => {
+    expect(read(row([1600, 1400, 3000])).columnWidthsPt).toEqual([80, 70, 150]);
+  });
+
+  test('a coherent edit of the cell proportions takes precedence over the saved grid', () => {
+    expect(read(row([1200, 2400, 1200])).columnWidthsPt).toEqual([75, 150, 75]);
+  });
+
+  test('rounding cell percentages does not accumulate across columns', () => {
+    const cells = row([1000, 1500, 2500], 'pct');
+    expect(read(cells, { columns: grid(1199, 1801, 3000) }).columnWidthsPt).toEqual([
+      59.95, 90.05, 150,
+    ]);
+  });
+});
+
+test('fixed tables give automatic columns the remainder after a percentage preference', () => {
+  const widths = (width: string, columns: string) =>
+    structureOf(
+      '<w:tbl><w:tblPr>' +
+        width +
+        '<w:tblLayout w:type="fixed"/></w:tblPr>' +
+        columns +
+        '<w:tr>' +
+        cell('<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>') +
+        '</w:tr>' +
+        '<w:tr>' +
+        cell(tcW('1250', 'pct')) +
+        cell() +
+        '</w:tr></w:tbl>'
+    ).columnWidthsPt;
+  const full = '<w:tblW w:w="5000" w:type="pct"/>';
+  expect(widths(full, '<w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>')).toEqual([117, 351]);
+  expect(widths('<w:tblW w:w="4800" w:type="dxa"/>', '')).toEqual([60, 180]);
+  expect(widths(full, grid(4680, 4680))).toEqual([234, 234]);
+});
+
+test('automatic columns share the remaining width on both sides of a percentage cell', () => {
+  const table =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="6000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>' +
+    cell() +
+    cell(tcW('1000', 'pct')) +
+    cell() +
+    '</w:tr></w:tbl>';
+  expect(structureOf(table).columnWidthsPt).toEqual([120, 60, 120]);
+});
+
+describe('fixed percentage widths need a cell that sets a column width', () => {
+  const fixed = (row: string, columns = '') =>
+    structureOf(
+      '<w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+        columns +
+        '<w:tr>' +
+        row +
+        '</w:tr></w:tbl>'
+    ).columnWidthsPt;
+
+  test('a zero percentage acts like an automatic width', () => {
+    const cells = cell(tcW('1000')) + cell();
+    expect(fixed(cell(tcW('0', 'pct')) + cells)).toEqual(fixed(cell() + cells));
+  });
+
+  test('a percentage below the saved grid width cannot displace an automatic column', () => {
+    const columns = '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol/></w:tblGrid>';
+    expect(fixed(cell(tcW('500', 'pct')) + cell(), columns)).toEqual(
+      fixed(cell() + cell(), columns)
+    );
+  });
+
+  test.each(['gridBefore', 'gridAfter'])('a %s gap is not an automatic cell', (skip) => {
+    const cells = cell(tcW('1250', 'pct')).repeat(2);
+    // A second row reaches all three columns, so the grid cannot trim the skipped edge.
+    const rows = `<w:trPr><w:${skip} w:val="1"/></w:trPr>${cells}</w:tr><w:tr>${cell().repeat(3)}`;
+    expect(fixed(rows)).toEqual([156, 156, 156]);
   });
 });

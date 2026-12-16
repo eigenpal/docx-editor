@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RoomJoinError, RoomStatus, usePendingEditWarning } from '../../shared/RoomRecovery';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
@@ -42,6 +43,7 @@ export function App() {
     []
   );
   const collaboration = useHocuspocusCollaboration({ room, modules });
+  usePendingEditWarning(collaboration.unsyncedChanges);
   // Font files give the same line and page breaks for every reader.
   const fonts = useFonts(packagedFonts(), googleFonts());
 
@@ -66,18 +68,21 @@ export function App() {
       </header>
       <main className="example-main">
         <section className="example-editor">
-          {collaboration.error ? (
-            <p>
-              Could not join the room (<code>{collaboration.error.code}</code>{' '}
-              {collaboration.error.detail}). Start the server with <code>npm run server</code>, then
-              reload.
-            </p>
+          {collaboration.error && !collaboration.document ? (
+            <RoomJoinError
+              failure={collaboration.error}
+              serverUrl={SERVER}
+              onRetry={() => {
+                if (room) void collaboration.connect(room);
+              }}
+            />
           ) : (
             <DocxEditorCollaborationRoot
               collaboration={collaboration}
               fonts={fonts}
               fallback={<p>Connecting…</p>}
             >
+              <RoomStatus />
               <DocxEditor.Toolbar />
               <DocxEditor.Viewport>
                 <DocxEditor.Content />

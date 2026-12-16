@@ -21,12 +21,17 @@ import {
   type ParagraphLayoutCache,
   type PageGeometry,
 } from '../index.ts';
+import { createLayoutSession } from '../layout-session.ts';
+import { fnv1a32 } from '../../store/package/para-id.ts';
+import { matchingPlainParagraph } from '../paragraph-repeat.ts';
+import { measuredParagraphTestRecorder } from '../paragraph-break-request.ts';
 import { sha256FontBytes } from '../../store/package/sha256.ts';
 import {
   createExportParagraphLayoutCache,
   layoutNodeTokenVisitTestRecorder,
   PARAGRAPH_KEY_INPUT_ROLES,
-  warmLayoutNodeDigests,
+  createSessionBreakCache,
+  layoutNodeDigest,
 } from '../layout-cache.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -75,6 +80,200 @@ const geometryOf = (part: OoxmlPart, revision: number, cache?: Cache) =>
       })),
     }))
   );
+
+describe('standalone layout sessions', () => {
+  test('reuses repeated breaks within the owner and leaves fresh calls and explicit caches independent', () => {
+    const source = load(paragraph('same cell label').repeat(12));
+    const opts = {
+      session: createLayoutSession(),
+      measurer,
+      geometry: GEOMETRY,
+      producer: 'fixed',
+    };
+    const expected = lay(source, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      const first = layoutSemanticDocument(source, 0, opts);
+      expect(log.paragraphIds).toHaveLength(1);
+      expect(first.pages).toEqual(expected);
+      expect(layoutSemanticDocument(source, 1, opts).pages[0]).toBe(first.pages[0]!);
+      const cache = createParagraphLayoutCache<never>();
+      expect(layoutSemanticDocument(source, 2, { ...opts, cache }).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(13);
+      expect(cache.stats.size).toBe(12);
+      expect(
+        layoutSemanticDocument(source, 3, { ...opts, session: createLayoutSession() }).pages
+      ).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(14);
+    } finally {
+      log.dispose();
+    }
+  });
+  test('equivalent fixed metrics allow a reparse but a custom measure invalidates the session', () => {
+    const session = createLayoutSession();
+    const opts = { session, geometry: GEOMETRY, producer: 'fixed' };
+    const first = layoutSemanticDocument(load(MANY), 0, {
+      ...opts,
+      measurer: createFixedMeasurer(),
+    });
+    const again = layoutSemanticDocument(load(MANY), 1, {
+      ...opts,
+      measurer: createFixedMeasurer(),
+    });
+    expect(again.pages[0]).toBe(first.pages[0]!);
+    expect(session.stats.placed).toBe(0);
+    const wider = createFixedMeasurer();
+    wider.measure = createFixedMeasurer(18).measure;
+    const changed = load(MANY);
+    const last = layoutSemanticDocument(changed, 2, { ...opts, measurer: wider });
+    expect(last.pages.length).toBeGreaterThan(first.pages.length);
+    expect(last.pages).toEqual(
+      layoutSemanticDocument(changed, 2, {
+        measurer: wider,
+        geometry: GEOMETRY,
+      }).pages
+    );
+  });
+
+  test('matches a fresh layout after a change of measurer, producer, or source text', () => {
+    const session = createLayoutSession();
+    const original = load(MANY);
+    const changed = load(MANY.replace('paragraph 1 ', 'A different first word '.repeat(4)));
+    const wide = createFixedMeasurer(13, 19);
+    const opts = { session, measurer, geometry: GEOMETRY, producer: 'bench' };
+    const first = layoutSemanticDocument(original, 0, opts);
+    const resized = layoutSemanticDocument(original, 1, { ...opts, measurer: wide });
+    expect(resized.pages).toEqual(
+      layoutSemanticDocument(original, 1, { measurer: wide, geometry: GEOMETRY }).pages
+    );
+    expect(resized.pages.length).toBeGreaterThan(first.pages.length);
+    expect(layoutSemanticDocument(original, 2, { ...opts, producer: 'back' }).pages).toEqual(
+      first.pages
+    );
+    expect(layoutSemanticDocument(changed, 3, { ...opts, producer: 'back' }).pages).toEqual(
+      lay(changed, 3).pages
+    );
+  });
+});
+
+describe('repeated paragraphs on one editing surface', () => {
+  test('a shared session can replace every node without rebreaking unchanged paragraphs', () => {
+    const cache = createSessionBreakCache<never>('shared');
+    const first = paragraph('kept');
+    lay(load(first + paragraph('same')), 0, cache);
+    const log = measuredParagraphTestRecorder();
+    try {
+      lay(load(first + paragraph('same')), 1, cache);
+      expect(log.paragraphIds).toHaveLength(0);
+      const changed = load(first + paragraph('changed'));
+      const warm = lay(changed, 2, cache);
+      expect(log.paragraphIds).toHaveLength(1);
+      expect(warm.pages).toEqual(lay(changed, 2).pages);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('breaks a repeated label once and gives each copy its own ranges', () => {
+    const part = load(
+      (paragraph('repeat this long label until it wraps '.repeat(3)) + '<w:p/>').repeat(40)
+    );
+    const expected = lay(part, 0).pages;
+    const cache = createSessionBreakCache<never>();
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, cache).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(2);
+      cache.clear();
+      expect(lay(part, 0, cache).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(4);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('reuses line breaks across bookmark names and positions without sharing source ranges', () => {
+    const run = '<w:r><w:t>Heading</w:t></w:r>';
+    const part = load(
+      '<w:p><w:bookmarkStart w:id="1" w:name="first"/>' +
+        run +
+        '<w:bookmarkEnd w:id="1"/></w:p>' +
+        '<w:p>' +
+        run +
+        '<w:bookmarkStart w:id="2" w:name="second"/><w:bookmarkEnd w:id="2"/></w:p>' +
+        '<w:p><w:bookmarkStart w:id="3" w:name="third"/><w:r><w:rPr><w:b/></w:rPr><w:t>Heading</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>'
+    );
+    const expected = lay(part, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(2);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('repeated page breaks and paragraph borders preserve authored spans and page positions', () => {
+    const border = '<w:pPr><w:pBdr><w:top w:val="single" w:sz="8"/></w:pBdr></w:pPr>';
+    const label = '<w:p>' + border + '<w:r><w:rPr><w:iCs/></w:rPr><w:t>Heading</w:t></w:r></w:p>';
+    const page = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    const part = load(
+      (label + page).repeat(4) +
+        label.replace('w:sz="8"', 'w:sz="12"') +
+        label.replace('<w:iCs/>', '')
+    );
+    const expected = lay(part, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(expected);
+      expect(log.paragraphIds.length).toBeLessThan(7);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('a label hash collision cannot share AutoFit widths or line breaks', () => {
+    const a = '03TJNF9UR79N5';
+    const b = '6XT3HMP';
+    expect(fnv1a32(a)).toBe(fnv1a32(b));
+    const part = load(paragraph(a) + paragraph(b) + paragraph(b));
+    const body = part.root.children.find((child) => child.kind === 'body')!;
+    const [first, second, third] = body.children.filter((child) => child.kind === 'paragraph');
+    const owner = {};
+    expect(matchingPlainParagraph(owner, first!)).toBeUndefined();
+    expect(matchingPlainParagraph(owner, second!)).toBeUndefined();
+    expect(matchingPlainParagraph(owner, third!)).toBe(second!);
+    expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(lay(part, 0).pages);
+  });
+
+  test('reuses a mixed-style label only when the run boundaries match', () => {
+    const label = (left: string, right: string) =>
+      `<w:p><w:r><w:t>${left}</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>${right}</w:t></w:r></w:p>`;
+    const part = load(label('Reg', 'ion').repeat(4) + label('Regi', 'on').repeat(4));
+    const expected = lay(part, 0).pages;
+    const log = measuredParagraphTestRecorder();
+    try {
+      expect(lay(part, 0, createSessionBreakCache<never>()).pages).toEqual(expected);
+      expect(log.paragraphIds).toHaveLength(2);
+    } finally {
+      log.dispose();
+    }
+  });
+
+  test('preserves distinct direct formatting, table widths, and replacement text', () => {
+    const sized = (size: number) =>
+      `<w:p><w:r><w:rPr><w:sz w:val="${size}"/></w:rPr><w:t>Heading</w:t></w:r></w:p>`;
+    const row = `<w:tr><w:tc>${paragraph('Name '.repeat(5))}</w:tc><w:tc>${paragraph('Name '.repeat(5))}</w:tc></w:tr>`;
+    const table = `<w:tbl><w:tblGrid><w:gridCol w:w="1120"/><w:gridCol w:w="4200"/></w:tblGrid>${row.repeat(3)}</w:tbl>`;
+    const cache = createSessionBreakCache<never>();
+    for (const text of ['same', 'edited', 'same']) {
+      const part = load(
+        sized(24) + sized(32) + sized(24) + paragraph('same') + paragraph(text) + table
+      );
+      expect(lay(part, 0, cache).pages).toEqual(lay(part, 0).pages);
+    }
+  });
+});
 
 describe('a cached layout is identical to a full one (task 9.2)', () => {
   test('the same document laid out twice is byte-identical through the cache', () => {
@@ -235,9 +434,29 @@ describe('the cache is bounded and self-pruning (task 9.2)', () => {
     expect(cache.keyFor!(inputs)).not.toBe(key);
   });
 
-  test('a live cache keys a warmed node without reading its content again', () => {
-    // A large open digests the body in short tasks before its first layout pass. The live
-    // cache created at mount must read those digests, and its key must equal a cold one.
+  test('surface keys follow immutable nodes without changing shared content digests', () => {
+    const cache = createSessionBreakCache();
+    const node = load(paragraph('first')).root;
+    const inputs = { paragraph: node, properties: [], producer: 'surface', width: 100 };
+    const key = cache.keyFor!(inputs);
+    expect(cache.keyFor!(inputs)).toBe(key);
+    expect(cache.keyFor!({ ...inputs, paragraph: { ...node, children: [] } })).not.toBe(key);
+    expect(cache.keyFor!({ ...inputs, width: 101 })).not.toBe(key);
+    expect(cache.keyFor!({ ...inputs, producer: 'other' })).not.toBe(key);
+    const rounded = { ...inputs, width: inputs.width + 1e-12 };
+    expect(cache.keyFor!(rounded)).toBe(key);
+    const implicit = createSessionBreakCache('standalone');
+    expect(implicit.keyFor!(rounded)).not.toBe(implicit.keyFor!(inputs));
+    expect(paragraphLayoutKey(rounded)).toBe(paragraphLayoutKey(inputs));
+    expect(paragraphLayoutKey(inputs)).not.toBe(key);
+    expect(paragraphLayoutKey(inputs)).toBe(
+      paragraphLayoutKey({ ...inputs, paragraph: { ...node } })
+    );
+    cache.clear();
+    expect(cache.keyFor!(inputs)).not.toBe(key);
+  });
+
+  test('content keys reuse a shared digest without reading the node again', () => {
     const text = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>warmed identity</w:t></w:r></w:p>';
     const cold = load(text);
     const warm = load(text);
@@ -248,7 +467,7 @@ describe('the cache is bounded and self-pruning (task 9.2)', () => {
     const inputs = (paragraph: OoxmlNode) =>
       ({ paragraph, properties: [], width: 100, producer: 'warm' }) as const;
     const coldKey = createParagraphLayoutCache<never>().keyFor!(inputs(paragraphOf(cold)));
-    warmLayoutNodeDigests([paragraphOf(warm)]);
+    layoutNodeDigest(paragraphOf(warm));
     const recorder = layoutNodeTokenVisitTestRecorder();
     try {
       const warmKey = createParagraphLayoutCache<never>().keyFor!(inputs(paragraphOf(warm)));

@@ -236,6 +236,48 @@ describe('a continuous section with different furniture continues on the host sh
   });
 });
 
+// `w:titlePg` (ECMA-376 Part 1, 17.10.6) gives a section's first page the `first` variant. A
+// continued section whose text all moves past a full host sheet starts on its next sheet.
+describe('a continuous section that puts no text on a full host sheet', () => {
+  const titled = furniture({
+    titlePage: true,
+    footer: ['Foot two'],
+    firstFooter: ['First footer', 'First footer two'],
+  });
+  const perPage = () => lay(lines(200, 'X') + sectPr(), [ONE_LINE]).pages[0]!.fragments.length;
+  const body = (hostLines: number, label = 'B') =>
+    lines(hostLines, 'A') +
+    ending('A end') +
+    lines(60, label) +
+    sectPr({ type: 'continuous', titlePage: true });
+
+  test('shows the first variant on the sheet where its text starts', () => {
+    const layout = lay(body(perPage() - 1), [ONE_LINE, titled]);
+    const [host, next] = layout.pages as readonly [Page, Page];
+    expect(bodyText(host)).not.toContain('B1');
+    expect(bodyText(next).startsWith('B1')).toBe(true);
+    expect(next.footer?.variant).toBe('first');
+    expect(storyText(next, 'footer')).toBe('First footer First footer two');
+    expect(layout.pages[2]?.footer?.variant).toBe('default');
+    for (const page of layout.pages) expectInsideContentBox(page);
+  });
+
+  test('keeps the default variant when its text starts on the host sheet', () => {
+    const layout = lay(body(perPage() - 2), [ONE_LINE, titled]);
+    expect(bodyText(layout.pages[0]!)).toContain('B1');
+    expect(layout.pages[1]!.footer?.variant).toBe('default');
+  });
+
+  test('an edit after the host sheet equals a fresh layout', () => {
+    const session = createLayoutSession();
+    const hostLines = perPage() - 1;
+    lay(body(hostLines), [ONE_LINE, titled], session);
+    const retained = lay(body(hostLines, 'C'), [ONE_LINE, titled], session);
+    expect(shape(retained)).toEqual(shape(lay(body(hostLines, 'C'), [ONE_LINE, titled])));
+    expect(retained.pages[1]!.footer?.variant).toBe('first');
+  });
+});
+
 describe('page size still decides whether a continuous section starts a new sheet', () => {
   test('a different page size starts a new sheet even with equal furniture', () => {
     const layout = lay(

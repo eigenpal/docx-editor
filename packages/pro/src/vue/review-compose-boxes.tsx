@@ -16,6 +16,7 @@ import {
   watch,
   type ComputedRef,
   type PropType,
+  type VNode,
 } from 'vue';
 import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '@docx-editor.dev/vue';
@@ -38,6 +39,12 @@ import { authorCardStyle } from './review-author-styles.ts';
 import { SEND_ICON, icon } from './review-icons.tsx';
 import { reviewRefusalLabelKey, reviewRefusalStore } from '../review/review-refusal.ts';
 import type { ReviewWriteRefusal } from '../review/review-refusal.ts';
+import { replyDraftKey, replyDrafts } from '../review/comment-edit-drafts.ts';
+import {
+  focusReviewDraft,
+  rememberReviewFieldFocus,
+  restoreReviewFieldFocus,
+} from '../review/review-field-focus.ts';
 
 interface ComposePartDeps {
   readonly useRail: () => ComputedRef<ReviewRailValue>;
@@ -76,9 +83,9 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
         }
         if (rail.value.readOnly) return;
         const input = isHTMLElementNode(root)
-          ? root.querySelector('[data-testid="review-draft-input"]')
+          ? root.querySelector<HTMLInputElement>('[data-testid="review-draft-input"]')
           : null;
-        (input as HTMLInputElement | null)?.focus({ preventScroll: true });
+        if (input) focusReviewDraft(input);
       });
       onBeforeUnmount(() => {
         measuredBy?.(null, COMPOSE_KEY);
@@ -253,14 +260,38 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
     'Draft'
   );
 
-  /** Draft state and submission for one reply line, held by whichever part owns it. */
-  function useReplyDraft(entryRef: () => ReviewItemView | null) {
+  /** Cards can unmount on scroll. A balloon owns its own orphaned reply. */
+  function useReplyDraft(entryRef: () => ReviewItemView | null, card = false) {
     const rail = deps.useCardRail();
     // A card in the list holds only its replies here, so its own entry stands; the balloon and
     // the compact card hold every item, and the rail's view of the entry wins there.
     const thread = useReviewThread();
     const editorRef = useDocxEditor();
     const draft = ref('');
+    const cardKey = () => {
+      const entry = card ? entryRef() : null;
+      return entry ? replyDraftKey(entry) : undefined;
+    };
+    if (card) {
+      watch(
+        [editorRef, cardKey] as const,
+        ([editor, key], _, cleanup) => {
+          const store = editor && key ? replyDrafts(editor) : null;
+          const update = () => {
+            draft.value = store && key ? (store.get(key) ?? '') : '';
+          };
+          update();
+          if (store && key) cleanup(store.subscribe(key, update));
+        },
+        { immediate: true }
+      );
+    }
+    const setDraft = (text: string) => {
+      const editor = editorRef.value;
+      const key = cardKey();
+      if (editor && key) replyDrafts(editor).set(key, text || null);
+      else draft.value = text;
+    };
     const refused = ref(false);
     // The cause the editor named for the refused reply, when it named one.
     const refusedCode = ref<ReviewWriteRefusal['code'] | undefined>(undefined);
@@ -279,7 +310,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
       refused.value = !landed;
       refusedCode.value = landed || !editor ? undefined : reviewRefusalStore(editor).get()?.code;
       if (landed) {
-        draft.value = '';
+        setDraft('');
         if (input) input.value = '';
       }
     };
@@ -292,7 +323,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
         refusedCode.value = undefined;
       }
     );
-    return { draft, refused, refusedCode, submit };
+    return { editorRef, cardKey, draft, setDraft, refused, refusedCode, submit };
   }
 
   /**
@@ -308,7 +339,18 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
     options: { readonly className?: string; readonly onCancel?: () => void } = {}
   ) {
     const { readOnly, draftAuthor, draftAuthorInfo, draftAuthorSlot } = rail.value;
-    const { draft, refused, submit } = state;
+    const { draft, setDraft, refused, submit } = state;
+    const editor = state.editorRef.value;
+    const key = state.cardKey();
+    const focus =
+      editor && key
+        ? {
+            onVnodeMounted: (node: VNode) =>
+              restoreReviewFieldFocus(editor, key, node.el as HTMLInputElement),
+            onVnodeBeforeUnmount: (node: VNode) =>
+              rememberReviewFieldFocus(editor, key, node.el as HTMLInputElement),
+          }
+        : undefined;
     const avatarUrl = draftAuthorInfo?.style?.avatarUrl;
     const lineOf = (event: Event) =>
       (event.currentTarget as HTMLElement).closest('.docx-review__reply-box');
@@ -346,13 +388,15 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
           data-testid="review-reply-input"
           class="docx-review__input"
           autocomplete="off"
+          value={draft.value}
+          {...focus}
           placeholder={t('comments.replyPlaceholder')}
           readonly={readOnly}
           {...(refused.value ? { 'aria-invalid': true, 'data-refused': '' } : {})}
           onInput={(event) => {
             if (readOnly) return;
             refused.value = false;
-            draft.value = (event.target as HTMLInputElement).value;
+            setDraft((event.target as HTMLInputElement).value);
           }}
           onClick={(event) => event.stopPropagation()}
           onKeydown={(event) => {
@@ -363,7 +407,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
               if (draft.value.length > 0) {
                 event.preventDefault();
                 (event.currentTarget as HTMLInputElement).value = '';
-                draft.value = '';
+                setDraft('');
                 refused.value = false;
                 return;
               }
@@ -390,7 +434,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
                 '[data-testid="review-reply-input"]'
               );
               if (input) input.value = '';
-              draft.value = '';
+              setDraft('');
               refused.value = false;
               options.onCancel?.();
             }}
@@ -434,8 +478,7 @@ export function createReviewComposeParts(deps: ComposePartDeps) {
         const entryRef = deps.useItem();
         const t = deps.useLabel();
         const fieldId = useReviewStableId('reply');
-        // Held here, not in the line: the draft survives the card closing and reopening.
-        const state = useReplyDraft(() => entryRef.value);
+        const state = useReplyDraft(() => entryRef.value, true);
 
         return () => {
           const entry = entryRef.value;

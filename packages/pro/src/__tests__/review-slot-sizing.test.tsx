@@ -12,7 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { StrictMode, startTransition } from 'react';
+import { StrictMode, startTransition, useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
 import { DocxEditorRoot, DocxEditorViewport, DocxEditorContent } from '@docx-editor.dev/react';
@@ -24,6 +24,7 @@ import {
 } from '../react/index.ts';
 import { reviewModule } from '../index.ts';
 import { createReviewSlotSizer } from '../review/slot-sizing.ts';
+import { repeatInput } from '../../../react/test/repeat-key.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -129,6 +130,47 @@ describe('createReviewSlotSizer', () => {
       globalThis.ResizeObserver = original;
     }
   };
+
+  test(
+    'coalesces deferred resizes and drops measurements for moved or disconnected cards',
+    withObserver(async () => {
+      let height = 100;
+      const heights = stubHeights(() => height);
+      const reports: [string, number][] = [];
+      const sizer = createReviewSlotSizer((key, value) => reports.push([key, value]), {
+        deferResize: true,
+      });
+      const frame = () => new Promise<void>((done) => window.requestAnimationFrame(() => done()));
+      try {
+        const node = document.createElement('div');
+        sizer.observe(node, 'a');
+        const observer = ManualResizeObserver.all[0]!;
+        height = 130;
+        observer.fire();
+        height = 140;
+        observer.fire();
+        expect(reports).toEqual([['a', 100]]);
+        await frame();
+        expect(reports.splice(1)).toEqual([['a', 140]]);
+        height = 150;
+        observer.fire();
+        height = 90;
+        sizer.observe(node, 'b');
+        await frame();
+        expect(reports.splice(1)).toEqual([['b', 90]]);
+        height = 110;
+        observer.fire();
+        sizer.disconnect();
+        await frame();
+        expect(reports).toHaveLength(1);
+        sizer.reconnect();
+        expect(reports.at(-1)).toEqual(['b', 110]);
+      } finally {
+        sizer.disconnect();
+        heights.restore();
+      }
+    })
+  );
 
   test(
     'reports a height once, and again only when it changes',
@@ -407,6 +449,33 @@ describe('DocxEditorReview slot sizing', () => {
       console.error = consoleError;
       heights.restore();
       globalThis.ResizeObserver = original;
+    }
+  });
+
+  test('repeated card removal forgets each height before the next action', async () => {
+    const stub = stubHeights(() => 80);
+    function Cards() {
+      const [items, setItems] = useState(() =>
+        Array.from({ length: 61 }, (_, index) => ({ key: String(index) }))
+      );
+      const { heights, cardRef } = useReviewCardHeights(items);
+      return (
+        <>
+          <button onClick={() => setItems(items.slice(1))}>{heights.size}</button>
+          {items.map(({ key }) => (
+            <div key={key} ref={cardRef(key)} />
+          ))}
+        </>
+      );
+    }
+    try {
+      const view = render(<Cards />);
+      const remove = view.getByRole('button');
+      expect(remove.textContent).toBe('61');
+      await repeatInput(60, () => remove.click());
+      expect(remove.textContent).toBe('1');
+    } finally {
+      stub.restore();
     }
   });
 

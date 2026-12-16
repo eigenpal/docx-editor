@@ -9,6 +9,7 @@ import {
   createLayoutSession,
   layoutSemanticDocument,
 } from '../semantic-layout.ts';
+import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import type { ParagraphFragmentRecord, SemanticLayout } from '../semantic-records.ts';
 
@@ -178,8 +179,81 @@ describe('an empty section mark directly after a table', () => {
     expect(paragraphs(layout).some((fragment) => fragment.outOfFlow)).toBe(false);
   });
 
-  test('does not apply its space before in compatibility mode 15', () => {
+  test('keeps a mark flush with a content-sized table without a bottom border', () => {
     expect(twoTop(afterTable(mark(12, 0), 0), 15)).toBe(flush + 14);
+  });
+
+  const constrained = table.replace('<w:tr>', '<w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr>');
+  const ruled = (val: string) =>
+    table.replace(
+      '<w:tblPr>',
+      `<w:tblPr><w:tblBorders><w:bottom w:val="${val}" w:sz="8"/></w:tblBorders>`
+    );
+  const closing = (grid: string, markXml: string) =>
+    load(grid + markXml + paragraph('two', 4) + sect('continuous'));
+
+  test('keeps direct space above a closing mark and collapses the gap below it only once', () => {
+    for (const grid of [constrained, ruled('single')]) {
+      const gap = (before: number, mode: number, extra = SIZED) =>
+        twoTop(closing(grid, mark(before, 7, extra)), mode);
+      expect(gap(3, 15) - gap(0, 15)).toBeCloseTo(3);
+      expect(gap(3, 15) - twoTop(closing(grid, mark()), 15)).toBeCloseTo(6);
+      expect(gap(3, 14)).toBe(gap(0, 14));
+      expect(gap(3, 15, HIDDEN)).toBe(gap(0, 15, HIDDEN));
+    }
+  });
+
+  test('uses only the last row and a visible bottom rule to detect an explicit closing edge', () => {
+    const rows = constrained.replace('</w:tbl>', table.slice(table.indexOf('<w:tr>')));
+    for (const grid of [
+      rows,
+      ruled('nil'),
+      ruled('none'),
+      constrained.replace('w:val="400"', 'w:hRule="auto" w:val="400"'),
+    ])
+      expect(twoTop(closing(grid, mark(3)), 15)).toBe(twoTop(closing(grid, mark()), 15));
+  });
+
+  test('ignores the fallback value when the mark uses automatic or line-based spacing', () => {
+    for (const option of ['w:beforeAutospacing="1"', 'w:beforeLines="100"']) {
+      const xml = mark(3).replace('<w:spacing ', `<w:spacing ${option} `);
+      expect(twoTop(closing(constrained, xml), 15)).toBe(twoTop(closing(constrained, mark()), 15));
+    }
+  });
+
+  test('ignores inherited space before a closing mark', () => {
+    const styles = readOoxmlPart(
+      `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults>` +
+        `<w:style w:styleId="Gap" w:type="paragraph"><w:pPr>${spacing(6, 0)}</w:pPr></w:style></w:styles>`,
+      { name: '/word/styles.xml', contentType: 'app/xml' }
+    );
+    if (!styles.ok) throw new Error(styles.reason);
+    const styleCascade = buildStyleCascadeTable(styles.part.root);
+    const gap = (xml: string) =>
+      lineTop(
+        layoutSemanticDocument(closing(constrained, xml), 1, {
+          measurer,
+          styleCascade,
+          compatibilityMode: 15,
+        }),
+        'two'
+      );
+    const inherited = mark().replace(spacing(0, 0), '<w:pStyle w:val="Gap"/>');
+    expect(gap(inherited)).toBe(gap(mark()));
+    expect(gap(mark(6)) - gap(inherited)).toBeCloseTo(6);
+  });
+
+  test('reflows the closing mark when the table edge changes in the same session', () => {
+    const session = createLayoutSession();
+    for (const [revision, grid] of [table, ruled('single'), constrained, table].entries()) {
+      const part = closing(grid, mark(3));
+      const warm = layoutSemanticDocument(part, revision, {
+        measurer,
+        session,
+        compatibilityMode: 15,
+      });
+      expect(warm.pages).toEqual(lay(part, 15).pages);
+    }
   });
 
   test('takes no room in legacy compatibility modes', () => {
@@ -189,16 +263,34 @@ describe('an empty section mark directly after a table', () => {
     }
   });
 
+  test('a bare mark that anchors a floating table adds no line below the table', () => {
+    const floating = table
+      .replaceAll('2000', '3600')
+      .replace(
+        '<w:tblPr>',
+        '<w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="100"/>'
+      );
+    const part = load(floating + mark() + paragraph('two') + sect('continuous'));
+    const layout = lay(part, 15);
+    expect(layout.pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    // Five points above the table and one 14 pt row.
+    expect(lineTop(layout, 'two')).toBeCloseTo(19, 0);
+    expect(lineTop(layout, 'two')).toBe(twoTop(part, 14));
+    expect(paragraphs(layout).filter((f) => f.outOfFlow)).toHaveLength(1);
+  });
+
   test('keeps its line after a table positioned against the page', () => {
-    const positioned = table.replace(
-      '<w:tblPr>',
-      '<w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpX="1500" w:tblpY="4000"/>'
-    );
-    const part = load(
-      paragraph('one') + positioned + mark(12, 0) + paragraph('two') + sect('continuous')
-    );
-    expect(gap(part, 14)).toBe(0);
-    expect(gap(part, 15)).toBe(14);
+    for (const grid of [table, constrained, ruled('single')]) {
+      const positioned = grid.replace(
+        '<w:tblPr>',
+        '<w:tblPr><w:tblpPr w:vertAnchor="page" w:horzAnchor="margin" w:tblpX="1500" w:tblpY="4000"/>'
+      );
+      const part = load(
+        paragraph('one') + positioned + mark(12, 0) + paragraph('two') + sect('continuous')
+      );
+      expect(gap(part, 14)).toBe(0);
+      expect(gap(part, 15)).toBe(14);
+    }
   });
 
   test('does not open a page for its line', () => {

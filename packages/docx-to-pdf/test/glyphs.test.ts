@@ -3,6 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -48,7 +49,11 @@ test('a single span can embed distinct fallback faces without losing text or gly
   const input = docx(
     paragraph(text, '<w:rPr><w:rFonts w:ascii="DejaVu Sans" w:hAnsi="DejaVu Sans"/></w:rPr>')
   );
-  const result = await exportPdf(input, { fonts, useSystemFonts: false });
+  const result = await exportPdf(input, {
+    fonts,
+    useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
+  });
   expect(
     result.diagnostics.filter(
       (entry) => entry.code !== 'incomplete-font' || entry.severity !== 'information'

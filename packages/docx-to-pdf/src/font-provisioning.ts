@@ -53,7 +53,7 @@ const latinSubstitute = (family: string, prefix: string): readonly PackagedFace[
     style,
   ]);
 /**
- * Every face this resolver can read: the symbol, mathematics, Arabic and emoji faces this
+ * Every face this resolver can read: the symbol, mathematics, and Arabic faces this
  * package carries, and the metric-compatible Latin substitutes from `@docx-editor.dev/fonts`,
  * which stand in here for families that package has no plan for. The CJK face is not listed:
  * its file is located on demand ({@link CjkFaceLocator}).
@@ -67,8 +67,6 @@ const supplemental: readonly PackagedFace[] = [
   ],
   ['Noto Sans Math', new NodeURL('NotoSansMath-Regular.ttf', FONT_ASSET_ROOT), 400, 'normal'],
   ['Noto Sans Arabic', new NodeURL('NotoSansArabic-Regular.ttf', FONT_ASSET_ROOT), 400, 'normal'],
-  ['Twemoji Mozilla', new NodeURL('TwemojiMozilla.ttf', FONT_ASSET_ROOT), 400, 'normal'],
-  ['Noto Emoji', new NodeURL('NotoEmoji-Regular.ttf', FONT_ASSET_ROOT), 400, 'normal'],
   ...latinSubstitute('Liberation Sans', 'LiberationSans'),
   ...latinSubstitute('Liberation Serif', 'LiberationSerif'),
   ...latinSubstitute('Liberation Mono', 'LiberationMono'),

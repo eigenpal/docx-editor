@@ -7,6 +7,7 @@ export default defineConfig(
     // One entry per published subpath. Keep in step with `exports` in package.json.
     entry: {
       index: 'src/index.ts',
+      emoji: 'src/emoji.ts',
       google: 'src/google-fonts.ts',
       'server/index': 'src/server/index.ts',
       'server/node': 'src/server/node.ts',
@@ -17,6 +18,7 @@ export default defineConfig(
       {
         entry: {
           index: 'src/index.ts',
+          emoji: 'src/emoji.ts',
           google: 'src/google-fonts.ts',
           'server/index': 'src/server/index.ts',
           'server/node': 'src/server/node.ts',

@@ -22,6 +22,7 @@
 // is fetched, resolved, or evaluated. A projection that reached for a part would be a
 // zero-click load of a target an untrusted file chose.
 
+import { CONTROL, paragraphContentFlags } from './paragraph-content-flags.ts';
 import { inlineCharacterTextOf } from './hyphen-text.ts';
 import { hardBreakKind } from './hard-break.ts';
 import { nextStripedDecimalId, resolveAllocationActor } from './actor-scoped-ids.ts';
@@ -582,6 +583,20 @@ export function contentControlLevelOf(control: OoxmlNode): ContentControlLevel {
   return content.children.length === 0 ? 'empty' : 'block';
 }
 
+// The transaction and the toolbar read the same w:sdtPr (CT_SdtPr,
+// ECMA-376 Part 1, 17.5.2.38) and w:dataBinding (CT_DataBinding, §17.5.2.6).
+// Reuse these private reads only for unchanged controls. Keep the public
+// reader independent so a caller cannot mutate the lock or binding facts.
+const accessProperties = new WeakMap<OoxmlNode, ContentControlProperties>();
+export function controlAccessProperties(control: OoxmlNode): ContentControlProperties {
+  let properties = accessProperties.get(control);
+  if (!properties) {
+    properties = contentControlPropertiesOf(control);
+    accessProperties.set(control, properties);
+  }
+  return properties;
+}
+
 /** One control, plus how deeply it is nested and the controls that enclose it. */
 export interface ContentControlEntry {
   readonly node: OoxmlContentControlNode;
@@ -602,6 +617,7 @@ function collectContentControlsIn(
   const entries: ContentControlEntry[] = [];
   const walk = (node: OoxmlNode, depth: number, ancestors: OoxmlContentControlNode[]): void => {
     if (node.kind === 'textValue' || entries.length >= limit) return;
+    if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & CONTROL)) return;
     for (const child of node.children) {
       if (entries.length >= limit) return;
       if (child.kind === 'contentControl') {
@@ -663,6 +679,34 @@ export function carryEmptyContentControlsAcrossRunPropertyEdit(
   const cached = defaultContentControlsInCache.get(previous);
   if (cached?.length === 0 && !defaultContentControlsInCache.has(next)) {
     defaultContentControlsInCache.set(next, cached);
+  }
+}
+
+/**
+ * Editing w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) or splitting a control-free
+ * w:p (CT_P, §17.3.1.22) preserves sibling w:sdt nodes (CT_SdtBlock or
+ * CT_SdtRun, §§17.5.2.29 and 17.5.2.31). A rebuilt ancestor control needs
+ * a fresh entry. Use only on the unique-id path, where siblings keep identity.
+ * @internal
+ */
+export function carryControlsAcrossTextEdit(
+  path: readonly OoxmlNode[],
+  replacement: OoxmlNode | null,
+  root: OoxmlElement,
+  tail?: OoxmlElement
+): void {
+  const entries = defaultContentControlsInCache.get(path[0]!);
+  if (!entries || path.some((node) => node.kind === 'contentControl')) return;
+  const old = path[path.length - 1]!;
+  if (
+    (old.kind === 'textValue' && replacement?.kind === 'textValue') ||
+    (old.kind === 'paragraph' &&
+      replacement?.kind === 'paragraph' &&
+      defaultContentControlsInCache.get(old)?.length === 0 &&
+      contentControlsIn(replacement).length === 0 &&
+      (!tail || contentControlsIn(tail).length === 0))
+  ) {
+    defaultContentControlsInCache.set(root, entries);
   }
 }
 

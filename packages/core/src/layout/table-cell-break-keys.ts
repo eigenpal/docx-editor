@@ -25,6 +25,24 @@ type KeyChunks = readonly (readonly string[])[];
 
 const registry = new WeakMap<object, KeyChunks>();
 
+// Repeated edits inside one w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65)
+// leave almost all chunks intact. Only index large chunks that survive
+// at least one edit. Small chunks cost less to scan, as do large removals.
+const members = new WeakMap<readonly string[], ReadonlySet<string> | null>();
+
+function mayRemove(chunk: readonly string[], removed: ReadonlySet<string>): boolean {
+  if (!removed.size) return false;
+  if (chunk.length < MIN_CHUNK_KEYS || removed.size * 4 >= chunk.length) return true;
+  let keys = members.get(chunk);
+  if (keys === undefined) {
+    members.set(chunk, null);
+    return true;
+  }
+  if (!keys) members.set(chunk, (keys = new Set(chunk)));
+  for (const key of removed) if (keys.has(key)) return true;
+  return false;
+}
+
 /** Append `chunk`, dropping an empty one and merging it into a short last chunk. */
 function pushChunk(chunks: (readonly string[])[], chunk: readonly string[]): void {
   if (chunk.length === 0) return;
@@ -64,6 +82,10 @@ export function registerEditedTableCellBreakKeys(
 ): void {
   const chunks: (readonly string[])[] = [];
   for (const chunk of registry.get(before) ?? []) {
+    if (!mayRemove(chunk, removed)) {
+      pushChunk(chunks, chunk);
+      continue;
+    }
     let kept: string[] | undefined;
     for (let index = 0; index < chunk.length; index += 1) {
       const key = chunk[index]!;

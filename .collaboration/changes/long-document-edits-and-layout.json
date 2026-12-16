@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Editors repeat tree scans and layout work while they apply local and remote edits.",
+  "after": "Editors reuse unchanged document data and layout when they apply the same edits.",
+  "reason": "Editors use the same operations, node identifiers, revision identifiers, and shared data format. Each receiver validates changes before installation.",
+  "tests": [
+    "packages/core/src/store/__tests__/tree-package-remote.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-saved-revision-ids.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-breaks-tables.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-decision-span.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-selections.test.ts"
+  ],
+  "changeset": "reuse-bookmarked-lines",
+  "migration": null
+}

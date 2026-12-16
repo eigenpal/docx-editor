@@ -85,6 +85,25 @@ describe('a tab whose next stop is a custom left stop past the margin, from mode
       expect(lines(run('Text') + tab, stops([alignment, 9000]))).toEqual(['Text\t']);
   });
 
+  test('a left tab moves with a word that fits at an earlier stop on the next line', () => {
+    const props = stops(2000, 3000, 7600) + '<w:ind w:right="1000"/>';
+    const prefix = 'A'.repeat(30);
+    expect(lines(run(prefix) + tab + run('Long'), props)).toEqual([prefix, '\tLong']);
+    expect(lines(run(prefix) + tab + run('Fit'), props)).toEqual([prefix + '\tFit']);
+    expect(lines(run(prefix) + tab + run('Long'), props, 14)).toEqual([prefix + '\tLong']);
+  });
+
+  test('two left tabs wrap together if only one stop fits past the indent', () => {
+    const props = (last: number) => stops(2000, 3000, 7600, last) + '<w:ind w:right="1000"/>';
+    const prefix = 'A'.repeat(30);
+    for (const pair of [tab + tab, '<w:r><w:tab/><w:tab/></w:r>']) {
+      const content = run(prefix) + pair + run('A');
+      expect(lines(content, props(8500))).toEqual([prefix, '\t\tA']);
+      expect(lines(content, props(7800))).toEqual([prefix + '\t\tA']);
+      expect(lines(content, props(8500), 14)).toEqual([prefix + '\t\tA']);
+    }
+  });
+
   test('a stop between a positive right indent and the margin keeps the tab', () => {
     const indent = '<w:ind w:right="1000"/>';
     expect(lines(run('Text') + tab, stops(7600) + indent)).toEqual(['Text\t']);
@@ -178,18 +197,28 @@ describe('where the rule does not hold', () => {
     }
   });
 
-  test('a table cell keeps its own tab rule in every mode', () => {
-    const cell = (mode: number) => {
-      const paragraph = `<w:p><w:pPr>${stops(9000)}</w:pPr>${run('Text') + tab}</w:p>`;
-      const table =
-        '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
-        '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
-        `<w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl><w:p/>`;
-      return linesOf(layOut(table, mode))
-        .map((line) => line.spans.map((span) => span.text).join(''))
-        .filter((text) => text !== '');
-    };
-    expect(cell(15)).toEqual(['Text\t']);
+  function cellLines(mode: number, props: string, content: string) {
+    const paragraph = `<w:p><w:pPr>${props}</w:pPr>${content}</w:p>`;
+    const table =
+      '<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr>' +
+      `<w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl><w:p/>`;
+    return linesOf(layOut(table, mode))
+      .map((line) => line.spans.map((span) => span.text).join(''))
+      .filter((text) => text !== '');
+  }
+
+  test('a custom stop inside the cell margin keeps the tab past the right indent', () => {
+    const props = stops(3640) + '<w:ind w:right="400"/>';
+    const text = run('Text') + tab + run(' Next');
+    expect(cellLines(15, props, text)).toEqual(['Text\t ', 'Next']);
+    expect(cellLines(14, props, text)).toEqual(['Text', '\t Next']);
+    expect(cellLines(15, stops(3640), text)).toEqual(['Text\t ', 'Next']);
+  });
+
+  test('in a table cell a stop past the cell edge opens the next line from mode 15 on', () => {
+    const cell = (mode: number) => cellLines(mode, stops(9000), run('Text') + tab);
+    expect(cell(15)).toEqual(['Text', '\t']);
     expect(cell(14)).toEqual(['Text\t']);
   });
 
@@ -213,7 +242,7 @@ describe('where the rule does not hold', () => {
     expect(beside(15)).toEqual(['Text\t']);
   });
 
-  test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {
+  test('the edge is unset in a legacy mode and beside a wrapped object; a cell takes its text edge', () => {
     const margin = { left: 0, right: 400 };
     const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
     expect(tabOpensLineEdge(modern, 350, true)).toBeUndefined();
@@ -222,6 +251,6 @@ describe('where the rule does not hold', () => {
     const inCell = { ...modern, cellAnchorScope: { inTableCell: true } } as Parameters<
       typeof tabOpensLineEdge
     >[0];
-    expect(tabOpensLineEdge(inCell, 350, false)).toBeUndefined();
+    expect(tabOpensLineEdge(inCell, 350, false)).toBe(400);
   });
 });

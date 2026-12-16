@@ -229,6 +229,15 @@ export interface EditorCollaborationSession {
    * editor maps the selection by text.
    */
   remoteSelectionMove?(): CollaborationSelectionMove | null;
+  /**
+   * Capture a nonempty range in document order on its first and last characters.
+   * Read it after a remote edit, independently of the caret sent to other peers.
+   * A session without character anchors leaves the editor to map by text.
+   * @internal
+   */
+  anchorRetainedRange?(
+    range: CollaborationEditorSelection
+  ): (() => CollaborationEditorSelection | null) | null;
   /** Publish the local selection through presence. `null` clears it. */
   setLocalSelection(selection: CollaborationLocalSelection | null): void;
   /** Participants in presence, this replica included. Capped at 256. */

@@ -17,6 +17,20 @@
  * @public
  */
 
+import emojiNotices from '../../licenses/EMOJI-NOTICES.txt';
+import { EMOJI_FACES } from '../emoji-catalog.ts';
+import { emojiFonts, type EmojiFontsResolver } from '../emoji.ts';
+export type {
+  EmojiFontsResolver,
+  DefaultFontFaceRequest,
+  DefaultFontsFragment,
+  DefaultFontSource,
+  DefaultFontSubstitution,
+  DefaultFontLoadFailure,
+  FontOriginRequest,
+  FontResolverMark,
+  ResolvedFontFace,
+} from '../emoji.ts';
 import { randomBytes } from 'node:crypto';
 import {
   mkdir,
@@ -185,8 +199,8 @@ export interface MirrorFontsOptions {
   /** The directory to fill. It is created when it does not exist. */
   readonly directory: string;
   /**
-   * Only these families, by serving name (`Carlito`). Omitted, the whole catalog. An unknown
-   * name throws a `TypeError`.
+   * Only these families, by serving name. Name Twemoji Mozilla and Noto Emoji explicitly.
+   * Omit this option for the Google Fonts catalog. An unknown name throws a `TypeError`.
    */
   readonly families?: readonly string[];
   /** Include the four Chinese, Japanese, and Korean faces (23.6 MB). Defaults to `false`. */
@@ -299,7 +313,29 @@ export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorRe
     }
   };
 
-  const queue = [...files];
+  // The notices travel with the mirror, including when a host copies it without npm.
+  // Check before writing fonts so a failed notice write cannot leave a partial distribution.
+  if (EMOJI_FACES.some((face) => files.has(face.key))) {
+    const key = 'EMOJI-NOTICES.txt';
+    const path = join(options.directory, key);
+    try {
+      const text = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (text !== emojiNotices) {
+        if (options.check) (text === undefined ? missing : invalid).push(key);
+        else {
+          await mkdir(options.directory, { recursive: true });
+          await writeAtomically(path, new TextEncoder().encode(emojiNotices));
+        }
+      }
+    } catch (error) {
+      failed.push({ key, diagnostic: messageOf(error) });
+    }
+  }
+
+  const queue = failed.length && !options.check ? [] : [...files];
   await Promise.all(
     Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) await visit(next);
@@ -318,4 +354,52 @@ export async function mirrorFonts(options: MirrorFontsOptions): Promise<MirrorRe
       missing.length === 0 &&
       (options.check ? invalid.length === 0 : present + downloaded.length === files.size),
   };
+}
+
+/**
+ * Save Twemoji Mozilla, Noto Emoji, and their notices before serving PDF requests.
+ * Reuse the returned resolver across exports. Valid files need no network access.
+ * For a read-only deployment, run this at build time and use localEmojiFonts at runtime.
+ * @throws Error if the directory cannot be prepared or a download fails verification.
+ * @public
+ */
+export async function prepareEmojiFonts(
+  directory: string,
+  options: Pick<MirrorFontsOptions, 'fetch'> = {}
+): Promise<EmojiFontsResolver> {
+  const report = await mirrorFonts({
+    directory,
+    families: EMOJI_FACES.map((face) => face.family),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+  });
+  if (!report.ok) {
+    const details = report.failed.map(({ key, diagnostic }) => `${key}: ${diagnostic}`);
+    throw new Error(`Cannot prepare emoji fonts in ${directory}: ${details.join('; ')}`);
+  }
+  return localEmojiFonts(directory);
+}
+
+/**
+ * Load verified emoji files from a mirror without network access. Reuse this resolver across exports.
+ * Populate the directory with prepareEmojiFonts during deployment.
+ * @public
+ */
+export function localEmojiFonts(directory: string): EmojiFontsResolver {
+  const store = directoryFontStore(directory);
+  return emojiFonts({
+    source: '',
+    fetcher: (async (input: RequestInfo | URL) => {
+      // Only a content-addressed key from the resolver can reach the directory store.
+      const key = String(input).slice(1);
+      const face = EMOJI_FACES.find((entry) => entry.key === key);
+      if (!face) return new Response(null, { status: 404 });
+      const file = await store.open!(key);
+      if (!file) return new Response(null, { status: 404 });
+      if (file.byteLength !== face.byteLength) {
+        await file.body.cancel();
+        return new Response(null);
+      }
+      return new Response(file.body);
+    }) as typeof fetch,
+  });
 }

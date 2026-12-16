@@ -227,6 +227,37 @@ describe('actor stripes are disjoint', () => {
   });
 });
 
+test('revision batches skip occupied numbers for each actor across shared snapshots', () => {
+  const a = actorStripe('a');
+  const b = actorStripe('b');
+  const insertion = (id: string) =>
+    `<w:ins w:id="${id}" w:author="Peer"><w:r><w:t>x</w:t></w:r></w:ins>`;
+  const before = revisionPart(
+    '<w:p><w:r><w:t>start</w:t></w:r></w:p>' +
+      `<w:p>${insertion('+' + '0'.repeat(20) + a)}${insertion(String(b))}</w:p>` +
+      '<w:tbl><w:tr><w:tc><w:p>' +
+      insertion(String(a + 2 * ACTOR_ID_STRIPE)) +
+      '</w:p></w:tc></w:tr></w:tbl><w:p/>'
+  );
+  const mint = nextRevisionId(before, 'a');
+  expect(mint()).toBe(String(a + ACTOR_ID_STRIPE));
+  expect(mint()).toBe(String(a + 3 * ACTOR_ID_STRIPE));
+  expect(nextRevisionId(before, 'b')()).toBe(String(b + ACTOR_ID_STRIPE));
+  const result = runWithTransactionActor('a', () =>
+    applyTreeOp(before, {
+      op: 'insertText',
+      paragraphId: firstParagraphId(before),
+      offset: 0,
+      text: 'X',
+      revision: ADA,
+    })
+  );
+  if (!result.ok) throw new Error(result.reason);
+  expect(nextRevisionId(result.part, 'a')()).toBe(String(a + 3 * ACTOR_ID_STRIPE));
+  expect(nextRevisionId(result.part, 'b')()).toBe(String(b + ACTOR_ID_STRIPE));
+  expect(nextRevisionId(before, 'a')()).toBe(String(a + ACTOR_ID_STRIPE));
+});
+
 describe('solo allocation stays dense', () => {
   test('dense ids start at zero and climb by one', () => {
     expect(nextDenseDecimalId(-1, undefined, MAX_DECIMAL_ID)).toBe('0');
@@ -240,6 +271,24 @@ describe('solo allocation stays dense', () => {
         `<w:r><w:t>cd</w:t></w:r></w:p>`
     );
     expect(nextRevisionId(before)()).toBe('8');
+  });
+
+  test('a second tracked edit sees the new maximum and preserves the previous snapshot', () => {
+    const before = revisionPart(
+      '<w:p><w:r><w:t>plain</w:t></w:r></w:p>' +
+        '<w:p><w:ins w:id="12" w:author="Peer"><w:r><w:t>old</w:t></w:r></w:ins></w:p>'
+    );
+    expect(nextRevisionId(before)()).toBe('13');
+    const result = applyTreeOp(before, {
+      op: 'insertText',
+      paragraphId: firstParagraphId(before),
+      offset: 0,
+      text: 'X',
+      revision: ADA,
+    });
+    if (!result.ok) throw new Error(result.reason);
+    expect(nextRevisionId(result.part)()).toBe('14');
+    expect(nextRevisionId(before)()).toBe('13');
   });
 
   test('a tracked insert without an actor still mints w:id="0" on an empty part', () => {

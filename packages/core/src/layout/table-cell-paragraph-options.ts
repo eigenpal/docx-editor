@@ -1,16 +1,26 @@
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
+import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { HeldCellBreak } from './cell-continuation-lines.ts';
+import type { CellLineBounds } from './pending-line.ts';
 import type { TableCellStyleFormatting } from './style-cascade.ts';
 
 /** Placement context for a cell paragraph, including its structural end marker. */
 export interface CellParagraphPlacementOptions {
   /** A real `w:tc`, not a header, footer, note or text-box story reusing cell flow. */
   readonly inTableCell?: boolean;
+  /** Cell edges in the line's coordinate space, including the margins. */
+  readonly cellBounds?: CellLineBounds | undefined;
+  readonly fixedSquares?: ReadonlySet<ExclusionZone> | undefined;
   readonly cellEndMark?: boolean;
   readonly hideEndMark?: boolean;
   /** Final-line admission also reserves the cell marker minimum, excluding bottom padding. */
   readonly cellEndMarkMinBottom?: number;
   readonly lineStart?: number;
+  /**
+   * How far the paragraph moved below a lifted object of its own (`cell-lifted-anchors.ts`).
+   * Its anchors keep the origin they had before the move.
+   */
+  readonly anchorDisplacement?: number;
   /** Unplaced model suffix; line indices alone do not survive a changed wrap band. */
   readonly startOffset?: number;
   /** The break the cursor carries from the page before; indexed instead of breaking again. */
@@ -44,7 +54,7 @@ export interface CellParagraphPlacementOptions {
   /** The collapsing paragraph is the cell's only content; its paragraph borders keep its line. */
   readonly collapseInEmptyCell?: boolean;
   /**
-   * How much flowed content sits above the collapse point inside this cell.
+   * Distance from the cell content top to this paragraph. Margin offsets use that top.
    *
    * The caret for a collapsed terminator is drawn upward from the collapse point, sized off
    * the line's published `baseline`. That ascent comes from the paragraph MARK's own
@@ -53,7 +63,7 @@ export interface CellParagraphPlacementOptions {
    * that started above the page. Only the caller knows the band, so it passes it and the
    * published baseline is clamped into it.
    */
-  readonly collapseBandAbove?: number;
+  readonly contentAbove?: number;
   /** What the table style says about this cell's paragraphs (17.7.6.6). */
   readonly tableCellStyle?: TableCellStyleFormatting;
   /**

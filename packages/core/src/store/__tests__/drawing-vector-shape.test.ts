@@ -802,34 +802,32 @@ describe('wps vector shape projection', () => {
       drawing +
       '</mc:Choice><mc:Fallback><w:pict><v:shape id="fallback"/></w:pict></mc:Fallback>' +
       '</mc:AlternateContent>';
+    const resolved = { resolveSchemeColor: () => '4472C4' };
     const directPart = parsePart(`<w:p><w:r>${drawing}</w:r></w:p>`);
-    expect(
-      indexInlineDrawingProjectionsInPart(directPart, {
-        resolveSchemeColor: () => '4472C4',
-      }).size
-    ).toBe(1);
+    expect(indexInlineDrawingProjectionsInPart(directPart, resolved).size).toBe(1);
     const part = parsePart(`<w:p><w:r>${wrapped}</w:r></w:p>`);
-    const atoms = indexInlineDrawingProjectionsInPart(part, {
-      resolveSchemeColor: () => '4472C4',
-    });
+    const atoms = indexInlineDrawingProjectionsInPart(part, resolved);
     expect(atoms.size).toBe(1);
     const shape = [...atoms.values()][0]!.vectorShape!;
     expect(shape.components).toHaveLength(2);
     expect(shape.components?.map((component) => component.fillHex)).toEqual(['4472C4', 'FF0000']);
     // The ellipse flattens adaptively from the geometry engine.
     expect(shape.components?.[0]!.subpathsEmu[0]!.length).toBeGreaterThanOrEqual(8);
-    expect(shape.components?.[1]!.subpathsEmu[0]![0]).toEqual({ x: 100000, y: 0 });
+    const start = shape.components[1]!.subpathsEmu[0]![0]!;
+    expect(start).toEqual({
+      x: 100000,
+      y: 0,
+      cubicTo: { steps: 8, x1: 125000, y1: 0, x2: 175000, y2: 100000 },
+    });
+    expect(Object.isFrozen(start.cubicTo)).toBe(true);
 
     // A turned group paints turned (see drawing-turned-group-projection.test.ts).
     const rotated = parsePart(
       `<w:p><w:r>${drawing.replace('<a:xfrm><a:chOff', '<a:xfrm rot="60000"><a:chOff')}</w:r></w:p>`
     );
     expect(
-      [
-        ...indexInlineDrawingProjectionsInPart(rotated, {
-          resolveSchemeColor: () => '4472C4',
-        }).values(),
-      ][0]!.vectorShape?.rotationDegrees
+      [...indexInlineDrawingProjectionsInPart(rotated, resolved).values()][0]!.vectorShape
+        ?.rotationDegrees
     ).toBe(1);
 
     const childFlipped = parsePart(
@@ -839,29 +837,20 @@ describe('wps vector shape projection', () => {
       )}</w:r></w:p>`
     );
     expect(
-      [
-        ...indexInlineDrawingProjectionsInPart(childFlipped, {
-          resolveSchemeColor: () => '4472C4',
-        }).values(),
-      ][0]!.vectorShape
+      [...indexInlineDrawingProjectionsInPart(childFlipped, resolved).values()][0]!.vectorShape
     ).not.toBeNull();
 
     const withMetadata = parsePart(
       `<w:p><w:r>${drawing.replace('<wpg:wgp>', '<wpg:wgp><wpg:cNvPr id="1"/>')}</w:r></w:p>`
     );
     expect(
-      [
-        ...indexInlineDrawingProjectionsInPart(withMetadata, {
-          resolveSchemeColor: () => '4472C4',
-        }).values(),
-      ][0]!.vectorShape
+      [...indexInlineDrawingProjectionsInPart(withMetadata, resolved).values()][0]!.vectorShape
     ).not.toBeNull();
 
     // A nested group without properties paints nothing, and the two shapes still paint.
     const nested = parsePart(
       `<w:p><w:r>${drawing.replace('</wpg:wgp>', '<wpg:grpSp/></wpg:wgp>')}</w:r></w:p>`
     );
-    const resolved = { resolveSchemeColor: () => '4472C4' };
     const [flat] = [...indexInlineDrawingProjectionsInPart(nested, resolved).values()];
     expect(flat!.vectorShape?.components.map((c) => c.fillHex)).toEqual(['4472C4', 'FF0000']);
     expect(flat!.diagnostics).toEqual([

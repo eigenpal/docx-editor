@@ -124,3 +124,73 @@ describe('a repaint keeps unchanged rectangles', () => {
     expect(layer.children[0]).not.toBe(first!);
   });
 });
+
+test('changing one band leaves identical overlapping bands attached in the same order', () => {
+  const band = { ...RECT, className: 'docx-comment-band' };
+  const selected = { ...RECT, className: 'docx-comment-band--active' };
+  const layer = paint([band, selected, band]);
+  const [first, second, third] = [...layer.children];
+  const observer = new MutationObserver(() => {});
+  observer.observe(layer, { childList: true });
+  paintSelectionOverlay(layer, LAYOUT, [band, selected, band], { scale: 1 });
+  expect(observer.takeRecords()).toHaveLength(0);
+  paintSelectionOverlay(layer, LAYOUT, [band, { ...selected, y: 9 }, band], { scale: 1 });
+  const removed = observer.takeRecords().flatMap((change) => Array.from(change.removedNodes));
+  observer.disconnect();
+  expect(removed).toHaveLength(1);
+  expect(removed[0]).toBe(second!);
+  expect(layer.firstElementChild).toBe(first!);
+  expect(layer.lastElementChild).toBe(third!);
+});
+
+test('an overlay can reorder, insert, then clear bands', () => {
+  const bands = [1, 2, 3].map((x) => ({ ...RECT, x }));
+  const layer = paint(bands);
+  const [a, b, c] = [...layer.children];
+  paintSelectionOverlay(layer, LAYOUT, [bands[2]!, { ...RECT, x: 4 }, bands[0]!, bands[1]!], {
+    scale: 1,
+  });
+  expect(layer.children[0]).toBe(c!);
+  expect(layer.children[2]).toBe(a!);
+  expect(layer.children[3]).toBe(b!);
+  paintSelectionOverlay(layer, LAYOUT, [], { scale: 1 });
+  expect(layer.childNodes).toHaveLength(0);
+});
+
+test('a reused prefix does not hide a change to the author, background, scale or page offset', () => {
+  const author = { author: 'A', slot: 1, color: 'red' };
+  const band = { ...RECT, reviewAuthor: author };
+  const layer = paint([RECT, band]);
+  const first = layer.firstChild;
+  for (const rect of [
+    { ...band, reviewAuthor: { ...author, slot: 2 } },
+    { ...band, reviewAuthor: { ...author, slot: 2, color: 'blue' } },
+    { ...band, reviewAuthor: { ...author, author: 'B', slot: 2, color: 'blue' } },
+    {
+      ...band,
+      reviewAuthor: { ...author, author: 'B', slot: 2, color: 'blue' },
+      activeBackground: 'green',
+    },
+  ]) {
+    const second = layer.lastChild;
+    paintSelectionOverlay(layer, LAYOUT, [RECT, rect], { scale: 1 });
+    expect(layer.firstChild).toBe(first);
+    expect(layer.lastChild).not.toBe(second);
+  }
+  expect((layer.lastChild as HTMLElement).style.backgroundColor).toBe('green');
+  paintSelectionOverlay(layer, LAYOUT, [RECT, band], { scale: 2, pageOffsetX: new Map([[0, 8]]) });
+  expect((layer.firstChild as HTMLElement).style.left).toBe('160px');
+  expect((layer.lastChild as HTMLElement).style.height).toBe('24px');
+});
+
+test('a reused prefix excludes stray nodes and consumes overlapping bands in order', () => {
+  const layer = paint([RECT, RECT, RECT]);
+  const [first, second, third] = [...layer.children];
+  layer.insertBefore(document.createTextNode('stray'), second!);
+  layer.append(document.createElement('span'));
+  paintSelectionOverlay(layer, LAYOUT, [RECT, { ...RECT, pageIndex: 5 }, RECT], { scale: 1 });
+  expect(layer.childNodes).toHaveLength(2);
+  expect(layer.firstChild).toBe(first!);
+  expect(layer.lastChild).toBe(second!);
+  expect(third!.parentNode).toBeNull();
+});

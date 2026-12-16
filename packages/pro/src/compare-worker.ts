@@ -50,7 +50,13 @@ function run(request: CompareWorkerRequest): CompareWorkerMessage {
     request.options,
     false,
     (phase, fraction) =>
-      scope.postMessage({ protocol: COMPARE_WORKER_PROTOCOL, type: 'progress', phase, fraction })
+      scope.postMessage({
+        protocol: COMPARE_WORKER_PROTOCOL,
+        type: 'progress',
+        supportsOriginalRevisions: true,
+        phase,
+        fraction,
+      })
   );
   if (!compared.ok) return result(compared);
   return result({
@@ -62,7 +68,12 @@ function run(request: CompareWorkerRequest): CompareWorkerMessage {
 }
 
 const result = (value: Extract<CompareWorkerMessage, { type: 'result' }>['result']) =>
-  ({ protocol: COMPARE_WORKER_PROTOCOL, type: 'result', result: value }) as const;
+  ({
+    protocol: COMPARE_WORKER_PROTOCOL,
+    type: 'result',
+    supportsOriginalRevisions: true,
+    result: value,
+  }) as const;
 
 scope.onmessage = (event) => {
   // Messages of other code that shares the worker get no answer.
@@ -78,6 +89,7 @@ scope.onmessage = (event) => {
   scope.postMessage({
     protocol: COMPARE_WORKER_PROTOCOL,
     type: 'progress',
+    supportsOriginalRevisions: true,
     phase: 'reading',
     fraction: 0,
   });

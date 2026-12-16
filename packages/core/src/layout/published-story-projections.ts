@@ -108,8 +108,17 @@ const deferredFrom = new WeakMap<HeaderFooterStoryRecord, HeaderFooterStoryRecor
  */
 export function deferLiveStory(
   story: HeaderFooterStoryRecord,
-  projector: (context: FieldPageContext) => HeaderFooterStoryRecord
+  projector: (context: FieldPageContext) => HeaderFooterStoryRecord,
+  previous?: HeaderFooterStoryRecord
 ): HeaderFooterStoryRecord {
+  // The previous page can have a completed story or one whose retained
+  // projector was replaced. Only reuse our own still-deferred copy.
+  if (
+    previous &&
+    deferredFrom.get(previous) === story &&
+    strippedStoryProjections.get(previous)?.projector === projector
+  )
+    return previous;
   const { pageFieldProjector: _drop, ...kept } = story;
   void _drop;
   strippedStoryProjections.set(kept, { context: NO_PAGE_CONTEXT, projector, dy: 0 });

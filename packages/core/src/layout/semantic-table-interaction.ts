@@ -7,6 +7,7 @@
 import type {
   BlockFragmentRecord,
   LayoutBox,
+  PageRecord,
   SemanticLayout,
   TableFragmentRecord,
   TableRowFragmentRecord,
@@ -232,6 +233,45 @@ function visitTableBlocks(
   }
 }
 
+// A w:tr (CT_Row, ECMA-376 Part 1 §17.4.78) can appear on several pages
+// through w:tblHeader (CT_OnOff, §17.4.49). Reuse occurrences only with
+// the same immutable page, including its body and furniture origins, at
+// the same position. The layout still supplies the current revision.
+const pageOccurrences = new WeakMap<
+  PageRecord,
+  { index: number; rows: readonly TableInteractionOccurrence[] }
+>();
+
+export function tableOccurrencesOnPage(
+  layout: SemanticLayout,
+  pageIndex: number
+): readonly TableInteractionOccurrence[] {
+  const page = layout.pages[pageIndex];
+  if (!page) return [];
+  const cached = pageOccurrences.get(page);
+  if (cached?.index === pageIndex) return cached.rows;
+  const occurrences: TableInteractionOccurrence[] = [];
+  const take = (occ: TableInteractionOccurrence): void => {
+    // A carried head row has zero height: no band to resize or insert beside.
+    if (isCarriedHeadRow(occ.row)) return;
+    occurrences.push(occ);
+  };
+  visitTableBlocks(page.fragments, pageIndex, page.contentBox, 0, take);
+  // The HEADER and FOOTER stories. A table in one was never indexed, so hovering it
+  // offered no row or column handles at all — the table was there and inert.
+  //
+  // Each story carries its OWN origin. A story's fragments are laid out relative to its own
+  // box, not the page content box, so indexing them against the body's origin would place
+  // every handle at the wrong point on the page rather than fixing anything.
+  for (const story of [page.header, page.footer]) {
+    if (!story) continue;
+    visitTableBlocks(story.fragments, pageIndex, story.box, 0, take);
+  }
+
+  pageOccurrences.set(page, { index: pageIndex, rows: occurrences });
+  return occurrences;
+}
+
 /** Build or retrieve the cached interaction index for one published layout. */
 export function tableInteractionIndex(layout: SemanticLayout): TableInteractionIndex {
   const cached = indexCache.get(layout);
@@ -239,23 +279,7 @@ export function tableInteractionIndex(layout: SemanticLayout): TableInteractionI
 
   const occurrences: TableInteractionOccurrence[] = [];
   for (let pageIndex = 0; pageIndex < layout.pages.length; pageIndex += 1) {
-    const page = layout.pages[pageIndex]!;
-    const take = (occ: TableInteractionOccurrence): void => {
-      // A carried head row has zero height: no band to resize or insert beside.
-      if (isCarriedHeadRow(occ.row)) return;
-      occurrences.push(occ);
-    };
-    visitTableBlocks(page.fragments, pageIndex, page.contentBox, 0, take);
-    // The HEADER and FOOTER stories. A table in one was never indexed, so hovering it
-    // offered no row or column handles at all — the table was there and inert.
-    //
-    // Each story carries its OWN origin. A story's fragments are laid out relative to its own
-    // box, not the page content box, so indexing them against the body's origin would place
-    // every handle at the wrong point on the page rather than fixing anything.
-    for (const story of [page.header, page.footer]) {
-      if (!story) continue;
-      visitTableBlocks(story.fragments, pageIndex, story.box, 0, take);
-    }
+    for (const row of tableOccurrencesOnPage(layout, pageIndex)) occurrences.push(row);
   }
 
   const index: TableInteractionIndex = Object.freeze({

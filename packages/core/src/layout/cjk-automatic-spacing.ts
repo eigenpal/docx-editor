@@ -388,21 +388,21 @@ export function automaticTextSpan(
   projected: boolean,
   lineEndWhitespace = false
 ): StyleSpanRecord {
-  return withAutomaticTextSpacing(
-    {
-      range,
-      text,
-      props: piece.props,
-      style,
-      box: { x, y: 0, width, height },
-      ...(piece.link ? { link: piece.link } : {}),
-      ...(projected ? { projected: true as const } : {}),
-      ...(piece.noteNav ? { noteNav: piece.noteNav } : {}),
-      ...(piece.fontSlot ? { fontSlot: piece.fontSlot } : {}),
-      ...(piece.glyphOffsetPt !== undefined ? { glyphOffsetPt: piece.glyphOffsetPt } : {}),
-      ...(lineEndWhitespace ? { lineEndWhitespace: true as const } : {}),
-      ...paragraphSpanMetadata(piece),
-    },
-    gap
-  );
+  // Construct each w:t span (CT_Text, ECMA-376 Part 1 §17.3.3.31) once.
+  // Optional fields must stay absent on plain text.
+  const span: { -readonly [K in keyof StyleSpanRecord]: StyleSpanRecord[K] } = {
+    range,
+    text,
+    props: piece.props,
+    style,
+    box: { x, y: 0, width, height },
+  };
+  if (piece.link) span.link = piece.link;
+  if (projected) span.projected = true;
+  if (piece.noteNav) span.noteNav = piece.noteNav;
+  if (piece.fontSlot) span.fontSlot = piece.fontSlot;
+  if (piece.glyphOffsetPt !== undefined) span.glyphOffsetPt = piece.glyphOffsetPt;
+  if (lineEndWhitespace) span.lineEndWhitespace = true;
+  Object.assign(span, paragraphSpanMetadata(piece));
+  return withAutomaticTextSpacing(span, gap);
 }

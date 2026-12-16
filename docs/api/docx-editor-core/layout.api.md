@@ -31,6 +31,10 @@ export interface AnchoredDrawingRecord extends Omit<InlineDrawingRecord, 'kind' 
     readonly anchorParagraphId: string;
     // (undocumented)
     readonly behindDocument: boolean;
+    readonly cellSpan?: {
+        readonly left: number;
+        readonly right: number;
+    };
     // (undocumented)
     readonly horizontalFrame: DrawingHorizontalReferenceFrame;
     // (undocumented)
@@ -416,6 +420,9 @@ export function cellSelectionText(layout: SemanticLayout, selection: CellSelecti
 // @public
 export type CellVerticalAlign = 'top' | 'center' | 'bottom';
 
+// @internal
+export function centersLineRuns(props: readonly OoxmlProperty[]): boolean;
+
 // @public
 export const CJK_FALLBACK_FAMILY = "Noto Sans CJK JP";
 
@@ -428,10 +435,14 @@ export interface CjkTypographySettings {
     // @internal
     readonly alternateLineEndFit?: true;
     // @internal
+    readonly balancedSpaceDefaults?: false;
+    // @internal
     readonly balancedSpaceShrink?: true;
     // @internal
     readonly balancedWidths?: true;
     readonly before: Readonly<Record<string, string>>;
+    // @internal
+    readonly breakAfterInitialHyphen?: true;
     readonly compression: 'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
     // @internal
     readonly eastAsianSpacing?: false;
@@ -441,6 +452,8 @@ export interface CjkTypographySettings {
     readonly noBreakSpaceJoinsSpaces?: true;
     readonly punctuationKerning?: boolean;
     readonly sourceEastAsianFont?: boolean;
+    // @internal
+    readonly spaceBreaksBeforeClosingMark?: true;
     readonly strict: boolean;
     // @internal
     readonly word97LineBreaks?: true;
@@ -934,6 +947,7 @@ export interface DrawingGeometry {
     readonly clipPolygon: readonly DrawingPoint[] | null;
     // (undocumented)
     readonly contentBounds: LayoutBox;
+    readonly curveClipUnit?: readonly VectorShapePoint[];
     // (undocumented)
     readonly effectInsets: DrawingInsets;
     // (undocumented)
@@ -952,10 +966,7 @@ export type DrawingGraphicKind = 'picture' | 'chart' | 'diagram' | 'shape' | 'gr
 
 // @public
 export interface DrawingGroupPictureLayerRecord {
-    readonly clipUnit?: readonly Readonly<{
-        x: number;
-        y: number;
-    }>[];
+    readonly clipUnit?: readonly VectorShapePoint[];
     readonly crop: SourceCrop;
     readonly effects?: DrawingImageEffects;
     readonly flipH?: true;
@@ -972,10 +983,7 @@ export interface DrawingGroupPictureLayerRecord {
 // @public
 export interface DrawingGroupPictureRecord {
     readonly alternateContent: boolean;
-    readonly clipUnit?: readonly Readonly<{
-        x: number;
-        y: number;
-    }>[];
+    readonly clipUnit?: readonly VectorShapePoint[];
 }
 
 // @public (undocumented)
@@ -2408,7 +2416,12 @@ export interface LineEffectRoom {
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number;
 
 // @public
-export interface LineRecord extends LineEffectRoom {
+export interface LineMarkerDrop {
+    readonly markerDrop?: number;
+}
+
+// @public
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
     readonly anchorRevisions?: readonly RevisionAttribution[];
     readonly baseline: number;
     // (undocumented)
@@ -2434,6 +2447,8 @@ export interface LineRecord extends LineEffectRoom {
     // (undocumented)
     readonly spans: readonly StyleSpanRecord[];
     readonly trailingSpacing?: number;
+    // @internal
+    readonly wrapHeight?: number;
 }
 
 // @public
@@ -3159,6 +3174,8 @@ export function paragraphContextualSpacing(props: readonly OoxmlProperty[]): boo
 // @public
 export interface ParagraphFragmentRecord {
     readonly alignment: 'left' | 'center' | 'right' | 'both';
+    // @internal
+    readonly anchorDisplacement?: number;
     readonly borders?: readonly ParagraphBorderStrokeRecord[];
     readonly bottomBorder?: ParagraphBottomBorderRecord;
     // (undocumented)
@@ -3166,6 +3183,12 @@ export interface ParagraphFragmentRecord {
     readonly clipToBox?: true;
     readonly emptyParagraphStyle?: ResolvedRunStyle;
     readonly fragmentIndex: number;
+    // @internal
+    readonly framePassage?: {
+        readonly dx: number;
+        readonly dy: number;
+        readonly minWidth: number;
+    };
     // (undocumented)
     readonly id: string;
     readonly indent: ParagraphIndent;
@@ -3678,6 +3701,11 @@ export interface ResolvedRunStyle {
         readonly standard: boolean;
     };
     readonly noProof?: true;
+    // @internal
+    readonly scriptMetrics?: {
+        readonly offsetEm: number;
+        readonly sizeEm: number;
+    };
     readonly shading: string | null;
     readonly shaping?: {
         readonly baseLevel: number;
@@ -4313,6 +4341,8 @@ export interface SemanticLayoutOptions {
     readonly fieldDate?: Date;
     readonly fieldResults?: FieldResultsMode;
     readonly furniture?: PageFurniture;
+    // @internal
+    readonly furniturePageCount?: number;
     // (undocumented)
     readonly geometry?: PageGeometry;
     readonly inlineDrawingLayout?: InlineDrawingLayoutContext;
@@ -4535,7 +4565,7 @@ export interface SemanticTableCell {
     readonly separatedSides?: CellBorderBox;
     readonly shading?: string;
     readonly styleFormatting: TableCellStyleFormatting;
-    readonly textDirection: 'horizontal' | 'btLr';
+    readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
     readonly topBandClearancePt?: number;
     readonly vAlign: CellVerticalAlign;
     readonly vMergeContinue: boolean;
@@ -4941,6 +4971,14 @@ export function spansInCells(layout: SemanticLayout, cellIds: readonly string[])
 export function spansInSelection(layout: SemanticLayout, selection: SemanticSelection,
 order: readonly string[]): StyleSpanRecord[];
 
+// @internal
+export function standInCheckboxMetrics(substitution: FontSubstitution | null): {
+    readonly advance: number;
+    readonly codePoints: readonly number[];
+    readonly nativeAdvance: number;
+    readonly unitsPerEm: number;
+} | undefined;
+
 // @public
 export function standInFontResolver(read: FallbackFaceReader): FallbackFontResolver;
 
@@ -5029,6 +5067,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly strictTableStyleHierarchy?: boolean;
     // (undocumented)
     readonly styles: ReadonlyMap<string, StyleDefinition>;
+    readonly suppressTopSpacing?: true;
     // @internal
     readonly textBesideBrokenFloatingTable?: true;
     readonly themeFonts: ThemeFonts;
@@ -5105,6 +5144,9 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
     readonly unsupported?: UnsupportedContentRecord;
     readonly wrapAdvanceBefore?: number;
 }
+
+// @internal
+export function substituteGlyphBox(substitution: FontSubstitution | null): FontSubstitution['lineMetrics'];
 
 // @public
 export function substitutionsToFallback(family: string, target: string): FontSourceSubstitution[];
@@ -5288,7 +5330,7 @@ export interface TableCellFragmentRecord {
     readonly revisionShadingAuthor?: string;
     readonly rowSpan?: number;
     readonly shading?: string;
-    readonly textDirection?: 'btLr';
+    readonly textDirection?: 'btLr' | 'tbRl';
     readonly vMergeContinue: boolean;
 }
 
@@ -5306,6 +5348,11 @@ export function tableContextAt(layout: SemanticLayout, paragraphId: string): Tab
 
 // @public
 export interface TableFragmentRecord {
+    // @internal
+    readonly alignmentFrame?: {
+        readonly alignment: 'center' | 'right';
+        readonly width: number;
+    };
     // (undocumented)
     readonly box: LayoutBox;
     readonly columnEdges: readonly number[];
@@ -5323,6 +5370,8 @@ export interface TableFragmentRecord {
     // (undocumented)
     readonly kind: 'table';
     readonly nestingDepth: number;
+    // @internal
+    readonly positioned?: true;
     // (undocumented)
     readonly rows: readonly TableRowFragmentRecord[];
     readonly tableId: string;
@@ -5444,10 +5493,7 @@ export type TextboxOutlineProjection = {
     readonly kind: 'roundRect';
 } | {
     readonly kind: 'polygon';
-    readonly subpaths: readonly (readonly {
-        readonly x: number;
-        readonly y: number;
-    }[])[];
+    readonly subpaths: readonly (readonly VectorShapePoint[])[];
 };
 
 // @public
@@ -5524,9 +5570,17 @@ export interface TextMeasurer {
         height: number;
     };
     measure(text: string, style: ResolvedRunStyle): number;
+    // @internal
+    scriptMetrics?(style: ResolvedRunStyle): ResolvedRunStyle['scriptMetrics'];
     strikeoutMetrics?(style: ResolvedRunStyle): StrikeoutStrokePt | undefined;
     // @internal
     syntheticBold?(style: ResolvedRunStyle): boolean;
+    // @internal
+    syntheticBoldParts?(text: string, style: ResolvedRunStyle): readonly {
+        readonly from: number;
+        readonly to: number;
+        readonly widened: boolean;
+    }[] | undefined;
     textOutline?(text: string, style: ResolvedRunStyle): TextOutline | undefined;
 }
 
@@ -5638,15 +5692,9 @@ export function vectorPictureBand(component: VectorShapeComponent, pictureCount:
 
 // @public
 export interface VectorShapeComponent {
-    readonly arrowheadsEmu?: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly arrowheadsEmu?: readonly (readonly VectorShapePoint[])[];
     readonly belowPicture?: true;
-    readonly clipEmu?: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly clipEmu?: readonly (readonly VectorShapePoint[])[];
     // (undocumented)
     readonly fillAlpha: number;
     readonly fillGradient?: VectorGradient;
@@ -5674,14 +5722,24 @@ export interface VectorShapeComponent {
     readonly strokeWidthEmu: number;
     readonly subpathsClosed?: readonly boolean[];
     // (undocumented)
-    readonly subpathsEmu: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
 }
 
 // @public
 export function vectorShapeInkClip(drawing: InlineDrawingRecord | AnchoredDrawingRecord, bounds: LayoutBox): LayoutBox;
+
+// @public
+export interface VectorShapePoint {
+    readonly cubicTo?: Readonly<{
+        steps: number;
+        x1: number;
+        x2: number;
+        y1: number;
+        y2: number;
+    }>;
+    readonly x: number;
+    readonly y: number;
+}
 
 // @public
 export interface VectorShapeProjection {
@@ -5699,10 +5757,7 @@ export interface VectorShapeProjection {
     readonly strokeAlpha?: number;
     readonly strokeHex: string | null;
     readonly strokeWidthEmu: number;
-    readonly subpathsEmu: readonly (readonly Readonly<{
-        x: number;
-        y: number;
-    }>[])[];
+    readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
 }
 
 // @public

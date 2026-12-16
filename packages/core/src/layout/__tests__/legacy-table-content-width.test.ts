@@ -53,6 +53,58 @@ function read(xml = fixture(), mode: number | undefined = 11, depth = 0, width =
 }
 
 describe('explicit legacy full-width content alignment', () => {
+  test('a percentage float measures from the content margins even at an explicit horizontal offset', () => {
+    const position = '<w:tblpPr w:horzAnchor="page" w:tblpX="1018" w:tblpY="-67"/>';
+    const xml = fixture(position + properties.replace('5000', '4750'));
+    const table = read(xml, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt.reduce((sum, col) => sum + col, 0)).toBeCloseTo(210.8 * 0.95);
+    expect(read(xml, 15).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace('w:tblpY', 'foreign:tblpY')).legacyContentAlignment).toBeUndefined();
+    expect(read(xml.replace(position, position + position)).legacyContentAlignment).toBeUndefined();
+  });
+
+  test('an automatic float needs a numeric vertical offset and a column-relative width', () => {
+    const auto = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
+    const positioned = (extra = '') => read(fixture(`<w:tblpPr w:tblpY="1" ${extra}/>` + auto));
+    expect(positioned().legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpX="120"').legacyContentAlignment).toBeUndefined();
+    expect(positioned('w:tblpX="120" w:tblpXSpec="center"').legacyContentAlignment).toBe(true);
+    expect(positioned('w:tblpYSpec="top"').legacyContentAlignment).toBeUndefined();
+  });
+
+  test('removing side borders on selected rows keeps an automatic table on the same grid', () => {
+    const pr =
+      '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="108"/>' +
+      '<w:tblBorders><w:left w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders>';
+    const cells = row
+      .replace('w:type="pct" w:w="1000"', 'w:type="dxa" w:w="910"')
+      .replace('w:type="pct" w:w="3500"', 'w:type="dxa" w:w="3306"');
+    const withRule = (xml: string) => {
+      const exception = `<w:tblPrEx><w:tblBorders>${xml}</w:tblBorders></w:tblPrEx>`;
+      return fixture(pr, grid, cells + cells.replace('<w:tr>', '<w:tr>' + exception));
+    };
+    const plain = read(fixture(pr, grid, cells + cells), 14);
+    const cleared = withRule(
+      '<w:top w:val="single" w:sz="12"/><w:start w:val="nil"/><w:end w:val="none"/>' +
+        '<w:insideV w:val="none"/>'
+    );
+    const table = read(cleared, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt).toEqual(plain.columnWidthsPt);
+    expect(tableOriginX(table, 200)).toBeCloseTo(0, 6);
+    expect(read(cleared, 15).legacyContentAlignment).toBeUndefined();
+    for (const other of [
+      '<w:start w:val="single" w:sz="16"/>',
+      '<w:insideV w:val="single" w:sz="16"/>',
+      '<w:left/>',
+      '<foreign:left w:val="nil"/>',
+      '<w:left foreign:val="none"/>',
+    ]) {
+      expect(read(withRule(other), 14).legacyContentAlignment).toBeUndefined();
+    }
+  });
+
   test('table-level geometry survives copied row margins and borders in an automatic table', () => {
     const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
     const borders = '<w:tblBorders><w:left w:val="single" w:sz="4"/></w:tblBorders>';
@@ -92,6 +144,56 @@ describe('explicit legacy full-width content alignment', () => {
       expect(
         read(fixture(automatic, grid, repeat(kids)), 14).legacyContentAlignment
       ).toBeUndefined();
+  });
+
+  test('a full-width cell keeps an automatic grid aligned across row margin exceptions', () => {
+    const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
+    const heading = `<w:tr>${cell(5000, 'Heading', '<w:gridSpan w:val="2"/>')}</w:tr>`;
+    const exception = (width: string) =>
+      row.replace(
+        '<w:tr>',
+        `<w:tr><w:tblPrEx><w:tblCellMar><w:right w:type="dxa" w:w="${width}"/></w:tblCellMar></w:tblPrEx>`
+      );
+    const xml = fixture(automatic, grid, heading + exception('28'));
+    const aligned = read(xml, 14);
+    expect(aligned.legacyContentAlignment).toBe(true);
+    expect(tableOriginX(aligned, 200)).toBeCloseTo(-5.4, 8);
+    expect(aligned.rows[1]!.cells[1]!.margins.right).toBeCloseTo(1.4, 8);
+    expect(read(xml, 15).legacyContentAlignment).toBeUndefined();
+    expect(
+      read(fixture(automatic, grid, heading + exception('invalid'))).legacyContentAlignment
+    ).toBeUndefined();
+    expect(
+      read(fixture(automatic, grid, row + exception('28'))).legacyContentAlignment
+    ).toBeUndefined();
+  });
+
+  test('a centered grid retains the skipped column when a merged row changes the side borders', () => {
+    const automatic = '<w:tblW w:type="auto" w:w="0"/><w:jc w:val="center"/>';
+    const columns = '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="40"/></w:tblGrid>';
+    const entry = (span: string) =>
+      `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${span}</w:tcPr><w:p/></w:tc>`;
+    const heading =
+      '<w:tr><w:trPr><w:gridAfter w:val="1"/><w:wAfter w:w="40" w:type="dxa"/></w:trPr>' +
+      entry('') +
+      '</w:tr>';
+    const rowWithRule = (size: number) =>
+      '<w:tr><w:tblPrEx><w:tblBorders>' +
+      `<w:left w:val="single" w:sz="${size}"/><w:right w:val="single" w:sz="${size}"/>` +
+      '</w:tblBorders></w:tblPrEx>' +
+      entry('<w:gridSpan w:val="2"/><w:tcMar><w:left w:type="dxa" w:w="120"/></w:tcMar>') +
+      '</w:tr>';
+    const source = fixture(automatic, columns, heading + rowWithRule(8));
+    const fit = read(source, 14);
+    expect(fit.columnWidthsPt).toEqual([200, 2]);
+    expect(tableOriginX(fit, 200)).toBeCloseTo(-1);
+    expect(fit.rows[1]!.cells[0]!.margins.left).toBe(6);
+    expect(read(source, 15).legacyContentAlignment).toBeUndefined();
+    const wide = fixture(automatic, columns, heading + rowWithRule(96));
+    expect(read(wide, 14).legacyContentAlignment).toBeUndefined();
+    expect(
+      read(source.replace('w:val="center"', 'w:val="right"'), 14).legacyContentAlignment
+    ).toBeUndefined();
   });
 
   test('a tracked row exception lays out its current properties, not the earlier ones', () => {

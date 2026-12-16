@@ -3,6 +3,8 @@
 // Separate from the paragraph break cache: the cache stores how a paragraph BREAKS; this
 // stores where the flow WAS. One survives reflow, the other is invalidated by it.
 
+import { adoptSessionBreakCache } from './session-layout-options.ts';
+import { copyReserveContext } from './note-reserve-resume.ts';
 import type { PendingParagraphFrames } from './paragraph-frame-flow.ts';
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
 import type { PageRecord, SemanticLayout } from './semantic-records.ts';
@@ -116,11 +118,8 @@ export interface LayoutSession {
   /** Geometry and flow context of the previous pass; a change forces a full pass. */
   context: string;
   /**
-   * Producer of the previous pass, compared beside {@link context} rather than embedded in
-   * it: the producer carries the content-control token, which runs to kilobytes on a
-   * control-heavy document, and embedding it copied that token into every section's context
-   * string on every pass. Identity-stable when unchanged, so the comparison is a pointer
-   * check.
+   * Compare the producer separately from {@link context} to avoid copying it
+   * into the context of every section on every pass.
    *
    * Optional so a session literal built before this field existed still type-checks; an
    * absent producer never matches and forces a conservative full pass.
@@ -243,6 +242,8 @@ export function replaceLayoutSession(target: LayoutSession, source: LayoutSessio
     notePageBottomReserves: source.notePageBottomReserves,
   } satisfies LayoutSession & Record<keyof LayoutSession, unknown>;
   Object.assign(target, replacement);
+  copyReserveContext(target, source);
+  adoptSessionBreakCache(target, source);
 }
 
 /**

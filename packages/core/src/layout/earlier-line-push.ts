@@ -13,10 +13,12 @@
 // its table to the next page first, so no zone is left behind on this one.
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
+import { positionedTablesByAnchor, type PositionedTableAnchor } from './table-float-position.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 const EPSILON = 0.5;
 const TOUCH = 0.01;
+const ONE_TWIP_PT = 1 / 20;
 
 /** Whether a line at `top` crosses `band`; a line that only touches it stays. */
 function crosses(top: number, height: number, band: LayoutBox): boolean {
@@ -46,7 +48,7 @@ interface AnchorPush {
 
 export function createEarlierLinePush(
   /** The document order of each paragraph, by id. */
-  paragraphOrder: ReadonlyMap<string, number>,
+  paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>,
   /** The lines rising table bands of `anchorId` add by wrap on `page` (`wrapsEarlierLines`). */
   wrapPush: (page: number, anchorId: string) => number = () => 0
 ) {
@@ -131,8 +133,9 @@ export function createEarlierLinePush(
  * Whether a text-anchored table the previous pass placed beside `anchorId` keeps that place while
  * its anchor moves on to the next column or page: the anchor's first line fits where it stood
  * before the table moved anything (`overrun`, how far it now misses the bottom, is no more than
- * the push), so the table's band is what pushed it out. A page- or margin-positioned table
- * follows its anchor instead (`coveredLinesAnchorBand`).
+ * the push), so the table's band is what pushed it out. A page- or margin-positioned
+ * table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) stays when the preceding
+ * content fits below its band in single-column flow (see `coveredLinesAnchorBand`).
  */
 export function ownTableStaysForAnchor(
   zones: readonly ExclusionZone[],
@@ -140,17 +143,42 @@ export function ownTableStaysForAnchor(
   at: {
     /** The column being filled in a multi-column section. */
     readonly column: number | undefined;
+    readonly keepWhole: boolean;
     /** How far the raised tables of `anchorId` pushed the earlier lines on this page. */
     readonly pushed: number;
-    readonly overrun: number;
+    readonly positionedTables: readonly PositionedTableAnchor[];
+    readonly cursorY: number;
+    readonly extent: number;
+    readonly bottom: number;
   }
 ): boolean {
-  return zones.some(
-    (zone) =>
-      zone.sourceKind === 'table' &&
-      zone.anchorParagraphId === anchorId &&
-      !zone.pageFramedBand &&
-      (at.column === undefined || zone.columnIndex === at.column) &&
-      at.overrun - at.pushed <= 0
-  );
+  return zones.some((zone) => {
+    if (zone.sourceKind !== 'table' || zone.anchorParagraphId !== anchorId) return false;
+    if (!zone.pageFramedBand) {
+      // w:doNotBreakWrappedTables (CT_OnOff, ECMA-376 Part 4 §14.8.3.10)
+      // keeps a w:tblpPr table (CT_TblPPr, Part 1 §17.4.57) on one page.
+      // When earlier content moves its anchor below the previous table top,
+      // that old band no longer proves the table pushed its own anchor out.
+      // An authored w:tblpY of zero puts the table one twip above the anchor.
+      if (
+        at.keepWhole &&
+        !zone.reachesEarlierLines &&
+        !zone.wrapsEarlierLines &&
+        !zone.continuedTablePart &&
+        at.cursorY - at.pushed > zone.y + ONE_TWIP_PT + TOUCH
+      )
+        return false;
+      const overrun = at.cursorY + at.extent - at.bottom;
+      return (at.column === undefined || zone.columnIndex === at.column) && overrun <= at.pushed;
+    }
+    const band = zone.verticalBand;
+    return (
+      at.column === undefined &&
+      zone.input.mode === 'topAndBottom' &&
+      !zone.continuedTablePart &&
+      at.cursorY <= at.bottom &&
+      at.cursorY >= band.y + band.height - TOUCH &&
+      positionedTablesByAnchor(at.positionedTables).get(anchorId)?.length === 1
+    );
+  });
 }

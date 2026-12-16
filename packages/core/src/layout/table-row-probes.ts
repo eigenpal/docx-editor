@@ -8,6 +8,7 @@ import {
   type LayoutRowBoundedResult,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
+import { placeNestedRow } from './nested-row-reuse.ts';
 import { measuringFlowDeps } from './table-probe-deps.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 
@@ -39,17 +40,31 @@ export function measureRowHeight(
   // `vMerge` reaches the probe so a detached head is detached HERE too. Emptying its blocks
   // instead still charged the row the empty-cell line below, and that phantom line became a
   // floor the placement never asked for.
-  const placed = layoutRowFragment(
-    row,
-    cols,
-    left,
-    atYPt ?? 0,
-    false,
-    depth,
-    probeDeps,
-    cellSpacingPt,
-    vMerge
-  );
+  const placed =
+    depth && deps.nestedRowScope
+      ? placeNestedRow(
+          row,
+          cols,
+          left,
+          atYPt ?? 0,
+          false,
+          depth,
+          probeDeps,
+          cellSpacingPt,
+          vMerge,
+          true
+        )
+      : layoutRowFragment(
+          row,
+          cols,
+          left,
+          atYPt ?? 0,
+          false,
+          depth,
+          probeDeps,
+          cellSpacingPt,
+          vMerge
+        );
   return placed.record.box.height;
 }
 
@@ -85,8 +100,9 @@ export function layoutOnePassRow(
   vMerge: RowVMergeLayoutOptions | undefined,
   rollback: () => RowVMergeLayoutOptions | undefined
 ): LayoutRowBoundedResult {
+  const layout = depth && deps.nestedRowScope ? placeNestedRow : layoutRowFragment;
   const place = (options: RowVMergeLayoutOptions | undefined): LayoutRowBoundedResult =>
-    layoutRowFragment(
+    layout(
       row,
       structure.columnWidthsPt,
       left,

@@ -5,6 +5,7 @@
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { canProbeBorderRows } from './table-border-probe.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
+import { borderExtentPt } from './table-borders.ts';
 import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
 import type {
   SemanticTableCell,
@@ -16,6 +17,7 @@ import type { TableFlowDeps } from './semantic-table-layout.ts';
 interface TerminalBorderBudget {
   readonly row: SemanticTableRow;
   readonly widthPt: number;
+  readonly closesGrid: boolean;
 }
 
 // Resolved structures are immutable. Keep refused shapes cached as well as supported ones.
@@ -30,13 +32,15 @@ const closingBudgets = new WeakMap<
 /**
  * Deps in which the table's last row, when it has an exact `w:trHeight` (CT_Height,
  * ST_HeightRule, ECMA-376 Part 1, 17.4.80 and 17.18.37), puts its bottom rule below its
- * authored height. Body tables and header and footer tables take the rule (tables in cells
- * do not ask). Footnote, endnote, and text box stories keep the rule inside the authored height.
+ * authored height. Body tables and header and footer tables take the rule, floating
+ * (`w:tblpPr`, 17.4.57) or not. A nested table reserves the closing border of a cell grid.
+ * Footnote, endnote, and text box stories keep the rule inside the authored height.
  * `deps` is the table's resolved flow deps: float-band deps, or the cell deps from the reader.
  */
 export function tableTerminalDeps(
   structure: SemanticTableStructure,
-  deps: TableFlowDeps
+  deps: TableFlowDeps,
+  scope: 'story' | 'cell' = 'story'
 ): TableFlowDeps {
   if (deps.noteStory || deps.textBoxStory) return deps;
   let budget = budgets.get(structure);
@@ -44,7 +48,8 @@ export function tableTerminalDeps(
     budget = readTerminalBudget(structure);
     budgets.set(structure, budget);
   }
-  return budget ? { ...deps, exactTerminalBorder: budget } : deps;
+  if (!budget || (scope === 'cell' && !budget.closesGrid)) return deps;
+  return { ...deps, exactTerminalBorder: budget };
 }
 
 /**
@@ -80,8 +85,7 @@ function exactShape(structure: SemanticTableStructure, row: SemanticTableRow): b
     row.height.rule === 'exact' &&
     Number.isFinite(row.height.valuePt) &&
     row.height.valuePt > 0 &&
-    structure.cellSpacingPt === 0 &&
-    !structure.float
+    structure.cellSpacingPt === 0
   );
 }
 
@@ -106,18 +110,17 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
   const row = structure.rows.at(-1);
   if (!row || !exactShape(structure, row)) return null;
 
-  // Merge continuations still have bounded content. Only this eligibility view clears them.
-  const probeRows = structure.rows.map((source) =>
-    source.cells.some((cell) => cell.vMergeContinue)
-      ? {
-          ...source,
-          cells: source.cells.map((cell) =>
-            cell.vMergeContinue ? { ...cell, vMergeContinue: false } : cell
-          ),
-        }
-      : source
-  );
-  if (!canProbeBorderRows(probeRows, structure.columnWidthsPt.length)) return null;
+  // An exact w:trHeight (CT_Height, ECMA-376 Part 1 §17.4.80, ST_HeightRule §17.18.37)
+  // fixes the content height. Read the closing w:bottom (CT_Border, §§17.4.3 and 17.4.4)
+  // from the resolved cells. No speculative layout or scan of cell contents is needed.
+  // A row may skip columns (w:gridAfter and w:gridBefore, CT_DecimalNumber, §§17.4.14 and 17.4.15).
+  // Keep the existing limit for vertical cell text (w:textDirection, CT_TextDirection, §17.4.72).
+  if (
+    structure.rows.some((source) =>
+      source.cells.some((cell) => cell.textDirection !== 'horizontal')
+    )
+  )
+    return null;
   return closingBudget(structure, row);
 }
 
@@ -127,30 +130,37 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
 // always wins over the table border (17.4.66). A cell with no rule closes with none, and the
 // row still puts the rule of its other cells below the authored height. A merge continuation
 // (`w:vMerge`, 17.4.84) closes with its own rule, the bottom of its merged cell, in the same
-// way. Rules of different widths keep the rules inside.
+// way. A single row or a table with a horizontal grid has a common baseline.
+// Use the widest closing border once. Other tables still require equal widths.
 function closingBudget(
   structure: SemanticTableStructure,
   row: SemanticTableRow
 ): TerminalBorderBudget | null {
-  let width = 0;
+  let authoredWidth = 0;
+  let widthPt = 0;
+  let closesGrid = false;
+  const commonEdge = structure.rows.length === 1 || structure.tableBorders.insideH.state === 'edge';
   for (const cell of row.cells) {
-    const edge = effectiveBorderSide(
-      cell.borders.bottom,
-      (cell.rowTableBorders ?? structure.tableBorders).bottom
-    );
+    const borders = cell.rowTableBorders ?? structure.tableBorders;
+    const edge = effectiveBorderSide(cell.borders.bottom, borders.bottom);
     if (edge.state !== 'edge') continue;
+    // For w:tbl inside w:tc (CT_Tbl and CT_Tc, ECMA-376 Part 1 §§17.4.37 and
+    // 17.4.65), a cell edge or w:insideH (CT_Border, §17.4.22) establishes
+    // a grid. A lone table bottom border stays inside the nested row.
+    closesGrid ||= cell.borders.bottom.state === 'edge' || borders.insideH.state === 'edge';
     if (
       // Every line style (ECMA-376 §17.18.2) closes an exact row as a single rule as wide
       // as its band does: thick, the dash family, and the patterned and compound bands.
       !Number.isFinite(edge.widthPt) ||
       edge.widthPt <= 0 ||
       edge.widthPt > 12 ||
-      (width > 0 && edge.widthPt !== width)
+      (!commonEdge && authoredWidth > 0 && edge.widthPt !== authoredWidth)
     )
       return null;
-    width = edge.widthPt;
+    authoredWidth = edge.widthPt;
+    widthPt = Math.max(widthPt, borderExtentPt(edge));
   }
-  return width > 0 ? { row, widthPt: width } : null;
+  return widthPt > 0 ? { row, widthPt, closesGrid } : null;
 }
 
 /**

@@ -1080,7 +1080,8 @@
     "changeAnnouncement": "{author}的{change}：{text}",
     "replyTargetResolved": "该修订已解决，因此未发布答复。",
     "compareDocuments": "比较文档",
-    "emptyInBalloons": "此窗格中没有可显示的项目。可见的修订会在气泡中打开。"
+    "emptyInBalloons": "此窗格中没有可显示的项目。可见的修订会在气泡中打开。",
+    "commentTargetLost": "原来的选区已更改。请复制草稿，取消添加批注，然后重新选择文本。"
   },
   "imageAltText": {
     "description": "说明",
@@ -1526,8 +1527,11 @@
       "unrecordedSettings": "另一个版本添加了拒绝更改后无法撤消的节或表格设置。",
       "unresolvedRevisions": "某个文档包含无法接受的修订。请在该文档中接受或拒绝这些修订，然后重新比较。",
       "untrackedContent": "文档在无法显示为修订的内容中存在差异，例如嵌入的文件。",
-      "unverified": "比较结果无法重现两个文档，因此未应用。"
-    }
+      "unverified": "比较结果无法重现两个文档，因此未应用。",
+      "originalRevisions": "比较无法保留打开文档中的部分修订。例如移动的文本、更改的表格设置，以及两个版本都更改的格式。请在不保留修订的情况下重新比较。"
+    },
+    "keepTrackedChanges": "保留打开的文档中的修订",
+    "trackedChangesKept": "打开的文档包含修订。比较会保留这些修订，并在其上记录差异。"
   },
   "chart": {
     "insert": "图表",

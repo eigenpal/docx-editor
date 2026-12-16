@@ -7,8 +7,9 @@ import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
+import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
 import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
-import { applyTreeOp } from '../store/store/tree-ops.ts';
+import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
 import {
   insertImageRefusal,
   type InsertImageInput,
@@ -18,6 +19,7 @@ import {
 import type { DrawingTreeDocOp, TreeDocOp } from '../store/store/tree-op-types.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
+import { objectFrameLocks } from './inline-object-resize.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import {
@@ -157,24 +159,28 @@ export function createImageOps(deps: {
     const key = JSON.stringify([ops, at, bias ?? '', author ?? '', currentFieldResultsMode()]);
     if (lastRangeDryRun?.part === part && lastRangeDryRun.key === key)
       return lastRangeDryRun.result;
-    let working = part;
-    let result: string | null = null;
-    for (const op of ops) {
-      const applied = applyTreeOp(working, op, { deferValidation: true });
-      if (!applied.ok) {
-        result = applied.reason;
-        break;
-      }
-      working = applied.part;
-    }
-    result ??= insertImageRefusal(working, {
-      paragraphId: at.paragraphId,
-      offset: at.offset,
-      ...(bias ? { bias } : {}),
-      ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
-    });
+    const { part: working, refusal } = previewRangeDeletion(part, ops);
+    const result =
+      refusal ??
+      insertImageRefusal(working, {
+        paragraphId: at.paragraphId,
+        offset: at.offset,
+        ...(bias ? { bias } : {}),
+        ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
+      });
+    // The w:drawing probe (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) returns
+    // the index to the temporary story. Restore the selected text's entries
+    // before the next command or selection query reads the published story.
+    if (working.root !== part.root) carryIndexToHistoryRoot(working.root, part.root);
     lastRangeDryRun = { part, key, result };
     return result;
+  }
+  function refusesObjectResize(ops: readonly DrawingTreeDocOp[]) {
+    return ops.some(
+      (op) =>
+        op.op === 'resizeDrawing' &&
+        objectFrameLocks(deps.session, deps.editingMode(), op.drawingNodeId)?.resize
+    );
   }
   function refuseViewing(): TreeApplyResult {
     return {
@@ -193,6 +199,8 @@ export function createImageOps(deps: {
     }),
     applyDrawingOps(ops) {
       if (deps.editingMode() === 'view') return refuseViewing();
+      if (refusesObjectResize(ops))
+        return { committed: false, rejected: true, opCount: 0, reason: 'drawing-locked' };
       // Suggesting applies drawing geometry (size, position, wrap, crop, alt text) directly:
       // OOXML has no tracked form for a drawing's properties, so they are never proposals.
       const mark = deps.selectionMark();
@@ -231,6 +239,8 @@ export function createImageOps(deps: {
       if (deps.editingMode() === 'view') {
         return { ok: false, reason: 'invalidArgs', detail: VIEWING_REFUSAL };
       }
+      if (refusesObjectResize(input.ops))
+        return { ok: false, reason: 'invalidArgs', detail: 'drawing-locked' };
       // Direct in suggesting too, for the same reason as `applyDrawingOps`.
       let result: ImageIntentResult = { ok: false, reason: 'invalidArgs' };
       deps.commit(() => {

@@ -89,6 +89,37 @@ describe('a FORMCHECKBOX field', () => {
     expect(pieces[2]).toMatchObject({ start: 2, end: 3 });
   });
 
+  test('a separated blank marker keeps a checkbox and the next text offset', () => {
+    const field = checkboxField('<w:checked/>').replace(
+      'FORMCHECKBOX',
+      'FormCheckBox </w:instrText></w:r><w:r><w:instrText>__'
+    );
+    const pieces = project(`<w:p><w:r><w:t>A</w:t></w:r>${field}<w:r><w:t>B</w:t></w:r></w:p>`);
+    expect(pieces[1]).toMatchObject({
+      text: '☒',
+      start: 1,
+      end: 2,
+      fieldAtom: { formControl: { kind: 'checkbox', checked: true } },
+    });
+    expect(pieces[2]).toMatchObject({ text: 'B', start: 2, end: 3 });
+  });
+
+  test('a blank marker still requires checkbox data', () => {
+    const field = dropdownField('<w:listEntry w:val="Other"/>').replace(
+      'FORMDROPDOWN',
+      'FORMCHECKBOX ____'
+    );
+    expect(project(`<w:p>${field}</w:p>`)).toHaveLength(0);
+  });
+
+  test.each(['__', ' __ other', ' _ _', ' \\x', ' ' + '_'.repeat(4096)])(
+    'a malformed checkbox instruction stays inert (case %#)',
+    (suffix) => {
+      const field = checkboxField('<w:checked/>').replace('FORMCHECKBOX', 'FORMCHECKBOX' + suffix);
+      expect(project(`<w:p>${field}</w:p>`)).toHaveLength(0);
+    }
+  );
+
   test('w:checked paints the checked box', () => {
     const pieces = project(`<w:p>${checkboxField('<w:checked/><w:sizeAuto/>')}</w:p>`);
     expect(pieces.map((piece) => piece.text)).toEqual(['☒']);
@@ -217,6 +248,21 @@ describe('a FORMCHECKBOX field', () => {
 });
 
 describe('a FORMDROPDOWN field', () => {
+  test('the selected entry uses the first nonblank instruction run', () => {
+    for (const suffix of ['', ' \\* CHARFORMAT', ' \\* MERGEFORMAT']) {
+      const field = (saved: string) =>
+        dropdownField(ENTRIES, `<w:r><w:rPr><w:i/></w:rPr><w:t>${saved}</w:t></w:r>`).replace(
+          '<w:instrText> FORMDROPDOWN </w:instrText>',
+          `<w:instrText> </w:instrText></w:r><w:r><w:rPr><w:b/></w:rPr><w:instrText> FORMDROPDOWN${suffix} </w:instrText>`
+        );
+      const [selected] = project(`<w:p>${field('Red')}</w:p>`);
+      expect(selected!.style).toMatchObject({ bold: true, italic: false });
+      const [stale] = project(`<w:p>${field('Other')}</w:p>`);
+      expect(stale!.text).toBe('Other');
+      expect(stale!.style).toMatchObject({ bold: false, italic: true });
+    }
+  });
+
   test('a non-empty cached result wins — it is what the producer last painted', () => {
     const pieces = project(
       `<w:p>${dropdownField(`<w:result w:val="1"/>${ENTRIES}`, '<w:r><w:t>Cached</w:t></w:r>')}</w:p>`

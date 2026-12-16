@@ -57,6 +57,7 @@ try {
 | `fontPolicy` | `'best-effort'` | `'strict'` rejects failed sources or incomplete face coverage. |
 | `onFontResolution` | None | Receives font evidence before a strict font refusal. Not awaited. |
 | `glyphFallbacks` | Packaged list | Ordered faces for missing glyphs, at most 16. Replaces the default. |
+| `defaultLanguage` | None | Sets the language for [automatic hyphenation](/docs/2.x/pro/hyphenation#use-the-module-without-an-editor) when the text specifies no language. |
 | `documentLigatures` | `true` | Applies optional document ligatures. |
 | `timeoutMs` | `60000` | Cooperative whole-conversion deadline, an integer from `1` to `2147483647` ms. |
 | `fontResolutionTimeoutMs` | `resourceTimeoutMs`, then `60000` | Font resolution deadline in ms. |
@@ -105,7 +106,10 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | `font-origin-failed` | `information` | One font source failed: `originIndex`, optional `originName`, guarded cause. Reported even when another source recovers. |
 | `incomplete-font` | `information` | Incomplete coverage or substituted variants in a family. `fontPolicy: 'strict'` rejects incomplete coverage and required source failures. Substituted variants with complete coverage pass. |
 | `font-substitution` | `unsupported`, or `information` for the CJK, mathematics, symbol, Arabic, and emoji fallback faces | A face of other widths draws a family: a fallback face, or a substitute marked `similar` or `coverage`. |
-| `missing-glyph` | `unsupported` | No source covers a character. |
+| `missing-glyph` | `unsupported` | No source covers a character. The converter can omit multiple characters that share a glyph. |
+| `unshaped-text` | `unsupported` | The converter cannot shape a text span and omits it. |
+| `font-embedding` | `unsupported` | The converter cannot embed a font and omits the affected text. |
+| `font-identity` | `unsupported` | The font for shaping differs from the available font for embedding. The converter omits the affected text. |
 | `drawing` | `unsupported` | A drawing cannot render and is left out, for example `Unsupported drawing: chart`. A shape group that renders without some members reports `Shape group paints without N of its members`. A group picture left out because its format cannot embed reports `information`. |
 | `metafile-limit`, `metafile-record` | `unsupported` | An EMF or WMF picture stopped early at a resource bound or a malformed record. |
 | `metafile-image`, `metafile-text` | `unsupported` | An image or text inside an EMF or WMF picture failed and is left out. |
@@ -113,7 +117,8 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | `image-effects` | `unsupported` | A color mode, brightness, or contrast change does not render. |
 | `equation-fallback` | `unsupported` | An equation uses fallback text. |
 | `image-clip` | `unsupported` | Image clipping uses a Core fallback. |
-| `core-*` | `unsupported` | Core omitted source content. The suffix is the Core warning code. |
+| `core-hyphenation-patterns-unavailable` | `approximation` | The converter could not load the requested patterns in time. It skips automatic hyphenation for the affected languages. |
+| Other `core-*` codes | `unsupported` | Core omitted source content. The suffix is the Core warning code. |
 
 Handle unknown codes by severity, because the set can grow. A chart with a saved fallback exports it with no diagnostic. For unreported effects, see [What renders](/docs/2.x/pro/drawing#what-renders).
 

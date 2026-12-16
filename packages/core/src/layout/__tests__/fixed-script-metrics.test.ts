@@ -1,6 +1,19 @@
 import { expect, test } from 'bun:test';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
-import { DEFAULT_RUN_STYLE } from '../run-style.ts';
+import { baselineShiftPtOf, DEFAULT_RUN_STYLE } from '../run-style.ts';
+
+test('script offsets use half points and add the explicit position once', () => {
+  const shift = (fontSizePt: number, baselineShiftPt = 0) => {
+    const style = { ...DEFAULT_RUN_STYLE, fontSizePt, baselineShiftPt };
+    return (['superscript', 'subscript'] as const).map((verticalAlign) =>
+      baselineShiftPtOf({ ...style, verticalAlign })
+    );
+  };
+  expect(shift(10)).toEqual([3.5, -0.5]);
+  expect(shift(11)).toEqual([4, -1]);
+  expect(shift(12, 3)).toEqual([7, 2]);
+  expect(shift(12, -1)).toEqual([3, -2]);
+});
 
 for (const verticalAlign of ['superscript', 'subscript'] as const) {
   test(`fixed ${verticalAlign} shrinks advances and metrics without shrinking authored character spacing`, () => {

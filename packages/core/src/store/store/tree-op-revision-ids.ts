@@ -4,13 +4,22 @@
 // owns only the question "which id is free in this part".
 
 import {
+  ACTOR_ID_STRIPE,
+  actorStripe,
   MAX_DECIMAL_ID,
-  nextStripedDecimalId,
+  stripedDecimalIdSequence,
   resolveAllocationActor,
 } from '../package/actor-scoped-ids.ts';
+import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { WML_NAMESPACE_URI, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 
 let partWalks = 0;
+
+// Revision w:id (ST_DecimalNumber, ECMA-376 Part 1, 17.18.10), including
+// w:ins and w:del (CT_RunTrackChange, §17.13.5.18 and §17.13.5.14).
+// A new tracked edit replaces only its path. Remember a subtree's own
+// maximum, never the running maximum from preceding paragraphs or rows.
+const revisionMaxima = new WeakMap<OoxmlNode, number>();
 
 /** @internal Test recorder: how many times a mint walked a whole part for its highest id. */
 export function revisionIdWalkRecorder(): { readonly walks: number; reset(): void } {
@@ -22,6 +31,34 @@ export function revisionIdWalkRecorder(): { readonly walks: number; reset(): voi
       partWalks = 0;
     },
   };
+}
+
+function highestRevisionId(node: OoxmlNode): number {
+  if (node.kind === 'textValue') return -1;
+  if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & DESCENDANT_ID)) return -1;
+  const keep = node.kind === 'paragraph' || node.kind === 'table' || node.kind === 'tableRow';
+  if (keep) {
+    const cached = revisionMaxima.get(node);
+    if (cached !== undefined) return cached;
+  }
+  let highest = -1;
+  // REVISION ids only. `@w:id` is also carried by bookmarks, comments and permissions,
+  // and those are separate id spaces — a `w:bookmarkStart` id is attacker-controlled and
+  // unbounded (`ST_DecimalNumber` is xsd:integer), so scanning them all let a 23-digit
+  // bookmark id produce `w:id="1e+22"`: not an integer, and an invalid file.
+  if (REVISION_ID_BEARING.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
+    for (const attribute of node.attributes) {
+      if (attribute.namespaceUri !== WML_NAMESPACE_URI || attribute.localName !== 'id') continue;
+      // Strictly parsed and clamped: a revision id is read as a 32-bit signed integer,
+      // so a larger value is not something to count past — it is something to ignore.
+      if (!/^\d{1,10}$/.test(attribute.value)) continue;
+      const value = Number(attribute.value);
+      if (value <= MAX_REVISION_ID && value > highest) highest = value;
+    }
+  }
+  for (const child of node.children) highest = Math.max(highest, highestRevisionId(child));
+  if (keep) revisionMaxima.set(node, highest);
+  return highest;
 }
 
 /**
@@ -38,36 +75,17 @@ export function revisionIdWalkRecorder(): { readonly walks: number; reset(): voi
  */
 export function nextRevisionId(part: OoxmlPart, actorId?: string): () => string {
   partWalks += 1;
-  let highest = -1;
-  const visit = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    // REVISION ids only. `@w:id` is also carried by bookmarks, comments and permissions,
-    // and those are separate id spaces — a `w:bookmarkStart` id is attacker-controlled and
-    // unbounded (`ST_DecimalNumber` is xsd:integer), so scanning them all let a 23-digit
-    // bookmark id produce `w:id="1e+22"`: not an integer, and an invalid file.
-    if (REVISION_ID_BEARING.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
-      for (const attribute of node.attributes) {
-        if (attribute.namespaceUri !== WML_NAMESPACE_URI || attribute.localName !== 'id') continue;
-        // Strictly parsed and clamped: a revision id is read as a 32-bit signed integer,
-        // so a larger value is not something to count past — it is something to ignore.
-        if (!/^\d{1,10}$/.test(attribute.value)) continue;
-        const value = Number(attribute.value);
-        if (value <= MAX_REVISION_ID && value > highest) highest = value;
-      }
-    }
-    for (const child of node.children) visit(child);
-  };
-  visit(part.root);
   const actor = resolveAllocationActor(actorId);
   if (actor) {
-    const used = usedRevisionIds(part);
+    const used = usedRevisionIds(part, actorStripe(actor));
+    const allocate = stripedDecimalIdSequence(used, actor, MAX_REVISION_ID);
     return () => {
-      const id = nextStripedDecimalId(used, actor, MAX_REVISION_ID);
-      used.add(id);
+      const id = allocate();
+      if (id === null) throw new TypeError('no free decimal id');
       return id;
     };
   }
-  let next = highest + 1;
+  let next = highestRevisionId(part.root) + 1;
   // Read once on the first wrap, then every id this minter hands out is recorded in it, so
   // two mints in one transaction never return the same free id.
   let wrapped: Set<string> | null = null;
@@ -94,11 +112,31 @@ export function nextRevisionId(part: OoxmlPart, actorId?: string): () => string 
   };
 }
 
-/** Every revision id in use, for the wrap-around case. */
-function usedRevisionIds(part: OoxmlPart): Set<string> {
+// A peer needs only its own stripe, but another peer can read the same
+// snapshot. Keep the numbers for all peers on each immutable outermost
+// w:p or w:tr (CT_P, CT_Row, ECMA-376 Part 1 §§17.3.1.22, 17.4.78).
+// A nested table contributes once. No part or earlier revision is held.
+const revisionNumbers = new WeakMap<OoxmlNode, readonly number[]>();
+const noRevisions: readonly number[] = [];
+
+/** Every occupiable revision id in the actor's stripe, or all stripes on solo wrap. */
+function usedRevisionIds(part: OoxmlPart, stripe?: number): Set<string> {
   const used = new Set<string>();
-  const visit = (node: OoxmlNode): void => {
+  const occupy = (id: number) => {
+    if (stripe === undefined || id % ACTOR_ID_STRIPE === stripe) used.add(String(id));
+  };
+  const visit = (node: OoxmlNode, block?: number[]): void => {
     if (node.kind === 'textValue') return;
+    if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & DESCENDANT_ID)) return;
+    const remember = !block && (node.kind === 'paragraph' || node.kind === 'tableRow');
+    if (remember) {
+      const cached = revisionNumbers.get(node);
+      if (cached) {
+        for (const id of cached) occupy(id);
+        return;
+      }
+      block = [];
+    }
     if (REVISION_ID_BEARING.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
       for (const attribute of node.attributes) {
         if (attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === 'id') {
@@ -106,11 +144,16 @@ function usedRevisionIds(part: OoxmlPart): Set<string> {
           // new revision would write as `5`, and an all-zero id takes `0`.
           const value = attribute.value;
           const digits = /^\+?0*(\d{1,15})$/.exec(value);
-          used.add(digits ? String(Number(digits[1])) : value);
+          if (!digits) continue;
+          const id = Number(digits[1]);
+          if (id > MAX_REVISION_ID) continue;
+          block?.push(id);
+          occupy(id);
         }
       }
     }
-    for (const child of node.children) visit(child);
+    for (const child of node.children) visit(child, block);
+    if (remember && block) revisionNumbers.set(node, block.length ? block : noRevisions);
   };
   visit(part.root);
   return used;

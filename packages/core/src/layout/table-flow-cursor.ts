@@ -78,7 +78,7 @@ export interface TableFlowCursor {
    */
   readonly resume?: TableResume;
   /** The flow state a page start records, so that a later pass can restart there. */
-  readonly pageStartState?: () => TableFlowPageState;
+  readonly pageStartState?: () => TableFlowPageState | undefined;
 }
 
 export interface TableFlowPlacementResult {

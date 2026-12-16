@@ -1,6 +1,7 @@
 import { FieldResultsModeMemo } from '../store/package/field-result-mode.ts';
 import { hasVisibleSeparatorText } from './style-separator-visible.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
+import { hasCjkText } from './cjk-paragraph-breaks.ts';
 import { resolveCjkTypography } from './cjk-typography.ts';
 import { paragraphKeeps } from './pagination-keeps.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlParagraphNode } from '@docx-editor.dev/core/store';
@@ -31,7 +32,7 @@ interface GroupMemo {
 }
 /** Group offsets are model offsets: each field-result mode keeps its own entries. */
 const groupMemos = new FieldResultsModeMemo<OoxmlElement, GroupMemo[]>();
-const boundaryMemo = new WeakMap<OoxmlNode, boolean>();
+const memberMemo = new WeakMap<OoxmlNode, { boundary: boolean; eastAsian: boolean }>();
 interface MarkMemo {
   readonly hidden: boolean;
   readonly special: boolean;
@@ -76,13 +77,17 @@ export function hiddenStyleSeparatorMark(
   cache.set(paragraph, { hidden, special: value });
   return hidden && (!requireSpecial || value);
 }
-function containsBoundary(node: OoxmlNode): boolean {
-  const cached = boundaryMemo.get(node);
+function memberFacts(node: OoxmlNode) {
+  const cached = memberMemo.get(node);
   if (cached !== undefined) return cached;
   let visited = 0;
+  let eastAsian = false;
   const visit = (current: OoxmlNode, depth: number): boolean => {
     if (++visited > MAX_MEMBER_NODES || depth > 64) return true;
-    if (current.kind === 'textValue') return false;
+    if (current.kind === 'textValue') {
+      eastAsian ||= hasCjkText(current.value);
+      return false;
+    }
     if (
       current.namespaceUri === WML_NAMESPACE_URI &&
       [
@@ -106,11 +111,14 @@ function containsBoundary(node: OoxmlNode): boolean {
     for (const child of current.children) if (visit(child, depth + 1)) return true;
     return false;
   };
-  const result = visit(node, 0);
-  boundaryMemo.set(node, result);
+  const result = { boundary: visit(node, 0), eastAsian };
+  memberMemo.set(node, result);
   return result;
 }
-function continuationToken(input: ReturnType<typeof resolveParagraphLayoutInputs>): string {
+function continuationToken(
+  input: ReturnType<typeof resolveParagraphLayoutInputs>,
+  carryIndent: boolean
+): string {
   const keeps = paragraphKeeps(input.props);
   const flags = new Map<string, string>();
   const flowNames = new Set([
@@ -122,15 +130,19 @@ function continuationToken(input: ReturnType<typeof resolveParagraphLayoutInputs
     'mirrorIndents',
     'suppressOverlap',
   ]);
+  const typography = resolveCjkTypography(input.props, undefined, input.markRunProperties);
+  if (carryIndent) flowNames.delete('adjustRightInd');
   for (const property of input.props)
     if (flowNames.has(property.localName))
       flags.set(property.localName, property.attributes?.val ?? 'true');
   return JSON.stringify({
     direction: paragraphIsRtl(input.props),
-    typography: resolveCjkTypography(input.props, undefined, input.markRunProperties),
+    typography: carryIndent
+      ? { ...typography, autoSpaceDE: undefined, autoSpaceDN: undefined }
+      : typography,
     flow: [...flags].sort(([a], [b]) => a.localeCompare(b)),
     keeps,
-    left: input.indent.left,
+    left: carryIndent ? undefined : input.indent.left,
     right: input.indent.right,
     alignment: input.alignment,
     lineSpacing: input.lineSpacing,
@@ -164,30 +176,46 @@ function groupParagraphs(
   let refusing = false;
   const flush = (join: boolean) => {
     if (join && pending.length > 1 && pending.length <= MAX_MEMBERS) {
-      const firstToken = continuationToken(
-        resolveParagraphLayoutInputs(
-          pending[0]!.block,
-          1000,
-          styles,
-          listItems.get(pending[0]!.block.id)
-        )
-      );
+      const head = pending[0]!.block;
+      const first = resolveParagraphLayoutInputs(head, 1000, styles, listItems.get(head.id));
+      // w:specVanish (CT_OnOff, ECMA-376 Part 1 §17.3.2.36) suppresses the break.
+      // The leading w:ind (CT_Ind, §17.3.1.12) then carries across a flush continuation.
+      // Without East Asian text, differences in w:autoSpaceDE, w:autoSpaceDN and
+      // w:adjustRightInd (CT_OnOff, §17.3.1.2, §17.3.1.3, §17.3.1.1) do not split it.
+      const carryIndent =
+        first.indent.left > 0 &&
+        !paragraphIsRtl(first.props) &&
+        pending.every(
+          ({ block }, i) =>
+            !memberFacts(block).eastAsian &&
+            (i === pending.length - 1 || hiddenStyleSeparatorMark(block, styles))
+        );
+      const firstToken = continuationToken(first, carryIndent);
       join =
         pending.slice(1).every((entry) => !listItems.has(entry.block.id)) &&
-        pending.every((entry) => {
-          const inputs = resolveParagraphLayoutInputs(
-            entry.block,
-            1000,
-            styles,
-            listItems.get(entry.block.id)
-          );
+        pending.every((entry, index) => {
+          const inputs =
+            index === 0
+              ? first
+              : resolveParagraphLayoutInputs(
+                  entry.block,
+                  1000,
+                  styles,
+                  listItems.get(entry.block.id)
+                );
           const boundary = inputs.props.some(
             (property) =>
               property.localName === 'framePr' ||
               (property.localName === 'pageBreakBefore' &&
                 !['0', 'false', 'off'].includes(property.attributes?.val ?? 'true'))
           );
-          return !boundary && !inputs.contextualSpacing && continuationToken(inputs) === firstToken;
+          if (carryIndent && inputs.indent.left !== 0 && inputs.indent.left !== first.indent.left)
+            return false;
+          return (
+            !boundary &&
+            !inputs.contextualSpacing &&
+            continuationToken(inputs, carryIndent) === firstToken
+          );
         });
     } else join = false;
     if (join) {
@@ -256,7 +284,7 @@ function groupParagraphs(
     if (
       (joins || pending.length) &&
       (excludedParagraphs?.has(paragraph.id) ||
-        containsBoundary(paragraph) ||
+        memberFacts(paragraph).boundary ||
         !addressable(paragraph))
     ) {
       flush(false);

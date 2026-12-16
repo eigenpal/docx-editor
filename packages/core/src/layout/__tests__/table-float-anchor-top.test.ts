@@ -48,8 +48,8 @@ function tops(layout: SemanticLayout): Record<string, number> {
   return result;
 }
 
-// 600 twips less the one-twip storage bias of a numeric position.
-const OFFSET = 29.95;
+// A text anchor measures all 600 twips from the top of the paragraph.
+const OFFSET = 30;
 
 test('the offset counts from the anchor paragraph top, above its space before', () => {
   const placed = tops(
@@ -94,17 +94,16 @@ test('an anchor its own table covers keeps its space before below the table', ()
   // A table as wide as the column, 12pt below the lead line, covers the anchor line at 20pt.
   const body = p('Lead', plain) + float(240, 9400) + p('MID', spacing(160, 0)) + p('END', plain);
   const placed = tops(lay(body));
-  expect(placed.TWO).toBeCloseTo(12 + 11.95, 1);
-  expect(placed.MID).toBeCloseTo(12 + 11.95 + 100 + 8, 1);
+  expect(placed.TWO).toBeCloseTo(12 + 12, 5);
+  expect(placed.MID).toBeCloseTo(12 + 12 + 100 + 8, 5);
 });
 
 test('an anchor its own table covers at the top of the first page keeps its space before', () => {
   // The table opens the page, so the anchor would lose its space before at the top. Its own
   // table covers the anchor line, so the line moves below the table and keeps that space.
   const placed = tops(lay(float(-200, 9400) + p('MID', spacing(160, 0)) + p('END', plain)));
-  // Raised 10pt above the anchor top, less the one-twip storage bias.
-  expect(placed.TWO).toBeCloseTo(-10.05, 1);
-  expect(placed.MID).toBeCloseTo(-10.05 + 100 + 8, 1);
+  expect(placed.TWO).toBeCloseTo(-10, 5);
+  expect(placed.MID).toBeCloseTo(-10 + 100 + 8, 5);
 });
 
 test('before mode 15, a table beside its anchor at the page top keeps the space before', () => {
@@ -118,4 +117,57 @@ test('before mode 15, a table below the page top does not keep the space before'
   const placed = tops(lay(float(600) + p('MID', spacing(160, 0)) + p('END', plain), 14));
   expect(placed.MID).toBeCloseTo(0, 1);
   expect(placed.TWO).toBeCloseTo(OFFSET, 1);
+});
+
+test('a fitting text table stays when the kept paragraphs below it move together', () => {
+  const group = p('MID', '<w:keepNext/>' + plain).repeat(14) + p('END', plain);
+  // The group fits the free space before the table takes its 100pt, or it already
+  // needs a new page. In both cases the table fits on the original page.
+  for (const count of [34, 42]) {
+    const layout = lay(p('Lead', plain).repeat(count) + float(21, 9400) + group);
+    const placed = tops(layout);
+    expect(placed.TWO).toBeCloseTo(count * 12 + 21 / 20, 5);
+    expect(placed.MID).toBeUndefined();
+    expect(layout.pages).toHaveLength(2);
+  }
+});
+
+test('kept paragraphs still fit beside a narrow table', () => {
+  const body =
+    p('Lead', plain).repeat(34) +
+    float(21) +
+    p('MID', '<w:keepNext/>' + plain).repeat(14) +
+    p('END', plain);
+  expect(tops(lay(body)).END).toBeCloseTo(48 * 12, 1);
+});
+
+test('a kept group clears a table anchored to an earlier paragraph', () => {
+  const lead = p('Lead', plain).repeat(32) + float(400, 9400) + p('Anchor', plain);
+  const group = (lines: number) =>
+    p('Kept', '<w:keepNext/>' + plain).repeat(lines - 1) + p('End', plain);
+  // The table ends at 384 + 20 + 100. Twelve lines fit in the remaining 144 pt.
+  const fits = lay(lead + group(12));
+  expect(fits.pages).toHaveLength(1);
+  expect(tops(fits).End).toBe(636);
+  const moved = lay(lead + group(13));
+  expect(moved.pages).toHaveLength(2);
+  expect(tops(moved)).toMatchObject({ Anchor: 384, TWO: 404 });
+  expect(tops(moved).Kept).toBeUndefined();
+  expect(moved.pages[1]!.fragments[0]!.box.y).toBe(0);
+});
+
+test('a text frame keeps the first page of a split text-anchored table', () => {
+  const frame =
+    '<w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>';
+  const table = float(601, 4800)
+    .replace(/<w:trPr>.*?<\/w:trPr>/, '')
+    .replace(p('TWO', plain), p('Cell', plain).repeat(14));
+  const section =
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  const layout = lay(
+    p('Lead', plain) + p('Heading', frame + plain) + table + p('After', plain) + section
+  );
+  expect(layout.pages).toHaveLength(2);
+  expect(tops(layout).Heading).toBeCloseTo(22, 1);
+  expect(tops(layout).TWO).toBeCloseTo(42.05, 5);
 });

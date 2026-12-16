@@ -61,6 +61,57 @@ test('a cell width replaces the grid width of its column', () => {
   }
 });
 
+test('a fixed table resolves a single unstated column before fitting a wide spanning row', () => {
+  const tblPr =
+    '<w:tblW w:type="dxa" w:w="6000"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>';
+  const span = (count: number, width: number) =>
+    cell(dxa(width) + `<w:gridSpan w:val="${count}"/>`);
+  const header = `<w:tr>${span(3, 7200)}</w:tr>`;
+  const left = `<w:tr>${cell(dxa(1800))}${span(2, 5400)}</w:tr>`;
+  const right = `<w:tr>${span(2, 4800)}${cell(dxa(2400))}</w:tr>`;
+  // Both spans leave 3000 twips for the middle column. Fit 1800/3000/2400 into 6000.
+  expect(widths(rows([2000, 2000, 2000], tblPr, header + left + right))).toEqual([
+    [300],
+    [75, 225],
+    [200, 100],
+  ]);
+  expect(widths(rows([2000, 2000, 2000], tblPr, right + left + header))).toEqual([
+    [200, 100],
+    [75, 225],
+    [300],
+  ]);
+  // Two unstated columns cannot be inferred from one span.
+  expect(widths(rows([1800, 2000, 2200], tblPr, header + left))).toEqual([[300], [90, 210]]);
+});
+
+test('an automatic table retains a grid fitted to its leading indent', () => {
+  const auto = '<w:tblW w:type="auto" w:w="0"/>';
+  const indent = '<w:tblInd w:type="dxa" w:w="360"/>';
+  const row = `<w:tr>${cell(dxa(4320))}${cell(dxa(4320))}</w:tr>`;
+  const grid = [4520, 3760];
+  // The cell preferences fill 432pt before the indent. The grid fits the remaining 414pt.
+  expect(widths(rows(grid, auto + indent, row))).toEqual([[226, 188]]);
+  expect(widths(rows(grid, auto, row))).toEqual([[216, 216]]);
+  expect(widths(rows([4520, 3740], auto + indent, row))).toEqual([[207, 207]]);
+  expect(widths(rows(grid, auto + indent, row, 14))).not.toEqual([[226, 188]]);
+  const smaller = `<w:tr>${cell(dxa(3200))}${cell(dxa(4000))}</w:tr>`;
+  expect(widths(rows(grid, auto + indent, smaller))).toEqual([[160, 200]]);
+});
+
+test('an automatic table uses its fitted grid when a span leaves columns without individual widths', () => {
+  const auto = '<w:tblW w:type="auto" w:w="0"/>';
+  const first = cell(dxa(2700));
+  const rest = cell(dxa(6500) + '<w:gridSpan w:val="2"/>');
+  const row = `<w:tr>${first}${rest}</w:tr>`;
+  expect(widths(rows([2400, 2400, 3840], auto, row))).toEqual([[120, 312]]);
+  expect(widths(rows([2400, 2400, 3800], auto, row))).not.toEqual([[120, 312]]);
+  const complete = `<w:tr>${first}${cell(dxa(3000))}${cell(dxa(3500))}</w:tr>`;
+  const explicit = widths(rows([2400, 2400, 3840], auto, row + complete));
+  expect(explicit[0]![0]).not.toBe(120);
+  expect(explicit[0]![0]).toBe(explicit[1]![0]);
+});
+
 test('a fixed table narrower than its grid takes from each column above its margins', () => {
   const tblPr =
     '<w:tblW w:w="3000" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
@@ -288,4 +339,21 @@ test('a stretching width stretches each column from its stated width or its mini
   expect(stretch('6,746,091 ', 15)[1]).toBeCloseTo(share(word + 18), 1);
   expect(stretch('  6,746,091 ', 15)[1]).toBeCloseTo(share(word), 1);
   expect(stretch('6,746,091 ', 14)[1]).toBeCloseTo(share(word), 1);
+});
+
+test('an indented automatic grid fits between the centers of dotted side borders', () => {
+  const border = (side: string) => `<w:${side} w:val="dotted" w:sz="4"/>`;
+  const properties =
+    '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="360"/>' +
+    `<w:tblBorders>${border('left')}${border('right')}${border('insideV')}</w:tblBorders>`;
+  const first = cell(dxa(4400));
+  const span = cell(dxa(4068) + '<w:gridSpan w:val="2"/>');
+  const body =
+    `<w:tr>${first}${span}</w:tr>` + `<w:tr>${first}${cell(dxa(1860))}${cell(dxa(2208))}</w:tr>`;
+  const grid = [4240, 1810, 2220];
+  expect(widths(rows(grid, properties, body))).toEqual([
+    [212, 201.5],
+    [212, 90.5, 111],
+  ]);
+  expect(widths(rows([4240, 1810, 2200], properties, body))[0]![0]).not.toBe(212);
 });

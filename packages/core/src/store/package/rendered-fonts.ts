@@ -33,6 +33,7 @@
 //   the one mark that does NOT count, because layout paints it in that face instead of the
 //   run's — see `GLYPH_MARKS` below. The broad export answer adds marks (`applyMark`).
 
+import { composeFontSubtrees } from './subtree-memo-policy.ts';
 import { isEastAsianCodePoint } from './east-asian-code-points.ts';
 import { defaultParagraphStyleIdOfElements } from './default-paragraph-style.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
@@ -53,13 +54,6 @@ import { weakRefOf, type WeakRefOf } from './weak-ref.ts';
 
 /** `basedOn` walk cap, matching `run-defaults`. */
 const CHAIN_CAP = 16;
-/**
- * Containers at least this wide compose from their children's memos instead of walking —
- * the same shape as `collectDocumentFonts`, so a keystroke re-derives only the edited path.
- */
-const COMPOSE_CHILD_THRESHOLD = 16;
-/** Compose recursion stops here; deeper subtrees take the iterative terminal walk. */
-const MAX_COMPOSE_DEPTH = 32;
 /**
  * Direct `w:style` children cap — the same bound as `MAX_STYLE_DEFINITIONS` in
  * `layout/style-cascade.ts` (kept by value: `binding` does not import the layout lane).
@@ -443,7 +437,7 @@ function summaryOf(
     return cached.summary;
   }
   let summary: MutableSummary;
-  if (subtree.children.length >= COMPOSE_CHILD_THRESHOLD && depth < MAX_COMPOSE_DEPTH) {
+  if (composeFontSubtrees(subtree, depth)) {
     summary = composedSummary(subtree, themeFonts, depth);
   } else {
     summary = walkSummary(subtree, themeFonts);

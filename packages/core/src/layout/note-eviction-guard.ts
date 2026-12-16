@@ -5,7 +5,7 @@ import type { NoteStoryLayout } from './note-layout.ts';
 import { MIN_FOOTNOTE_BODY_BAND_PT } from './note-reserves.ts';
 import { paragraphKeeps } from './pagination-keeps.ts';
 import { splitNoteFragments } from './note-splitting.ts';
-import { rowContinuesOn } from './note-table-reference-band.ts';
+import { continuedRow } from './note-table-reference-band.ts';
 import type { PageRecord } from './semantic-records.ts';
 
 /**
@@ -45,8 +45,7 @@ export interface EvictionGuardContext {
  *   fixed band threshold would re-fire there);
  * - a line inside the minimum body band, whose eviction reserve the
  *   {@link MIN_FOOTNOTE_BODY_BAND_PT} cap would clip into not evicting at all;
- * - a table row that ends the page and continues on the next one: moving that split head
- *   moves the whole row, and at its destination the rest of the row fills the band again;
+ * - a split table row whose remaining content and note would overflow a fresh page;
  * - a table row reference whose note would place at least
  *   {@link TABLE_ROW_SPLIT_NOTE_MIN_LINES} lines below it: the row stays and the note
  *   continues on the next page.
@@ -68,11 +67,33 @@ export function evictsReferenceLine(
     laid.flowHeight <= context.keepWholeBudget - (band.bottom - band.blockTop) + 0.001 &&
     band.top > context.firstContentTop + 0.001 &&
     band.top >= MIN_FOOTNOTE_BODY_BAND_PT &&
-    !(band.endsPageRowId !== undefined && rowContinuesOn(context.nextPage, band.endsPageRowId)) &&
+    rowFitsWithNote(band, laid.flowHeight, context) &&
     !(band.tableRow === true
       ? splitNoteKeepsTableRow(laid, room, context.fullNoteColumn)
       : context.paragraphSplitAllowed !== false &&
         splitNoteKeepsParagraphReference(laid, room, context.fullNoteColumn))
+  );
+}
+
+/**
+ * A w:footnoteReference (CT_FtnEdnRef, ECMA-376 Part 1 §17.11.14) in a
+ * splittable row can be left alone above a page break. Move the row only if
+ * both parts and the w:footnote (CT_FtnEdn, §17.11.10) fit together. This
+ * layout rule leaves w:cantSplit (CT_OnOff, §17.4.6) unchanged.
+ */
+function rowFitsWithNote(
+  band: NoteReferenceLineBand,
+  noteHeight: number,
+  context: EvictionGuardContext
+): boolean {
+  const head = band.pageEndRow;
+  if (!head) return true;
+  const rest = continuedRow(context.nextPage);
+  if (rest === undefined) return false;
+  if (!rest || rest.id !== head.id) return true;
+  return (
+    !rest.hasContinuation &&
+    head.height + rest.box.height + noteHeight <= context.keepWholeBudget + 0.001
   );
 }
 

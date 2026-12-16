@@ -2,6 +2,7 @@
 // verified download from the pinned upstream. Web standard only (fetch, streams, Web Crypto),
 // so the handler entry stays free of `node:` imports.
 
+import { EMOJI_FACES } from '../emoji-catalog.ts';
 import { GOOGLE_FONT_FILE_KEY, googleFontUpstreams, type GoogleFontFile } from '../google-files.ts';
 
 /**
@@ -59,6 +60,8 @@ export function catalogFiles(options: {
   const cjk = options.cjk === true;
   const all = googleFontUpstreams(cjk);
   if (!options.families) return all;
+  // Emoji files are opt-in. The default Google Fonts mirror stays the same size.
+  for (const face of EMOJI_FACES) all.set(face.key, { file: face, url: face.url });
   const families = new Set(options.families.map((family) => family.trim().toLowerCase()));
   const known = new Set([...all.values()].map((entry) => entry.file.family.toLowerCase()));
   const unknown = options.families.filter((family) => !known.has(family.trim().toLowerCase()));

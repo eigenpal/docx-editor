@@ -38,6 +38,14 @@ const NOTICES = {
     after: /^\s*name:\s*MIT\s*$/,
     expect: ['Permission is hereby granted', 'permission notice shall be'],
   },
+  fr: {
+    after: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
+  },
+  pl: {
+    after: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
+  },
   no: {
     after: /^\s*licence:\s*$/,
     expect: ['Copying and distribution of this file', 'notice and this notice are preserved.'],
@@ -144,7 +152,7 @@ export function convertPatternFile(sources, entry, source, parse) {
       upstream: upstreamUrl(entry),
     },
     conversion:
-      'The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.',
+      'Conversion removes comments and source commands. It preserves patterns, exceptions, and minimum letter counts.',
     leftMin: parsed.leftMin,
     rightMin: parsed.rightMin,
     patterns: parsed.patterns,

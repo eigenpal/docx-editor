@@ -75,4 +75,36 @@ describe('synthesized small caps', () => {
   test('digits and punctuation keep the run size', () => {
     expect(scales('a1(')).toEqual([scale, 1, 1]);
   });
+
+  test('the capital sets the advance even if the face offers a different alternate', () => {
+    const source = input('a', 1);
+    const alternate = shaper.shape(input('i', 0));
+    const capital = shaper.shape(input('A', 0));
+    const featured = { ...shaper.shape(source), glyphs: alternate.glyphs };
+    const run = synthesizeSmallCaps(shaper, source, featured);
+    expect(run.text).toBe('a');
+    expect(run.glyphs[0]!.id).toBe(capital.glyphs[0]!.id);
+    expect(run.glyphs[0]!.advanceX).toBe(Math.round(capital.glyphs[0]!.advanceX * scale));
+    expect(run.clusters[0]!.advance).toBe(run.glyphs[0]!.advanceX);
+  });
+
+  test('an expansion has one source range and no caret between its capitals', () => {
+    const source = input('ß', 1);
+    const run = synthesizeSmallCaps(shaper, source, shaper.shape(source));
+    expect(run.text).toBe('ß');
+    expect(run.glyphs.map((glyph) => glyph.cluster)).toEqual([0, 0]);
+    expect(run.clusters).toHaveLength(1);
+    const cluster = run.clusters[0]!;
+    expect([cluster.textStart, cluster.textEnd, cluster.glyphEnd]).toEqual([0, 1, 2]);
+    expect(cluster.caretEdges).toEqual([0, cluster.advance]);
+  });
+
+  test('a missing capital keeps a complete alternate', () => {
+    const source = input('a', 1);
+    const featured = shaper.shape(source);
+    const partial = {
+      shape: (next: ShapeInput) => shaper.shape(next.text === 'A' ? input('\u0378', 0) : next),
+    };
+    expect(synthesizeSmallCaps(partial, source, featured)).toBe(featured);
+  });
 });

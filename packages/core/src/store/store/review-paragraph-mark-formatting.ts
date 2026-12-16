@@ -8,7 +8,7 @@ import {
   type ReviewRevisionItem,
 } from './review-items.ts';
 import { followingSiblingParagraphs } from './review-paragraph-breaks.ts';
-import { runFormattingSignature } from './review-run-format-groups.ts';
+import { createRunFormattingSignature } from './review-run-format-groups.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import type { RevisionSite } from './tree-op-revisions.ts';
 
@@ -76,31 +76,37 @@ export function mergeParagraphMarkFormatting(
   items: readonly ReviewRevisionItem[],
   part: OoxmlPart,
   sites: readonly RevisionSite[],
-  order: ReadonlyMap<string, number>
+  order: ReadonlyMap<string, number>,
+  runSignatures: ReadonlyMap<string, string>
 ): readonly ReviewRevisionItem[] {
   // Most documents hold no formatting change on a paragraph mark: skip the signature pass.
   if (!sites.some((site) => site.paragraphMark && site.node.localName === 'rPrChange'))
     return items;
-  const byId = new Map(sites.map((site) => [site.node.id, site]));
-  // The delta, with the author: one change by one author, whatever the dates or ids. An
-  // enclosing insertion or deletion does not separate the records.
-  const signatureOf = (item: ReviewRevisionItem): { key: string; mark: boolean } | undefined => {
+  const runFormattingSignature = createRunFormattingSignature(true);
+  // w:rPrChange on a paragraph mark and on a run (CT_ParaRPrChange and
+  // CT_RPrChange, ECMA-376 Part 1 §§17.13.5.30, 17.13.5.31) can describe
+  // the same change. A group must agree on every site and its author.
+  const byId = new Map<string, RevisionSite>();
+  for (const site of sites) byId.set(site.node.id, site);
+  const signatureOf = (item: ReviewRevisionItem) => {
     if (item.readOnly || item.revisionKind !== 'format' || item.formattingKind !== 'rPrChange')
       return;
-    const ids = revisionSiteNodeIdsOf(item);
-    const owned = ids.map((id) => byId.get(id));
-    if (!owned.length || owned.some((site) => !site)) return;
-    const signatures = new Set(owned.map((site) => runFormattingSignature(site!, true)));
-    const [signature] = signatures;
-    if (signatures.size !== 1 || signature === undefined) return;
-    if (item.ranges.some((range) => range.start.paragraphId !== range.end.paragraphId)) return;
-    // A paragraph outside the story order, such as a text box's, keeps its own card.
-    if (item.ranges.some((range) => !order.has(range.start.paragraphId))) return;
-    const marks = owned.filter((site) => site!.paragraphMark).length;
-    // A mark's card holds its mark alone; anything else is text.
-    if (marks && (marks !== owned.length || item.ranges.length !== 1)) return;
-    // NUL-separated: XML text cannot carry U+0000, so an author name cannot forge a boundary.
-    return { key: `${item.author}\u0000${signature}`, mark: marks > 0 };
+    let signature: string | undefined;
+    let mark: boolean | undefined;
+    for (const id of revisionSiteNodeIdsOf(item)) {
+      const site = byId.get(id);
+      if (!site || (mark !== undefined && mark !== !!site.paragraphMark)) return;
+      mark = !!site.paragraphMark;
+      const change = mark ? runFormattingSignature(site) : runSignatures.get(id);
+      if (change === undefined || (signature !== undefined && signature !== change)) return;
+      signature = change;
+    }
+    if (signature === undefined || (mark && item.ranges.length !== 1)) return;
+    for (const { start, end } of item.ranges) {
+      // A paragraph outside the story order, such as a text box's, keeps its own card.
+      if (start.paragraphId !== end.paragraphId || !order.has(start.paragraphId)) return;
+    }
+    return { signature, mark };
   };
   const eligible = items.map(signatureOf);
   if (!eligible.some((entry) => entry?.mark)) return items;
@@ -113,35 +119,52 @@ export function mergeParagraphMarkFormatting(
     }
     return index;
   };
-  const starts = new Map<string, number[]>();
-  const ends = new Map<string, number[]>();
-  const at = (key: string, paragraph: string, offset: number) =>
-    `${key}\u0000${paragraph}\u0000${offset}`;
-  const add = (map: Map<string, number[]>, where: string, index: number): void => {
-    const bucket = map.get(where);
+  // Look up only the two boundaries each mark can join. Indexing both
+  // ends of every run would copy long property signatures for interior text.
+  type Boundaries = Map<string, Map<number, Map<string, number[]>>>;
+  const starts: Boundaries = new Map();
+  const ends: Boundaries = new Map();
+  // XML authors cannot contain NUL. The signature is a JSON string.
+  const keyOf = (index: number) => `${items[index]!.author}\u0000${eligible[index]!.signature}`;
+  const add = (map: Boundaries, paragraph: string, offset: number, index: number) => {
+    let offsets = map.get(paragraph);
+    if (!offsets) map.set(paragraph, (offsets = new Map()));
+    let keys = offsets.get(offset);
+    if (!keys) offsets.set(offset, (keys = new Map()));
+    const key = keyOf(index);
+    const bucket = keys.get(key);
     if (bucket) bucket.push(index);
-    else map.set(where, [index]);
-  };
-  eligible.forEach((entry, index) => {
-    if (!entry) return;
-    for (const range of items[index]!.ranges) {
-      add(starts, at(entry.key, range.start.paragraphId, range.start.offset), index);
-      add(ends, at(entry.key, range.end.paragraphId, range.end.offset), index);
-    }
-  });
-  const join = (index: number, others: readonly number[] | undefined): void => {
-    for (const other of others ?? []) if (other !== index) parent[find(other)] = find(index);
+    else keys.set(key, [index]);
   };
   eligible.forEach((entry, index) => {
     if (!entry?.mark) return;
-    const range = items[index]!.ranges[0]!;
-    // The mark sits at the paragraph end, so text ending there reaches it.
-    join(index, ends.get(at(entry.key, range.start.paragraphId, range.start.offset)));
-    const next = following.get(range.start.paragraphId);
-    if (next !== undefined) join(index, starts.get(at(entry.key, next, 0)));
+    const { start } = items[index]!.ranges[0]!;
+    add(ends, start.paragraphId, start.offset, index);
+    const next = following.get(start.paragraphId);
+    if (next !== undefined) add(starts, next, 0, index);
   });
+  const joined = new Set<number>();
+  const join = (index: number, keys: Map<string, number[]> | undefined) => {
+    const marks = keys?.get(keyOf(index));
+    if (!marks) return;
+    for (const mark of marks) {
+      if (mark === index) continue;
+      parent[find(index)] = find(mark);
+      joined.add(mark);
+      joined.add(index);
+    }
+  };
+  eligible.forEach((entry, index) => {
+    if (!entry) return;
+    for (const { start, end } of items[index]!.ranges) {
+      if (start.offset === 0) join(index, starts.get(start.paragraphId)?.get(0));
+      join(index, ends.get(end.paragraphId)?.get(end.offset));
+    }
+  });
+  if (!joined.size) return items;
   const groups = new Map<number, number[]>();
   items.forEach((_, index) => {
+    if (!joined.has(index)) return;
     const root = find(index);
     const group = groups.get(root);
     if (group) group.push(index);

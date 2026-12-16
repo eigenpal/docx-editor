@@ -32,9 +32,9 @@ const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const PAGE =
   '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-  '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
+  '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
   '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-  run('1') +
+  '<w:r><w:rPr><w:sz w:val="30"/></w:rPr><w:t>1</w:t></w:r>' +
   '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 /** "Page " (5 units), then the PAGE field atom. */
 const FIELD_AT = 5;
@@ -97,7 +97,12 @@ function footers(editor: Editor): string[] {
   return editor.surface!.layout().pages.map((page) =>
     (page.footer?.fragments ?? [])
       .flatMap((fragment) => (fragment.kind === 'paragraph' ? fragment.lines : []))
-      .map((line) => line.spans.map((span) => span.text).join(''))
+      .map((line) => {
+        for (const span of line.spans) {
+          if (/^[0-9]+$/.test(span.text)) expect(span.style.fontSizePt).toBe(9);
+        }
+        return line.spans.map((span) => span.text).join('');
+      })
       .join('|')
   );
 }

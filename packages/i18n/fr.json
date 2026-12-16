@@ -1080,7 +1080,8 @@
     "changeAnnouncement": "{change} par {author} : {text}",
     "replyTargetResolved": "La modification a été résolue, la réponse n'a donc pas été publiée.",
     "compareDocuments": "Comparer des documents",
-    "emptyInBalloons": "Aucun élément ne s’affiche dans ce volet. Les modifications suivies visibles s’ouvrent dans des bulles."
+    "emptyInBalloons": "Aucun élément ne s’affiche dans ce volet. Les modifications suivies visibles s’ouvrent dans des bulles.",
+    "commentTargetLost": "La sélection initiale a changé. Copiez votre brouillon, annulez-le, puis sélectionnez à nouveau le texte."
   },
   "imageAltText": {
     "description": "Description",
@@ -1526,8 +1527,11 @@
       "unrecordedSettings": "L’autre version ajoute des paramètres de section ou de tableau que le refus des modifications ne peut pas annuler.",
       "unresolvedRevisions": "Un document contient des modifications suivies qui ne peuvent pas être acceptées. Acceptez-les ou refusez-les dans ce document, puis comparez de nouveau.",
       "untrackedContent": "Les documents diffèrent par un contenu qui ne peut pas être affiché sous forme de modifications suivies, comme un fichier incorporé.",
-      "unverified": "Le résultat de la comparaison ne reproduirait pas les deux documents. Il n'a donc pas été appliqué."
-    }
+      "unverified": "Le résultat de la comparaison ne reproduirait pas les deux documents. Il n'a donc pas été appliqué.",
+      "originalRevisions": "La comparaison ne peut pas conserver certaines modifications suivies du document ouvert. Par exemple, du texte déplacé, des paramètres de tableau modifiés et une mise en forme que les deux versions modifient. Comparez à nouveau sans les conserver."
+    },
+    "keepTrackedChanges": "Conserver les modifications suivies du document ouvert",
+    "trackedChangesKept": "Le document ouvert contient des modifications suivies. La comparaison les conserve et enregistre les différences par-dessus."
   },
   "chart": {
     "insert": "Graphique",

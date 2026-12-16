@@ -156,7 +156,9 @@ describe('the line-open decision at a closed seam', () => {
   test('an opportunity becomes a continuation, and a seam no cut may take stays forbidden', () => {
     const text = `a${NBSP} b a${NBSP} \u200bb`;
     const piece = { text, start: 0, end: text.length, props: [], style: DEFAULT_RUN_STYLE };
-    const breaks = paragraphWordBreaks(paragraphWordCuts([piece], undefined, true)!);
+    const breaks = paragraphWordBreaks(
+      paragraphWordCuts([piece], undefined, { noBreakSpaceJoinsSpaces: true })!
+    );
     expect(breaks.decision(piece, 3, `a${NBSP} `, 'b ')).toBe('continues');
     // No line opens before a zero-width space, joined or not.
     expect(breaks.joinedAt(piece, 8)).toBe(true);

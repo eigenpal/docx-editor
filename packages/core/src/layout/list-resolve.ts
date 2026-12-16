@@ -17,7 +17,7 @@ import {
   loadListCounters,
   numberLevelsOf,
   saveListCounters,
-  type FullContextNumberSource,
+  ordinalMarkerText,
   type ListCounterSnapshot,
 } from './list-counters.ts';
 import { resolvePictureBullet, type ResolvedPictureBullet } from './numbering-picture-bullet.ts';
@@ -164,19 +164,7 @@ export interface ResolvedListItem {
   readonly cacheToken: string;
 }
 
-/**
- * What composing an item's full-context number needs, keyed on the item object itself.
- *
- * A side channel rather than a `ResolvedListItem` member because the item type is public API
- * and only cross-reference resolution reads this. Entries ride the item maps the memos above
- * reuse by identity, and die with them.
- */
-const listItemNumberSources = new WeakMap<ResolvedListItem, FullContextNumberSource>();
-
-/** The composition inputs captured when `item` was counted, or undefined off this resolver. */
-export function listItemNumberSource(item: ResolvedListItem): FullContextNumberSource | undefined {
-  return listItemNumberSources.get(item);
-}
+export { listItemNumberSource } from './cell-list-marker.ts';
 
 /**
  * The `w:numId` a style numbers with, following `w:basedOn` (§17.9.21 link target).
@@ -343,8 +331,17 @@ function resolveListSequence(
     if (!levelDerived) {
       // Split, not flattened: the merge needs the tiers below and above the level apart.
       const indent = mergeListIndent(advanced.level.indent, prelude.belowLevel, prelude.aboveLevel);
+      // ECMA-376 Part 1, 17.9.17 w:numFmt (CT_NumFmt) makes a bullet
+      // literal w:lvlText (CT_LevelText, 17.9.11). In measured bullet lists,
+      // w:b and w:i (CT_OnOff, 17.3.2.1 and 17.3.2.16) come from the level's
+      // w:rPr (CT_RPr, 17.9.24). Ignore those two properties on the paragraph
+      // mark (w:rPr, CT_ParaRPr, 17.3.1.29). Keep its size and complex-script properties.
+      const bullet = advanced.level.numFmt === 'bullet';
+      const inherited = bullet
+        ? prelude.inheritedMarkProps.filter((p) => p.localName !== 'b' && p.localName !== 'i')
+        : prelude.inheritedMarkProps;
       const markerProps = cascadeRunProperties(
-        prelude.inheritedMarkProps,
+        inherited,
         advanced.level.runProperties,
         styleCascade
       );
@@ -355,10 +352,7 @@ function resolveListSequence(
       };
       levelDerived = {
         indent,
-        markerStyle:
-          advanced.level.numFmt === 'bullet'
-            ? bulletMarkerStyle(resolved, advanced.markerText)
-            : resolved,
+        markerStyle: bullet ? bulletMarkerStyle(resolved, advanced.markerText) : resolved,
       };
       prelude.perLevel.set(advanced.level, levelDerived);
     }
@@ -368,8 +362,13 @@ function resolveListSequence(
     // where the marker's FAMILY is finally known — keeps measurement and paint on the same
     // string; doing it in the painter would size the marker box for a glyph nobody draws.
     const mapMarker = advanced.level.numFmt === 'bullet' ? mapSymbolBulletText : mapSymbolPuaText;
+    const number = {
+      levels: numberLevelsOf(linked, advanced.numId),
+      ilvl: advanced.ilvl,
+      expandCounters: expandCountersOf(advanced),
+    };
     const markerText = mapMarker(
-      advanced.markerText,
+      ordinalMarkerText(number, authoredMarkerStyle.languageLatin) ?? advanced.markerText,
       authoredMarkerStyle.fontFamily,
       isFontAvailable
     );
@@ -453,11 +452,7 @@ function resolveListSequence(
     withListMarkerSource(item, {
       level: advanced.level.runProperties,
       markerText: advanced.markerText,
-    });
-    listItemNumberSources.set(item, {
-      levels: numberLevelsOf(linked, advanced.numId),
-      ilvl: advanced.ilvl,
-      expandCounters: expandCountersOf(advanced),
+      number,
     });
     map.set(paragraph.id, item);
   }
@@ -930,15 +925,15 @@ function resolveStoryListItemsStable(
       numberedSequenceUnchanged = false;
     }
   }
-  if (last && numberedSequenceUnchanged) {
-    const next = { ...last, blocks, numberedByBlock };
+  const remember = (next: LastStoryResolve) => {
     if (memoOwner) rememberSessionResolve(memoOwner, blocks, next);
     else {
       if (first) lastStoryResolvesByAnchor.set(first, next);
       if (lastBlock && lastBlock !== first) lastStoryResolvesByAnchor.set(lastBlock, next);
     }
-    return last.listItems;
-  }
+    return next.listItems;
+  };
+  if (last && numberedSequenceUnchanged) return remember({ ...last, blocks, numberedByBlock });
   // Resume from the first numbered paragraph that changed: an Enter in a long numbered
   // document otherwise renumbered every list item before it as well.
   const paragraphs = numberedByBlock.flat();
@@ -956,6 +951,13 @@ function resolveStoryListItemsStable(
     sameNumberedParagraph(paragraphs[from]!, previous.paragraphs[from])
   )
     from += 1;
+  // Splitting a plain w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) shifts blocks
+  // without changing w:numPr (CT_NumPr, §17.3.1.19) or LISTNUM (§17.16.5.33).
+  // Keep the session's own map when the complete counter walk still matches.
+  // Its identity lets unchanged sections keep their prepared blocks.
+  if (last && previous && from === paragraphs.length && from === previous.paragraphs.length) {
+    return remember({ ...last, blocks, numberedByBlock });
+  }
   const resolve = resolveListSequence(
     paragraphs,
     linkedIndex,
@@ -974,12 +976,7 @@ function resolveStoryListItemsStable(
     listItems,
     walk,
   };
-  if (memoOwner) rememberSessionResolve(memoOwner, blocks, next);
-  else {
-    if (first) lastStoryResolvesByAnchor.set(first, next);
-    if (lastBlock && lastBlock !== first) lastStoryResolvesByAnchor.set(lastBlock, next);
-  }
-  return listItems;
+  return remember(next);
 }
 
 export {

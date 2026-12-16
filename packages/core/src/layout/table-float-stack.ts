@@ -8,6 +8,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 import type { PositionedTableAnchor } from './table-float-position.ts';
+import { bandRisesAboveText } from './table-wrap-zone.ts';
 
 function tblpPr(table: OoxmlElement): OoxmlElement | undefined {
   for (const child of table.children) {
@@ -131,10 +132,7 @@ export function createStackPlacement(
     push(tableId: string): number {
       const own = byId.get(tableId);
       // A band that rises above the anchor through `w:topFromText` takes the push too.
-      const rise = own ? own.float.yPt - (own.float.distances?.top ?? 0) : 0;
-      return own && rise < -0.051 && !own.float.ySpec
-        ? flow.pushOf(own.anchorId, own.sourceIndex)
-        : 0;
+      return own && bandRisesAboveText(own.float) ? flow.pushOf(own.anchorId, own.sourceIndex) : 0;
     },
     /** The top a waiting table stacks at on this page, when it stacks. */
     top(tableId: string): number | undefined {

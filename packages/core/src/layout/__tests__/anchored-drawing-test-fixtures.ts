@@ -5,10 +5,11 @@ import {
 } from '../../store/package/ooxml-tree.ts';
 import {
   DEFAULT_DRAWING_PROJECTION_LIMITS,
+  DEFAULT_SUPPORTED_MC_REQUIRES,
   indexInlineDrawingProjectionsInPart,
   projectDrawing,
 } from '../../store/package/drawing-projection.ts';
-import type { ImageResourceState } from '../../store/package/image-resources.ts';
+import { mockReadyImageResource } from '../../store/__tests__/drawing-ready-fixture.ts';
 import type { InlineDrawingLayoutContext } from '../drawing-layout.ts';
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -16,16 +17,10 @@ const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PIC_URI = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 const OWNER = '/word/document.xml';
-const READY: ImageResourceState = Object.freeze({
-  kind: 'ready',
-  partName: '/word/media/image1.png',
-  contentId: 'image1',
-  resourceKey: 'k1',
-  mime: 'image/png',
+const READY = mockReadyImageResource({
+  bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   pixelWidth: 100,
   pixelHeight: 100,
-  dpiX: 96,
-  dpiY: 96,
 });
 
 export function load(xml: string, owner = OWNER): OoxmlPart {
@@ -46,7 +41,11 @@ export function layoutContext(part: OoxmlPart, owner = OWNER): InlineDrawingLayo
     projectionForAtom: (atomId) => atomProjections.get(atomId) ?? null,
     project: (node) =>
       atomProjections.get(node.id) ??
-      projectDrawing(node, { ownerPartName: owner, limits: DEFAULT_DRAWING_PROJECTION_LIMITS }),
+      projectDrawing(node, {
+        ownerPartName: owner,
+        limits: DEFAULT_DRAWING_PROJECTION_LIMITS,
+        supportedMcRequires: DEFAULT_SUPPORTED_MC_REQUIRES,
+      }),
     resourceOf: () => READY,
   };
 }

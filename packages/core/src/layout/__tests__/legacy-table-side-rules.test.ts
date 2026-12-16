@@ -80,9 +80,16 @@ test('mode changes do not reuse the legacy side-rule projection', () => {
   expect(read(table, 14)).toEqual(legacy);
 });
 
-test('unequal, separated, positioned and percentage tables retain their geometry policy', () => {
+// Legacy cells whose left and right simple rules differ in width share their grid lines too:
+// captured controls with 0.5/1.5, 1.5/0.5 and 3/0.5pt rules put the text a margin from each
+// rule centre in modes 12 and 14.
+test('a legacy table with unequal side rules shares its grid lines', () => {
+  for (const mode of [12, 14])
+    expect(read(source(0.5, '', 8).table, mode).rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+});
+
+test('separated, positioned and percentage tables retain their geometry policy', () => {
   for (const table of [
-    source(0.5, '', 8).table,
     source(0.5, '<w:tblCellSpacing w:w="20" w:type="dxa"/>').table,
     source(0.5, '<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>')
       .table,
@@ -156,7 +163,8 @@ test('mode 15 keeps the full-stroke inset for shapes its controls do not cover',
     source(0.5, `${CENTRED}<w:tblCellSpacing w:w="20" w:type="dxa"/>`).table,
     source(
       0.5,
-      `${CENTRED}<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>`
+      `${CENTRED}<w:tblpPr w:horzAnchor="text" w:vertAnchor="text" w:tblpX="1" w:tblpY="1"/>`,
+      8 // Floating tables with unequal rules still use full insets.
     ).table,
   ]) {
     const cell = read(table, 15).rows[0]!.cells[0]!;

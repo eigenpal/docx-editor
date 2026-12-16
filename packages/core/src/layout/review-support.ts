@@ -51,6 +51,7 @@ export {
   type LinkableReviewItem,
 } from '@docx-editor.dev/core/store';
 
+import { collectReviewAnchors, reviewAnchorParts } from './review-anchor-pages.ts';
 import { firstReviewRange, type ReviewItem } from '../store/store/review-items.ts';
 
 // ── Geometry over layout records ───────────────────────────────────────────────
@@ -89,24 +90,50 @@ export function anchorLineY(
   paragraphId: string,
   offset: number
 ): number {
-  for (const entry of anchor.lines ?? []) {
-    const spans = entry.spans;
-    if (!spans) {
-      if (offset < entry.range.end) return entry.box.y;
-      continue;
+  const line = reviewLine(anchor, paragraphId, offset);
+  return line.part.contentY - anchor.contentY + line.y;
+}
+
+/** Page and absolute line position for both saved cards and a selection awaiting a comment. */
+export function reviewPosition(anchor: ReviewParagraphAnchor, paragraphId: string, offset: number) {
+  const { part, y } = reviewLine(anchor, paragraphId, offset);
+  return { pageIndex: part.pageIndex, y: part.contentY + y };
+}
+
+function reviewLine(anchor: ReviewParagraphAnchor, paragraphId: string, offset: number) {
+  const fragments = reviewAnchorParts(anchor);
+  let last = anchor;
+  let y = anchor.fragmentY;
+  let furthest = -1;
+  // At a line boundary prefer the next line. At the end of the paragraph the
+  // final owned line remains the target, including a point comment at that end.
+  for (let i = 0; i < (fragments?.length ?? 1); i++) {
+    const part = fragments ? fragments[i]! : anchor;
+    for (const entry of part.lines ?? []) {
+      let end = entry.range.end;
+      const spans = entry.spans;
+      if (spans?.length) {
+        let owned = 0;
+        let lastOwnedEnd = 0;
+        for (const span of spans) {
+          if (span.range.paragraphId !== paragraphId) continue;
+          owned++;
+          lastOwnedEnd = span.range.end;
+        }
+        if (!owned) continue;
+        if (owned !== spans.length) end = lastOwnedEnd;
+      }
+      if (offset < end) return { part, y: entry.box.y };
+      // Repeated rows (tblHeader, CT_OnOff, ECMA-376 Part 1, 17.4.49)
+      // contain the same offsets. Keep the first copy at the paragraph end.
+      if (end > furthest || (end === furthest && last === part)) {
+        last = part;
+        y = entry.box.y;
+        furthest = end;
+      }
     }
-    // Counted, not filtered: every card asks this of every line above its own.
-    let owned = 0;
-    let lastOwnedEnd = 0;
-    for (const span of spans) {
-      if (span.range.paragraphId !== paragraphId) continue;
-      owned += 1;
-      lastOwnedEnd = span.range.end;
-    }
-    if (owned === spans.length ? offset < entry.range.end : owned > 0 && offset < lastOwnedEnd)
-      return entry.box.y;
   }
-  return anchor.fragmentY;
+  return { part: last, y };
 }
 
 /**
@@ -134,15 +161,7 @@ export function reviewAnchorIndex<
     }[];
   }[]
 ): Map<string, ReviewParagraphAnchor> {
-  const index = new Map<string, ReviewParagraphAnchor>();
-  for (const page of layout.pages) {
-    for (const [paragraphId, anchor] of pageAnchors(page, paragraphFragments)) {
-      // FIRST page wins, for the same reason the first fragment does below.
-      if (index.has(paragraphId)) continue;
-      index.set(paragraphId, anchor);
-    }
-  }
-  return index;
+  return collectReviewAnchors(layout.pages, (page) => pageAnchors(page, paragraphFragments));
 }
 
 /**
@@ -185,6 +204,7 @@ function pageAnchors<
   const cached = byPage.get(page);
   if (cached) return cached;
   const anchors = new Map<string, ReviewParagraphAnchor>();
+  const columns = new Map<string, NonNullable<ReviewParagraphAnchor['lines']>[number][]>();
   for (const fragment of paragraphFragments(page)) {
     // Every paragraph whose content this fragment HOLDS. A resolved view lays a merged
     // group out as one fragment named after the survivor, and a card anchored in any other
@@ -194,9 +214,20 @@ function pageAnchors<
       for (const span of line.spans ?? []) held.add(span.range.paragraphId);
     }
     for (const paragraphId of held) {
-      // FIRST fragment wins: a paragraph split across a page break is anchored where it
-      // starts, which is where its comment marker was written.
-      if (anchors.has(paragraphId)) continue;
+      // A column break can split a paragraph twice on one page. Both fragments
+      // use the page content box as their origin.
+      const first = anchors.get(paragraphId);
+      if (first) {
+        if (!fragment.lines?.length) continue;
+        let lines = columns.get(paragraphId);
+        if (!lines) {
+          lines = [...(first.lines ?? [])];
+          columns.set(paragraphId, lines);
+          anchors.set(paragraphId, { ...first, lines });
+        }
+        for (const line of fragment.lines) lines.push(line);
+        continue;
+      }
       anchors.set(paragraphId, {
         pageIndex: page.index,
         contentY: page.contentBox.y,
@@ -237,10 +268,7 @@ export function reviewItemGeometry(
   //
   // The LINE the range starts on, not the paragraph's top: a comment on the last line of a
   // twelve-line paragraph belongs beside that line.
-  const geometry = {
-    pageIndex: anchor.pageIndex,
-    y: anchor.contentY + anchorLineY(anchor, range.start.paragraphId, range.start.offset),
-  };
+  const geometry = reviewPosition(anchor, range.start.paragraphId, range.start.offset);
   geometries.set(item, { anchor, geometry });
   return geometry;
 }

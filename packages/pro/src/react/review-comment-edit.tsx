@@ -4,11 +4,13 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 
-import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useId, useRef, useSyncExternalStore } from 'react';
 import { useDocxEditor } from '@docx-editor.dev/react';
 import { commentEditDrafts } from '../review/comment-edit-drafts.ts';
 import type { ReviewItemView } from './useReview.ts';
 import { useCardRail, useReviewLabel } from './review-context.ts';
+import { useBeforePaintEffect } from './use-rail-window.ts';
+import { rememberReviewFieldFocus, restoreReviewFieldFocus } from '../review/review-field-focus.ts';
 
 /** The default summary keeps the edit beside the text, including replies and resolved threads. */
 export function ReviewCommentText({ entry }: { readonly entry: ReviewItemView }) {
@@ -32,14 +34,20 @@ export function ReviewCommentText({ entry }: { readonly entry: ReviewItemView })
   const stale = editing && entry.text !== original;
   const empty = draft.trim().length === 0;
   const disabled = rail.readOnly || !own || stale || empty || draft === original;
-  useEffect(() => {
-    if (editing) {
-      field.current?.focus({ preventScroll: true });
-      field.current?.setSelectionRange(draft.length, draft.length);
-    }
-    // Focus follows opening and closing, never each keystroke or a remote update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
+  // An existing edit can mount again when a reply has focus. Only a newly
+  // opened edit should take focus unconditionally.
+  const wasEditing = useRef(editing);
+  useBeforePaintEffect(() => {
+    const opening = !wasEditing.current && editing;
+    wasEditing.current = editing;
+    const input = field.current;
+    if (!editing || !editor || !input) return;
+    if (opening) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+    } else restoreReviewFieldFocus(editor, entry.key, input);
+    return () => rememberReviewFieldFocus(editor, entry.key, input);
+  }, [editing, editor, entry.key]);
   const close = () => {
     store?.requestFocus(entry.key);
     store?.set(entry.key, null);

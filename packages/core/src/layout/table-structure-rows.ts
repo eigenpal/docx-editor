@@ -13,7 +13,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { hiddenRowCollapses } from './table-hidden-row.ts';
-import { readConditionalCellBorders } from './conditional-cell-borders.ts';
+import { readConditionalCellBorders, resolveCellBorders } from './conditional-cell-borders.ts';
 import {
   revisionCellMetadata,
   wmlRevisionChild,
@@ -72,7 +72,11 @@ import { cellIgnoresEndMark, cellNoWrap } from './table-cell-hide-mark.ts';
 import { rowExceptionAlignment } from './legacy-row-placement.ts';
 import { conditionalTypesFor, type TableLook } from './table-conditional-formats.ts';
 import { cellShading } from './table-cell-shading.ts';
-import { wmlChildNamed as childNamed } from '../store/store/tree-op-table-shared.ts';
+import {
+  wmlAttributeValue,
+  wmlChildNamed as childNamed,
+} from '../store/store/tree-op-table-shared.ts';
+import type { planTableFormatting } from './table-formatting-plan.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
 
 const LAST_GRID_COLUMN = MAX_TABLE_COLUMNS - 1;
@@ -162,6 +166,25 @@ export interface TableRowPlan {
   readonly cellEnd: number;
   /** The width claims of the row's skipped columns and cells, in grid order. */
   readonly claims: readonly CellWidthClaim[];
+  /** The stated `w:vMerge` of each claim, `none` for a skipped column. */
+  readonly merges: readonly StatedVMerge[];
+  /** True when a cell of the row starts or continues a vertical merge. */
+  readonly hasMerge: boolean;
+}
+
+export type StatedVMerge = 'none' | 'restart' | 'continue';
+
+/**
+ * w:vMerge (CT_VMerge, Part 1, 17.4.84) as the width pass reads it. An unknown value reads as
+ * no merge here, so the cell keeps its width claim. The cell pass reads it as a continuation
+ * (`readVMerge`); the width pass only drops a claim when the merge is certain.
+ */
+function statedVMerge(tcPr: OoxmlElement | undefined): StatedVMerge {
+  const vMerge = tcPr && childNamed(tcPr, 'vMerge');
+  if (!vMerge) return 'none';
+  const value = wmlAttributeValue(vMerge, 'val');
+  if (value === undefined || value === 'continue') return 'continue';
+  return value === 'restart' ? 'restart' : 'none';
 }
 
 interface PlanMemo {
@@ -233,6 +256,7 @@ function readRowPlan(
   const spans: number[] = [];
   const preferred: PreferredWidth[] = [];
   const claims: CellWidthClaim[] = [];
+  const merges: StatedVMerge[] = [];
   const gridBefore = Math.min(readGridSkip(properties, 'gridBefore'), LAST_GRID_COLUMN);
   // 17.18.87: "the initial number of grid units before the row starts is skipped. The
   // width of the skipped grid columns is set using the wBefore property." Without this the
@@ -242,8 +266,10 @@ function readRowPlan(
     claims.push({
       start: 0,
       span: gridBefore,
+      skipped: true,
       preferred: readPreferredWidth(properties && childNamed(properties, 'wBefore')),
     });
+    merges.push('none');
   }
   let cursor = gridBefore;
   const rowCells = flattenContentControls(rowNode.children);
@@ -260,6 +286,7 @@ function readRowPlan(
     spans.push(span);
     preferred.push(width);
     claims.push({ start, span, preferred: width });
+    merges.push(statedVMerge(cellPr));
     cursor = start + span;
   }
   const gridAfter = readGridSkip(properties, 'gridAfter');
@@ -269,8 +296,10 @@ function readRowPlan(
     claims.push({
       start: cursor,
       span: Math.min(gridAfter, MAX_TABLE_COLUMNS - cursor),
+      skipped: true,
       preferred: readPreferredWidth(properties && childNamed(properties, 'wAfter')),
     });
+    merges.push('none');
   }
   return {
     node: rowNode,
@@ -284,6 +313,8 @@ function readRowPlan(
     gridColumns,
     cellEnd: cursor,
     claims,
+    merges,
+    hasMerge: merges.some((merge) => merge !== 'none'),
   };
 }
 
@@ -456,26 +487,14 @@ function withMergeHeads(row: SemanticTableRow, columns: readonly number[]): Sema
   return result;
 }
 
-function resolveRow(
-  context: TableRowContext,
+/** Use the authored grid for w:tblLook (CT_TblLook, ECMA-376 Part 1, 17.4.55). */
+function cellConditionsFor(
+  context: Pick<TableRowContext, 'look' | 'lead' | 'headerRows' | 'bodyRows' | 'styleColumns'>,
   plan: TableRowPlan,
-  rowIndex: number,
-  rowConditions: readonly string[],
-  mergedAbove: readonly number[],
-  styleFormattingFor: StyleFormattingFor
-): ResolvedRow {
-  const { tableStyle, look, lead, headerRows, bodyRows, styleColumns } = context;
-  const { displayMode, authorFilter } = context;
-  const rowNode = plan.node;
-  const rowProperties = plan.properties;
-  const isHeader = tableRowIsHeader(tableStyle, rowConditions, rowProperties);
-  const rowTableBorders = rowExceptionBorders(rowNode, context.tableBorders);
-  const rowMargins = rowExceptionMargins(rowNode, context.defaultMargins);
-  let cellIndex = 0;
-  const cells: SemanticTableCell[] = [];
-  const merged: number[] = [];
-  const continues: number[] = [];
-  const cellConditions = plan.starts.map((gridColumn, index) =>
+  rowIndex: number
+) {
+  const { look, lead, headerRows, bodyRows, styleColumns } = context;
+  return plan.starts.map((gridColumn, index) =>
     conditionalTypesFor({
       look,
       rowIndex,
@@ -486,7 +505,48 @@ function resolveRow(
       columnCount: styleColumns,
     })
   );
-  // The style's cell margins hold for the row, so they resolve before any one cell does.
+}
+
+/**
+ * Match w:tblStylePr (CT_TblStylePr, ECMA-376 Part 1 §17.7.6.6) on the
+ * authored grid. Font discovery and caret formatting need the same cell
+ * conditions as resolveRow, without resolving row heights and border grids.
+ */
+export function visitRowCellStyles(
+  grid: ReturnType<typeof planTableFormatting>,
+  rowIndex: number,
+  visit: (cell: OoxmlElement, style: TableCellStyleFormatting) => void
+): void {
+  const plan = grid.plans[rowIndex]!;
+  const conditions = grid.cellStyleMaterial ? cellConditionsFor(grid, plan, rowIndex) : undefined;
+  let index = 0;
+  for (const cell of plan.cells) {
+    if (cell.kind !== 'tableCell') continue;
+    visit(cell, grid.styleFormattingFor(conditions?.[index] ?? []));
+    index += 1;
+  }
+}
+
+function resolveRow(
+  context: TableRowContext,
+  plan: TableRowPlan,
+  rowIndex: number,
+  rowConditions: readonly string[],
+  mergedAbove: readonly number[],
+  styleFormattingFor: StyleFormattingFor
+): ResolvedRow {
+  const { tableStyle } = context;
+  const { displayMode, authorFilter } = context;
+  const rowNode = plan.node;
+  const rowProperties = plan.properties;
+  const isHeader = tableRowIsHeader(tableStyle, rowConditions, rowProperties);
+  const rowTableBorders = rowExceptionBorders(rowNode, context.tableBorders);
+  const rowMargins = rowExceptionMargins(rowNode, context.defaultMargins);
+  let cellIndex = 0;
+  const cells: SemanticTableCell[] = [];
+  const merged: number[] = [];
+  const continues: number[] = [];
+  const cellConditions = cellConditionsFor(context, plan, rowIndex);
   const styleMargins = rowStyleCellMargins(tableStyle, cellConditions);
   const rowCellMargins = mergeMargins(rowMargins, styleMargins);
   for (const cellNode of plan.cells) {
@@ -530,7 +590,6 @@ function resolveRow(
     // Through the shared collector: a cell is a story like any other, so a tracked mark
     // merges inside it and a paragraph a revision removed leaves no blank line behind.
     const blocks = mergedFlowBlocks(cellNode.children, displayMode, authorFilter);
-    const ownBorders = cellProperties ? readCellBorders(cellProperties) : EMPTY_CELL_BORDER_BOX;
     const vMerge = readVMerge(cellProperties);
     if (vMerge !== 'none') merged.push(gridColumn);
     const continuesAbove = vMerge === 'continue' && mergedAbove.includes(gridColumn);
@@ -552,7 +611,7 @@ function resolveRow(
         'top',
       textDirection: readCellTextDirection(cellProperties),
       margins: cellMargins,
-      borders: mergeCellBorders(conditionalBorders, ownBorders),
+      borders: resolveCellBorders(cellProperties, conditionalBorders),
       ...(rowTableBorders ? { rowTableBorders } : {}),
       ...(shading === undefined ? {} : { shading }),
       preferredWidth,

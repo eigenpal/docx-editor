@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Opening a document and editing one paragraph could repeat table layout, field scans, and review lookups.",
+  "after": "Each editor reuses unchanged measurements and review ranges. An edit can interrupt work on later pages.",
+  "reason": "The cached data stays local to the editor. Participants use the same operations, identifiers, text offsets, and shared document format. They can still edit protected form fields and resolve tracked changes together.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-protected-table-pagination.test.ts",
+    "packages/pro/src/__tests__/tree-session-review-patch.test.ts",
+    "packages/core/src/layout/__tests__/table-tracked-text-update.test.ts",
+    "packages/core/src/store/__tests__/review-items-reuse.test.ts",
+    "packages/core/src/editor/__tests__/progressive-open.test.ts"
+  ],
+  "changeset": "large-document-layout-paint",
+  "migration": null
+}

@@ -17,6 +17,7 @@ import { diagramDrawingOf } from '../store/store/tree-op-diagram-drawing.ts';
 import { diagramDrawingPartShared } from '../store/package/diagram-frame.ts';
 import type { InlineDrawingRecord } from '../layout/drawing-layout.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { objectFrameLocks } from './inline-object-resize.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
 /**
@@ -58,6 +59,10 @@ export function drawingGate(
   projection: DrawingProjection
 ): { readonly chart: ChartGate; readonly locks: DrawingLocks } {
   const part = partOfNodeId(surface.session, drawingNodeId) ?? surface.session.part();
+  if (projection.legacyGraphic) {
+    const locks = objectFrameLocks(surface.session, surface.editingMode(), drawingNodeId);
+    if (locks) return { chart: 'none', locks };
+  }
   const diagram = diagramDrawingOf(part, drawingNodeId);
   if (diagram) {
     // A saved drawing that another diagram shares cannot rescale, so the frame cannot resize.

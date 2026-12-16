@@ -162,3 +162,20 @@ test('a whole-document selection reads each control once, not once per paragraph
   expect(reads).toBeLessThan(250 * 2);
   editor.destroy();
 });
+
+test('typing outside controls reuses their lock and binding properties', () => {
+  const editor = mount(undefined, '<w:p><w:r><w:t>edit</w:t></w:r></w:p>' + PILL.repeat(80));
+  try {
+    const [paragraphId] = editor.surface!.session.paragraphIds();
+    const position = { paragraphId: paragraphId!, offset: 1 };
+    editor.surface!.setSelection({ anchor: position, head: position });
+    expect(editor.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+    const reads = countContentControlPropertyReadsForTest(() => {
+      expect(editor.exec({ type: 'insertText', text: 'Y' }).ok).toBe(true);
+      expect(editor.can({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+    });
+    expect(reads).toBeLessThan(10);
+  } finally {
+    editor.destroy();
+  }
+});

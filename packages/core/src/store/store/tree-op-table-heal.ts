@@ -214,7 +214,8 @@ export function healedTableView<Table extends OoxmlElement>(table: Table): Table
 const healedRows = new WeakMap<OoxmlElement, OoxmlElement>();
 
 /** `row` with its containers and its cells' containers healed, or `row` itself. */
-function healedRow(row: OoxmlElement): OoxmlElement {
+/** The row that healedTableView uses for a direct w:tr (CT_Row, ECMA-376 Part 1 §17.4.78). */
+export function healedRow(row: OoxmlElement): OoxmlElement {
   const known = healedRows.get(row);
   if (known) return known;
   const healed = healRow(row);

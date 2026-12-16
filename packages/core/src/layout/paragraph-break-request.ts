@@ -1,8 +1,11 @@
+import { repeatedParagraphLines } from './paragraph-repeat.ts';
 import { storePendingLines } from './paragraph-break-cache-store.ts';
 import { paragraphAlignment } from './paragraph-alignment.ts';
+import { centersLineRuns } from './run-vertical-alignment.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 /** Internal contract shared by body flow and bounded/table stories. */
 import type { OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
+import { withSectionMarkTail } from './section-mark-tail.ts';
 import type { FieldPageContext } from './field-projection.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { breakParagraph, type ParagraphFlowOptions, type PendingLine } from './paragraph-flow.ts';
@@ -171,6 +174,8 @@ export function bodyParagraphBreakKey(
 
 /** Named internal boundary; the exported positional breakParagraph API remains compatible. */
 export interface ParagraphBreakRequest {
+  /** Body projection input independent of a link target. Omitted in cell flows. */
+  readonly bodyLineUnit?: number | null;
   readonly paragraph: OoxmlNode;
   readonly paragraphId: string;
   readonly indentLeft: number;
@@ -228,6 +233,13 @@ export function breakPreparedParagraphLazily(
   const reused = reuse?.();
   if (reused) return reused;
   const request = prepare();
+  if (cache && cacheKey !== null) {
+    const repeated = repeatedParagraphLines(cache, cacheKey, request);
+    if (repeated) {
+      cache.set(cacheKey, repeated);
+      return repeated;
+    }
+  }
   if (measuredParagraphs) measuredParagraphs.push(request.paragraphId);
   const lines = breakPreparedParagraph({ ...request, cache: undefined, cacheKey: null });
   // Preserve the breaker's snapshot ownership and single lookup on a cache miss. The caller
@@ -250,7 +262,7 @@ function withOpeningColumnBreakCollapsed(lines: readonly PendingLine[]): readonl
 }
 
 export function breakPreparedParagraph(request: ParagraphBreakRequest): readonly PendingLine[] {
-  const lines = breakPreparedParagraphLines(request);
+  const lines = withSectionMarkTail(request.paragraph, breakPreparedParagraphLines(request));
   return request.flow.columnBreaksEndColumns &&
     hasCompatibilityRule(request.compatibilityMode, 'openingColumnBreakTakesNoLine')
     ? withOpeningColumnBreakCollapsed(lines)
@@ -305,6 +317,7 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         request.compatibilityMode,
         'koreanHangingLineFills'
       ),
+      ...(centersLineRuns(formatting.props) ? { centersLineRuns: true } : {}),
       cjkPunctuationFit: justified,
       justified,
       lineSpacing:
@@ -316,7 +329,8 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
       typography: resolveCjkTypography(
         formatting.props,
         styleCascade?.typography,
-        formatting.markRunProperties
+        formatting.markRunProperties,
+        request.flow?.cellAnchorScope?.inTableCell
       ),
       equationCacheToken: request.producer,
       ...(styleCascade ? { themeFonts: styleCascade.themeFonts } : {}),

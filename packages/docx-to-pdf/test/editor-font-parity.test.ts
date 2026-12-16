@@ -14,6 +14,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Small caps in a face without the `smcp` feature match here because this editor has no
 // browser canvas. With one, the editor paints them through CSS and its measurer follows the
 // browser; the export synthesizes them.
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
@@ -24,6 +25,7 @@ import {
 } from '@docx-editor.dev/core/editor';
 import { linesOf, sha256FontBytes } from '@docx-editor.dev/core/layout';
 import { cjkFonts } from '../../fonts-cjk/src/browser.ts';
+import { emojiFonts } from '../../fonts/src/emoji.ts';
 import { packagedFonts } from '../../fonts/src/index.ts';
 import { openExportSession } from '../src/open-session.ts';
 import { docx } from './fixture.ts';
@@ -98,16 +100,19 @@ afterEach(() => {
  * The editor's lines for `bytes`, with the files its host was asked to fetch. `own` is a font
  * source that the host composes before the packaged faces.
  */
-async function editorLines(bytes: Uint8Array, own?: object) {
+async function editorLines(bytes: Uint8Array, own?: object, omitColor = false) {
   const fetched: string[] = [];
   const fetcher = ((input: RequestInfo | URL) => {
     const url = String(input);
     const file = decodeURIComponent(url.slice(url.lastIndexOf('/') + 1));
     fetched.push(file);
+    if (omitColor && file === 'TwemojiMozilla.ttf')
+      return Promise.resolve(new Response(null, { status: 404 }));
+    const directory = url.startsWith('https://cdn.jsdelivr.net/')
+      ? new URL('../../fonts/test/emoji/', import.meta.url)
+      : fontsDirectory;
     try {
-      return Promise.resolve(
-        new Response(new Uint8Array(readFileSync(new URL(file, fontsDirectory))))
-      );
+      return Promise.resolve(new Response(new Uint8Array(readFileSync(new URL(file, directory)))));
     } catch {
       return Promise.resolve(new Response(null, { status: 404 }));
     }
@@ -119,6 +124,7 @@ async function editorLines(bytes: Uint8Array, own?: object) {
   const origins = [
     ...(own ? [own] : []),
     packagedFonts({ fetcher, onFailure: () => {} }),
+    emojiFonts({ fetcher }),
     cjkFonts({ fetcher: cjkFetcher, loading: 'wait', onFailure: () => {} }),
   ];
   const container = document.createElement('div');
@@ -160,6 +166,7 @@ async function exportLines(
   own?: Parameters<typeof openExportSession>[1]['fonts']
 ) {
   const opened = await openExportSession(bytes, {
+    fallbackFonts: fixtureEmojiFonts,
     useSystemFonts: false,
     ...(own ? { fonts: own } : {}),
   });
@@ -180,6 +187,10 @@ test.each(CASES)('the editor and the export lay out %s alike', async (_name, bod
   expect(edited.measurer).toBe('shaped');
   expect(exported.length).toBeGreaterThan(0);
   expect(edited.lines).toEqual(exported);
+  if (_name === 'emoji')
+    expect(
+      edited.fetched.filter((file) => file.includes('Emoji') || file.includes('Twemoji'))
+    ).toEqual(['TwemojiMozilla.ttf']);
   if (fetched) expect(edited.fetched.some((file) => fetched.test(file))).toBe(true);
 });
 
@@ -310,3 +321,28 @@ test.each([
     expect(edited.lines).toEqual(exported);
   }
 );
+
+test('plain text PDF export never requests an emoji file', async () => {
+  let calls = 0;
+  const fallbackFonts = emojiFonts({
+    fetcher: (async (_input: RequestInfo | URL) => {
+      calls++;
+      return new Response(null, { status: 404 });
+    }) as typeof fetch,
+  });
+  const opened = await openExportSession(docx(paragraph(run('Arial', 'Plain 123 # * © ® ™'))), {
+    useSystemFonts: false,
+    fallbackFonts,
+  });
+  if (!opened.ok) throw new Error(opened.reason);
+  opened.session.dispose();
+  expect(calls).toBe(0);
+});
+
+test('an unavailable color font triggers the monochrome fallback', async () => {
+  const { fetched } = await editorLines(docx(paragraph(run('Arial', 'Hello 😀'))), undefined, true);
+  expect(fetched.filter((file) => /emoji/i.test(file))).toEqual([
+    'TwemojiMozilla.ttf',
+    'NotoEmoji-Regular.ttf',
+  ]);
+});

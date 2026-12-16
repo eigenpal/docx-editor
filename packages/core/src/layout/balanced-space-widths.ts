@@ -3,9 +3,9 @@
 //
 // - A space whose neighbour on either side is an East Asian character (Hangul, a CJK ideograph,
 //   kana) drawn in a face that holds East Asian glyphs takes the balanced width. A space
-//   between Latin letters or digits keeps its own advance.
-// - Every space in a run of two or more spaces takes the balanced width, whatever its
-//   neighbours.
+//   beside a ballot box follows the same rule, including when another face draws the box.
+//   A space between Latin letters or digits keeps its own advance.
+// - A leading space and each space in a run of two or more spaces take the balanced width.
 // - The balanced width is half the font size when the run's East Asian face holds East Asian
 //   glyphs (Batang, Gulim, Malgun Gothic). Otherwise it is the average character width of the
 //   space's own face (OS/2 `xAvgCharWidth`), as for Times New Roman.
@@ -13,6 +13,8 @@
 //   (`w:spacing`) counts twice: 10 pt text with -0.4 pt spacing has 4.2 pt spaces. Faces
 //   without East Asian glyphs keep their spaces when the run scales or spaces its characters.
 // - Only spaces widen. Latin letters, digits and punctuation keep their advances.
+// - Nothing widens when the authored run defaults (`w:rPrDefault`, 17.7.5.5) name a font without
+//   East Asian glyphs as the East Asian font, or name no East Asian font (17.15.3.3).
 // - The no-break space and the tab keep their advances.
 //
 // A widened space is a piece of its own whose character spacing carries the difference, so line
@@ -51,7 +53,12 @@ export function mayHoldBalancedSpaces(): boolean {
 
 /** Whether a paragraph with these settings widens spaces at all. */
 function balancesSpaceWidths(typography: CjkParagraphTypography): boolean {
-  return typography.settings?.balancedWidths === true;
+  // Authored run defaults (17.7.5.5) whose East Asian font lacks East Asian glyphs,
+  // or that name no East Asian font, leave every space at its own advance.
+  return (
+    typography.settings?.balancedWidths === true &&
+    typography.settings.balancedSpaceDefaults !== false
+  );
 }
 
 /** A syllable, an ideograph, and kana: a face that draws any of them is an East Asian face. */
@@ -154,14 +161,28 @@ function plainText(piece: FieldAwarePiece): boolean {
   );
 }
 
-/** Whether `character` of `piece` is East Asian text drawn in an East Asian face. */
-function eastAsianNeighbour(
+// With w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1, 17.15.3.3),
+// a FORMCHECKBOX (17.16.5.20, w:checkBox, CT_FFCheckBox, 17.16.7) balances the
+// space beside it like a literal ballot box. The field itself stays indivisible.
+function spaceNeighbor(piece: FieldAwarePiece): boolean {
+  return (
+    plainText(piece) || (piece.fieldAtom?.formControl?.kind === 'checkbox' && !piece.style.hidden)
+  );
+}
+
+/** Whether a character makes its neighboring space take the balanced width. */
+function balancesAdjacentSpace(
   piece: FieldAwarePiece | undefined,
   character: string | undefined,
   measurer: TextMeasurer
 ): boolean {
   const cp = character?.codePointAt(0);
-  if (!piece || cp === undefined || !isCjk(cp)) return false;
+  if (!piece || cp === undefined) return false;
+  // With w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1
+  // §17.15.3.3), the three ballot boxes in w:t (CT_Text, §17.3.3.31)
+  // balance the adjacent space even when a fallback draws the box.
+  if (cp >= 0x2610 && cp <= 0x2612) return true;
+  if (!isCjk(cp)) return false;
   if (!measurer.faceCovers) return true;
   return measurer.faceCovers(character!, styleForFontSlot(piece.style, piece.fontSlot)) !== false;
 }
@@ -236,7 +257,9 @@ function collectSpaceRuns(
   const before = pieces[first - 1];
   let previous: { piece: FieldAwarePiece | undefined; character: string | undefined } = {
     piece:
-      before && plainText(before) && followsInSource(before, pieces[first]!) ? before : undefined,
+      before && spaceNeighbor(before) && followsInSource(before, pieces[first]!)
+        ? before
+        : undefined,
     character: before ? lastCharacter(before.text) : undefined,
   };
   // The open run: its pieces and cuts, and its length in spaces.
@@ -246,8 +269,14 @@ function collectSpaceRuns(
     if (
       length > 0 &&
       (length > 1 ||
-        eastAsianNeighbour(previous.piece, previous.character, measurer) ||
-        eastAsianNeighbour(piece, character, measurer))
+        // w:balanceSingleByteDoubleByteWidth (CT_OnOff, ECMA-376 Part 1,
+        // 17.15.3.3) also applies at the paragraph start and beside a
+        // decimal page field. A run boundary alone does not start a paragraph.
+        (first === 0 && previous.character === undefined && pieces[first]!.start === 0) ||
+        previous.piece?.resolvedPageNumber ||
+        piece?.resolvedPageNumber ||
+        balancesAdjacentSpace(previous.piece, previous.character, measurer) ||
+        balancesAdjacentSpace(piece, character, measurer))
     )
       for (const part of run) {
         const style = widenedStyle(pieces[part.at]!.style, pieces[part.at]!.fontSlot, measurer);
@@ -278,7 +307,7 @@ function collectSpaceRuns(
   const after = pieces[end];
   if (run.length > 0)
     close(
-      after && plainText(after) && followsInSource(pieces[end - 1]!, after) ? after : undefined,
+      after && spaceNeighbor(after) && followsInSource(pieces[end - 1]!, after) ? after : undefined,
       after?.text === undefined || after.text === ''
         ? undefined
         : String.fromCodePoint(after.text.codePointAt(0)!)

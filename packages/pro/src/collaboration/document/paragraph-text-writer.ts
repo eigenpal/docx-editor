@@ -35,7 +35,7 @@ import { sharedEffect, type SharedEffect } from './shared-effect.ts';
 import { rejectDangerousKey } from './limits.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { inlineChildren } from './paragraph-text-view.ts';
-import type { TypedSplice } from './paragraph-text-diff.ts';
+import type { TextSplice } from './paragraph-text-diff.ts';
 import { partitionChildIds, sharedChildShell } from './singleton-children.ts';
 import { splitMarkMoves } from './split-mark-moves.ts';
 
@@ -65,8 +65,8 @@ export interface InlinePlan {
   readonly paragraphs: readonly { readonly id: LogicalId; readonly after: OoxmlElement }[];
   /** Embedded nodes the touched paragraphs held before the journal. */
   readonly embedsBefore: ReadonlySet<LogicalId>;
-  /** The characters the journal typed, when that is all it did. */
-  readonly typed?: TypedSplice;
+  /** One insertion or deletion within a text value, when that is the whole edit. */
+  readonly splice?: TextSplice;
 }
 
 const INLINE_SHELL_KINDS = new Set(['run', 'runProperties']);
@@ -471,11 +471,11 @@ export function routeInlineEffects(
     .filter((id) => scratch.nodes.get(id)?.paragraph)
     .map((id) => ({ id, after: expectElement(scratch.toTree(id)) }));
   const [only, ...more] = effects;
-  const typed =
-    more.length === 0 && only?.kind === 'spliceText' && only.deleteCount === 0
+  const splice =
+    more.length === 0 && only?.kind === 'spliceText' && (only.deleteCount === 0 || !only.insert)
       ? { textValueId: only.logicalId, utf16Start: only.utf16Start }
       : undefined;
-  return { passThrough, plan: { paragraphs, embedsBefore, ...(typed ? { typed } : {}) } };
+  return { passThrough, plan: { paragraphs, embedsBefore, ...(splice ? { splice } : {}) } };
 }
 
 /**

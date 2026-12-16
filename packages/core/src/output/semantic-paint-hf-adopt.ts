@@ -30,7 +30,8 @@ export function replaceHeaderFooterLayer(
   document: Document,
   sheet: HTMLElement,
   page: PageRecord,
-  painter: HeaderFooterLayerPainter
+  painter: HeaderFooterLayerPainter,
+  pageCountChanged: boolean
 ): boolean {
   const layer: HTMLElement[] = [];
   const hints: HTMLElement[] = [];
@@ -43,10 +44,47 @@ export function replaceHeaderFooterLayer(
   const nextHints = paintHeaderFooterLayer(document, scratch, page, painter);
   // Pills go where the old ones were, over the body; with none there, no place is known.
   if (nextHints.length > 0 && hints.length === 0) return false;
+  if (pageCountChanged && refreshBands(layer, hints, scratch, nextHints)) return true;
   const anchor = layer[0]!;
   for (const element of [...scratch.children]) sheet.insertBefore(element, anchor);
   const hintAnchor = hints.at(-1)?.nextSibling ?? null;
   for (const hint of nextHints) sheet.insertBefore(hint, hintAnchor);
   for (const element of [...layer, ...hints]) element.remove();
+  return true;
+}
+
+/**
+ * NUMPAGES (ECMA-376 Part 1 §17.16.5.42) can change every visible w:hdr
+ * and w:ftr (CT_HdrFtr, §§17.10.4 and 17.10.3) at once. A sheet-level
+ * insertion can invalidate sibling styles throughout the body. Keep the
+ * bands when their attributes, order and hover targets are unchanged.
+ * Lifted drawings or a resized band need the full layer replacement.
+ */
+function refreshBands(
+  layer: readonly HTMLElement[],
+  hints: readonly HTMLElement[],
+  scratch: HTMLElement,
+  nextHints: readonly HTMLElement[]
+): boolean {
+  if (layer.length !== scratch.childElementCount || hints.length !== nextHints.length) return false;
+  if (!hints.every((hint, i) => hint.isEqualNode(nextHints[i]!))) return false;
+  const replacements: [HTMLElement, Element][] = [];
+  for (const [index, band] of layer.entries()) {
+    const next = scratch.children[index]!;
+    if (band.dataset.docxHfHover !== undefined && band.isEqualNode(next)) continue;
+    if (
+      band.dataset.docxHf === undefined ||
+      !band.cloneNode(false).isEqualNode(next.cloneNode(false))
+    )
+      return false;
+    replacements.push([band, next]);
+  }
+  // Validate the complete layer before mutating any live band. Keep the newly
+  // painted descendants, including their drawing registrations.
+  for (const [band, next] of replacements) {
+    const contents = scratch.ownerDocument.createDocumentFragment();
+    while (next.firstChild) contents.append(next.firstChild);
+    band.replaceChildren(contents);
+  }
   return true;
 }

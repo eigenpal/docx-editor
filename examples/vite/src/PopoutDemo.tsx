@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useEditorState, useFonts } from '@docx-editor.dev/react';
 // PRO: comments and tracked changes, to show the review chrome working in the pop-out too.
@@ -27,7 +28,7 @@ export function PopoutDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [popped, setPopped] = useState(false);
   // Font files give the same line and page breaks for every reader.
-  const fonts = useFonts(packagedFonts(), googleFonts());
+  const fonts = useFonts(packagedFonts(), googleFonts(), emojiFonts());
 
   useEffect(() => {
     let cancelled = false;

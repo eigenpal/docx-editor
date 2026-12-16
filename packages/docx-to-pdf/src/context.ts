@@ -30,9 +30,11 @@ export function positiveLimit(value: number, maximum: number, name: string): num
     throw new RangeError(`${name} must be an integer from 1 to ${maximum}`);
   return value;
 }
+export function isPdfCoordinate(value: number): boolean {
+  return Number.isFinite(value) && Math.abs(value) <= 1_000_000;
+}
 export function roundedCoordinate(value: number): number {
-  if (!Number.isFinite(value) || Math.abs(value) > 1_000_000)
-    throw new RangeError('Invalid PDF coordinate');
+  if (!isPdfCoordinate(value)) throw new RangeError('Invalid PDF coordinate');
   if (Number.isInteger(value)) return value;
   // Multiplication can round a number onto a half-integer. Only that case needs
   // decimal conversion to determine which side the original binary value occupied.

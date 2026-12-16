@@ -6,6 +6,14 @@ import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { paragraphAutoSpacingSides, paragraphBreaksBefore } from './paragraph-style.ts';
 import { markIgnoresPageBreakBefore } from './section-mark-break.ts';
 
+/** A section's blocks, and the IDs of its floating tables. */
+interface SectionBlocks {
+  readonly blocks: readonly (
+    { readonly kind: 'paragraph' } | { readonly kind: 'table'; readonly table: OoxmlElement }
+  )[];
+  readonly floatingTables: ReadonlyMap<string, unknown>;
+}
+
 interface BreakingParagraph {
   readonly paragraph: OoxmlElement;
   readonly props: readonly OoxmlProperty[];
@@ -23,15 +31,22 @@ interface BreakingParagraph {
  *
  * `spaceBeforeAt` is the space before a paragraph asks for. The document's first paragraph
  * takes no automatic space before (`w:beforeAutospacing`), as an HTML page's first block
- * does, also below a header that pushes the body down. An authored measurement stays.
+ * does, also below a header that pushes the body down. Neither does the paragraph right after
+ * a floating table (`w:tblpPr`, CT_TblPPr, §17.4.57), beside, below, or above that table. An
+ * authored measurement stays in both cases.
  */
 export function pageBreakBeforeRules(
-  sectionBlockCount: number,
+  section: SectionBlocks,
   compatibilityMode: number | undefined,
   opensSection: () => boolean,
   opensDocument = false
 ) {
+  const sectionBlockCount = section.blocks.length;
   const breakKeepsBefore = hasCompatibilityRule(compatibilityMode, 'pageBreakBeforeKeepsSpace');
+  const followsFloatingTable = (at: number): boolean => {
+    const previous = section.blocks[at - 1];
+    return previous?.kind === 'table' && section.floatingTables.has(previous.table.id);
+  };
   const breaksBeforeAt = (at: number, entry: BreakingParagraph): boolean =>
     paragraphBreaksBefore(entry.props) &&
     !markIgnoresPageBreakBefore(entry.paragraph, at, sectionBlockCount);
@@ -40,7 +55,8 @@ export function pageBreakBeforeRules(
     keepsBeforeAtPageStart: (at: number, entry: BreakingParagraph): boolean =>
       opensSection() || ((breakKeepsBefore || at === 0) && breaksBeforeAt(at, entry)),
     spaceBeforeAt: (at: number, entry: BreakingParagraph, before: number): number =>
-      opensDocument && at === 0 && opensSection() && paragraphAutoSpacingSides(entry.props).before
+      ((opensDocument && at === 0 && opensSection()) || followsFloatingTable(at)) &&
+      paragraphAutoSpacingSides(entry.props).before
         ? 0
         : before,
   };

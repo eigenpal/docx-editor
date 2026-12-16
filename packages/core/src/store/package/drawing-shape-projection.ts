@@ -1,3 +1,4 @@
+import { transformPath, type VectorShapePoint } from './drawing-vector-point.ts';
 import { identityGroupThemeEffect } from './drawing-group-theme-effects.ts';
 // Renderable projections of `wps:wsp` graphics: solid-geometry vector shapes and textbox
 // stories. Split from drawing-projection.ts, which owns the drawing walk, MC selection, and
@@ -78,8 +79,8 @@ export type ShapeStyleMatrixResolver = (
 
 /**
  * The renderable subset of a `wps:wsp` non-picture graphic, or of one bounded `wpg:wgp`
- * group of them: closed polygon subpaths (`a:custGeom` with move/line/close/cubicBezTo
- * verbs, or a supported `a:prstGeom`) with a solid fill and/or stroke. The colour may come
+ * group of them. Paths can contain lines and curves from `a:custGeom` or a supported
+ * `a:prstGeom`, with a fill or a stroke. The colour may come
  * from `a:srgbClr` or from the theme, through `a:schemeClr` or a `wps:style` matrix
  * reference. A lone shape that is richer (a picture fill, for example) projects as `null` and
  * paints the labelled placeholder instead. A group member that is richer paints nothing, and
@@ -92,11 +93,10 @@ export interface VectorShapeProjection {
   /** The drawing extent that frames the subpath coordinate space. */
   readonly extentEmu: Readonly<{ cx: number; cy: number }>;
   /**
-   * Every component's subpath polygons, flattened, in extent-EMU space; fill rule is
-   * even-odd. Painting reads `components`, which keeps each polygon with its own colours;
-   * this stays the geometry summary (bounds, hit tests, wrap holes).
+   * All component paths in extent EMUs. Bounds, hit tests, and wrapping use their samples.
+   * Use `components` for paint order, fill rules, and stroke styles.
    */
-  readonly subpathsEmu: readonly (readonly Readonly<{ x: number; y: number }>[])[];
+  readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
   /**
    * Validated 6-digit sRGB hex (no `#`) of the one component, or null. A group of two or
    * more components has no single fill, so this is null there as well: null means "no one
@@ -133,11 +133,11 @@ export interface VectorShapeProjection {
 
 /** One painted layer of a vector shape. @public */
 export interface VectorShapeComponent {
-  readonly subpathsEmu: readonly (readonly Readonly<{ x: number; y: number }>[])[];
+  readonly subpathsEmu: readonly (readonly VectorShapePoint[])[];
   /** Authored close commands; omitted by older consumers means closed polygons. */
   readonly subpathsClosed?: readonly boolean[];
-  /** Filled line-end polygons in the same projected coordinate space. */
-  readonly arrowheadsEmu?: readonly (readonly Readonly<{ x: number; y: number }>[])[];
+  /** Filled line-end outlines in the same projected coordinate space. */
+  readonly arrowheadsEmu?: readonly (readonly VectorShapePoint[])[];
   readonly fillHex: string | null;
   readonly fillAlpha: number;
   readonly strokeHex: string | null;
@@ -165,7 +165,7 @@ export interface VectorShapeComponent {
   /** Dash and gap lengths in multiples of the stroke width; absent for a solid outline. */
   readonly strokeDash?: readonly number[];
   /** Paint clips to these closed subpaths, as an inner shadow clips to its shape. */
-  readonly clipEmu?: readonly (readonly Readonly<{ x: number; y: number }>[])[];
+  readonly clipEmu?: readonly (readonly VectorShapePoint[])[];
   /** In a picture's frame: paints under the picture (its shadow and fill), not over it. */
   readonly belowPicture?: true;
   /**
@@ -561,20 +561,22 @@ export function projectShapeComponents(
       polygons.includes(subpath.points) ? [subpath.closed] : []
     );
     const lineEnds = pathStroke
-      ? projectLineArrowheads(polygons, subpathsClosed, ln, strokeWidthEmu)
+      ? projectLineArrowheads(polygons, subpathsClosed, ln, strokeWidthEmu, pathFill === null)
       : { arrows: [], paths: polygons };
     if (lineEnds === null) return null;
     const arrowheads = lineEnds.arrows;
-    // A filled path keeps its outline; only a stroke-only path stops short of its line ends.
-    const outlines = pathFill === null ? lineEnds.paths : polygons;
+    const outlines = lineEnds.paths;
     const arrowPoints = arrowheads.reduce((sum, outline) => sum + outline.length, 0);
     if (arrowPoints > pointBudget.remaining) return null;
     pointBudget.remaining -= arrowPoints;
     components.push({
-      subpathsEmu: outlines.map((points) => points.map(place)),
+      // Shortening an arrow shaft changes its endpoints and its sample indices.
+      subpathsEmu: outlines.map((points, index) =>
+        points === polygons[index] ? transformPath(points, place) : points.map(place)
+      ),
       subpathsClosed,
       ...(arrowheads.length
-        ? { arrowheadsEmu: arrowheads.map((points) => points.map(place)) }
+        ? { arrowheadsEmu: arrowheads.map((points) => transformPath(points, place)) }
         : {}),
       fillHex: pathFill?.hex ?? null,
       fillAlpha: pathFill?.alpha ?? 1,

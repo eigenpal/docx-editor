@@ -44,7 +44,7 @@ test('a linear gradient fills inside the shape clip with an axial shading', asyn
       '<a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst>' +
       '<a:lin ang="0" scaled="0"/></a:gradFill>'
   );
-  expect(commands).toMatch(/W\* n [^\n]* cm \/ShapeShade\d+ sh Q/);
+  expect(commands).toMatch(/ c h W\* n [^\n]* cm \/ShapeShade\d+ sh Q/);
   const shadings = pdf.getPage(0).node.Resources()!.lookup(PDFName.of('Shading'), PDFDict);
   const [name] = shadings.keys();
   const shading = shadings.lookup(name!, PDFDict);

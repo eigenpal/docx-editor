@@ -1,5 +1,4 @@
-// An empty paragraph that carries a section break paints neither its borders nor its shading,
-// and it never opens a page of its own, even when its line misses the page bottom.
+// An empty section mark has no borders. Its shading can fill a retained line on the same page.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
@@ -19,9 +18,9 @@ const filler = (twips: number) =>
   `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${twips}" w:lineRule="exact"/></w:pPr><w:r><w:t>F</w:t></w:r></w:p>`;
 const mark = (extra: string, text = '') =>
   `<w:p><w:pPr>${extra}<w:sectPr>${SECT}</w:sectPr></w:pPr>${text ? `<w:r><w:t>${text}</w:t></w:r>` : ''}</w:p>`;
-const lay = (body: string) => {
+const lay = (body: string, type = '') => {
   const read = readOoxmlPart(
-    `<w:document xmlns:w="${W}"><w:body>${body}<w:p><w:r><w:t>Next</w:t></w:r></w:p><w:sectPr>${SECT}</w:sectPr></w:body></w:document>`,
+    `<w:document xmlns:w="${W}"><w:body>${body}<w:p><w:r><w:t>Next</w:t></w:r></w:p><w:sectPr>${type}${SECT}</w:sectPr></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
   if (!read.ok) throw new Error(read.reason);
@@ -57,6 +56,22 @@ test('a section mark that holds text keeps its borders and its own page rules', 
   expect(painted(layout)).toHaveLength(1);
 });
 
+test('a section with only a mark keeps its shaded line without border space', () => {
+  const continuous = '<w:type w:val="continuous"/>';
+  const plain = lay(mark(''), continuous);
+  const decorated = lay(mark(BORDER + SHADE), continuous);
+  const [first, next] = decorated.pages[0]!.fragments;
+  expect(first?.kind).toBe('paragraph');
+  if (first?.kind !== 'paragraph') throw new Error('Missing section mark');
+  expect(first.shading).toBeDefined();
+  expect(first.borders ?? []).toHaveLength(0);
+  expect(first.bottomBorder).toBeUndefined();
+  expect(first.box.height).toBeGreaterThan(0);
+  expect(next!.box.y).toBeCloseTo(first.box.height, 6);
+  expect(next!.box.y).toBeCloseTo(plain.pages[0]!.fragments[1]!.box.y, 6);
+  expect(painted(lay(mark(BORDER, 'Content'), continuous))).toHaveLength(1);
+});
+
 test('a warm pass that changes the next section break lays out like a cold one', () => {
   const load = (inner: string) => {
     const read = readOoxmlPart(
@@ -77,7 +92,8 @@ test('a warm pass that changes the next section break lays out like a cold one',
   const edited = load(body('<w:type w:val="continuous"/>'));
   const source = nextPage.root.children[0]!;
   const target = edited.root.children[0]!;
-  if (source.kind === 'textValue' || target.kind === 'textValue') throw new Error('body');
+  if (edited.root.kind !== 'document' || source.kind !== 'body' || target.kind !== 'body')
+    throw new Error('Expected two document bodies');
   const children = target.children.map((node, index) =>
     index < 3 ? source.children[index]! : node
   );

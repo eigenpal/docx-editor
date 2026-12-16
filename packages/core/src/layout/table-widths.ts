@@ -263,7 +263,7 @@ export function gridColumnElements(table: OoxmlElement): readonly OoxmlElement[]
  * has to be exempted from every later fit. One unreadable column costs that column only; the
  * rest of the authored grid survives.
  */
-function gridColumnWidthsPt(cols: readonly OoxmlElement[]): readonly (number | undefined)[] {
+export function gridColumnWidthsPt(cols: readonly OoxmlElement[]): readonly (number | undefined)[] {
   const widths: (number | undefined)[] = [];
   for (const col of cols) {
     const raw = attributeValue(col, 'w');
@@ -279,6 +279,9 @@ function gridColumnWidthsPt(cols: readonly OoxmlElement[]): readonly (number | u
 
 /** One cell's grid footprint and stated width preference. */
 export interface CellWidthClaim {
+  /** ECMA-376 Part 1, w:gridBefore and w:gridAfter (CT_DecimalNumber, §17.4.15 and §17.4.14).
+   * A gap can carry w:wBefore or w:wAfter (CT_TblWidth, §17.4.86 and §17.4.85). */
+  readonly skipped?: boolean;
   readonly start: number;
   readonly span: number;
   readonly preferred: PreferredWidth;
@@ -348,7 +351,9 @@ function applyWidthClaims(
   /** What a `pct` cell width is a share of when the table states no width of its own. */
   percentBasisPt = tableWidthPt,
   /** A row the view hides may hold the widths the grid kept, so the grid only widens. */
-  gridOnlyWidens = false
+  gridOnlyWidens = false,
+  /** A fixed table must shrink an absolute preference that spans its whole grid. */
+  fitWideSpan = false
 ): (number | undefined)[] {
   const settled: (number | undefined)[] = [];
   for (let index = 0; index < columnCount; index += 1) settled.push(seed[index]);
@@ -400,16 +405,123 @@ function applyWidthClaims(
       // Measured in modes 0 and 15: a span wider than columns its rows' narrower cells
       // state widens the last of them. 9794 twips over 3686/942/1466/1466/1577 adds 657
       // to the fifth; 8000 over 2000/2000/2000 lays out as 100/100/200pt.
-      let stated = true;
-      for (let index = claim.start; index < last; index += 1)
-        if (!claimed.has(index)) stated = false;
-      if (stated) settled[last - 1] = settled[last - 1]! + remaining;
+      // In a fixed w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52),
+      // a w:gridSpan (CT_DecimalNumber, §17.4.17) can identify one column that
+      // lacks its own w:tcW (CT_TblWidth, §17.4.71). Give it the span's excess
+      // before fitting the columns to w:tblW (CT_TblWidth, §17.4.63). Two or
+      // more such columns keep their grid widths. See ST_TblLayoutType §17.18.87.
+      let unstated = 0;
+      let target = last - 1;
+      for (let index = claim.start; index < last; index += 1) {
+        if (claimed.has(index)) continue;
+        target = index;
+        if (++unstated > 1) break;
+      }
+      if (unstated === 0 || (unstated === 1 && fitWideSpan && claim.preferred.type === 'dxa'))
+        settled[target] = settled[target]! + remaining;
       continue;
     }
     const each = remaining / open.length;
     for (const index of open) settled[index] = each;
   }
   return settled;
+}
+
+interface AutoGridFit {
+  readonly containerWidthPt: number;
+  readonly framePt: number;
+}
+
+/**
+ * A complete w:tblGrid (CT_TblGrid, ECMA-376 Part 1 §17.4.48) can already fit the
+ * available width exactly, although the cell preferences exceed it. Keep that split
+ * when an outer rule takes room, a w:gridSpan (CT_DecimalNumber, §17.4.17) leaves
+ * a column without a width, or the cells fill the column before w:tblInd
+ * (CT_TblWidth, §17.4.50). The content pass can still widen a column.
+ */
+function fittedAutoGrid(
+  fit: AutoGridFit,
+  grid: readonly (number | undefined)[],
+  claims: readonly CellWidthClaim[],
+  available: number,
+  total: number
+): readonly number[] | undefined {
+  const room = available - fit.framePt;
+  if (
+    total <= room + WIDTH_EPSILON_PT ||
+    grid.length < 2 ||
+    !grid.every(
+      (width): width is number => width !== undefined && width >= MIN_DERIVED_COLUMN_PT
+    ) ||
+    Math.abs(grid.reduce((sum, width) => sum + width, 0) - room) > WIDTH_EPSILON_PT
+  )
+    return undefined;
+
+  const explicit = new Set<number>();
+  for (const claim of claims) {
+    if (claim.preferred.type === 'pct') return undefined;
+    if (claim.preferred.type !== 'dxa' || claim.preferred.value <= 0) continue;
+    if (claim.span === 1) explicit.add(claim.start);
+  }
+  if (fit.framePt > 0) return grid;
+  if (explicit.size < grid.length) {
+    // Each otherwise unstated column must belong to an absolute span. A span
+    // in another part of the table says nothing about an automatic column.
+    for (const { start, span, preferred } of claims) {
+      if (span <= 1 || preferred.type !== 'dxa' || preferred.value <= 0) continue;
+      const end = Math.min(start + span, grid.length);
+      for (let index = Math.max(0, start); index < end; index++) explicit.add(index);
+      if (explicit.size === grid.length) return grid;
+    }
+    return undefined;
+  }
+  return available < fit.containerWidthPt &&
+    Math.abs(total - fit.containerWidthPt) <= WIDTH_EPSILON_PT
+    ? grid
+    : undefined;
+}
+
+/**
+ * A complete w:tblGrid (CT_TblGrid, ECMA-376 Part 1, §17.4.48) can already
+ * fit a percentage w:tblW (CT_TblWidth, §17.4.63) to the nearest twip.
+ * The saved w:gridCol widths (CT_TblGridCol, §17.4.16) then preserve the
+ * internal boundaries of a span. Distributing its w:tcW (CT_TblWidth,
+ * §17.4.71) a second time can move columns that the span never split.
+ */
+function fittedPercentGrid(
+  grid: readonly (number | undefined)[],
+  resolved: readonly number[],
+  claims: readonly CellWidthClaim[],
+  target: number,
+  total: number,
+  minimums: readonly number[] | undefined
+): readonly number[] | undefined {
+  const halfTwip = 0.025;
+  if (
+    grid.length < 2 ||
+    grid.length !== resolved.length ||
+    !grid.every((w, i): w is number => w !== undefined && w >= (minimums?.[i] ?? 0))
+  )
+    return undefined;
+  const width = grid.reduce((sum, w) => sum + w, 0);
+  // A different total is evidence of a resize. Equal totals still allow
+  // an explicit edit to move a boundary without changing the table width.
+  if (Math.abs(width - target) > halfTwip || Math.abs(total - width) <= halfTwip) return undefined;
+
+  const absolute = claims.some((c) => c.preferred.type === 'dxa');
+  const scale = width / total;
+  const difference = (i: number) => Math.abs(resolved[i]! * scale - grid[i]!);
+  if (absolute) {
+    // Absolute widths can restate every column. Keep those proportions
+    // unless a spanning claim leaves boundaries open or the columns agree
+    // to one twip after scaling.
+    return claims.some((c) => c.span > 1) || grid.every((_, i) => difference(i) <= 2 * halfTwip)
+      ? grid
+      : undefined;
+  }
+  // Percentage shares only widen the seed. Discard the resulting excess
+  // if fitting it back would change a saved column by at least one rounded twip.
+  return grid.some((_, i) => difference(i) > halfTwip) ? grid : undefined;
 }
 
 /**
@@ -443,6 +555,10 @@ export function resolveColumnWidthsPt(input: {
   readonly minimumsPt?: readonly number[];
   /** What a spaced table's gaps and frame take from its width. */
   readonly spacing?: SpacingTake;
+  /** Leading-aligned inline tables with automatic width and collapsed borders. */
+  readonly autoGridFit?: AutoGridFit;
+  /** A top-level percentage table with collapsed borders in modern layout. */
+  readonly fitPercentGrid?: boolean;
   /** Receives the cell widths before a table width fits them, when it changes them. */
   readonly statedOut?: { widths?: readonly number[] };
 }): readonly number[] {
@@ -475,7 +591,18 @@ export function resolveColumnWidthsPt(input: {
     columnCount,
     statedTableWidth,
     statedTableWidth > 0 ? statedTableWidth : hasPage && !input.layoutFixed ? available : 0,
-    input.hasOmittedRows === true
+    input.hasOmittedRows === true,
+    input.layoutFixed &&
+      !input.hasOmittedRows &&
+      tableWidth.type === 'dxa' &&
+      statedTableWidth > 0 &&
+      input.claims.some(
+        (claim) =>
+          claim.start === 0 &&
+          claim.span === columnCount &&
+          claim.preferred.type === 'dxa' &&
+          claim.preferred.value > statedTableWidth + WIDTH_EPSILON_PT
+      )
   );
 
   let stated = 0;
@@ -486,13 +613,35 @@ export function resolveColumnWidthsPt(input: {
   }
   const resolved: number[] = [];
   if (unsettled > 0) {
-    // Nothing states these columns. Give them what the content width has left over, capped
-    // at the mean of the stated columns so a `w:gridBefore` band or one unstated column
-    // cannot swallow the whole page, and floored so none collapses.
+    // In fixed layout (w:tblLayout, CT_TblLayoutType, ECMA-376 §17.4.52,
+    // ST_TblLayoutType §17.18.87), a percentage w:tcW (CT_TblWidth, §17.4.71)
+    // is a share of w:tblW (CT_TblWidth, §17.4.63). Where w:gridCol
+    // (CT_TblGridCol, §17.4.16) leaves widths open, divide the remainder
+    // between them. Capping it at the mean would inflate the percentage
+    // when the columns stretch to the table width. Keep the proportional
+    // fit for mixed widths. Treating an absolute w:tcW as a hard limit
+    // can wrap a short label and push rows onto an extra page.
+    const shareRemainder =
+      input.layoutFixed &&
+      statedTableWidth > stated &&
+      !input.claims.some((claim) => claim.skipped || claim.preferred.type === 'dxa') &&
+      // A percentage that lost to a wider grid or cell did not determine this width.
+      input.claims.some(
+        ({ start, span, preferred }) =>
+          span === 1 &&
+          preferred.type === 'pct' &&
+          preferred.value > 0 &&
+          settled[start] === (statedTableWidth * preferred.value) / 100
+      );
+    // Otherwise keep an unstated column or a gridBefore gap from taking the whole page.
     const mean =
       stated > 0 ? stated / Math.max(columnCount - unsettled, 1) : available / columnCount;
-    const leftover = Math.max(available - stated, 0) / unsettled;
-    const each = Math.max(Math.min(leftover, mean), MIN_DERIVED_COLUMN_PT);
+    const each = Math.max(
+      shareRemainder
+        ? (statedTableWidth - stated) / unsettled
+        : Math.min((available - stated) / unsettled, mean),
+      MIN_DERIVED_COLUMN_PT
+    );
     for (const width of settled) resolved.push(width ?? each);
   } else {
     for (const width of settled) resolved.push(width!);
@@ -501,6 +650,14 @@ export function resolveColumnWidthsPt(input: {
   const total = resolved.reduce((sum, width) => sum + width, 0);
   if (!Number.isFinite(total) || total <= 0) {
     return new Array<number>(columnCount).fill(available / columnCount);
+  }
+  if (input.autoGridFit && hasPage && grid.length === columnCount) {
+    const fitted = fittedAutoGrid(input.autoGridFit, grid, input.claims, available, total);
+    if (fitted) {
+      // The reconciled grid supplies the preferences for the content pass as well.
+      if (input.statedOut) input.statedOut.widths = fitted;
+      return fitted;
+    }
   }
 
   // Never let a stated width crush the table to nothing. `w:tblW w:w="1"` is a hostile
@@ -533,6 +690,25 @@ export function resolveColumnWidthsPt(input: {
       gaps,
     floor
   );
+
+  if (
+    input.fitPercentGrid &&
+    tableWidth.type === 'pct' &&
+    hasPage &&
+    gaps === 0 &&
+    !input.hasOmittedRows &&
+    statedTableWidth >= floor
+  ) {
+    const fitted = fittedPercentGrid(
+      grid,
+      resolved,
+      input.claims,
+      target,
+      total,
+      input.layoutFixed ? input.minimumsPt : undefined
+    );
+    if (fitted) return fitted;
+  }
 
   let cells: readonly number[] = resolved;
   if (frame) {
@@ -581,11 +757,14 @@ export function resolveColumnWidthsPt(input: {
  * wide as the column breaks it; a 450pt table fits everything into the column. In a 207pt
  * section column, a 300pt table stretches a 150pt grid to 300pt. Right-aligned and centered
  * 500pt tables keep their alignment (into the left margin). A floating table follows the same
- * rule; the indent does not count. Header, footer and note tables measure against their own
+ * rule without consuming its indent. A positive leading indent reduces the room of an
+ * inline table in modern AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1
+ * §17.4.52, ST_TblLayoutType §17.18.87). Header, footer and note tables measure against their own
  * text column. Nested and text-box tables, whose container is not a text column, keep the
  * column rule, as do fixed-layout tables and percentage widths, for want of evidence.
  */
 export function tableWidthPastTextColumn(table: {
+  readonly edge: number;
   readonly tableWidth: PreferredWidth;
   readonly textColumnPt: number;
   readonly layoutFixed: boolean;
@@ -600,7 +779,8 @@ export function tableWidthPastTextColumn(table: {
     tableWidth.type === 'dxa' &&
     Number.isFinite(textColumnPt) &&
     textColumnPt > 0 &&
-    tableWidth.value > textColumnPt + WIDTH_EPSILON_PT
+    tableWidth.value > 0 &&
+    tableWidth.value + table.edge > textColumnPt + WIDTH_EPSILON_PT
   );
 }
 

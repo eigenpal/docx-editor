@@ -8,13 +8,16 @@
 import { describe, expect, test } from 'bun:test';
 import {
   bodyStoryRoot,
+  collectRevisionSites,
   contentControlsIn,
+  findNode,
   readOoxmlPart,
   resolveContentControlLock,
   storyParagraphs,
   type OoxmlNode,
   type OoxmlPart,
 } from '../index.ts';
+import { replaceChildren } from '../package/ooxml-edit.ts';
 import { applyTreeOp } from '../store/tree-op-apply.ts';
 import { contentLockPolicyOf } from '../store/content-lock-policy.ts';
 import { formsProtectionCommandRefusal } from '../store/forms-protection-command.ts';
@@ -55,6 +58,33 @@ function locked(lock: string, inner = `<w:p><w:r><w:t>text</w:t></w:r></w:p>`): 
 }
 
 describe('ST_Lock is resolved for every value the schema declares', () => {
+  test('a single decision in an indexed story keeps enclosing and nested locks', () => {
+    // w:lock (CT_Lock, §17.5.2.23, ST_Lock, §17.18.49) protects both
+    // w:sdt levels (CT_SdtBlock, §17.5.2.29, CT_SdtRun, §17.5.2.31).
+    const run = '<w:r><w:t>inside</w:t></w:r>';
+    const change = (content: string) => `<w:ins w:id="7" w:author="Ada">${content}</w:ins>`;
+    const filler = '<w:p><w:r><w:t>outside</w:t></w:r></w:p>'.repeat(40);
+    const control = (lock: string, text: string) =>
+      `<w:sdt><w:sdtPr><w:lock w:val="${lock}"/></w:sdtPr><w:sdtContent>${text}</w:sdtContent></w:sdt>`;
+    for (const body of [
+      control('contentLocked', '<w:p>' + change(run) + '</w:p>'),
+      '<w:p>' + change(control('sdtContentLocked', run)) + '</w:p>',
+    ]) {
+      const part = parseDoc(filler + body + filler);
+      const [site] = collectRevisionSites(part);
+      expect(findNode(part, site!.node.id)).toBe(site!.node);
+      const siteNodeIds = [site!.node.id];
+      expect(refusal(part, { op: 'rejectAllRevisions', siteNodeIds })).toBe('locked');
+      expect(refusal(part, { op: 'acceptAllRevisions', siteNodeIds })).toBeNull();
+    }
+    // A removal lock alone keeps the control and allows its text to change.
+    const part = parseDoc(filler + '<w:p>' + change(control('sdtLocked', run)) + '</w:p>');
+    const siteNodeIds = [collectRevisionSites(part)[0]!.node.id];
+    findNode(part, siteNodeIds[0]!);
+    const result = applyTreeOp(part, { op: 'rejectAllRevisions', siteNodeIds });
+    if (!result.ok) throw new Error(result.reason);
+    expect(contentControlsIn(result.part.root)).toHaveLength(1);
+  });
   test('contentLocked and sdtContentLocked refuse an edit inside the control', () => {
     for (const lock of ['contentLocked', 'sdtContentLocked']) {
       const part = locked(lock);
@@ -121,6 +151,26 @@ describe('ST_Lock is resolved for every value the schema declares', () => {
 });
 
 describe('nesting resolves conservatively', () => {
+  test('a reused paragraph takes the lock of its new enclosing block', () => {
+    const original = locked('contentLocked');
+    const body = bodyStoryRoot(original)!;
+    const free = paragraphs(original).at(-1)!;
+    const op = { op: 'deleteText', paragraphId: free.id, start: 0, end: 7 } as const;
+    expect(refusal(original, op)).toBeNull();
+    const control = contentControlsIn(original.root)[0]!.node;
+    const wrapped = {
+      ...control,
+      children: control.children.map((child) =>
+        child.localName === 'sdtContent' ? { ...child, children: [free] } : child
+      ),
+    } as OoxmlNode;
+    const moved = replaceChildren(original, body.id, [wrapped]);
+    if (!moved.ok) throw Error('control move failed');
+    expect(findNode(moved.part, free.id)).toBe(free);
+    expect(refusal(moved.part, op)).toBe('locked');
+    expect(refusal(original, op)).toBeNull();
+  });
+
   test('an unlocked control inside a locked one is still locked', () => {
     const part = parseDoc(
       `<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>` +

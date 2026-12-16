@@ -67,7 +67,18 @@ test('a curved contour that leaves no glyph-wide passage steps the line by its h
 });
 
 test('fitting gaps, oversized glyphs and curved contours retain their fallback', () => {
-  expect(narrowRectangularWrapSkip(30, 14, [square], 0, 100, 1)).toBe(0);
+  // A 2pt passage beside square wrap is narrower than a quarter inch, so it holds no glyph.
+  expect(narrowRectangularWrapSkip(30, 14, [square], 0, 100, 1)).toBe(90);
+  // A passage wider than a quarter inch keeps a glyph that fits it.
+  const wide = squareWrapZone({
+    anchorParagraphId: 'p',
+    top: 20,
+    height: 100,
+    left: 30,
+    width: 70,
+    contentWidth: 100,
+  });
+  expect(narrowRectangularWrapSkip(30, 14, [wide], 0, 100, 1)).toBe(0);
   expect(narrowRectangularWrapSkip(30, 14, [square], 0, 100, 101)).toBe(0);
   const triangle: ExclusionZone = {
     ...tight,

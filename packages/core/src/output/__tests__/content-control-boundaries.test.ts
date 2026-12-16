@@ -175,6 +175,56 @@ describe('content-control boundary paint seam', () => {
     expect(container.querySelector('.docx-content-control-label')?.textContent).toBe('Name');
   });
 
+  test('control updates keep the editable text and match a fresh paint', () => {
+    const layout = layoutSemanticDocument(
+      load(
+        '<w:sdt><w:sdtPr><w:alias w:val="Name"/></w:sdtPr>' +
+          '<w:sdtContent><w:p><w:r><w:t>Ada</w:t></w:r></w:p></w:sdtContent></w:sdt>' +
+          '<w:sdt><w:sdtPr><w14:checkbox/></w:sdtPr>' +
+          '<w:sdtContent><w:p><w:r><w:t>☐</w:t></w:r></w:p></w:sdtContent></w:sdt>'
+      ),
+      1,
+      { measurer: createFixedMeasurer(6, 14) }
+    );
+    const page = layout.pages[0]!;
+    const name = page.contentControls![0]!;
+    const box = page.contentControls![1]!;
+    const container = document.createElement('div');
+    paintSemanticLayout(container, layout);
+    const text = container.querySelector('[data-paragraph-id]');
+    const nameLayer = container.querySelector('[data-docx-content-control]');
+    const widget = container.querySelector('[data-docx-cc-widget]');
+    expect(text).not.toBeNull();
+    expect(widget).not.toBeNull();
+
+    const compare = (options: PaintOptions, record = page) => {
+      const current = { ...layout, pages: [record] };
+      paintSemanticLayout(container, current, options);
+      const fresh = document.createElement('div');
+      paintSemanticLayout(fresh, current, options);
+      expect(container.isEqualNode(fresh)).toBe(true);
+      expect(container.querySelector('[data-paragraph-id]')).toBe(text);
+    };
+
+    compare({ contentControlChrome: { activeIds: new Set([name.id]) } });
+    expect(container.querySelector('[data-docx-content-control]')).toBe(nameLayer);
+    expect(container.querySelector('[data-docx-cc-widget]')).toBe(widget);
+    compare({ contentControlChrome: { checkedIds: new Set([box.id]), showAll: true } });
+    compare({ contentControlChrome: { readOnly: true } });
+    compare({ contentControlChrome: { suppressedIds: new Set([name.id]) } });
+    compare({});
+    const shifted = name.fragments.map((fragment) => ({
+      ...fragment,
+      box: { ...fragment.box, x: fragment.box.x + 7 },
+    }));
+    compare(
+      {},
+      { ...page, contentControls: [{ ...name, fragments: shifted, placeholder: true }, box] }
+    );
+    compare({}, { ...page, contentControls: [] });
+    compare({});
+  });
+
   test('PaintOptions has no show-content-controls flag in this slice', () => {
     const options: PaintOptions = { scale: 1, ariaHidden: true };
     expect('showContentControls' in options).toBe(false);

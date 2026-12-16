@@ -27,6 +27,7 @@ const paragraph = (text: string) =>
 interface ReferenceCase {
   align: 'center' | 'bottom';
   width: number;
+  reservedWidth?: number;
   tightPage?: boolean;
   /** Compatibility mode 15 with a 31pt terminal row: the repeated header yields to its rule. */
   headerYields?: boolean;
@@ -194,10 +195,12 @@ function geometry(editor: Editor, options: ReferenceCase) {
     expect(after?.box.y).toBe(0);
     return { box: table.box, rows: table.rows.map((r) => r.box), after: after?.box };
   }
-  expect(table.box.height).toBeCloseTo(39.7 + options.width, 6);
+  const reserved = options.reservedWidth ?? options.width;
+  expect(table.box.height).toBeCloseTo(39.7 + reserved, 6);
   expect(table.rows).toHaveLength(2);
   const last = table.rows.at(-1)!;
-  expect(last.box.height).toBeCloseTo(19.85 + options.width, 6);
+  expect(last.box.height).toBeCloseTo(19.85 + reserved, 6);
+  expect(last.cells[0]!.borders?.bottom?.widthPt).toBe(options.width);
   const text = last.cells[0]!.blocks[0]!;
   expect(text.box.y - last.box.y).toBeCloseTo(options.align === 'center' ? 4.175 : 7.85, 6);
   if (options.tightPage) {
@@ -221,7 +224,7 @@ function geometry(editor: Editor, options: ReferenceCase) {
 }
 
 for (const options of [
-  { align: 'center', width: 0.625 },
+  { align: 'center', width: 0.625, reservedWidth: 0.6 },
   { align: 'bottom', width: 1.5, tightPage: true },
   { align: 'bottom', width: 1.5, tightPage: true, headerYields: true },
   { align: 'bottom', width: 1.5, tightPage: true, pageEdge: true },

@@ -6,7 +6,7 @@ import {
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { narrowRectangularWrapSkip, type LinePassage } from './narrow-wrap-clearance.ts';
 import { breakClearanceSkip } from './text-wrapping-break-clear.ts';
-import type { PendingLine } from './pending-line.ts';
+import { heightForWrap, type PendingLine } from './pending-line.ts';
 import { applyLineSpacing, type ParagraphLineSpacing } from './paragraph-style.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import type { TextMeasurer } from './semantic-records.ts';
@@ -323,16 +323,23 @@ export function createLineExclusionClearance(context: {
     return true;
   };
   /**
-   * `contentHeight` is the line's height before line spacing. A modern mode tests a band against
-   * that content only, not against the extra that an `auto` multiple adds (`wrapsContentOnly`).
+   * An automatic multiple can cross the band where it adds blank space.
+   * A lowered w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11) uses
+   * that space up to the full line height. It cannot extend the pitch.
    */
-  const finalizeTopAndBottomClearance = (contentHeight = Infinity): void => {
+  const finalizeTopAndBottomClearance = (contentHeight: number): void => {
     const line = context.line();
+    // ECMA-376 Part 1 §17.3.1.33 w:spacing (CT_Spacing), §17.18.48 ST_LineSpacingRule.
+    // A multiple advances the next line by the full pitch. A floating table (§17.4.57
+    // w:tblpPr, CT_TblPPr) can occupy the extra space below this line. Save the tested
+    // height even without a band here because placement can move the line to another page.
+    const height = wrapTestHeight(line.height, contentHeight);
+    if (height < line.height) line.wrapHeight = height;
     const zones = context.zones();
     if (zones.length === 0) return;
     const final = topAndBottomSkipBeforeLine(
       context.top(),
-      wrapTestHeight(line.height, contentHeight),
+      height,
       zones,
       context.spaceAbove?.() ?? 0,
       undefined,
@@ -417,8 +424,7 @@ export function createLineExclusionClearance(context: {
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
-  /** `contentHeight` is the line's height before line spacing; see {@link wrapTestHeight}. */
-  const clearEmptyParagraph = (paragraphId: string, contentHeight = Infinity): void => {
+  const clearEmptyParagraph = (paragraphId: string): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
     const line = context.line();
@@ -426,7 +432,7 @@ export function createLineExclusionClearance(context: {
     const zones = context.zones();
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
-    const height = wrapTestHeight(line.height, contentHeight);
+    const height = heightForWrap(line);
     let inherited = narrowRectangularWrapSkip(
       top,
       height,
@@ -438,11 +444,16 @@ export function createLineExclusionClearance(context: {
     // Beside a header or footer object carved where it is, the mark needs a usable passage.
     const story = storyPassage(zones);
     const left = context.left() - (story?.lead ?? 0);
+    // A wp:wrapSquare (CT_WrapSquare, ECMA-376 Part 1, §20.4.2.17) placed from the
+    // paragraph in a w:tc (CT_Tc, §17.4.65) also displaces an empty paragraph mark.
+    // Keep the object at its own origin when the mark moves below it.
     const skip = narrowRectangularWrapSkip(
       top,
       height,
       context.clearOwnEmptyAnchor === false
-        ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced)
+        ? zones.filter(
+            (zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced || zone.cellPlaced
+          )
         : zones,
       left,
       context.right,
@@ -484,18 +495,32 @@ export function createLineExclusionClearance(context: {
    */
   const clearBlockedEmptyLine = (): void => {
     const line = context.line();
-    if (context.holdsContent()) return;
-    // Only floating drawings, from the body or from a header or footer. Empty paragraphs beside
-    // a floating table keep their place, whether the table is in the body or in a header or
-    // footer.
-    const zones = context
-      .zones()
-      .filter((zone) => zone.sourceKind !== 'table' && zone.furnitureSource?.kind !== 'table');
+    // A leading w:br (CT_Br, ECMA-376 Part 1, §17.3.3.1) of type textWrapping
+    // (ST_BrType, §17.18.4) needs a line of its own. Its zero-width span keeps
+    // the caret offset. Only the next line uses w:clear (ST_BrClear, §17.18.3).
+    const breakOnly =
+      line.manualBreakAfter &&
+      line.spans.length === 1 &&
+      line.drawings.length === 0 &&
+      !line.penMoved;
+    if (context.holdsContent() && !breakOnly) return;
+    // Floating drawings, from the body or from a header or footer, and body floating tables
+    // (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57). A table leaves the mark a passage
+    // only when it is wider than `TABLE_WRAP_MIN_PASSAGE_PT`, as for text. Empty paragraphs
+    // beside a header or footer table keep their place.
+    const zones = context.zones().filter((zone) => zone.furnitureSource?.kind !== 'table');
     if (zones.length === 0) return;
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
     const left = context.left();
-    const skip = narrowRectangularWrapSkip(top, line.height, zones, left, context.right, width);
+    const skip = narrowRectangularWrapSkip(
+      top,
+      heightForWrap(line),
+      zones,
+      left,
+      context.right,
+      width
+    );
     // Like a text line, it keeps its space before below the floats, applied once.
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
@@ -565,6 +590,21 @@ export function createLineExclusionProbe(context: {
     },
     /** The spaced height the line would take with the candidate placed on it. */
     height,
+    /**
+     * A floating wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) can share
+     * the page without touching this line. Probe the full reach of the tab,
+     * including the space between the right indent and the margin. Use the
+     * same band as the text for wp:wrapSquare (CT_WrapSquare, §20.4.2.17)
+     * and the other wrapping modes.
+     */
+    narrows: (zones: readonly ExclusionZone[], marginRight?: number) => {
+      if (!zones.length) return false;
+      const right = Math.max(context.right, marginRight ?? context.right);
+      const intervals = mergeAvailableIntervalsAtY(y(), zones, context.left, right, height());
+      return (
+        intervals.length !== 1 || intervals[0]!.start > context.left || intervals[0]!.end < right
+      );
+    },
     intervals: (zones: readonly ExclusionZone[]) =>
       mergeAvailableIntervalsAtY(y(), zones, context.left, context.right, height()),
     relocate: (zones: readonly ExclusionZone[]) =>

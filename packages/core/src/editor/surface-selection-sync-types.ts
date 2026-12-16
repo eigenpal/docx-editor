@@ -178,10 +178,10 @@ export interface SurfaceSelectionSyncDeps {
   /**
    * Forget what the pages currently show, so the next render rebuilds them from records.
    *
-   * The one caller is a composition that changed nothing: the browser's characters are on
+   * A composition may leave the original text unchanged: the browser's characters are on
    * the page and an unchanged layout would keep them there.
    */
-  discardPaint?(): void;
+  discardPaint?(paragraphId?: string): void;
 }
 
 export interface SurfaceSelectionSync {

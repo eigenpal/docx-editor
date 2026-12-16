@@ -8,7 +8,7 @@ import {
 } from './style-cascade.ts';
 import { lineBoxStyleOf } from './paragraph-mark-metrics.ts';
 import { markRunPropertiesWithoutCharacterStyle } from './paragraph-mark-run.ts';
-import { DEFAULT_RUN_STYLE, resolveRunStyle } from './run-style.ts';
+import { DEFAULT_RUN_STYLE, resolveLayoutRunStyle } from './run-style.ts';
 import { measuresWithAdmittedFace } from './text-measurer.ts';
 import { applyLineSpacing, type ParagraphSpacing } from './paragraph-style.ts';
 import { hasShownRunContent } from './cell-end-paragraph-content.ts';
@@ -18,7 +18,7 @@ const markStyles = new WeakMap<
   ParagraphLayoutInputs['markRunProperties'],
   {
     readonly theme: StyleCascadeTable['themeFonts'] | undefined;
-    readonly style: ReturnType<typeof resolveRunStyle>;
+    readonly style: ReturnType<typeof resolveLayoutRunStyle>;
   }
 >();
 
@@ -29,7 +29,7 @@ function endMarkStyle(inputs: ParagraphLayoutInputs, deps: TableFlowDeps) {
   const known = markStyles.get(mark);
   if (known && known.theme === theme) return known.style;
   // A superscript or subscript mark keeps the line of its full size (ECMA-376 17.3.2.42).
-  const style = lineBoxStyleOf(resolveRunStyle(mark, theme));
+  const style = lineBoxStyleOf(resolveLayoutRunStyle(mark, theme));
   markStyles.set(mark, { theme, style });
   return style;
 }
@@ -177,20 +177,25 @@ export function cellReservedMarkHeights(
   return { markFloor: 0, continuation: cellContinuationHeight(cell, widthPt, deps) };
 }
 
-const defaultLineStyles = new WeakMap<StyleCascadeTable, ReturnType<typeof resolveRunStyle>>();
+const defaultLineStyles = new WeakMap<
+  StyleCascadeTable,
+  ReturnType<typeof resolveLayoutRunStyle>
+>();
 
 /**
  * The run properties of a paragraph that names no style: the document defaults under the
  * default paragraph style. Resolved once per style table, which also holds the theme.
  */
-function defaultParagraphRunStyle(deps: TableFlowDeps): ReturnType<typeof resolveRunStyle> {
+function defaultParagraphRunStyle(deps: TableFlowDeps): ReturnType<typeof resolveLayoutRunStyle> {
   const table = deps.styleCascade;
   if (table === undefined) return DEFAULT_RUN_STYLE;
   const known = defaultLineStyles.get(table);
   if (known) return known;
   const properties = cascadeParagraphFormatting(table, undefined).runProperties;
   const style =
-    properties.length === 0 ? DEFAULT_RUN_STYLE : resolveRunStyle(properties, table.themeFonts);
+    properties.length === 0
+      ? DEFAULT_RUN_STYLE
+      : resolveLayoutRunStyle(properties, table.themeFonts);
   defaultLineStyles.set(table, style);
   return style;
 }
@@ -227,7 +232,7 @@ export function mergedRowFirstCellHeight(
       measuresWithAdmittedFace(deps.measurer, style) === false ? DEFAULT_RUN_STYLE : style;
     return deps.measurer.lineMetrics(measured).height;
   }
-  const whole = cell.vMergeContinue || cell.textDirection === 'btLr';
+  const whole = cell.vMergeContinue || cell.textDirection !== 'horizontal';
   const before = whole ? Math.max(0, box.spacing.before) : 0;
   return before + box.linePt + Math.max(0, box.spacing.after);
 }

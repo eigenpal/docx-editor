@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "configure-fonts",
+    "collaboration-storage",
     "comment-on-found-text",
     "tracked-replacement",
     "propose-rewrite",

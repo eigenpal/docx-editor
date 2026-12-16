@@ -14,7 +14,7 @@ import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { layoutHeaderFooterStory } from '../hf-layout.ts';
 import { layoutSemanticDocument, createLayoutSession } from '../semantic-layout.ts';
-import { parseCharacterStyleField } from '../field-character-style.ts';
+import { mayReferenceStyle, parseCharacterStyleField } from '../field-character-style.ts';
 import { paragraphFragmentsOfBlocks } from '../semantic-record-queries.ts';
 import { characterStyleIndex, characterStylePageValues } from '../character-style-index.ts';
 import type { RevisionDisplayMode } from '../revision-projection.ts';
@@ -709,3 +709,109 @@ for (const longFirst of [true, false]) {
     expect(serializeOoxmlPart(main)).toBe(before);
   });
 }
+
+test('edits with a wrapped STYLEREF keep the live checkpoints until the header fits again', () => {
+  const title = 'Alpha Beta Gamma Delta Epsilon Zeta';
+  const body = (source: string, value: string) =>
+    p(source, 'Base') + Array.from({ length: 14 }, (_, i) => p('body ' + i)).join('') + p(value);
+  const f = fixture(body(title, 'a'));
+  const { session, options } = f;
+  const fullPasses = session.stats.fullPasses;
+  for (const [i, source] of [title, title, 'Short', 'Short', title, title].entries()) {
+    const changed = part(
+      `<w:document xmlns:w="${W}"><w:body>${body(source, 'edit ' + i)}</w:body></w:document>`,
+      '/word/document.xml'
+    );
+    const warm = layoutSemanticDocument(changed, i + 2, { ...options, session });
+    const cold = layoutSemanticDocument(changed, i + 2, options);
+    expect(warm.pages).toEqual(cold.pages);
+    if (i < 2) {
+      expect(session.stats.fullPasses).toBe(fullPasses);
+      expect(session.stats.reusedPages).toBeGreaterThan(0);
+    }
+  }
+});
+
+test('a later heading changes the value on retained pages before that heading', () => {
+  const body = (title: string, extra: boolean) =>
+    p('first') +
+    p('second', '', true) +
+    p(title, 'Base', true) +
+    (extra ? p('last', '', true) : '');
+  const { session, options } = fixture(
+    body('Alpha Beta Gamma Delta', false),
+    field('Header Source') +
+      run('/') +
+      '<w:fldSimple w:instr="NUMPAGES">' +
+      run('3') +
+      '</w:fldSimple>'
+  );
+  for (const [i, title] of [
+    'Omega Beta Gamma Delta',
+    'Gamma Beta Alpha Delta',
+    'Gamma Beta Alpha Delta',
+  ].entries()) {
+    const extra = i === 1;
+    const main = part(
+      `<w:document xmlns:w="${W}"><w:body>${body(title, extra)}</w:body></w:document>`,
+      '/word/document.xml'
+    );
+    const warm = layoutSemanticDocument(main, i + 2, { ...options, session });
+    const cold = layoutSemanticDocument(main, i + 2, options);
+    expect(warm.pages).toEqual(cold.pages);
+    const count = extra ? 4 : 3;
+    expect(text(warm)).toEqual(Array(count).fill(title + '/' + count));
+  }
+});
+
+test('editing wrapped header values keeps body checkpoints and refreshes every page', () => {
+  const titles = [
+    'Alpha Beta Gamma Delta Epsilon',
+    'New Alpha Beta Gamma Delta',
+    'Other Alpha Beta Gamma Delta',
+    'Another Alpha Beta Gamma Delta',
+    'Short',
+    'Very very long '.repeat(5),
+    'Short',
+    'New Alpha Beta Gamma Delta',
+  ];
+  const body = (title: string) =>
+    p('first') + p('second', '', true) + p(title, 'Base', true) + p('last', '', true);
+  const { session, options } = fixture(body(titles[0]!));
+  for (const [i, title] of titles.entries()) {
+    const main = part(
+      `<w:document xmlns:w="${W}"><w:body>${body(title)}</w:body></w:document>`,
+      '/word/document.xml'
+    );
+    const before = session.stats.fullPasses;
+    const warm = layoutSemanticDocument(main, i + 2, { ...options, session });
+    const cold = layoutSemanticDocument(main, i + 2, options);
+    expect(warm.pages).toEqual(cold.pages);
+    if (i < 4) {
+      expect(session.stats.fullPasses).toBe(before);
+      expect(session.stats.reusedPages).toBeGreaterThan(0);
+    }
+    const again = layoutSemanticDocument(main, i + 2, { ...options, session });
+    expect(again.pages).toEqual(warm.pages);
+    for (let j = 0; j < warm.pages.length; j++) expect(again.pages[j]).toBe(warm.pages[j]);
+  }
+});
+
+test('a header can exclude a style only when its codes cannot spell the name', () => {
+  const root = (content: string) =>
+    part(`<w:hdr xmlns:w="${W}"><w:p>${content}</w:p></w:hdr>`, '/word/header.xml').root;
+  const simple = root(field('Header Source'));
+  expect(mayReferenceStyle(simple, 'header source')).toBe(true);
+  expect(mayReferenceStyle(simple, 'derived source')).toBe(false);
+  const split = root(
+    '<w:r><w:instrText> STYLEREF &quot;Der</w:instrText></w:r>' +
+      '<w:r><w:instrText>ived Source&quot; </w:instrText></w:r>'
+  );
+  expect(mayReferenceStyle(split, 'derived source')).toBe(true);
+  const deleted = root('<w:r><w:delInstrText>STYLEREF X</w:delInstrText></w:r>');
+  expect(mayReferenceStyle(deleted, 'x')).toBe(true);
+  // An incomplete scan or non-ASCII case mapping requires normal layout.
+  expect(mayReferenceStyle(root(field('źródło')), 'x')).toBe(true);
+  const long = root(`<w:r><w:instrText>${'a'.repeat(4097)}</w:instrText></w:r>`);
+  expect(mayReferenceStyle(long, 'x')).toBe(true);
+});

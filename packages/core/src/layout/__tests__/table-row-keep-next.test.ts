@@ -550,3 +550,24 @@ describe('edits, save and reopen', () => {
     expect(pages(lay(reopened))[1]).toStartWith('R3c1-1');
   });
 });
+
+test('the opening matches every comparison of the original 16-step search', () => {
+  for (const whole of [0.05, 13.8, 18, 73.9, 910]) {
+    for (const cut of [0, 0.2 * whole, 0.5 * whole, whole - 0.001, whole, whole + 10]) {
+      let low = 0;
+      let high = whole;
+      for (let step = 0; step < 16; step++) {
+        const middle = (low + high) / 2;
+        if (middle >= cut) high = middle;
+        else low = middle;
+      }
+      let reads = 0;
+      const height = smallestOpening(whole, (value) => {
+        reads++;
+        return value >= cut;
+      });
+      expect(height).toBe(high);
+      if (cut === whole - 0.001) expect(reads).toBeLessThanOrEqual(3);
+    }
+  }
+});

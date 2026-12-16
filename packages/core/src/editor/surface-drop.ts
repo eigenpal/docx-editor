@@ -1,6 +1,6 @@
 import { createDropAutoScroll } from './surface-drop-autoscroll.ts';
 import { createDropFeedback, type DropRejectionReason } from './surface-drop-feedback.ts';
-import { isBottomToTopCaret } from '../layout/table-cell-text-direction.ts';
+import { isVerticalCellCaret } from '../layout/table-cell-text-direction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 import type { SemanticSelection, CaretGeometry } from '../layout/semantic-interaction.ts';
@@ -124,7 +124,7 @@ export function createSurfaceDrop(host: {
     marker.style.left = `${point.x * scale}px`;
     marker.style.top = `${point.y * scale}px`;
     marker.style.height = `${point.hit.caret.height * scale}px`;
-    const vertical = isBottomToTopCaret(point.hit.caret);
+    const vertical = isVerticalCellCaret(point.hit.caret);
     marker.style.transformOrigin = vertical ? '0 0' : '';
     marker.style.transform = vertical ? 'rotate(-90deg)' : '';
     if (!marker.isConnected) layer.append(marker);

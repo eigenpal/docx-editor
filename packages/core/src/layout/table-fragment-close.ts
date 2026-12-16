@@ -28,6 +28,7 @@ export interface TableFragmentClose {
   readonly completeSourceRows: ReadonlySet<SemanticTableRow>;
   readonly occurrenceInsets: Map<TableRowFragmentRecord, ReadonlyMap<string, CellContentInsets>>;
   readonly left: number;
+  readonly columnWidth: number;
   readonly top: number;
   readonly bottom: number;
   /** The bottom of the frame this fragment fills: a page break closes its gap no lower. */
@@ -99,6 +100,15 @@ export function closeTableFragmentRows(input: TableFragmentClose): {
   const fragment = annotateTableFragmentGeometry(
     {
       kind: 'table',
+      // ECMA-376 Part 1 §17.4.28 w:jc (CT_JcTable) aligns the grid in its
+      // text column. Its width can differ from the page's content width.
+      ...(!structure.float && structure.alignment !== 'left'
+        ? { alignmentFrame: { alignment: structure.alignment, width: input.columnWidth } }
+        : {}),
+      // w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) or a shared
+      // w:framePr (CT_FramePr, §17.3.1.11) positions a table separately.
+      // Keep that distinction on pages that need no wrapping data.
+      ...(structure.float ? { positioned: true as const } : {}),
       ...(input.outOfFlow ? { outOfFlow: true as const } : {}),
       id: `${input.tableId}#f${input.fragmentIndex}`,
       tableId: input.tableId,

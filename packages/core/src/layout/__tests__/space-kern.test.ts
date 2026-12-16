@@ -9,15 +9,19 @@ import type { TextMeasurer } from '../paragraph-flow.ts';
 // next word lands on the same line.
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-/** 10pt per character; a kerning style tightens every " A" pair by 2pt. */
+/** 10pt per character; a kerning style tightens every " A" or "T," pair by 2pt. */
 const measurer: TextMeasurer = {
   measure: (text, style) =>
-    text.length * 10 - (isRunKerningEnabled(style) ? text.split(' A').length - 1 : 0) * 2,
+    text.length * 10 - (isRunKerningEnabled(style) ? text.split(/ A|T,/u).length - 1 : 0) * 2,
   lineMetrics: () => ({ height: 12, baseline: 10 }),
 };
 
 function spans(text: string, kern: boolean, widthPt: number) {
   const run = `<w:r><w:rPr>${kern ? '<w:kern w:val="2"/>' : ''}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  return runSpans(run, widthPt);
+}
+
+function runSpans(run: string, widthPt: number) {
   const xml = `<w:document xmlns:w="${W}"><w:body><w:p>${run}</w:p></w:body></w:document>`;
   const read = readOoxmlPart(xml, { name: '/word/document.xml', contentType: 'application/xml' });
   if (!read.ok) throw new Error(read.reason);
@@ -49,4 +53,17 @@ test('a word that opens a line takes no pair from the space before it', () => {
   const lines = spans('XXXXX AB', true, 60);
   expect(lines).toHaveLength(2);
   expect(lines[1]![0]).toEqual(['AB', 0]);
+});
+
+test('matching Latin runs keep their kerning pair across punctuation', () => {
+  const run = (text: string, threshold: number, extra = '') =>
+    `<w:r><w:rPr><w:kern w:val="${threshold}"/>${extra}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const lead = run('AT', 2);
+  const tail = run(', GO', 2);
+  const split = runSpans(lead + tail, 59);
+  expect(split).toHaveLength(1);
+  expect(split[0]!.at(-1)).toEqual(['GO', 38]);
+  expect(runSpans(run('AT, GO', 2), 59)).toHaveLength(1);
+  expect(runSpans(lead + run(', GO', 2, '<w:b/>'), 59)).toHaveLength(2);
+  expect(runSpans(run('AT', 100) + run(', GO', 100), 59)).toHaveLength(2);
 });

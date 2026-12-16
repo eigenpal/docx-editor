@@ -79,7 +79,10 @@ const MAX_FLATTEN_DEPTH = 8;
  * container's text with it. It applies to nothing there.
  */
 export function staysGenericUnder(localName: string, parent: string): boolean {
-  if (parent === 'p') return RUN_CONTENT.has(localName);
+  // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22) cannot contain w:rPr directly.
+  // w:rPr formats a run (CT_RPr, §17.3.2.28) or the paragraph mark (CT_ParaRPr,
+  // §17.3.1.29) under w:pPr. Preserve a stray w:rPr without hiding its siblings.
+  if (parent === 'p') return localName === 'rPr' || RUN_CONTENT.has(localName);
   return (localName === 'pPr' || localName === 'rPr') && INLINE_WRAPPERS.has(parent);
 }
 
@@ -114,18 +117,32 @@ export function repairedChildren(
   children: readonly OoxmlNode[],
   id: string
 ): readonly OoxmlNode[] {
+  if (children.length === 0) return children;
   const kind = opened.candidateKind;
-  const rootPreserve = rootPreserves.get(opened.metadata) ?? false;
   if (kind === 'text' || kind === 'deletedText') {
-    return displayedText(children, ownXmlSpace(opened.attributes) ?? rootPreserve);
-  }
-  let out = children;
-  if (children.some(isNestingParagraph)) {
-    out = children.flatMap((child) =>
-      isNestingParagraph(child) ? (flattenedParagraph(child) ?? [child]) : [child]
+    return displayedText(
+      children,
+      ownXmlSpace(opened.attributes) ?? rootPreserves.get(opened.metadata) ?? false
     );
   }
-  if (out.some(isRepairableRun)) {
+  let out = children;
+  // Only w:p and w:r (CT_P, CT_R, ECMA-376 Part 1 §§17.3.1.22,
+  // 17.3.2.25) need these checks. Flattening changes the children
+  // to inspect for hidden runs, so check the new list in that case.
+  let rebuildRuns = false;
+  for (const child of children) {
+    if (child.kind === 'textValue') continue;
+    if (child.localName === 'p' && isNestingParagraph(child)) {
+      out = children.flatMap((node) =>
+        isNestingParagraph(node) ? (flattenedParagraph(node) ?? [node]) : [node]
+      );
+      rebuildRuns = out.some(isRepairableRun);
+      break;
+    }
+    if (!rebuildRuns && child.localName === 'r' && isRepairableRun(child)) rebuildRuns = true;
+  }
+  if (rebuildRuns) {
+    const rootPreserve = rootPreserves.get(opened.metadata) ?? false;
     let changed = false;
     const rebuilt = out.flatMap((child) => {
       const runs = isRepairableRun(child) ? repairedRun(child, rootPreserve) : null;
@@ -330,7 +347,14 @@ function paragraphChildren(
   id: string,
   nested: readonly OoxmlElement[] = []
 ): readonly OoxmlNode[] {
-  if (nested.length === 0 && !children.some(isParagraphProperties)) return children;
+  // w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) with its only w:pPr
+  // (CT_PPr, §17.3.1.26) first needs no merge, move or demotion.
+  if (nested.length === 0) {
+    const start = children[0]?.kind === 'paragraphProperties' ? 1 : 0;
+    let index = start;
+    while (index < children.length && !isParagraphProperties(children[index]!)) index++;
+    if (index === children.length) return children;
+  }
 
   // Typed `w:pPr` elements before the first content apply; empty markers between them do not
   // count. Any `w:pPr` after the content applies to nothing and stays generic where it stands.

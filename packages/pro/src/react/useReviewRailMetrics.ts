@@ -23,6 +23,7 @@ import {
   type ReviewRailMetrics,
 } from '../review/rail-metrics.ts';
 import { useRailMetrics } from './use-rail-geometry.ts';
+import { useBeforePaintEffect } from './use-rail-window.ts';
 
 /**
  * The packaged rail's own measurement, provided by `DocxEditorReview` to its children.
@@ -125,20 +126,25 @@ export function useReviewRailMetrics(
   const paneOpen = useEditorState(selectPaneOpen);
   const gutter = useReviewGutter();
   const refMode = railRef !== undefined && railRef !== null;
-  // A ref object does not notify when its element mounts, so check it after every commit
-  // and re-bind only when the element itself changed. The updater returns the previous
-  // state when nothing changed, so React bails out and the effect cannot loop.
+  // A caret move through a w:comment range (ECMA-376 CT_Comment §17.13.4.2,
+  // w:commentRangeEnd and w:commentRangeStart, CT_MarkupRange §17.13.4.3 and
+  // §17.13.4.4, w:commentReference CT_Markup §17.13.4.5) can render the host
+  // without replacing its column. Skip the setter itself for the same element.
+  // A host can also key its column by selection. Bind a replacement before
+  // paint so each key finishes its update before the next one arrives.
   const [element, setElement] = useState<HTMLElement | null>(null);
-  // eslint-disable-next-line react/exhaustive-deps -- runs after every commit by design
-  useEffect(() => {
+  useBeforePaintEffect(() => {
     const next = railRef?.current ?? null;
-    setElement((previous) => (previous === next ? previous : next));
+    if (next !== element) setElement(next);
   });
   const elementRef = useMemo(() => ({ current: element }), [element]);
   // Only while the element exists: a column rendered conditionally must not leave the page
   // shifted after it is gone.
   const reserve = refMode && element !== null && (options?.reserveGutter ?? true);
-  useEffect(() => (reserve ? registry?.reserveGutter?.() : undefined), [registry, reserve]);
+  useBeforePaintEffect(
+    () => (reserve ? registry?.reserveGutter?.() : undefined),
+    [registry, reserve]
+  );
   const geometry = useRailMetrics(
     refMode ? editor : null,
     elementRef,

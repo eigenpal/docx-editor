@@ -88,7 +88,10 @@ export function lockedControlsReplacedWhole(
     if (paragraph?.kind === 'paragraph')
       held.push(...inlineControlsHeld(part, paragraph, start, end));
   }
-  held.push(...lockedBlockControlsHeldWhole(part, covered, new Set(order)).keys());
+  // A whole block w:sdt (CT_SdtBlock, ECMA-376 Part 1 §17.5.2.29) must
+  // cover at least one known paragraph. Inline controls were checked above.
+  if (covered.size > 0)
+    held.push(...lockedBlockControlsHeldWhole(part, covered, new Set(order)).keys());
   return held;
 }
 

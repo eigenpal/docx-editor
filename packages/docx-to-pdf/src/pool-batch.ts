@@ -74,6 +74,26 @@ export async function* runBatch(
     wake = undefined;
     resolve?.();
   };
+  // An async producer may wait for the consumer to process the previous PDF.
+  // Keep one read pending and let results, aborts, and pool closure wake the loop.
+  let reading = false;
+  let finished = false;
+  const readSource = async (): Promise<void> => {
+    reading = true;
+    try {
+      const step = await iterator.next();
+      if (finished || stopped) return;
+      if (step.done) exhausted = true;
+      // Another caller can take the free place while the read waits, so check again.
+      else held = { source: step.value };
+    } catch (error) {
+      exhausted = true;
+      sourceError = { error };
+    } finally {
+      reading = false;
+      wakeUp();
+    }
+  };
   const removeListener = host.onSettled(wakeUp);
   // An abort can come while the batch waits and no document of it settles.
   try {
@@ -82,6 +102,7 @@ export async function* runBatch(
     // The batch still checks the signal each time it wakes.
   }
   const record = (item: PdfBatchItem): void => {
+    if (finished) return;
     if (ordered) byIndex.set(item.index, item);
     else arrived.push(item);
     wakeUp();
@@ -128,24 +149,17 @@ export async function* runBatch(
         );
         continue;
       }
-      if (!held && !exhausted && inFlight < host.readAhead && host.hasCapacity()) {
-        try {
-          const step = await iterator.next();
-          if (step.done) exhausted = true;
-          // Another caller can take the free place while the read waits, so check again.
-          else held = { source: step.value };
-        } catch (error) {
-          exhausted = true;
-          sourceError = { error };
-        }
+      if (!reading && !held && !exhausted && inFlight < host.readAhead && host.hasCapacity()) {
+        void readSource();
         continue;
       }
-      // Wait for a result of this batch or for a free place in the pool.
+      // Wait for a source, a result of this batch, or a free place in the pool.
       await new Promise<void>((resolve) => {
         wake = resolve;
       });
     }
   } finally {
+    finished = true;
     removeListener();
     try {
       signal?.removeEventListener('abort', wakeUp);
@@ -153,11 +167,16 @@ export async function* runBatch(
       // A signal-like object that throws cannot stop the clean-up.
     }
     wake = undefined;
-    // Documents in conversion complete; `record` keeps their results, which nobody reads.
+    // A pending source read may outlive the batch. Release any buffered PDFs.
+    byIndex.clear();
+    arrived.length = 0;
     host.cancelQueued(batch);
     if (!exhausted) {
       try {
-        await iterator.return?.();
+        const closing = iterator.return?.();
+        // Async generators queue return() behind next(), which may never resolve.
+        if (reading) void Promise.resolve(closing).catch(() => undefined);
+        else await closing;
       } catch {
         // The batch stopped; an error of the sources while they close does not matter.
       }

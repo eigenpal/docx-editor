@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Typing after a note number can add text to the superscript run.",
+  "after": "Typing after the number uses the note text formatting in a separate run.",
+  "reason": "Released readers already accept ordinary runs and their properties in both note parts. The shared operations, storage, and protocol stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/note-mark-typing.test.ts",
+    "packages/core/src/editor/__tests__/scoped-note-editing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-note-reference-typing.test.ts"
+  ],
+  "changeset": "note-mark-typing",
+  "migration": null
+}

@@ -435,6 +435,9 @@ export function paragraphLineSpacing(props: readonly OoxmlProperty[]): Paragraph
     }
   }
   if (line === undefined) return SINGLE_LINE_SPACING;
+  // A negative `@line` (17.3.1.33 leaves it undefined) is an exact line height of its
+  // magnitude in twentieths of a point, under every rule.
+  if (line < 0) return { rule: 'exact', value: Math.min(-line / 20, MAX_LINE_SPACING_PT) };
   // Absent `@lineRule` with a present `@line` defaults to `auto` (17.3.1.33).
   const effective = rule ?? 'auto';
   if (effective === 'auto') {

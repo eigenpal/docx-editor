@@ -11,7 +11,10 @@ import {
   type OoxmlElement,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
-import { createDocumentFurnitureSource } from '../document-furniture-source.ts';
+import {
+  createDocumentFurnitureSource,
+  readDocumentFurniture,
+} from '../document-furniture-source.ts';
 import { layoutDocumentView } from '../document-layout-coordinator.ts';
 import { createDocumentLinkProjectors } from '../document-link-projector.ts';
 import { createDocumentStyleDependencies } from '../document-style-deps.ts';
@@ -303,7 +306,17 @@ describe('shared document-layout coordinator invalidation', () => {
       cache: createParagraphLayoutCache<readonly PendingLine[]>(),
       linkProjectors: createDocumentLinkProjectors(view),
     });
-    const furniture = source.sectionFurniture();
+    const snapshot = readDocumentFurniture(source);
+    const furniture = snapshot.sectionFurniture;
+    expect(snapshot.furniture).toBe(furniture.at(-1));
+    expect(
+      readDocumentFurniture({ ...source, furniture: () => undefined }).furniture
+    ).toBeUndefined();
+    const separate = readDocumentFurniture({ ...source, sectionFurniture: () => [] });
+    expect(separate.sectionFurniture).toHaveLength(0);
+    expect(separate.furniture?.headers.get('default')?.rId).toBe(
+      furniture.at(-1)?.headers.get('default')?.rId
+    );
 
     const firstHeader = furniture[0]?.headers.get('default');
     const secondHeader = furniture[1]?.headers.get('default');

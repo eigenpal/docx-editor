@@ -124,13 +124,23 @@ export function paragraphLayout(
  * it, or, when there is none, the one right after it. Null when neither is a text character,
  * as between two embeds or in an empty paragraph.
  */
-export function anchorAt(layout: ParagraphLayout, offset: number): CaretAnchor | null {
+export function anchorAt(
+  layout: ParagraphLayout,
+  offset: number,
+  preferNext = false
+): CaretAnchor | null {
+  const next = offset < layout.length ? layout.characterAt[offset] : -1;
+  // The start of a retained range stays before the selected character even
+  // when a peer inserts text immediately before it.
+  if (preferNext && next !== undefined && next >= 0) {
+    const character = layout.characters[next];
+    if (character) return { character, after: false };
+  }
   const before = offset > 0 ? layout.characterAt[offset - 1] : -1;
   if (before !== undefined && before >= 0) {
     const character = layout.characters[before];
     return character ? { character, after: true } : null;
   }
-  const next = offset < layout.length ? layout.characterAt[offset] : -1;
   if (next !== undefined && next >= 0) {
     const character = layout.characters[next];
     return character ? { character, after: false } : null;

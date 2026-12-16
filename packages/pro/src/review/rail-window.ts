@@ -7,6 +7,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // (`useRailWindow` in each adapter), which only decide when to observe.
 
 import { hostWindowOf } from '@docx-editor.dev/core/editor';
+import { reviewSpacerHeight } from './rail-overflow.ts';
+import { revealFocusedReviewField } from './review-field-focus.ts';
 
 /**
  * How far outside the visible scroll window a card still mounts, in pixels.
@@ -29,6 +31,15 @@ export const RAIL_BAND_STEP = RAIL_OVERSCAN / 2;
 export interface RailWindow {
   readonly top: number;
   readonly bottom: number;
+}
+
+/** Convert the visible band to the same scroll coordinates as the card positions. */
+export function cardWindowOf(
+  band: RailWindow | null,
+  heights: ReadonlyMap<string, number>,
+  spacerHeight = 0
+) {
+  return band && { top: band.top + spacerHeight, bottom: band.bottom + spacerHeight, heights };
 }
 
 /**
@@ -101,7 +112,11 @@ export function observeRailWindow(
           top: scroller.scrollTop - RAIL_OVERSCAN,
           bottom: scroller.scrollTop + scroller.clientHeight + RAIL_OVERSCAN,
         }
-      : steppedRailWindow(scroller.scrollTop, scroller.clientHeight);
+      : // Pinning a suggestion (ins, CT_RunTrackChange, ECMA-376 Part 1,
+        // 17.13.5.18) can push earlier cards above the first page. The spacer
+        // moves the scroll position by the same amount. Keep the same slots
+        // mounted while the rail and its scroll listener catch up.
+        steppedRailWindow(scroller.scrollTop - reviewSpacerHeight(scroller), scroller.clientHeight);
   let last: RailWindow | null = null;
   let pending: RailWindow | null = null;
   let frame = 0;
@@ -114,21 +129,47 @@ export function observeRailWindow(
     onBand(next);
   };
   let settle = 0;
-  const onScroll = (): void => {
+  const refresh = (): void => {
     pending = read();
     if (frame === 0) frame = view.requestAnimationFrame(sync);
+  };
+  const onScroll = (): void => {
+    refresh();
     rail.setAttribute('data-scrolling', '');
     view.clearTimeout(settle);
     settle = view.setTimeout(() => rail.removeAttribute('data-scrolling'), 150);
   };
   sync();
   scroller.addEventListener('scroll', onScroll, { passive: true });
-  const observer = new view.ResizeObserver(onScroll);
+  // At scrollTop zero the spacer can change without a scroll event.
+  const spacer = new view.MutationObserver(refresh);
+  spacer.observe(scroller, { attributes: true, attributeFilter: ['data-review-overflow'] });
+  const observer = new view.ResizeObserver(() => {
+    onScroll();
+    // Resizing can put a focused field below the viewport. Never pull the
+    // reader back to that field when they scroll the document themselves.
+    revealFocusedReviewField(rail);
+  });
   observer.observe(scroller);
   return () => {
     if (frame !== 0) view.cancelAnimationFrame(frame);
     view.clearTimeout(settle);
     scroller.removeEventListener('scroll', onScroll);
+    spacer.disconnect();
     observer.disconnect();
   };
+}
+
+/**
+ * A long comment (comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) can be
+ * taller than the overscan. Keep its slot while any of it intersects the band.
+ * Without it the scroll height can shrink and bring the slot back in a loop.
+ */
+export function cardInRailWindow(
+  band: (RailWindow & { readonly heights?: ReadonlyMap<string, number> }) | null | undefined,
+  top: number | null,
+  key: string
+): boolean {
+  if (top === null || !band) return true;
+  return top <= band.bottom && (top >= band.top || top + (band.heights?.get(key) ?? 0) >= band.top);
 }

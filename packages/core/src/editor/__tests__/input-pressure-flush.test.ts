@@ -16,8 +16,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { editors, INLINE_PICTURE, open } from './drawing-paste-fixture.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
-import { mount, paragraph, putCaret } from './paginated-surface-fixtures.ts';
+import { mount, paragraph, putCaret, stubInputPending } from './paginated-surface-fixtures.ts';
 
 afterEach(() => {
   document.getSelection()?.removeAllRanges();
@@ -25,19 +26,6 @@ afterEach(() => {
 
 function tick(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/** Queued browser input, for as long as the returned restore has not run. */
-function stubInputPending(): () => void {
-  const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'scheduling');
-  Object.defineProperty(window.navigator, 'scheduling', {
-    configurable: true,
-    value: { isInputPending: () => true },
-  });
-  return () => {
-    if (descriptor) Object.defineProperty(window.navigator, 'scheduling', descriptor);
-    else delete (window.navigator as Navigator & { scheduling?: unknown }).scheduling;
-  };
 }
 
 /**
@@ -285,4 +273,64 @@ describe('the deferral lane stays off outside its two conditions', () => {
       restorePressure();
     }
   });
+});
+
+describe('navigation after a composition before an inline picture', () => {
+  for (const extend of [false, true]) {
+    test(`${extend ? 'Shift+' : ''}ArrowLeft uses the composed text before the deferred paint`, async () => {
+      const { surface, container } = await open(
+        `<w:p>${INLINE_PICTURE}<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p>`
+      );
+      const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+      const selection = document.getSelection()!;
+      const restore = stubInputPending();
+      try {
+        pages.focus();
+        putCaret(surface, 0);
+        const compose = (type: string, data = '') => {
+          const event = new CompositionEvent(type, { bubbles: true });
+          Object.defineProperty(event, 'data', { value: data });
+          pages.dispatchEvent(event);
+        };
+        const input = (node: Text, data: string, at: number) => {
+          node.insertData(at, data);
+          selection.setBaseAndExtent(node, at + data.length, node, at + data.length);
+          pages.dispatchEvent(
+            new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data })
+          );
+          compose('compositionend', data);
+        };
+        compose('compositionstart');
+        const text = document.createTextNode('');
+        pages.querySelector('.docx-inline-drawing-advance')!.before(text);
+        input(text, '카', 0);
+        compose('compositionstart');
+        input(text, '노', 1);
+        pages.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            bubbles: true,
+            cancelable: true,
+            key: 'ArrowLeft',
+            shiftKey: extend,
+          })
+        );
+
+        expect(selection.focusNode?.textContent).toBe('카노');
+        expect(selection.focusOffset).toBe(1);
+        expect(selection.anchorOffset).toBe(extend ? 2 : 1);
+        await tick();
+        expect(surface.state().selection.head.offset).toBe(1);
+        if (!extend) {
+          compose('compositionstart');
+          input(selection.focusNode as Text, '부', selection.focusOffset);
+          surface.flushPendingInput();
+          expect(surface.session.bodyText()).toBe('카부노\uFFFC tail');
+        }
+      } finally {
+        restore();
+        for (const editor of editors.splice(0)) editor.destroy();
+        container.remove();
+      }
+    });
+  }
 });

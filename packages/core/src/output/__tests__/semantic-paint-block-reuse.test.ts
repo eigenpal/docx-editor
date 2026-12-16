@@ -33,6 +33,26 @@ describe('equalBlockElement', () => {
     expect(equalBlockElement(previous, fragment('p2', 10), [])).toBeUndefined();
   });
 
+  test('record key order may change but a missing own field still repaints', () => {
+    const block = fragment('p1', 10);
+    const painted = element();
+    const previous = new Map([[{ ...block, extra: { a: 0, b: undefined } }, painted]]);
+    expect(
+      equalBlockElement(
+        previous,
+        { ...block, extra: { b: undefined, a: 0 } } as BlockFragmentRecord,
+        []
+      )
+    ).toBe(painted);
+    expect(
+      equalBlockElement(
+        previous,
+        { ...block, extra: { a: 0, c: undefined } } as BlockFragmentRecord,
+        []
+      )
+    ).toBeUndefined();
+  });
+
   test('an element already in use is not handed out twice', () => {
     const painted = element();
     const previous = new Map([[fragment('p1', 10), painted]]);

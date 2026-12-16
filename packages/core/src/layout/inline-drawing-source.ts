@@ -1,3 +1,4 @@
+import { DRAWING, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import { sameResourceSubstrate } from './package-resource-substrate.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { drawingInputsUnchangedByParagraphEdit } from './drawing-paragraph-change.ts';
@@ -46,6 +47,7 @@ import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { walkDrawingAtoms } from './drawing-inline-walk.ts';
 import { markTurnedFloats, rememberMarkedFloats } from './turned-float-layout.ts';
+import { unwrapZeroHeightObjects, zeroHeightLegacyShapesWrap } from './zero-height-line-wrap.ts';
 import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { framedTokenJoin } from './framed-token.ts';
@@ -136,6 +138,23 @@ const EMPTY_ATOMS: ReadonlyMap<string, OoxmlNode> = new Map();
 /** Containers at least this wide compose from child memos instead of being one entry. */
 const ATOM_COMPOSE_CHILD_THRESHOLD = 16;
 const MAX_ATOM_COMPOSE_DEPTH = 32;
+
+const drawingFreeLists = new WeakSet<readonly OoxmlNode[]>();
+
+/** No w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) or legacy
+ * equivalent can wrap these blocks. For w:tbl (CT_Tbl, §17.4.37)
+ * trust only a complete scan of the table, including nested cells. */
+export function knownDrawingFreeBlocks(blocks: readonly OoxmlNode[]): boolean {
+  if (drawingFreeLists.has(blocks)) return true;
+  for (const block of blocks) {
+    if (block.kind === 'paragraph' && !(paragraphContentFlags(block) & DRAWING)) continue;
+    if (block.kind !== 'table') return false;
+    const facts = subtreeDrawingAtomMemos.get(block);
+    if (!facts || facts.visited > MAX_PART_SCAN_ELEMENTS || facts.atoms.size) return false;
+  }
+  drawingFreeLists.add(blocks);
+  return true;
+}
 
 function subtreeDrawingAtoms(node: OoxmlNode, composeDepth: number): SubtreeDrawingAtoms {
   const cached = subtreeDrawingAtomMemos.get(node);
@@ -369,11 +388,25 @@ function createPartDrawingContextSlot(options: {
   const stylesPart = stylesPartOf(pkg);
   const atomIdentities = drawingAtomIdentities(part);
   const turnedFloats = turnedFloatsApply(pkg);
-  const atomProjections = markTurnedFloats(
-    indexInlineDrawingProjectionsInPart(part, packageDrawingProjectionContext(pkg, ownerPartName)),
-    atomIdentities,
-    turnedFloats
-  );
+  const wrapLegacyShapes = zeroHeightLegacyShapesWrap(pkg);
+  const layoutProjections = (
+    source: OoxmlPart,
+    sourcePkg: OoxmlPackage,
+    atoms: ReadonlyMap<string, OoxmlNode> | null
+  ) =>
+    markTurnedFloats(
+      unwrapZeroHeightObjects(
+        indexInlineDrawingProjectionsInPart(
+          source,
+          packageDrawingProjectionContext(sourcePkg, ownerPartName)
+        ),
+        atoms,
+        wrapLegacyShapes
+      ),
+      atoms,
+      turnedFloats
+    );
+  const atomProjections = layoutProjections(part, pkg, atomIdentities);
   rememberMarkedFloats(part, atomProjections);
   /** A compatible next part lays out with this slot's marked projections too. */
   const keepsLayout = (nextPart: OoxmlPart): true => {
@@ -555,6 +588,7 @@ function createPartDrawingContextSlot(options: {
   };
 
   const drawingTokenForParagraph = (paragraph: OoxmlNode): string => {
+    if (!(paragraphContentFlags(paragraph) & DRAWING)) return '';
     const cached = drawingTokensByParagraph.get(paragraph);
     if (cached?.resourceEpoch === resourceEpoch) return cached.token;
     const atoms = atomsWithHostedStories(paragraph);
@@ -588,7 +622,8 @@ function createPartDrawingContextSlot(options: {
       const nextTheme = createPackageShapeThemeResolvers(nextPkg);
       if (nextTheme.cacheToken !== theme.cacheToken) return false;
       if (diagramPartsToken(nextPkg) !== diagramToken) return false;
-      // A new compatibility mode can turn the layout of quarter-turned floats on or off.
+      // A settings-only edit can change wrapping without replacing any drawing node.
+      if (zeroHeightLegacyShapesWrap(nextPkg) !== wrapLegacyShapes) return false;
       if (turnedFloatsApply(nextPkg) !== turnedFloats) return false;
       if (nextPart === part && stylesPartOf(nextPkg) === stylesPart) {
         lastCompatiblePart = nextPart;
@@ -620,14 +655,7 @@ function createPartDrawingContextSlot(options: {
           return keepsLayout(nextPart);
         }
       }
-      const nextProjections = markTurnedFloats(
-        indexInlineDrawingProjectionsInPart(
-          nextPart,
-          packageDrawingProjectionContext(nextPkg, ownerPartName)
-        ),
-        nextAtomIdentities,
-        turnedFloats
-      );
+      const nextProjections = layoutProjections(nextPart, nextPkg, nextAtomIdentities);
       if (nextProjections.size !== atomProjections.size) return false;
       for (const [atomId, projection] of atomProjections) {
         const next = nextProjections.get(atomId);

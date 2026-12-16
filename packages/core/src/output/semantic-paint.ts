@@ -1,4 +1,10 @@
-import { paintedFontFamily } from './semantic-paint-font-family.ts';
+import {
+  movedPageBodies,
+  retainPageTargets,
+  retainedPaints,
+  type RetainedPage,
+} from './semantic-paint-retained.ts';
+import { applyRunFaceStyle, textRunBox } from './semantic-paint-run-face.ts';
 import {
   applySyntheticBoldSpacing,
   fieldAnchorStart,
@@ -24,15 +30,14 @@ import {
 import type { TableRowFragmentRecord } from '../layout/semantic-records.ts';
 import { applyRevisionPresentation } from './semantic-paint-revisions.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
+import { lineBox } from './semantic-paint-line-box.ts';
 import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
 import { listMarkerGlyphBand } from './semantic-paint-list-marker-glyph.ts';
 import { setFurnitureText } from './semantic-paint-furniture-text.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
 import { paintRunBorders } from './semantic-paint-run-borders.ts';
-import { isRunKerningEnabled, kernsText } from '../layout/run-kerning.ts';
 import { automaticGapFillAfter, paintAutomaticGapFill } from './semantic-paint-automatic-gap.ts';
-import { HIGHLIGHT_COLOR_HEX } from './semantic-paint-highlight-colors.ts';
 import {
   applyTabAdvanceUnderline,
   mountRunText,
@@ -65,12 +70,8 @@ import {
 
 /* eslint-disable max-lines -- paint seam; note areas live in semantic-paint-notes.ts */
 
-import {
-  baselineShiftPtOf,
-  glyphSizeFactorOf,
-  TAB_LEADER_GLYPH,
-} from '@docx-editor.dev/core/layout';
-import { isolatePageFromHost } from './page-host-isolation.ts';
+import { TAB_LEADER_GLYPH } from '@docx-editor.dev/core/layout';
+import { markDenseTablePages, pageFrame, updatePageFrame } from './semantic-page-frame.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { spanLanguage, styleForFontSlot } from '../layout/script-itemization.ts';
 import {
@@ -97,15 +98,18 @@ import type {
   PageRecord,
   ParagraphBorderStrokeRecord,
   ParagraphFragmentRecord,
-  ResolvedRunStyle,
   SemanticLayout,
   SpanLinkRecord,
   StyleSpanRecord,
   TableCellFragmentRecord,
   TableFragmentRecord,
 } from '@docx-editor.dev/core/layout';
+import { positioned, positionedCell } from './semantic-paint-positioned.ts';
 import { paintPageNoteAreas } from './semantic-paint-notes.ts';
-import { paintContentControlChrome } from './semantic-paint-content-controls.ts';
+import {
+  paintContentControlChrome,
+  contentControlChromeKey,
+} from './semantic-paint-content-controls.ts';
 import {
   paintPageChangeBars,
   reconcilePageChangeBars,
@@ -141,7 +145,6 @@ import { mountEquationForSpan } from './semantic-paint-equation.ts';
 import { applyEquationRevision } from './semantic-paint-equation.ts';
 import { prepareTextPaintHost } from './semantic-paint-line-end-whitespace.ts';
 import { lineEndBlankWidth, paintLineEndBlank } from './semantic-paint-line-end-blank.ts';
-import { applyTextOutline } from './semantic-paint-text-outline.ts';
 
 /**
  * When a field's result is drawn on its grey block, following the standard View option.
@@ -354,9 +357,8 @@ export interface PaintOptions {
   /**
    * On-demand content-control boundary chrome (show-all and/or caret-entry).
    *
-   * Furniture only — never contributes layout records or changes page geometry. Omitted or
-   * empty means no control chrome is painted. Folded into the paint-reuse key so a toggle
-   * rebuilds furniture without a layout pass.
+   * Control widgets and boundaries sit above the sheet. A toggle updates that layer
+   * without changing page geometry or detaching editable text.
    */
   readonly contentControlChrome?: {
     readonly showAll?: boolean;
@@ -551,80 +553,6 @@ function appendAnchoredDrawingsForRecords(
 const HEX = /^[0-9A-Fa-f]{6}$/;
 
 /**
- * Face / box styles only — decorations are applied separately so underline and strike can
- * live on independent nested layers without sharing style/colour/thickness.
- */
-function applyRunFaceStyle(
-  element: HTMLElement,
-  style: ResolvedRunStyle,
-  ctx: PaintContext,
-  text = ''
-): void {
-  const css = element.style;
-  const scale = ctx.scale;
-  applyTextOutline(css, style, scale);
-  // Super/subscript draw at the shared reduced size — the same reduction the measurer applies, so
-  // the painted glyphs match the advance layout reserved. Painting them full size while
-  // measuring them small made every line containing one slightly too wide.
-  const sizeFactor = glyphSizeFactorOf(style);
-  css.fontSize = `${style.fontSizePt * sizeFactor * scale}px`;
-  css.fontWeight = style.bold ? 'bold' : 'normal'; // Explicit, never inherited from the host:
-  css.fontStyle = style.italic ? 'italic' : 'normal'; // Part 1, 17.3.2.1 and Part 1, 17.3.2.16.
-  const fontFamily = paintedFontFamily(style, text, ctx);
-  if (fontFamily) css.fontFamily = fontFamily;
-  // No family: the engine sheet states the measurer's fallback face (painted-text-sheet.ts).
-  if (style.color && HEX.test(style.color)) css.color = `#${style.color}`;
-  const highlight = style.highlight ? HIGHLIGHT_COLOR_HEX.get(style.highlight) : undefined;
-  if (highlight) {
-    css.backgroundColor = highlight;
-    // Marked so dark mode can counter-invert it: a highlight keeps its authored colour in
-    // dark mode, and the lightness inversion turns yellow into a near-black bar.
-    element.dataset.highlight = style.highlight ?? '';
-  } else if (style.shading && HEX.test(style.shading)) {
-    // Highlight overrides character shading; only paint `w:shd` when no recognised highlight.
-    css.backgroundColor = `#${style.shading}`;
-    // Automatic text takes white on dark shading and black on light, over any paragraph's.
-    if (!css.color) css.color = automaticTextCss(style.shading);
-  }
-  css.textTransform = style.caps ? 'uppercase' : 'none';
-  css.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
-  css.fontVariant = style.smallCaps ? 'small-caps' : 'normal';
-  // Super/subscript shift with a RELATIVE offset, not `vertical-align`. Vertical alignment
-  // grows the line box to contain the raised glyph, which pushes a line's selection band
-  // past the line layout published and over its neighbour. A relative offset moves the
-  // glyph without touching the box, so the band still tiles.
-  const shiftPt = baselineShiftPtOf(style);
-  if (shiftPt !== 0) {
-    css.position = 'relative';
-    css.top = `${-shiftPt * scale}px`;
-  }
-  if (style.characterSpacingPt !== 0) css.letterSpacing = `${style.characterSpacingPt * scale}px`;
-  if (style.horizontalScalePercent !== 100) {
-    // `w:w` stretches glyphs horizontally, and a transform does not change the space the
-    // element occupies — so the stretched glyphs, and the selection band drawn over them,
-    // spilled across the following run. The reserved advance is given explicitly (layout
-    // already scaled it) and the transform fills it.
-    css.transformOrigin = 'left';
-    css.transform = `scaleX(${style.horizontalScalePercent / 100})`;
-  }
-}
-
-function positioned(
-  document: Document,
-  tag: string,
-  box: { x: number; y: number; width: number; height: number },
-  scale: number
-): HTMLElement {
-  const element = document.createElement(tag);
-  element.style.position = 'absolute';
-  element.style.left = `${box.x * scale}px`;
-  element.style.top = `${box.y * scale}px`;
-  element.style.width = `${box.width * scale}px`;
-  element.style.height = `${box.height * scale}px`;
-  return element;
-}
-
-/**
  * Draw a span as the tracked change it is.
  *
  * Applied to the run BOX rather than the inner text layers: `w:u` and `w:strike` already own
@@ -693,17 +621,17 @@ function paintSpan(
   bandHeightPt: number,
   extraLeadingPt: number
 ): HTMLElement {
-  const element = document.createElement('span');
   // Ink resolves the face through the span's font slot; `span.style` itself stays the
   // run's full resolution for every consumer that reads formatting rather than glyphs.
   const faceStyle = styleForFontSlot(span.style, span.fontSlot);
   if (span.unsupported)
     return paintUnsupportedContent(document, span.unsupported, span.box, ctx.scale);
   if (span.equation) {
+    const element = document.createElement('span');
     if (!ctx.unbound) {
-      element.dataset.paragraphId = span.range.paragraphId;
-      element.dataset.start = String(span.range.start);
-      element.dataset.end = String(span.range.end);
+      element.setAttribute('data-paragraph-id', span.range.paragraphId);
+      element.setAttribute('data-start', String(span.range.start));
+      element.setAttribute('data-end', String(span.range.end));
     }
     applyRunFaceStyle(element, faceStyle, ctx);
     mountEquationForSpan(document, element, span.equation, ctx, (run, style) =>
@@ -712,28 +640,7 @@ function paintSpan(
     applyEquationRevision(document, element, span, ctx);
     return element;
   }
-  element.className = 'layout-run layout-run-text';
-  // Each run is its OWN box, aligned on the baseline.
-  //
-  // The browser draws a selection band to the box it finds, and a plain inline shares the
-  // line box with everything else on the line — so a line mixing 8pt and 36pt highlighted
-  // as one slab as tall as the largest run. An inline-block gives every run a box of its
-  // own size, so the band steps with the text.
-  element.style.display = 'inline-block';
-  element.style.verticalAlign = 'baseline';
-  // THE BAND IS THE BOX; `extraLeadingPt` IS SPACE ABOVE THE GLYPHS INSIDE IT.
-  //
-  // Auto/atLeast extras live BELOW the glyph band (line padding-bottom in `paintLine`).
-  // Exact centering (and any other above-band) is padding-top here. Sizing the run by
-  // `line-height` alone leaves CSS to split leading in half and drift off `line.baseline`.
-  //
-  // Growing the line-height instead of padding is wrong for selection too: the browser
-  // paints the native selection to the INNER LINE BOX, so a box shorter than its own
-  // line-height bled highlight into the line below.
-  element.style.boxSizing = 'border-box';
-  element.style.height = `${bandHeightPt * ctx.scale}px`;
-  element.style.paddingTop = `${extraLeadingPt * ctx.scale}px`;
-  element.style.lineHeight = `${(bandHeightPt - extraLeadingPt) * ctx.scale}px`;
+  const element = textRunBox(document, faceStyle, ctx, span.text, bandHeightPt, extraLeadingPt);
   // ADDRESSABLE ONLY IF IT OWNS OFFSETS. Selection maps through `data-paragraph-id` +
   // `data-start` and reads an endpoint as `start + textContent.length`, so a span whose
   // painted text is wider than its model range hands back an offset the paragraph does not
@@ -744,18 +651,16 @@ function paintSpan(
   // either side. An ordinary `w:tab` keeps its address; it does occupy an offset.
   if (span.range.end > span.range.start) {
     if (!ctx.unbound) {
-      element.dataset.paragraphId = span.range.paragraphId;
-      element.dataset.start = String(span.range.start);
-      element.dataset.end = String(span.range.end);
+      element.setAttribute('data-paragraph-id', span.range.paragraphId);
+      element.setAttribute('data-start', String(span.range.start));
+      element.setAttribute('data-end', String(span.range.end));
     }
   } else {
     element.setAttribute('aria-hidden', 'true');
     element.contentEditable = 'false';
   }
-  applyRunFaceStyle(element, faceStyle, ctx, span.text);
   applyRunProofing(element, span);
   applySyntheticBoldSpacing(element, span, ctx.scale);
-  if (!kernsText(faceStyle, span.text)) element.style.fontKerning = 'none';
   applyFieldShading(element, span, ctx);
   applyRevisionPresentation(element, span, ctx);
   const textHost = prepareTextPaintHost(document, element, span, ctx.scale);
@@ -922,44 +827,12 @@ function paintHyperlinkAnchor(
 function paintLine(
   document: Document,
   line: LineRecord,
+  origin: ParagraphFragmentRecord['box'],
   ctx: DrawingPaintHostContext,
   paragraphRtl = false,
   emptyStyle = DEFAULT_RUN_STYLE
 ): HTMLElement {
   const scale = ctx.scale;
-  const element = document.createElement('div');
-  element.className = 'docx-line layout-line';
-  element.dataset.lineId = line.id;
-  if (!ctx.unbound) element.dataset.paragraphId = line.range.paragraphId;
-  element.style.position = 'absolute';
-  element.style.top = `${line.box.y * scale}px`;
-  // Alignment is baked into the geometry, not re-derived here: `contentX` IS the line's left
-  // edge, so centred and right-aligned lines start where layout put them — including an empty
-  // one, whose <br> caret anchor would otherwise sit at the margin.
-  element.style.left = `${line.contentX * scale}px`;
-  element.style.height = `${line.box.height * scale}px`;
-  // Each run keeps its OWN box, which is how a mixed-size line should highlight: an 8pt
-  // run gets an 8pt band and a 36pt run a 36pt one, stepped.
-  // Forcing the line's height onto every run instead paints one uniform slab.
-  //
-  // Kill the anonymous line strut that inherits the host page's 16px font-size. That strut
-  // shoved baseline-aligned inline-block runs a couple of pixels down, so character shading
-  // / highlight backgrounds sat below the paragraph shading band (which uses line-box
-  // geometry). `font-size: 0` removes the strut; the published line height is applied as an
-  // explicit pixel line-height. Child runs keep their own font sizes and `vertical-align:
-  // baseline`, so mixed-size and superscript/subscript (relative offset) still work.
-  element.style.fontSize = '0';
-  element.style.whiteSpace = 'pre';
-  // ONE UNBROKEN RULE ACROSS THE LINE. Every run is its own inline-block, so each run's
-  // trailing space ends a line box of its own, and the browser default skips decoration at
-  // line edges and around descenders. A document underline crosses both. Both properties
-  // inherit, so the line sets them once for every run and decoration layer inside it.
-  element.style.setProperty('text-decoration-skip-ink', 'none');
-  element.style.setProperty('text-decoration-skip-spaces', 'none');
-  // A raised superscript or a tall glyph draws outside the line box rather than being
-  // clipped at it; the box governs spacing and the selection band, not what is visible.
-  element.style.overflow = 'visible';
-
   // Justified lines carry their slack in the gaps BETWEEN spans. Inline flow has no gaps,
   // so each span receives its own published advance below — as `word-spacing` stretching its
   // own trailing space where that is safe, and as a margin on the next span otherwise (see
@@ -975,19 +848,12 @@ function paintLine(
   // itself they drifted: the text moved onto the published baseline while the marker
   // beside it stayed half a leading higher.
   const leading = line.leading ?? 0;
-  const glyphBand = Math.min(
-    Math.max(
-      leading,
-      ...line.spans.map((span) => span.box.height + leading),
-      // Empty lines use the paragraph mark's depth, excluding trailing spacing.
-      emptyLineBand(line)
-    ),
-    line.box.height
-  );
-  const trailing = Math.max(0, line.box.height - glyphBand);
-  element.style.boxSizing = 'border-box';
-  element.style.paddingBottom = `${trailing * scale}px`;
-  element.style.lineHeight = `${(line.box.height - trailing) * scale}px`;
+  let deepest = Math.max(leading, emptyLineBand(line));
+  for (const span of line.spans) deepest = Math.max(deepest, span.box.height + leading);
+  const trailing = Math.max(0, line.box.height - deepest);
+  const element = lineBox(document, line, origin, scale, trailing);
+  element.setAttribute('data-line-id', line.id);
+  if (!ctx.unbound) element.setAttribute('data-paragraph-id', line.range.paragraphId);
   // Consecutive spans of the SAME link share one anchor, so a link that spans several
   // formatting runs on one line is one `<a>` — one focus stop, one hover target, one thing
   // a screen reader announces. A link that WRAPS gets one anchor per line, which is the
@@ -1004,15 +870,18 @@ function paintLine(
   // it always was. A resolved display mode draws two paragraphs on the join line and each
   // counts its offsets from zero, so a plain numeric sort interleaved the two halves' images
   // and flushed a spacer for the wrong one.
-  const segmentRank = new Map<string, number>();
-  for (const [rank, segment] of lineSegments(line).entries()) {
-    segmentRank.set(segment.paragraphId, rank);
+  const segments = line.drawings?.length ? lineSegments(line) : undefined;
+  const segmentRank = segments && segments.length > 1 ? new Map<string, number>() : undefined;
+  if (segmentRank && segments) {
+    for (const [rank, segment] of segments.entries()) segmentRank.set(segment.paragraphId, rank);
   }
-  const rankOf = (paragraphId: string): number => segmentRank.get(paragraphId) ?? 0;
-  const inlineDrawings = [...(line.drawings ?? [])].sort(
-    (left, right) =>
-      rankOf(left.paragraphId) - rankOf(right.paragraphId) || left.start - right.start
-  );
+  const rankOf = (paragraphId: string): number => segmentRank?.get(paragraphId) ?? 0;
+  const inlineDrawings = line.drawings?.length
+    ? [...line.drawings].sort(
+        (left, right) =>
+          rankOf(left.paragraphId) - rankOf(right.paragraphId) || left.start - right.start
+      )
+    : [];
   let nextInlineDrawing = 0;
   // Shaped spans are placed relative to where inline flow (spans and spacers) left them.
   const bidi =
@@ -1198,27 +1067,27 @@ function paintLine(
   }
   // Past the end of the LAST segment, so a trailing image in either half still flushes.
   appendDrawingAdvancesBefore(
-    lineSegments(line)[lineSegments(line).length - 1]?.paragraphId ?? line.range.paragraphId,
+    segments?.at(-1)?.paragraphId ?? line.range.paragraphId,
     Number.POSITIVE_INFINITY
   );
   appendEmptyLineAnchor(element, line, scale, emptyStyle, (style) =>
     applyRunFaceStyle(element, style, ctx)
   );
 
-  const lineOrigin = Object.freeze({
-    x: line.contentX,
-    y: line.box.y,
-    width: line.box.width,
-    height: line.box.height,
-  });
   fills?.mount(element);
   paintRunBorders(document, element, line, scale);
   if (ctx.showParagraphMarks && line.manualBreakAfter)
     paintManualLineBreak(document, line, element, scale, ctx.revisionStyles, paragraphRtl, {
       textAsAttribute: ctx.furnitureTextAsAttribute,
     });
-  const drawingCtx = drawingContextOf(asResolvedPaintContext(ctx));
   if (line.drawings && line.drawings.length > 0) {
+    const drawingCtx = drawingContextOf(asResolvedPaintContext(ctx));
+    const lineOrigin = Object.freeze({
+      x: line.contentX,
+      y: line.box.y,
+      width: line.box.width,
+      height: line.box.height,
+    });
     for (const painted of paintInlineDrawingsOnLine(
       document,
       line,
@@ -1241,6 +1110,7 @@ function interSpanGapBefore(
   if (index <= 0 || index >= line.spans.length) return 0;
   const previous = line.spans[index - 1]!;
   const current = line.spans[index]!;
+  if (!line.drawings?.length) return paintedGapBetween(previous, current);
   // A drawing occupies this gap exactly when its spacer is FLUSHED between these two spans,
   // so the test is the same reader-order window `appendDrawingAdvancesBefore` walks: rank
   // first, then offset. Matching the raw offset alone was wrong twice on a resolved join
@@ -1268,14 +1138,15 @@ const EMPTY_TOC_HINT_MAX_PT = 8.25;
 function paintFragment(
   document: Document,
   fragment: ParagraphFragmentRecord,
-  ctx: DrawingPaintHostContext
+  ctx: DrawingPaintHostContext,
+  origin?: { readonly x: number; readonly y: number }
 ): HTMLElement {
   const scale = ctx.scale;
-  const element = positioned(document, 'div', fragment.box, scale);
+  const element = positioned(document, 'div', fragment.box, scale, origin);
   element.className = 'docx-paragraph-fragment layout-paragraph';
   if (fragment.clipToBox) element.style.overflow = 'hidden';
-  if (!ctx.unbound) element.dataset.paragraphId = fragment.paragraphId;
-  element.dataset.fragmentIndex = String(fragment.fragmentIndex);
+  if (!ctx.unbound) element.setAttribute('data-paragraph-id', fragment.paragraphId);
+  element.setAttribute('data-fragment-index', String(fragment.fragmentIndex));
   if (!ctx.unbound) applyParagraphFormatAnchor(element, fragment);
   // Generated TOC rows take the caret, so they stay editable to the browser: a keystroke there
   // fires `beforeinput`, and the engine refuses the write with its reason instead of the
@@ -1318,24 +1189,21 @@ function paintFragment(
     }
   }
   const lineElements: HTMLElement[] = [];
+  const revision = ctx.revisionMarkup && formatRevisionOf(fragment.props);
+  const lineContext = revision ? { ...ctx, paragraphFormatRevision: revision } : ctx;
+  const rtl = paragraphIsRtl(fragment.props);
   for (const line of fragment.lines) {
     const painted = paintLine(
       document,
       line,
-      ctx.revisionMarkup && formatRevisionOf(fragment.props)
-        ? { ...ctx, paragraphFormatRevision: formatRevisionOf(fragment.props)! }
-        : ctx,
-      paragraphIsRtl(fragment.props),
+      fragment.box,
+      lineContext,
+      rtl,
       fragment.emptyParagraphStyle
     );
     if (fragment.markFormatRevision && line === fragment.lines[fragment.lines.length - 1]) {
       applyParagraphFormatAnchor(painted, fragment, true);
     }
-    // Line boxes are page-relative; inside a fragment they are drawn relative to it —
-    // BOTH axes. The fragment box already carries the x origin (indent, or a table cell's
-    // content edge), so an absolute left here would count that origin twice.
-    painted.style.top = `${(line.box.y - fragment.box.y) * scale}px`;
-    painted.style.left = `${(line.contentX - fragment.box.x) * scale}px`;
     element.append(painted);
     lineElements.push(painted);
   }
@@ -1379,13 +1247,11 @@ function paintListMarker(
   const picture = paintListMarkerPicture(document, fragment, resolved);
   if (picture) return picture;
   const { leading, glyphBand, trailing } = listMarkerGlyphBand(fragment);
-  const element = positioned(document, 'span', marker.box, scale);
+  const element = positioned(document, 'span', marker.box, scale, fragment.box);
   element.className = 'docx-list-marker';
   element.dataset.docxMarker = '';
   element.setAttribute('contenteditable', 'false');
   element.setAttribute('aria-hidden', 'true');
-  element.style.left = `${(marker.box.x - fragment.box.x) * scale}px`;
-  element.style.top = `${(marker.box.y - fragment.box.y) * scale}px`;
   element.style.display = 'block';
   element.style.overflow = 'visible';
   element.style.whiteSpace = 'pre';
@@ -1422,7 +1288,7 @@ function paintTabLeader(
   fragment: ParagraphFragmentRecord,
   line: LineRecord,
   span: StyleSpanRecord,
-  ctx: PaintContext
+  ctx: DrawingPaintHostContext
 ): HTMLElement | null {
   const glyph = span.tabLeader ? TAB_LEADER_GLYPH.get(span.tabLeader) : undefined;
   if (!glyph || span.box.width <= 0) return null;
@@ -1500,7 +1366,11 @@ function paintTabLeader(
     advancePt
   );
   glyphs.style.marginLeft = `${pattern.offsetPt * scale}px`;
-  glyphs.textContent = glyph.repeat(pattern.count); // SAFE: textContent, never innerHTML
+  // ECMA-376 Part 1 §17.3.1.37 w:tab (CT_TabStop), §17.18.85 leader (ST_TabTlc).
+  // Both w:tab (CT_Empty, §17.3.3.32) and w:ptab (CT_PTab, §17.3.3.23,
+  // ST_PTabLeader §17.18.72) can have leaders. A text node for the leader
+  // can interrupt composition at the start of the line.
+  setFurnitureText(glyphs, glyph.repeat(pattern.count), ctx.furnitureTextAsAttribute);
   // No tracking on top of the glyph's own advance — the leader is plain repeated
   // punctuation, and inherited letter-spacing would re-space it.
   glyphs.style.letterSpacing = '0';
@@ -1520,11 +1390,9 @@ function paintParagraphShading(
   scale: number
 ): HTMLElement {
   const box = fragment.shadingBox!;
-  const band = positioned(document, 'div', box, scale);
+  const band = positioned(document, 'div', box, scale, fragment.box);
   band.className = 'docx-paragraph-shading';
   band.setAttribute('aria-hidden', 'true');
-  band.style.left = `${(box.x - fragment.box.x) * scale}px`;
-  band.style.top = `${(box.y - fragment.box.y) * scale}px`;
   band.style.backgroundColor = `#${fragment.shading}`;
   return band;
 }
@@ -1585,6 +1453,7 @@ import { paintPageBorderFrame } from './page-border-paint.ts';
 import { applyCellBorders } from './semantic-paint-table-borders.ts';
 import { markTrackedRow } from './table-row-revision-paint.ts';
 import { changedPageParts } from './semantic-paint-page-diff.ts';
+import { updatePageCountText } from './semantic-paint-page-count.ts';
 import { replaceHeaderFooterLayer } from './semantic-paint-hf-adopt.ts';
 import { tableCellContentHost } from './table-cell-text-direction-paint.ts';
 import { paintTableSpacingLayers } from './table-spacing-shading-paint.ts';
@@ -1596,31 +1465,17 @@ function paintTableCell(
   ctx: DrawingPaintHostContext
 ): HTMLElement {
   const scale = ctx.scale;
-  const cellElement = positioned(document, 'div', cell.box, scale);
-  cellElement.className = 'docx-table-cell';
-  cellElement.style.left = `${(cell.box.x - rowBox.x) * scale}px`;
-  cellElement.style.top = `${(cell.box.y - rowBox.y) * scale}px`;
-  cellElement.style.boxSizing = 'border-box';
-  cellElement.style.overflow = 'visible';
-  // Cell identity in the DOM, so a gesture or a highlight can name the cell it is over
-  // without re-deriving the grid from geometry.
-  cellElement.dataset.cellId = cell.id;
-  cellElement.dataset.gridColumn = String(cell.gridColumn);
-  cellElement.dataset.gridSpan = String(cell.gridSpan);
-  if (cell.rowSpan && cell.rowSpan > 1) {
-    cellElement.dataset.rowSpan = String(cell.rowSpan);
-  }
+  const cellElement = positionedCell(document, cell, rowBox, scale);
+  cellElement.setAttribute('data-cell-id', cell.id);
 
   // Continuation cells stay in the tree for grid bookkeeping but paint nothing.
   if (cell.paintInert || cell.vMergeContinue) {
     cellElement.dataset.vMergeContinue = 'true';
-    cellElement.style.border = 'none';
     cellElement.style.backgroundColor = 'transparent';
     rememberPaintedCell(cellElement, cell, cellElement, undefined, []);
     return cellElement;
   }
 
-  cellElement.style.border = 'none';
   const strokes = applyCellBorders(document, cellElement, cell.borders, scale);
 
   const automatic = paintCellBackground(
@@ -1635,10 +1490,8 @@ function paintTableCell(
   for (const block of cell.blocks) {
     const painted =
       block.kind === 'table'
-        ? paintTableFragment(document, block, blockCtx)
-        : paintFragment(document, block, blockCtx);
-    painted.style.left = `${(block.box.x - cell.box.x) * scale}px`;
-    painted.style.top = `${(block.box.y - cell.box.y) * scale}px`;
+        ? paintTableFragment(document, block, blockCtx, undefined, undefined, cell.box)
+        : paintFragment(document, block, blockCtx, cell.box);
     contentElement.append(painted);
     blocks.push(painted);
   }
@@ -1659,13 +1512,11 @@ function paintTableRow(
   ctx: DrawingPaintHostContext
 ): HTMLElement {
   const scale = ctx.scale;
-  const rowElement = positioned(document, 'div', row.box, scale);
+  const rowElement = positioned(document, 'div', row.box, scale, fragment.box);
   rowElement.className = 'docx-table-row';
   markTrackedRow(rowElement, row, !!ctx.revisionMarkup);
-  rowElement.dataset.rowId = row.id;
+  rowElement.setAttribute('data-row-id', row.id);
   if (row.isHeaderRepeat) rowElement.dataset.headerRepeat = 'true';
-  rowElement.style.left = `${(row.box.x - fragment.box.x) * scale}px`;
-  rowElement.style.top = `${(row.box.y - fragment.box.y) * scale}px`;
   rowElement.style.overflow = 'visible';
   for (const cell of row.cells) {
     rowElement.append(paintTableCell(document, cell, row.box, ctx));
@@ -1678,7 +1529,8 @@ function paintTableFragment(
   fragment: TableFragmentRecord,
   ctx: DrawingPaintHostContext,
   previous?: HTMLElement,
-  moved?: PageMovedRows
+  moved?: PageMovedRows,
+  origin?: { readonly x: number; readonly y: number }
 ): HTMLElement {
   // Rows, cells and cell paragraphs whose paint inputs are unchanged, or moved only, are kept.
   // Gap bands are cut around every cell of the fragment; a band that paints the same is kept.
@@ -1699,10 +1551,10 @@ function paintTableFragment(
   const retained = previous && reflowTableFragment(previous, fragment, repaint);
   if (retained) return retained;
   const scale = ctx.scale;
-  const element = positioned(document, 'div', fragment.box, scale);
+  const element = positioned(document, 'div', fragment.box, scale, origin);
   element.className = 'docx-table-fragment layout-table';
-  element.dataset.tableId = fragment.tableId;
-  element.dataset.fragmentIndex = String(fragment.fragmentIndex);
+  element.setAttribute('data-table-id', fragment.tableId);
+  element.setAttribute('data-fragment-index', String(fragment.fragmentIndex));
   element.style.overflow = 'visible';
   element.append(...paintTableSpacingLayers(document, fragment, scale));
   const rows = new Map<TableRowFragmentRecord, HTMLElement>();
@@ -1768,8 +1620,11 @@ function paintPage(
   /** Filled with the body block elements, so the next pass can repaint one block in place. */
   painted?: { content?: HTMLElement; blocks?: Map<BlockFragmentRecord, HTMLElement> },
   /** Table rows of the previous pass that moved to this page. */
-  movedRows?: MovedTableRows
+  movedRows?: MovedTableRows,
+  incoming?: RetainedPage['blocks']
 ): HTMLElement {
+  const element = pageFrame(document, page, baseOptions, materialize);
+  if (!materialize) return element;
   // Every drawing painted below carries this page's instance key, so a repaint of the
   // page reuses its own already-decoded <img> elements (no per-keystroke flash) without
   // ever stealing a repeated header image from a sibling page.
@@ -1778,25 +1633,6 @@ function paintPage(
     paintInstance: `p${page.index}`,
     tabLeaderOriginXPt: page.contentBox.x - page.box.x,
   };
-  const element = positioned(document, 'div', page.box, options.scale);
-  // The FRAME is never lightness-inverted — flipping it would flip the paper itself. The
-  // sheet keeps the canvas colour its token names and only `.docx-page-content` below is
-  // inverted, so the theme and print rules name that class instead.
-  element.className = 'docx-page';
-  isolatePageFromHost(element);
-  element.dataset.pageIndex = String(page.index);
-  if (options.ariaHidden) {
-    // The painted page is a PICTURE of the document; the editable projection is what
-    // assistive technology reads, so this must not be a second, competing reading order.
-    element.setAttribute('aria-hidden', 'true');
-    element.setAttribute('role', 'presentation');
-  }
-  // A page outside the viewport keeps its SIZE and its place, and nothing else. Scroll
-  // position and page count stay exactly as they would be with everything built, so
-  // scrolling to a page reveals it rather than reflowing the document underneath.
-  element.dataset.materialized = String(materialize);
-  if (!materialize) return element;
-
   // Body anchored records are per-page CONTENT-relative (a page-frame drawing at offset 0
   // publishes paintBounds x/y = -margin). The layer lives on the page element, so the
   // origin is the negated content inset — never page.box, which is absolute and would
@@ -1852,9 +1688,10 @@ function paintPage(
   const moved = movedRows?.page(options.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const block =
-      fragment.kind === 'table'
+      incoming?.get(fragment) ??
+      (fragment.kind === 'table'
         ? paintTableFragment(document, fragment, options, undefined, moved)
-        : paintFragment(document, fragment, options);
+        : paintFragment(document, fragment, options));
     blocks?.set(fragment, block);
     content.append(block);
   }
@@ -1934,37 +1771,6 @@ const PLACEHOLDER_BAND_PT = 30;
 const PLACEHOLDER_DISTANCE_PT = 36;
 
 /**
- * One painted page, retained so an unchanged page never has to be rebuilt.
- *
- * Incremental layout keeps the RECORD of an untouched page identical across revisions —
- * same object, by design — so record identity is a complete reuse test: same record, same
- * materialization, same paint parameters means the element in hand is already exactly what
- * this pass would build. Rebuilding every sheet per commit made the browser restyle the
- * whole document on each keystroke, which at several hundred pages cost more than layout
- * and paint together.
- */
-interface RetainedPage {
-  readonly record: PageRecord;
-  readonly materialized: boolean;
-  readonly element: HTMLElement;
-  /**
-   * The body content layer and its block elements by RECORD, kept so the next pass can
-   * repaint the one block that moved instead of the sheet it sits on. Absent on a page
-   * that was never materialized.
-   */
-  readonly content?: HTMLElement;
-  readonly blocks?: ReadonlyMap<BlockFragmentRecord, HTMLElement>;
-}
-
-interface RetainedPaint {
-  /** Paint parameters folded into reuse: a zoom or a11y change rebuilds every page. */
-  readonly parameters: string;
-  readonly pages: readonly RetainedPage[];
-}
-
-const retainedPaints = new WeakMap<HTMLElement, RetainedPaint>();
-
-/**
  * Forget what a container currently shows, so the next paint rebuilds it from records.
  *
  * Paint reuse assumes the DOM still holds what this module last put there — it keeps a page
@@ -1984,16 +1790,7 @@ export function discardRetainedPaintOf(container: HTMLElement, nodes: readonly N
   if (!retained) return;
   const pages = retained.pages.filter((page) => !nodes.some((node) => page.element.contains(node)));
   if (pages.length === retained.pages.length) retainedPaints.delete(container);
-  else retainedPaints.set(container, { ...retained, pages });
-}
-
-function sameBox(left: PageRecord['box'], right: PageRecord['box']): boolean {
-  return (
-    left.x === right.x &&
-    left.y === right.y &&
-    left.width === right.width &&
-    left.height === right.height
-  );
+  else retainedPaints.set(container, { ...retained, pages, visible: undefined });
 }
 
 const COLUMN_SEPARATOR_CLASS = 'docx-column-separator';
@@ -2018,10 +1815,11 @@ function adoptPageBlocks(
     readonly activeHeaderFooterPageIndex?: number;
     readonly contentControlChrome?: PaintOptions['contentControlChrome'];
   },
-  moved: MovedTableRows | undefined
+  moved: MovedTableRows | undefined,
+  previousBlocks = retained.blocks,
+  incoming?: ReadonlyMap<BlockFragmentRecord, HTMLElement>
 ): RetainedPage | null {
   const content = retained.content;
-  const previousBlocks = retained.blocks;
   if (!content || !previousBlocks || content.parentElement !== retained.element) return null;
   const blockOptions = {
     ...options,
@@ -2033,6 +1831,7 @@ function adoptPageBlocks(
   const pageMoved = moved?.page(blockOptions.tabLeaderOriginXPt);
   for (const fragment of page.fragments) {
     const element =
+      incoming?.get(fragment) ??
       previousBlocks.get(fragment) ??
       equalBlockElement(previousBlocks, fragment, elements) ??
       (fragment.kind === 'table'
@@ -2087,24 +1886,6 @@ function adoptPageBlocks(
   return { record: page, materialized: true, element: retained.element, content, blocks };
 }
 
-function virtualPageShellMatches(
-  retained: RetainedPage,
-  page: PageRecord,
-  scale: number,
-  ariaHidden: boolean
-): boolean {
-  const element = retained.element;
-  return (
-    !retained.materialized &&
-    sameBox(retained.record.box, page.box) &&
-    element.style.left === `${page.box.x * scale}px` &&
-    element.style.top === `${page.box.y * scale}px` &&
-    element.style.width === `${page.box.width * scale}px` &&
-    element.style.height === `${page.box.height * scale}px` &&
-    element.getAttribute('aria-hidden') === (ariaHidden ? 'true' : null)
-  );
-}
-
 /**
  * Paint a whole layout into a container, reusing the pages that did not change.
  *
@@ -2125,7 +1906,7 @@ export function paintSemanticLayout(
  *
  * Internal editor-to-output seam. Standalone consumers use {@link paintSemanticLayout}.
  *
- * The editing surface puts the text of list markers, paragraph and line-break marks, and
+ * The editing surface puts the text of tab leaders, list markers, paragraph and line-break marks, and
  * break labels in an attribute that the engine sheet draws (see `setFurnitureText`). Such a
  * text node near an empty editable line makes the browser lose an input-method composition
  * there (#2227). Standalone paint keeps the text nodes.
@@ -2143,35 +1924,19 @@ export function paintSemanticLayoutWithAuthorSlots(
   adoptPaintedTextSheet(container);
   container.classList.toggle('docx-show-paragraph-marks', options.showParagraphMarks ?? false);
   const chrome = options.contentControlChrome;
-  // `hoverIds` is absent ON PURPOSE — see its doc comment. Including it made a pointer
-  // entering a TOC rebuild every page, which detached the node the gesture started on.
-  const chromeKey = chrome
-    ? `${chrome.showAll === true ? '1' : '0'}:${chrome.activeIds ? [...chrome.activeIds].sort().join(',') : ''}:${chrome.checkedIds ? [...chrome.checkedIds].sort().join(',') : ''}:${chrome.tocControlIds ? [...chrome.tocControlIds].sort().join(',') : ''}:${chrome.suppressedIds ? [...chrome.suppressedIds].sort().join(',') : ''}:${chrome.readOnly === true ? 'ro' : ''}`
-    : '';
+  const chromeKey = contentControlChromeKey(chrome);
   const drawingStrings = options.drawingStrings ?? DEFAULT_DRAWING_PAINT_STRINGS;
   const breakStrings = options.breakMarkStrings ?? DEFAULT_BREAK_MARK_STRINGS;
   const urlRegistry =
     options.imageUrlPort !== undefined
       ? drawingUrlRegistryFor(container, options.imageUrlPort)
       : null;
-  const additionalKey = chrome?.additionalBoundaries
-    ? chrome.additionalBoundaries
-        .flatMap((boundary) =>
-          boundary.fragments.map(
-            (fragment) =>
-              `${boundary.id}:${fragment.pageIndex}:${fragment.box.x}:${fragment.box.y}:${fragment.box.width}:${fragment.box.height}`
-          )
-        )
-        .sort()
-        .join(',')
-    : '';
   const readOnlyKey = options.readOnlyParagraphIds
     ? [...options.readOnlyParagraphIds].sort().join(',')
     : '';
   const emptyTocKey = options.emptyTocPlaceholderIds
     ? [...options.emptyTocPlaceholderIds].sort().join(',')
     : '';
-  const tocKey = chrome?.tocControlIds ? [...chrome.tocControlIds].sort().join(',') : '';
   // Once per paint, from the WHOLE layout, so every page shares one author→slot map and an
   // incremental repaint cannot disagree with a full one.
   const revisionStyles = revisionStyleContextOf(
@@ -2230,47 +1995,56 @@ export function paintSemanticLayoutWithAuthorSlots(
   // registered must not be reused verbatim afterwards. Header/footer occurrence is
   // applied in place (see applyHeaderFooterPaintChrome) so entering a header, or
   // moving the caret across shared furniture copies, does not rebuild body sheets.
-  // Content-control chrome is furniture only, but toggling it must rebuild painted pages
-  // so show-all / caret chrome appear. Hover is the one other exception: it is applied
-  // to the painted nodes in place, because a pointer crossing a region may not move it.
+  // Content controls reconcile independently of the text layer, including
+  // when a caret entering a control changes only its visibility.
   const parameters =
     `${resolved.scale}|${resolved.ariaHidden}|${options.includePartial ?? false}|` +
     `${resolved.fontAlias ? aliasIdentity(resolved.fontAlias) : ''}|` +
     `${resolved.serifHangulFace ? aliasIdentity(resolved.serifHangulFace) : ''}|` +
     `${resolved.defaultFontFamily ?? ''}|` +
-    `cc:${chromeKey}:${additionalKey}|toc:${tocKey}|` +
+    // Reusing a NUMPAGES result (ECMA-376 Part 1 §17.16.5.42) also keeps its shading.
+    // Form fields follow w:doNotShadeFormData (CT_OnOff, §17.15.1.39) independently.
+    `shading:${resolved.fieldShading ?? DEFAULT_FIELD_SHADING}:${resolved.shadeFormFields ?? true}|` +
     `ro:${readOnlyKey}|tocEmpty:${emptyTocKey}|` +
     `${options.imageUrlPort ? 'url' : ''}|` +
     `${drawingPaintStringsCacheToken(drawingStrings)}|` +
-    // The slot map belongs to this paint. A standalone paint derives it from the layout; an
-    // attached surface supplies its stable session map. The key must move when that map moves.
+    // Standalone paints use the whole slot map. A surface reserves stable slots,
+    // so another author can join without invalidating every visible page.
     `markup:${JSON.stringify(options.revisionMarkup)}|facing:${options.facingPages}|rev:${revisionStyleContextKey(revisionStyles)}|cells:${revisionStyleContextKey(revisionCellStyles)}|marks:${options.showParagraphMarks ?? false}|` +
     // A reused page keeps its painted labels, so the labels and the section kinds key reuse.
     `${resolved.breakMarks ? `breaks:${breakMarkStringsCacheToken(breakStrings)}:${resolved.breakMarks.token}|` : ''}` +
     `bars:${resolved.changeBars}:${resolved.changeBarsToggle}|furnitureText:${furnitureText}`;
   const previous = retainedPaints.get(container);
   const parametersUnchanged = previous?.parameters === parameters;
-  const reusable = parametersUnchanged
-    ? new Map(previous.pages.map((entry) => [entry.record, entry]))
-    : null;
-  const previousByIndex = previous
-    ? new Map(previous.pages.map((entry) => [entry.record.index, entry]))
-    : null;
-  // Table rows that move to another page keep their elements, under unchanged parameters only.
-  const movedRows = parametersUnchanged
-    ? createMovedTableRows(previous.pages, layout.pages)
-    : undefined;
-
-  const pages: RetainedPage[] = layout.pages.map((page) => {
+  const chromeChanged = previous?.chromeKey !== chromeKey;
+  // Most passes keep the page order. Only a sparse list (for example after
+  // discarding a browser mutation) needs a lookup by page index.
+  let byIndex: Map<number, RetainedPage> | undefined;
+  const movedRows =
+    parametersUnchanged && previous.records !== layout.pages
+      ? createMovedTableRows(previous.pages, layout.pages)
+      : undefined;
+  const bodies =
+    parametersUnchanged && previous.records.length !== layout.pages.length
+      ? movedPageBodies(previous.pages, layout.pages, options.materialize)
+      : undefined;
+  const pages: RetainedPage[] = layout.pages.map((page, index) => {
     const materialized = options.materialize?.has(page.index) ?? true;
-    const kept = reusable?.get(page);
-    if (kept && kept.materialized === materialized) return kept;
-    const prior = previousByIndex?.get(page.index);
-    if (
-      !materialized &&
-      prior &&
-      virtualPageShellMatches(prior, page, resolved.scale, resolved.ariaHidden)
-    ) {
+    let prior = previous?.pages[index];
+    if (previous && prior?.record.index !== page.index && (prior || byIndex)) {
+      byIndex ??= new Map(previous.pages.map((entry) => [entry.record.index, entry]));
+      prior = byIndex.get(page.index);
+    }
+    if (parametersUnchanged && prior?.record === page && prior.materialized === materialized) {
+      if (materialized && chromeChanged) {
+        paintContentControlChrome(document, prior.element, page, resolved, true);
+        // Keep the sheet, but release any queries for its previous controls.
+        return { ...prior };
+      }
+      return prior;
+    }
+    if (!materialized && prior && !prior.materialized) {
+      updatePageFrame(prior.element, page, resolved, previous, prior.record.box);
       return { record: page, materialized: false, element: prior.element };
     }
     // Same sheet, different text: keep the page and repaint only the blocks, or the header and
@@ -2287,19 +2061,55 @@ export function paintSemanticLayoutWithAuthorSlots(
         paintInstance: `p${page.index}`,
         tabLeaderOriginXPt: page.contentBox.x - page.box.x,
       };
-      const kept =
+      const countChanged = previous?.records.length !== layout.pages.length;
+      const retainedLayer =
         !moved.furniture ||
+        (countChanged && updatePageCountText(prior.element, prior.record, page));
+      if (
+        retainedLayer &&
+        !moved.blocks &&
+        !moved.controls &&
+        !chromeChanged &&
+        prior.content?.parentElement === prior.element
+      ) {
+        return retainPageTargets(prior, { ...prior, record: page });
+      }
+      const kept =
+        retainedLayer ||
         replaceHeaderFooterLayer(
           document,
           prior.element,
           page,
-          furniturePainter(document, furniture)
+          furniturePainter(document, furniture),
+          countChanged
         );
-      const adopted = kept ? adoptPageBlocks(document, prior, page, resolved, movedRows) : null;
-      if (adopted) return adopted;
+      const adopted = kept
+        ? adoptPageBlocks(
+            document,
+            prior,
+            page,
+            resolved,
+            movedRows,
+            bodies?.remaining.get(page.index),
+            bodies?.incoming.get(page.index)
+          )
+        : null;
+      if (adopted) {
+        if (chromeChanged || moved.controls)
+          paintContentControlChrome(document, adopted.element, page, resolved, true);
+        return adopted;
+      }
     }
     const painted: { content?: HTMLElement; blocks?: Map<BlockFragmentRecord, HTMLElement> } = {};
-    const element = paintPage(document, page, resolved, materialized, painted, movedRows);
+    const element = paintPage(
+      document,
+      page,
+      resolved,
+      materialized,
+      painted,
+      movedRows,
+      bodies?.incoming.get(page.index)
+    );
     return {
       record: page,
       materialized,
@@ -2308,15 +2118,24 @@ export function paintSemanticLayoutWithAuthorSlots(
       ...(painted.blocks ? { blocks: painted.blocks } : {}),
     };
   });
-  retainedPaints.set(container, { parameters, pages });
+  const visible = pages.filter((entry) => entry.materialized);
+  retainedPaints.set(container, {
+    visible,
+    activeHeaderFooterRId: resolved.activeHeaderFooterRId,
+    activeHeaderFooterPageIndex: resolved.activeHeaderFooterPageIndex,
+    parameters,
+    chromeKey,
+    pages,
+    records: layout.pages,
+    scale: resolved.scale,
+    ariaHidden: resolved.ariaHidden,
+  });
   container.dataset.revision = String(layout.revision);
 
+  markDenseTablePages(visible, resolved.scale);
   if (urlRegistry) {
     // Keep decoded images and URLs only for painted pages, including selection pins.
-    const paintedLayout = {
-      ...layout,
-      pages: pages.filter((entry) => entry.materialized).map((entry) => entry.record),
-    };
+    const paintedLayout = { ...layout, pages: visible.map((entry) => entry.record) };
     urlRegistry.reconcile(
       collectUsedDrawingResourceKeys(paintedLayout),
       collectUsedDrawingElementKeys(paintedLayout)
@@ -2343,7 +2162,11 @@ export function paintSemanticLayoutWithAuthorSlots(
     }
     container.insertBefore(entry.element, cursor);
   }
-  applyHeaderFooterPaintChrome(pages, resolved);
+  const sameFurniture =
+    parametersUnchanged &&
+    previous.activeHeaderFooterRId === resolved.activeHeaderFooterRId &&
+    previous.activeHeaderFooterPageIndex === resolved.activeHeaderFooterPageIndex;
+  applyHeaderFooterPaintChrome(visible, resolved, sameFurniture ? previous.visible : undefined);
   notifyUnsupportedElementsPaint(container);
 }
 import { tabLeaderPattern } from '../layout/tab-leader-pattern.ts';

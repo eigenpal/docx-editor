@@ -18,6 +18,10 @@ import type { LayoutBox } from './semantic-records.ts';
 export interface CellAnchorScope {
   /** A real table cell, as opposed to a story box that reuses cell flow. */
   readonly inTableCell: boolean;
+  /** The table belongs to a header or footer. */
+  readonly headerFooterCell?: true;
+  /** Distance from the cell content top to this paragraph at line breaking time, in points. */
+  readonly contentAbove?: number;
   readonly compatibilityMode: number | undefined;
   /**
    * False where layout lays the story's text out as if its anchored objects had no wrap: a
@@ -49,15 +53,20 @@ export function cellAnchorScope(
   inTableCell: boolean | undefined,
   story: {
     readonly compatibilityMode?: number;
-    readonly anchorsWrapText?: boolean;
+    readonly headerFooterAnchorsWrapText?: boolean;
     readonly outOfCellFloatParagraphs?: ReadonlySet<string>;
   },
-  paragraphId?: string
+  paragraphId?: string,
+  contentAbove = 0
 ): CellAnchorScope {
   return Object.freeze({
     inTableCell: inTableCell === true,
+    ...(contentAbove ? { contentAbove } : {}),
     compatibilityMode: story.compatibilityMode,
-    anchorsWrapText: story.anchorsWrapText !== false || inTableCell === true,
+    ...(inTableCell && story.headerFooterAnchorsWrapText !== undefined
+      ? { headerFooterCell: true as const }
+      : {}),
+    anchorsWrapText: story.headerFooterAnchorsWrapText !== false || inTableCell === true,
     rowsClearOutOfCellFloats:
       paragraphId !== undefined && rowsClearOutOfCellFloats(story, paragraphId),
   });
@@ -134,23 +143,33 @@ export function breakTimeCellPlacement(
   };
 }
 
-/** The anchor frame a cell-flow paragraph breaks against, and the scope that reads it. */
+/**
+ * Constrain a wrapping wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3)
+ * to the whole w:tc (CT_Tc, §17.4.65). In text coordinates its left
+ * edge can be negative because the origin is inside the cell margins.
+ */
 export function cellAnchorFlow(
   width: number,
   available: number,
-  scope: CellAnchorScope
+  scope: CellAnchorScope,
+  frame?: Pick<LayoutBox, 'x' | 'width'>
 ): { readonly anchorCellBox: LayoutBox; readonly cellAnchorScope: CellAnchorScope } {
   return {
-    anchorCellBox: Object.freeze({ x: 0, y: 0, width, height: Math.max(1, available) }),
+    anchorCellBox: Object.freeze({
+      x: frame?.x ?? 0,
+      y: 0,
+      width: frame?.width ?? width,
+      height: Math.max(1, available),
+    }),
     cellAnchorScope: scope,
   };
 }
 
 /**
  * Whether a vertical alignment in a table cell resolves to the top of its frame. An object
- * centered or bottom-aligned on the page, margin, paragraph, or line at
- * the top of that frame, as if top-aligned: the cell's height is not known when the object is
- * placed (ECMA-376 Part 1 §20.4.2.11 positionV, §20.4.3.2 ST_AlignV).
+ * centered or bottom-aligned on the page, margin, paragraph, or line starts at the
+ * top of that frame while the cell height is unknown. See ECMA-376 Part 1,
+ * wp:positionV (CT_PosV, §20.4.2.11) and wp:align (ST_AlignV, §§20.4.2.2 and 20.4.3.2).
  */
 export function alignsToCellFrameTop(
   frame: DrawingVerticalReferenceFrame,

@@ -254,6 +254,168 @@ describe('local review patch after one-paragraph text-local edits', () => {
     });
   }
 
+  const deletedMark = (id: string) =>
+    `<w:pPr><w:rPr><w:del w:id="${id}" w:author="QA"/></w:rPr></w:pPr>`;
+
+  for (const tracked of [false, true]) {
+    test(`typing between deleted paragraph marks keeps grouped ranges (tracked=${tracked})`, () => {
+      const session = open(
+        docx(
+          `<w:p>${deletedMark('1')}${run('before')}</w:p>` +
+            `<w:p>${deletedMark('2')}</w:p>` +
+            `<w:p>${deletedMark('3')}${del('4', delRun('after'))}</w:p>`
+        )
+      );
+      const paragraphId = session.paragraphIds()[1]!;
+      const revision = tracked ? { author: 'Ada', date: '2026-01-01T00:00:00Z' } : undefined;
+      const initial = session.reviewItems();
+      const type = (offset: number, text: string) => {
+        expect(
+          session.applyTreeOps([
+            {
+              op: 'insertText',
+              paragraphId,
+              offset,
+              text,
+              ...(revision ? { revision } : {}),
+            },
+          ]).committed
+        ).toBe(true);
+        const items = session.reviewItems();
+        expect(items).toEqual(oracle(session));
+        return items;
+      };
+      // The first character separates the marks. Later characters move the second one.
+      const first = type(0, 'a');
+      expect(first.length).toBeGreaterThan(initial.length);
+      const full = derivations;
+      type(1, 'b');
+      type(2, '𐍈');
+      const last = type(4, 'c');
+      expect(derivations).toBe(full);
+      expect(
+        last.some(
+          (item) =>
+            isRevision(item) &&
+            item.ranges.length > 1 &&
+            item.ranges.some((r) => r.start.paragraphId === paragraphId && r.start.offset === 5)
+        )
+      ).toBe(true);
+      expect(
+        session.applyTreeOps([{ op: 'deleteText', paragraphId, start: 2, end: 4 }]).committed
+      ).toBe(true);
+      expect(session.reviewItems()).toEqual(oracle(session));
+      session.undo();
+      expect(session.reviewItems()).toEqual(oracle(session));
+      session.redo();
+      expect(session.reviewItems()).toEqual(oracle(session));
+    });
+  }
+
+  for (const cell of [false, true]) {
+    test(`editing a run with both kinds of formatting history keeps both ranges (cell=${cell})`, () => {
+      const paragraphs =
+        `<w:p>${deletedMark('1')}</w:p>` +
+        '<w:p><w:pPr><w:pPrChange w:id="2" w:author="QA"><w:pPr/></w:pPrChange></w:pPr>' +
+        '<w:r><w:rPr><w:i/><w:rPrChange w:id="3" w:author="Ada"><w:rPr/></w:rPrChange></w:rPr>' +
+        '<w:t>ab</w:t></w:r></w:p>';
+      const session = open(
+        docx(cell ? `<w:tbl><w:tr><w:tc>${paragraphs}</w:tc></w:tr></w:tbl>` : paragraphs)
+      );
+      const paragraphId = session.paragraphIds()[1]!;
+      const initial = session.reviewItems();
+      expect(
+        initial.filter((item) => isRevision(item) && item.revisionKind === 'format')
+      ).toHaveLength(2);
+      const full = derivations;
+      expect(
+        session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 1, text: '𐍈' }]).committed
+      ).toBe(true);
+      expect(session.reviewItems()).toEqual(oracle(session));
+      expect(derivations).toBe(full);
+      session.undo();
+      expect(session.reviewItems()).toEqual(initial);
+      session.redo();
+      expect(session.reviewItems()).toEqual(oracle(session));
+    });
+  }
+
+  for (const tracked of [false, true]) {
+    test(`typing in the second tracked row updates the entire preview (tracked=${tracked})`, () => {
+      const row = (id: string, inner: string) =>
+        `<w:tr><w:trPr><w:ins w:id="${id}" w:author="QA"/></w:trPr>` +
+        `<w:tc><w:p>${inner}</w:p></w:tc><w:tc><w:p>${run('ab')}</w:p></w:tc></w:tr>`;
+      const first = row('1', '<w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r>');
+      const second = row('2', tracked ? ins('3', run('ab')) : run('ab'));
+      const session = open(docx(`<w:tbl>${first}${second}</w:tbl>`));
+      const paragraphId = session.paragraphIds()[2]!;
+      const revision = { author: 'Ada', date: '2026-01-01T00:00:00Z' };
+      expect(session.reviewItems()).toHaveLength(1);
+      const full = derivations;
+      for (let i = 0; i < 3; i++) {
+        expect(
+          session.applyTreeOps([
+            {
+              op: 'insertText',
+              paragraphId,
+              offset: 1 + i,
+              text: 'x',
+              ...(tracked ? { revision } : {}),
+            },
+          ]).committed
+        ).toBe(true);
+        expect(session.reviewItems()).toEqual(oracle(session));
+      }
+      expect(session.reviewItems()[0]).toMatchObject({ text: 'a\nb\nab\naxxxb\nab' });
+      expect(derivations).toBe(full);
+      session.undo();
+      expect(session.reviewItems()).toEqual(oracle(session));
+      session.redo();
+      expect(session.reviewItems()).toEqual(oracle(session));
+    });
+  }
+
+  test('a continued insertion grouped with a paragraph mark updates its whole preview', () => {
+    const session = open(
+      docx(
+        '<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ada"/></w:rPr></w:pPr></w:p>' +
+          `<w:p>${ins('2', run('a'))}</w:p>`
+      )
+    );
+    expect(session.reviewItems()).toHaveLength(1);
+    const paragraphId = session.paragraphIds()[1]!;
+    expect(
+      session.applyTreeOps([
+        {
+          op: 'insertText',
+          paragraphId,
+          offset: 1,
+          text: 'b',
+          revision: { author: 'Ada', date: '2026-01-01T00:00:00Z' },
+        },
+      ]).committed
+    ).toBe(true);
+    expect(session.reviewItems()).toEqual(oracle(session));
+    expect(session.reviewItems()[0]).toMatchObject({ text: '\nab' });
+  });
+
+  test('comments on an edited paragraph move with a grouped mark', () => {
+    const session = open(
+      docx(
+        `<w:p>${deletedMark('1')}</w:p><w:p>${deletedMark('2')}${cStart('1')}${run('xy')}${cEnd('1')}</w:p>`,
+        '<w:comment w:id="1" w:author="QA"><w:p><w:r><w:t>note</w:t></w:r></w:p></w:comment>'
+      )
+    );
+    session.reviewItems();
+    const paragraphId = session.paragraphIds()[1]!;
+    expect(
+      session.applyTreeOps([{ op: 'insertText', paragraphId, offset: 1, text: 'abc' }]).committed
+    ).toBe(true);
+    const items = session.reviewItems();
+    expect(items).toEqual(oracle(session));
+    expect(items.find((item) => item.kind === 'comment')?.range?.end.offset).toBe(5);
+  });
+
   test('paragraph-local revisions splice in document order, not site order', () => {
     const session = open(docx(MIXED_LOCAL_REVISION_ORDER));
     const part = session.part();

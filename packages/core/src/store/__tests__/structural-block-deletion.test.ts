@@ -68,6 +68,25 @@ describe('deleteBlock removes a whole block subtree', () => {
     ]);
   });
 
+  test('a table with a cell paragraph places the caret in the next direct paragraph', () => {
+    const part = load(
+      PARAGRAPH('start').repeat(60) + TABLE + PARAGRAPH('after') + PARAGRAPH('end')
+    );
+    const after = idsOfKind(part, 'paragraph').at(-2);
+    const result = applyTreeOp(part, { op: 'deleteBlock', blockId: findByKind(part, 'table') });
+    if (!result.ok) throw Error(result.reason);
+    expect(result.effect.caret).toEqual({ paragraphId: after, offset: 0 });
+  });
+
+  test('a rowless table occupies no paragraph position in the story', () => {
+    const part = load(
+      PARAGRAPH('start') + '<w:tbl><w:tblPr/><w:tblGrid/></w:tbl>' + PARAGRAPH('after')
+    );
+    const result = applyTreeOp(part, { op: 'deleteBlock', blockId: findByKind(part, 'table') });
+    if (!result.ok) throw Error(result.reason);
+    expect(result.effect.caret).toEqual({ paragraphId: findByKind(part, 'paragraph'), offset: 0 });
+  });
+
   test('a row leaves its table', () => {
     const part = load(TABLE);
     const [firstRow, secondRow] = idsOfKind(part, 'tableRow');

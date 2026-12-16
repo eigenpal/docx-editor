@@ -1,3 +1,6 @@
+import { afterTrackedTextEdit } from './tree-op-tracked-text-scans.ts';
+import { replaceSplitParagraph } from './tree-op-split-scans.ts';
+import { carryNoteReferencesAcrossTextEdit } from '../package/note-references.ts';
 import { mathFormatTarget } from './math-run-format.ts';
 import { insertsBeforePrompt } from './tree-op-prompt-bias.ts';
 import { applyTableStructureOp, isTableStructureOp } from './tree-op-apply-tables.ts';
@@ -9,7 +12,7 @@ import {
 } from './tree-op-field-edge.ts';
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
-import { withInsertionHints } from './tree-op-text-splice-hints.ts';
+import { withTextEditHints } from './tree-op-text-splice-hints.ts';
 import { isStruckControl } from './struck-control-owner.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
 import {
@@ -104,6 +107,7 @@ import { build, revisionAttributes } from './tree-op-tracked-builders.ts';
 import {
   isValidParaId,
   mintParaId,
+  mintSplitParaId,
   mintedParagraphIdentityAttributes,
   paraIdOf,
   usedParaIds,
@@ -116,6 +120,7 @@ import {
   TEXT_DEPS,
   attributeValueOf,
   checkboxPayloadOf,
+  clearedRunChildren,
   cloneWithNewIds,
   contentControlContentOf,
   contentControlPropertiesOf,
@@ -127,6 +132,7 @@ import {
   innermostContentControlAround,
   isContentControlNode,
   isParagraphMarkRevision,
+  joinableSiblings,
   isParagraphPropertiesNode,
   isRunPropertiesNode,
   isShowingPlaceholder,
@@ -268,8 +274,7 @@ export function applyTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOption
   const mayRemoveBreak = mayRemoveSectionBreak(part, op);
   const run = () =>
     withBookmarkEditRules(part, op, options, () => applyValidatedTreeOp(part, op, options));
-  const result =
-    op.op === 'insertText' ? withInsertionHints(part, op.paragraphId, op.offset, run) : run();
+  const result = withTextEditHints(part, op, run);
   // A removed section break can hand its headers and footers on (tree-op-section-join-furniture).
   return withRemovedSectionReferences(part, mayRemoveBreak, result, options);
 }
@@ -316,6 +321,10 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       // flattened by the insertion path: that path would replace the wrapped cell too.
       const emptied = clearPlaceholder(part, prompt.control.id, options, op.paragraphId);
       if (!emptied) return { ok: false, reason: 'unsupported' };
+      // Read the control without w:showingPlcHdr (CT_OnOff, ECMA-376 Part 1 §17.5.2.39)
+      // before the insert transfers the part index. Its immutable snapshot still shows
+      // which paragraphs emptying the prompt removed.
+      const cleared = findNode(emptied, prompt.control.id);
       const result = applyTreeOp(
         emptied,
         {
@@ -325,8 +334,6 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         },
         options
       );
-      // Emptying the prompt may drop its other paragraphs; the insert's effect must say so.
-      const cleared = findNode(emptied, prompt.control.id);
       if (!result.ok || !cleared) return result;
       return { ...result, effect: withParagraphDiff(result.effect, prompt.control, cleared) };
     }
@@ -470,7 +477,12 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
       if (op.revision) {
         const { offset, text, revision } = op;
         const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
-        return edge || applyInsertTracked(part, paragraph, offset, text, revision, options, bias);
+        if (edge) return edge;
+        return afterTrackedTextEdit(
+          part,
+          paragraph,
+          applyInsertTracked(part, paragraph, offset, text, revision, options, bias)
+        );
       }
       return applyInsertContent(
         part,
@@ -557,7 +569,11 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     }
     case 'deleteText':
       if (op.revision) {
-        return applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op);
+        return afterTrackedTextEdit(
+          part,
+          paragraph,
+          applyDeleteTracked(part, paragraph, op.start, op.end, op.revision, options, op)
+        );
       }
       return applyDeleteText(part, paragraph, op.start, op.end, options);
     // A field character sharing a run with text moves to a run of its own first.
@@ -779,23 +795,15 @@ function applyInsertContent(
     const owner = findTextParent(paragraph, segment.node.id);
     if (owner?.kind !== 'text' || owner.children.length !== 1) return null;
     const local = offset - segment.start;
-    return finishContentEdit(
-      fromEdit(
-        replaceNode(
-          part,
-          segment.node.id,
-          {
-            ...segment.node,
-            value:
-              segment.node.value.slice(0, local) + text.value + segment.node.value.slice(local),
-          },
-          deferOptions(options, control)
-        ),
-        effect
-      ),
-      control,
-      options
+    const value = segment.node.value.slice(0, local) + text.value + segment.node.value.slice(local);
+    const edited = replaceNode(
+      part,
+      segment.node.id,
+      { ...segment.node, value },
+      deferOptions(options, control)
     );
+    if (edited.ok) carryNoteReferencesAcrossTextEdit(part, paragraph, edited.part);
+    return finishContentEdit(fromEdit(edited, effect), control, options);
   };
 
   let inserted: TreeOpResult;
@@ -1342,17 +1350,13 @@ function applyDeleteText(
     dependencyKeys: TEXT_DEPS,
     impact: 'text-local',
   };
-  let current = part;
-
-  const fieldsRemoved = removeCoveredTextFormDefinitions(
-    current,
-    paragraph,
-    start,
-    end,
-    editOptions
-  );
+  const fieldsRemoved = removeCoveredTextFormDefinitions(part, paragraph, start, end, editOptions);
   if (!fieldsRemoved.ok) return fieldsRemoved;
-  current = fieldsRemoved.part;
+  let current = fieldsRemoved.part;
+  if (!control && current === part && start === 0 && editOptions?.deferValidation) {
+    const kept = clearedRunChildren(part, paragraph, segments, end);
+    if (kept) return fromEdit(replaceChildren(part, paragraph.id, kept, editOptions), effect);
+  }
 
   // Highest offset first, so earlier segment positions stay valid as edits apply.
   for (const segment of [...segments].reverse()) {
@@ -1381,6 +1385,8 @@ function applyDeleteText(
     if (!owner) return { ok: false, reason: 'tree-invariant', detail: 'orphan text value' };
     const edited = replaceNode(current, segment.node.id, { ...segment.node, value }, editOptions);
     if (!edited.ok) return fromEdit(edited, effect);
+    if (value.length && current === part)
+      carryNoteReferencesAcrossTextEdit(part, paragraph, edited.part);
     current = edited.part;
     if (value.length === 0) {
       // Publish the source deletion before removing its container. Concurrent formatting
@@ -2684,7 +2690,7 @@ function applySplit(
     attributes: identity
       ? mintedParagraphIdentityAttributes(
           identity.prefix,
-          mintParaId(actorScopedSeed(`${identity.headId}:${offset}`), usedParaIds(part.root))
+          mintSplitParaId(actorScopedSeed(`${identity.headId}:${offset}`), part.root)
         )
       : [],
     children: (() => {
@@ -2713,10 +2719,10 @@ function applySplit(
     ...paragraph,
     children: headPPr ? [headPPr, ...headChildren] : headChildren,
   }) as OoxmlNode;
-  const siblings = parent.children.flatMap((child) =>
-    child.id === paragraph.id ? [headParagraph, tailParagraph] : [child]
+  return fromEdit(
+    replaceSplitParagraph(part, parent, paragraph, headParagraph, tailParagraph, options),
+    effect
   );
-  return fromEdit(replaceChildren(part, parent.id, siblings, options), effect);
 }
 
 /** The resulting paragraph a source offset belongs to: how many boundaries lie at or before it. */
@@ -3136,9 +3142,8 @@ function applyJoin(
   if (!parent || !secondParent || parent.id !== secondParent.id) {
     return { ok: false, reason: 'not-adjacent-siblings' };
   }
-  const firstIndex = parent.children.findIndex((child) => child.id === firstId);
-  const secondIndex = parent.children.findIndex((child) => child.id === secondId);
-  if (secondIndex !== firstIndex + 1) return { ok: false, reason: 'not-adjacent-siblings' };
+  const pair = joinableSiblings(part, parent.children, firstId, secondId);
+  if (!pair) return { ok: false, reason: 'not-adjacent-siblings' };
 
   // Capture before the join: a temporary enclosing either paragraph must unwrap in the
   // same write (join is a successful content edit). Validation already refused wrapper locks.
@@ -3170,16 +3175,14 @@ function applyJoin(
   // same rebuild. Expressed as remove-then-reparent the join produced two intermediate
   // trees per op; a single rebuild has no intermediate state at all, so the moved runs are
   // never under two parents at any point.
-  const first = parent.children.find((child) => child.id === firstId);
+  const first = pair.first;
   if (!first || first.kind !== 'paragraph') {
     return { ok: false, reason: 'tree-invariant', detail: 'survivor missing' };
   }
   const nextId = createNodeIdAllocator(part);
   const kept = withSectionMarkOf(first, second, nextId);
   const merged = Object.freeze({ ...kept, children: [...kept.children, ...moved] }) as OoxmlNode;
-  const siblings = parent.children.flatMap((child) =>
-    child.id === firstId ? [merged] : child.id === secondId ? [] : [child]
-  );
+  const siblings = pair.replaceBy(merged);
   const defer = temporaryControls.length > 0 ? { ...options, deferValidation: true } : options;
   let result = fromEdit(replaceChildren(part, parent.id, siblings, defer), effect);
   for (const control of temporaryControls) {

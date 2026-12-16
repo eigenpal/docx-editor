@@ -2,7 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement } from '../../store/package/ooxml-tree.ts';
-import { paragraphDocumentOrderOf } from '../paragraph-document-order.ts';
+import { paragraphDocumentOrderOf, paragraphOrderForWrap } from '../paragraph-document-order.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const grid = '<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>';
@@ -47,7 +47,10 @@ function textsInOrder(blocks: ReturnType<typeof blocksOf>, order: ReadonlyMap<st
     for (const child of node.children) if (child.kind !== 'textValue') visit(child);
   };
   for (const block of blocks) visit((block.paragraph ?? block.table)!);
-  return [...order].sort((a, b) => a[1] - b[1]).map(([id]) => texts.get(id));
+  return [...order]
+    .sort((a, b) => a[1] - b[1])
+    .filter(([id]) => texts.has(id))
+    .map(([id]) => texts.get(id));
 }
 
 const nested = table(`<w:tr>${cell(para('n1'))}${cell(para('n2'))}</w:tr>`);
@@ -64,6 +67,11 @@ test('ranks body, cell, and nested cell paragraphs in reading order on every pas
   const expected = ['a', 'c1', 'c2', 'n1', 'n2', 'c3', 'c4', 'z'];
   const first = paragraphDocumentOrderOf(blocks, 400, undefined, 'all-markup');
   expect(textsInOrder(blocks, first)).toEqual(expected);
+  // A top-level table takes the place before its first cell paragraph, so a floating table
+  // anchored at it orders like one anchored at a paragraph.
+  const tableId = blocks[1]!.table!.id;
+  const firstCellId = [...first].find(([, rank]) => rank === first.get(tableId)! + 1)![0];
+  expect(textsInOrder(blocks, new Map([[firstCellId, 0]]))).toEqual(['c1']);
   // The second pass reads the remembered table ids and must agree.
   const second = paragraphDocumentOrderOf(blocks, 400, undefined, 'all-markup');
   expect([...second]).toEqual([...first]);
@@ -78,4 +86,19 @@ test('an edited table is a new node and is read again', () => {
   const after = blocksOf(body(para('c4') + para('c5')));
   const order = paragraphDocumentOrderOf(after, 400, undefined, 'all-markup');
   expect(textsInOrder(after, order)).toEqual(['a', 'c1', 'c2', 'n1', 'n2', 'c3', 'c4', 'c5', 'z']);
+});
+
+test('wrap builds the paragraph order once, on the first lookup', () => {
+  const blocks = blocksOf(body(para('c4')));
+  const memo: { ranks?: ReadonlyMap<string, number> } = {};
+  const order = paragraphOrderForWrap(memo, blocks, 400, undefined, 'all-markup');
+  expect(memo.ranks).toBeUndefined();
+  const expected = paragraphDocumentOrderOf(blocks, 400, undefined, 'all-markup');
+  for (const [id, rank] of expected) expect(order.get(id)).toBe(rank);
+  const ranks = memo.ranks;
+  expect(ranks).toEqual(expected);
+  expect(
+    paragraphOrderForWrap(memo, blocks, 400, undefined, 'all-markup').get('missing')
+  ).toBeUndefined();
+  expect(memo.ranks).toBe(ranks);
 });

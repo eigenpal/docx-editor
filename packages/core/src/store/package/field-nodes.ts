@@ -12,6 +12,7 @@
 // Malformed fields demote too: markers contribute nothing and interior result text remains
 // visible/addressable so content never disappears.
 
+import { FIELD, paragraphContentFlags } from './paragraph-content-flags.ts';
 import { inlineCharacterTextOf } from './hyphen-text.ts';
 import { currentFieldResultsMode, type FieldResultsMode } from './field-result-mode.ts';
 import {
@@ -62,8 +63,8 @@ function attributeValue(node: OoxmlNode, localName: string): string | undefined 
 function isWml(node: OoxmlNode, localName: string): boolean {
   return (
     node.kind !== 'textValue' &&
-    node.namespaceUri === WML_NAMESPACE_URI &&
-    node.localName === localName
+    node.localName === localName &&
+    node.namespaceUri === WML_NAMESPACE_URI
   );
 }
 
@@ -682,6 +683,8 @@ export function parsedFieldScanOf(
   readonly spans: readonly ParsedFieldSpan[];
   readonly openFieldMarkerIds: ReadonlySet<string>;
 } {
+  if (!(paragraphContentFlags(paragraph) & FIELD))
+    return { spans: [], openFieldMarkerIds: NO_OPEN_FIELD_MARKERS };
   const openFieldMarkerIds = new Set<string>();
   /** Open list fields made transparent so far; one per nesting level at most. */
   let transparentFields = 0;

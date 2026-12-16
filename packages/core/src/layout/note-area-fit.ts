@@ -1,4 +1,5 @@
 // Body fit above a footnote area: a paragraph's space after must fit there too.
+import type { ExclusionZone } from './drawing-exclusion.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { fragmentCursorBottomPt } from './note-fragment-geometry.ts';
@@ -27,13 +28,21 @@ function citesFootnote(line: SpannedLine): boolean {
  * reserve alone does not prove an area: an eviction hold-out reserves room on a page
  * whose own text cites nothing.
  */
-export function pageHoldsFootnoteReference(
+function pageHoldsFootnoteReference(
   fragments: readonly BlockFragmentRecord[],
   pending: readonly SpannedLine[],
-  line: SpannedLine
+  line: SpannedLine,
+  layout: CompatibilityLayout
 ): boolean {
   if (citesFootnote(line) || pending.some(citesFootnote)) return true;
-  return fragments.some(fragmentCitesFootnote);
+  return placedContentCitesFootnote(fragments, layout);
+}
+
+function placedContentCitesFootnote(
+  fragments: readonly BlockFragmentRecord[],
+  layout: CompatibilityLayout
+): boolean {
+  return fragments.some(fragmentCitesFootnote) || layout.floatingCitation?.() === true;
 }
 
 /**
@@ -48,7 +57,7 @@ export function keepNoteClosing(
   layout: CompatibilityLayout
 ): KeepNoteClosing | undefined {
   if ((reservePt ?? 0) <= 0) return undefined;
-  const cited = pageAreaHoldsSpaceAfter(layout) && fragments.some(fragmentCitesFootnote);
+  const cited = pageAreaHoldsSpaceAfter(layout) && placedContentCitesFootnote(fragments, layout);
   return { cited, cites: linesCiteFootnote };
 }
 
@@ -57,10 +66,19 @@ const linesCiteFootnote = (lines: readonly KeepNextLine[]): boolean =>
 
 /** Fragments are immutable records, so each is scanned once per pass however often asked. */
 const fragmentCitations = new WeakMap<BlockFragmentRecord, boolean>();
-function fragmentCitesFootnote(fragment: BlockFragmentRecord): boolean {
+export function fragmentCitesFootnote(fragment: BlockFragmentRecord): boolean {
   let cites = fragmentCitations.get(fragment);
   if (cites === undefined) {
-    cites = fragment.kind === 'paragraph' && fragment.lines.some(citesFootnote);
+    cites =
+      fragment.kind === 'paragraph'
+        ? fragment.lines.some(citesFootnote)
+        : // A citation in a table cell opens the area as one in body text does (`footnoteReference`,
+          // CT_FtnEdnRef, §17.11.14). A repeated header row cites nothing new on this page.
+          fragment.rows.some(
+            (row) =>
+              !row.isHeaderRepeat &&
+              row.cells.some((cell) => cell.blocks.some(fragmentCitesFootnote))
+          );
     fragmentCitations.set(fragment, cites);
   }
   return cites;
@@ -84,10 +102,41 @@ export function closingSpaceAfterPt(
   if (!pageAreaHoldsSpaceAfter(layout)) {
     return citesFootnote(line) || pending.some(citesFootnote) ? spaceAfterPt : 0;
   }
-  return pageHoldsFootnoteReference(fragments, pending, line) ? spaceAfterPt : 0;
+  return pageHoldsFootnoteReference(fragments, pending, line, layout) ? spaceAfterPt : 0;
 }
 
-type CompatibilityLayout = { readonly compatibilityMode?: number | undefined };
+type CompatibilityLayout = {
+  readonly compatibilityMode?: number | undefined;
+  readonly floatingCitation?: () => boolean;
+};
+
+/**
+ * A floating table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) joins the
+ * page fragments only when the page closes. Its visible w:footnoteReference
+ * (CT_FtnEdnRef, §17.11.14) already limits w:spacing (CT_Spacing, §17.3.1.33).
+ * A previous pass supplies the visible fragment. Require its table and anchor
+ * on this pass too, so an old wrap or an unused note reserve cannot move a line.
+ */
+export function pageNoteFit(
+  compatibilityMode: number | undefined,
+  zones: () => readonly ExclusionZone[],
+  pending: ReadonlySet<string>,
+  signals: readonly { readonly anchorId: string }[]
+): CompatibilityLayout {
+  return {
+    compatibilityMode,
+    floatingCitation: () =>
+      pending.size > 0 &&
+      signals.length > 0 &&
+      zones().some(
+        (zone) =>
+          zone.footnoteTableId !== undefined &&
+          !zone.earlierSection &&
+          pending.has(zone.footnoteTableId) &&
+          signals.some((signal) => signal.anchorId === zone.anchorParagraphId)
+      ),
+  };
+}
 
 /** Whether any citation on the page makes a closing paragraph's space after count. */
 function pageAreaHoldsSpaceAfter(layout: CompatibilityLayout): boolean {
@@ -98,20 +147,25 @@ function pageAreaHoldsSpaceAfter(layout: CompatibilityLayout): boolean {
  * The auto line spacing below a line's glyph band that the body pass leaves out of the
  * budget. At the bottom of a plain page it may cross the text margin. Above a footnote
  * area it must fit, the same as {@link closingSpaceAfterPt}, so none of it is dropped. Legacy
- * modes drop it there too.
+ * modes drop it there too. A line that holds only a section mark takes no room in this budget.
  */
 export function droppableSpacingPt(
   reservePt: number | undefined,
   fragments: readonly BlockFragmentRecord[],
   pending: readonly SpannedLine[],
-  line: SpannedLine & { readonly trailingSpacing: number },
+  line: SpannedLine & {
+    readonly trailingSpacing: number;
+    readonly height: number;
+    readonly sectionMarkOnly?: true;
+  },
   layout: CompatibilityLayout
 ): number {
+  if (line.sectionMarkOnly) return line.height;
   if (line.trailingSpacing <= 0 || (reservePt ?? 0) <= 0) return line.trailingSpacing;
   if (!hasCompatibilityRule(layout.compatibilityMode, 'noteAreaHoldsLineSpacing')) {
     return line.trailingSpacing;
   }
-  return pageHoldsFootnoteReference(fragments, pending, line) ? 0 : line.trailingSpacing;
+  return pageHoldsFootnoteReference(fragments, pending, line, layout) ? 0 : line.trailingSpacing;
 }
 
 /**

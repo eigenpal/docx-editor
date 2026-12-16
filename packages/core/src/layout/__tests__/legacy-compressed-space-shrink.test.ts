@@ -306,3 +306,19 @@ describe('one word per line joins by shrinking spaces', () => {
     expect(texts(result)[0]).toBe('a '.repeat(10));
   });
 });
+
+test('balanced repeated spaces before an answer line keep their advance', () => {
+  // Two 24 pt letters, two 12 pt balanced spaces, and four 24 pt underscores.
+  const result = (available: number) =>
+    inFace('Test', available, {
+      text: 'aa  ____',
+      balanceWidths: true,
+      measurer: {
+        ...faceMeasurer,
+        measure: (text, style) =>
+          faceMeasurer.measure(text, style) + text.length * (style.characterSpacingPt ?? 0),
+      },
+    });
+  expect(texts(result(168))).toEqual(['aa  ____']);
+  expect(texts(result(167))).toEqual(['aa  ', '____']);
+});

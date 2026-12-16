@@ -14,6 +14,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // pending one, and the rail renders with a new heights map on every pass.
 
 import { hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { revealFocusedReviewField } from './review-field-focus.ts';
 
 /** Reports a rendered card's height and keeps it current while the card stays mounted. */
 export interface ReviewSlotSizer {
@@ -59,7 +60,8 @@ function slotElementOf(node: unknown): HTMLElement | null {
  * never reported: a real card is never 0px tall, so zero is a read without layout.
  */
 export function createReviewSlotSizer(
-  report: (key: string, height: number) => void
+  report: (key: string, height: number) => void,
+  { deferResize = false } = {}
 ): ReviewSlotSizer {
   const owners = new WeakMap<Element, string>();
   const elements = new Map<string, HTMLElement>();
@@ -73,6 +75,7 @@ export function createReviewSlotSizer(
   // One observer per window: an observer only reports elements in its own window's
   // documents, and a rail in a pop-out window is not in the script's.
   const observers = new Map<Window, ResizeObserver>();
+  const frames = new Map<Window, number>();
   const pendingRelease = new Set<string>();
   let releaseQueued = false;
   let disconnected = false;
@@ -88,13 +91,34 @@ export function createReviewSlotSizer(
     const existing = observers.get(view);
     if (existing) return existing;
     if (typeof view.ResizeObserver === 'undefined') return null;
-    const observer = new view.ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const owner = owners.get(entry.target);
-        if (owner !== undefined && elements.get(owner) === entry.target) {
-          send(owner, (entry.target as HTMLElement).offsetHeight);
-        }
+    // A Vue update can fold another card during the same ResizeObserver
+    // delivery. Chrome then drops its notification. Apply those updates in
+    // the next frame, keeping the initial measurement synchronous.
+    const changed = new Map<HTMLElement, { key: string; height: number }>();
+    const deliver = () => {
+      frames.delete(view);
+      for (const [target, { key, height }] of changed) {
+        if (owners.get(target) === key && observedBy.get(target) === observer) send(key, height);
       }
+      changed.clear();
+    };
+    const observer = new view.ResizeObserver((entries) => {
+      if (observers.get(view) !== observer) return;
+      for (const entry of entries) {
+        const target = entry.target as HTMLElement;
+        const key = owners.get(target);
+        if (key === undefined || observedBy.get(target) !== observer) continue;
+        const height = target.offsetHeight;
+        // A reply (comment, CT_Comment, ECMA-376 Part 1, 17.13.4.2) grows the
+        // thread without resizing the viewport. Only follow the field in that slot.
+        const previous = reported.get(key);
+        if (previous !== undefined && height > 0 && height !== previous)
+          revealFocusedReviewField(target, height - previous);
+        if (!deferResize) send(key, height);
+        else if (previous === height) changed.delete(target);
+        else changed.set(target, { key, height });
+      }
+      if (changed.size && !frames.has(view)) frames.set(view, view.requestAnimationFrame(deliver));
     });
     observers.set(view, observer);
     return observer;
@@ -180,6 +204,8 @@ export function createReviewSlotSizer(
     disconnected = true;
     for (const observer of observers.values()) observer.disconnect();
     observers.clear();
+    for (const [view, frame] of frames) view.cancelAnimationFrame(frame);
+    frames.clear();
   };
 
   const reconnect = (): void => {

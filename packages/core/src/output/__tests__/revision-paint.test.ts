@@ -15,6 +15,7 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semant
 import { paintSemanticLayout, paintSemanticLayoutWithAuthorSlots } from '../semantic-paint.ts';
 import {
   authorSlotsOf,
+  createStableReviewAuthorSlots,
   revisionPresentationOf,
   type RevisionStyles,
 } from '../revision-presentation.ts';
@@ -779,4 +780,31 @@ describe('tracked text is findable when scanning, not only when reading', () => 
     const spans = [...root.querySelectorAll<HTMLElement>('.layout-run-text')];
     expect(spans.every((span) => span.style.backgroundColor === '')).toBe(true);
   });
+});
+
+test('the same page keeps its author color when a reviewer joins, leaves, or returns', () => {
+  const layout = layoutSemanticDocument(load(`<w:p>${ins('1', run('edited'), 'Ada')}</w:p>`), 1, {
+    measurer,
+  });
+  const root = document.createElement('div');
+  const session = createStableReviewAuthorSlots();
+  const draw = (slots: ReadonlyMap<string, number>) => {
+    paintSemanticLayoutWithAuthorSlots(root, layout, { scale: 1 }, slots);
+    return root.querySelector<HTMLElement>('[data-review-author-slot]')!;
+  };
+  const initial = draw(session.resolve(authorSlotsOf(layout), []));
+  expect(initial.dataset.reviewAuthorSlot).toBe('0');
+  for (const reviewers of [['Bea'], [], ['Bea']]) {
+    const same = draw(session.resolve(authorSlotsOf(layout), reviewers));
+    expect(same).toBe(initial);
+    expect(same.dataset.reviewAuthorSlot).toBe('0');
+  }
+  const another = createStableReviewAuthorSlots();
+  another.resolve(new Map(), ['Bea']);
+  const other = draw(another.resolve(authorSlotsOf(layout), []));
+  expect(other).not.toBe(initial);
+  expect(other.dataset.reviewAuthorSlot).toBe('1');
+  // A standalone palette can move the same name to a different slot.
+  expect(draw(new Map([['Ada', 2]])).dataset.reviewAuthorSlot).toBe('2');
+  expect(draw(new Map([['Ada', 3]])).dataset.reviewAuthorSlot).toBe('3');
 });

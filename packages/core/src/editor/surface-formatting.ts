@@ -380,10 +380,29 @@ function selectionSpans(
   // exact defect the parameter above exists to prevent, left standing in its own fallback.
   const editable = readOnly ? all.filter((span) => !readOnly(span.range)) : all;
   const spans = editable.length > 0 ? editable : all;
-  return spans.map((span) => {
+  // A single w:r (CT_R, §17.3.2.25) may have many word spans. The
+  // first and the agreement across all formatting values are unchanged
+  // if adjacent spans have the same direct w:rPr (CT_RPr, §17.3.2.28),
+  // inherited context and resolved face. Keep all spans if w:rFonts
+  // (CT_Fonts, §17.3.2.26) can depend on the selected East Asian letters.
+  const compact = spans.length > 1 && !spans.some((span) => span.fontSlot === 'eastAsia');
+  const result: StyleSpanRecord[] = [];
+  let previous: StyleSpanRecord | undefined;
+  for (const span of spans) {
+    if (
+      compact &&
+      previous &&
+      previous.style === span.style &&
+      previous.props === span.props &&
+      previous.fontSlot === span.fontSlot &&
+      previous.range.paragraphId === span.range.paragraphId
+    )
+      continue;
     const style = layoutDerivedSpacingStyleForEditing(revisionMarkupStyleForEditing(span.style));
-    return style === span.style ? span : { ...span, style };
-  });
+    result.push(style === span.style ? span : { ...span, style });
+    previous = span;
+  }
+  return result;
 }
 
 /**

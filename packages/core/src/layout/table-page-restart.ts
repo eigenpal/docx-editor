@@ -402,12 +402,15 @@ export function tablePageRestart(
   const fragments: TableFragmentRecord[] = [];
   for (let at = first; at < pages.length; at += 1) {
     const page = pages[at]!;
-    if (page.anchoredDrawings?.length) return null;
     const fragment = page.fragments.find(
       (item): item is TableFragmentRecord => item.kind === 'table' && item.tableId === table.id
     );
     if (!fragment) break;
     fragments.push(fragment);
+    // Rebuild the page with a wp:anchor (CT_Anchor, §20.4.2.3) and
+    // every page after it. A later drawing does not invalidate an earlier
+    // w:tr (CT_Row, §17.4.78). Page starts exclude anchors in transit.
+    if (page.anchoredDrawings?.length) break;
   }
   let structure: SemanticTableStructure | null | undefined;
   // Each kept structure is compared with the new rows once, from the first row up.

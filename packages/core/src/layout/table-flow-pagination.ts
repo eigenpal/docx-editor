@@ -44,7 +44,7 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import { admitVMergeSpansAt, type RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import type { HeaderGroupPlan } from './table-header-vmerge.ts';
 import { createFlowHeaderReuse } from './table-header-flow-reuse.ts';
-import { headerGroupStart } from './table-header-group-start.ts';
+import { headerGroupStart, keepsHeaderWhole } from './table-header-group-start.ts';
 import { createMergedTextCarry, deferMergedTextPastHeadRow } from './table-vmerge-boundary.ts';
 import {
   createVMergeFragmentCarry,
@@ -215,6 +215,7 @@ export function* paginateTableInFlowSteps(
           left: () => tableLeft,
           place: (left) => (tableLeft = left),
           bottom: contentHeight,
+          stopAt: (top) => (firstFragmentBottom = top + closingReserve),
           opensRegion: () =>
             rows.every((placed) => placed.isHeaderRepeat) && !flow.regionHoldsContent(fragmentTop),
           moved: (top, opensRegion) => {
@@ -250,8 +251,7 @@ export function* paginateTableInFlowSteps(
     const frameBottom = pageBottom();
     bandTop = 0;
     firstFragmentBottom = undefined;
-    // Every close is a break or the table's end: rows past it are on another sheet. The end
-    // waits for this fragment's finalize, which republishes its floats through the pin.
+    // At a break or the table's end, finalize the fragment and republish floats before unpinning.
     if (rows.length === 0) {
       floats?.end();
       pendingStart = undefined;
@@ -266,6 +266,7 @@ export function* paginateTableInFlowSteps(
       completeSourceRows,
       occurrenceInsets,
       left: tableLeft,
+      columnWidth: columnWidth(),
       top: fragmentTop,
       bottom: contentHeight(),
       frameBottom,
@@ -458,14 +459,14 @@ export function* paginateTableInFlowSteps(
     }
   }
 
-  // Plan body merges across their covered rows instead of growing only the head row.
   const bodyRows = structure.rows.slice(initialHeaderGroupDegraded ? 0 : headerRows.length);
   const firstBodyRowIndex = initialHeaderGroupDegraded ? headerRows.length : 0;
   fragmentCarry.current = createVMergeFragmentCarry(
     structure,
     bodyRows,
     tableDeps,
-    () => tableLeft
+    () => tableLeft,
+    flow.cursorY
   );
   // Read the current table origin after header placement and column transitions.
   const fragmentFirstRows = new Set<string>();
@@ -535,7 +536,10 @@ export function* paginateTableInFlowSteps(
       contentHeight()
     );
     if (initialHeaderGroupDegraded && bodyRowIndex >= headerRows.length) repeatsEnabled = true;
-    const cantSplit = row.cantSplit || (start === 'whole-rows' && bodyRowIndex < headerRows.length);
+    const cantSplit =
+      row.cantSplit ||
+      (row.isHeader &&
+        keepsHeaderWhole(start, bodyRowIndex < firstBodyRowIndex, flow.compatibilityMode));
     const forceBreak = forceNextFragment;
     forceNextFragment = false;
     if (floats) {
@@ -554,16 +558,16 @@ export function* paginateTableInFlowSteps(
     let isContinuation = false;
     let fragmentsForRow = resumed ? resume.fragmentsForRow : 0;
     let movedToFreshPage = false;
-    const rowDeps = (): TableFlowDeps => ({
-      ...(terminalDeps ??
-        (repeatedPlan?.bodyRowId === row.id
-          ? repeatedPlan.deps
-          : fragmentRowContentDeps(structure, row, tableDeps, rows, isContinuation))),
-      rowAtPageStart:
+    const rowDeps = (): TableFlowDeps =>
+      rowProbes.placementDeps(
+        terminalDeps ??
+          (repeatedPlan?.bodyRowId === row.id
+            ? repeatedPlan.deps
+            : fragmentRowContentDeps(structure, row, tableDeps, rows, isContinuation)),
         movedToFreshPage ||
-        flow.cursorY <= 0.001 ||
-        (rows.length > 0 && rows.every((placed) => placed.isHeaderRepeat)),
-    });
+          flow.cursorY <= 0.001 ||
+          (rows.length > 0 && rows.every((placed) => placed.isHeaderRepeat))
+      );
     const rules = tableRowRules({
       structure,
       row,
@@ -781,7 +785,7 @@ export function* paginateTableInFlowSteps(
       // Prefer an unsplit placement when the natural height fits the remaining band. The
       // page bottom goes in for the detached head, whose height this row does not carry
       // and whose overflow the `placed.bottom` check below therefore cannot see.
-      if (!isContinuation && naturalHeight <= remaining + 0.001) {
+      if (rules.fitsUnsplit(remaining, closingEdge, pinnedBreak !== undefined)) {
         const placementDeps = rowDeps();
         let placed =
           (!vMerge && !deferred
@@ -831,11 +835,8 @@ export function* paginateTableInFlowSteps(
         continue;
       }
 
-      // Does not fit the remaining band.
-      // Exact rows are atomic (layout clips overflow inside the fixed box; they do not
-      // continue across pages). Same keep-together path as `w:cantSplit`.
-      // Not on a CONTINUATION: this row already split, so `w:cantSplit` was decided an
-      // iteration ago. Re-taking it here would reach the throw below on the fresh page.
+      // Exact rows clip overflow and move whole like w:cantSplit.
+      // A continuation has already split. Moving it again could fail on a fresh page.
       const splitStartMisses = onlyRepeatedHeaderRows(rows) && startMissesBelowRepeat(flow.cursorY);
       if (!isContinuation && (cantSplit || row.height.rule === 'exact' || splitStartMisses)) {
         // No page holds this row. Before mode 15 it stays whole on its fresh page and runs past

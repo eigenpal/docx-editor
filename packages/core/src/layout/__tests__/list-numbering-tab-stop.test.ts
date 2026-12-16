@@ -107,6 +107,13 @@ describe('a numbering tab stops at an authored stop before the text indent', () 
     expect(textStart(item())).toBe(72);
   });
 
+  test('a numbering suffix uses a signed level stop until the paragraph clears it', () => {
+    const indent = '<w:ind w:left="-720" w:hanging="0"/>';
+    const levelExtra = tabs(stop(-360, 'num'));
+    expect(textStart(item(indent), { levelExtra })).toBe(-18);
+    expect(textStart(item(indent + tabs(stop(-360, 'clear'))), { levelExtra })).toBe(0);
+  });
+
   test('a direct stop between the marker and the indent wins', () => {
     expect(textStart(item(tabs(stop(1200))))).toBe(60);
   });

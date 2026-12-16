@@ -82,6 +82,8 @@ describe('legacy VML groups as vector members', () => {
     const [projection] = project(
       canvasGroup('<v:oval style="width:5000;height:5000;position:absolute" fillcolor="red"/>')
     );
+    const outline = projection!.vectorShape!.components[0]!.subpathsEmu[0]!;
+    expect(outline[0]!.cubicTo).toBeDefined();
     expect(projection!.vectorShape!.components).toHaveLength(1);
     expect(projection!.groupTextboxes).toBeUndefined();
   });
@@ -112,6 +114,18 @@ test('a shape drawn by its own straight path paints as a line in the group', () 
     [488.45, 0],
   ]);
   expect(component.fillHex).toBeNull();
+});
+
+test('a path shape with an empty formula list still paints, and a formula list refuses it', () => {
+  // An empty `v:formulas` defines no value the path could reference.
+  const shape = (formulas: string) =>
+    project(
+      '<w:pict><v:group style="position:absolute;width:100pt;height:50pt" coordorigin="0,0" coordsize="100,50">' +
+        `<v:shape style="position:absolute;left:0;top:0;width:100;height:50" coordorigin="0,0" coordsize="100,50" path="m,l100,r,50l,50xe" fillcolor="black" stroked="f">${formulas}<v:path arrowok="t"/></v:shape>` +
+        '</v:group></w:pict>'
+    )[0];
+  expect(shape('<v:formulas/>')!.vectorShape!.components[0]!.fillHex).toBe('000000');
+  expect(shape('<v:formulas><v:f eqn="sum 0 0 0"/></v:formulas>')?.vectorShape ?? null).toBeNull();
 });
 
 test('a flipped line member mirrors inside its box, and an edit flag is ignored', () => {

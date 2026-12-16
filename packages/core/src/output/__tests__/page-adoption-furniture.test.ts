@@ -44,7 +44,7 @@ function autoTable(rows: number, cell: (r: number, c: number) => string): string
 }
 
 /** A package whose single section shows `Page N` in its footer. */
-function docxWithPageFooter(body: string): Uint8Array {
+function docxWithPageFooter(body: string, field: 'PAGE' | 'NUMPAGES' = 'PAGE'): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -62,7 +62,7 @@ function docxWithPageFooter(body: string): Uint8Array {
     ),
     'word/footer1.xml': strToU8(
       `<w:ftr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>` +
-        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>'
+        `<w:fldSimple w:instr=" ${field} "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr>` +
@@ -146,6 +146,100 @@ describe('adopting pages whose furniture layout rebuilt', () => {
     expect(container.innerHTML).toBe(coldPaint(after, { scale: 1 }));
     expect(Array.from(container.children).every((sheet, i) => sheet === sheets[i])).toBe(true);
     expect(cells(container).every((cell, i) => cell === painted[i])).toBe(true);
+  });
+
+  test('a changed page count updates every footer inside its existing band', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const mounted = mountPaginatedSurface(container, docxWithPageFooter(runs('One'), 'NUMPAGES'), {
+      scale: 1,
+    });
+    if (!mounted.ok) throw new Error(mounted.reason);
+    const surface = mounted.surface;
+    surfaces.push({ surface, container });
+    const rendered = document.createElement('div');
+    const before = surface.layout();
+    paintSemanticLayout(rendered, before, { scale: 1 });
+    const footer = () => rendered.querySelector<HTMLElement>('[data-docx-hf="footer"]');
+    const band = footer();
+    const digits = band?.querySelector('[data-docx-field]')?.firstChild;
+    expect(digits?.nodeValue).toBe('1');
+    expect(band?.textContent).toContain('Page 1');
+    const id = surface.session.paragraphIds()[0]!;
+    const position = { paragraphId: id, offset: 0 };
+    surface.setSelection({ anchor: position, head: position });
+    surface.type('many words '.repeat(1200));
+    const after = surface.layout();
+    expect(after.pages.length).toBeGreaterThan(1);
+    paintSemanticLayout(rendered, after, { scale: 1 });
+    expect(footer()).toBe(band);
+    expect(footer()?.textContent).toContain('Page ' + after.pages.length);
+    expect(footer()?.querySelector('[data-docx-field]')?.firstChild === digits).toBe(true);
+    expect(rendered.innerHTML).toBe(coldPaint(after, { scale: 1 }));
+    paintSemanticLayout(rendered, before, { scale: 1 });
+    expect(footer()).toBe(band);
+    expect(rendered.innerHTML).toBe(coldPaint(before, { scale: 1 }));
+    expect(digits?.nodeValue).toBe('1');
+    // A different band box needs the normal replacement.
+    const first = after.pages[0]!;
+    const grown = {
+      ...first.footer!,
+      box: { ...first.footer!.box, height: first.footer!.box.height + 4 },
+    };
+    const resized = { ...after, pages: [{ ...first, footer: grown }, ...after.pages.slice(1)] };
+    paintSemanticLayout(rendered, resized, { scale: 1 });
+    expect(footer()).not.toBe(band);
+    expect(rendered.innerHTML).toBe(coldPaint(resized, { scale: 1 }));
+  });
+
+  function numbered(count: number) {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const next = '<w:p><w:r><w:br w:type="page"/><w:t>More</w:t></w:r></w:p>';
+    const mounted = mountPaginatedSurface(
+      container,
+      docxWithPageFooter(runs('First') + next.repeat(count - 1), 'NUMPAGES'),
+      { scale: 1 }
+    );
+    if (!mounted.ok) throw new Error(mounted.reason);
+    surfaces.push({ surface: mounted.surface, container });
+    const layout = mounted.surface.layout();
+    expect(layout.pages).toHaveLength(count);
+    return layout;
+  }
+
+  test('a page count change applies the new field shading to every footer', () => {
+    const rendered = document.createElement('div');
+    const one = numbered(1);
+    const three = numbered(3);
+    const shaded = () => rendered.querySelectorAll('.docx-field-atom--shaded').length;
+    paintSemanticLayout(rendered, one, { fieldShading: 'always' });
+    expect(shaded()).toBe(1);
+    paintSemanticLayout(rendered, three, { fieldShading: 'never' });
+    expect(shaded()).toBe(0);
+    expect(rendered.innerHTML).toBe(coldPaint(three, { fieldShading: 'never' }));
+    paintSemanticLayout(rendered, one, { fieldShading: 'always' });
+    expect(shaded()).toBe(1);
+  });
+
+  test('a wider page count or a changed field node requires fresh footer text', () => {
+    const rendered = document.createElement('div');
+    const draw = (layout: SemanticLayout) => {
+      paintSemanticLayout(rendered, layout, { scale: 1 });
+      expect(rendered.innerHTML).toBe(coldPaint(layout, { scale: 1 }));
+      return rendered.querySelector('[data-docx-field]')!.firstChild!;
+    };
+    const nine = numbered(9);
+    const first = draw(nine);
+    expect(first.nodeValue).toBe('9');
+    const wider = draw(numbered(10));
+    expect(wider.nodeValue).toBe('10');
+    expect(wider === first).toBe(false);
+    const stale = draw(nine);
+    stale.nodeValue = 'x';
+    const repaired = draw(numbered(8));
+    expect(repaired.nodeValue).toBe('8');
+    expect(repaired === stale).toBe(false);
   });
 
   test('a footer whose text changed rebuilds only its footer layer', () => {

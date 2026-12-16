@@ -9,10 +9,31 @@ test('the room guide includes the last pre-bridge release and distinguishes stor
   expect(guide).toContain('## Upgrade at a glance');
   const steps = guide.split('{/* collaboration-releases:end */}')[1];
   const row = steps.split('\n').find((line) => line.startsWith('| `docx-collaboration:1.5.5.1`'));
-  expect(row).toContain('2.44.0');
+  for (const version of ['2.44.0', '2.45.0', '2.45.1']) expect(row).toContain(version);
   expect(row).toContain('#upgrade-rooms-to-format-1662');
   expect(guide).toContain('`room-store-conflict`');
-  expect(guide).toContain('without a `room-upgrade-refused` event');
+  for (const page of [
+    GUIDE,
+    'docs/site/content/pro/collaboration-server.mdx',
+    'docs/site/content/recipes/collaboration-storage.mdx',
+  ]) {
+    const text = read(page);
+    expect(text).toContain('`backup-failed`');
+    expect(text).toContain('`not-configured`');
+    expect(text).toContain('`room-upgrade-refused`');
+  }
+});
+
+test('the server guide and storage recipe explain the bridge drain limits', () => {
+  for (const page of [
+    'docs/site/content/pro/collaboration-server.mdx',
+    'docs/site/content/recipes/collaboration-storage.mdx',
+  ]) {
+    const text = read(page);
+    expect(text).toContain('`unsupported`');
+    expect(text).toContain('The `2.45.x` bridge');
+    expect(text).toContain('Automatic shutdown continues after a timeout');
+  }
 });
 
 test('the agent index and both setup pages lead to the bridge check', () => {

@@ -118,3 +118,29 @@ test('a page-positioned table grows the row that holds its own wrapped drawing',
   // The 72pt picture holds row one open; the unwrapped row is one line tall.
   expect(later(wrapped).box.y - later(unwrapped).box.y).toBeGreaterThan(50);
 });
+
+test('a picture at the left and a page-positioned table at the right leave room for text', () => {
+  const table = plainTable
+    .replaceAll('9360', '2160')
+    .replace('w:tblpY="3441"', 'w:tblpY="1441" w:tblpXSpec="right"');
+  const part = load(
+    squareAnchorAtLeft({ text: 'Lead' }).replace('</w:body>', table + p('After') + '</w:body>')
+  );
+  const layout = layoutSemanticDocument(part, 0, {
+    measurer: createFixedMeasurer(6, 14),
+    inlineDrawingLayout: layoutContext(part),
+  });
+  const blocks = layout.pages[0]!.fragments;
+  const after = blocks.find(
+    (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === 'After'))
+  );
+  const float = blocks.find((f) => f.kind === 'table');
+  if (after?.kind !== 'paragraph' || float?.kind !== 'table') throw new Error('Missing block');
+  expect(float.outOfFlow).toBe(true);
+  const line = after.lines[0]!;
+  const lead = blocks.find((f) => f.kind === 'paragraph');
+  if (lead?.kind !== 'paragraph') throw new Error('Missing lead');
+  expect(line.box.y).toBeCloseTo(lead.box.y + lead.box.height, 2);
+  expect(line.spans[0]!.box.x).toBeGreaterThanOrEqual(144);
+  expect(line.spans[0]!.box.x + line.spans[0]!.box.width).toBeLessThan(float.box.x);
+});

@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { readOoxmlPart, type FieldResultsMode, type OoxmlPart } from '@docx-editor.dev/core/store';
+import { measuredParagraphTestRecorder } from '../paragraph-break-request.ts';
+import { createSessionBreakCache } from '../layout-cache.ts';
+import {
+  hyperlinkTargetOf,
+  type OoxmlNode,
+  readOoxmlPart,
+  type FieldResultsMode,
+  type OoxmlPart,
+} from '@docx-editor.dev/core/store';
 import {
   buildStyleCascadeTable,
   createFixedMeasurer,
@@ -285,4 +293,129 @@ test('any run cascader drops the Hyperlink style ids a TOC range carries', () =>
   expect(linked([], [reference('Hyperlink')])).toEqual(cascade([], [reference('Hyperlink')]));
   const outside = tocLinkCascader(cascade, ranges, () => 1)!;
   expect(outside([], [reference('37')])).toEqual(cascade([], [reference('37')]));
+});
+
+test('unrelated typing preserves TOC link metrics and an edited link invalidates them', () => {
+  const cascade = buildStyleCascadeTable(styles.root);
+  const readRanges = (label: string, suffix: string) =>
+    tocLinkRanges(
+      documentOf(
+        `<w:p>${tocBegin()}</w:p><w:p><w:hyperlink w:anchor="_TocA">${run(label)}</w:hyperlink></w:p>` +
+          `<w:p>${tocEnd}</w:p><w:p>${run(suffix)}</w:p>`
+      ),
+      cascade
+    );
+  const first = readRanges('Heading', 'a');
+  expect(first.size).toBe(1);
+  expect(readRanges('Heading', 'ab')).toBe(first);
+  const changed = readRanges('Heading 2', 'ab');
+  expect(changed).not.toBe(first);
+  expect([...changed.values()][0]![0]!.end).toBeGreaterThan([...first.values()][0]![0]!.end);
+});
+
+test('reusing TOC boundaries still detects a link added to a result paragraph', () => {
+  const cascade = buildStyleCascadeTable(styles.root);
+  const make = (content: string) =>
+    documentOf(`<w:p>${tocBegin()}</w:p><w:p>${content}</w:p><w:p>${tocEnd}</w:p>`);
+  const part = make(run('Heading'));
+  const body = part.root.children[0]!;
+  const linked = make(`<w:hyperlink w:anchor="_TocA">${run('Heading')}</w:hyperlink>`).root
+    .children[0]!;
+  if (body.kind !== 'body' || linked.kind !== 'body') throw Error('Missing body');
+  const children = body.children.map((p, i) => (i === 1 ? linked.children[i]! : p));
+  const edited = { ...part, root: { ...part.root, children: [{ ...body, children }] } };
+  expect(tocLinkRanges(part, cascade).size).toBe(0);
+  expect(tocLinkRanges(edited, cascade).size).toBe(1);
+  expect(tocLinkRanges(part, cascade).size).toBe(0);
+});
+
+const linkedEntry = (anchor: string, leader = 'dot', extra = '') =>
+  '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9350" w:leader="dot"/></w:tabs></w:pPr>' +
+  `<w:hyperlink w:anchor="${anchor}"${extra}><w:r><w:t>Chapter</w:t></w:r>` +
+  `<w:r><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="${leader}"/></w:r>` +
+  '<w:r><w:t>3</w:t></w:r></w:hyperlink></w:p>';
+
+test('repeated contents entries retain each projected link, source range, and tab leader', () => {
+  const part = documentOf(
+    `<w:p>${tocBegin()}</w:p>` +
+      linkedEntry('a') +
+      linkedEntry('b') +
+      linkedEntry('c') +
+      linkedEntry('d', 'hyphen') +
+      linkedEntry('e', 'dot', ' w:tooltip="other"') +
+      `<w:p>${tocEnd}</w:p>` +
+      linkedEntry('f')
+  );
+  const options = {
+    measurer: createFixedMeasurer(6, 14),
+    styleCascade: buildStyleCascadeTable(styles.root),
+    projectLink: (node: OoxmlNode) =>
+      node.kind === 'hyperlink' ? { id: node.id, ...hyperlinkTargetOf(node, () => null) } : null,
+    projectionTokenForParagraph: (node: OoxmlNode) => node.id,
+  };
+  const expected = layoutSemanticDocument(part, 1, options);
+  const log = measuredParagraphTestRecorder();
+  try {
+    const actual = layoutSemanticDocument(part, 1, {
+      ...options,
+      cache: createSessionBreakCache(),
+    });
+    expect(actual.pages).toEqual(expected.pages);
+    const labels = actual.pages
+      .flatMap((page) => paragraphFragmentsOf(page))
+      .flatMap((p) => p.lines)
+      .flatMap((line) => line.spans)
+      .filter((span) => span.text === 'Chapter');
+    expect(labels.map((span) => span.link?.anchor)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(labels.map((span) => log.paragraphIds.includes(span.range.paragraphId))).toEqual([
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+  } finally {
+    log.dispose();
+  }
+});
+
+test('repeated labels without a link projector retain their ranges and layout inputs', () => {
+  const part = documentOf(
+    linkedEntry('a') +
+      linkedEntry('b') +
+      linkedEntry('c', 'hyphen') +
+      linkedEntry('d', 'dot', ' w:tooltip="other"') +
+      linkedEntry('e')
+  );
+  for (const independent of [false, true]) {
+    const options = {
+      measurer: createFixedMeasurer(6, 14),
+      ...(independent ? { projectionTokenForParagraph: (node: OoxmlNode) => node.id } : {}),
+    };
+    const expected = layoutSemanticDocument(part, 1, options);
+    const log = measuredParagraphTestRecorder();
+    try {
+      const actual = layoutSemanticDocument(part, 1, {
+        ...options,
+        cache: createSessionBreakCache(),
+      });
+      expect(actual.pages).toEqual(expected.pages);
+      const labels = actual.pages
+        .flatMap((page) => paragraphFragmentsOf(page))
+        .flatMap((p) => p.lines)
+        .flatMap((line) => line.spans)
+        .filter((span) => span.text === 'Chapter');
+      expect(labels.every((span) => !span.link)).toBe(true);
+      expect(labels.map((span) => log.paragraphIds.includes(span.range.paragraphId))).toEqual([
+        true,
+        independent,
+        true,
+        true,
+        true,
+      ]);
+    } finally {
+      log.dispose();
+    }
+  }
 });

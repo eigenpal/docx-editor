@@ -3,12 +3,14 @@ import type { NumberingIndex } from './numbering-index.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import type { DocumentSection } from './section-properties.ts';
-import { paragraphMergeGroupOf, storyBlocks } from './story-roots.ts';
+import { paragraphMergeGroupOf, storyBlockChange, storyBlocks } from './story-roots.ts';
+import type { NotesLayoutInput } from './note-pagination.ts';
 
 interface ParagraphSectionIndexMemo {
   blocks: readonly OoxmlElement[];
   boundsFingerprint: string;
   map: ReadonlyMap<string, number>;
+  refsOnly: boolean;
 }
 
 const indexMemos = new WeakMap<object, ParagraphSectionIndexMemo>();
@@ -17,10 +19,12 @@ const tableParagraphIdMemos = new WeakMap<OoxmlNode, readonly string[]>();
 function sectionBoundsFingerprint(
   sections: readonly DocumentSection[],
   displayMode: RevisionDisplayMode,
-  authorFilter?: RevisionAuthorFilter
+  authorFilter?: RevisionAuthorFilter,
+  omit?: number
 ): string {
+  const bound = (i: number) => (omit !== undefined && i > omit ? i - 1 : i);
   const bounds = sections
-    .map((section) => `${section.blockStart}-${section.blockEndExclusive}`)
+    .map((section) => `${bound(section.blockStart)}-${bound(section.blockEndExclusive)}`)
     .join(',');
   return `${displayMode};${authorFilter?.cacheKey ?? ''};${bounds}`;
 }
@@ -60,7 +64,25 @@ function blockParagraphIdsEqual(next: OoxmlElement, previous: OoxmlElement): boo
   );
 }
 
-/** Map every laid-out paragraph identity, including absorbed merge members, to its section. */
+type References = readonly { readonly paragraphId: string }[];
+
+// w:pos (CT_FtnPos, CT_EdnPos, ECMA-376 Part 1 §§17.11.21, 17.11.22).
+// Placing notes at section ends needs every paragraph on the last sheet.
+// Else only the owners of w:footnoteReference and w:endnoteReference
+// (CT_FtnEdnRef, §§17.11.14, 17.11.7) need section numbers.
+export function referenceScope(input: NotesLayoutInput, refs: References): References | undefined {
+  if (
+    input.documentFootnoteProps.pos === 'sectEnd' ||
+    input.documentEndnoteProps.pos === 'sectEnd' ||
+    input.footnotePropsBySection.some((value) => value.pos === 'sectEnd') ||
+    input.endnotePropsBySection.some((value) => value.pos === 'sectEnd')
+  )
+    return;
+  return refs;
+}
+
+/** Map paragraph identities, including absorbed merge members, to sections.
+ * Without a reference scope the caller always gets the complete index. */
 export function paragraphSectionIndexOf(
   part: OoxmlPart,
   sections: readonly DocumentSection[],
@@ -68,18 +90,48 @@ export function paragraphSectionIndexOf(
   authorFilter: RevisionAuthorFilter | undefined,
   memoHost?: object,
   styles?: StyleCascadeTable,
-  numberingIndex?: NumberingIndex
+  numberingIndex?: NumberingIndex,
+  refs?: References
 ): ReadonlyMap<string, number> {
   const blocks = storyBlocks(part, displayMode, authorFilter, styles, numberingIndex);
   const boundsFingerprint = sectionBoundsFingerprint(sections, displayMode, authorFilter);
   const memo = memoHost ? indexMemos.get(memoHost) : undefined;
+  const change = storyBlockChange(blocks);
+  const direct =
+    memo &&
+    change &&
+    change.previous.deref() === memo.blocks &&
+    change.replaced.every((i) => blockParagraphIdsEqual(blocks[i]!, memo.blocks[i]!));
+  // A split shifts section bounds by one. Remove the inserted slot from
+  // the comparison and prove every requested id already had an owner.
+  if (
+    memo &&
+    direct &&
+    change.inserted !== undefined &&
+    refs &&
+    sectionBoundsFingerprint(sections, displayMode, authorFilter, change.inserted) ===
+      memo.boundsFingerprint
+  ) {
+    const tailId = blocks[change.inserted]!.id;
+    const subset = new Map<string, number>();
+    for (const { paragraphId } of refs) {
+      const section = memo.map.get(paragraphId);
+      if (section !== undefined && paragraphId !== tailId) subset.set(paragraphId, section);
+    }
+    if (refs.every((ref) => subset.has(ref.paragraphId))) {
+      indexMemos.set(memoHost!, { blocks, boundsFingerprint, map: subset, refsOnly: true });
+      return subset;
+    }
+  }
   if (
     memo?.boundsFingerprint === boundsFingerprint &&
+    (!memo.refsOnly || refs?.every((ref) => memo.map.has(ref.paragraphId))) &&
     memo.blocks.length === blocks.length &&
-    blocks.every(
-      (block, index) =>
-        block === memo.blocks[index] || blockParagraphIdsEqual(block, memo.blocks[index]!)
-    )
+    (direct ||
+      blocks.every(
+        (block, index) =>
+          block === memo.blocks[index] || blockParagraphIdsEqual(block, memo.blocks[index]!)
+      ))
   ) {
     memo.blocks = blocks;
     return memo.map;
@@ -95,6 +147,6 @@ export function paragraphSectionIndexOf(
       for (const id of ids) map.set(id, sectionIndex);
     }
   }
-  if (memoHost) indexMemos.set(memoHost, { blocks, boundsFingerprint, map });
+  if (memoHost) indexMemos.set(memoHost, { blocks, boundsFingerprint, map, refsOnly: false });
   return map;
 }

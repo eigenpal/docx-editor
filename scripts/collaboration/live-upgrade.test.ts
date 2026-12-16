@@ -3,7 +3,7 @@ import { liveBaseline, liveUpgrade, originalRelease } from './live-upgrade.mjs';
 import { read } from './common.mjs';
 
 const entry = { version: '2.44.0', format: 'docx-collaboration:1.5.5.1' };
-const next = { version: '2.45.0', format: 'docx-collaboration:1.6.6.2' };
+const next = { version: '2.46.0', format: 'docx-collaboration:1.6.6.2' };
 const scenarios = ['drain', 'clients-first', 'overlap', 'cold-rooms', 'missing-peer', 'crash'];
 const success = (names: string[]) =>
   'ROOM_RESULTS ' +
@@ -11,7 +11,11 @@ const success = (names: string[]) =>
     Object.fromEntries(
       names.map((name) => [
         name,
-        name === 'crash' ? { before: 56, lostWithTheCrash: 0 } : { before: 1 },
+        name === 'crash'
+          ? { before: 56, lostWithTheCrash: 0 }
+          : name === 'drain'
+            ? { before: 60, asked: 2, answered: 2 }
+            : { before: 1 },
       ])
     )
   );
@@ -57,6 +61,12 @@ test('missing bridge, missing evidence, lost edits, and child failures block app
     'Publish and catalog a bridge'
   );
   expect(() => check('')).toThrow('Missing live room report');
+  expect(() => check(success(scenarios).replace('"answered":2', '"answered":1'))).toThrow(
+    'Incomplete room drain'
+  );
+  expect(() => check(success(scenarios).replace('"asked":2', '"asked":0'))).toThrow(
+    'Expected both participants'
+  );
   for (const name of scenarios)
     expect(() => check(success(scenarios.filter((n) => n !== name)))).toThrow('result for ' + name);
   expect(() =>
@@ -83,7 +93,13 @@ test('both CI and publication run the shared release matrix', () => {
 
 test('a format change must retain edits from the release before the bridge', () => {
   const bridge = { ...entry, version: '2.45.0' };
-  const releases = [entry, bridge, next];
+  const patch = { ...bridge, version: '2.45.1' };
+  const releases = [entry, bridge, patch, next];
+  expect(originalRelease(releases, patch, next.format)).toBe(entry);
+  expect(originalRelease(releases, patch, patch.format)).toBeUndefined();
+  // A later format has its own predecessor. Never seed it with an incompatible room.
+  const newer = { ...next, version: '2.46.1' };
+  expect(originalRelease([...releases, newer], newer, 'future')).toBe(next);
   expect(originalRelease(releases, bridge, next.format)).toBe(entry);
   expect(originalRelease(releases, bridge, entry.format)).toBeUndefined();
   expect(originalRelease(releases, next, 'future')).toBeUndefined();

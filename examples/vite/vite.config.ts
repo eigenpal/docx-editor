@@ -116,8 +116,11 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/react/dist/index.mjs'),
             },
             { find: '@', replacement: path.join(monorepoRoot, 'packages/react/src') },
-            // examples/shared imports it, and node_modules lookup from there never
-            // reaches this app's workspace link.
+            // The shared language and export controls cannot see this app's workspace links.
+            {
+              find: /^@docx-editor\.dev\/i18n$/,
+              replacement: path.join(monorepoRoot, 'packages/i18n/dist/index.mjs'),
+            },
             {
               find: /^@docx-editor\.dev\/docx-to-markdown$/,
               replacement: path.join(monorepoRoot, 'packages/docx-to-markdown/dist/index.js'),
@@ -213,6 +216,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/pro/src/index.ts'),
             },
             {
+              find: '@docx-editor.dev/fonts/emoji',
+              replacement: path.join(monorepoRoot, 'packages/fonts/src/emoji.ts'),
+            },
+            {
               find: '@docx-editor.dev/fonts/google',
               replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
             },
@@ -222,7 +229,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
             // never added to it: the demo built anyway on any machine that had run
             // `build:packages`, and only failed on the CI job that had not.
             {
-              find: '@docx-editor.dev/fonts',
+              find: /^@docx-editor\.dev\/fonts$/,
               replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
             },
             {

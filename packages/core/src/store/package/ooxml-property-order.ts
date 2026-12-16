@@ -227,24 +227,35 @@ function orderKnownChildren<T>(
   children: readonly T[],
   rankOfChild: (child: T) => number
 ): readonly T[] {
+  // Reads already order w:pPr and w:rPr (CT_PPr, CT_RPr, ECMA-376 Part 1
+  // §§17.3.1.26, 17.3.2.28). Allocate sort slots only on an inversion.
+  let last = -1;
+  for (const child of children) {
+    const rank = rankOfChild(child);
+    if (rank < 0) continue;
+    if (rank < last) return orderModelledChildren(children, rankOfChild);
+    last = rank;
+  }
+  return children;
+}
+
+function orderModelledChildren<T>(
+  children: readonly T[],
+  rankOfChild: (child: T) => number
+): readonly T[] {
   const slots: number[] = [];
   const modelled: { readonly node: T; readonly rank: number }[] = [];
-  let ordered = true;
-  let last = -1;
   children.forEach((child, index) => {
     const rank = rankOfChild(child);
     if (rank < 0) return;
-    if (rank < last) ordered = false;
-    last = rank;
     slots.push(index);
     modelled.push({ node: child, rank });
   });
-  if (ordered) return children;
   // Stable, so repeats of one name keep their authored order relative to each other.
-  const sorted = [...modelled].sort((a, b) => a.rank - b.rank);
+  modelled.sort((a, b) => a.rank - b.rank);
   const result = [...children];
   slots.forEach((slot, index) => {
-    result[slot] = sorted[index]!.node;
+    result[slot] = modelled[index]!.node;
   });
   return result;
 }
@@ -328,7 +339,8 @@ export function repairedPropertyChildren(
   localName: string,
   children: readonly OoxmlNode[]
 ): readonly OoxmlNode[] {
-  if (namespaceUri !== WML_NAMESPACE_URI) return children;
+  // Order, repeats and competing containers all require at least two children.
+  if (children.length < 2 || namespaceUri !== WML_NAMESPACE_URI) return children;
   if (localName === 'body') return bodyWithOneFinalSection(children);
   if (Object.hasOwn(SINGLE_CONTAINERS_OF, localName)) {
     return mergedPropertyContainers(localName, children);

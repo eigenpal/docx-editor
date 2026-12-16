@@ -183,15 +183,18 @@ async function firstUnboldedParagraph(page: Page): Promise<{
   readonly id: string;
   readonly text: string;
 }> {
-  const candidates = paragraphs(page).filter({ hasText: /\S/ });
+  // A text span and its paragraph share an id. A font load can also change the
+  // number of spans between two reads. Select a whole paragraph and keep its id.
+  const candidates = paragraphFragments(page).filter({ hasText: /\S/ });
   await expect(candidates.first()).toBeVisible();
   const limit = Math.min(await candidates.count(), 40);
   for (let index = 0; index < limit; index += 1) {
-    const locator = candidates.nth(index);
+    const id = (await candidates.nth(index).getAttribute('data-paragraph-id'))!;
+    const locator = paragraphById(page, id);
     if ((await maxFontWeight(locator)) >= 600) continue;
     const text = (await locator.textContent())!;
     if (text.trim().length < 4) continue;
-    return { locator, id: (await locator.getAttribute('data-paragraph-id'))!, text };
+    return { locator, id, text };
   }
   throw new Error('no unbolded paragraph is painted');
 }
@@ -296,6 +299,8 @@ test('bolding part of a paragraph keeps its text once', async ({ browser, page: 
 test('paragraph split and join stream to the other browser', async ({ browser, page: creator }) => {
   const joiner = await connectedPeers(browser, creator);
   const source = await firstUnboldedParagraph(creator);
+  const remote = paragraphById(joiner, source.id);
+  await expect(remote).toHaveText(source.text);
 
   await source.locator.click();
   await creator.keyboard.press('End');
@@ -313,7 +318,8 @@ test('paragraph split and join stream to the other browser', async ({ browser, p
   await creator.keyboard.press('Backspace');
 
   await expect(remoteSplit).toHaveCount(0, { timeout: 20_000 });
-  await expect(paragraphById(joiner, source.id)).toHaveText(source.text);
+  await expect(source.locator).toHaveText(source.text);
+  await expect(remote).toHaveText(source.text);
 });
 
 test('undo of a remote-visible edit streams back', async ({ browser, page: creator }) => {

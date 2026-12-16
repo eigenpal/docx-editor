@@ -45,10 +45,32 @@ const allowedElements = new Set([
 const ordinaryParagraphs = new WeakMap<OoxmlNode, boolean>();
 const drawingParagraphs = new WeakMap<OoxmlNode, boolean>();
 const revisionParagraphs = new WeakMap<OoxmlNode, boolean>();
+const numberedRevisions = new WeakMap<OoxmlNode, boolean>();
 const numberingElements = new Set(['numPr', 'numId', 'ilvl']);
 
-function ordinaryParagraph(root: OoxmlNode, numbering: boolean, revisions = false): boolean {
-  const cache = revisions ? revisionParagraphs : numbering ? drawingParagraphs : ordinaryParagraphs;
+// These properties affect text appearance or paragraph edges. They
+// enter the exact comparison for line breaking, never the independent
+// tests for row reuse. w:iCs (CT_OnOff, ECMA-376 Part 1 §17.3.2.17),
+// w:pBdr (CT_PBdr, §17.3.1.24) and its w:top, w:left, w:bottom and
+// w:right (CT_Border, §§17.3.1.42, 17.3.1.17, 17.3.1.7, 17.3.1.28).
+const breakProperties = new Set(['iCs', 'pBdr', 'top', 'left', 'bottom', 'right']);
+const breakParagraphs = new WeakMap<OoxmlNode, boolean>();
+
+function ordinaryParagraph(
+  root: OoxmlNode,
+  numbering: boolean,
+  revisions = false,
+  breaking = false
+): boolean {
+  const cache = breaking
+    ? breakParagraphs
+    : revisions
+      ? numbering
+        ? numberedRevisions
+        : revisionParagraphs
+      : numbering
+        ? drawingParagraphs
+        : ordinaryParagraphs;
   const known = cache.get(root);
   if (known !== undefined) return known;
   let visited = 0;
@@ -60,6 +82,7 @@ function ordinaryParagraph(root: OoxmlNode, numbering: boolean, revisions = fals
     if (node.localName === 'lastRenderedPageBreak') return node.children.length === 0;
     if (
       !allowedElements.has(node.localName) &&
+      !(breaking && breakProperties.has(node.localName)) &&
       !(numbering && numberingElements.has(node.localName)) &&
       !(
         revisions &&
@@ -75,6 +98,11 @@ function ordinaryParagraph(root: OoxmlNode, numbering: boolean, revisions = fals
   return result;
 }
 
+/** Numbering is safe for breaks only when the marker inputs also match. */
+export function ordinaryBreakParagraph(root: OoxmlNode): boolean {
+  return ordinaryParagraph(root, true, false, true);
+}
+
 export function ordinaryTableParagraph(root: OoxmlNode): boolean {
   return ordinaryParagraph(root, false);
 }
@@ -85,6 +113,6 @@ export function ordinaryDrawingParagraph(root: OoxmlNode): boolean {
 }
 
 /** Ordinary cell content with inline insertion and deletion wrappers. */
-export function editableTableParagraph(root: OoxmlNode): boolean {
-  return ordinaryParagraph(root, false, true);
+export function editableTableParagraph(root: OoxmlNode, allowNumbering = false): boolean {
+  return ordinaryParagraph(root, allowNumbering, true);
 }

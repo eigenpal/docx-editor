@@ -17,6 +17,7 @@ import {
   railGeometry,
 } from './review-rail-metrics-harness.ts';
 import type { ReviewRailGeometry } from '../review/rail-metrics.ts';
+import { createRailOverflow } from '../review/rail-overflow.ts';
 import {
   isCompactReviewColumn,
   measureReviewRailMetrics,
@@ -44,6 +45,7 @@ function fakeRail(options: {
   view?: object;
   side?: 'left';
   railWidth?: number;
+  compact?: boolean;
 }) {
   const listeners = new Map<string, () => void>();
   const surface =
@@ -70,12 +72,135 @@ function fakeRail(options: {
   const rail = {
     offsetParent: container,
     offsetWidth: options.railWidth ?? 300,
+    hasAttribute: (name: string) => name === 'data-compact' && !!options.compact,
+    querySelector: (selector: string) =>
+      selector === '.docx-review__slot--compact' && options.compact ? {} : null,
     ownerDocument: { defaultView: options.view ?? null },
   } as unknown as HTMLElement;
   return { rail, container, listeners };
 }
 
+test('reserving space for a suggestion leaves inherited page styles unchanged', () => {
+  const rail = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  rail.style.minHeight = '100%';
+  scroller.style.setProperty('--docx-review-gutter', '316px');
+  scroller.append(rail);
+  Object.defineProperty(rail, 'offsetParent', { value: scroller });
+  const style = scroller.style.cssText;
+  const space = createRailOverflow();
+  space.update(rail, 0, 1988);
+  expect(scroller.childElementCount).toBe(1);
+  space.update(rail, 642, 1927);
+  expect(scroller.style.cssText).toBe(style);
+  const spacer = scroller.querySelector<HTMLElement>('.docx-review__spacer');
+  expect(spacer?.style.height).toBe('642px');
+  expect(spacer?.getAttribute('aria-hidden')).toBe('true');
+  space.update(rail, 711.2, 2223);
+  expect(scroller.style.cssText).toBe(style);
+  expect(scroller.childElementCount).toBe(2);
+  expect(spacer?.style.height).toBe('712px');
+  expect(rail.style.minHeight).toBe('100%');
+  expect(rail.style.getPropertyValue('--docx-review-bottom')).toBe('2223px');
+  space.update(rail, 0, 1988);
+  expect(scroller.childElementCount).toBe(1);
+  expect(scroller.style.cssText).toBe(style);
+  space.dispose();
+  expect(rail.style.minHeight).toBe('100%');
+  expect(rail.style.getPropertyValue('--docx-review-bottom')).toBe('');
+});
+
+test('a restack preserves the line unless the reader scrolled to the first card', () => {
+  const rail = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(rail, 'offsetParent', { value: scroller });
+  const space = createRailOverflow();
+  scroller.scrollTop = 700;
+  space.update(rail, 0, 1988);
+  space.update(rail, 945, 1927);
+  expect(scroller.scrollTop).toBe(1645);
+  expect(rail.style.getPropertyValue('--docx-review-scroll-floor')).toBe('1645px');
+  space.update(rail, 0, 1988);
+  expect(scroller.scrollTop).toBe(700);
+  space.update(rail, 945, 1927);
+  scroller.scrollTop = 0;
+  space.update(rail, 1100, 2200);
+  expect(scroller.scrollTop).toBe(0);
+  space.dispose();
+  expect(scroller.hasAttribute('data-review-overflow')).toBe(false);
+  expect(scroller.childElementCount).toBe(0);
+  expect(rail.style.getPropertyValue('--docx-review-scroll-floor')).toBe('');
+  expect(rail.style.minHeight).toBe('');
+});
+
 describe('measureReviewRailMetrics', () => {
+  test('a floating card uses the opposite edge when the caret is under its usual edge', () => {
+    for (const side of [undefined, 'left'] as const) {
+      const { rail } = fakeRail({
+        container: { clientWidth: 980 },
+        surfaceRect: { top: 140, left: 102, right: 918 },
+        railWidth: 32,
+        compact: true,
+        side,
+      });
+      const x = side === 'left' ? 180 : 810;
+      const caret = () => ({ left: x, right: x });
+      const initial = measureReviewRailMetrics(rail, 1);
+      const shifted = measureReviewRailMetrics(rail, 1, caret);
+      const clientLeft = (m: ReviewRailGeometry) => 20 + m.left! + m.compactCardLeft!;
+      expect(clientLeft(initial)).toBeLessThan(x);
+      expect(clientLeft(initial) + initial.compactWidth!).toBeGreaterThan(x);
+      expect(clientLeft(shifted)).toBe(side === 'left' ? 688 : 32);
+      expect(shifted.compactWidth).toBe(300);
+      expect(measureReviewRailMetrics(rail, 1, () => null)).toEqual(initial);
+    }
+  });
+
+  test('keeps floating cards clear of the markers and the add button on either side', () => {
+    for (const side of [undefined, 'left'] as const) {
+      const { rail } = fakeRail({
+        container: { clientWidth: 980 },
+        surfaceRect: { top: 140, left: 102, right: 918 },
+        railWidth: 32,
+        compact: true,
+        side,
+      });
+      const metrics = measureReviewRailMetrics(rail, 1);
+      expect(metrics.compactCardLeft).toBe(side === 'left' ? 32 + 48 : -300 - 48);
+      const card = metrics.left! + metrics.compactCardLeft!;
+      expect(card).toBeGreaterThanOrEqual(12);
+      expect(card + 300).toBeLessThanOrEqual(980 - 12);
+    }
+  });
+
+  test('keeps a card on screen when the strip scrolls out of view', () => {
+    const { rail } = fakeRail({
+      container: { clientWidth: 600, scrollLeft: 120 },
+      railWidth: 32,
+      compact: true,
+    });
+    const metrics = measureReviewRailMetrics(rail, 1);
+    expect(metrics.left! + metrics.compactCardLeft! - 120).toBe(600 - 300 - 12);
+  });
+
+  test('fits a floating card between the viewport edge and the controls on a phone', () => {
+    for (const side of [undefined, 'left'] as const) {
+      const { rail } = fakeRail({
+        container: { clientWidth: 320 },
+        surfaceRect: { top: 100, left: 68, right: 292 },
+        railWidth: 32,
+        compact: true,
+        side,
+      });
+      const metrics = measureReviewRailMetrics(rail, 1);
+      expect(metrics.compactWidth).toBe(228);
+      expect(metrics.left! + metrics.compactCardLeft!).toBe(side === 'left' ? 80 : 12);
+      expect(sameReviewRailMetrics(metrics, { ...metrics, compactWidth: 240 })).toBe(false);
+    }
+  });
+
   test('places the rail one gutter right of the page and finds the first page top', () => {
     const { rail } = fakeRail({});
     expect(measureReviewRailMetrics(rail, 2)).toEqual({
@@ -144,6 +269,7 @@ describe('measureReviewRailMetrics', () => {
     expect(sameReviewRailMetrics(base, { ...base })).toBe(true);
     expect(sameReviewRailMetrics(base, { ...base, compactCardLeft: null })).toBe(false);
     expect(sameReviewRailMetrics(base, { ...base, side: 'left' })).toBe(false);
+    expect(sameReviewRailMetrics(base, { ...base, spacerHeight: 180 })).toBe(false);
   });
 });
 
@@ -178,13 +304,23 @@ describe('observeReviewRailMetrics', () => {
       requestAnimationFrame: (callback: () => void) => frames.push(callback),
       cancelAnimationFrame: () => {},
     };
-    const { rail, container, listeners } = fakeRail({ view: popout });
+    const { rail, container, listeners } = fakeRail({ view: popout, compact: true });
     let scale = 96 / 72;
     const seen: number[] = [];
+    const duringResize: boolean[] = [];
     const stop = observeReviewRailMetrics(
       rail,
-      { getRenderScale: () => scale },
-      (metrics) => seen.push(metrics.scale),
+      {
+        getRenderScale: () => scale,
+        on: (event, listener) => {
+          listeners.set(event, listener);
+          return () => listeners.delete(event);
+        },
+      },
+      (metrics, resizing) => {
+        seen.push(metrics.scale);
+        duringResize.push(resizing);
+      },
       { trackScroll: true }
     );
     expect(seen).toEqual([96 / 72]);
@@ -196,7 +332,9 @@ describe('observeReviewRailMetrics', () => {
     resizeCallbacks[0]!();
     expect(seen.at(-1)).toBe(2);
 
-    // Scrolling re-measures once per frame of the pop-out window.
+    // Keyboard movement and scrolling share a frame in the pop-out window.
+    listeners.get('selectionChange')!();
+    expect(frames.length).toBe(1);
     listeners.get('scroll')!();
     listeners.get('scroll')!();
     expect(frames.length).toBe(1);
@@ -208,10 +346,12 @@ describe('observeReviewRailMetrics', () => {
     stop.measure();
     expect(seen.at(-1)).toBe(3);
     expect(resizeCallbacks.length).toBe(1);
+    expect(duringResize).toEqual([false, true, false, false]);
 
     stop();
     expect(disconnected).toBe(2);
     expect(listeners.has('scroll')).toBe(false);
+    expect(listeners.has('selectionChange')).toBe(false);
     const count = seen.length;
     stop.measure();
     expect(seen.length).toBe(count);

@@ -165,3 +165,23 @@ test('createShapedRun keeps drawScale on the glyphs it freezes', () => {
   expect(rebuilt.glyphs[0]!.drawScale).toBeUndefined();
   expect(rebuilt.glyphs[1]!.drawScale).toBe(0.8);
 });
+
+for (const rtl of [false, true])
+  test(`an unavailable symbol byte keeps its own advance beside supported fallback text (rtl=${rtl})`, () => {
+    const missing: string[] = [];
+    const mixed = withGlyphFallbacks(
+      { fonts, shaper: coverage } as LayoutShapingOptions,
+      [request('B'), request('C')],
+      { onUncovered: (text) => missing.push(text) }
+    ).shaper;
+    const symbol = '\uf071';
+    const run = mixed.shape(input('A' + symbol + 'BC', rtl));
+    expect(missing).toEqual([symbol]);
+    expect(run.glyphs.filter((g) => g.id === 0)).toHaveLength(1);
+    const unknown = run.glyphs.find((g) => g.id === 0)!;
+    expect(unknown.cluster).toBe(1);
+    expect(unknown.advanceX).toBe(coverage.shape(input(symbol, rtl)).glyphs[0]!.advanceX);
+    expect(run.glyphs.find((g) => g.cluster === 2)!.id).toBeGreaterThan(0);
+    expect(run.glyphs.find((g) => g.cluster === 3)!.id).toBeGreaterThan(0);
+    expect(run.exactAdvancesX).toHaveLength(run.glyphs.length);
+  });

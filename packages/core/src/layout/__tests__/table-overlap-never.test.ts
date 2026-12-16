@@ -198,7 +198,7 @@ describe('tblOverlap never', () => {
     expect(tables(layout)).toHaveLength(1);
     const next = layout.pages[1]!.fragments.filter((fragment) => fragment.kind === 'table');
     expect(next).toHaveLength(1);
-    expect(next[0]!.box.y).toBe(0);
+    expect(next[0]!.box.y).toBeCloseTo(0.05, 5);
   });
 });
 

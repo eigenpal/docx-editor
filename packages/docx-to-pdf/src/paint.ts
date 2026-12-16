@@ -28,7 +28,6 @@ import {
   tableSpacingShadingRegions,
   regionCutClipBox,
   type BlockFragmentRecord,
-  type LayoutBox,
   type SemanticSpanVisit,
   type SemanticDrawingVisit,
   type TableCellFragmentRecord,
@@ -51,7 +50,9 @@ import { cellDiagonalCommands } from './table-cell-diagonals.ts';
 import { FAITHFUL_RULES, rule, strokeRule } from './border-rule.ts';
 import { TextWriter } from './text.ts';
 import { comments, destinations, linkAnnotation } from './annotations.ts';
-import { markerMarkBox, markerRevisions } from './marker-markup.ts';
+import { markerLogicalText, markerMarkBox, markerRevisions } from './marker-markup.ts';
+import { cellLabelGap } from './paragraph-grid-origin.ts';
+import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
@@ -68,7 +69,7 @@ function extractedText(span: SemanticSpanVisit['span']): string {
   return element ? span.text : span.text.replaceAll('\u00ad', '-');
 }
 
-/** A span's text in its ActualText region. Tabs and breaks paint no glyph, so they have none. */
+/** Tabs use their painted spaces or leaders directly. Breaks have no glyph. */
 function spanLogicalText(visit: SemanticSpanVisit): string {
   return (visit.span.equation?.fallbackText ?? extractedText(visit.span)).replace(
     /[\t\n\r\f]/g,
@@ -77,18 +78,52 @@ function spanLogicalText(visit: SemanticSpanVisit): string {
 }
 
 /**
- * The transform that turns a `btLr` cell's laid-out plane into its place on the page.
- *
- * Layout lays a bottom-to-top cell out upright, in a plane as wide as the cell is tall,
- * with the plane's origin at the cell's own top-left; the screen painter then turns that
- * plane a quarter turn counter-clockwise and seats its origin at the cell's bottom-left
- * (`table-cell-text-direction-paint.ts`). This is the same turn in PDF user space, where
- * `x`, `y` are the story origin relative to the page and `height` is the page height.
+ * Layout keeps vertical cell text in an upright plane as wide as the cell is tall.
+ * In PDF coordinates, the origin of that plane moves to the top right for downward
+ * text and to the bottom left for upward text. The page height reverses the y axis.
  */
-function rotatedCellMatrix(cell: LayoutBox, x: number, y: number, height: number): string {
+function rotatedCellMatrix(
+  record: TableCellFragmentRecord,
+  x: number,
+  y: number,
+  height: number
+): string {
+  const cell = record.box;
   const left = x + cell.x;
   const top = y + cell.y;
+  // w:textDirection (CT_TextDirection, ECMA-376 Part 1 §17.4.72,
+  // ST_TextDirection §17.18.93). A clockwise turn starts at the top right.
+  if (record.textDirection === 'tbRl')
+    return `0 -1 1 0 ${n(left + cell.width + top - height)} ${n(height - top + left)} cm`;
   return `0 1 -1 0 ${n(left - top + height)} ${n(height - top - cell.height - left)} cm`;
+}
+
+/**
+ * A floating w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) has its own text flow
+ * under w:tblpPr (CT_TblPPr, §17.4.57). A w:framePr (CT_FramePr,
+ * §17.3.1.11) can group paragraphs and tables. Keep these groups together
+ * after the page's main text. A w:dropCap (ST_DropCap, §17.18.20)
+ * stays with its opening text.
+ */
+function* pageTextOrder(
+  lines: Iterable<SemanticSpanVisit[]>,
+  positioned: ReadonlySet<BlockFragmentRecord>
+): IterableIterator<SemanticSpanVisit[]> {
+  let pending: SemanticSpanVisit[][] | undefined;
+  for (const group of lines) {
+    const first = group[0]!;
+    if (first.story === 'body' && positioned.has(first.paragraph)) {
+      (pending ??= []).push(group);
+      continue;
+    }
+    // An inline text box has its own buffer. Its host still belongs to the body.
+    if (pending && first.rootStory !== 'body') {
+      yield* pending;
+      pending = undefined;
+    }
+    yield group;
+  }
+  if (pending) yield* pending;
 }
 
 function decorations(
@@ -164,7 +199,7 @@ function decorations(
           }
           const inner = decorations(cell.blocks, x, y, page, work, pageIndex, markup, authorSlots);
           if (cell.textDirection && inner.length)
-            out.push('q', rotatedCellMatrix(cell.box, x, y, pageHeight(page)), ...inner, 'Q');
+            out.push('q', rotatedCellMatrix(cell, x, y, pageHeight(page)), ...inner, 'Q');
           else out.push(...inner);
         }
       for (const row of block.rows)
@@ -437,27 +472,30 @@ export async function paint(
   // every page that shows it, so one owner record recurs with a different page's text each
   // time, and a buffer per record alone would paint every page's text into every copy.
   const textboxBuffers = new Map<number, Map<object, Commands>>();
-  // Text in a `btLr` cell is laid out upright and turned when painted, so it too is
+  // Text in a vertical cell is laid out upright and turned when painted, so it too is
   // collected, per page and cell, and emitted under `rotatedCellMatrix` after the loop.
   const rotatedCellOf = new Map<BlockFragmentRecord, TableCellFragmentRecord>();
-  const markRotated = (blocks: readonly BlockFragmentRecord[], cell?: TableCellFragmentRecord) => {
+  const positionedText = new Set<BlockFragmentRecord>();
+  const indexCells = (
+    blocks: readonly BlockFragmentRecord[],
+    cell?: TableCellFragmentRecord,
+    positioned = false
+  ) => {
     for (const block of blocks) {
       work.tick();
       if (block.kind === 'paragraph') {
         if (cell) rotatedCellOf.set(block, cell);
+        const frame = block.positionedFrame;
+        if (positioned || (frame && !frame.dropCapLines)) positionedText.add(block);
         continue;
       }
+      const inFloat = positioned || (block.nestingDepth === 0 && !!block.positioned);
       for (const row of block.rows)
         for (const inner of row.cells)
-          markRotated(inner.blocks, cell ?? (inner.textDirection ? inner : undefined));
+          indexCells(inner.blocks, cell ?? (inner.textDirection ? inner : undefined), inFloat);
     }
   };
-  forEachSemanticStory(layout, (root) => markRotated(root.host.fragments));
-  // Text-box stories hold turned cells too: a box's own story and each group member's.
-  forEachSemanticDrawing(layout, ({ drawing }) => {
-    if (drawing.textboxStory) markRotated(drawing.textboxStory.fragments);
-    for (const member of drawing.groupTextboxStories ?? []) markRotated(member.story.fragments);
-  });
+  forEachStoryBlocks(indexCells);
   const rotatedBuffers = new Map<
     string,
     {
@@ -530,7 +568,7 @@ export async function paint(
   // span keeps its logical Unicode in its own ActualText region.
   //
   // Per span, not per line: extractors give ActualText characters to the region's glyphs in
-  // order. A character without a painted glyph (a tab, hidden text, a marker separator) in a
+  // order. A character without a painted glyph (a break or hidden text) in a
   // line-wide region moved every later character of the line onto the next glyph.
   //
   // Not for a line with right-to-left text. MuPDF and Poppler lay ActualText characters out
@@ -550,7 +588,8 @@ export async function paint(
   // current line needs the sound mark mapping. Keep its first visit for borders.
   let count = 0;
   for (const lines of pageGroups.values()) {
-    for (const group of lines.values()) {
+    const groups = lines.values();
+    for (const group of positionedText.size ? pageTextOrder(groups, positionedText) : groups) {
       if (group.length > 1) group.sort((a, b) => a.absoluteBox.x - b.absoluteBox.x);
       logicalText = !group.some((v) => (v.span.style.shaping?.level ?? 0) % 2 === 1);
       const composed =
@@ -599,29 +638,42 @@ export async function paint(
           else
             // A right-to-left marker comes as visual pieces, one per direction run. A marker that
             // mixes scripts comes as one piece per script, each shaped with its own script.
-            for (const [index, piece] of (marker.pieces ?? [marker]).entries())
+            for (const [index, piece] of (marker.pieces ?? [marker]).entries()) {
+              const glyphs = text.paint(
+                {
+                  ...visit,
+                  span: {
+                    ...visit.span,
+                    text: piece.text,
+                    style: piece.style,
+                    box: piece.box,
+                    link: undefined,
+                    revisions: markerRevisions(visit),
+                  },
+                  absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
+                },
+                page,
+                true
+              );
+              // ECMA-376 Part 1 §17.9.28 w:suff (CT_LevelSuffix) follows the whole
+              // w:lvlText (CT_LevelText, §17.9.11). Only its laid-out gap needs
+              // a space. A zero-width character can join the marker to the item.
+              const end = visit.storyOrigin.x + marker.box.x + marker.box.width;
+              const blank =
+                logicalText &&
+                glyphs &&
+                index + 1 === (marker.pieces?.length ?? 1) &&
+                !/\s$/u.test(piece.text) &&
+                /^\S/u.test(visit.span.text)
+                  ? separatorGlyph(text, page, visit, end, visit.absoluteBox.x - end)
+                  : '';
               out.push(
-                // The trailing space keeps the marker apart from the text in extraction.
                 withActualText(
-                  text.paint(
-                    {
-                      ...visit,
-                      span: {
-                        ...visit.span,
-                        text: piece.text,
-                        style: piece.style,
-                        box: piece.box,
-                        link: undefined,
-                        revisions: markerRevisions(visit),
-                      },
-                      absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
-                    },
-                    page,
-                    true
-                  ),
-                  piece.text + (index === (marker.pieces?.length ?? 1) - 1 ? ' ' : '')
+                  blank ? `${glyphs}\n${blank}` : glyphs,
+                  markerLogicalText(piece.text, piece.style.fontFamily, Boolean(blank))
                 )
               );
+            }
         }
         const markup =
           layout.displayMode === 'all-markup'
@@ -670,6 +722,13 @@ export async function paint(
               )
         );
         if (clipping) out.push('Q');
+        else if (logicalText && painted && group.length === 1) {
+          const gap = cellLabelGap(visit);
+          if (gap)
+            out.push(
+              separatorGlyph(text, page, visit, visit.absoluteBox.x + visit.absoluteBox.width, gap)
+            );
+        }
         linkAnnotation(doc, page, visit, names);
       }
       const outlines = text.takeOutlines();
@@ -810,18 +869,13 @@ export async function paint(
   // the box's (or group member's) turn and clips enclose the cell's own turn.
   for (const [key, entry] of rotatedBuffers) {
     if (!entry.member) continue;
-    const matrix = rotatedCellMatrix(
-      entry.cell.box,
-      entry.x,
-      entry.y,
-      pageHeight(pages[entry.page]!)
-    );
+    const matrix = rotatedCellMatrix(entry.cell, entry.x, entry.y, pageHeight(pages[entry.page]!));
     if (entry.behind.length) entry.member.unshift('q', matrix, ...entry.behind, 'Q');
     if (entry.commands.length) entry.member.push('q', matrix, ...entry.commands, 'Q');
     rotatedBuffers.delete(key);
   }
   // Behind-text drawings belong below the owner's text and decoration. A drawing laid out
-  // inside a `btLr` cell sits in that cell's upright plane, so it joins the cell's buffer
+  // inside a vertical cell sits in that cell's upright plane, so it joins the cell's buffer
   // and turns with the text; painted at its published origin it would land beside the cell.
   for (const visit of drawings) {
     if (visit.story === 'textbox' && visit.textboxOwner) continue;
@@ -841,7 +895,7 @@ export async function paint(
   // Each rotated cell's ink turns as one: behind-text drawings under the page's text, the
   // text and in-front drawings over it, both under the same matrix.
   for (const { cell, x, y, page, rootStory, commands, behind } of rotatedBuffers.values()) {
-    const matrix = rotatedCellMatrix(cell.box, x, y, pageHeight(pages[page]!));
+    const matrix = rotatedCellMatrix(cell, x, y, pageHeight(pages[page]!));
     if (behind.length) behindStream(rootStory, page).push('q', matrix, ...behind, 'Q');
     if (commands.length) textStream(rootStory, page).push('q', matrix, ...commands, 'Q');
   }

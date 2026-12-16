@@ -28,12 +28,14 @@ export type CompareWorkerMessage =
   | {
       readonly protocol: typeof COMPARE_WORKER_PROTOCOL;
       readonly type: 'progress';
+      readonly supportsOriginalRevisions?: boolean;
       readonly phase: CompareDocumentsPhase;
       readonly fraction: number;
     }
   | {
       readonly protocol: typeof COMPARE_WORKER_PROTOCOL;
       readonly type: 'result';
+      readonly supportsOriginalRevisions?: boolean;
       readonly result: CompareDocumentsBackgroundResult;
     }
   | {

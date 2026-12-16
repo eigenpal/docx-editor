@@ -16,6 +16,20 @@ interface Cut {
 }
 const cuts = new WeakMap<LayoutSession, Cut>();
 
+// A paused opening can be replaced by an edit. Restore which w:p (CT_P,
+// ECMA-376 Part 1 §17.3.1.22) or other body block was first outside the
+// prefix so a split or deletion before it stays in the visible layout.
+export function saveBodyLimit(session: LayoutSession): (() => void) | undefined {
+  const cut = cuts.get(session);
+  const blocks = bodyBlockLists.get(session);
+  if (!cut || !blocks) return;
+  return () => {
+    cuts.set(session, cut);
+    bodyBlockCounts.set(session, blocks.length);
+    bodyBlockLists.set(session, blocks);
+  };
+}
+
 function idOf(block: unknown): string | undefined {
   return typeof block === 'object' && block !== null && 'id' in block
     ? String((block as { readonly id: unknown }).id)

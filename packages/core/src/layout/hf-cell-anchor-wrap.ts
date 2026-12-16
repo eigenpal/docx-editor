@@ -28,17 +28,35 @@ function tableCellParagraphIds(blocks: readonly OoxmlNode[]): ReadonlySet<string
   return ids;
 }
 
-/** The wrap zones the story's own flow lays out under, from the drawings it published. */
+/**
+ * The wrap zones the story's own flow lays out under, from the drawings it published.
+ *
+ * A record whose vertical axis resolved on the page (`verticalPageTop`, for example
+ * `wp:positionV relativeFrom="page"`, ECMA-376 Part 1 §20.4.2.11 positionV, §20.4.3.5
+ * ST_RelFromV) has its `y` in page-content space, not in story space. With `pageTopInStory`,
+ * the page top in story coordinates, the band of such a `wp:wrapTopAndBottom` object
+ * (§20.4.2.20) moves into story space, so it clears the story lines it covers on the sheet.
+ */
 export function storyDrawingWrapZones(
   drawings: readonly AnchoredDrawingRecord[],
   drawingLayout: InlineDrawingLayoutContext,
   contentWidth: number,
-  source: readonly OoxmlNode[]
+  source: readonly OoxmlNode[],
+  pageTopInStory?: number
 ): readonly ExclusionZone[] {
   if (drawings.some((drawing) => !drawing.layoutInCell)) {
     const cellParagraphs = tableCellParagraphIds(source);
     drawings = drawings.filter(
       (drawing) => drawing.layoutInCell || !cellParagraphs.has(drawing.anchorParagraphId)
+    );
+  }
+  const onPage = (drawing: AnchoredDrawingRecord) =>
+    drawing.verticalPageTop !== undefined && drawing.wrap === 'topAndBottom';
+  if (pageTopInStory !== undefined && drawings.some(onPage)) {
+    drawings = drawings.map((drawing) =>
+      !onPage(drawing) || drawing.verticalPageTop === undefined
+        ? drawing
+        : { ...drawing, y: drawing.y - drawing.verticalPageTop + pageTopInStory }
     );
   }
   return collectExclusionZonesFromDrawings(drawings, drawingLayout, 0, contentWidth);

@@ -22,6 +22,10 @@ export function fontTableFamilyClass(
   family: string | undefined,
   pitch: string | undefined
 ): FontFamilyClass | undefined {
+  // ECMA-376 Part 1, w:family (CT_FontFamily, §17.8.3.9, ST_FontFamily, §17.18.30)
+  // describes modern faces as typically monospaced. An explicit variable w:pitch
+  // (CT_Pitch, §17.8.3.14, ST_Pitch, §17.18.66) rules out that inference.
+  if (family === 'modern' && pitch === 'variable') return undefined;
   if (pitch === 'fixed') return 'mono';
   return family ? FONT_TABLE_FAMILY_CLASSES.get(family) : undefined;
 }

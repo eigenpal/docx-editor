@@ -9,8 +9,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
-import { initializeHarfBuzz } from '@docx-editor.dev/core/layout';
+import { caretAt, initializeHarfBuzz } from '@docx-editor.dev/core/layout';
 import { packagedFonts } from '../../../../fonts/src/index.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
@@ -28,7 +29,8 @@ async function until(check: () => boolean) {
   throw Error('The shared editors did not converge');
 }
 
-test('a symbol typed by one peer loads the fallback face on both peers', async () => {
+async function checkFallback(weight: string) {
+  const bold = weight === 'bold';
   const harness = createPeerHarness('glyph-fallback-fonts');
   const views: { editor: DocxEditorInstance; container: HTMLElement; fetched: string[] }[] = [];
   const mount = (peer: Peer) => {
@@ -69,7 +71,7 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
   try {
     const pair = await harness.pair(
       zipDocument(
-        '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr><w:t>AB</w:t></w:r></w:p>'
+        `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}</w:rPr><w:t>AB</w:t></w:r></w:p>`
       )
     );
     const left = mount(pair.alice),
@@ -117,6 +119,22 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     // Each peer asked its own host, and both lines took the height of the symbol face.
     expect(lineHeights(left)).not.toEqual(plain);
     expect(lineHeights(right)).toEqual(lineHeights(left));
+    const checkAdvance = (editor: DocxEditorInstance, offset: number) => {
+      const layout = editor.surface!.layout();
+      const paragraph = layout.pages[0]!.fragments[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Missing text');
+      const { paragraphId } = paragraph;
+      const measurer = editor.surface!.textMeasurer?.();
+      const start = caretAt(layout, { paragraphId, offset }, measurer)!;
+      const end = caretAt(layout, { paragraphId, offset: offset + 1 }, measurer)!;
+      const span = paragraph.lines[0]!.spans.find(
+        (run) => run.range.start <= offset && run.range.end > offset
+      )!;
+      expect(!!span.syntheticBold).toBe(bold);
+      const size = span.style.fontSizePt;
+      expect(end.x - start.x).toBeCloseTo(size * (bold ? 0.881 : 0.861), 2);
+    };
+    for (const { editor } of views) checkAdvance(editor, 0);
     // The fonts of a peer are not shared state.
     expect(JSON.stringify(pair.alice.awareness.getLocalState())).not.toContain('Noto');
 
@@ -137,9 +155,42 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     flush();
     pair.resume();
     await shared('ABR☒');
+    for (const { editor } of views) checkAdvance(editor, 3);
     // The face is held for the document: no peer fetched it twice.
     for (const view of views)
       expect(view.fetched.filter((file) => file === SYMBOL_FACE)).toHaveLength(1);
+
+    // A private symbol with no replacement keeps its advance on both peers.
+    select(left.editor, 1);
+    expect(left.editor.exec({ type: 'insertText', text: '\uf071' }).ok).toBe(true);
+    await shared('A\uf071BR☒');
+    expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
+    await shared('ABR☒');
+    expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
+    await shared('A\uf071BR☒');
+    for (const { editor } of views) checkAdvance(editor, 4);
+    select(left.editor, 1, 5);
+    applyAwarenessUpdate(
+      pair.bob.awareness,
+      encodeAwarenessUpdate(pair.alice.awareness, [pair.alice.ydoc.clientID]),
+      'test'
+    );
+    const remote = pair.bob.room.session.remoteSelections()[0]!;
+    for (const side of ['anchor', 'head'] as const) {
+      const local = left.editor.surface!;
+      const caret = caretAt(local.layout(), local.state().selection[side], local.textMeasurer?.());
+      expect(caret).toBeTruthy();
+      expect(
+        caretAt(
+          right.editor.surface!.layout(),
+          {
+            paragraphId: remote[side].nodeId,
+            offset: remote[side].offset,
+          },
+          right.editor.surface!.textMeasurer?.()
+        )
+      ).toEqual(caret);
+    }
 
     // Save and reopen: the reopened document lays the symbol out in the same face.
     const cold = document.createElement('div');
@@ -164,12 +215,25 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     };
     try {
       await until(() => !!reopened.editor.surface);
-      expect(reopened.editor.surface!.session.bodyText()).toBe('ABR☒');
-      await until(() => lineHeights(reopened).join() === lineHeights(left).join());
+      expect(reopened.editor.surface!.session.bodyText()).toBe('A\uf071BR☒');
+      await until(
+        () =>
+          !reopened.editor.fontMeasurement().resolving &&
+          lineHeights(reopened).join() === lineHeights(left).join()
+      );
+      checkAdvance(reopened.editor, 4);
     } finally {
       reopened.editor.destroy();
       cold.remove();
     }
+    pair.pause();
+    select(left.editor, 1, 2);
+    select(right.editor, 2);
+    expect(left.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(right.editor.exec({ type: 'insertText', text: 'C' }).ok).toBe(true);
+    flush();
+    pair.resume();
+    await shared('ACBR☒');
   } finally {
     for (const view of views) {
       view.editor.destroy();
@@ -177,4 +241,10 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     }
     harness.cleanup();
   }
-}, 30000);
+}
+
+test.each(['regular', 'bold'])(
+  'a typed %s symbol loads the fallback face on both peers',
+  checkFallback,
+  30000
+);

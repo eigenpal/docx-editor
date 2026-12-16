@@ -1,5 +1,7 @@
 import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
-import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
+import { tableTextFrame } from './framed-table-float.ts';
+import { placeSharedFrameContent, type UnanchoredFrameTables } from './framed-table-flow.ts';
+import { tableOpeningPage } from './table-opening-page.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
 import { resolveBodyRefFields } from './style-separator-ref.ts';
@@ -14,15 +16,10 @@ import {
 import { layoutWithCharacterHeadersSteps } from './character-header-layout.ts';
 import { contextualParagraphSpacing, flowNeighbourBeside } from './contextual-paragraph-spacing.ts';
 import { resolveParagraphFrame } from './paragraph-drop-cap.ts';
-import {
-  anchorLineSkipsExclusion,
-  createLinePlacementZones,
-} from './drawing-placement-exclusion.ts';
+import { createLinePlacement } from './drawing-placement-exclusion.ts';
 import { createParagraphDrawingWrap, type ParagraphBreakAt } from './paragraph-drawing-wrap.ts';
 import { continuedPageZones, continuedWrapFlags } from './continued-page-zones.ts';
 import { retainedFurnitureWrap } from './furniture-drawing-exclusion.ts';
-import { tocLinkRanges, tocLinkStyleToken } from './toc-link-formatting.ts';
-import { tocCodeRanges } from './field-code-toc.ts';
 import { tocIdsToken, type TocIdSets } from './toc-id-sets.ts';
 import { createLiveExclusionZones } from './live-exclusion-zones.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
@@ -46,6 +43,7 @@ import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { summarizeFlushedPage } from './field-projection.ts';
 import { publishSingleSectionLayout } from './single-section-publish.ts';
+import { recountedFurniture, firstFurniturePass } from './furniture-page-count.ts';
 import {
   aggregateParagraphTokensForTableBlock,
   framedTokenJoin,
@@ -94,11 +92,16 @@ import {
   groupOpeningGapPt,
   paragraphFragmentBorders,
 } from './paragraph-fragment-borders.ts';
-import { holdsOnlyPageBreak } from './pending-line.ts';
-import { interimSectionAligner, publishLayoutPass } from './layout-pass-publish.ts';
+import { heightForWrap, holdsOnlyPageBreak } from './pending-line.ts';
+import {
+  interimSectionAligner,
+  publishLayoutPass,
+  withLayoutDisplayMode,
+} from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
 import { type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
+import { paragraphOrderForWrap } from './paragraph-document-order.ts';
 import * as tableWrap from './table-float-exclusion.ts';
 import {
   bodyAnchorFrameBase,
@@ -107,6 +110,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
+  gapAfterLeadingBreak,
   sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
@@ -119,11 +123,15 @@ import {
 import { keptFloatAnchor } from './balanced-float-anchors.ts';
 import { createEarlierLinePush, ownTableStaysForAnchor } from './earlier-line-push.ts';
 import { createStackPlacement } from './table-float-stack.ts';
-import { isBareSectionMark, markCarriedAfter, markStaysAfterTable } from './section-mark-break.ts';
+import {
+  isBareSectionMark,
+  markCarriedAfter,
+  markKeepsSpaceBefore,
+  markStaysAfterTable,
+} from './section-mark-break.ts';
 import {
   createTableBorderOwnershipBudget,
   createTableVMergeResolveBudget,
-  paragraphDocumentOrderOf,
   type TableFlowDeps,
 } from './semantic-table-layout.ts';
 import {
@@ -140,7 +148,6 @@ import { paragraphMergeGroupOf, storyBlocks } from './story-roots.ts';
 import {
   clipInlineDrawingToBodyBand,
   columnPaperClip,
-  publishAnchoredDrawingsForParagraph,
   anchoredDrawingAtomsInParagraph,
   pageClipRegion,
   shiftAnchoredDrawingRecords,
@@ -158,14 +165,9 @@ import {
   MAX_DRAWING_EXCLUSION_REFLOW_PASSES,
 } from './drawing-exclusion.ts';
 import { bodyLineId } from './body-line-id.ts';
-import { fragmentAnchorFrame } from './anchor-frame-lines.ts';
+import { fragmentAnchorFrame, paragraphAnchorPublishers } from './anchor-frame-lines.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { drawingTokenForTableBlockMemo, withDrawingSourceOrder } from './inline-drawing-source.ts';
-import {
-  emptyTocPlaceholderParagraphIds,
-  emptyTocSuppressedResultParagraphIds,
-  tocFieldChromeParagraphIds,
-} from './toc-layout.ts';
 import { furnitureLayoutContext, remapPage } from './hf-layout.ts';
 import type { BodyPageFieldContext } from './field-page-furniture.ts';
 import { createSectionPageFurniture } from './section-page-furniture.ts';
@@ -173,7 +175,7 @@ import { createPageContentInsets } from './page-furniture-insets.ts';
 import { convergenceTailShiftAllowed } from './page-reuse-guards.ts';
 import { commonKeyPrefix, commonKeySuffix } from './flow-key-diff.ts';
 import { createPreviousPassZones } from './previous-pass-zones.ts';
-import { lineBandSkip, ownTableKeepsTop, tableBandSpaceAfter } from './table-band-space-after.ts';
+import { ownTableKeepsTop, tableBandSpaceAfter } from './table-band-space-after.ts';
 import { hostSheetGeometry } from './continued-sheet-geometry.ts';
 import { TextTableCarry } from './table-text-carry.ts';
 import { documentOpeningCellParagraph } from './table-cell-terminator.ts';
@@ -186,6 +188,7 @@ import {
   sectionLineGridPt,
 } from './section-properties.ts';
 import { pageBreakBeforeRules } from './page-break-before.ts';
+import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
 import { previousBodyLayout } from './previous-body-pages.ts';
@@ -195,9 +198,14 @@ import {
   layoutSemanticDocumentWithNotesSteps,
   noteRoundBlocks,
 } from './note-pagination.ts';
-import { closingSpaceAfterPt, droppableSpacingPt, keepNoteClosing } from './note-area-fit.ts';
+import {
+  closingSpaceAfterPt,
+  droppableSpacingPt,
+  keepNoteClosing,
+  pageNoteFit,
+} from './note-area-fit.ts';
 import { passProducerOf } from './pass-producer.ts';
-import { documentProjectionProducer } from './document-property-context.ts';
+import { documentProjectionOptions } from './document-property-context.ts';
 
 import {
   DEFAULT_PAGE_GEOMETRY,
@@ -220,10 +228,10 @@ import {
   publishListMarker,
 } from './list-marker.ts';
 import { FlowCheckpointOwner, flowCheckpointsMatch } from './flow-checkpoint.ts';
+import { sessionLayoutOptions } from './session-layout-options.ts';
 import { sectionReserveResume } from './note-reserve-resume.ts';
 import {
   convergedCheckpoints,
-  createLayoutSession,
   nextParityDependent,
   type FlowCheckpoint,
 } from './layout-session.ts';
@@ -239,7 +247,7 @@ import {
   withFieldScope,
   type LayoutSteps,
 } from './layout-steps.ts';
-import { preparedBlocks } from './prepared-block-memo.ts';
+import { preparedBlocks, preparedKeyScope } from './prepared-block-memo.ts';
 import { tableTopLeads } from './cell-edge-neighbours.ts';
 import { tableOpening } from './table-opening.ts';
 import type { BlockLayoutResult } from './column-balance-layout.ts';
@@ -278,10 +286,7 @@ export function layoutSemanticDocumentSteps(
   revision: number,
   options: SemanticLayoutOptions
 ): LayoutSteps<SemanticLayout> {
-  // The footnote search lays the body out several times; a private session lets each round
-  // reuse the last one's work, as a cold open with a session does.
-  const opts =
-    options.notes && !options.session ? { ...options, session: createLayoutSession() } : options;
+  const opts = sessionLayoutOptions(options);
   return stepsInFieldScope(options, layoutInModeSteps(part, revision, opts));
 }
 
@@ -302,25 +307,13 @@ function* layoutInModeSteps(
   if (options.bodyBlockLimit !== undefined && blocks.length === allBlocks.length)
     options = { ...options, bodyBlockLimit: undefined };
   const sections = enumerateDocumentSectionsFromBlocks(part, blocks).sections;
-  // Wrapper-only metadata (alias/tag/lock/…) lives outside flattened paragraph nodes. Fold a
-  // fingerprint into the producer so incremental identity reuse cannot keep stale boundaries.
+  // Publish w:sdtPr (CT_SdtPr, ECMA-376 Part 1 §17.5.2.38) over the finished pages.
+  // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
+  // the changed content needs new line breaks. TOC visibility has its own flow keys.
   const controlToken = contentControlContextToken(part);
-  const linkStyleRanges = tocLinkRanges(part, options.styleCascade);
-  const optionsWithControlContext: SemanticLayoutOptions = {
-    ...options,
-    fieldCodeRanges: options.showFieldCodes ? tocCodeRanges(part) : undefined,
-    tocLinkStyleRanges: linkStyleRanges,
-    displayMode,
-    producer: documentProjectionProducer(options, controlToken, tocLinkStyleToken(linkStyleRanges)),
-    tocFieldChromeParagraphIds:
-      options.tocFieldChromeParagraphIds ?? tocFieldChromeParagraphIds(part),
-    emptyTocPlaceholderParagraphIds:
-      options.emptyTocPlaceholderParagraphIds ?? emptyTocPlaceholderParagraphIds(part),
-    emptyTocSuppressedResultParagraphIds:
-      options.emptyTocSuppressedResultParagraphIds ?? emptyTocSuppressedResultParagraphIds(part),
-  };
+  const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
-  const drawingOptions = withDrawingSourceOrder(optionsWithControlContext, part);
+  const drawingOptions = withDrawingSourceOrder(projection, part);
   const optionsWithLists = options.session
     ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
     : withResolvedListItems(drawingOptions, allBlocks);
@@ -341,7 +334,8 @@ function* layoutInModeSteps(
   );
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
 
-  function* runBodySteps(opts: SemanticLayoutOptions): LayoutSteps<SemanticLayout> {
+  function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
+    const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
       // Reports document pages as each section completes them, labelled as a single section's.
@@ -384,19 +378,13 @@ function* layoutInModeSteps(
       }),
       { ...interim, measurer: options.measurer }
     );
-    return publishSingleSectionLayout(laid, sectionNumbering, opts);
+    const published = publishSingleSectionLayout(laid, sectionNumbering, opts);
+    // A NUMPAGES field showing the count found moves a header or footer: lay out once more.
+    const recounted = recount && recountedFurniture(published, furniture, raw);
+    return recounted ? yield* runBodySteps(recounted, false) : published;
   }
   const finish = (layout: SemanticLayout): SemanticLayout => {
-    let projected = layout;
-    if (layout.displayMode !== displayMode) {
-      const { contentControls, controlContextToken, ...base } = layout;
-      projected = {
-        ...base,
-        displayMode,
-        ...(contentControls !== undefined ? { contentControls } : {}),
-        ...(controlContextToken !== undefined ? { controlContextToken } : {}),
-      };
-    }
+    let projected = withLayoutDisplayMode(layout, displayMode);
     // Reused records keep the labels they were laid out with; renumbered ones get theirs here.
     // A sliced open's prefix passes only append blocks, which renumber nothing before them.
     if (options.session && options.bodyBlockLimit === undefined) {
@@ -435,6 +423,7 @@ function* layoutBlocksPass(
   options: BlockLayoutOptions
 ): LayoutSteps<BlockLayoutResult> {
   const geometry = options.geometry;
+  const keyScope = preparedKeyScope(options.cache);
   const keyFor = options.cache?.keyFor?.bind(options.cache) ?? paragraphLayoutKey;
   const contentWidthForReflow = geometry.width - geometry.margin.left - geometry.margin.right;
   const columns = resolveSectionColumns(
@@ -510,9 +499,7 @@ function* layoutBlocksPass(
   const keptTables = tableKeepFlow(options, contentWidth, styleCascade);
 
   // PAGE FURNITURE. A header taller than the top-margin remainder pushes that page's content
-  // area down, and the header a page shows is the one its OWN variant
-  // resolves to — see `page-furniture-insets.ts` for why the worst case over the variants is
-  // not the same thing.
+  // area down, by the variant the page itself shows (`page-furniture-insets.ts`).
   const furniture = options.furniture;
   const headerDistance = geometry.headerDistance ?? 36;
   const footerDistance = geometry.footerDistance ?? 36;
@@ -523,7 +510,7 @@ function* layoutBlocksPass(
     options.furniturePageNumberStart ?? (options.pageIndexStart ?? 0) + 1;
   const hostNumber = options.continuedPageFurniture?.pageFieldSource?.pageNumber;
   const furnitureContext =
-    furnitureLayoutContext(furniture, headerDistance, footerDistance) +
+    furnitureLayoutContext(furniture, headerDistance, footerDistance, options.titlePageIndex) +
     (furniture?.evenAndOddHeaders || geometry.evenPageMargin
       ? `|fp:${furniturePageNumberStart & 1}${hostNumber === undefined ? '' : hostNumber & 1}`
       : '');
@@ -543,6 +530,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     ...(options.continuedPageInsets ? { continuedPageInsets: options.continuedPageInsets } : {}),
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
   });
   /**
    * What the body flow measures a page-field placeholder against.
@@ -615,6 +603,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     hostPageNumber: hostNumber,
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
     contentWidth: contentWidthForReflow,
     insetsFor,
     pageCount: () => pages.length,
@@ -627,12 +616,12 @@ function* layoutBlocksPass(
     continuedZones
   );
   const liveZones = createLiveExclusionZones(options, columns, contentWidthForReflow, bodies);
-  const previousPassZones = createPreviousPassZones({
-    byPage: options.drawingExclusionZonesByPage,
-    hostZones: continuedZones,
+  const previousPassZones = createPreviousPassZones(
+    options,
+    continuedZones,
     furnitureHoldsTables,
-    furnitureZones: (index) => furnitureZonesFor(index, options.yieldHiddenFurnitureZones),
-  });
+    furnitureZonesFor
+  );
   const pageExclusionZones = (): readonly ExclusionZone[] =>
     liveZones.zones(pages, pendingAnchoredDrawings, previousPassZones(pages.length));
 
@@ -763,12 +752,17 @@ function* layoutBlocksPass(
         : block.kind === 'table'
           ? refTokenForTableBlock(block, refFields)
           : styleSeparatorToken(block, (member) => refFields.tokenForParagraph(member.id));
+    const frameMode = options.disabledParagraphFrameIds?.has(block.id)
+      ? 'off'
+      : columns.count === 1
+        ? 'body'
+        : 'page';
     const memo = preparedBlocks.get(block);
     if (
       memo &&
+      memo.keyScope === keyScope &&
       memo.contentWidth === availableWidth &&
-      memo.frameEnabled ===
-        (columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id)) &&
+      memo.frameMode === frameMode &&
       memo.marksPageBreak === marksPageBreak &&
       memo.producer === producer &&
       memo.drawingToken === paragraphDrawingToken &&
@@ -811,14 +805,15 @@ function* layoutBlocksPass(
         options.paragraphLineUnitPt
       );
       const frame =
-        columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id)
+        frameMode !== 'off'
           ? resolveParagraphFrame(
               block,
               preparedParagraph,
               measurer,
               styleCascade,
               options.inlineDrawingLayout,
-              options.compatibilityMode
+              options.compatibilityMode,
+              frameMode === 'page'
             )
           : undefined;
       if (frame)
@@ -844,10 +839,12 @@ function* layoutBlocksPass(
         inheritedRunProperties,
         markRunProperties,
       } = preparedParagraph;
-      // Before a section that opens a page, a bare section mark paints no borders or shading.
-      const bareMark = marksPageBreak && !listItem && isBareSectionMark(block);
+      // ECMA-376 Part 1 §17.6.18 w:sectPr (CT_SectPr), §17.3.1.24 w:pBdr (CT_PBdr)
+      // and §17.3.1.31 w:shd (CT_Shd). A bare mark has no paragraph border. When a
+      // continuous section follows (§17.6.22 w:type, CT_SectType), its line can retain shading.
+      const bareMark = !listItem && isBareSectionMark(block);
       const borders = bareMark ? {} : preparedParagraph.borders;
-      const shading = bareMark ? undefined : preparedParagraph.shading;
+      const shading = bareMark && marksPageBreak ? undefined : preparedParagraph.shading;
       const { tabStops, properties: breakProperties } = prepareParagraphBreakInputs(
         preparedParagraph,
         defaultTabStopPt,
@@ -894,8 +891,9 @@ function* layoutBlocksPass(
       };
     }
     preparedBlocks.set(block, {
+      keyScope,
       contentWidth: availableWidth,
-      frameEnabled: columns.count === 1 && !options.disabledParagraphFrameIds?.has(block.id),
+      frameMode,
       marksPageBreak,
       producer,
       drawingToken: paragraphDrawingToken,
@@ -926,12 +924,13 @@ function* layoutBlocksPass(
     options.projectionTokenForParagraph !== undefined && options.projectionEpoch === undefined
       ? null
       : (options.projectionEpoch ?? '');
-  // A bare section mark's borders depend on the next section's break (`marksPageBreak`).
+  // A bare section mark's shading depends on the next section's break (`marksPageBreak`).
   const framePolicy =
     sectionPrep.framePolicy(columns.count, options.disabledParagraphFrameIds) +
     `|${options.paragraphLineUnitPt ?? '-'}|${options.sectionMarkCollapses === true ? 'c' : 'p'}`;
   const prepassMemo = session?.prepass as SectionPrepass | null | undefined;
   const prepassInputs = {
+    keyScope,
     framePolicy,
     drawingEpoch,
     projectionEpoch,
@@ -952,8 +951,9 @@ function* layoutBlocksPass(
   const prepassInputsValid = prepassNonListInputsValid && prepassMemo.listItems === listItems;
   const prepassValid =
     prepassInputsValid &&
-    prepassMemo.bodies.length === bodies.length &&
-    prepassMemo.bodies.every((block, index) => block === bodies[index]);
+    (prepassMemo.bodies === bodies ||
+      (prepassMemo.bodies.length === bodies.length &&
+        prepassMemo.bodies.every((block, index) => block === bodies[index])));
   const prepass: SectionPrepass = prepassValid ? prepassMemo : buildSectionPrepass();
   function buildSectionPrepass(): SectionPrepass {
     // Frame admission can vary during wrap probes without moving resource epochs.
@@ -1010,47 +1010,36 @@ function* layoutBlocksPass(
     });
 
     return {
-      framePolicy,
+      ...prepassInputs,
       positioned,
       bodies,
-      producer,
-      contentWidth,
-      styleCascade,
       listItems,
-      numberingIndex: options.numberingIndex,
       drawingEpoch: drawingEpoch ?? '',
       projectionEpoch: projectionEpoch ?? '',
       prepared,
       keys,
-      // Paragraph order reads no list state, so a list edit keeps it.
-      paragraphDocumentOrder:
-        orderSource &&
-        sectionPrep.sameSectionParagraphOrder(
-          orderSource.bodies,
-          bodies,
-          drawingInputsUnchangedByTextEdit
-        )
-          ? orderSource.paragraphDocumentOrder
-          : paragraphDocumentOrderOf(
-              prepared,
-              contentWidth,
-              styleCascade,
-              displayMode,
-              authorFilter,
-              options.compatibilityMode
-            ),
+      paragraphDocumentOrder: sectionPrep.paragraphOrderMemo(orderSource, bodies),
       ...flowFolds,
-      tocToken,
-      refToken: refFields?.valuesToken ?? '',
       terminalTextTables,
     };
   }
   if (session && drawingEpoch !== null && projectionEpoch !== null && !prepassValid) {
     session.prepass = prepass;
   }
-  const { prepared, keys, paragraphDocumentOrder, keepsNext, terminalTextTables } = prepass;
+  const { prepared, keys, keepsNext, terminalTextTables } = prepass;
+  const paragraphDocumentOrder = paragraphOrderForWrap(
+    prepass.paragraphDocumentOrder,
+    prepared,
+    contentWidth,
+    styleCascade,
+    displayMode,
+    authorFilter,
+    options.compatibilityMode
+  );
   const flowKeys = markJoinFlowKeys(prepass.flowKeys, options.markJoinsBreakSheet === true);
   const { positionedTables, positionedTablePolicy } = prepass.positioned;
+  let unanchoredFrameTables: UnanchoredFrameTables | undefined;
+  const hasFramedTables = positionedTables.some(({ table }) => tableTextFrame(table));
   /** Retain the whole document's live keys — block keys plus recorded table-cell keys. */
   const publishRetainedKeys = (): void =>
     retainPassBreakKeys(cache, options.retainKeys, keys, () =>
@@ -1108,6 +1097,12 @@ function* layoutBlocksPass(
   const anchorPageDeferCounts = new Map<string, number>();
   const pendingFloatIds = new Set<string>();
   const floatSignals: tableFloat.PositionedTableAnchorSignal[] = [];
+  const noteFit = pageNoteFit(
+    options.compatibilityMode,
+    () => previousPassZones(pages.length),
+    pendingFloatIds,
+    floatSignals
+  );
   // Adjacent tables with the same position stack (`table-float-stack.ts`).
   const stacks = createStackPlacement(positionedTables, {
     fragments: () => pageFragments,
@@ -1118,8 +1113,12 @@ function* layoutBlocksPass(
   const ownTableStays = (anchorId: string, extent: number): boolean =>
     ownTableStaysForAnchor(pageExclusionZones(), anchorId, {
       column: columns.count > 1 ? flowColumnIndex : undefined,
+      keepWhole: tableDeps.styleCascade?.doNotBreakWrappedTables === true,
       pushed: earlierLinePush.of(pages.length, flowColumnIndex, anchorId),
-      overrun: cursorY + extent - contentHeight(),
+      positionedTables,
+      cursorY,
+      extent,
+      bottom: contentHeight(),
     });
   /** Records that `anchorId` reached `anchorY` on the page being filled. */
   // `cursorY` is declared below, so it is read in the body and not in a parameter default.
@@ -1133,11 +1132,9 @@ function* layoutBlocksPass(
     );
   // Pass-local: the shared flow token prevents checkpoint resume inside this group.
   const terminalTextTableIds = new Set<string>();
-  // A continuous section resumes the previous section's column rather than opening a
-  // sheet, so its first block starts at that column's used height and its first paragraph
-  // is NOT at a page top — page-top space-before suppression must not apply to it, and the
-  // preceding paragraph's space-after still collapses against its space-before.
-  const paragraphFrames = new ParagraphFrameFlow();
+  // A continuous section resumes below earlier content. Keep the previous paragraph's
+  // space after and suppress space before only at a page top.
+  const paragraphFrames = new ParagraphFrameFlow(options.compatibilityMode);
   let cursorY = flowStartY;
   // A continuous section can open its column region below content already on the sheet.
   let columnRegionTop = flowStartY;
@@ -1206,30 +1203,6 @@ function* layoutBlocksPass(
     checkpoints.push(...session.checkpoints.slice(0, firstChanged));
   }
 
-  const publishParagraphFrames = (
-    anchorId: string,
-    anchorY: number,
-    anchorLines: readonly LineRecord[] = [],
-    anchorTop?: number
-  ): void => {
-    const inset = insetsFor(pages.length).top;
-    const text = { x: columnLeft(), y: anchorY, width: columnWidth() };
-    for (const fragment of paragraphFrames.publish(
-      frameOrigins(
-        pageIndexStart + pages.length + 1,
-        geometryAt(pages.length),
-        inset,
-        { ...text, height: contentHeight() - anchorY },
-        anchorTop
-      ),
-      anchorId,
-      flowColumnIndex,
-      anchorLines,
-      markPageParityRead
-    ))
-      pageFragments.push(fragment);
-  };
-
   const columnCount = columns.count;
   const anchorColumnBox = (box: LayoutBox) =>
     columnBoxAt(columns, flowColumnIndex, contentWidth, box);
@@ -1275,6 +1248,30 @@ function* layoutBlocksPass(
       sourceOrderOf,
       options.inlineDrawingLayout ? anchorFrameBase : undefined
     );
+  const { publishPictures, publishFramePictures } = paragraphAnchorPublishers(
+    prepared,
+    anchorScope,
+    anchorFrameBase,
+    pageContentClip,
+    measurer,
+    sourceOrderOf,
+    collectAnchoredDrawings
+  );
+
+  const { publishParagraphFrames, anchorZones } = paragraphFrames.placement({
+    origins: (y: number, anchorTop?: number) =>
+      frameOrigins(
+        pageIndexStart + pages.length + 1,
+        geometryAt(pages.length),
+        insetsFor(pages.length).top,
+        { x: columnLeft(), y, width: columnWidth(), height: contentHeight() - y },
+        anchorTop
+      ),
+    columnIndex: () => flowColumnIndex,
+    onPageParityRead: markPageParityRead,
+    anchorPictures: publishFramePictures,
+    publishFragment: (fragment) => pageFragments.push(fragment),
+  });
 
   const carryDeferredToNextPage = (): void => {
     if (deferredAnchoredDrawings.length === 0) return;
@@ -1288,6 +1285,13 @@ function* layoutBlocksPass(
   let publishPositionedTablesForPage = (): void => undefined;
   const flushPage = (): void => {
     publishPositionedTablesForPage();
+    if (hasFramedTables || unanchoredFrameTables)
+      placeSharedFrameContent(
+        pageFragments,
+        prepared,
+        tableDeps.onAnchorShift,
+        unanchoredFrameTables
+      );
     const { usedBottom, hasBodyPageFields } = summarizeFlushedPage(pageFragments, columnRegionTop);
     // Header and footer furniture and page borders come with the shell (`pageShell`).
     pages.push({
@@ -1309,9 +1313,6 @@ function* layoutBlocksPass(
     columnRegionTop = 0;
     regionFragmentStart = 0;
   };
-
-  const paintsNothing = (entry: PreparedBlock, lines: readonly PendingLine[]): boolean =>
-    entry.kind === 'paragraph' && paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
 
   const advanceColumn = (): void => {
     if (columnIndex + 1 < columns.count) {
@@ -1339,9 +1340,9 @@ function* layoutBlocksPass(
       lineCounter += 1;
       return bodyLineId(paragraphId, start, lineIndex, occurrence);
     },
-    // SECTION-LOCAL page index: the occurrence only disambiguates the same header row
-    // across this section's own pages, and an absolute index went stale on any remap.
+    // A repeated header keeps its section-local occurrence when a section moves.
     pageOccurrenceKey: () => String(pages.length),
+    tableProbeFrame: () => `${pages.length}:${flowColumnIndex}:${contentHeight()}`,
     styleCascade,
     // The document's first paragraph keeps its end mark (`cellHidesEndMark`).
     documentFirstParagraphId:
@@ -1418,6 +1419,9 @@ function* layoutBlocksPass(
     inputsEqual: prepassInputsValid,
     rowInputsEqual: autofitInputsEqual,
     eligible: tablePagesKept,
+    flowKeys,
+    canRestore: !pageBottomReserves?.size && previous === session?.previous,
+    startPageParity,
     firstChanged,
     commonSuffix,
     deps: tableDeps,
@@ -1426,6 +1430,8 @@ function* layoutBlocksPass(
     lineCounterStart,
   });
   if (tableUpdate) {
+    if (session && previous?.pages.length !== tableUpdate.pages.length)
+      reserveResume.publish(session, tableUpdate.pages.length);
     publishRetainedKeys();
     return { ...tableUpdate, overflowShellAt };
   }
@@ -1481,7 +1487,7 @@ function* layoutBlocksPass(
   });
 
   const { breaksBeforeAt, keepsBeforeAtPageStart, spaceBeforeAt } = pageBreakBeforeRules(
-    prepared.length,
+    { blocks: prepared, floatingTables: positionedTablePolicy },
     options.compatibilityMode,
     () => firstParagraphOfSection,
     // The HTML automatic gap only: under fixed spacing the authored measurement stays.
@@ -1524,11 +1530,14 @@ function* layoutBlocksPass(
       paragraphStartY +=
         paragraphSpaceBefore + groupOpeningExtentPt(continuesBorder, entry.borders);
     }
+    const zones = pageExclusionZones();
     const localPageZones = paragraphDrawingWrap.breakZones(
       entry,
       entryIndex,
       flowColumnIndex,
-      pageExclusionZones(),
+      placesLines && !entry.frame && startOffset === 0
+        ? anchorZones(zones, paragraphId, paragraphStartY, cursorY)
+        : zones,
       anchorFrameBase,
       paragraphStartY,
       columnX,
@@ -1565,6 +1574,7 @@ function* layoutBlocksPass(
     if (cacheKey !== null) rememberBreakKey(paragraphId, cacheKey);
     // The placement-dependent flow options are built only when the measured break is absent.
     return breakPreparedParagraphLazily(cache, cacheKey, () => ({
+      bodyLineUnit: options.paragraphLineUnitPt ?? null,
       compatibilityMode: options.compatibilityMode,
       paragraph: entry.paragraph,
       paragraphId,
@@ -1606,7 +1616,9 @@ function* layoutBlocksPass(
       placement: true,
     });
 
-  const placementZonesForLine = createLinePlacementZones({
+  const { placementZonesForLine, placementSkipBefore } = createLinePlacement({
+    cursorY: () => cursorY,
+    paragraphOrder: paragraphDocumentOrder,
     drawingLayout: options.inlineDrawingLayout,
     displayMode,
     ...(authorFilter ? { revisionAuthorFilter: authorFilter } : {}),
@@ -1627,43 +1639,6 @@ function* layoutBlocksPass(
       columnPaperClip(pageContentClip(), columns, columnIndex),
       contentHeight()
     );
-
-  const placementSkipBefore = (
-    entry: PreparedParagraph,
-    entryIndex: number,
-    brokenLines: readonly PendingLine[],
-    lineIndex: number,
-    fragmentFirstLine: number,
-    fragmentParagraphStartY: number,
-    pendingLine: PendingLine,
-    appliedSkipByLineIndex: ReadonlyMap<number, number>,
-    spaceBefore: number,
-    bandAfter: number,
-    ownBefore: number
-  ): number => {
-    if (anchorLineSkipsExclusion(entry.paragraph, options.inlineDrawingLayout, pendingLine))
-      return 0;
-    // Own bands frame from above the spacing before, as `paragraph-flow` synthesizes them.
-    const zones = placementZonesForLine(
-      entry,
-      entryIndex,
-      brokenLines,
-      lineIndex,
-      fragmentFirstLine,
-      fragmentParagraphStartY - spaceBefore,
-      appliedSkipByLineIndex
-    );
-    const above = lineIndex === fragmentFirstLine ? spaceBefore : 0;
-    const live =
-      zones.length > 0
-        ? lineBandSkip(cursorY, pendingLine.height, zones, above, bandAfter, {
-            id: entry.paragraph.id,
-            spaceAbove: lineIndex === fragmentFirstLine ? ownBefore : 0,
-          })
-        : 0;
-    const breakSkip = pendingLine.exclusionSkipBefore ?? 0;
-    return Math.max(live, breakSkip);
-  };
 
   /**
    * The part of a fragment's first-line skip that its own `wrapTopAndBottom` anchors cause.
@@ -1781,10 +1756,12 @@ function* layoutBlocksPass(
       followingKeepOpening: (room) =>
         next === undefined ? undefined : keepChains.opening(next, room),
       ...(resume ? { resume } : {}),
-      pageStartState: () => ({
-        lineCounter,
-        breakKeys: keyBase + collectingCellBreakKeys.keys().length,
-      }),
+      pageStartState: () =>
+        pendingAnchoredDrawings.length ||
+        deferredAnchoredDrawings.length ||
+        anchorPageDeferCounts.size
+          ? undefined
+          : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
     const result = yield* paginateTableInFlowSteps(table, flow);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
@@ -1827,10 +1804,10 @@ function* layoutBlocksPass(
         }
       }
     );
-  /** The section's last block, when it is an empty paragraph carrying the section mark. */
+  /** The section's last flow block, when it is an empty paragraph carrying the section mark. */
   const emptySectionMarkAt = (at: number, lines?: readonly PendingLine[]) => {
     const mark = prepared[at];
-    return at === prepared.length - 1 &&
+    return at === prepared.length - 1 - (options.trailingHostFloats ?? 0) &&
       mark?.kind === 'paragraph' &&
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&
@@ -1842,9 +1819,14 @@ function* layoutBlocksPass(
   /** The mark a trailing page break kept on its own sheet (`markJoinsBreakSheet`). */
   let markOnBreakSheet = -1;
   /** `markStaysAfterTable` for the paragraph at `at`, before a continuous section. */
-  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean =>
-    options.sectionMarkCollapses === true &&
-    markStaysAfterTable(entry.paragraph, prepared[at - 1], options.compatibilityMode);
+  const closingTableAt = (at: number, entry: PreparedParagraph): OoxmlElement | undefined => {
+    const previous = prepared[at - 1];
+    if (!options.sectionMarkCollapses || previous?.kind !== 'table') return undefined;
+    const anchor = positionedByTable.get(previous.table.id);
+    return markStaysAfterTable(entry.paragraph, anchor, options.compatibilityMode)
+      ? previous.table
+      : undefined;
+  };
   // Before a continuous section, the empty closing mark is out of flow; its fragment stays.
   const collapsesSectionMark = (at: number, lines?: readonly PendingLine[]): boolean => {
     if (at === markOnBreakSheet) return true;
@@ -1852,7 +1834,7 @@ function* layoutBlocksPass(
     if (options.sectionMarkCollapses !== true || at === 0 || anchorsFrames(prepared[at - 1]))
       return false;
     const mark = emptySectionMarkAt(at, lines);
-    return mark !== undefined && !breaksBeforeAt(at, mark) && !staysAfterTable(at, mark);
+    return mark !== undefined && !breaksBeforeAt(at, mark) && !closingTableAt(at, mark);
   };
   // `w:keepNext` chains. Members measure at THIS column's width (a memo hit when equal).
   const keepChains = keepNextChains(
@@ -1882,7 +1864,7 @@ function* layoutBlocksPass(
       breaksBefore: (at) => prepared[at]?.kind === 'paragraph' && breaksBeforeAt(at, prepared[at]),
       sumAdjacentSpacing: styleCascade?.fixedParagraphSpacing,
       multiColumn: columns.count > 1,
-      noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, options),
+      noteClosing: () => keepNoteClosing(noteReserveHere(), pageFragments, noteFit),
       tableOpening: (at) =>
         keptTables.opening(prepared[at], columnWidth(), contentHeight(), tableDeps),
     },
@@ -1890,6 +1872,7 @@ function* layoutBlocksPass(
   );
   let converged = false;
   let convergedAt = prepared.length;
+  let replacedOpening = false;
   /** Whole pages the convergence tail moved by; reused checkpoints shift with it. */
   let convergedPageDelta = 0;
   let reportedPages = 0;
@@ -1904,15 +1887,9 @@ function* layoutBlocksPass(
     // The flow as it stands BEFORE this block: what a later pass resumes from.
     checkpoints[index] = restart?.checkpointAt(index, checkpointNow) ?? checkpointNow();
 
-    // CONVERGENCE. Once inside the unchanged tail, if the IN-PAGE flow returns to exactly
-    // the state the previous pass was in at this same paragraph — cursor, pending fragments
-    // (compared structurally), anchor state — everything after lays out identically, and the
-    // rest of the previous layout is reused: verbatim when the completed page count also
-    // matches, remapped whole sheets over when it does not.
-    //
-    // Tested at EVERY paragraph of the unchanged tail, not just its first: an edit puts the
-    // flow out of step for the rest of the page it lands on, and the state only comes back
-    // into line once the page it disturbed has been completed.
+    // Check for convergence at every unchanged block. A text edit can change the
+    // open page until it flushes. A table that spans the page can also close it
+    // with a fresh paragraph prefix when that prefix keeps its geometry.
     if (resumable && commonSuffix > 0 && index >= prepared.length - commonSuffix) {
       const mark = session.checkpoints[index + (session.keys.length - prepared.length)];
       if (mark) reserveResume.followShift(pages.length - mark.pageCount); // A seeded notes pass.
@@ -1936,7 +1913,20 @@ function* layoutBlocksPass(
           hasExclusionZones:
             (options.drawingExclusionZonesByPage?.size ?? 0) > 0 || liveZones.sawLiveZones,
         });
-        if (shiftable && flowCheckpointsMatch(mark, checkpoints[index]!)) {
+        const at = checkpoints[index]!;
+        const matches = shiftable && flowCheckpointsMatch(mark, at);
+        const opening =
+          !matches &&
+          shiftable &&
+          !delta &&
+          entry.kind === 'table' &&
+          tablePagesKept &&
+          previous === session.previous &&
+          prepassInputsValid &&
+          !liveZones.sawLiveZones
+            ? tableOpeningPage(prepassMemo, prepass, index, session, at)
+            : undefined;
+        if (matches || opening) {
           if (shiftedTail) reserveResume.adoptShiftedTail(shiftedTail);
           const tail =
             delta === 0
@@ -1946,8 +1936,12 @@ function* layoutBlocksPass(
                   .map((page, offset) =>
                     remapPage(page, pages.length + offset, pageBox(pages.length + offset).y)
                   );
+          if (opening) {
+            tail[0] = opening;
+            replacedOpening = true;
+          }
           pages.push(...tail);
-          reusedPages += tail.length;
+          reusedPages += tail.length - (opening ? 1 : 0);
           converged = true;
           convergedAt = index;
           convergedPageDelta = delta;
@@ -2010,7 +2004,6 @@ function* layoutBlocksPass(
       }
       if (
         positionedTablePolicy.has(entry.table.id) &&
-        !furnitureHoldsTables &&
         tableWrap.admitsAtAnchor(entry.table, tableDeps, {
           allowBreak: columns.count === 1,
           zones: admission(
@@ -2033,6 +2026,13 @@ function* layoutBlocksPass(
       // Tables waiting for the anchor of a text-anchored table placed in the flow are placed
       // where the body reaches that table, even when it then moves to the next page.
       const inFlow = positionedByTable.get(entry.table.id);
+      // A section with only w:framePr content (CT_FramePr, ECMA-376 Part 1
+      // §17.3.1.11) has no regular paragraph to anchor the table. Keep its
+      // place in the frame without adding an empty paragraph to the document.
+      if (!inFlow && tableTextFrame(entry.table)) {
+        unanchoredFrameTables ??= new Map();
+        unanchoredFrameTables.set(entry.table.id, { sourceOrder: index, columnIndex });
+      }
       if (inFlow?.float.vertAnchor === 'text') noteAnchor(inFlow.anchorId);
       // The waiting tables this one stacks below go into the flow first, right above it.
       for (const waiting of stacks.takeWaiting(entry.table.id, pendingFloatIds)) {
@@ -2042,9 +2042,14 @@ function* layoutBlocksPass(
         registerTableCellBreakKeys(waitingTable, collectingCellBreakKeys.keys());
         collectingCellBreakKeys.end();
       }
-      // Text frames (17.3.1.11) before an ordinary table anchor at the table; it then stands
-      // beside them or below them (`table-float-collision.ts`).
-      if (!inFlow && tableDeps.pageExclusionZones && paragraphFrames.checkpoint())
+      // ECMA-376 Part 1, w:framePr (CT_FramePr, §17.3.1.11) and w:tblpPr
+      // (CT_TblPPr, §17.4.57) use ST_VAnchor (§17.18.100). A text-anchored table in flow shares
+      // the preceding frame's text position. Publish the frame before the table
+      // can split and move the cursor to its continuation page.
+      if (
+        (inFlow ? inFlow.float.vertAnchor === 'text' : tableDeps.pageExclusionZones) &&
+        paragraphFrames.checkpoint()
+      )
         publishParagraphFrames(entry.table.id, cursorY);
       // An in-flow table anchors the floating tables before it, and starts below the bands
       // of those floats, or of a page-positioned float spanning the column, that cross its top.
@@ -2077,8 +2082,11 @@ function* layoutBlocksPass(
     const preparedEntry = prepared[index]!;
     const preparedSpacing =
       preparedEntry.kind === 'paragraph' ? preparedEntry.spacing : entry.spacing;
+    const closingTable = preparedSpacing.before > 0 ? closingTableAt(index, entry) : undefined;
     const startBefore =
-      staysAfterTable(index, entry) && emptySectionMarkAt(index) !== undefined
+      closingTable &&
+      emptySectionMarkAt(index) &&
+      (positionedByTable.has(closingTable.id) || !markKeepsSpaceBefore(paragraph, closingTable))
         ? 0
         : spaceBeforeAt(index, entry, preparedSpacing.before);
     const authoredSpacing =
@@ -2091,19 +2099,17 @@ function* layoutBlocksPass(
     const previousEntry = index > 0 ? prepared[index - 1] : undefined;
     const nextEntry = prepared[index + 1];
     const listItem = listItems?.get(paragraph.id) ?? entry.listItem;
-    // `w:firstLine` moves the first line right of the indent, `w:hanging` moves it left.
-    // The schema treats them as mutually exclusive; where a file states both, hanging
-    // wins.
-    // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
-    // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-    // level), and `w:suff` puts the text back at `left` — or after the marker, or at
-    // the next tab stop past an overflowing one (§17.9.30).
+    // A list marker owns the first-line slot (§17.9.30). A hanging indent wins
+    // when both firstLine and hanging are present.
     const paragraphId = paragraph.id;
-    // `w:between` (§17.3.1.24): consecutive paragraphs with IDENTICAL border settings are ONE
-    // bordered block — the box opens above the first and closes below the last, and
-    // each interior boundary carries `w:between` or nothing. Applying a box to three selected
-    // paragraphs draws one box, not three, and this is why.
-    // A paragraph that opens with a page break leaves the group: its text opens a new box.
+    const textTablesFit = () =>
+      tableWrap.staysBeforeAnchorBreak(
+        positionedTables,
+        pendingFloatIds,
+        paragraphId,
+        () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight()
+      );
+    // Matching borders share a box until a page break (§17.3.1.24).
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
     // A collapsed section mark paints no rules, so the box above it closes on its own.
     const continuesBelow =
@@ -2123,9 +2129,7 @@ function* layoutBlocksPass(
       (pageFragments.length > 0 || cursorY > 0) &&
       index !== markOnBreakSheet
     ) {
-      const fits = () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight();
-      if (tableWrap.staysBeforeAnchorBreak(positionedTables, pendingFloatIds, paragraphId, fits))
-        noteAnchor(paragraphId, cursorY);
+      if (textTablesFit()) noteAnchor(paragraphId, cursorY);
       flushPage();
       previousSpaceAfter = 0;
     }
@@ -2147,24 +2151,30 @@ function* layoutBlocksPass(
       noteAnchor(paragraph.id);
       continue;
     }
-    // A blank paragraph-level `w:sectPr` is the section break, not content. It cannot open a
-    // sheet merely because its line misses the bottom; the next section's break owns that.
     const sectionMark = paragraphSectionNode(paragraph) !== undefined;
     const markerStart = markerLineStart(lines);
-    const marksSectionBreak = sectionMark && paintsNothing(entry, lines);
+    const lineBottom = cursorY + (lines[0]?.height ?? 0);
+    const bareMark =
+      (sectionMark ||
+        (prepass.savedMarks.has(index) &&
+          columns.count === 1 &&
+          !listItem &&
+          regionHasFragments() &&
+          lineBottom > contentHeight() &&
+          lineBottom <= geometry.height - insetsFor(pages.length).top)) &&
+      paragraphPaintsNothing(entry, lines, options.inlineDrawingLayout);
     const collapsedMark = sectionMark && !frame && collapsesSectionMark(index, lines);
     const holdsSheet = (): boolean =>
       collapsedMark ||
-      (marksSectionBreak &&
+      (bareMark &&
         (columnRegionBottom === undefined || pages.length !== columnRegionPage) &&
         columnIndex + 1 >= columns.count);
     // Floating tables and text frames anchor at the paragraph start, which would stay behind.
-    const breakLineFits = () => cursorY + (lines[0]?.height ?? 0) <= contentHeight() + 0.01;
     const leadingBreak = (): boolean =>
       leadingBreakGroups.admits(previousEntry, entry) &&
       paragraphFrames.checkpoint() === undefined &&
       !tableFloat.positionedTablesByAnchor(positionedTables).has(paragraphId) &&
-      opensWithPageBreak(entry, lines, options.inlineDrawingLayout, breakLineFits());
+      opensWithPageBreak(entry, lines, options, contentHeight() - cursorY);
     // `w:contextualSpacing` (17.3.1.9) drops the gap between paragraphs of the SAME style.
     // ListParagraph styles can set it to suppress paragraph gaps between list items.
     const spacing = contextualParagraphSpacing(
@@ -2250,11 +2260,15 @@ function* layoutBlocksPass(
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
       // A final kept table row already prices the next paragraph as part of its group
       // (`w:keepNext`, CT_OnOff, ECMA-376 Part 1 §17.3.1.15).
-      if (keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry)) {
+      const keepHead =
+        keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry);
+      if (keepHead) {
         needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),
-          lead,
+          lead:
+            lead +
+            tableWrap.keptTableSkip(firstZones, prospectiveFirstTop, lines[0]?.exclusionSkipBefore),
           topExtent,
           pricedLead: collapsedMark
             ? 0
@@ -2265,7 +2279,8 @@ function* layoutBlocksPass(
       const overflows = cursorY + needed > contentHeight() || anchorMoves;
       if (overflows && cursorY > 0 && !holdsSheet() && !leadingBreak()) {
         const plainExtent = lead + topExtent + (lines[0]?.height ?? 0) + firstTail;
-        if (!frame && ownTableStays(paragraphId, plainExtent)) noteAnchor(paragraphId, cursorY);
+        if ((keepHead && textTablesFit()) || ownTableStays(paragraphId, plainExtent))
+          noteAnchor(paragraphId, cursorY);
         advanceColumn();
         previousSpaceAfter = 0;
         rebreakInCurrentColumn(0);
@@ -2277,12 +2292,9 @@ function* layoutBlocksPass(
       cursorY === 0 &&
       !regionHasFragments() &&
       !ownTableKeepsTop(options.compatibilityMode, pageExclusionZones(), paragraphId);
-    // Lines holding only a leading page break take no space before and draw no rule. Both
-    // open the text after the breaks, on its own sheet.
+    // Leading break lines take no space before and draw no rule; the text after them opens.
     let breakLinesOnly = !frame && leadingBreak();
-    // Collapsed with the space after above, in every mode: the text keeps what it would get.
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore = breakLinesOnly ? collapsedBefore : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(
@@ -2307,27 +2319,29 @@ function* layoutBlocksPass(
     let fragmentIndex = 0;
     let pending: LineRecord[] = [];
     const closingAfter = (line: PendingLine): number =>
-      closingSpaceAfterPt(noteReserveHere(), pageFragments, pending, line, spacing.after, options);
+      closingSpaceAfterPt(noteReserveHere(), pageFragments, pending, line, spacing.after, noteFit);
     const droppedBelow = (line: PendingLine): number =>
-      droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, options);
+      droppableSpacingPt(noteReserveHere(), pageFragments, pending, line, noteFit);
     let fragmentStart = lines[0]?.start ?? 0;
     let fragmentBefore = appliedBefore;
-    // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
-    // once, the same way it closes once.
+    // A continued paragraph reserves its top border only on the first fragment.
     let fragmentTopExtent = breakLinesOnly ? 0 : topExtent - pageTopGap;
     let endedWithPageBreak = false;
     /** The fragment is a leading page break's empty line, kept out of flow on a full page. */
     let keptBreakLine = false;
     /** Where that kept line would sit unclamped: its shading fills there, past the band. */
     let keptBreakY = 0;
-    /** After a break line. Text after leading breaks opens with its space before and top rule. */
     const openAfterBreak = (endsHere: boolean): void => {
       fragmentBefore = 0;
       fragmentTopExtent = 0;
       endedWithPageBreak = !breakLinesOnly || endsHere;
       if (endedWithPageBreak) return;
       breakLinesOnly = false;
-      fragmentBefore = textBefore;
+      fragmentBefore = gapAfterLeadingBreak(
+        columnRegionTop,
+        collapsedBefore,
+        options.compatibilityMode
+      );
       fragmentTopExtent = paragraphBorderExtentPt(borders.top);
       cursorY += fragmentBefore + fragmentTopExtent;
     };
@@ -2483,16 +2497,11 @@ function* layoutBlocksPass(
       };
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
-      // Each fragment publishes the anchors its lines hold, framed by its own lines.
       const anchorRange = {
         start: fragmentIndex === 0 ? 0 : fragmentStart,
         end: isLast ? Infinity : pending[pending.length - 1]!.range.end,
       };
-      if (
-        options.inlineDrawingLayout &&
-        paragraphHasAnchors &&
-        holdsDrawingIn(entry.paragraph, anchorRange)
-      ) {
+      if (!frame && paragraphHasAnchors && holdsDrawingIn(entry.paragraph, anchorRange)) {
         const anchorFrame = fragmentAnchorFrame({
           pending,
           top,
@@ -2504,26 +2513,14 @@ function* layoutBlocksPass(
           bandSkip: bandSkip(),
           lineBeforeBandPush: lineAnchorsBeforeBandPush,
         });
-        collectAnchoredDrawings(
-          publishAnchoredDrawingsForParagraph({
-            paragraph: entry.paragraph,
-            paragraphId,
-            paragraphBox: anchorFrame.paragraphBox,
-            lines: anchorFrame.lines,
-            fragmentRange: anchorRange,
-            drawingLayout: options.inlineDrawingLayout,
-            frameBase: anchorFrameBase(),
-            columnBox: anchorColumnBox(anchorFrame.paragraphBox),
-            cellBox: null,
-            pageClip: pageContentClip(),
-            cellAnchorScope: null,
-            measurer,
-            sourceOrderOf,
-            // The drawing-context guard above is the same predicate that creates this bundle.
-            layoutTextboxStory: hostedStory!.layoutTextboxStoryFor,
-            displayMode,
-            ...(authorFilter ? { revisionAuthorFilter: authorFilter } : {}),
-          })
+        publishPictures(
+          entry.paragraph,
+          { box: anchorFrame.paragraphBox, lines: anchorFrame.lines },
+          anchorColumnBox(anchorFrame.paragraphBox),
+          anchorRange,
+          hasCompatibilityRule(options.compatibilityMode, 'columnOffsetsBesideSquare')
+            ? pageExclusionZones()
+            : undefined
         );
       }
       fragmentIndex += 1;
@@ -2543,11 +2540,9 @@ function* layoutBlocksPass(
     let emptyFurnitureAdvances = 0;
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-      const pendingLine = lines[lineIndex]!;
+      let pendingLine = lines[lineIndex]!;
       const isLastLine = lineIndex === lines.length - 1;
-      // Spacing-after stays out of the fit budget (see the firstTail note above): it moves
-      // where the NEXT paragraph starts, never whether this line fits, and it clips at the
-      // page boundary rather than carrying over. Above a footnote area it must fit too.
+      // Spacing-after stays out of the fit budget (firstTail note above), except above notes.
       const tail = isLastLine ? borderExtent + closingAfter(pendingLine) : 0;
       const bandAfter = isLastLine
         ? tableBandSpaceAfter(options.compatibilityMode, spacing.after)
@@ -2621,9 +2616,8 @@ function* layoutBlocksPass(
             'wrapping page furniture leaves no room for body content'
           );
         }
-        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.14) change where a paragraph
-        // may be CUT, not where it fits: retreat off a stranded line, or off keepLines whole.
-        const alone = !regionHasFragments();
+        // The earlier section still occupies the page above a continuous section.
+        const alone = columnRegionTop === 0 && !regionHasFragments();
         const breakAt =
           retreats < maxRetreats
             ? adjustedBreakIndex(lineIndex, fragmentFirstLine, lines.length, keeps, alone)
@@ -2632,12 +2626,11 @@ function* layoutBlocksPass(
         // Un-placing hands line ids BACK: a line re-placed on the next page must carry the id
         // it already took, or every id below it is out of step with a clean pass.
         for (let back = lineIndex; back > breakAt; back -= 1) {
-          pending.pop();
-          const removedPending = lines[back - 1]!;
+          const removed = pending.pop()!;
           const removedSkip =
-            appliedSkipByLineIndex.get(back - 1) ?? removedPending.exclusionSkipBefore ?? 0;
+            appliedSkipByLineIndex.get(back - 1) ?? lines[back - 1]!.exclusionSkipBefore ?? 0;
           appliedSkipByLineIndex.delete(back - 1);
-          cursorY -= removedPending.height + removedSkip;
+          cursorY -= removed.box.height + removedSkip;
           lineCounter -= 1;
         }
         // Moving WHOLE preserves the next column's origin; space-before drops, the top rule travels.
@@ -2690,7 +2683,7 @@ function* layoutBlocksPass(
           flowColumnIndex,
           paragraphId,
           cursorY,
-          pendingLine.height + bandAfter,
+          heightForWrap(pendingLine) + bandAfter,
           skipBefore,
           pageExclusionZones()
         );
@@ -2700,6 +2693,8 @@ function* layoutBlocksPass(
         keptBreakY = cursorY;
         cursorY = Math.min(cursorY, Math.max(0, contentHeight() - pendingLine.height));
       }
+      const opensPage = cursorY === 0 && pending.length === 0 && !regionHasFragments();
+      pendingLine = pageTopLine(pendingLine, entry.lineSpacing, styleCascade, opensPage);
       const { record, alignOffset } = placeBodyLine({
         pendingLine,
         paragraphId,
@@ -2790,10 +2785,7 @@ function* layoutBlocksPass(
   }
   if (!converged) publishParagraphFrames('', cursorY);
 
-  // A TERMINAL checkpoint, describing the flow after the last paragraph. Without it,
-  // appending a paragraph gives `firstChanged === paragraphCount` — "resume after the end" —
-  // for which nothing was stored, so the most ordinary edit there is, typing at the bottom of
-  // a document and pressing Enter, re-placed everything.
+  // A terminal checkpoint lets a new final paragraph resume after the old last block.
   if (!converged) {
     checkpoints[prepared.length] = checkpointNow();
   }
@@ -2857,6 +2849,8 @@ function* layoutBlocksPass(
           pageDelta: convergedPageDelta,
         })
       : checkpoints;
+    // A table edit can resume here. Keep the prefix we just published.
+    if (replacedOpening) session.checkpoints[convergedAt] = checkpoints[convergedAt]!;
     session.keys = flowKeys;
     reserveResume.publish(session, pages.length);
     session.producer = producer;

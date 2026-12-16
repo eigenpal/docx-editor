@@ -8,6 +8,11 @@ import {
   type DrawingPoint as Point,
 } from './drawing-geometry.ts';
 import type { VectorShapeProjection } from '../store/package/drawing-projection.ts';
+import {
+  visitPathBounds,
+  visitStrokeSegments,
+  type VectorShapePoint,
+} from '../store/package/drawing-vector-point.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 type Drawing = InlineDrawingRecord | AnchoredDrawingRecord;
@@ -153,119 +158,117 @@ function strokeReach(shape: VectorShapeProjection): DrawingInsets {
   const inside = (point: Point) =>
     point.x >= -t && point.x <= cx + t && point.y >= -t && point.y <= cy + t;
   for (const component of shape.components) {
-    if (open) for (const path of component.subpathsEmu) for (const p of path) include(p.x, p.y);
     // An outer shadow reaches past the geometry by its offset and its blur. Only geometry
     // inside the extent casts it: outside parts stay clipped like the shape itself.
     // An inner shadow stays inside its shape; it adds no ink outside it.
     const shadow = component.clipEmu ? undefined : component.shadow;
-    if (shadow) {
-      let left = Infinity;
-      let top = Infinity;
-      let right = -Infinity;
-      let bottom = -Infinity;
-      for (const path of component.subpathsEmu) {
-        for (const point of path) {
-          const x = open ? point.x : Math.max(0, Math.min(cx, point.x));
-          const y = open ? point.y : Math.max(0, Math.min(cy, point.y));
-          left = Math.min(left, x);
-          top = Math.min(top, y);
-          right = Math.max(right, x);
-          bottom = Math.max(bottom, y);
-        }
-      }
-      // Three quarters of the blur radius covers the visible tail in both painters.
-      const spread =
-        finite(shadow.blurEmu) * 0.75 +
-        (component.strokeHex !== null ? Math.max(1, finite(component.strokeWidthEmu)) / 2 : 0);
-      const dx = finite(shadow.dxEmu);
-      const dy = finite(shadow.dyEmu);
-      if (left <= right) {
-        include(left + dx - spread, top + dy - spread);
-        include(right + dx + spread, bottom + dy + spread);
-      }
-    }
-    // An inset outline stays inside the geometry, so it keeps the extent clip.
-    if (component.strokeHex === null || component.strokeInset === true) continue;
-    // Both painters draw at least a 1 EMU stroke.
-    const half = Math.max(1, finite(component.strokeWidthEmu)) / 2;
-    // An outset outline lies outside the geometry by design, so the extent test widens by it.
+    const half =
+      component.strokeHex !== null ? Math.max(1, finite(component.strokeWidthEmu)) / 2 : 0;
+    // Measure both samples and curve peaks against the centre of an outset
+    // picture stroke. Its centre lies outside the picture by half the width.
     const reach = t + Math.max(0, finite(component.strokeOutsetEmu ?? 0));
     const within = (point: Point) =>
       point.x >= -reach && point.x <= cx + reach && point.y >= -reach && point.y <= cy + reach;
-    component.subpathsEmu.forEach((raw, index) => {
-      const closed = component.subpathsClosed?.[index] !== false;
-      const points = distinctPoints(raw, closed);
-      const segments = closed && points.length > 2 ? points.length : points.length - 1;
-      const normals: Point[] = [];
-      for (let at = 0; at < segments; at += 1) {
-        const a = points[at]!;
-        const b = points[(at + 1) % points.length]!;
-        const length = Math.hypot(b.x - a.x, b.y - a.y);
-        const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
-        normals.push(normal);
-        if (!clipSegment(a, b, -reach, cx + reach, -reach, cy + reach)) continue;
-        for (let end = 0; end < 2; end += 1) {
-          const along = SPAN[end]!;
-          const x = a.x + (b.x - a.x) * along;
-          const y = a.y + (b.y - a.y) * along;
-          include(x + normal.x * half, y + normal.y * half);
-          include(x - normal.x * half, y - normal.y * half);
+    if (open || shadow || half > 0) {
+      // Three quarters of the blur radius covers the visible tail in both painters.
+      const spread = shadow ? finite(shadow.blurEmu) * 0.75 + half : 0;
+      const dx = shadow ? finite(shadow.dxEmu) : 0;
+      const dy = shadow ? finite(shadow.dyEmu) : 0;
+      const addPoint = (x: number, y: number) => {
+        if (open) include(x, y);
+        if (!shadow) return;
+        const sx = (open ? x : Math.max(0, Math.min(cx, x))) + dx;
+        const sy = (open ? y : Math.max(0, Math.min(cy, y))) + dy;
+        include(sx - spread, sy - spread);
+        include(sx + spread, sy + spread);
+      };
+      const addPeak = (x: number, y: number) => {
+        addPoint(x, y);
+        if (half > 0 && !component.strokeInset && within({ x, y })) {
+          include(x - half, y - half);
+          include(x + half, y + half);
         }
-      }
-      // Caps apply only to real open ends inside the extent. Clipped-away ends stay clipped.
-      if (
-        !closed &&
-        normals.length &&
-        (component.strokeCap === 'round' || component.strokeCap === 'square')
-      ) {
-        for (const [vertex, normal, direction] of [
-          [points[0]!, normals[0]!, -1],
-          [points[points.length - 1]!, normals[normals.length - 1]!, 1],
-        ] as const) {
-          if (!within(vertex)) continue;
-          if (component.strokeCap === 'round') {
-            include(vertex.x - half, vertex.y - half);
-            include(vertex.x + half, vertex.y + half);
-          } else {
-            const x = vertex.x + direction * normal.y * half;
-            const y = vertex.y - direction * normal.x * half;
-            include(x + normal.x * half, y + normal.y * half);
-            include(x - normal.x * half, y - normal.y * half);
-          }
-        }
-      }
-      // A miter join reaches past the segment edges along the bisector of its two normals.
-      const joins = closed && points.length > 2 ? normals.length : normals.length - 1;
-      for (let at = 0; at < joins; at += 1) {
-        const vertex = points[(at + 1) % points.length]!;
-        if (!within(vertex)) continue;
-        if (component.strokeJoin === 'round') {
-          include(vertex.x - half, vertex.y - half);
-          include(vertex.x + half, vertex.y + half);
-          continue;
-        }
-        if (component.strokeJoin === 'bevel') continue;
-        const first = normals[at]!;
-        const second = normals[(at + 1) % normals.length]!;
-        const denominator = 1 + first.x * second.x + first.y * second.y;
-        // 1 / cos(half the turn) is the miter ratio; past the limit the join is bevelled.
-        if (denominator < 2 / (MITER_LIMIT * MITER_LIMIT)) continue;
-        // The tip lies on the outer side of the turn: right of a left turn, left of a right
-        // turn. Directions are the normals turned back a quarter (d = (n.y, -n.x)).
-        const turn = first.y * -second.x - -first.x * second.y;
-        if (turn === 0) continue;
-        const side = turn > 0 ? -1 : 1;
-        include(
-          vertex.x + (side * (first.x + second.x) * half) / denominator,
-          vertex.y + (side * (first.y + second.y) * half) / denominator
+      };
+      for (const path of component.subpathsEmu) visitPathBounds(path, addPoint, addPeak);
+    }
+    // An inset outline stays inside the geometry, so it keeps the extent clip.
+    if (component.strokeHex === null || component.strokeInset === true) continue;
+    const edge = (x: number, y: number, normal: Point) => {
+      include(x + normal.x * half, y + normal.y * half);
+      include(x - normal.x * half, y - normal.y * half);
+    };
+    const round = (point: Point) => {
+      include(point.x - half, point.y - half);
+      include(point.x + half, point.y + half);
+    };
+    // ECMA-376 Part 1, a:ln (20.1.2.2.24, CT_LineProperties), cap (20.1.10.31,
+    // ST_LineCap). Only the actual open ends have caps, even on a clipped line.
+    const cap = (vertex: Point, normal: Point, direction: number) => {
+      if (!within(vertex)) return;
+      if (component.strokeCap === 'round') round(vertex);
+      if (component.strokeCap === 'square') {
+        edge(
+          vertex.x + direction * normal.y * half,
+          vertex.y - direction * normal.x * half,
+          normal
         );
       }
+    };
+    // ECMA-376 Part 1, a:round (20.1.8.52, CT_LineJoinRound), a:bevel
+    // (20.1.8.9, CT_LineJoinBevel), a:miter (20.1.8.43, CT_LineJoinMiterProperties).
+    const join = (vertex: Point, first: Point, second: Point) => {
+      if (!within(vertex) || component.strokeJoin === 'bevel') return;
+      if (component.strokeJoin === 'round') return round(vertex);
+      // The miter reaches along the normal bisector on the outside of the turn.
+      const denominator = 1 + first.x * second.x + first.y * second.y;
+      const limit = component.strokeMiterLimit ?? MITER_LIMIT;
+      if (denominator < 2 / (limit * limit)) return;
+      const turn = first.x * second.y - first.y * second.x;
+      if (turn === 0) return;
+      const side = turn > 0 ? -1 : 1;
+      include(
+        vertex.x + (side * (first.x + second.x) * half) / denominator,
+        vertex.y + (side * (first.y + second.y) * half) / denominator
+      );
+    };
+    component.subpathsEmu.forEach((raw, index) => {
+      const closed = component.subpathsClosed?.[index] !== false;
+      // The screen path uses sample chords. The PDF path uses the endpoint
+      // tangents of each cubic, which can point outside the sampled stroke.
+      const trace = (points: readonly VectorShapePoint[], curved: boolean) => {
+        // A single curve and its closing line have two joins, even when the
+        // only samples are its endpoints (a:close, 20.1.9.6, CT_Path2DClose).
+        const loop = closed && (curved || points.length > 2);
+        let first: Point | undefined;
+        let previous: Point | undefined;
+        visitStrokeSegments(points, loop, curved, (a, b, entry, exit, isCurve) => {
+          if (isCurve) {
+            if (within(a)) edge(a.x, a.y, entry);
+            if (within(b)) edge(b.x, b.y, exit);
+          } else if (!curved && clipSegment(a, b, -reach, cx + reach, -reach, cy + reach)) {
+            for (const along of SPAN) {
+              edge(a.x + (b.x - a.x) * along, a.y + (b.y - a.y) * along, entry);
+            }
+          }
+          if (previous) join(a, previous, entry);
+          first ??= entry;
+          previous = exit;
+        });
+        if (!first || !previous) return;
+        if (loop) join(points[0]!, previous, first);
+        if (!closed) {
+          cap(points[0]!, first, -1);
+          cap(points[points.length - 1]!, previous, 1);
+        }
+      };
+      trace(distinctPoints(raw, closed), false);
+      if (raw.some((point) => point.cubicTo)) trace(raw, true);
     });
-    // A line end is painted in the stroke colour wherever its line ends in the extent.
-    // Its outline's first point is the line end (see `projectLineArrowheads`).
-    for (const triangle of component.arrowheadsEmu ?? []) {
-      if (!triangle[0] || !inside(triangle[0])) continue;
-      for (const point of triangle) include(point.x, point.y);
+    // The outline starts at the line end. A turned oval can reach beyond
+    // its samples between two vertices (20.1.10.33, ST_LineEndType).
+    for (const outline of component.arrowheadsEmu ?? []) {
+      if (!outline[0] || !inside(outline[0])) continue;
+      visitPathBounds(outline, include);
     }
   }
   if (minX >= 0 && minY >= 0 && maxX <= cx && maxY <= cy) return NO_GROWTH;

@@ -282,6 +282,7 @@ export type {
   VectorShapeComponent,
   VectorShapeProjection,
 } from '../store/package/drawing-shape-projection.ts';
+export type { VectorShapePoint } from '../store/package/drawing-vector-point.ts';
 export type {
   AffineMatrix,
   GradientStop,
@@ -652,6 +653,7 @@ export {
 } from './layout-cache.ts';
 export { SYNTHETIC_BOLD_ADVANCE_EM } from './synthetic-bold.ts';
 export { nearestFaceOrder } from './served-font-families.ts';
+export { substituteGlyphBox } from './authored-line-boxes.ts';
 export {
   CJK_FALLBACK_FAMILY,
   CJK_SUBSTITUTED_FAMILIES,
@@ -669,6 +671,7 @@ export {
   isScriptFallbackFace,
   reportsSubstitution,
   namedSubstituteFamily,
+  standInCheckboxMetrics,
   standInLineBox,
   type FallbackLineBox,
 } from './font-fallback-rules.ts';
@@ -722,6 +725,7 @@ export {
   type LineEffectRoom,
   type TextEffectExtent,
 } from './run-text-effect-extent.ts';
+export { centersLineRuns, type LineMarkerDrop } from './run-vertical-alignment.ts';
 export { createRunProofingReader, eastAsianTextRanges, type RunProofing } from './run-proofing.ts';
 export {
   MAX_STYLE_BASED_ON_DEPTH,

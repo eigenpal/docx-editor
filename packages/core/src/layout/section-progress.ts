@@ -26,6 +26,8 @@ export function* sectionProgress(
   format: string | undefined,
   revision: number
 ): LayoutSteps<SectionLayoutResult> {
+  // The caller appends sheets only after this iterator finishes. An interim
+  // publish below takes its own copy. A retained section needs no copy.
   const host = continues ? sheets[sheets.length - 1] : undefined;
   const before = host ? sheets.slice(0, -1) : sheets;
   // Each completed page publishes once, here, without the shared publish memo: the final

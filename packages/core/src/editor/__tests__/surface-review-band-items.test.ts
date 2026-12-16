@@ -4,12 +4,20 @@
 // the whole queue would, while building keys only for the items the bands name: the queue of
 // a long document holds thousands of items, and the visible pages show a few.
 
+import { carryReviewEndpoints, indexReviewEndpoints } from '../../store/store/review-items.ts';
 import { describe, expect, test } from 'bun:test';
-import { reviewItemKey, type ReviewItem } from '@docx-editor.dev/core/layout';
+import {
+  keyedRangeRects,
+  reviewItemKey,
+  type ReviewItem,
+  type SemanticLayout,
+  type ParagraphFragmentRecord,
+} from '@docx-editor.dev/core/layout';
 import {
   RANGE_SUFFIX,
   bandRanges,
   createBandItemLookup,
+  createBandRectReader,
   reviewBands,
   type KeyedBandRect,
 } from '../surface-review-band-class.ts';
@@ -216,6 +224,22 @@ describe('the items behind the review bands', () => {
     expect(afterBands.has('comment-b')).toBe(false);
   });
 
+  test('repeated bands pick up new text, duplicates, and a change of item kind', () => {
+    const lookup = createBandItemLookup();
+    const repeated = revision('b');
+    const original = [revision('a'), repeated, comment('c'), repeated];
+    const first = lookup(original, [rect('revision-b')]);
+    expect(first.get('revision-b')).toBe(repeated);
+    const edited = [original[0]!, revision('b', 'D'), original[2]!, revision('b', 'E')];
+    expect(lookup(edited, [rect('revision-b', 2)]).get('revision-b')).toBe(edited[3]);
+    const reclassified = [...edited.slice(0, 3), comment('b')];
+    expect(lookup(reclassified, [rect('revision-b', 4)]).get('revision-b')).toBe(edited[1]);
+    const removed = [...reclassified];
+    removed[1] = revision('x');
+    expect(lookup(removed, [rect('revision-b')]).size).toBe(0);
+    expect(first.get('revision-b')).toBe(repeated);
+  });
+
   test('no bands means no walk of the queue', () => {
     let reads = 0;
     const items = new Proxy([revision('a')], {
@@ -263,4 +287,153 @@ describe('the bands painted for the measured rectangles', () => {
     ]);
     expect(open[2]!.activeBackground).toBeUndefined();
   });
+});
+
+test('indexed bands preserve slot and range order, including repeated endpoints', () => {
+  const items = [
+    revisionIn('a', 'p2', 'p2', 'p3', 'p1'),
+    ...Array.from({ length: 70 }, (_, i) => revisionIn(String(i), 'p3')),
+    commentIn('b', 'p1'),
+    commentIn('c', null),
+    revisionIn('d', 'p1', 'p2'),
+  ];
+  const visible = (id: string) => id !== 'p3';
+  const expected = bandRanges(items, visible);
+  const index = indexReviewEndpoints(items)!;
+  expect(index.endpoints.get('p2')).toEqual([0, 73]);
+  expect(bandRanges(items, visible)).toEqual(expected);
+  expect(bandRanges(items, () => false)).toEqual([]);
+});
+
+test('a range spanning the viewport stays visible when both endpoints are off screen', () => {
+  const span = { ...at('start', 1, 2), end: { paragraphId: 'end', offset: 2 } };
+  const items = [
+    ...Array.from({ length: 70 }, (_, i) => revisionIn(String(i), 'distant')),
+    { ...comment('c'), range: span } as ReviewItem,
+  ];
+  expect(indexReviewEndpoints(items)!.crossesParagraphs).toBe(true);
+  expect(bandRanges(items, (from, to) => from === 'start' && to === 'end')).toHaveLength(1);
+});
+
+test('only a cross-paragraph comment needs the order of offscreen paragraphs', () => {
+  const box = { x: 0, y: 0, width: 80, height: 12 };
+  let offscreenReads = 0;
+  const pages = ['first', 'middle', 'last'].map((paragraphId, index) => {
+    const range = { paragraphId, start: 0, end: 8 };
+    const lines = [{ box, range, spans: [{ box, range, text: 'abcdefgh', style: {} }] }];
+    const fragment = {
+      kind: 'paragraph',
+      paragraphId,
+      box,
+      get lines() {
+        if (index !== 1) offscreenReads++;
+        return lines;
+      },
+    } as unknown as ParagraphFragmentRecord;
+    return {
+      index,
+      box,
+      contentBox: box,
+      fragments: [fragment],
+    } as SemanticLayout['pages'][number];
+  });
+  const layout = { revision: 1, pages };
+  const read = createBandRectReader();
+  const visible = new Set([1]);
+  const items = [commentIn('away', 'first'), commentIn('here', 'middle')];
+  const bands = read(layout, items, visible);
+  expect([...bands.keys()]).toEqual(['comment-here']);
+  expect(offscreenReads).toBe(0);
+  const across = {
+    ...comment('across'),
+    range: { ...at('first', 1, 2), end: { paragraphId: 'last', offset: 2 } },
+  } as ReviewItem;
+  const mixed = [...items, across];
+  expect([...read(layout, mixed, visible)]).toEqual([
+    ...keyedRangeRects(
+      layout,
+      bandRanges(mixed, () => true),
+      visible
+    ),
+  ]);
+  expect(offscreenReads).toBeGreaterThan(0);
+});
+
+test('indexed bands keep current offsets, clips and pages when lines survive a text edit', () => {
+  const box = { x: 0, y: 7, width: 80, height: 12 };
+  const spans = Array.from({ length: 8 }, (_, i) => ({
+    range: { paragraphId: 'p1', start: i * 2, end: i * 2 + 2 },
+    text: 'ab',
+    style: {},
+    box: { ...box, x: i * 10, width: 10 },
+  }));
+  const fragment = {
+    kind: 'paragraph',
+    paragraphId: 'p1',
+    box,
+    lines: [{ box, spans, range: { paragraphId: 'p1', start: 0, end: 16 } }],
+  } as unknown as ParagraphFragmentRecord;
+  const page = {
+    index: 0,
+    box,
+    contentBox: box,
+    fragments: [fragment],
+  } as SemanticLayout['pages'][number];
+  const layout = { revision: 1, pages: [page] };
+  const items = [
+    ...spans.map(
+      ({ range: { start, end } }, i) =>
+        ({
+          ...revision(String(i)),
+          ranges: [at('p1', start, end)],
+        }) as ReviewItem
+    ),
+    ...Array.from({ length: 64 }, (_, i) => revisionIn('away' + i, 'p2')),
+  ];
+  const index = indexReviewEndpoints(items)!;
+  const read = createBandRectReader();
+  const pages = new Set([0, 1]);
+  const check = (doc: SemanticLayout, queue: ReviewItem[]) => {
+    const found = read(doc, queue, pages);
+    expect([...found]).toEqual([
+      ...keyedRangeRects(
+        doc,
+        bandRanges(queue, () => true),
+        pages
+      ),
+    ]);
+    return found.get('revision-0')![0]!;
+  };
+  const rect = check(layout, items);
+  expect(check({ ...layout, revision: 2 }, items)).toBe(rect);
+  const clipped = { ...fragment, clipToBox: true, box: { ...box, x: 5 } };
+  expect(check({ revision: 3, pages: [{ ...page, fragments: [clipped] }] }, items).width).toBe(5);
+  expect(
+    check(
+      {
+        revision: 4,
+        pages: [
+          { ...page, fragments: [] },
+          { ...page, index: 1 },
+        ],
+      },
+      items
+    ).pageIndex
+  ).toBe(1);
+  const changed = items.slice();
+  changed[0] = { ...items[0]!, ranges: [at('p1', 1, 2)] } as ReviewItem;
+  carryReviewEndpoints(changed, index);
+  expect(check(layout, changed).x).toBe(5);
+  expect(read(layout, items, new Set()).size).toBe(0);
+  for (const extra of [
+    revisionIn('multi', 'p1', 'p2', 'p1'),
+    revisionIn('large', ...Array.from({ length: 100 }, (_, i) => 'p' + i)),
+    revisionIn('0', 'p1'),
+    commentIn('c', 'p1'),
+  ]) {
+    const withExtra = [extra, ...items];
+    indexReviewEndpoints(withExtra);
+    check(layout, withExtra);
+    check(layout, withExtra);
+  }
 });

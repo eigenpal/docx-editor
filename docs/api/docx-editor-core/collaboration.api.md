@@ -130,6 +130,8 @@ export function createCollaborationStatusTracker(initial?: CollaborationStatus):
 
 // @public
 export interface EditorCollaborationSession {
+    // @internal
+    anchorRetainedRange?(range: CollaborationEditorSelection): (() => CollaborationEditorSelection | null) | null;
     attach(port: CollaborationDocumentPort): () => void;
     readonly attached: boolean;
     canRedo(): boolean;

@@ -36,12 +36,13 @@ import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
 import { demoCatalog, demoDirection, demoLanguage, demoLocale } from '../../shared/demo-language';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { BrandLogo } from '../../shared/BrandLogo';
 import { AdapterSwitcher } from '../../shared/AdapterSwitcher';
 import { sourceUrlFor } from '../../shared/config';
 import { DEMO_GITHUB_MARK } from '../../shared/demo-icons';
-import { storedRulers, saveRulers, DEMO_ZOOM_MODE } from '../../shared/demo-view';
+import { storedRulers, saveRulers, watchZoomCorner, DEMO_ZOOM_MODE } from '../../shared/demo-view';
 import { DemoExportMenu } from './DemoExportMenu';
 import { ReviewSettings, storedReviewPane, useStoredReviewPane } from './ReviewSettings';
 import { DemoSidePanel, useChartPaneRequests } from './DemoSidePanel';
@@ -115,7 +116,7 @@ function downloadDocx(bytes: ArrayBuffer | Uint8Array, name: string): void {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Perf HUD: the surface's own pass timings, bottom-left, chip-collapsed
+// Perf HUD: keep the timing button opposite the zoom controls in either direction.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** `4.2ms` under ten, whole milliseconds above — small numbers are where tenths matter. */
@@ -316,7 +317,7 @@ function PerfHud() {
   if (!editor) return null;
   return (
     <div
-      className="absolute bottom-3 left-3 z-50 flex flex-col items-start gap-2"
+      className="absolute bottom-3 start-3 z-50 flex flex-col items-start gap-2"
       data-testid="composed-perf"
     >
       {open && reading ? (
@@ -760,7 +761,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
     fonts,
     error: loadError,
   } = useDocxSource(fixtureUrl, {
-    fonts: [packagedFonts(), googleFonts({ cjk: true })],
+    fonts: [packagedFonts(), googleFonts({ cjk: true }), emojiFonts()],
   });
 
   const activeDocument = collaboration.document ?? bytes;
@@ -820,7 +821,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
             />
             {/* The workspace: the page column with its dock, and the side panel beside it. */}
             <div className="demo-workspace">
-              <section className="demo-docpane" aria-label="Document">
+              <section ref={watchZoomCorner} className="demo-docpane" aria-label="Document">
                 <DocumentDock title={title} />
                 {rulers ? <RulerRow /> : null}
                 {/* The viewport stays FULL-WIDTH so the vertical ruler (an absolute

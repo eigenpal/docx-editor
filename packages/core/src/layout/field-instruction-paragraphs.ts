@@ -16,6 +16,7 @@
 // never hide one. The fields around it, and every other field in the story, still apply. The
 // cap keeps the scan linear in paragraphs and markers.
 
+import { FIELD, paragraphContentFlags } from '../store/package/paragraph-content-flags.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { fldCharType, MAX_FIELD_NESTING, type FldCharType } from '../store/package/field-nodes.ts';
 
@@ -23,8 +24,14 @@ const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 't
 
 type Marker = FldCharType | 'text';
 
+// Only the marker sequence belongs to the immutable paragraph. The field
+// depth and the validity of its instructions still depend on earlier blocks.
+const markersByBlock = new WeakMap<OoxmlNode, readonly Marker[]>();
+
 /** The block's field characters and plain text in document order, text boxes left out. */
-function markersOf(block: OoxmlNode): Marker[] {
+function markersOf(block: OoxmlNode): readonly Marker[] {
+  const cached = markersByBlock.get(block);
+  if (cached) return cached;
   const markers: Marker[] = [];
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
@@ -42,6 +49,7 @@ function markersOf(block: OoxmlNode): Marker[] {
     for (const child of node.children) visit(child);
   };
   visit(block);
+  markersByBlock.set(block, markers);
   return markers;
 }
 
@@ -86,6 +94,8 @@ export function scanFieldInstructionParagraphs(blocks: readonly OoxmlElement[]):
   readonly spanned: ReadonlySet<number>;
   readonly joins: readonly FieldCodeJoin[];
 } {
+  // A field cannot cross paragraphs in a single-paragraph cell.
+  if (blocks.length < 2) return EMPTY_SCAN;
   const joins: FieldCodeJoin[] = [];
   // Each closed field marks its range once in two difference arrays, so the scan stays linear
   // in paragraphs plus markers: +1 where a range starts, -1 past its end.
@@ -97,6 +107,8 @@ export function scanFieldInstructionParagraphs(blocks: readonly OoxmlElement[]):
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]!;
     if (block.kind !== 'paragraph') continue;
+    // Plain text matters only while an earlier field instruction is open.
+    if (!open.length && !(paragraphContentFlags(block) & FIELD)) continue;
     for (const type of markersOf(block)) {
       if (ignored > 0) {
         if (type === 'begin') ignored += 1;
@@ -148,3 +160,9 @@ export function scanFieldInstructionParagraphs(blocks: readonly OoxmlElement[]):
   }
   return { inside, spanned, joins };
 }
+
+const EMPTY_SCAN = {
+  inside: new Set<number>(),
+  spanned: new Set<number>(),
+  joins: [],
+};

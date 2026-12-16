@@ -5,7 +5,9 @@
 // character is a change of its own, and the instruction and the result are separate changes.
 // The mark of the last paragraph in a block content control is a change of its own too.
 
+import { directFormattingReader } from './review-direct-formatting.ts';
 import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { FIELD, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlElement,
@@ -90,9 +92,23 @@ function fieldOwners(paragraph: OoxmlElement): ReadonlyMap<string, string> {
   return found;
 }
 
+// A complex field can cross revision boundaries only with a w:fldChar
+// (CT_FldChar, ECMA-376 Part 1 §17.16.18). Check all containers including
+// unchanged wrappers before allocating a position for each descendant.
+function containsFieldCharacter(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    (isW(node, 'fldChar') || node.children.some(containsFieldCharacter))
+  );
+}
+
 function fieldPositions(paragraph: OoxmlElement): ReadonlyMap<string, string> | null {
   const cached = fieldPositionsByParagraph.get(paragraph);
   if (cached !== undefined) return cached;
+  if (!(paragraphContentFlags(paragraph) & FIELD) || !containsFieldCharacter(paragraph)) {
+    fieldPositionsByParagraph.set(paragraph, null);
+    return null;
+  }
   const positions = new Map<string, string>();
   let count = 0;
   let any = false;
@@ -126,9 +142,16 @@ function fieldPositions(paragraph: OoxmlElement): ReadonlyMap<string, string> | 
  * that depends only on a paragraph's own content is kept per paragraph node, across
  * derivations: a decision changes a few paragraphs, and the queue is derived again for all.
  */
-export function revisionSegments(part: OoxmlPart): {
+export function revisionSegments(
+  part: OoxmlPart,
+  count: number
+): {
   /** The segment of an inline site: its container and its place among field characters. */
-  readonly segmentOf: (nodeId: string, parent?: OoxmlElement | null) => string;
+  readonly segmentOf: (
+    nodeId: string,
+    parent?: OoxmlElement | null,
+    paragraphId?: string
+  ) => string;
   /** The segment of a paragraph mark site: its container, or the end of a block control. */
   readonly markSegmentOf: (nodeId: string, parent?: OoxmlElement | null) => string;
   /** The container alone, for joins across paragraph marks. */
@@ -138,9 +161,10 @@ export function revisionSegments(part: OoxmlPart): {
   /** The begin run of the outermost complex field a node sits in, if any. */
   readonly fieldOf: (nodeId: string, parent?: OoxmlElement | null) => string | undefined;
 } {
+  const direct = directFormattingReader(count);
   const containers = new Map<string, string>();
-  const containerOf = (id: string): string => {
-    const parent = parentNodeOf(part, id);
+  const segments = new Map<string, string>();
+  const containerOf = (id: string, parent = parentNodeOf(part, id)): string => {
     if (!parent) return '';
     let found = containers.get(parent.id);
     if (found === undefined) {
@@ -178,10 +202,27 @@ export function revisionSegments(part: OoxmlPart): {
           found = node.id;
       return found;
     },
-    segmentOf: (id, parent) => {
-      const paragraph = paragraphOf(id, parent);
+    segmentOf: (id, parent, paragraphId) => {
+      // A direct run has no enclosing wrapper. A complex field can
+      // still separate its changes, so use the same field positions.
+      if (paragraphId && parent?.kind === 'runProperties') {
+        const owner = direct(part, paragraphId);
+        if (owner?.properties.get(id) === parent) {
+          const segment = '\u0000' + (fieldPositions(owner.paragraph)?.get(id) ?? '');
+          segments.set(id, segment);
+          return segment;
+        }
+      }
+      // Grouping looks up the same site by id after the initial walk. Cache
+      // only the indexed parent's answer, even for a noncanonical part.
+      const cached = parent === undefined ? segments.get(id) : undefined;
+      if (cached !== undefined) return cached;
+      const indexed = parentNodeOf(part, id);
+      const paragraph = paragraphAt(parent === undefined ? indexed : parent);
       const field = paragraph ? (fieldPositions(paragraph)?.get(id) ?? '') : '';
-      return `${containerOf(id)}\u0000${field}`;
+      const segment = `${containerOf(id, indexed)}\u0000${field}`;
+      if (parent === undefined || parent === indexed) segments.set(id, segment);
+      return segment;
     },
     markSegmentOf: (id, parent) => {
       const paragraph = paragraphOf(id, parent);

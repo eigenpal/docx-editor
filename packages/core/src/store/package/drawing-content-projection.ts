@@ -2,6 +2,7 @@
 // a text box story, the text of group members, a DrawingML diagram, a chart from its chart part,
 // or a drawing canvas.
 
+import type { VectorShapePoint } from './drawing-vector-point.ts';
 import { readChartSummary, type DrawingChartSummary } from './chart-summary.ts';
 import { readChartexSummary } from './chartex-summary.ts';
 import type { DiagramPartResolver } from './diagram-parts.ts';
@@ -22,8 +23,10 @@ import { projectPictureFrame, type PictureFrameEffects } from './drawing-picture
 import { projectTextboxChrome } from './drawing-textbox-chrome.ts';
 import { readShapePictureFill } from './drawing-shape-picture-fill.ts';
 import type { OoxmlElement } from './ooxml-tree.ts';
+import type { RelationshipTargetResolver } from './hyperlink.ts';
 
 export interface DrawingContentContext {
+  readonly resolveRelationship?: RelationshipTargetResolver;
   readonly resolveSchemeColor?: ShapeSchemeColorResolver;
   readonly resolveStyleMatrixReference?: ShapeStyleMatrixResolver;
   readonly resolveDiagramParts?: DiagramPartResolver;
@@ -48,7 +51,7 @@ export interface DrawingContentProjection {
   /** The title and plot types of a chart, whether it paints or not. */
   readonly chartSummary?: DrawingChartSummary;
   /** A picture's clip ring in the unit square of its extent; see `projectPictureFrame`. */
-  readonly pictureClipUnit?: readonly Readonly<{ x: number; y: number }>[];
+  readonly pictureClipUnit?: readonly VectorShapePoint[];
   /** A picture's reflection and soft edges; see `projectPictureFrame`. */
   readonly pictureEffects?: PictureFrameEffects;
 }
@@ -110,7 +113,6 @@ export function projectDrawingContent(
     omittedMembers
   );
   const groupPicture = groupRead?.picture ?? null;
-  const groupPictureLayers = groupRead?.pictures.slice(1) ?? [];
   const vectorShape = vectorMembers;
   let chartSummary: DrawingChartSummary | null = null;
   if (!groupPicture && !vectorShape) {
@@ -125,14 +127,15 @@ export function projectDrawingContent(
         resolveChartPart: ctx.resolveDiagramParts?.chart,
         resolveChartexPart: ctx.resolveDiagramParts?.chartex,
         resolveSchemeColor: ctx.resolveSchemeColor,
-      }) ??
-      projectCanvas(anchor, extent, ctx);
-    if (diagram) {
+      });
+    const canvas = diagram ? null : projectCanvas(anchor, extent, ctx);
+    const artwork = diagram ?? canvas;
+    if (artwork) {
       return {
-        groupPicture: null,
-        vectorShape: diagram.vectorShape,
+        ...pictureLayers(canvas?.pictures),
+        vectorShape: artwork.vectorShape,
         textboxStory: null,
-        ...(diagram.groupTextboxes ? { groupTextboxes: diagram.groupTextboxes } : {}),
+        ...(artwork.groupTextboxes ? { groupTextboxes: artwork.groupTextboxes } : {}),
         paints: true,
         ...(chartSummary ? { chartSummary: { ...chartSummary, shownAs: 'chart' as const } } : {}),
       };
@@ -155,10 +158,7 @@ export function projectDrawingContent(
         )
       : null;
   return {
-    groupPicture,
-    ...(groupPictureLayers.length > 0
-      ? { groupPictureLayers: Object.freeze(groupPictureLayers) }
-      : {}),
+    ...pictureLayers(groupRead?.pictures),
     vectorShape: vectorShape ?? chrome,
     textboxStory: chrome && textboxStory ? { ...textboxStory, chromeByVector: true } : textboxStory,
     ...groupTextboxesField(anchor, extent, { picture: null }, ctx),
@@ -168,13 +168,23 @@ export function projectDrawingContent(
   };
 }
 
+/** Groups and canvases share one paint order for picture and vector layers. */
+function pictureLayers(pictures: readonly GroupPictureProjection[] | undefined) {
+  return {
+    groupPicture: pictures?.[0] ?? null,
+    ...(pictures && pictures.length > 1
+      ? { groupPictureLayers: Object.freeze(pictures.slice(1)) }
+      : {}),
+  };
+}
+
 /** The picture with what its frame gives it: a clip ring for its geometry, and its effects. */
 export function withPictureClip<P extends object>(
   picture: P | null,
   content: DrawingContentProjection
 ):
   | (P & {
-      readonly clipUnit?: readonly Readonly<{ x: number; y: number }>[];
+      readonly clipUnit?: readonly VectorShapePoint[];
       readonly frameEffects?: PictureFrameEffects;
     })
   | null {

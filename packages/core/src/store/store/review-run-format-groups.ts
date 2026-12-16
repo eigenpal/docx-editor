@@ -1,3 +1,5 @@
+import { formattingDetails } from './review-formatting.ts';
+import { repeatedRunChange } from './repeated-run-change.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
 import {
@@ -44,15 +46,22 @@ const properties = (node: OoxmlElement) =>
  * Compare the formatting delta, including properties not exposed by UI summaries. A paragraph
  * mark's record has one only when `marks` asks for it: run grouping keeps to text.
  */
-export function runFormattingSignature(site: RevisionSite, marks = false): string | undefined {
-  if (
-    site.node.localName !== 'rPrChange' ||
-    !site.parent ||
-    (site.paragraphMark && !marks) ||
-    site.refused
-  )
-    return;
-  const previous = site.node.children.find(
+export function createRunFormattingSignature(marks = false) {
+  const calculate = repeatedRunChange(runFormattingDelta);
+  return (site: RevisionSite): string | undefined => {
+    if (
+      site.node.localName !== 'rPrChange' ||
+      !site.parent ||
+      (site.paragraphMark && !marks) ||
+      site.refused
+    )
+      return;
+    return calculate(site.node, site.parent);
+  };
+}
+
+function runFormattingDelta(change: OoxmlElement, current: OoxmlElement): string | undefined {
+  const previous = change.children.find(
     (node) =>
       node.kind !== 'textValue' &&
       node.namespaceUri === WML_NAMESPACE_URI &&
@@ -60,7 +69,7 @@ export function runFormattingSignature(site: RevisionSite, marks = false): strin
   );
   if (!previous || previous.kind === 'textValue') return;
   const before = properties(previous);
-  const after = properties(site.parent);
+  const after = properties(current);
   const changes = [...new Set([...before.keys(), ...after.keys()])]
     .sort()
     .filter((key) => before.get(key) !== after.get(key))
@@ -68,13 +77,41 @@ export function runFormattingSignature(site: RevisionSite, marks = false): strin
   return changes.length ? JSON.stringify(changes) : undefined;
 }
 
+// The summary and the grouping signature read the same two w:rPr
+// trees (CT_RPr, §17.3.2.28). Compare them once, including the previous
+// properties of the w:rPrChange (CT_RPrChange, §17.13.5.31).
+export function reviewFormattingReader() {
+  const signatures = new Map<string, string>();
+  const run = repeatedRunChange((node, parent) => ({
+    signature: runFormattingDelta(node, parent),
+    details: formattingDetails({ node, parent }),
+  }));
+  function read(site: RevisionSite) {
+    if (
+      site.node.localName === 'rPrChange' &&
+      site.parent &&
+      !site.paragraphMark &&
+      !site.refused
+    ) {
+      const known = run(site.node, site.parent);
+      if (known.signature !== undefined) signatures.set(site.node.id, known.signature);
+      if (site.propertyChange) return known.details;
+    }
+    return site.propertyChange ? formattingDetails(site) : undefined;
+  }
+  return { read, signatures };
+}
+
 export function groupAdjacentRunFormatting(
   items: readonly ReviewRevisionItem[],
-  sites: readonly RevisionSite[],
+  signatures: ReadonlyMap<string, string>,
   /** Where the item sits: a wrapper's edge or a field character ends a change. */
   segmentOf: (item: ReviewRevisionItem) => string = () => ''
 ): ReviewRevisionItem[] {
-  const signatures = new Map(sites.map((site) => [site.node.id, runFormattingSignature(site)]));
+  // A w:rPrChange (CT_RPrChange, ECMA-376 Part 1 §17.13.5.31) can
+  // repeat a large property tree. Give each distinct delta a local number
+  // before serializing the grouping key. Equality still uses the full string.
+  const changes = new Map<string, number>();
   const buckets = new Map<string, ReviewRevisionItem[]>();
   for (const item of items) {
     if (
@@ -93,16 +130,18 @@ export function groupAdjacentRunFormatting(
     const ids = revisionSiteNodeIdsOf(item);
     const change = ids.length ? signatures.get(ids[0]!) : undefined;
     if (!change || !ids.every((id) => signatures.get(id) === change)) continue;
+    let changeId = changes.get(change);
+    if (changeId === undefined) changes.set(change, (changeId = changes.size));
     const key = JSON.stringify([
       item.author,
       range.partName,
       range.start.paragraphId,
-      change,
+      changeId,
       segmentOf(item),
     ]);
-    const bucket = buckets.get(key) ?? [];
-    bucket.push(item);
-    buckets.set(key, bucket);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(item);
+    else buckets.set(key, [item]);
   }
   const consumed = new Set<ReviewRevisionItem>();
   const replacements = new Map<ReviewRevisionItem, ReviewRevisionItem>();
@@ -134,6 +173,7 @@ export function groupAdjacentRunFormatting(
     for (const item of chain.slice(1)) consumed.add(item);
   };
   for (const bucket of buckets.values()) {
+    if (bucket.length < 2) continue;
     bucket.sort((a, b) => a.ranges[0]!.start.offset - b.ranges[0]!.start.offset);
     let chain: ReviewRevisionItem[] = [];
     for (const item of bucket) {

@@ -3,7 +3,7 @@ import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { createLayoutSession, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type TextMeasurer } from '../semantic-records.ts';
-import { glyphSizeFactorOf } from '../run-style.ts';
+import { baselineShiftPtOf, glyphSizeFactorOf } from '../run-style.ts';
 
 import { runBorderStrokesForLine, textBandHeightWithBorders } from '../run-border-strokes.ts';
 
@@ -65,27 +65,33 @@ for (const [position, height, baseline] of [
     expect(line.spans.find((s) => s.text === 'x')!.box.height).toBe(12);
   });
 }
-for (const [vertical, position, height, baseline] of [
-  ['superscript', 6, 15.81, 12.81],
-  ['superscript', -6, 12, 9],
-  ['subscript', 6, 12, 9],
-  ['subscript', -6, 15.87, 9],
+// w:position (CT_SignedHpsMeasure, ECMA-376 Part 1, 17.3.2.24) moves the 12 pt band
+// by 3 pt. w:vertAlign (CT_VerticalAlignRun, 17.3.2.42) also shifts the smaller glyph.
+for (const [vertical, position, baseline, glyphShift] of [
+  ['superscript', 6, 12, 7],
+  ['superscript', -6, 9, 1],
+  ['subscript', 6, 12, 2],
+  ['subscript', -6, 9, -4],
 ] as const) {
-  test(`${vertical} with position ${position} translates the already scaled face`, () => {
+  test(`${vertical} with position ${position} shifts the glyph within the positioned line`, () => {
     const line = layout(
       run('Body ') +
         run('x', `<w:vertAlign w:val="${vertical}"/><w:position w:val="${position}"/>`) +
         run(' tail')
     )[0]!;
-    expect(line.box.height).toBeCloseTo(height, 8);
+    expect(line.box.height).toBeCloseTo(15, 8);
     expect(line.baseline).toBeCloseTo(baseline, 8);
-    expect(line.spans.find((s) => s.text === 'x')!.box.height).toBeCloseTo(7.8, 8);
+    const script = line.spans.find((s) => s.text === 'x')!;
+    expect(script.box.height).toBeCloseTo(7.8, 8);
+    expect(baselineShiftPtOf(script.style)).toBe(glyphShift);
   });
 }
 test('inherited position and superscript use the final direct font size', () => {
   const line = layout(run('Body ') + run('x', '<w:rStyle w:val="Raised"/>') + run(' tail'))[0]!;
-  expect(line.box.height).toBeCloseTo(15.81, 8);
-  expect(line.spans.find((s) => s.text === 'x')!.style.fontSizePt).toBe(12);
+  expect(line.box.height).toBeCloseTo(15, 8);
+  const script = line.spans.find((s) => s.text === 'x')!;
+  expect(script.style.fontSizePt).toBe(12);
+  expect(baselineShiftPtOf(script.style)).toBe(7);
 });
 test('direct zero clears inherited position without changing ordinary superscript layout', () => {
   const inherited = layout(
@@ -162,3 +168,20 @@ for (const position of [9999999, -9999999]) {
     expect(lines[0]!.spans.map((span) => span.text).join('')).toBe('Body x');
   });
 }
+
+test('font-sized scripts keep their line height and place the next span at the measured edge', () => {
+  const script = '<w:vertAlign w:val="superscript"/>';
+  const f = fixture(run('X') + run('abc', script) + run('Y'));
+  const resolved: TextMeasurer = {
+    ...measurer,
+    scriptMetrics: () => ({ sizeEm: 0.6, offsetEm: 0.25 }),
+  };
+  const page = layoutSemanticDocument(f.document, 0, { ...f.options, measurer: resolved });
+  const line = linesOf(page)[0]!;
+  const span = line.spans[1]!;
+  expect(line.box.height).toBe(12);
+  expect(glyphSizeFactorOf(span.style)).toBeCloseTo(7 / 12, 6);
+  expect(baselineShiftPtOf(span.style)).toBe(3);
+  expect(span.box.width).toBeCloseTo((3 * 5 * 7) / 12, 6);
+  expect(line.spans[2]!.box.x).toBeCloseTo(span.box.x + span.box.width, 6);
+});

@@ -25,6 +25,8 @@ export type TableFloatYSpec = 'inline' | 'top' | 'center' | 'bottom' | 'inside' 
  * anchor" for the case where no alignment was stated.
  */
 export interface TableFloatPosition {
+  /** @internal The position comes from a frame shared by the cell paragraphs. */
+  readonly fromTextFrame?: true;
   readonly horzAnchor: TableFloatAnchor;
   readonly vertAnchor: TableFloatAnchor;
   readonly xSpec?: TableFloatXSpec;
@@ -84,8 +86,8 @@ function readFloatAnchor(raw: string | undefined): TableFloatAnchor | undefined 
 function readSignedTwipsPt(raw: string | undefined, encodedOffset = false): number | undefined {
   const twips = readTwipsMeasure(raw);
   if (twips === null) return undefined;
-  // Numeric table positions carry a one-twip storage bias (MS-OE376 2.1.163e).
-  // Text clearances use ordinary twips, and an absent position has no bias.
+  // Numeric horizontal positions and page or margin Y positions use a
+  // one-twip origin. Text distances and text-relative Y use zero.
   const pt = (twips - (encodedOffset ? 1 : 0)) / 20;
   return Math.max(-MAX_TABLE_FLOAT_OFFSET_PT, Math.min(MAX_TABLE_FLOAT_OFFSET_PT, pt));
 }
@@ -121,8 +123,10 @@ export function readTableFloatPosition(
       : undefined;
   // An omitted vertical anchor measures `w:tblpY` from the top margin, not from the text.
   const vertAnchor = readFloatAnchor(attributeValue(tblpPr, 'vertAnchor')) ?? 'margin';
-  // Against the text, every `w:tblpYSpec` (22.9.2.20) puts the table at the top of its anchor
-  // paragraph, and it still supersedes `w:tblpY`: the table floats there with no offset.
+  // w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57). With a text
+  // w:vertAnchor (ST_VAnchor, §17.18.100), w:tblpY is the signed
+  // distance from the paragraph top (ST_SignedTwipsMeasure, §17.18.81).
+  // An explicit w:tblpYSpec (ST_YAlign, §22.9.2.20) takes precedence.
   const textAligned = ySpec !== undefined && vertAnchor === 'text';
   return {
     horzAnchor: readFloatAnchor(attributeValue(tblpPr, 'horzAnchor')) ?? 'text',
@@ -130,7 +134,9 @@ export function readTableFloatPosition(
     ...(xSpec ? { xSpec } : {}),
     xPt: readSignedTwipsPt(attributeValue(tblpPr, 'tblpX'), true) ?? 0,
     ...(ySpec && !textAligned ? { ySpec } : {}),
-    yPt: textAligned ? 0 : (readSignedTwipsPt(attributeValue(tblpPr, 'tblpY'), true) ?? 0),
+    yPt: textAligned
+      ? 0
+      : (readSignedTwipsPt(attributeValue(tblpPr, 'tblpY'), vertAnchor !== 'text') ?? 0),
     ...(['topFromText', 'rightFromText', 'bottomFromText', 'leftFromText'].some(
       (name) => attributeValue(tblpPr, name) !== undefined
     )

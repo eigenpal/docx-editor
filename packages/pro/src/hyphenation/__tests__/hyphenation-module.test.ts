@@ -87,7 +87,7 @@ test('with preloaded languages the first layout already hyphenates', async () =>
   expect(hyphenates(editor)).toBe(true);
 });
 
-test('the module hyphenates Norwegian after its patterns load, and leaves French whole', async () => {
+test('the module hyphenates Norwegian after its patterns load, and leaves Italian whole', async () => {
   const norwegian = open(
     document('nb-NO', 'Et stort forsikringsselskap og arbeidsmarkedsdepartementet'),
     [hyphenationModule({ patterns: PACKAGE_PATTERNS, licenseKey: 'test-key' })]
@@ -95,12 +95,12 @@ test('the module hyphenates Norwegian after its patterns load, and leaves French
   for (let i = 0; i < 100 && !hyphenates(norwegian); i++)
     await new Promise((resolve) => setTimeout(resolve, 10));
   expect(hyphenates(norwegian)).toBe(true);
-  const french = open(
-    document('fr-FR', 'La constitutionnalisation des institutions internationales'),
+  const italian = open(
+    document('it-IT', 'La costituzionalizzazione delle istituzioni internazionali'),
     [hyphenationModule({ patterns: PACKAGE_PATTERNS })]
   );
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(hyphenates(french)).toBe(false);
+  expect(hyphenates(italian)).toBe(false);
 });
 
 test('a language that the host supplies hyphenates in the editor', async () => {
@@ -135,12 +135,12 @@ test('languages from a pattern package and from the host hyphenate side by side'
   const marked = languageChoices(null, 'en', [
     { tag: 'de-DE' },
     { tag: 'sv-SE' },
-    { tag: 'fr-FR' },
+    { tag: 'it-IT' },
   ]);
   expect(marked.map((choice) => [choice.tag, choice.hyphenates])).toEqual([
     ['de-DE', true],
     ['sv-SE', true],
-    ['fr-FR', false],
+    ['it-IT', false],
   ]);
 });
 

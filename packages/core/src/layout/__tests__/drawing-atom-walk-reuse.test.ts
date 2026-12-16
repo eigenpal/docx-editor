@@ -109,14 +109,14 @@ test('pass setup still finds consecutive anchor-only paragraphs after earlier se
     expect(createDrawingExclusionPasses(text, context, 4, 15).maxPasses).toBe(4);
 });
 
-test('pass setup queries a block again only when the block can hold an anchor', () => {
+test('even the first pass queries only blocks that can hold an anchor', () => {
   const blocks = blocksOf(TEXT.repeat(100) + DRAWING + TEXT.repeat(100));
   const { context } = countingContext(() => ANCHORED);
   const recorder = anchoredDrawingQueryTestRecorder();
   recorder.reset();
-  // The first setup reads each paragraph once.
+  // ECMA-376 Part 1, w:drawing (CT_Drawing, §17.3.3.9). The shared scan excludes plain text.
   createDrawingExclusionPasses(blocks, context, 4, 15);
-  expect(recorder.queries).toBe(201);
+  expect(recorder.queries).toBe(1);
   // Later setups, one for each layout pass, read only the paragraph that holds a drawing.
   recorder.reset();
   for (let pass = 0; pass < 8; pass += 1) createDrawingExclusionPasses(blocks, context, 4, 15);

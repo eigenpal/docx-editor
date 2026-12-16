@@ -101,7 +101,7 @@ const lines = (count: number) => Array.from({ length: count }, (_, i) => p(`L${i
 test('covered empty paragraphs move below a raised table too', () => {
   const empties = placed(lay('<w:p/><w:p/><w:p/>' + table(RAISED) + p('Head')));
   // The table covers all three empty lines, so the anchor lands three lines below it.
-  expect(empties).toEqual(['0:¶@68.1', '0:¶@80.9', '0:¶@93.6', '0:T@8.1', '0:Head@106.3']);
+  expect(empties).toEqual(['0:¶@68.2', '0:¶@80.9', '0:¶@93.6', '0:T@8.2', '0:Head@106.4']);
 });
 
 test('covered empty paragraphs move below a page-positioned table that leaves no passage', () => {
@@ -116,12 +116,12 @@ test('another table on the same anchor keeps its own offset below the moved anch
   const body = p('A') + p('B') + p('C') + table(RAISED) + table(narrow, 2000) + p('Head');
   const shared = placed(lay(body));
   expect(shared).toEqual([
-    '0:A@68.1',
+    '0:A@68.2',
     '0:B@80.9',
     '0:C@93.6',
-    '0:T@8.1',
-    '0:T@116.3',
-    '0:Head@106.3',
+    '0:T@8.2',
+    '0:T@116.4',
+    '0:Head@106.4',
   ]);
 });
 
@@ -130,7 +130,7 @@ test('near the page bottom the table stays while the moved lines and the anchor 
   const fits = placed(lay(lines(44) + table(RAISED) + p('Head')));
   expect(fits).toContain('0:T@530.0');
   expect(fits).toContain('0:L41@590.0');
-  expect(fits.at(-1)).toBe('0:Head@628.1');
+  expect(fits.at(-1)).toBe('0:Head@628.2');
 });
 
 test('near the page bottom the anchor and its table open the next page when they would not fit', () => {
@@ -138,14 +138,14 @@ test('near the page bottom the anchor and its table open the next page when they
   // and the table rises above its anchor at the top of the next page.
   const moved = placed(lay(lines(46) + table(RAISED) + p('Head')));
   expect(moved).toContain('0:L45@572.7');
-  expect(moved.slice(-2)).toEqual(['1:T@-30.1', '1:Head@29.9']);
+  expect(moved.slice(-2)).toEqual(['1:T@-30.0', '1:Head@30.0']);
 });
 
 test('near the page bottom the table stays and its anchor moves on alone when only the anchor misses', () => {
   // With 45 lines the two moved lines fit below the table, but the anchor does not.
   const alone = placed(lay(lines(45) + table(RAISED) + p('Head')));
   expect(alone).toContain('0:T@542.7');
-  expect(alone).toContain('0:L44@628.1');
+  expect(alone).toContain('0:L44@628.2');
   expect(alone.at(-1)).toBe('1:Head@0.0');
 });
 
@@ -199,11 +199,48 @@ test('earlier lines wrap beside a narrow page-positioned table', () => {
   expect(lineCount(beside)).toBeGreaterThan(lineCount(lay(words + p('Head'))));
 });
 
+const afterColumnBreak = (offset: number, width: number) => {
+  const float =
+    '<w:tblpPr w:vertAnchor="text" w:tblpY="0" w:horzAnchor="margin" ' + `w:tblpX="${offset}"/>`;
+  return lay(
+    table(float, width) +
+      p('First') +
+      '<w:p><w:r><w:br w:type="column"/></w:r></w:p>' +
+      p('Last') +
+      '<w:sectPr><w:cols w:num="2" w:space="720"/></w:sectPr>'
+  );
+};
+
+test('a table in the first column can block the next column after a break', () => {
+  const at = blocks(afterColumnBreak(5040, 4320));
+  expect(at.First![0]).toBe(0);
+  // The paragraph mark after the column break opens the second column.
+  expect(at['']![0]).toBeCloseTo(at.T![1], 5);
+  expect(at.Last![0]).toBeCloseTo(at['']![1], 5);
+});
+
+test('a table outside the next column leaves it open', () => {
+  const at = blocks(afterColumnBreak(0, 4320));
+  expect(at.Last![0]).toBeLessThan(at.T![1]);
+});
+
+test('text fits beside the part of a table that enters the next column', () => {
+  const layout = afterColumnBreak(5040, 1440);
+  const last = layout.pages[0]!.fragments.find(
+    (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === 'Last'))
+  );
+  if (last?.kind !== 'paragraph') throw new Error('Missing second column');
+  const table = layout.pages[0]!.fragments.find((f) => f.kind === 'table')!;
+  const edge = table.box.x + table.box.width;
+  expect(last.lines[0]!.spans[0]!.box.x).toBeCloseTo(edge, 5);
+  expect(last.lines[0]!.box.y).toBeLessThan(60);
+});
+
 test('in two columns a raised table as wide as its column moves the earlier lines too', () => {
   const columns = '<w:sectPr><w:cols w:num="2" w:space="720"/></w:sectPr>';
   const raised = placed(lay(p('A') + p('B') + p('C') + table(RAISED, 4320) + p('Head') + columns));
   // The table keeps the place its anchor had (38.2 less the 30 pt rise); A, B and C move below.
-  expect(raised).toEqual(['0:A@68.1', '0:B@80.9', '0:C@93.6', '0:T@8.1', '0:Head@106.3']);
+  expect(raised).toEqual(['0:A@68.2', '0:B@80.9', '0:C@93.6', '0:T@8.2', '0:Head@106.4']);
 });
 
 test('in two columns a warm pass near a column bottom lays out like a cold one', () => {
@@ -220,15 +257,20 @@ test('in two columns a warm pass near a column bottom lays out like a cold one',
   }
 });
 
-test('an ordinary table between a raised table and its anchor does not count as moved', () => {
-  // The band moves only paragraph lines, so the ordinary table it covers stays where it is and
-  // the anchor still fits on the page.
+test('a raised table anchored at an ordinary table moves the earlier lines it covers below it', () => {
+  // The ordinary table is the anchor, so the band moves the lines above it as it does for a
+  // paragraph anchor. The ordinary table then follows the moved lines onto the next page.
   const ordinary =
     '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="9360"/></w:tblPr><w:tblGrid><w:gridCol w:w="9360"/>' +
     '</w:tblGrid><w:tr><w:trPr><w:trHeight w:val="2400" w:hRule="exact"/></w:trPr><w:tc><w:p/>' +
     '</w:tc></w:tr></w:tbl>';
   const layout = lay(lines(38) + table(RAISED) + ordinary + p('Head'));
-  expect(layout.pages).toHaveLength(1);
+  expect(layout.pages).toHaveLength(2);
+  const first = layout.pages[0]!.fragments;
+  const raised = first.find((fragment) => fragment.kind === 'table')!;
+  const last = first.findLast((fragment) => fragment.kind === 'paragraph')!;
+  expect(last.box.y).toBeGreaterThanOrEqual(raised.box.y + raised.box.height - 0.001);
+  expect(layout.pages[1]!.fragments[0]!.kind).toBe('table');
 });
 
 test('a warm pass after a deletion near the page bottom matches a cold one for long anchors', () => {

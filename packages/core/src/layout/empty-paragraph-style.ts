@@ -2,7 +2,7 @@ import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import type { LineRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 import {
   DEFAULT_RUN_STYLE,
-  resolveRunStyle,
+  resolveLayoutRunStyle,
   type ResolvedRunStyle,
   type ThemeFonts,
 } from './run-style.ts';
@@ -45,7 +45,7 @@ export function markStyleOf(
   if (properties.length === 0) return DEFAULT_RUN_STYLE;
   const known = markStyles.get(properties);
   if (known && known.themeFonts === themeFonts) return known.style;
-  const style = resolveRunStyle(properties, themeFonts);
+  const style = resolveLayoutRunStyle(properties, themeFonts);
   markStyles.set(properties, { themeFonts, style });
   return style;
 }

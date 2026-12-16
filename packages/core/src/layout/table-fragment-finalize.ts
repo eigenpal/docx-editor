@@ -7,11 +7,12 @@
 // questions — row layout decides what fits, this decides what the result looks like — and
 // because a row cannot know its merged neighbour's box until every row of the span is down.
 
+import { fragmentBorders } from './table-fragment-borders.ts';
 import { cellAlignedContentBottom } from './cell-anchor-align-extent.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
-import { relayOutMergedBottomToTop } from './table-cell-text-direction.ts';
+import { relayOutMergedVerticalCell } from './table-cell-text-direction.ts';
 import { separatedCellBorders, separatedMergedCellBorders } from './table-spacing-frame.ts';
 import { cellDiagonalRecords } from './table-cell-diagonals.ts';
 import { republishAnchoredParagraphsInBlocks } from './table-anchor-republish.ts';
@@ -21,7 +22,6 @@ import {
   sharedCellContentInsets,
 } from './cell-content-insets-memo.ts';
 import {
-  resolveTableCellBorderGrid,
   type BorderGridCell,
   type BorderGridGeometry,
   type TableBorderBox,
@@ -147,6 +147,31 @@ export function shiftBlocks(
   });
 }
 
+const NO_MERGES: ReadonlyMap<string, number> = new Map();
+
+// Without a w:vMerge continuation (CT_VMerge, ECMA-376 Part 1 §17.4.84),
+// every restart spans just its own row. Charge exactly the same cell budget.
+// Leave partial budgets and work counters to the general walk.
+function fragmentMergeSpans(
+  rows: readonly TableRowFragmentRecord[],
+  work?: TableVMergeResolveWork,
+  budget?: TableVMergeResolveBudget
+): ReadonlyMap<string, number> {
+  let count = 0;
+  if (
+    !work &&
+    rows.every((row) => {
+      count += row.cells.length;
+      return !row.cells.some((cell) => cell.vMergeContinue);
+    }) &&
+    (!budget || budget.cellsRemaining >= count)
+  ) {
+    if (budget) budget.cellsRemaining -= count;
+    return NO_MERGES;
+  }
+  return resolveVMergeSpans(rows, work, budget, { pageFragment: true });
+}
+
 /**
  * After all rows of a table fragment are placed: expand vMerge restart boxes, re-apply
  * vAlign over the full span, and publish collapsed border edges.
@@ -172,7 +197,8 @@ export function finalizeTableRows(
    * (`tableTerminalDeps`), for a caller that passes no `anchorDeps`. Vertical alignment then
    * keeps cell text inside the authored height of that row.
    */
-  terminalDeps: TableFlowDeps | undefined = anchorDeps
+  terminalDeps: TableFlowDeps | undefined = anchorDeps,
+  purpose: 'paint' | 'pagination' = 'paint'
 ): TableRowFragmentRecord[] {
   if (rows.length === 0) return [];
 
@@ -182,20 +208,22 @@ export function finalizeTableRows(
     for (const cell of row.cells) authoredById.set(cell.id, cell);
   }
 
-  // One-pass column-keyed merge spans — O(cells), not O(rows × columns²). These rows are
-  // one PAGE FRAGMENT: a merge whose restart was placed on an earlier page is headed here
-  // by its continuation copy, which is why that copy comes back keyed in the span map.
-  const mergeSpanById = resolveVMergeSpans(rows, vMergeWork, vMergeBudget, {
-    pageFragment: true,
-  });
+  const mergeSpanById = fragmentMergeSpans(rows, vMergeWork, vMergeBudget);
 
   // Expand restart heights and shift content for vAlign over the full span.
-  const settled = (row: TableRowFragmentRecord): boolean =>
-    settledRows?.has(row) === true &&
-    row.cells.every(
+  // A single-row cell with top alignment already has its final position.
+  // w:vAlign (CT_VerticalJc, ECMA-376 Part 1 §17.4.83) and w:vMerge
+  // (CT_VMerge, §17.4.84) can still shift other cells. Always resolve borders.
+  const settled = (row: TableRowFragmentRecord): boolean => {
+    const previous = settledRows?.has(row);
+    return row.cells.every(
       (cell) =>
-        !cell.vMergeContinue && cell.rowSpan === 1 && (mergeSpanById.get(cell.id) ?? 1) === 1
+        !cell.vMergeContinue &&
+        cell.rowSpan === 1 &&
+        (mergeSpanById.get(cell.id) ?? 1) === 1 &&
+        (previous || cell.blocks.length === 0 || authoredById.get(cell.id)?.vAlign === 'top')
     );
+  };
   const expanded: TableRowFragmentRecord[] = rows.map((row, rowIndex) =>
     settled(row)
       ? row
@@ -237,7 +265,7 @@ export function finalizeTableRows(
                 : 0;
             // A merged `btLr` head lays its text along the rows its merge covers in this fragment.
             let blocks =
-              (span > 1 && relayOutMergedBottomToTop(cell.blocks, height)) || cell.blocks;
+              (span > 1 && relayOutMergedVerticalCell(cell.blocks, height)) || cell.blocks;
             // A cell holding floats keeps the alignment its row gave it: its floats stay where
             // they were placed, so the band of its blocks no longer says where the text began.
             const holdsFloats = blocks.some(
@@ -257,13 +285,14 @@ export function finalizeTableRows(
               const drawingDeps = anchorDeps ?? terminalDeps;
               if (drawingDeps)
                 contentBottom = cellAlignedContentBottom(
+                  contentTop,
                   contentBottom,
                   authored,
                   blocks,
                   drawingDeps
                 );
               if (Number.isFinite(contentTop) && Number.isFinite(contentBottom)) {
-                const vertical = authored.textDirection === 'btLr';
+                const vertical = authored.textDirection !== 'horizontal';
                 const available =
                   (vertical
                     ? cell.box.width - insets.left - insets.right
@@ -275,7 +304,11 @@ export function finalizeTableRows(
                 // Reset any per-row shift by measuring from cell top + inset.
                 const desiredTop =
                   cell.box.y +
-                  (vertical ? insets.left : insets.top) +
+                  (authored.textDirection === 'tbRl'
+                    ? insets.right
+                    : vertical
+                      ? insets.left
+                      : insets.top) +
                   (available > 0 ? (authored.vAlign === 'center' ? available / 2 : available) : 0);
                 const dy = desiredTop - contentTop;
                 if (Math.abs(dy) > 0.001) {
@@ -326,6 +359,12 @@ export function finalizeTableRows(
   );
 
   // The authored member of a vertical merge in row `rowIndex` of this fragment, if any.
+  // A page-break probe reads line and row positions, including merged cells.
+  // w:tcBorders (CT_TcBorders, ECMA-376 Part 1 §17.4.66) and w:tblBorders
+  // (CT_TblBorders, §17.4.38) already supplied the layout insets. Only the
+  // published fragment needs to decide which cell paints each shared edge.
+  if (purpose === 'pagination') return expanded;
+
   const mergeMember = (rowIndex: number, gridColumn: number): SemanticTableCell | undefined => {
     const member = rows[rowIndex]?.cells.find(
       (candidate) => candidate.vMergeContinue && candidate.gridColumn === gridColumn
@@ -370,7 +409,6 @@ export function finalizeTableRows(
     })
   );
 
-  const columnCount = structure.columnWidthsPt.length;
   const tableBorders: TableBorderBox = structure.tableBorders;
   const geometry: BorderGridGeometry = {
     collapsedHorizontal: structure.cellSpacingPt === 0,
@@ -410,12 +448,12 @@ export function finalizeTableRows(
       })
     ),
   };
-  const resolved = resolveTableCellBorderGrid(
+  const resolved = fragmentBorders(
+    terminalDeps?.cache,
+    rows[0]!.id,
     gridRows,
     tableBorders,
-    columnCount,
     geometry,
-    undefined,
     ownershipBudget
   );
 

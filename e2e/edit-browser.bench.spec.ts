@@ -413,14 +413,12 @@ test('copy and paste latency is measurable and text stays exact', async ({ page,
     );
     expect(prepared?.pageCount).toBeGreaterThan(150);
     const samples: number[] = [];
-    let copied = '';
     for (let index = 0; index < WARMUP + RUNS; index += 1) {
       const sample = await dispatchClipboard(page, 'copy');
       expect(sample.defaultPrevented).toBe(true);
-      copied = sample.text;
+      expect(sample.text).toBe(prepared!.expectedText);
       if (index >= WARMUP) samples.push(sample.taskMs);
     }
-    expect(copied).toBe(prepared!.expectedText);
     console.log(`${scenario.name} copy median ${summarize(samples).medianMs} ms`);
   }
 

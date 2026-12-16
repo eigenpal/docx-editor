@@ -7,19 +7,21 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { exportPdf } from '../src/index.ts';
+import { fixtureEmojiFonts } from './emoji-fixture.ts';
 import { docx, paragraph } from './fixture.ts';
 
 const source = new Uint8Array(
   readFileSync(new URL('../../../examples/vite/public/sample.docx', import.meta.url))
 );
-test('the editor demo exports with only packaged fonts and multilingual drawings', async () => {
+test('the editor demo exports with local emoji fonts and multilingual drawings', async () => {
   const original = source.slice();
   const result = await exportPdf(source, {
     useSystemFonts: false,
+    fallbackFonts: fixtureEmojiFonts,
     fidelityPolicy: 'best-effort',
   });
   expect(source).toEqual(original);
-  // The demo's text fonts are all packaged. Its CJK and equation text draws in the script
+  // The demo uses packaged text fonts and local emoji. Its CJK and equation text draws in the script
   // fallback faces, which the editor's font notice also names; a strict export accepts them.
   expect(result.diagnostics.map((entry) => [entry.severity, entry.message])).toEqual(
     [
@@ -90,6 +92,44 @@ test('synthetic small caps retain source Unicode and fit their layout width', as
     expect(text.replace(/ /g, '')).toBe('SmallStraßeCAPS');
     const sizes = content.items.flatMap((item) => ('transform' in item ? [item.transform[3]] : []));
     expect(Math.min(...sizes)).toBeLessThan(Math.max(...sizes));
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
+test('small capitals and punctuation each round once to the output grid', async () => {
+  const result = await exportPdf(
+    docx(paragraph('ABC abc.', '<w:rPr><w:smallCaps/><w:sz w:val="18"/></w:rPr>')),
+    { useSystemFonts: false }
+  );
+  expect(result.diagnostics).toEqual([]);
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const runs = items.flatMap((item) =>
+      'str' in item && item.str.trim() ? [[item.str.trim(), item.transform[3]]] : []
+    );
+    expect(runs).toEqual([
+      ['ABC', 9.12],
+      ['abc', 6.96],
+      ['.', 9.12],
+    ]);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
+test('copying a dotted tab separates its label, leader, and page number', async () => {
+  const body =
+    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="2942" w:leader="dot"/></w:tabs></w:pPr>' +
+    '<w:r><w:t>Section</w:t><w:tab/><w:t>12</w:t></w:r></w:p>';
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const text = items.map((item) => ('str' in item ? item.str : '')).join('');
+    expect(text).toMatch(/^Section \.{3,} 12$/);
   } finally {
     await pdf.loadingTask.destroy();
   }

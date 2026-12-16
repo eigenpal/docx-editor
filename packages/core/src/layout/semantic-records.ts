@@ -28,6 +28,7 @@ import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import type { LineEffectRoom } from './run-text-effect-extent.ts';
+import type { LineMarkerDrop } from './run-vertical-alignment.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -326,7 +327,7 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord extends LineEffectRoom {
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */
@@ -349,33 +350,23 @@ export interface LineRecord extends LineEffectRoom {
   /** Distance from the line box top to the text baseline. */
   readonly baseline: number;
   /**
-   * Space ABOVE the glyph band inside {@link box}: exact centering, atLeast growth, and the
-   * room of text effects above the glyphs ({@link LineEffectRoom}).
-   *
-   * `auto` extras grow the box BELOW the glyphs — paint puts that depth in padding-bottom.
-   * {@link baseline} is measured from the line top and includes this above-band when present.
-   *
-   * Published by layout rather than recovered by paint: three paint sites each deriving it
-   * separately is how they came to disagree about where a line's text sits.
+   * Space above the glyphs from exact centering, atLeast growth, and {@link LineEffectRoom}.
+   * The {@link baseline} includes this space. Automatic spacing adds room below the glyphs.
    */
   readonly leading: number;
   /**
-   * Auto line-spacing depth BELOW the glyph band, inside {@link box}.
-   *
-   * The complement of {@link leading}: exact centres the glyphs and atLeast grows the box
-   * above them, while auto leaves the band at the top and grows the box beneath it.
-   * So the band a consumer needs is `box.height - leading - trailingSpacing - effectDepth`
-   * ({@link LineEffectRoom.effectDepth}); `leading` alone is right only under exact and atLeast.
-   *
-   * A line WITH spans carries its band in the span heights too. An empty paragraph carries
-   * nothing, which is why the caret, paint's `padding-bottom` and the content-control
-   * boundary all need this published rather than recovered from the box.
-   *
-   * Zero under exact and atLeast. On a line holding drawings, only an auto multiple above
-   * single spacing sets it: the multiple's extra text band below the drawings.
-   * Absent on lines published before this was measured; treat as zero.
+   * Extra space below the glyphs from automatic line spacing. With drawings, only a
+   * multiple above single spacing adds this depth. Treat an absent value as zero.
+   * Use `box.height - leading - trailingSpacing - effectDepth` for the glyph band.
+   * This also works for the caret and content controls on an empty line with no spans.
    */
   readonly trailingSpacing?: number;
+  /**
+   * @internal
+   * Height that floating objects must clear after line spacing and marker alignment.
+   * Absent when this equals the full line height.
+   */
+  readonly wrapHeight?: number;
   /**
    * The trailing blank, in points, that punctuation compression (`w:characterSpacingControl`)
    * takes from the full-width mark that ends this line and hangs past its margin
@@ -470,12 +461,21 @@ export interface ParagraphFragmentRecord {
   /** A fixed text frame clips its painted ink to this fragment's box; source ranges remain intact. */
   readonly clipToBox?: true;
   /**
+   * How far a cell paragraph sits below the top that its anchored objects follow: it moved
+   * below a lifted object of its own (`cell-lifted-anchors.ts`).
+   *
+   * @internal
+   */
+  readonly anchorDisplacement?: number;
+  /**
    * The fragment retains its source identity without consuming body flow height: a positioned
    * text frame (with {@link ParagraphFragmentRecord.positionedFrame}), an empty section-mark
    * paragraph before a continuous section, or the empty line in front of a paragraph's leading
    * page break at the bottom of a full page. The last two paint nothing.
    */
   readonly outOfFlow?: true;
+  /** @internal Minimum passage and offsets for text beside a positioned frame, in points. */
+  readonly framePassage?: { readonly minWidth: number; readonly dx: number; readonly dy: number };
   /** Placement and wrapping of one authored text-frame group, in page-content coordinates. */
   readonly positionedFrame?: {
     readonly dropCapLines?: number;
@@ -687,14 +687,14 @@ export interface ListMarkerPictureRecord {
 }
 
 /**
- * The part of one table that sits on one page.
- *
- * A table that crosses a page boundary produces one fragment per page it spans, which is
- * what lets it checkpoint like a paragraph: the flow loop places whole fragments, and
- * resuming after a table needs no knowledge of its interior.
+ * One fragment per page lets layout resume after a table without reopening its rows.
  */
 export interface TableFragmentRecord {
   readonly kind: 'table';
+  /** @internal The text column that positions an aligned inline grid (w:jc, CT_JcTable, ECMA-376 Part 1 §17.4.28). */
+  readonly alignmentFrame?: { readonly alignment: 'center' | 'right'; readonly width: number };
+  /** @internal The table has a separate position, even when rows continue in page flow. */
+  readonly positioned?: true;
   /** Source and positioning inputs needed to reconstruct wrapping on an incremental pass. */
   readonly floatingWrap?: {
     readonly anchorId: string;
@@ -842,8 +842,8 @@ export interface TableCellFragmentRecord {
   readonly rowSpan?: number;
   /** Validated 6-hex cell shading fill, absent for none/auto. */
   readonly shading?: string;
-  /** Bottom-to-top cell content uses a rotated local inline axis. */
-  readonly textDirection?: 'btLr';
+  /** Vertical text uses a rotated local inline axis. */
+  readonly textDirection?: 'btLr' | 'tbRl';
   /**
    * Layout-owned resolved borders after collapsed conflict resolution.
    *
@@ -1058,8 +1058,7 @@ export interface SemanticLayout {
   /**
    * Fingerprint of wrapper-only control metadata (alias, tag, lock, type, placeholder, binding).
    *
-   * Folded into the layout producer / session context so a metadata-only edit invalidates
-   * reuse paths that would otherwise return previous pages by identity with stale boundaries.
+   * Publication refreshes the boundaries of retained pages after a metadata-only edit.
    */
   readonly controlContextToken?: string;
   /** Body section breaks in document order, each named by the section that FOLLOWS it. */

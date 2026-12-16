@@ -194,19 +194,182 @@ test('a vertical merge continuation does not block the shared grid line', () => 
   expect(read(table, 15).outerRuleOffsetPt).toBe(1.5);
 });
 
-test('mode 15 keeps the full-stroke inset and unshifted grid for spaced and floating tables', () => {
-  for (const shape of [
-    { extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' },
-    {
-      extra: '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="left" w:tblpY="1"/>',
-    },
-  ] satisfies Shape[]) {
-    const structure = read(source(shape).table, 15);
-    expect(structure.outerRuleOffsetPt).toBeUndefined();
-    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
-  }
-  // A nested table shares its grid lines, half a rule in from its cell edge.
+test('mode 15 keeps the full-stroke inset and unshifted grid for spaced tables', () => {
+  const structure = read(source({ extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' }).table, 15);
+  expect(structure.outerRuleOffsetPt).toBeUndefined();
+  expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
   expect(read(source().table, 15, 300, 1).outerRuleOffsetPt).toBe(1.5);
+});
+
+test('mode 15 positions the outer edges of uniform floating table borders', () => {
+  for (const fixed of [false, true]) {
+    for (const [spec, x] of [
+      ['left', 1.5],
+      ['center', 78],
+      ['right', 154.5],
+    ] as const) {
+      const extra = `<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="${spec}" w:tblpY="1"/>`;
+      const { table, part } = source({ extra, fixed, text: 'a ' + 'x'.repeat(20) });
+      expect(read(table, 15).rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+      const page = layout(part, 15).pages[0]!;
+      const placed = page.fragments.find((f) => f.kind === 'table');
+      expect(placed?.box.x).toBeCloseTo(x, 3);
+      const block = placed?.rows[0]?.cells[0]?.blocks[0];
+      if (block?.kind !== 'paragraph') throw Error('Missing cell paragraph');
+      expect(block.lines).toHaveLength(1);
+    }
+  }
+});
+
+test.each([false, true])(
+  'floating tables keep the outside borders on the grid across missing dividers (fixed=%s)',
+  (fixed) => {
+    const extra =
+      '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="left" w:tblpY="1"/>';
+    const cell = (edges = '', merge = '') =>
+      `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/>${merge}<w:tcBorders>${edges}</w:tcBorders></w:tcPr><w:p><w:r><w:t>Label</w:t></w:r></w:p></w:tc>`;
+    const hideLeft = '<w:left w:val="nil"/>';
+    const hideRight = '<w:right w:val="nil"/>';
+    const first = `<w:tr>${cell(hideRight)}${cell(hideLeft)}</w:tr>`;
+    const rows = first + `<w:tr>${cell()}${cell()}</w:tr>`;
+    const shape = { extra, fixed, cols: [1440, 1440], sz: 4, rows };
+    const { table, part } = source(shape);
+    const grid = read(table, 15);
+    expect(grid.outerRuleOffsetPt).toBe(0.25);
+    expect(grid.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
+    const placed = layout(part, 15).pages[0]!.fragments.find((f) => f.kind === 'table')!;
+    expect(placed.box.x).toBeCloseTo(0.25, 6);
+    expect(placed.rows[0]!.cells[1]!.box.x).toBeCloseTo(placed.rows[1]!.cells[1]!.box.x, 6);
+    const merged =
+      first +
+      `<w:tr>${cell('', '<w:vMerge w:val="restart"/>')}${cell()}</w:tr>` +
+      `<w:tr>${cell(hideLeft, '<w:vMerge/>')}${cell()}</w:tr>`;
+    expect(read(source({ ...shape, rows: merged }).table, 15).outerRuleOffsetPt).toBe(0.25);
+    for (const widthType of ['pct', 'auto']) {
+      expect(read(source({ ...shape, widthType }).table, 15).outerRuleOffsetPt).toBeUndefined();
+    }
+    // A fixed frame keeps its opening side widths even where the next row
+    // skips a column or hides a side. AutoFit needs continuous equal rules.
+    for (const override of [
+      { outerSz: 8 },
+      { rows: first + `<w:tr>${cell(hideLeft)}${cell()}</w:tr>` },
+      { rows: first + `<w:tr>${cell()}${cell(hideRight)}</w:tr>` },
+      { rows: first + `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell()}</w:tr>` },
+    ]) {
+      const { table, part } = source({ ...shape, ...override });
+      const half = 'outerSz' in override ? 0.5 : 0.25;
+      expect(read(table, 15).outerRuleOffsetPt).toBe(fixed ? half : undefined);
+      if (fixed) {
+        const frame = layout(part, 15).pages[0]!.fragments.find((f) => f.kind === 'table')!;
+        expect(frame.box.x).toBeCloseTo(half, 6);
+      }
+    }
+  }
+);
+
+test('automatic floating tables align equal side borders with the grid', () => {
+  const aligned = '<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="right" w:vertAnchor="text"/>';
+  const offset = '<w:tblpPr w:horzAnchor="margin" w:tblpX="21" w:vertAnchor="text"/>';
+  for (const fixed of [false, true]) {
+    const shape = { fixed, widthType: 'auto', sz: 4 };
+    const { part, table } = source({ ...shape, extra: aligned });
+    const before = serializeOoxmlPart(part);
+    const placed = firstTable(layout(part, 15));
+    expect(placed.box.x + placed.box.width).toBeCloseTo(300 - 0.25, 5);
+    expect(contentEdges(layout(part, 15)).left).toBeCloseTo(5.4, 5);
+    expect(serializeOoxmlPart(part)).toBe(before);
+    const pair = source({ ...shape, cols: [1440, 1440], extra: offset });
+    expect(read(pair.table, 15).outerRuleOffsetPt).toBe(0.25);
+    expect(read(pair.table, 15).rows[0]!.cells[1]!.centeredSideRules).toBe(true);
+    expect(read(table, 14).outerRuleOffsetPt).toBeUndefined();
+    const single = source({ ...shape, extra: offset });
+    expect(read(single.table, 15).outerRuleOffsetPt).toBeUndefined();
+    const thin = source({ ...shape, extra: aligned, sz: 2 });
+    expect(read(thin.table, 15).outerRuleOffsetPt).toBeUndefined();
+  }
+});
+
+test('floating percentage tables measure their grid and position from the same border', () => {
+  for (const fixed of [false, true]) {
+    for (const [spec, x] of [
+      ['left', 1.5],
+      ['center', 75.75],
+      ['right', 150],
+    ] as const) {
+      const extra = `<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="${spec}" w:tblpY="1"/>`;
+      const { part, table } = source({ extra, fixed, widthType: 'pct', cols: [1250, 1250] });
+      const structure = read(table, 15);
+      expect(structure.outerRuleOffsetPt).toBe(1.5);
+      // The grid uses half of 300 - 3 pt. The outer edges add 1.5 pt per side.
+      const result = layout(part, 15);
+      const placed = result.pages[0]!.fragments.find((f) => f.kind === 'table');
+      expect(placed?.box.width).toBeCloseTo(148.5, 5);
+      expect(placed?.box.x).toBeCloseTo(x, 5);
+      const first = placed!.rows[0]!.cells[0]!;
+      const text = first.blocks[0]!;
+      if (text.kind !== 'paragraph') throw Error('Missing cell text');
+      expect(text.lines[0]!.box.x - first.box.x).toBeCloseTo(5.4, 5);
+    }
+  }
+});
+
+test('floating percentages retain the old grid for earlier modes, separate cells, and reversed tables', () => {
+  const anchor = '<w:tblpPr w:horzAnchor="margin" w:tblpXSpec="center" w:tblpY="1"/>';
+  const table = (more = '') =>
+    source({ extra: anchor + more, widthType: 'pct', cols: [2500, 2500] }).table;
+  for (const structure of [
+    read(table(), 14),
+    read(table('<w:tblCellSpacing w:w="20" w:type="dxa"/>'), 15),
+    read(table('<w:bidiVisual/>'), 15),
+  ])
+    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
+});
+
+function insetFirstRow(border: 'nil' | 'single', fixed: boolean) {
+  const first =
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr><w:tc><w:tcPr>' +
+    '<w:tcW w:w="1440" w:type="dxa"/><w:tcBorders>' +
+    `<w:left w:val="${border}" w:sz="4"/><w:right w:val="nil"/></w:tcBorders>` +
+    '</w:tcPr><w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>';
+  const second =
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>' +
+    '<w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr>';
+  return source({
+    rows: first + second,
+    cols: [360, 1440],
+    sz: 4,
+    outerSz: 12,
+    fixed,
+    widthType: fixed ? 'auto' : 'dxa',
+    extra: '<w:tblInd w:w="-60" w:type="dxa"/>',
+  });
+}
+
+test('a borderless first row after a gap keeps the mode 15 grid at its indent', () => {
+  for (const fixed of [true, false]) {
+    const { part, table } = insetFirstRow('nil', fixed);
+    const before = serializeOoxmlPart(part);
+    expect(read(table, 15).outerRuleOffsetPt).toBeUndefined();
+    const fragment = firstTable(layout(part, 15));
+    expect(fragment.box.x).toBeCloseTo(-3);
+    expect(fragment.rows[1]!.cells[0]!.box.x).toBeCloseTo(-3);
+    expect(fragment.rows[0]!.cells[0]!.box.x).toBeCloseTo(15);
+    expect(serializeOoxmlPart(part)).toBe(before);
+  }
+});
+
+test('a narrow first border after a gap sets the offset for both rows in mode 15', () => {
+  for (const fixed of [true, false]) {
+    const { part, table } = insetFirstRow('single', fixed);
+    // The title has a 0.5pt border. The 1.5pt border below it does not move the grid.
+    expect(read(table, 15).outerRuleOffsetPt).toBe(0.25);
+    const result = layout(part, 15);
+    const fragment = firstTable(result);
+    expect(fragment.box.x).toBeCloseTo(-2.75);
+    expect(fragment.rows[0]!.cells[0]!.box.x).toBeCloseTo(15.25);
+    expect(fragment.rows[1]!.cells[0]!.box.x).toBeCloseTo(-2.75);
+    expect(contentEdges(result).left).toBeCloseTo(5.4);
+  }
 });
 
 test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
@@ -221,16 +384,14 @@ test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
   expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
 });
 
-test('mode 15 takes the outer rule from a row that reaches the grid edge', () => {
-  // The first row starts after grid column 0 (17.4.15), so its 6pt left rule is an inner
-  // rule. The grid moves in by half the 0.5pt outer rule of the row that reaches the edge.
+test('a wider first border after a gap sets the grid offset in mode 15', () => {
   const cell = (borders = '') =>
     `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/>${borders}</w:tcPr><w:p/></w:tc>`;
   const rows =
     `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell('<w:tcBorders><w:left w:val="single" w:sz="48"/></w:tcBorders>')}</w:tr>` +
     `<w:tr>${cell()}${cell()}</w:tr>`;
   const structure = read(source({ sz: 4, cols: [1440, 1440], rows, fixed: false }).table, 15);
-  expect(structure.outerRuleOffsetPt).toBe(0.25);
+  expect(structure.outerRuleOffsetPt).toBe(3);
   expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
 });
 
@@ -259,6 +420,27 @@ test('a mode 15 auto-width AutoFit table wider than its room keeps the inset on 
     read(source({ ...shape, jc: 'right', widthType: 'dxa' }).table, 15).outerRuleOffsetPt
   ).toBe(-0.75);
 });
+
+test.each(['left', 'center', 'right'])(
+  'an AutoFit column can widen within a %s table without adding the shared border twice',
+  (jc) => {
+    const shape = { fixed: false, cols: [400, 2600], text: 'Name', jc };
+    for (const sz of [4, 24]) {
+      const { part } = source({ ...shape, sz });
+      const result = layout(part, 15);
+      const { cell, left, right, lines } = contentEdges(result);
+      expect(lines).toBe(1);
+      expect(left).toBeCloseTo(5.4);
+      expect(right).toBeCloseTo(5.4);
+      const paragraph = cell.blocks[0]!;
+      if (paragraph.kind !== 'paragraph') throw Error('Expected the label');
+      const label = paragraph.lines[0]!.spans[0]!;
+      expect(label.text).toBe('Name');
+      expect(cell.box.width).toBeCloseTo(label.box.width + left + right);
+      expect(firstTable(result).box.width).toBeCloseTo(150);
+    }
+  }
+);
 
 test('a mode 15 mixed dxa table that only widens for its content keeps the inset', () => {
   // A 1.5pt frame around 3pt inner rules; a long word widens the 200pt grid past 300pt.
@@ -464,6 +646,53 @@ test('side-rule reuse respects changed borders and grid coverage', () => {
 });
 
 test.each([false, true])(
+  'a first leading rule aligns the grid when a later row omits its rule (fixed=%s)',
+  (fixed) => {
+    const cell = (props = '') =>
+      `<w:tc><w:tcPr>${props}</w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc>`;
+    const full = `<w:tr>${cell()}${cell()}</w:tr>`;
+    const partial = `<w:tr>${cell('<w:tcBorders><w:left w:val="nil"/></w:tcBorders>')}${cell()}</w:tr>`;
+    const shape = { cols: [1800, 1800], sz: 8, fixed };
+    const { part, table } = source({ ...shape, rows: full + partial });
+    expect(read(table, 15).outerRuleOffsetPt).toBe(0.5);
+    const fragment = firstTable(layout(part, 15));
+    for (const row of fragment.rows) {
+      const first = row.cells[0]!;
+      expect(first.box.x).toBe(0.5);
+      expect(first.blocks[0]!.box.x).toBeCloseTo(5.9, 6);
+    }
+    // A missing first rule leaves the grid on the text edge.
+    const reversed = source({ ...shape, rows: partial + full });
+    expect(read(reversed.table, 15).outerRuleOffsetPt).toBeUndefined();
+    const centered = source({ ...shape, jc: 'center', rows: full + partial });
+    expect(read(centered.table, 15).outerRuleOffsetPt).toBeUndefined();
+  }
+);
+
+test('a fitted automatic grid leaves half the visible leading rule outside the grid', () => {
+  const cell = (side: 'left' | 'right') =>
+    '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="3000"/>' +
+    `<w:tcBorders><w:${side} w:val="nil"/></w:tcBorders></w:tcPr><w:p/></w:tc>`;
+  const { part } = source({
+    cols: [3000, 2995],
+    sz: 4,
+    fixed: false,
+    widthType: 'auto',
+    rows: `<w:tr>${cell('right')}${cell('right')}</w:tr><w:tr>${cell('left')}${cell('left')}</w:tr>`,
+  });
+  const table = firstTable(layout(part, 15));
+  expect(table.box.x).toBe(0.25);
+  expect(table.box.width).toBe(299.75);
+  for (const row of table.rows) expect(row.cells[1]!.box.x).toBe(150.25);
+  const session = createLayoutSession();
+  for (const width of [300, 280, 300]) {
+    expect(layout(part, 15, session, width).pages).toEqual(
+      layout(part, 15, createLayoutSession(), width).pages
+    );
+  }
+});
+
+test.each([false, true])(
   'a partial header frame keeps body margins on the shared grid (fixed=%s)',
   (fixed) => {
     const cell = (text: string, properties = '') =>
@@ -500,3 +729,38 @@ test.each([false, true])(
     expect(withDouble.outerRuleOffsetPt).toBe(1.5);
   }
 );
+
+for (const style of ['dotted', 'dotDash']) {
+  test(`a ${style} side rule leaves room for the last character and keeps its stroke pattern`, () => {
+    const { part } = source({ cols: [1460], sz: 8, style, margin: 0, text: 'ABCDEF GHIJK' });
+    const layout15 = layout(part, 15);
+    const { left, right, lines, cell } = contentEdges(layout15);
+    expect({ left, right, lines }).toEqual({ left: 0.5, right: 0.5, lines: 1 });
+    expect(cell.box.x).toBe(0.5);
+    const stroke = cell.borders!.strokes!.find((s) => s.side === 'left')!;
+    expect(stroke.cssStyle).toBe(style === 'dotted' ? 'dotted' : 'dashed');
+    expect(stroke.x + cell.box.x).toBe(0);
+  });
+}
+
+test.each(['ins', 'del'])('revision views keep the same fitted column for a tracked %s', (kind) => {
+  const text = kind === 'ins' ? '<w:t>Name</w:t>' : '<w:delText>Name</w:delText>';
+  const change = `<w:${kind} w:id="1" w:author="A"><w:r>${text}</w:r></w:${kind}>`;
+  const content = (width: number, runs: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p>${runs}</w:p></w:tc>`;
+  const rows = `<w:tr>${content(400, change)}${content(2600, '<w:r><w:t>Value</w:t></w:r>')}</w:tr>`;
+  const { part } = source({ fixed: false, cols: [400, 2600], rows });
+  const widths = (['all-markup', 'original', 'proposed'] as const).map((displayMode) => {
+    const result = layoutSemanticDocument(part, 0, {
+      compatibilityMode: 15,
+      measurer: createFixedMeasurer(6, 12),
+      displayMode,
+      geometry: { width: 300, height: 792, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    });
+    const table = firstTable(result);
+    expect(table.box.width).toBeCloseTo(150);
+    return table.rows[0]!.cells[0]!.box.width;
+  });
+  expect(widths[0]!).toBeGreaterThan(20);
+  for (const width of widths.slice(1)) expect(width).toBeCloseTo(widths[0]!);
+});

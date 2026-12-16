@@ -9,6 +9,7 @@ import {
   verticalBandOfExclusion,
   type ExclusionZone,
 } from './drawing-exclusion.ts';
+import { leavesNoPassage } from './table-wrap-zone.ts';
 import type { PendingLine } from './pending-line.ts';
 import type { ParagraphFrame } from './paragraph-frame.ts';
 import type { FollowingAnchorTops } from './following-anchor-tops.ts';
@@ -25,7 +26,7 @@ interface WrapParagraph {
 export function createParagraphDrawingWrap(options: {
   readonly drawingLayout?: InlineDrawingLayoutContext;
   readonly paragraphAt: (index: number) => WrapParagraph | undefined;
-  readonly paragraphOrder: ReadonlyMap<string, number>;
+  readonly paragraphOrder: Pick<ReadonlyMap<string, number>, 'get'>;
   readonly paragraphIndex: (id: string) => number;
   /** The block index of an in-flow table that a floating table anchors at, else -1. */
   readonly tableIndex?: (id: string) => number;
@@ -195,8 +196,9 @@ export function createParagraphDrawingWrap(options: {
   ): void => {
     for (const [key, shares] of tableWrapShares)
       if (key.startsWith(`${pageIndex}:`)) shares.delete(entryId);
+    if (options.seedForwardOnly || !zones.some((zone) => zone.wrapsEarlierLines)) return;
     const entryOrder = options.paragraphOrder.get(entryId);
-    if (entryOrder === undefined || options.seedForwardOnly) return;
+    if (entryOrder === undefined) return;
     const anchors = new Set<string>();
     for (const zone of zones) {
       const anchorOrder = options.paragraphOrder.get(zone.anchorParagraphId);
@@ -283,6 +285,7 @@ export function createParagraphDrawingWrap(options: {
         .filter((zone) => {
           if (zone.anchorParagraphId === omittedAnchor) return false;
           if (zone.sourceKind === 'furniture' || zone.earlierSection) return true;
+          if (zone.anchorOnlyTail && zone.anchorParagraphId !== entry.paragraph.id) return false;
           const entryOrder = options.paragraphOrder.get(entry.paragraph.id);
           const anchorOrder = options.paragraphOrder.get(zone.anchorParagraphId);
           // A page- or margin-framed band does not move when the text before it reflows, so it
@@ -323,6 +326,28 @@ export function createParagraphDrawingWrap(options: {
           );
         })
         .map((candidate) => {
+          if (
+            wrapsAdjacentColumns(candidate) &&
+            !candidate.earlierSection &&
+            options.columns.count > 1 &&
+            candidate.columnIndex !== columnIndex
+          ) {
+            // Clip the wrap area to the column where this line will appear.
+            // Its anchor column can have a different width or no room beside it.
+            const left = options.columns.lefts[columnIndex]!;
+            const width = options.columns.widths[columnIndex]!;
+            const band = candidate.verticalBand;
+            const blocked = leavesNoPassage(band.x, band.x + band.width, left, width);
+            return {
+              ...candidate,
+              input: {
+                ...candidate.input,
+                contentLeft: left,
+                contentRight: left + width,
+                mode: blocked ? 'topAndBottom' : 'square',
+              },
+            };
+          }
           if (placement || !followingAnchor(candidate, index)) return candidate;
           const zone = shift === 0 ? candidate : localizeExclusionZones([candidate], 0, -shift)[0]!;
           // Include the trailing gap in the predecessor's wrap probe, without adding
@@ -449,16 +474,27 @@ export interface FollowingBreak {
   readonly breakWithout: (anchorId: string) => readonly PendingLine[];
 }
 
+// Fixed page frames (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11)
+// also wrap lines in any column they reach (w:cols, CT_Columns, §17.6.4).
+function wrapsAdjacentColumns(zone: ExclusionZone): boolean {
+  return (
+    zone.sourceKind === 'table' || (zone.sourceKind === 'frame' && zone.pageFramedBand === true)
+  );
+}
+
 /**
- * A raised table that moves the earlier lines it covers moves them in every column its band
- * crosses, not only in the column of its anchor.
+ * A floating table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) can cover
+ * another column (w:cols, CT_Columns, §17.6.4). The anchor order check above
+ * decides which lines can wrap. A column break (w:br, CT_Br, §17.3.3.1)
+ * leaves the table on the same page.
  */
 function reachesAcross(
   zone: ExclusionZone,
   left: number | undefined,
   width: number | undefined
 ): boolean {
-  if (zone.reachesEarlierLines !== true || left === undefined || width === undefined) return false;
+  if (left === undefined || width === undefined) return false;
+  if (!wrapsAdjacentColumns(zone) && !zone.reachesEarlierLines) return false;
   const band = zone.verticalBand;
   return band.x < left + width && band.x + band.width > left;
 }

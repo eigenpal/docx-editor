@@ -99,6 +99,6 @@ test.each(emptyForms)(
     expect(empty!.box.y).toBeCloseTo(table.box.y + table.box.height, 6);
     expect(exact!.box.y).toBeCloseTo(empty!.box.y + empty!.box.height, 6);
     expect(next!.box.y).toBeCloseTo(exact!.box.y + exact!.box.height, 6);
-    expect(empty!.box.height).toBe(14);
+    expect(empty!.box.height).toBeCloseTo(14, 10);
   }
 );

@@ -68,6 +68,62 @@ function endlessSources(): Iterable<Uint8Array> & { read(): number; closed(): nu
 }
 
 describe('PDF export pool batch over endless sources', () => {
+  test('a pending source read does not block a completed PDF or cancellation', async () => {
+    const open = pool({ workers: 0, warmUp: false, defaults: OPTIONS });
+    const controller = new AbortController();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reading = false;
+    let confirmClose!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      confirmClose = resolve;
+    });
+    async function* sources(): AsyncGenerator<Uint8Array> {
+      try {
+        yield small;
+        // The producer waits for the consumer to acknowledge the first PDF.
+        reading = true;
+        await gate;
+        yield small;
+      } finally {
+        confirmClose();
+      }
+    }
+    const batch = open.exportMany(sources(), { signal: controller.signal });
+    try {
+      expect(await batch.next()).toMatchObject({ value: { index: 0, ok: true } });
+      expect(reading).toBe(true);
+      controller.abort();
+      // The async generator queues return() behind next(). Do not wait for either.
+      expect(await caught(batch.next())).toMatchObject({ code: 'aborted' });
+    } finally {
+      release();
+      await batch.return();
+    }
+    await closed;
+    expect(open.stats().completed).toBe(1);
+  }, 10_000);
+
+  test('closing the pool wakes a batch that waits for its first source', async () => {
+    const open = pool({ workers: 0, warmUp: false });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    async function* sources(): AsyncGenerator<Uint8Array> {
+      queueMicrotask(() => void open.close());
+      await gate;
+      yield small;
+    }
+    try {
+      expect(await caught(collect(open.exportMany(sources())))).toMatchObject({ code: 'disposed' });
+    } finally {
+      release();
+    }
+  }, 5000);
+
   test('the batch stops when the pool closes', async () => {
     const sources = endlessSources();
     const workers = pool({ workers: 1, defaults: OPTIONS });

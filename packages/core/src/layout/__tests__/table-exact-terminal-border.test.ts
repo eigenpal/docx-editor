@@ -8,6 +8,7 @@ import {
 import { readTableStructure } from '../semantic-table.ts';
 import { initialCellCursors, layoutRowFragmentBounded } from '../semantic-table-layout.ts';
 import { tableTerminalDeps } from '../table-exact-terminal-border.ts';
+import { canProbeBorderRows } from '../table-border-probe.ts';
 import type { TableCellFragmentRecord } from '../semantic-records.ts';
 import type { TableFlowDeps } from '../semantic-table-layout.ts';
 import {
@@ -81,9 +82,7 @@ for (const [name, options] of [
   ['minimum', { rule: 'atLeast' }],
   ['nil', { border: 'nil' }],
   ['cell spacing', { spacing: true }],
-  ['nested middle cell', { rows: 3, middleNested: true }],
   ['supported vertical text', { rows: 3, middleVertical: true }],
-  ['bounded scan refusal', { large: true }],
 ] satisfies [string, ExactTerminalOptions][]) {
   test(`unsupported terminal budget keeps the original dependencies: ${name}`, () => {
     const { part, table } = structure(options);
@@ -93,6 +92,18 @@ for (const [name, options] of [
     expect(serializeOoxmlPart(part)).toBe(before);
   });
 }
+
+test('a large first cell keeps its scan limit without losing the last border', () => {
+  const { table } = structure({ large: true });
+  expect(canProbeBorderRows(table.rows, table.columnWidthsPt.length)).toBe(false);
+  expect(tableTerminalDeps(table, deps()).exactTerminalBorder?.widthPt).toBe(1.5);
+});
+
+// A nested table (`w:tbl` in `w:tc`, ECMA-376 §17.4.37) in any row keeps the closing rule below.
+test('a nested table in a middle cell keeps the terminal budget', () => {
+  const { table } = structure({ rows: 3, middleNested: true });
+  expect(tableTerminalDeps(table, deps()).exactTerminalBorder?.widthPt).toBeCloseTo(1.5, 6);
+});
 
 // A `double` rule (ST_Border, ECMA-376 §17.18.2) closes an exact row as a single rule as
 // wide as its band does: three times its 1.5pt `w:sz`.
@@ -167,7 +178,7 @@ for (const refused of [false, true])
   test(`the immutable structure caches ${refused ? 'refusal' : 'eligibility'}`, () => {
     const { table } = structure(
       refused
-        ? { border: 'double' }
+        ? { border: 'nil' }
         : { rows: 8, columns: 7, horizontalPrefix: true, verticalPrefix: true }
     );
     let reads = 0;
@@ -180,6 +191,7 @@ for (const refused of [false, true])
     };
     const original = deps();
     const first = tableTerminalDeps(watched, original);
+    expect(first.exactTerminalBorder !== undefined).toBe(!refused);
     expect(reads).toBeGreaterThan(0);
     reads = 0;
     const second = tableTerminalDeps(watched, original);

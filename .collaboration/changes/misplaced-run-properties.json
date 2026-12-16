@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A run properties element directly inside a paragraph could hide all its text during import.",
+  "after": "Import preserves the misplaced properties as a generic child. Valid sibling runs stay editable.",
+  "reason": "Shared documents store each node kind when a session starts. Existing sessions retain their stored kinds. Participants already support generic children in typed paragraphs. This change only affects import and keeps operations, stored fields, and node identities unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/misplaced-break-paragraph.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-form-pagination.test.ts"
+  ],
+  "changeset": "misplaced-run-properties",
+  "migration": null
+}

@@ -6,6 +6,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   sanitizeHref,
   escapeXml,
+  escapeXmlChecked,
+  escapeXmlAttribute,
+  escapeXmlAttributeChecked,
   escapeCssString,
   containsCssFetch,
   isInertExecutable,
@@ -79,6 +82,25 @@ describe('string escaping', () => {
     expect(escapeXml(`<a href="x" & 'y'>`)).toBe(
       '&lt;a href=&quot;x&quot; &amp; &apos;y&apos;&gt;'
     );
+  });
+
+  test('checked XML preserves all printable ASCII and escapes delimiters and whitespace', () => {
+    for (let code = 0; code <= 127; code++) {
+      const value = 'a' + String.fromCharCode(code) + 'z';
+      if (code < 32 && ![9, 10, 13].includes(code)) {
+        expect(() => escapeXmlChecked(value, 'text')).toThrow('not valid in XML');
+        expect(() => escapeXmlAttributeChecked(value, 'attribute')).toThrow('not valid in XML');
+      } else {
+        expect(escapeXmlChecked(value, 'text')).toBe(escapeXml(value));
+        expect(escapeXmlAttributeChecked(value, 'attribute')).toBe(escapeXmlAttribute(value));
+      }
+    }
+    for (const bad of ['\ud800', '\udfff', '\ufffe', '\uffff', ['ok'], null, 1]) {
+      expect(() => escapeXmlChecked(bad as string, 'text')).toThrow();
+      expect(() => escapeXmlAttributeChecked(bad as string, 'attribute')).toThrow();
+    }
+    expect(escapeXmlChecked('π👋<&', 'text')).toBe('π👋&lt;&amp;');
+    expect(escapeXmlAttributeChecked('π👋\n\t', 'attribute')).toBe('π👋&#xA;&#x9;');
   });
   test('escapeCssString prevents string breakout', () => {
     const out = escapeCssString('Arial"; } body { background: url(evil)');

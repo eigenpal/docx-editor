@@ -18,7 +18,8 @@ import { paragraphFragmentsOf } from './semantic-record-queries.ts';
 import { lineSegments } from './line-segments.ts';
 import { projectRevisionFormatting } from './revision-formatting-projection.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
-import type { SemanticLayout } from './semantic-records.ts';
+import { sameCharacterStyleValues } from './character-style-tokens.ts';
+import type { PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import type { CharacterStyleField } from './field-character-style.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
@@ -250,6 +251,46 @@ export function characterStyleIndex(
   return index;
 }
 
+interface SourceRange {
+  paragraphId: string;
+  start: number;
+  end: number;
+}
+const rangesByFragments = new WeakMap<PageRecord['fragments'], readonly SourceRange[]>();
+
+// STYLEREF (ECMA-376 Part 1 §17.16.5.59) uses the text on each physical page.
+// Only the source ranges belong to the immutable fragments. A new style index
+// or a change on a preceding page can still change the selected text.
+function sourceRanges(record: PageRecord): readonly SourceRange[] {
+  const known = rangesByFragments.get(record.fragments);
+  if (known) return known;
+  const result: SourceRange[] = [];
+  for (const fragment of paragraphFragmentsOf(record)) {
+    if (fragment.positionedFrame || fragment.outOfFlow) continue;
+    // Joined display fragments retain several source paragraphs. Aggregate their
+    // page-local ranges before testing occurrences, so wrapping adds no repeated scan.
+    const ranges = new Map<string, SourceRange>();
+    for (const line of fragment.lines) {
+      for (const segment of lineSegments(line)) {
+        const range = ranges.get(segment.paragraphId);
+        if (range) {
+          range.start = Math.min(range.start, segment.start);
+          range.end = Math.max(range.end, segment.end);
+        } else {
+          const { paragraphId, start, end } = segment;
+          const next = { paragraphId, start, end };
+          ranges.set(paragraphId, next);
+          result.push(next);
+        }
+      }
+    }
+    if (!ranges.size && fragment.paragraphId)
+      result.push({ paragraphId: fragment.paragraphId, start: 0, end: 0 });
+  }
+  rangesByFragments.set(record.fragments, result);
+  return result;
+}
+
 /**
  * Page arrays retain document order. Lookup costs depend on occurrences, not body node count.
  * `listItems` is the body's resolved numbering; without it, number switches keep saved results.
@@ -262,31 +303,16 @@ export function characterStylePageValues(
 ): readonly ReadonlyMap<string, string>[] {
   const locations = new Map<Occurrence, { first: number; last: number }>();
   for (const [page, record] of layout.pages.entries()) {
-    for (const fragment of paragraphFragmentsOf(record)) {
-      if (fragment.positionedFrame || fragment.outOfFlow) continue;
-      // Joined display fragments retain several source paragraphs. Aggregate their
-      // page-local ranges before testing occurrences, so wrapping adds no repeated scan.
-      const ranges = new Map<string, { start: number; end: number }>();
-      if (fragment.paragraphId && !fragment.lines.some((line) => lineSegments(line).length))
-        ranges.set(fragment.paragraphId, { start: 0, end: 0 });
-      for (const line of fragment.lines) {
-        for (const segment of lineSegments(line)) {
-          const range = ranges.get(segment.paragraphId);
-          if (range) {
-            range.start = Math.min(range.start, segment.start);
-            range.end = Math.max(range.end, segment.end);
-          } else ranges.set(segment.paragraphId, { start: segment.start, end: segment.end });
-        }
-      }
-      for (const [paragraphId, range] of ranges) {
-        for (const occurrence of index.byParagraph.get(paragraphId) ?? []) {
-          const empty = occurrence.start === occurrence.end;
-          if (empty ? range.start !== range.end : occurrence.end <= range.start) continue;
-          if (!empty && occurrence.start >= range.end) continue;
-          const previous = locations.get(occurrence);
-          if (previous) previous.last = page;
-          else locations.set(occurrence, { first: page, last: page });
-        }
+    for (const range of sourceRanges(record)) {
+      const matches = index.byParagraph.get(range.paragraphId);
+      if (!matches) continue;
+      for (const occurrence of matches) {
+        const empty = occurrence.start === occurrence.end;
+        if (empty ? range.start !== range.end : occurrence.end <= range.start) continue;
+        if (!empty && occurrence.start >= range.end) continue;
+        const previous = locations.get(occurrence);
+        if (previous) previous.last = page;
+        else locations.set(occurrence, { first: page, last: page });
       }
     }
   }
@@ -328,6 +354,10 @@ export function characterStylePageValues(
       const text = occurrence && occurrenceValue(occurrence, query, listItems);
       if (text != null) result[page]!.set(query.key, text);
     }
+  }
+  // A run of pages can display the same preceding occurrence. Hash its fields once.
+  for (let i = 1; i < result.length; i++) {
+    if (sameCharacterStyleValues(result[i - 1]!, result[i]!)) result[i] = result[i - 1]!;
   }
   return result;
 }

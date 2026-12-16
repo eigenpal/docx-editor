@@ -7,7 +7,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, strFromU8, unzipSync } from 'fflate';
 import {
   CT,
   mockPagesRect,
@@ -536,4 +536,30 @@ describe('scoped note editing', () => {
     expect(crossed).toBe(true);
     surface.destroy();
   });
+});
+
+test('the caret after a footnote number uses the empty text run, including its bold setting', () => {
+  const files = unzipSync(noteDoc(''));
+  const name = 'word/footnotes.xml';
+  files[name] = strToU8(
+    strFromU8(files[name]!).replace(
+      '<w:footnoteRef/>',
+      '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:rPr><w:b/></w:rPr>'
+    )
+  );
+  const { surface, container } = mount(zipSync(files));
+  try {
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    expect(surface.formatting().superscript).toBe(false);
+    expect(surface.formatting().bold).toBe(true);
+    surface.type('Again');
+    expect(surface.formatting().bold).toBe(true);
+    expect(surface.formatting().superscript).toBe(false);
+    expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).toContain(
+      'Again'
+    );
+  } finally {
+    surface.destroy();
+    container.remove();
+  }
 });

@@ -7,7 +7,8 @@ import { runStylesEqual } from './run-style.ts';
 /** Merge equivalent source runs before shaping, preserving every semantic boundary. */
 export function coalesceBidiPieces(
   pieces: readonly FieldAwarePiece[],
-  sourceBoundaries?: ReadonlySet<number>
+  sourceBoundaries?: ReadonlySet<number>,
+  canJoin?: (previous: FieldAwarePiece, next: FieldAwarePiece) => boolean
 ): readonly FieldAwarePiece[] {
   const keys = pieces.map((piece) => {
     if (
@@ -32,6 +33,7 @@ export function coalesceBidiPieces(
     let end = start + 1;
     while (
       end < pieces.length &&
+      (!canJoin || canJoin(pieces[end - 1]!, pieces[end]!)) &&
       keys[start] !== null &&
       keys[end] === keys[start] &&
       pieces[end - 1]!.end === pieces[end]!.start &&

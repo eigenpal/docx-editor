@@ -1,14 +1,14 @@
+import { withLegacyInnerRules } from './legacy-table-border-insets.ts';
 import { cachedTableStructure } from './table-structure-cache.ts';
 import {
-  planTableRow,
   resolveTableRows,
   withTableRowReuseFor,
   withoutTableRowReuse,
-  type TableRowPlan,
 } from './table-structure-rows.ts';
 import { tableHasHidableRevisions } from './table-revision-markup.ts';
 import { mirroredAlignment, tableAlignmentOf, tableIndentNode } from './table-alignment.ts';
 import {
+  autoGridFramePt,
   autoWidthOuterRulePt,
   modernPercentRulePt,
   withSharedGridLineSideRules,
@@ -27,11 +27,11 @@ import { windowedContentRows, withLegacyContentAlignment } from './table-content
 // covering it across every row, not any one node visited here.
 import {
   flattenContentControls,
-  healedTableView,
   type OoxmlElement,
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { readFlag } from './table-row-properties.ts';
+import { tableTextFrame } from './framed-table-float.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
@@ -52,11 +52,7 @@ import {
   type RevisionDisplayMode,
 } from './revision-projection.ts';
 import {
-  EMPTY_TABLE_CELL_STYLE_FORMATTING,
   EMPTY_TABLE_FORMATTING,
-  cascadeTableFormatting,
-  tableStyleAffectsCells,
-  tableCellStyleFormatting,
   type StyleCascadeTable,
   type TableCellStyleFormatting,
 } from './style-cascade.ts';
@@ -68,13 +64,11 @@ import {
   type TableBorderBox,
 } from './table-borders.ts';
 import {
-  gridColumnElements,
   preferredLengthPt,
   readTableIndentPt,
   readTablePreferredWidth,
   resolveColumnWidthsPt,
   tableWidthPastTextColumn,
-  type CellWidthClaim,
   type PreferredWidth,
 } from './table-widths.ts';
 import {
@@ -89,7 +83,6 @@ import {
   type StatedMarginSides,
 } from './table-cell-margins.ts';
 import { type CellVerticalAlign } from './table-cell-vertical-align.ts';
-import { tableRowIsHeader } from './table-row-header-style.ts';
 import { withMergedHeaderRows } from './table-header-merged-rows.ts';
 import { withMergedCellBottomMargins } from './table-merged-cell-margins.ts';
 import { uniformRowCellSpacingPt } from './table-row-cell-spacing.ts';
@@ -100,11 +93,7 @@ import {
 } from './legacy-fixed-table-content.ts';
 import { withLegacyRowPlacement } from './legacy-row-placement.ts';
 import { withLegacyTableSideRules } from './legacy-table-side-rules.ts';
-import {
-  headerBlockRowCount,
-  readTableLook,
-  rowConditionTypes,
-} from './table-conditional-formats.ts';
+import { planTableFormatting } from './table-formatting-plan.ts';
 import { withRowSpacingShading } from './table-spacing-shading.ts';
 import type { TableSpacingFrame, TableSpacingShading } from './semantic-records.ts';
 import {
@@ -170,10 +159,6 @@ export type TableRowHeight =
 
 /** Highest grid column a cell may start on; keeps a row's total span bounded. */
 
-/** Bound conditional cell formatting per immutable resolved table style. */
-const MAX_CELL_CONDITION_SETS = 256;
-const cellStyleFormattingMemos = new WeakMap<object, Map<string, TableCellStyleFormatting>>();
-
 /** `w:tblPr/w:jc` (17.4.28, ST_JcTable): where the table sits within the text column. */
 export type TableAlignment = 'left' | 'center' | 'right';
 
@@ -236,7 +221,7 @@ export interface SemanticTableCell {
   /** `w:vAlign` — defaults to top when omitted/unrecognised. */
   readonly vAlign: CellVerticalAlign;
   /** `w:textDirection`; unsupported values keep horizontal layout. */
-  readonly textDirection: 'horizontal' | 'btLr';
+  readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
   /** Resolved per-side margins (tcMar over tblCellMar over the table style over the default). */
   readonly margins: CellMarginsPt;
   /** Three-state authored `tcBorders` (omitted / none / edge). */
@@ -248,7 +233,7 @@ export interface SemanticTableCell {
   /**
    * The rules that set the content insets, when they differ from `contentBorders`. On a
    * collapsed interior edge the cell on the right clears only its own left rule, not the
-   * winning rule that paints there.
+   * winning rule that paints there. Cells ending at the table bottom share its widest rule.
    */
   readonly insetBorders?: CellBorderBox;
   /**
@@ -340,7 +325,7 @@ export interface SemanticTableStructure {
   /** Cell widths before the table width fitted them, when it did (`resolveColumnWidthsPt`). */
   readonly statedColumnWidthsPt?: readonly number[];
   readonly rows: readonly SemanticTableRow[];
-  /** Verified pre-2013 percentage-width inline table; derived, never serialized. */
+  /** Verified legacy table with content-aligned margins. Derived, never serialized. */
   readonly legacyContentAlignment?: true;
   /** A legacy content-aligned table whose outer trailing edge, not its content, meets the
    * trailing text edge: a top-level table in a text box. Derived, never serialized. */
@@ -593,20 +578,24 @@ function readTableRows(
 ): SemanticTableStructure | null {
   if (depth >= MAX_TABLE_NESTING) return null;
   if (source.kind !== 'table') return null;
-  const table = healedTableView(source); // Repeated row/cell containers show as a save merges them.
-
-  const tblPr = childNamed(table, 'tblPr');
-  // A table's appearance mostly lives in its STYLE. Files often contain
-  // `<w:tblStyle w:val="TableGrid"/>` and keep the grid in styles.xml, so reading the
-  // table's own `w:tblPr` alone draws a borderless table where the style draws a full grid.
-  const styleId =
-    tblPr && childNamed(tblPr, 'tblStyle')
-      ? attributeValue(childNamed(tblPr, 'tblStyle')!, 'val')
-      : undefined;
-  const tableStyle = styleCascade
-    ? cascadeTableFormatting(styleCascade, styleId)
-    : EMPTY_TABLE_FORMATTING;
-  const look = readTableLook(tblPr);
+  const {
+    table,
+    tblPr,
+    tableStyle,
+    look,
+    styleFormattingFor,
+    plans,
+    claims,
+    hasOmittedRows,
+    authoredGrid,
+    lead,
+    gridCols,
+    columnCount,
+    styleColumns,
+    bodyRows,
+    rowConditionsFor,
+    headerRows,
+  } = planTableFormatting(source, styleCascade, displayMode, authorFilter);
   let bidiVisual = false;
   for (const node of tableStyle.tablePropertyNodes) {
     if (childNamed(node, 'bidiVisual')) bidiVisual = readFlag(node, 'bidiVisual');
@@ -632,71 +621,6 @@ function readTableRows(
     tblPr ? readTableBorders(tblPr) : EMPTY_TABLE_BORDER_BOX
   );
 
-  // The same immutable style and conditions apply across tables and width variants.
-  // Bound the shared memo so hostile condition combinations do not grow it indefinitely.
-  let styleByConditions = cellStyleFormattingMemos.get(tableStyle);
-  if (!styleByConditions) cellStyleFormattingMemos.set(tableStyle, (styleByConditions = new Map()));
-  // The standard `TableNormal` states `w:tblPr` and nothing else, and every table now resolves it,
-  // so the identity check against `EMPTY_TABLE_FORMATTING` that used to short-circuit here
-  // stopped firing — every cell of every unstyled table flattened a chain that could only
-  // ever answer "nothing". Ask what the style actually contributes to a CELL instead.
-  const cellStyleMaterial = tableStyleAffectsCells(tableStyle);
-  const styleFormattingFor = (conditions: readonly string[]): TableCellStyleFormatting => {
-    if (!cellStyleMaterial) return EMPTY_TABLE_CELL_STYLE_FORMATTING;
-    const key = conditions.join('|');
-    const cached = styleByConditions.get(key);
-    if (cached) return cached;
-    const resolved = tableCellStyleFormatting(tableStyle, conditions);
-    if (styleByConditions.size < MAX_CELL_CONDITION_SETS) styleByConditions.set(key, resolved);
-    return resolved;
-  };
-
-  // Grid pass. Every cell's absolute grid column, and the table's column count, are settled
-  // before any conditional format is derived — both key on the grid, not on cell order. A
-  // cell may start no later than the last column and may not span past it, which is what
-  // bounds a ROW's total span: per-cell `w:gridSpan` is already clamped, but a row of
-  // thousands of maximum-span cells would otherwise walk millions of grid intervals in the
-  // border pass. Fails closed like the ownership and vMerge budgets: the overflow cells
-  // pile onto the last column instead of extending the grid.
-  const plans: TableRowPlan[] = [];
-  const claims: CellWidthClaim[] = [];
-  let hasOmittedRows = false;
-  let derivedColumns = 1;
-  let cellEnd = 0;
-  // A content control may sit between the table and its rows (`CT_SdtRow`) or between a row and
-  // its cells (`CT_SdtCell`). It is a label on that row or cell, not a box around it, so it is
-  // unwrapped HERE — before the kind filter — and the grid pass, the cell pass and pagination all
-  // see the same row and cell lists they would see in a table that carried no controls at all.
-  for (const rowNode of flattenContentControls(table.children)) {
-    if (rowNode.kind !== 'tableRow') continue;
-    const plan = planTableRow(rowNode, displayMode, authorFilter);
-    if (!plan) {
-      hasOmittedRows = true;
-      continue;
-    }
-    for (const claim of plan.claims) claims.push(claim);
-    if (plan.gridColumns > derivedColumns) derivedColumns = plan.gridColumns;
-    if (plan.cellEnd > cellEnd) cellEnd = plan.cellEnd;
-    plans.push(plan);
-  }
-
-  const authoredGrid = gridColumnElements(table);
-  const { lead, gridCols } = reachedGrid(authoredGrid, plans, claims, cellEnd, hasOmittedRows);
-  const columnCount = gridCols.length > 0 ? gridCols.length : derivedColumns - lead;
-  // Table style conditions, such as the last column, count the authored grid.
-  const styleColumns = authoredGrid.length > 0 ? authoredGrid.length : derivedColumns;
-  const bodyRows = plans.length;
-
-  const rowConditionsFor = (rowIndex: number, headerRows: number): readonly string[] =>
-    rowConditionTypes(look, rowIndex, bodyRows, headerRows, styleColumns);
-  // A row's own repeat flag is read with only row 0 as the header row.
-  const headerRows = headerBlockRowCount(look, bodyRows, (rowIndex) =>
-    tableRowIsHeader(
-      tableStyle,
-      rowConditionsFor(rowIndex, look.firstRow ? 1 : 0),
-      plans[rowIndex]!.properties
-    )
-  );
   // A continuation only continues a cell with `w:vMerge` in the row above (17.4.84). Below
   // an unmerged cell, or in the first row, it starts its own merge and paints its own content.
   const resolvedRows = resolveTableRows(
@@ -742,7 +666,20 @@ function readTableRows(
   // A nested table's `w:tblpPr` positions it against its cell, not the page; the cell flow
   // places it (`cell-float-tables.ts`), so its structure is read as an in-flow table.
   const authoredFloat = readTableFloatPosition(tblPr) ?? style.float;
-  const float = depth === 0 ? authoredFloat : undefined;
+  let float = depth === 0 ? authoredFloat : undefined;
+  // A numeric text frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11)
+  // sets the local margin. Apply w:tblInd (CT_TblWidth, §17.4.50) inside it
+  // for leading w:jc (CT_JcTable, §17.4.28). A real w:tblpPr (CT_TblPPr,
+  // §17.4.57) positions the table directly. Legacy modes already add the indent.
+  if (float && tableTextFrame(table)) {
+    const addIndent =
+      !float.xSpec && alignment === 'left' && !bidiVisual && !hasFrameRule(compatibilityMode);
+    float = {
+      ...float,
+      fromTextFrame: true,
+      xPt: float.xPt + (addIndent ? readIndentPt : 0),
+    };
+  }
   const cellSpacingPt =
     preferredLengthPt(tblPr && childNamed(tblPr, 'tblCellSpacing'), MAX_CELL_MARGIN_PT) ??
     style.cellSpacingPt ??
@@ -774,13 +711,6 @@ function readTableRows(
   const { legacy, indentPt } = placement;
   const legacyWidth = legacy?.widthPt;
 
-  const pastTextColumn = tableWidthPastTextColumn({
-    tableWidth: placement.tableWidth,
-    textColumnPt: placement.contentWidthPt,
-    layoutFixed,
-    depth,
-    textBox,
-  });
   // Project the grid visually; cell arrays retain document order for keyboard traversal.
   const visualRows = physicalTableRows(rows, columnCount, bidiVisual);
   const visualBorders = bidiVisual
@@ -795,9 +725,30 @@ function readTableRows(
     collapsed
   );
   const statedOut: { widths?: readonly number[] } = {};
+  const framePt =
+    tableWidth.type === 'auto' &&
+    !layoutFixed &&
+    !hasOmittedRows &&
+    !float &&
+    !textBox &&
+    !bidiVisual &&
+    depth === 0 &&
+    cellSpacingPt === 0 &&
+    alignment === 'left' &&
+    hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
+      ? autoGridFramePt(contentRows, columnCount)
+      : undefined;
   const resolveColumns = (width: PreferredWidth): readonly number[] =>
     resolveColumnWidthsPt({
       statedOut,
+      fitPercentGrid:
+        depth === 0 &&
+        !bidiVisual &&
+        !textBox &&
+        cellSpacingPt === 0 &&
+        hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules'),
+      autoGridFit:
+        framePt === undefined ? undefined : { framePt, containerWidthPt: contentWidthPt },
       gridCols,
       claims: placement.claims,
       columnCount,
@@ -818,8 +769,13 @@ function readTableRows(
   let columnWidthsPt = resolveColumns(placement.tableWidth);
   // A mode-15 percentage table whose rules share its grid lines takes its share less the rule.
   const percentRulePt = modernPercentRulePt(contentRows, {
-    ...{ compatibilityMode, depth, cellSpacingPt, widthType: tableWidth.type },
-    ...{ floating: float !== undefined, columnCount: columnWidthsPt.length },
+    compatibilityMode,
+    depth,
+    bidiVisual,
+    cellSpacingPt,
+    widthType: tableWidth.type,
+    floating: float !== undefined,
+    columnCount: columnWidthsPt.length,
   });
   const structureWidth =
     percentRulePt === undefined
@@ -831,6 +787,8 @@ function readTableRows(
     depth,
     bidiVisual,
     floating: float !== undefined,
+    legacyContentAlignment: legacyWidth !== undefined,
+    frameAlignment: float?.xSpec,
     cellSpacingPt,
     widthType: tableWidth.type,
     ...(tableWidth.type === 'dxa' ? { statedWidthPt: tableWidth.value } : {}),
@@ -842,6 +800,22 @@ function readTableRows(
     ...(textBox ? { textBox: true } : {}),
   };
   const sideRules = withSharedGridLineSideRules(contentRows, sideRuleShape);
+  // Modern AutoFit checks the outside edge of an inline table. Include
+  // w:tblInd and w:tblW (CT_TblWidth, ECMA-376 Part 1 §17.4.50 and §17.4.63)
+  // and both halves of a uniform w:tblBorders rule (CT_TblBorders, §17.4.38).
+  const leading = alignment === (bidiVisual ? 'right' : 'left');
+  const edge =
+    !float && !bidiVisual && hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
+      ? (leading ? Math.max(0, indentPt) : 0) + 2 * Math.abs(sideRules.outerRuleOffsetPt ?? 0)
+      : 0;
+  const pastTextColumn = tableWidthPastTextColumn({
+    tableWidth: placement.tableWidth,
+    textColumnPt: placement.contentWidthPt,
+    edge,
+    layoutFixed,
+    depth,
+    textBox,
+  });
   const contentOffset = legacyFixedTableContentOffset(
     table,
     tableStyle.tablePropertyNodes,
@@ -875,6 +849,15 @@ function readTableRows(
       cellSpacingPt,
     }
   );
+  const contentAligned =
+    legacyWidth === undefined ? shadedRows : shadedRows.map(withLegacyContentAlignment);
+  const splitLeadingRule =
+    (contentOffset !== undefined || legacyWidth !== undefined) &&
+    alignment === 'left' &&
+    !bidiVisual &&
+    collapsed &&
+    !float &&
+    !textBox;
   // Before mode 15 the table indent is part of the float's positioning frame. The bound of a
   // negative indent is the width of the columns as read here; a table that AutoFit widens
   // later keeps this bound.
@@ -893,7 +876,7 @@ function readTableRows(
       ...(statedOut.widths
         ? { statedColumnWidthsPt: visualOrder(statedOut.widths, bidiVisual) }
         : {}),
-      rows: legacyWidth === undefined ? shadedRows : shadedRows.map(withLegacyContentAlignment),
+      rows: splitLeadingRule ? contentAligned.map(withLegacyInnerRules) : contentAligned,
       ...(legacyWidth === undefined ? {} : { legacyContentAlignment: true as const }),
       ...(legacy?.trailingOuterEdge ? { legacyTrailingOuterEdge: true as const } : {}),
       ...(outerRuleOffsetPt === undefined ? {} : { outerRuleOffsetPt }),
@@ -921,6 +904,6 @@ function readTableRows(
 }
 import { physicalTableRows } from './table-content-borders.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
-import { claimsWithinGrid, leadingSkipPt, reachedGrid } from './table-reached-grid.ts';
+import { claimsWithinGrid, leadingSkipPt } from './table-reached-grid.ts';
 import { readStyleTableProperties } from './table-style-properties.ts';
 import { cellMarginMinimumsPt, spacingGapsBeforeColumns, visualOrder } from './table-column-fit.ts';

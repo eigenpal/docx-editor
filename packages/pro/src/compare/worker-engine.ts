@@ -70,6 +70,16 @@ export function createCompareWorkerEngine(
           fail('The compare worker sent a malformed message.');
           return;
         }
+        // Older workers ignore unknown options. Reject before the first progress
+        // callback so the editor can retry with its own engine and the original bytes.
+        if (
+          options.keepOriginalRevisions &&
+          message.type !== 'error' &&
+          message.supportsOriginalRevisions !== true
+        ) {
+          fail('The compare worker cannot confirm support for keeping original revisions.');
+          return;
+        }
         stopStartup();
         if (message.type === 'progress') {
           onProgress({ phase: message.phase, fraction: message.fraction });

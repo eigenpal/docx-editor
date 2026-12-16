@@ -1,0 +1,17 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "PDF export joined samples with straight segments along curved shape outlines.",
+  "after": "PDF export draws supported curves and includes their peaks in the paint clip.",
+  "reason": "Curve controls belong to the local drawing projection. Shared nodes, operations, saved rooms, and DOCX serialization stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/drawing-geometry-engine.test.ts",
+    "packages/core/src/layout/__tests__/inline-drawing-source.test.ts",
+    "packages/core/src/layout/__tests__/vector-shape-ink.test.ts",
+    "packages/docx-to-pdf/test/vector-shapes.test.ts",
+    "packages/pro/src/collaboration/__tests__/shape-resize-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/shape-format-peers.test.ts"
+  ],
+  "changeset": "pdf-shape-curves",
+  "migration": null
+}

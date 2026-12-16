@@ -1,11 +1,7 @@
 // Identity-stable producer strings for layout passes.
 //
-// The producer folds the content-control token in, and that token runs to kilobytes on a
-// control-heavy document. It reaches every section's prepass memo, break-cache key prefix
-// and session comparison — so the string OBJECT must stay stable while its content does,
-// or every one of those `===` checks degrades from a pointer check to a memcmp per section
-// per pass. The inputs are identity-stable when unchanged, so a hit is a handful of
-// pointer compares.
+// Document properties and TOC link styles can change measured text without
+// changing a paragraph. Keep those inputs compact in the section and break keys.
 
 import { sha256FontBytes } from '../store/package/sha256.ts';
 import { noteMarksCacheToken, type NoteMarkContext } from './note-projection.ts';
@@ -42,7 +38,7 @@ function controlProducerDigest(base: string | undefined, token: string): string 
   return `control-producer:v1:${baseDigest}:${tokenDigest}`;
 }
 
-/** The document producer with the control token folded in, identity-stable across passes. */
+/** The document producer with a projection token folded in, stable across passes. */
 export function producerWithControlContext(base: string | undefined, token: string): string {
   const slotIndex = controlProducerSlots.findIndex(
     (candidate) => candidate.base === base && candidate.token === token
@@ -52,7 +48,7 @@ export function producerWithControlContext(base: string | undefined, token: stri
     controlProducerSlots.push(slot);
     return slot.producer;
   }
-  // Control-heavy documents can have a multi-megabyte token. The producer reaches every
+  // A long TOC can have a large token. The producer reaches every
   // paragraph cache key (often more than once at different widths), so retain only its compact
   // collision-resistant digest there. The LRU avoids rehashing hot contexts; eviction affects
   // CPU only, never identity or incremental reuse.

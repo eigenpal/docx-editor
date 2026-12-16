@@ -17,7 +17,7 @@
 // footer, and an edit that changes the page count.
 
 import { describe, expect, test } from 'bun:test';
-import { documentOrder } from '../document-order.ts';
+import { documentOrder, documentOrderIndex } from '../document-order.ts';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
 import {
   createFixedMeasurer,
@@ -70,13 +70,16 @@ const filler = (count: number, tag = 'f') =>
   Array.from({ length: count }, (_, i) => `<w:p><w:r><w:t>${tag} ${i}</w:t></w:r></w:p>`).join('');
 
 /** Footer part carrying both PAGE and NUMPAGES so every finalize pass has real work. */
-function footerPart(): OoxmlPart {
+function footerPart(control = false): OoxmlPart {
   const field = (instr: string) =>
     `<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>${instr}</w:instrText>` +
     `<w:fldChar w:fldCharType="separate"/><w:t>0</w:t><w:fldChar w:fldCharType="end"/></w:r>`;
+  const count = control
+    ? `<w:sdt><w:sdtPr><w:id w:val="17"/></w:sdtPr><w:sdtContent>${field('NUMPAGES')}</w:sdtContent></w:sdt>`
+    : field('NUMPAGES');
   const result = readOoxmlPart(
     `<w:ftr xmlns:w="${W}"><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>${field('PAGE')}` +
-      `<w:r><w:t xml:space="preserve"> of </w:t></w:r>${field('NUMPAGES')}</w:p></w:ftr>`,
+      `<w:r><w:t xml:space="preserve"> of </w:t></w:r>${count}</w:p></w:ftr>`,
     { name: '/word/footer1.xml', contentType: 'app/xml' }
   );
   if (!result.ok) throw new Error(result.reason);
@@ -367,6 +370,79 @@ describe('single-section incremental reuse re-projects furniture page fields (#4
 });
 
 describe('headers and footers an edit leaves for later', () => {
+  test('a note adding one page does not replace every offscreen page after each edit', () => {
+    // The body pass has N pages. A w:endnote (CT_FtnEdn, §17.11.2)
+    // adds another before the host finishes NUMPAGES (§17.16.5.42).
+    const full = lay(partOf(filler(30) + tightSectPr), 1);
+    const count = full.pages.length;
+    expect(count).toBeGreaterThan(3);
+    const body = unfinalizedLayoutOf(
+      { ...full, pages: full.pages.slice(0, -1) },
+      fieldFooterRecord(footerPart())
+    );
+    const pass = (revision: number) =>
+      withFurnitureLater(
+        (index) => index > 0,
+        () => {
+          const shorter = finalizePageFieldProjection({ ...body, revision });
+          return finalizePageFieldProjection({
+            ...shorter,
+            pages: [...shorter.pages, full.pages[count - 1]!],
+          });
+        }
+      );
+    const first = completeFurniture(pass(1));
+    const second = completeFurniture(pass(2));
+    const third = completeFurniture(pass(3));
+    expect(third.revision).toBe(3);
+    for (let i = 1; i < count - 1; i++) {
+      const expected = `Page ${i + 1} of ${count}`;
+      expect(footerText(first, i)).toBe(expected);
+      expect(footerText(third, i)).toBe(expected);
+      expect(third.pages[i]).toBe(second.pages[i]);
+    }
+
+    // Removing the note makes the shorter count final. An intermediate
+    // page must never hide that change, even when its body did not move.
+    const visible = finalizePageFieldProjection(body);
+    for (let i = 0; i < count - 1; i++) {
+      expect(footerText(visible, i)).toBe(`Page ${i + 1} of ${count - 1}`);
+      expect(pageFurnitureStale(visible.pages[i]!, count - 1)).toBe(false);
+    }
+  });
+
+  test('footer controls cover all digits when the page count gains a digit', () => {
+    const furniture: PageFurniture = {
+      titlePage: false,
+      evenAndOddHeaders: false,
+      headers: new Map(),
+      footers: new Map([
+        ['default', layoutHeaderFooterStory(footerPart(true), CONTENT_WIDTH, measurer, 'test')],
+      ]),
+    };
+    const options = { measurer, producer: 'test', furniture };
+    const session = createLayoutSession();
+    const first = layoutSemanticDocument(partOf(filler(30) + tightSectPr), 1, {
+      ...options,
+      session,
+    });
+    expect(first.pages.length).toBeLessThan(10);
+    const body = partOf(filler(110) + tightSectPr);
+    const edited = completeFurniture(
+      withFurnitureLater(
+        (index) => index > 0,
+        () => layoutSemanticDocument(body, 2, { ...options, session })
+      )
+    );
+    const cold = layoutSemanticDocument(body, 2, options);
+    expect(cold.pages.length).toBeGreaterThanOrEqual(10);
+    expect(cold.pages[1]!.contentControls?.length).toBeGreaterThan(0);
+    expect(edited.pages.map((page) => page.contentControls)).toEqual(
+      cold.pages.map((page) => page.contentControls)
+    );
+    expect(edited.contentControls).toEqual(cold.contentControls);
+  });
+
   test('keep their numbers until completed, and the next pass takes the completed ones', () => {
     const furniture: PageFurniture = {
       titlePage: false,
@@ -472,6 +548,8 @@ test('completed footer projections retain body caret routes without retaining ol
   const id = paragraphFragmentsOf(before.pages.at(-1)!)[0]!.paragraphId;
   paragraphLinesFor(before, id);
   const order = documentOrder(before);
+  const index = documentOrderIndex(before);
+  expect([...index]).toEqual(order.map((paragraphId, i) => [paragraphId, i]));
   let lineReads = 0;
   const observed = before.pages
     .flatMap((page) => paragraphFragmentsOf(page))
@@ -491,6 +569,7 @@ test('completed footer projections retain body caret routes without retaining ol
   try {
     after = completeFurniture(before);
     expect(documentOrder(after)).toBe(order);
+    expect(documentOrderIndex(after)).toBe(index);
     expect(lineReads).toBe(0);
   } finally {
     for (const { fragment, descriptor } of observed)

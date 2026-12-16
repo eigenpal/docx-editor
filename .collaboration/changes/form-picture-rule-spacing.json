@@ -1,0 +1,17 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An inline picture rule could ignore its alignment. Some forms lost space around answer lines, page fields, or floating tables.",
+  "after": "Each editor uses the saved alignment and computes spacing from the document settings and object positions.",
+  "reason": "Each client computes geometry locally. The change preserves document content, selection offsets, operations, and stored room data. Older clients can show different line breaks.",
+  "tests": [
+    "packages/core/src/layout/__tests__/field-result-spacing.test.ts",
+    "packages/core/src/layout/__tests__/floating-table-earlier-float.test.ts",
+    "packages/core/src/layout/__tests__/floating-table-wrap-ownership.test.ts",
+    "packages/core/src/layout/__tests__/horizontal-rule.test.ts",
+    "packages/core/src/layout/__tests__/legacy-compressed-space-shrink.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-form-pagination.test.ts"
+  ],
+  "changeset": "balanced-form-answer-lines",
+  "migration": null
+}

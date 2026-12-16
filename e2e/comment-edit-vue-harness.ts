@@ -4,7 +4,7 @@ import { DocxEditorReview } from '../packages/pro/src/vue/DocxEditorReview';
 import { reviewModule } from '../packages/pro/src/index';
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 
-export async function mountCommentEditor(bytes: Uint8Array): Promise<Editor> {
+export async function mountCommentEditor(bytes: Uint8Array, customCard = false): Promise<Editor> {
   const host = document.createElement('div');
   host.className = 'docx-editor';
   document.body.replaceChildren(host);
@@ -15,6 +15,7 @@ export async function mountCommentEditor(bytes: Uint8Array): Promise<Editor> {
           DocxEditorRoot,
           {
             document: bytes,
+            fonts: [],
             modules: [reviewModule()],
             author: 'Demo Reviewer',
             onReady: resolve,
@@ -25,7 +26,19 @@ export async function mountCommentEditor(bytes: Uint8Array): Promise<Editor> {
                 DocxEditorViewport,
                 { style: { height: '100vh', width: '100%' } },
                 {
-                  default: () => [h(DocxEditorContent), h(DocxEditorReview)],
+                  default: () => [
+                    h(DocxEditorContent),
+                    customCard
+                      ? h(
+                          DocxEditorReview,
+                          {},
+                          {
+                            item: ({ item }: { item: { key: string } }) =>
+                              h('div', { 'data-card': item.key }, 'Late note'),
+                          }
+                        )
+                      : h(DocxEditorReview),
+                  ],
                 }
               ),
           }

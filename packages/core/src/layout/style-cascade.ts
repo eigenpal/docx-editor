@@ -1,5 +1,6 @@
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { applicationParagraphDefaults } from './application-paragraph-defaults.ts';
+import { linkedNormalStyle } from './linked-template-style.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDistributedSpacing } from './distributed-spacing.ts';
 import { themeCacheMaterial } from './theme-cache-material.ts';
@@ -35,11 +36,8 @@ import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { defaultParagraphStyleIdOf } from '../store/package/default-paragraph-style.ts';
 import { stableHash } from '../store/comparators/canonical.ts';
 import { rowEndMarkToken } from './row-end-mark-style.ts';
-import {
-  cjkTypographyFromSettings,
-  defaultsTypography,
-  type CjkTypographySettings,
-} from './cjk-typography.ts';
+import { defaultsTypography, type CjkTypographySettings } from './cjk-typography.ts';
+import { typographyUnderCompatibility } from './typography-compatibility.ts';
 import {
   indentTwips,
   paragraphAlignment,
@@ -113,6 +111,8 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * @internal
    */
   readonly textBesideBrokenFloatingTable?: true;
+  /** `w:suppressTopSpacing`: the line that opens a page drops exact and at-least top space. */
+  readonly suppressTopSpacing?: true;
   /** Legacy or explicitly disabled optional OpenType substitutions. */
   readonly disableOptionalLigatures?: true;
   /**
@@ -139,7 +139,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * unless it is the last line of its paragraph.
    */
   readonly pageBreakLinesStretch?: true;
-  /** Legacy: a justified line stretches a span-final U+00A0. */ readonly noBreakSpacesStretch?: true;
+  /** Legacy justification can stretch a U+00A0 at a run boundary. */ readonly noBreakSpacesStretch?: true;
   /** `w:splitPgBreakAndParaMark` in a legacy mode: the mark after a page break takes a line. @internal */
   readonly pageBreakMarkOnNextPage?: true;
   /** Explicit compatibility opt-in to the unmodified ISO table style hierarchy. */
@@ -484,15 +484,7 @@ export function buildStyleCascadeTable(
 ): StyleCascadeTable {
   // One read of the compatibility profile; the cache token folds every rule it turns on.
   const compatibility = compatibilityProfileFromSettings(settingsRoot);
-  let typography = cjkTypographyFromSettings(settingsRoot);
-  if (compatibility.has('lineEndPunctuationAtEveryAlignment'))
-    typography = Object.freeze({ ...typography, legacyLineEndPunctuation: true as const });
-  if (compatibility.has('alternateLineEndFit'))
-    typography = Object.freeze({ ...typography, alternateLineEndFit: true as const });
-  if (compatibility.has('noBreakSpaceJoinsSpaces'))
-    typography = Object.freeze({ ...typography, noBreakSpaceJoinsSpaces: true as const });
-  if (typography.balancedWidths && compatibility.has('balancedSpaceShrink'))
-    typography = Object.freeze({ ...typography, balancedSpaceShrink: true as const });
+  let typography = typographyUnderCompatibility(settingsRoot, compatibility);
   const ligaturesEnabled = compatibility.has('optionalLigatures');
   const ligatureCompatibility = ligaturesEnabled ? {} : { disableOptionalLigatures: true as const };
   const strictTableHierarchy = compatibility.has('strictTableStyleHierarchy');
@@ -549,13 +541,14 @@ export function buildStyleCascadeTable(
   };
   let defaultCharacterStyleId: string | null = null;
   let defaultTableStyleId: string | null = null;
+  const normal = linkedNormalStyle(settingsRoot, ligaturesEnabled);
   const definitions: (StyleDefinition & { isDefault: boolean })[] = [];
   let counted = 0;
   for (const child of stylesRoot.children) {
     if (!isElement(child) || child.localName !== 'style') continue;
     if (counted >= MAX_STYLE_DEFINITIONS) break;
     counted += 1;
-    const definition = readStyleDefinition(child);
+    const definition = readStyleDefinition(child, normal);
     if (!definition) continue;
     const { isDefault, ...style } = definition;
     // Last duplicate wins.
@@ -901,9 +894,10 @@ export function resolveParagraphLayoutInputs(
   // Content vs mark: with a styles table, `cascaded.runProperties` is content-only and
   // `markRunProperties` carries direct `w:pPr/w:rPr`. Without styles, there is no style
   // face to inherit — content stays empty and the mark props size empty lines alone.
-  const markOnly = propertiesOf(findRunProperties(pPr && isElement(pPr) ? pPr : undefined));
   const inheritedRunProperties = cascaded ? cascaded.runProperties : [];
-  const markRunProperties = cascaded ? cascaded.markRunProperties : markOnly;
+  const markRunProperties =
+    cascaded?.markRunProperties ??
+    propertiesOf(findRunProperties(pPr && isElement(pPr) ? pPr : undefined));
   const baseIndent = paragraphIndent(props);
   let hanging = 0;
   let firstLine = 0;

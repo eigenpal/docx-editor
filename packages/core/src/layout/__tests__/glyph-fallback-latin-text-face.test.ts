@@ -33,7 +33,7 @@ const faces: Record<string, Uint8Array> = {
   'Noto Sans Math': asset('NotoSansMath-Regular.ttf'),
   'Noto Sans Arabic': asset('NotoSansArabic-Regular.ttf'),
   'Times New Roman': asset('LiberationSerif-Regular.ttf'),
-  'Twemoji Mozilla': asset('TwemojiMozilla.ttf'),
+  'Twemoji Mozilla': face('../../../../fonts/test/emoji/TwemojiMozilla.ttf'),
 };
 const request = (family: string) => ({ family, weight: 400, style: 'normal' as const });
 const fonts = createFontResourceSnapshot({

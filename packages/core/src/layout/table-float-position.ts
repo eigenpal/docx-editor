@@ -77,6 +77,25 @@ export function positionedTablesByAnchor(
 }
 
 /** Resolve each sheet-positioned table to the next regular paragraph in document order. */
+/**
+ * The paragraph before `before`. A page-positioned table after a section's mark has no next
+ * paragraph in its section (`continuous-section-sheet.ts`); it anchors on the mark instead.
+ */
+function previousParagraphId(
+  blocks: readonly PositionableBlock[],
+  before: number
+): string | undefined {
+  for (let index = before - 1; index >= 0; index -= 1) {
+    const block = blocks[index]!;
+    if (
+      block.kind === 'paragraph' &&
+      !block.props.some((property) => property.localName === 'framePr')
+    )
+      return block.paragraph.id;
+  }
+  return undefined;
+}
+
 export function positionedTableAnchors(
   blocks: readonly PositionableBlock[],
   contentWidth: number,
@@ -116,7 +135,9 @@ export function positionedTableAnchors(
       nextFlowId = block.table.id;
       continue;
     }
-    const anchorId = float.vertAnchor === 'text' ? nextFlowId : nextParagraphId;
+    const anchorId =
+      (float.vertAnchor === 'text' ? nextFlowId : nextParagraphId) ??
+      (float.vertAnchor === 'text' ? undefined : previousParagraphId(blocks, sourceIndex));
     if (!anchorId) continue;
     result.push({
       table: block.table,
@@ -248,6 +269,11 @@ export function positionedTableFlow(
       for (const zone of zones) {
         const band = zone.verticalBand;
         if (zone.sourceKind !== 'table') continue;
+        // A page-positioned w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57)
+        // can enter immediate placement beside another object. Its own square
+        // wrap zone from the previous pass constrains the following lines,
+        // not the cursor that places their table.
+        if (zone.input.mode === 'square' && zone.drawingNodeId === `table:${tableId}`) continue;
         if (zone.pageFramedBand !== true && (zone.anchorParagraphId !== tableId || ordinary))
           continue;
         if (band.y <= start + 0.001 && band.y + band.height > start) start = band.y + band.height;

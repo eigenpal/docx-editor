@@ -1,0 +1,10 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A caret move could use stale text positions and place the next syllable after a picture.",
+  "after": "Caret moves use the committed text positions before the next insertion.",
+  "reason": "Peers receive standard text insertions at the intended offsets. The room format and operation semantics stay the same.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-picture-composition.test.ts"],
+  "changeset": "ime-navigation-before-picture",
+  "migration": null
+}
