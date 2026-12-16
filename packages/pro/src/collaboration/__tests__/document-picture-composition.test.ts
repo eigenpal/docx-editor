@@ -219,3 +219,42 @@ test('a syllable inserted after ArrowLeft stays before the picture on both peers
   const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
   expect(text(reopened)).toBe('카부노\uFFFCtai');
 });
+
+test('a remote picture deletion cannot turn ignored composition into shared text', async () => {
+  const peers = await harness.pair(zipDocument(`<w:p><w:r><w:t>abc</w:t></w:r>${PICTURE}</w:p>`));
+  const { alice, bob, converge, text } = attachPair(peers);
+  const surface = alice.editor.surface!;
+  const picture = surface
+    .layout()
+    .pages[0]!.fragments.flatMap((fragment) =>
+      'lines' in fragment ? fragment.lines.flatMap((line) => line.drawings ?? []) : []
+    )[0]!;
+  const pages = alice.container.querySelector<HTMLElement>('.docx-pages')!;
+  pages.focus();
+  expect(surface.selectDrawing(picture.drawingNodeId, picture.paragraphId)).toBe(true);
+  pages.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  const selection = document.getSelection()!;
+  const node = selection.focusNode as Text;
+  node.insertData(selection.focusOffset, '가');
+  pages.dispatchEvent(
+    new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText' })
+  );
+  expect(pages.querySelector('.layout-run')!.textContent).toBe('abc');
+
+  caret(bob.editor, 4);
+  bob.editor.surface!.deleteBackward();
+  converge();
+  expect(text(alice)).toBe('abc');
+  pages.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '가' }));
+  surface.flushPendingInput();
+  converge();
+  expect(text(bob)).toBe('abc');
+  expect(pages.textContent).toBe('abc');
+  expect(bob.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(alice)).toBe('abc\uFFFC');
+  expect(bob.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  const reopened = mount({ document: new Uint8Array(await alice.editor.save()) });
+  expect(text(reopened)).toBe('abc');
+});

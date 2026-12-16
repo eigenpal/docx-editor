@@ -207,7 +207,7 @@ The pages keep the keyboard while a drawing is selected. The selection frame tak
 - On a floating drawing (`wp:anchor`), the arrow keys move the drawing by 1 point, or by 10 points with **Shift**.
 - **Alt** with an arrow key resizes the drawing. Hold the keys to keep resizing it.
 - **Delete** and **Backspace** delete the drawing.
-- A selected picture ignores a typed character, **Enter**, and text from an input method or a dead key. The picture stays selected, so the next key still acts on it. To type beside the picture, press an arrow key first.
+- A selected picture ignores a typed character, **Enter**, and text from an input method or a dead key. The picture stays selected and no temporary text appears. To type beside an inline picture, press an arrow key first.
 - Typed text on a selected text box goes after the text of the box. The caret stays in the box. **Enter** puts the caret after the text of the box and types nothing.
 - A read-only document ignores typed text.
 - **Tab** moves the keyboard to the selection frame, and from there to its resize handles.
@@ -217,7 +217,7 @@ Pasted text, a copied drawing, and a pasted image file replace an inline drawing
 
 A picture that you insert or paste at such a drawing replaces it too. A drop at a drawing's position replaces it only when you selected that drawing.
 
-Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. The browser composes there: a text box takes the composed text, and the pages drop it while a picture is selected.
+Chrome of your own can call `leaveDrawingByOverlayKey(editor, event)` from `@docx-editor.dev/core/editor` to give these keys to the text. For keys typed in the pages, ask `overlayTakesPageKeys(editor)` first: it is `true` only while the reader has a drawing selected as an object. Cancel the event when it returns `handled`. When it returns `composing`, the pages have the keyboard, so let the event continue. A text box takes the composed text. A selected picture ignores it without showing a preview.
 
 ## Read, resize, and replace embedded objects
 
