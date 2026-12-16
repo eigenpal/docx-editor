@@ -88,9 +88,9 @@ The local commit hook checks the format branch when your topic branch tracks `or
 
 A squash keeps the reviewed files but drops the merge parent from `main`. A direct pull request from the format branch can then conflict with changes already in the batch.
 
-1. Record the integration pull request number, its tested head, and its squash commit on `collaboration-format-next`.
-2. After the release interval, fetch the tested head. Verify the commit ID and compare its files with the squash commit. Stop if either check fails.
-3. Create a promotion branch from the tested head. Merge the format branch to include later fixes, then merge the latest `main`. Review any conflicts. Never replace one branch with the other.
+1. Find the latest pull request that merged `main` into `collaboration-format-next`. Record its number, final tested commit, and squash commit.
+2. After the release interval, fetch the tested commit. Compare it with that specific squash commit, even if later fixes landed. If the files differ, check the recorded IDs. Resolve genuine differences in a reviewed integration before proceeding.
+3. Create a promotion branch from the tested commit. Merge the format branch to include later fixes, then merge the latest `main`. Review any conflicts. Never replace one branch with the other.
 
 ```bash
 # Run this script with integration_pr, tested_head, and squash_commit set.
@@ -107,6 +107,8 @@ git diff --stat origin/main...HEAD
 ```
 
 Check the changes against `main`. Confirm that the release notes contain only pending changes. Run `bun run collaboration:check --base origin/main --target main`, rebuild the packages, and run `bun run collaboration:test --all`. Open the promotion pull request against `main` after these checks pass. The release workflow checks the interval again.
+
+After GitHub squashes the promotion into `main`, check for changes that landed on the format branch during review. Preserve those commits before starting the next batch. Base the next `collaboration-format-next` branch on the promoted `main` commit. Reapply pending changes through review and check the new format against the published catalog.
 
 #### Release a format change early
 
