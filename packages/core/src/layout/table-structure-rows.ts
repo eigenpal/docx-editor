@@ -13,6 +13,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { hiddenRowCollapses } from './table-hidden-row.ts';
+import { rowMarginFields } from './table-row-record-fields.ts';
 import { readConditionalCellBorders, resolveCellBorders } from './conditional-cell-borders.ts';
 import {
   revisionCellMetadata,
@@ -639,6 +640,9 @@ function resolveRow(
   const rowRevisionDate = rowRevision && wmlRevisionAttribute(rowRevision, 'date');
   const row: SemanticTableRow = {
     id: rowNode.id,
+    // raiseRowMargins gives all cells the same bottom margin. Keep it before
+    // w:vMerge (CT_VMerge, ECMA-376 Part 1 §17.4.84) gives a head the last row's margin.
+    ...rowMarginFields(cells[0]?.margins.bottom),
     ...(rowRevisionKind ? { revisionKind: rowRevisionKind } : {}),
     ...(rowRevisionId !== undefined ? { revisionId: rowRevisionId } : {}),
     ...(rowRevisionAuthor !== undefined ? { revisionAuthor: rowRevisionAuthor } : {}),

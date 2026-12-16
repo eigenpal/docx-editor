@@ -159,6 +159,12 @@ async function hoverEdge(
     [kind, options ?? {}] as const
   );
   expect(point).not.toBeNull();
+  if (kind === 'divider' || kind === 'right-edge') {
+    await page.mouse.move(point!.x + 4, point!.y);
+    await expect(
+      page.locator('.docx-table-divider-handle, .docx-table-edge-handle-right')
+    ).toHaveCount(0);
+  }
   await page.mouse.move(point!.x, point!.y);
   if (kind === 'insert-row' || kind === 'insert-column') {
     const selector = kind === 'insert-row' ? '.docx-table-insert-row' : '.docx-table-insert-column';

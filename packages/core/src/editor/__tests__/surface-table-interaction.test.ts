@@ -260,6 +260,76 @@ describe('surface table interaction furniture', () => {
     surface.destroy();
   });
 
+  test('hover matches the six CSS pixel handle at different zoom levels', () => {
+    for (const scale of [0.6, 1, 4 / 3, 2]) {
+      const { pages, surface, furniture } = mount(TABLE, scale);
+      const table = tableOnPage(surface.layout());
+      const row = table.rows[0]!;
+      const move = (x: number, y: number) =>
+        pages.dispatchEvent(
+          pointerAtPageContent(surface, pages, 0, x, y, 'pointermove', {}, scale)
+        );
+      for (const side of [-1, 1]) {
+        for (const edge of table.columnEdges.slice(1)) {
+          const y = row.box.y + row.box.height / 2;
+          move(table.box.x + edge + (side * 2) / scale, y);
+          expect((furniture.firstElementChild as HTMLElement)?.style.cursor).toBe('col-resize');
+          move(table.box.x + edge + (side * 4) / scale, y);
+          expect(furniture.childElementCount).toBe(0);
+        }
+        const x = table.box.x + table.box.width / 4;
+        move(x, row.box.y + row.box.height + (side * 2) / scale);
+        expect((furniture.firstElementChild as HTMLElement)?.style.cursor).toBe('row-resize');
+        move(x, row.box.y + row.box.height + (side * 4) / scale);
+        expect(furniture.childElementCount).toBe(0);
+      }
+      surface.destroy();
+    }
+  });
+
+  // ECMA-376 Part 1 w:gridCol (CT_TblGridCol, 17.4.16) in a fixed table
+  // (w:tblLayout, CT_TblLayoutType, 17.4.52). The questionnaire uses 113 and 1247 twips.
+  test('a narrow column never pulls the guide past the pointer or against the drag', () => {
+    for (const [left, right, edge, direction] of [
+      [113, 1247, 1, 1],
+      [1247, 113, 1, -1],
+      [1247, 113, 2, 1],
+    ] as const) {
+      const { pages, surface, furniture } = mount(
+        '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+          `<w:gridCol w:w="${left}"/><w:gridCol w:w="${right}"/></w:tblGrid>` +
+          tr(tc(p('')) + tc(p(''))) +
+          '</w:tbl>'
+      );
+      const table = tableOnPage(surface.layout());
+      const x = table.box.x + table.columnEdges[edge]!;
+      const y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
+      const drag = (distance: number, expected: number) => {
+        pages.dispatchEvent(pointer('pointermove', x, y));
+        const handle = furniture.firstElementChild!;
+        expect(handle).not.toBeNull();
+        handle.dispatchEvent(pointer('pointerdown', x, y));
+        const preview = () =>
+          parseFloat(
+            furniture.querySelector<HTMLElement>('.docx-table-resize-preview')!.style.left
+          );
+        const start = preview();
+        document.dispatchEvent(pointer('pointermove', x + distance, y, { buttons: 1 }));
+        expect(preview() - start).toBeCloseTo(expected, 3);
+        document.dispatchEvent(pointer('pointerup', x + distance, y));
+        expect(
+          tableOnPage(surface.layout()).columnEdges[edge]! - table.columnEdges[edge]!
+        ).toBeCloseTo(expected, 3);
+      };
+      const revision = surface.layout().revision;
+      drag(-direction * 6, 0);
+      drag(direction * 6, 0);
+      expect(surface.layout().revision).toBe(revision);
+      drag(direction * 15, direction * 15);
+      surface.destroy();
+    }
+  });
+
   test('a narrow fixed grid hides an immovable divider but keeps the outer edge', () => {
     // The questionnaire uses 56 and 120 twips for adjacent grid columns.
     const xml = TABLE.replace('<w:tbl>', '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>')
@@ -355,6 +425,47 @@ describe('surface table interaction furniture', () => {
     }
   });
 
+  test.each(['separate cells', 'a vertical merge'])(
+    'row drags count the bottom margin once with %s',
+    (shape) => {
+      const merged = shape === 'a vertical merge';
+      // A merged cell takes the bottom margin of the last row for its content.
+      // The resized row keeps its own 120-twip margin in both cases.
+      const head = merged
+        ? '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>' + p('Address') + '</w:tc>'
+        : tc(p('Address'));
+      const next = merged
+        ? '<w:tc><w:tcPr><w:vMerge/><w:tcMar><w:bottom w:type="dxa" w:w="260"/></w:tcMar></w:tcPr><w:p/></w:tc>'
+        : tc(p('A'));
+      const mounted = mount(
+        '<w:tbl><w:tblPr><w:tblCellMar><w:bottom w:type="dxa" w:w="40"/></w:tblCellMar></w:tblPr>' +
+          '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+          '<w:tr><w:trPr><w:trHeight w:hRule="atLeast" w:val="720"/></w:trPr>' +
+          head +
+          '<w:tc><w:tcPr><w:tcMar><w:bottom w:type="dxa" w:w="120"/></w:tcMar></w:tcPr>' +
+          p('Notes') +
+          '</w:tc></w:tr>' +
+          tr(next + tc(p('B'))) +
+          '</w:tbl>'
+      );
+      const { surface, pages, furniture } = mounted;
+      for (const distance of [9, 6, -6]) {
+        const table = tableOnPage(surface.layout());
+        const row = table.rows[0]!;
+        const x = table.box.x + table.box.width / 4;
+        const y = row.box.y + row.box.height;
+        pages.dispatchEvent(pointer('pointermove', x, y));
+        const handle = furniture.querySelector('.docx-table-row-divider-handle')!;
+        handle.dispatchEvent(pointer('pointerdown', x, y));
+        document.dispatchEvent(pointer('pointermove', x, y + distance, { buttons: 1 }));
+        document.dispatchEvent(pointer('pointerup', x, y + distance));
+        const resized = tableOnPage(surface.layout()).rows[0]!;
+        expect(resized.box.height - row.box.height).toBeCloseTo(distance, 3);
+      }
+      surface.destroy();
+    }
+  );
+
   test('a row dragged above its own top keeps a minimum height and can be dragged back', () => {
     const mounted = mount(TABLE);
     const rowHeightTwips = (rowId: string): number => {
@@ -404,7 +515,7 @@ describe('surface table interaction furniture', () => {
     const row = table.rows[1]!;
     const x = table.box.x + table.box.width / 4;
     const bottom = row.box.y + row.box.height;
-    // Within 4pt of the row above's divider too, except for the spacer's last point.
+    // Grab the bottom of the spacer, outside the previous divider's hit area.
     mounted.pages.dispatchEvent(pointer('pointermove', x, bottom - 0.5));
     const handle = mounted.furniture.querySelector<HTMLElement>('.docx-table-row-divider-handle');
     expect(handle).not.toBeNull();

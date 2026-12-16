@@ -166,6 +166,18 @@ describe('column drag in an autofit table', () => {
     expect(paintedTwips(tableFragment(mounted.surface).columnEdges)[2]).toBe(painted[2]);
   });
 
+  test('widening a narrow column starts at its painted edge', async () => {
+    const mounted = mount(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="113"/><w:gridCol w:w="1247"/></w:tblGrid>' +
+        `<w:tr>${tc('', 113)}${tc('Notes', 1247)}</w:tr></w:tbl>`
+    );
+    const painted = paintedTwips(tableFragment(mounted.surface).columnEdges);
+    expect(painted[0]!).toBeLessThan(300);
+    const plan = await dragDivider(mounted, 1, 15);
+    expect(plan.ok).toBe(true);
+    expect(storedTable(mounted.surface).grid).toEqual([painted[0]! + 300, painted[1]! - 300]);
+  });
+
   test('a right-to-left table maps the painted widths to grid order', async () => {
     const mounted = mount(table('<w:bidiVisual/>'));
     const physical = paintedTwips(tableFragment(mounted.surface).columnEdges);

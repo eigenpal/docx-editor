@@ -190,7 +190,7 @@ function rowHasBoundaryAt(row: TableRowFragmentRecord, edgeIndex: number): boole
   );
 }
 
-const DIVIDER_HIT_PX = 4;
+const DEFAULT_DIVIDER_RADIUS_PT = 4;
 const INSERT_ROW_BAND_PX = 6;
 /** Matches `paintInsertControl` column furniture offset above the table top. */
 const INSERT_COLUMN_BAND_PX = 14;
@@ -431,7 +431,8 @@ function tableLocalPoint(
   occ: TableInteractionOccurrence,
   sheetX: number,
   sheetY: number,
-  pageOffsetX: number
+  pageOffsetX: number,
+  dividerRadiusPt: number
 ): { readonly x: number; readonly y: number } | null {
   const page = layout.pages[occ.pageIndex];
   if (!page) return null;
@@ -448,10 +449,10 @@ function tableLocalPoint(
   const localX = contentX - table.box.x;
   const localY = contentY - table.box.y;
   if (
-    localX < -DIVIDER_HIT_PX ||
+    localX < -dividerRadiusPt ||
     localY < -INSERT_COLUMN_BAND_PX ||
-    localX > table.box.width + DIVIDER_HIT_PX ||
-    localY > table.box.height + INSERT_ROW_BAND_PX
+    localX > table.box.width + dividerRadiusPt ||
+    localY > table.box.height + Math.max(INSERT_ROW_BAND_PX, dividerRadiusPt)
   ) {
     return null;
   }
@@ -462,19 +463,20 @@ function dividerHit(
   index: TableInteractionIndex,
   occ: TableInteractionOccurrence,
   localX: number,
-  localY: number
+  localY: number,
+  dividerRadiusPt: number
 ): TableInteractionHit | null {
   if (occ.row.isHeaderRepeat) return null;
   const table = occ.table;
   const rowBottom = occ.row.box.y - table.box.y + occ.row.box.height;
   const nearColumnEdge = table.columnEdges
     .slice(1)
-    .some((edgeX) => Math.abs(localX - edgeX) <= DIVIDER_HIT_PX);
+    .some((edgeX) => Math.abs(localX - edgeX) <= dividerRadiusPt);
   if (
     !nearColumnEdge &&
     localX >= 0 &&
     localX <= table.box.width &&
-    Math.abs(localY - rowBottom) <= DIVIDER_HIT_PX
+    Math.abs(localY - rowBottom) <= dividerRadiusPt
   ) {
     return {
       kind: 'rowDivider',
@@ -500,7 +502,7 @@ function dividerHit(
   if (merged?.rtl) return null;
   for (let edgeIndex = 1; edgeIndex < table.columnEdges.length - 1; edgeIndex += 1) {
     const edgeX = table.columnEdges[edgeIndex]!;
-    if (Math.abs(localX - edgeX) > DIVIDER_HIT_PX) continue;
+    if (Math.abs(localX - edgeX) > dividerRadiusPt) continue;
     if (merged && !rowHasBoundaryAt(occ.row, edgeIndex)) continue;
     const left = merged
       ? (merged.ids.get(edgeIndex - 1) ?? null)
@@ -522,7 +524,7 @@ function dividerHit(
     };
   }
   const rightEdge = table.columnEdges.at(-1)!;
-  if (Math.abs(localX - rightEdge) <= DIVIDER_HIT_PX) {
+  if (Math.abs(localX - rightEdge) <= dividerRadiusPt) {
     const lastCol = table.columnEdges.length - 2;
     const gridColumnId = gridColumnIdAt(occ.row, lastCol);
     if (!gridColumnId) return null;
@@ -556,7 +558,8 @@ export function findTableInteractionAt(
   sheetY: number,
   layout: SemanticLayout,
   pageOffsetX = 0,
-  pageIndexHint?: number
+  pageIndexHint?: number,
+  dividerRadiusPt = DEFAULT_DIVIDER_RADIUS_PT
 ): TableInteractionHit | null {
   const pageIndex = pageIndexHint ?? pageAtY(layout, sheetY);
   const offsetX = pageIndex >= 0 ? pageOffsetX : 0;
@@ -581,11 +584,11 @@ export function findTableInteractionAt(
 
   for (const occ of index.occurrences) {
     if (pageIndex >= 0 && occ.pageIndex !== pageIndex) continue;
-    const local = tableLocalPoint(layout, occ, sheetX, sheetY, offsetX);
+    const local = tableLocalPoint(layout, occ, sheetX, sheetY, offsetX, dividerRadiusPt);
     if (!local) continue;
 
     consider(
-      dividerHit(index, occ, local.x, local.y) ?? {
+      dividerHit(index, occ, local.x, local.y, dividerRadiusPt) ?? {
         kind: 'tableBody',
         pageIndex: occ.pageIndex,
         sourceRevision: index.sourceRevision,

@@ -2254,9 +2254,9 @@ a.docx-hyperlink:focus-visible {
   * LAYOUT TABLE COLUMN RESIZE
   * ============================================================================ */
 
-.docx-editor .layout-table-resize-handle[data-active='true']::after,
-.docx-editor .layout-table-edge-handle-right[data-active='true']::after,
-.docx-editor .layout-table-row-resize-handle[data-active='true']::after {
+.docx-editor .layout-table-resize-handle[data-active='true']:hover::after,
+.docx-editor .layout-table-edge-handle-right[data-active='true']:hover::after,
+.docx-editor .layout-table-row-resize-handle[data-active='true']:hover::after {
   content: '';
   position: absolute;
   background-color: var(--doc-primary);
@@ -2264,8 +2264,8 @@ a.docx-hyperlink:focus-visible {
   pointer-events: none;
 }
 
-.docx-editor .layout-table-resize-handle[data-active='true']::after,
-.docx-editor .layout-table-edge-handle-right[data-active='true']::after {
+.docx-editor .layout-table-resize-handle[data-active='true']:hover::after,
+.docx-editor .layout-table-edge-handle-right[data-active='true']:hover::after {
   top: 0;
   bottom: 0;
   left: 50%;
@@ -2273,7 +2273,7 @@ a.docx-hyperlink:focus-visible {
   transform: translateX(-50%);
 }
 
-.docx-editor .layout-table-row-resize-handle[data-active='true']::after {
+.docx-editor .layout-table-row-resize-handle[data-active='true']:hover::after {
   top: 50%;
   right: 0;
   left: 0;

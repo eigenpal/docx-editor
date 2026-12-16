@@ -552,7 +552,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Insert, delete, move, or resize rows and columns, with resize guides on hover and drag. Repeating headers can limit row moves, and merged cells can limit row moves, resizing, and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
+      'Insert, delete, move, or resize rows and columns, with resize guides only on draggable edges. Repeating headers can limit row moves, and merged cells can limit row moves, resizing, and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',
