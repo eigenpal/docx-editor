@@ -154,7 +154,7 @@ export function relativeReferenceReader(
         if (!page) return null;
         const host = pageRefHost(page);
         const number = formatPageNumber(host.pageNumber, host.format);
-        return number ? words[2].replace('%', () => number) : null;
+        return number ? words[2].replaceAll('%', () => number) : null;
       }
     }
     return start < 0 ? words[1] : words[0];
