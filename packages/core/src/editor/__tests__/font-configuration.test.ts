@@ -1,5 +1,8 @@
 import { expect, spyOn, test } from 'bun:test';
 import { EditorFontError, type FontConfiguration } from '@docx-editor.dev/core/contracts/editor';
+import { fontDiagnosticCode } from '../diagnostic-codes.ts';
+import { reportEditorFontError } from '../editor-diagnostics.ts';
+import { harfBuzzScriptUnavailableDiagnostic } from '../../layout/harfbuzz-wasm-binary.ts';
 import {
   FontResolutionError,
   HarfBuzzShapingError,
@@ -610,6 +613,48 @@ test('the shaper-failure console warning fires once, and only for the whole-docu
     expect(error).toHaveBeenCalledTimes(1);
   } finally {
     error.mockRestore();
+    resetFontFailureWarningForTests();
+  }
+});
+
+test('a missing shaper script warns once unless the host handles the failure', () => {
+  const cause = new Error('Failed to fetch https://app.example/shaper.js?key=private-value');
+  const failure = toEditorFontError(
+    new HarfBuzzShapingError('notInitialized', {
+      diagnostic: harfBuzzScriptUnavailableDiagnostic(cause),
+      cause,
+    })
+  );
+  const codes: Array<string | undefined> = [];
+  const host = {
+    config: {},
+    events: { hasErrorHandlers: () => false, emitError: () => {} },
+    diagnostics: { fontFailed: (code: string | undefined) => codes.push(code) },
+  };
+  resetFontFailureWarningForTests();
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const reports: EditorFontError[] = [];
+    reportEditorFontError(failure, {
+      ...host,
+      config: { onFontError: (error) => reports.push(error) },
+    });
+    reportEditorFontError(failure, {
+      ...host,
+      events: { ...host.events, hasErrorHandlers: () => true },
+    });
+    expect(reports).toEqual([failure]);
+    expect(log).not.toHaveBeenCalled();
+    reportEditorFontError(failure, host);
+    reportEditorFontError(failure, host);
+    expect(log).toHaveBeenCalledTimes(1);
+    const message = String(log.mock.calls[0]?.[0]);
+    expect(message).toContain('text shaper JavaScript');
+    expect(message).not.toContain('private-value');
+    expect(message).not.toContain('setHarfBuzzWasmUrl');
+    expect(codes.map(fontDiagnosticCode)).toEqual(Array(4).fill('font.shaper-unavailable'));
+  } finally {
+    log.mockRestore();
     resetFontFailureWarningForTests();
   }
 });

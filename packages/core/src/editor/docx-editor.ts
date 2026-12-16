@@ -206,11 +206,7 @@ import {
   sampleFontShapingOptions,
   toEditorFontError,
 } from './font-configuration.ts';
-import {
-  normalizeFontResolverResult,
-  type FontConfigurationBase,
-  type FontConfigurationFragment,
-} from './font-composition.ts';
+import { normalizeFontResolverResult, type FontConfigurationBase } from './font-composition.ts';
 import { splitDeferredAnswer } from '../layout/font-deferred.ts';
 import { createEditorFallbackFonts } from './shared-fallback-fonts.ts';
 import {
@@ -528,7 +524,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const target = preparedFontSession ? { session: preparedFontSession } : surface;
       lateFonts.settle(late); // quietly; every install exit announces below, refused or thrown
       try {
-        if (target) await resolveDocumentFonts(loadSeq, target, request, late?.full);
+        if (target) await resolveDocumentFonts(loadSeq, target, request, late);
       } finally {
         if (late && !destroyed) (bump(), emitSelectionChange());
         considerLocalFonts();
@@ -1138,7 +1134,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     seq: number,
     mounted: { readonly session: preparedOpen.FontSession },
     asked: LiveFontRequest,
-    late?: FontConfigurationFragment
+    delivery?: LateFontDelivery
   ): Promise<void> {
     const lifetime = fontLifetime.capture();
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
@@ -1157,9 +1153,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     };
     const configured = configuredFonts;
     const embedded = mounted.session.embeddedFonts();
-    // The zero-config, nothing-embedded common case does NO font work at all: no
     if (!configured && embedded.length === 0 && localFonts.sources().length === 0) return;
-    if (late && lateFacesInstalled(late, resolvedFontConfiguration)) return;
+    const late = delivery?.full;
+    if (late && lateFacesInstalled(late, resolvedFontConfiguration)) {
+      // The next batch can contain new faces even when this batch adds none.
+      const { now, later } = splitDeferredAnswer(late);
+      if (later) lateFonts.track(later, now, lifetime.generation, current, delivery?.step);
+      return;
+    }
     if (!late && !resolvedFontConfiguration) initializeHarfBuzz().catch(() => {});
     fontsResolving = true;
     bump();
@@ -1190,7 +1191,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       if (stale()) return;
       const failedFaces = failedFontFaces(raw, reportOnce); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
-      if (later) lateFonts.track(later, raw, lifetime.generation, current);
+      if (later) lateFonts.track(later, raw, lifetime.generation, current, delivery?.step);
       if (
         embedded.length + localFonts.sources().length === 0 &&
         (!hostExplicit || (raw?.supportedFamilies?.length && !normalizeFontResolverResult(raw)))

@@ -129,7 +129,7 @@ async function bundle(name, splitRoute) {
               requestAnimationFrame(function firstEditableFrame() {
                 const snapshot = editor.snapshot();
                 const page = root.querySelector('.docx-page');
-                if (snapshot.isOpening || !page?.getBoundingClientRect().height ||
+                if (snapshot.isOpening || !snapshot.editable || !page?.getBoundingClientRect().height ||
                     root.querySelector('.docx-editor__loading[role="status"]') ||
                     ${name !== 'core'} && !root.querySelector('.docx-toolbar')?.getBoundingClientRect().height ||
                     ${!!sample && !splitRoute} && !page.querySelector('[data-paragraph-id][data-start]')?.getBoundingClientRect().height) {

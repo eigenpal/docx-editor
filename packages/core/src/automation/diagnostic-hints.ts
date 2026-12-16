@@ -199,7 +199,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'The tracked change no longer exists, usually because it was resolved already. Read the review items again.',
 
   'font.shaper-unavailable':
-    'The text shaper did not load, so text is measured with fallback metrics. Check that your bundler serves the HarfBuzz WebAssembly file.',
+    'The text shaper did not load. The editor uses fallback metrics. Check that your deployment serves the editor scripts and the HarfBuzz WebAssembly file.',
   'font.load-failed':
     'A font face could not be loaded. The editor uses a substitute. Check the font source URL and its CORS headers.',
   'font.missing':
