@@ -3,14 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// One participant proposes deleting a range that holds an inline content control whole, so the
-// control goes inside one w:del. At the same time the other participant types inside the
-// control, as ordinary text or as a suggestion. The typed text stays in the one control and
-// joins the proposed deletion: a reject restores it in the control, an accept removes it with
-// the control. The control never splits into copies with one w:id. Both replicas converge in
-// either client order, through live decisions on either peer, undo and redo on either peer,
-// a reconnect, a range across paragraphs, and save and reopen.
-import { afterAll, expect, mock, test } from 'bun:test';
+// A concurrent insert inside w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) survives
+// the w:del (CT_RunTrackChange, §17.13.5.14). The deletion moves inside w:sdtContent
+// (CT_SdtContentRun, §17.5.2.36). Both peers keep a single control after accepting it.
+import { afterAll, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import * as Y from 'yjs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -19,21 +15,6 @@ import { DocxEditor, type RequestContext } from '@docx-editor.dev/editor-api/bro
 import { collaborationModule, reviewModule } from '../../index';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support';
 import { packageFingerprint } from './document-support';
-import * as strikes from '../document/paragraph-text-strikes.ts';
-
-// A released writer records what every strike saw. While `releasedWriter` is set, this
-// replica's writer does the same, so one room holds strikes of both writers.
-let releasedWriter = false;
-const RECORDED: ReadonlySet<string> = new Set();
-const writer = { ...strikes };
-mock.module('../document/paragraph-text-strikes.ts', () => ({
-  ...writer,
-  withUnrecordedStrikes: ((entries) =>
-    releasedWriter
-      ? entries.map((entry) => ({ ...entry, unrecorded: RECORDED }))
-      : writer.withUnrecordedStrikes(entries)) as typeof writer.withUnrecordedStrikes,
-}));
-
 const registered = !GlobalRegistrator.isRegistered;
 if (registered) GlobalRegistrator.register();
 afterAll(() => {
@@ -228,9 +209,9 @@ async function expectDecisions(
 }
 
 const REJECTED = 'Head ClaXYZuse tail\rNext words';
-/** The control, with the typed text in it, inside one deletion. */
-const STRUCK_CONTROL = /<w:del [^>]*>(?:(?!<\/w:del>).)*<w:sdt>(?:(?!<\/w:del>).)*ClaXYZuse/;
-const ACCEPTED = 'Heaail\rNext words';
+const STRUCK_CONTROL =
+  /<w:sdtContent><w:del [^>]*>.*Cla.*<\/w:del>.*XYZ.*<w:del [^>]*>.*use.*<\/w:sdtContent>/;
+const ACCEPTED = 'HeaXYZail\rNext words';
 
 for (const order of Object.keys(ORDERS) as Order[])
   for (const suggesting of [false, true])
@@ -244,12 +225,12 @@ for (const order of Object.keys(ORDERS) as Order[])
           await r.concurrently(propose, typeInControl(suggesting));
           await converged(r);
           const xml = await mainXml(r.peers[1]!.editor);
-          // The control stays inside the one deletion, with the typed text in it.
-          expect(xml).toMatch(/<w:del [^>]*>(?:(?!<\/w:del>).)*<w:sdt>(?:(?!<\/w:del>).)*XYZ/);
+          expect(xml).toMatch(STRUCK_CONTROL);
           await expectDecisions(
             r,
             suggesting ? 'Head Clause tail\rNext words' : REJECTED,
-            ACCEPTED
+            ACCEPTED,
+            true
           );
         } finally {
           r.close();
@@ -267,7 +248,7 @@ for (const decider of [0, 1])
           await c.sync();
         });
         r.sync();
-        await converged(r, action === 'acceptAll' ? 0 : 1);
+        await converged(r);
         for (const { runtime } of r.peers)
           await runtime.run(async (c) => {
             expect(await text(c)).toBe(action === 'acceptAll' ? ACCEPTED : REJECTED);
@@ -278,7 +259,7 @@ for (const decider of [0, 1])
         expect(r.peers[decider]!.editor.exec({ type: 'undo' }).ok).toBe(true);
         r.sync();
         await converged(r);
-        if (action === 'rejectAll') await expectDecisions(r, REJECTED, ACCEPTED);
+        if (action === 'rejectAll') await expectDecisions(r, REJECTED, ACCEPTED, true);
         else expect(await mainXml(r.peers[0]!.editor)).toMatch(STRUCK_CONTROL);
       } finally {
         r.close();
@@ -296,11 +277,11 @@ for (const undoer of [0, 1])
       await converged(r);
       // Without the deletion the typing stays as typed; without the typing the deletion stays.
       if (undoer === 0) await expectDecisions(r, REJECTED, REJECTED, true);
-      else await expectDecisions(r, 'Head Clause tail\rNext words', ACCEPTED);
+      else await expectDecisions(r, 'Head Clause tail\rNext words', 'Heaail\rNext words');
       expect(editor.exec({ type: 'redo' }).ok).toBe(true);
       r.sync();
       await converged(r);
-      await expectDecisions(r, REJECTED, ACCEPTED);
+      await expectDecisions(r, REJECTED, ACCEPTED, true);
     } finally {
       r.close();
     }
@@ -321,7 +302,7 @@ test('a peer that types in the control offline and reconnects converges', async 
     r.pair.resume();
     r.sync();
     await converged(r);
-    await expectDecisions(r, REJECTED, ACCEPTED);
+    await expectDecisions(r, REJECTED, ACCEPTED, true);
   } finally {
     r.close();
   }
@@ -340,7 +321,7 @@ test('a deletion across paragraphs that holds the control whole keeps one contro
       editor.surface!.deleteBackward();
     }, typeInControl(false));
     await converged(r);
-    await expectDecisions(r, REJECTED, 'Heawords');
+    await expectDecisions(r, REJECTED, 'HeaXYZwords', true);
   } finally {
     r.close();
   }
@@ -381,10 +362,9 @@ for (const action of ['acceptAll', 'rejectAll'] as const)
         await expectDecisions(r, REJECTED, REJECTED, true);
         return;
       }
-      // The accept removed what its author saw. The typed text stays a pending deletion in the
-      // one control, so a reviewer still decides it: nothing is lost and nothing splits.
-      expect(r.peers.map(({ editor }) => editor.getReviewItems().length)).toEqual([1, 1]);
-      await expectDecisions(r, 'HeaXYZail\rNext words', ACCEPTED);
+      // Alice never saw Bob's insert. No revision remains for the inserted text.
+      expect(r.peers.map(({ editor }) => editor.getReviewItems().length)).toEqual([0, 0]);
+      await expectDecisions(r, ACCEPTED, ACCEPTED, true);
     } finally {
       r.close();
     }
@@ -395,12 +375,12 @@ for (const [edge, at, rejected] of [
   ['end', 11, 'Head ClauseXYZ tail\rNext words'],
 ] as const)
   for (const order of Object.keys(ORDERS) as Order[])
-    test(`${order}: text typed at the ${edge} of the control content joins the deletion`, async () => {
+    test(`${order}: text typed at the ${edge} of the control content survives the deletion`, async () => {
       const r = await room(order);
       try {
         await r.concurrently(suggestDeletion, typeInControl(false, at));
         await converged(r);
-        await expectDecisions(r, rejected, ACCEPTED);
+        await expectDecisions(r, rejected, ACCEPTED, true);
       } finally {
         r.close();
       }
@@ -427,22 +407,15 @@ for (const [name, wrapper] of Object.entries(WRAPPED))
     }
   });
 
-test('a strike from a released writer reads alike on both replicas', async () => {
+test('both saved copies retain one control and the concurrent insert', async () => {
   const r = await room();
   try {
-    // The released writer's strike records what it saw, so the typed text stays out of it and
-    // the control splits, as before. The fixed reader is the released one, so both agree.
-    releasedWriter = true;
-    try {
-      await r.concurrently(suggestDeletion, typeInControl(false));
-    } finally {
-      releasedWriter = false;
-    }
+    await r.concurrently(suggestDeletion, typeInControl(false));
     const [left, right] = r.peers.map(({ editor }) =>
       packageFingerprint(editor.surface!.session.currentPackage())
     );
     expect(left).toBe(right!);
-    expect(controlIds(await mainXml(r.peers[0]!.editor))).toEqual(['7', '7', '7']);
+    expect(controlIds(await mainXml(r.peers[0]!.editor))).toEqual(['7']);
     const outcomes = await Promise.all(
       r.peers.map(async ({ editor }) => {
         const bytes = new Uint8Array(await editor.save());
@@ -455,14 +428,10 @@ test('a strike from a released writer reads alike on both replicas', async () =>
   }
 });
 
-// The struck character beside each edge of the control records nothing, so text typed right
-// beside it, outside the control, joins the deletion in one client order: the order of the
-// concurrent inserts at that place decides on which side of the strike's marker it lands. A
-// trade-off that keeps text typed at the control's edge in the control; both replicas agree.
 for (const order of Object.keys(ORDERS) as Order[])
-  for (const [side, at, rejected, joinsWhen] of [
-    ['before', 4, 'HeadXYZ Clause tail\rNext words', 'Alice first'],
-    ['after', 12, 'Head Clause XYZtail\rNext words', 'Bob first'],
+  for (const [side, at, rejected] of [
+    ['before', 4, 'HeadXYZ Clause tail\rNext words'],
+    ['after', 12, 'Head Clause XYZtail\rNext words'],
   ] as const)
     test(`${order}: text typed beside the struck character ${side} the control converges`, async () => {
       const r = await room(order);
@@ -472,7 +441,7 @@ for (const order of Object.keys(ORDERS) as Order[])
         for (const { editor } of r.peers) {
           const bytes = new Uint8Array(await editor.save());
           expect(await decided(bytes, 'rejectAll')).toEqual({ text: rejected, ids: ['7'] });
-          const accepted = order === joinsWhen ? ACCEPTED : 'HeaXYZail\rNext words';
+          const accepted = ACCEPTED;
           expect(await decided(bytes, 'acceptAll')).toEqual({ text: accepted, ids: [] });
         }
       } finally {

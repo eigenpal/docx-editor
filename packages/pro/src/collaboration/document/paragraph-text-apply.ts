@@ -66,23 +66,20 @@ import {
 } from './paragraph-text-moves.ts';
 import {
   isCopyAt,
+  movedCopyAt,
   textIdentities,
   typedAfterMoved,
   type TextIdentities,
 } from './paragraph-text-identity.ts';
 import { rebaseRevisions } from './paragraph-text-revisions.ts';
+import { keepStoredWrappers } from './paragraph-text-wrapper-writes.ts';
 import { formatDecidedDeletions } from './paragraph-text-decision-span.ts';
 import { formatDecision } from './paragraph-text-decisions.ts';
 import { writeInlineText } from './paragraph-text-view.ts';
 import { positionsNow, type FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText } from './paragraph-text-placement.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
-import {
-  recordStrikesSeen,
-  sharedDelta,
-  withUnrecordedStrikes,
-  withoutStrikesSeen,
-} from './paragraph-text-strikes.ts';
+import { recordStrikesSeen, sharedDelta, withoutStrikesSeen } from './paragraph-text-strikes.ts';
 
 interface Block {
   /** Equal tokens, or a run of deletions and insertions. */
@@ -118,10 +115,15 @@ function groups<T>(items: readonly T[], key: (item: T) => string): T[][] {
 
 /**
  * The follow attribute for text typed at `position`: the copy right before it, or at the
- * start of the text the copy right after it. Null when no copy is next to it.
+ * start of the text the copy right after it. Null when no copy is next to it. Typed right in
+ * front of a moved copy and not after one, it names that copy, so it stays in front of it
+ * when an undo takes the paragraph out, as text typed after the undone last line.
  */
 export function followAnchorAt(identities: TextIdentities | null, position: number): string | null {
   if (!identities) return null;
+  const next = identities.ids[position];
+  if (next && movedCopyAt(identities, position) && !movedCopyAt(identities, position - 1))
+    return `^${next}`;
   if (position > 0) {
     const left = identities.ids[position - 1];
     return left && isCopyAt(identities, position - 1) ? left : null;
@@ -225,8 +227,6 @@ interface AttributeChange {
   readonly key: string;
   /** The signature of the attributes it changes from. */
   readonly from: string;
-  /** The wrappers other than revisions that the characters have after it (`w`). */
-  readonly wrap: string | undefined;
 }
 
 /** Write `after` into a paragraph's shared text by the edit script `steps` from `before`. */
@@ -262,7 +262,6 @@ function writeParagraphText(
         changes,
         key: JSON.stringify(changes),
         from: attributeSignature(from),
-        wrap: rebased.w,
       };
       row.set(to, change);
     }
@@ -279,12 +278,11 @@ function writeParagraphText(
     const block = blocks[index]!;
     if (block.kind === 'eq') {
       // Reformat runs of positions that are adjacent and change alike, from the end back.
-      const changes: (AttributeChange & { readonly position: number })[] = [];
+      const changed: (AttributeChange & { readonly position: number })[] = [];
       for (const step of block.steps as Extract<Step, { op: 'eq' }>[]) {
         const change = changeOf(before[step.before]!.attributes, after[step.after]!.attributes);
-        if (change) changes.push({ ...change, position: before[step.before]!.position! });
+        if (change) changed.push({ ...change, position: before[step.before]!.position! });
       }
-      const changed = withUnrecordedStrikes(changes);
       const runs: (typeof changed)[] = [];
       for (const entry of changed) {
         const last = runs[runs.length - 1];
@@ -293,8 +291,7 @@ function writeParagraphText(
           tail &&
           tail.position + 1 === entry.position &&
           tail.from === entry.from &&
-          tail.key === entry.key &&
-          tail.unrecorded === entry.unrecorded
+          tail.key === entry.key
         ) {
           last!.push(entry);
         } else {
@@ -311,8 +308,7 @@ function writeParagraphText(
               run.map(({ position }) => {
                 const [client, clock] = (identities.items[position] ?? '-1:-1').split(':');
                 return { client: Number(client), clock: Number(clock) };
-              }),
-              run[0]!.unrecorded
+              })
             )
           : run[0]!.changes!;
         formatDecision(text, changes, identities?.items, run);
@@ -854,10 +850,8 @@ export function applyInlinePlan(
     const record = registry.schema.nodes.get(id);
     if (!record || adopted.has(id)) continue;
     const tokens = encoded.get(id) ?? tokensOfParagraph(after, registry.limits);
-    // A paragraph this edit removes shows nothing afterwards. A journal that removes a
-    // paragraph leaves what it held where it was, as an inline element another decision of
-    // the same edit took out, so its last tokens do not keep an embed alive: the embed goes
-    // unless another paragraph shows it.
+    // A paragraph this edit removes shows nothing, and what its journal left in place for another
+    // decision to take out keeps no embed alive: the embed goes unless another paragraph shows it.
     const removedHere = registry.isTombstoned(id);
     for (const token of tokens) {
       if (removedHere) break;
@@ -868,13 +862,15 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
+    const steps = diffTokens(before, tokens, true, splice && spliceStartIn(after, splice));
     writes.push({
       id,
       record,
       text,
       before,
-      after: tokens,
-      steps: diffTokens(before, tokens, true, splice && spliceStartIn(after, splice)),
+      // Preserve the inline w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31) across the splice.
+      after: keepStoredWrappers(before, tokens, steps, registry.limits, id),
+      steps,
       identities: shown?.identities.ids ?? [],
       shownIdentities: shown?.identities ?? null,
       hidden: shown?.hidden ?? new Set(),

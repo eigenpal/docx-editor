@@ -145,6 +145,18 @@ test('a missing peer, failed drain or missing durable state blocks a format chan
       await expect(finishRecovery(c, drain, server, 0)).rejects.toThrow(
         'Incomplete recovery drain'
       );
+      await expect(
+        finishRecovery(
+          c,
+          {
+            async drain() {
+              return { asked: 1, answered: 1, unsupported: 1 };
+            },
+          },
+          server,
+          0
+        )
+      ).rejects.toThrow('Incomplete recovery drain');
       c.prepareRecovery(1)();
       expect(b.pendingRooms()).toBe(1);
       await c.storage.hold!('r', null, 'c');

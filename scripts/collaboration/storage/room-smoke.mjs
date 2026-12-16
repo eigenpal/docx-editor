@@ -154,7 +154,12 @@ async function roomSmoke({ bridge, target, fixture, from, to }, { read, write },
   assert.ok(await commit({ digest: original.digest }));
   const beforeBackup = record;
   const interrupted = await server(target, storage, { name, failBackup: true });
-  assert.equal(interrupted.error, 'backup unavailable');
+  assert.equal(interrupted.error, 'saved-room-unavailable');
+  assert.ok(
+    interrupted.events.some(
+      (event) => event.type === 'room-upgrade-refused' && event.code === 'backup-failed'
+    )
+  );
   assert.deepEqual(await load(), beforeBackup);
 
   // Another writer moves the revision after backup. Keep the SDK's original
@@ -176,8 +181,10 @@ async function roomSmoke({ bridge, target, fixture, from, to }, { read, write },
   const upgraded = await server(target, storage, { name });
   assert.equal(upgraded.error, undefined);
   assert.deepEqual(
-    upgraded.events.filter((e) => e.type === 'room-upgraded').map((e) => [e.from, e.to, e.hidden]),
-    [[from, to, 0]]
+    upgraded.events
+      .filter((e) => e.type === 'room-upgraded')
+      .map((e) => [e.from, e.to, e.hidden, e.backup]),
+    [[from, to, 0, 'completed']]
   );
   assert.equal(record.backup, fixture.state);
   assert.equal(record.docx, original.docx);

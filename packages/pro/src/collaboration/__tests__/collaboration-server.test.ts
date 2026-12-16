@@ -440,10 +440,24 @@ describe('a stored room of an earlier format', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       type: 'room-upgraded',
+      backup: 'completed',
       roomName: ROOM,
       to: COLLABORATION_FORMAT_VERSION,
       hidden: 0,
     });
+  });
+
+  test('reports when the host manages backups outside the adapter', async () => {
+    const memory = memoryStorage(await earlierRoom());
+    const events: CollaborationServerEvent[] = [];
+    const { load, save } = memory.storage;
+    await extensionOf({
+      storage: { load, save },
+      onEvent: (event) => events.push(event),
+    }).onLoadDocument(loadPayload());
+    expect(memory.backups).toEqual([]);
+    expect(memory.saves).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'room-upgraded', backup: 'not-configured' });
   });
 
   test('loads as a current room the next time, with no second upgrade', async () => {
@@ -520,19 +534,30 @@ describe('a stored room of an earlier format', () => {
     expect(memory.saves).toEqual([]);
   });
 
-  test('a failed backup stops the upgrade before the room is replaced', async () => {
-    const earlier = await earlierRoom();
-    const memory = memoryStorage(earlier);
-    const storage: CollaborationRoomStorage = {
-      ...memory.storage,
-      backUp: () => {
-        throw new Error('backup unavailable');
-      },
-    };
-    await expect(extensionOf({ storage }).onLoadDocument(loadPayload())).rejects.toThrow(
-      'backup unavailable'
-    );
-    expect(memory.saves).toEqual([]);
-    expect(memory.stored()).toBe(earlier);
-  });
+  test.each(['throw', 'reject'])(
+    'a backup failure (%s) refuses the upgrade without leaking data',
+    async (mode) => {
+      const earlier = await earlierRoom();
+      const memory = memoryStorage(earlier);
+      const storage: CollaborationRoomStorage = {
+        ...memory.storage,
+        backUp: () => {
+          const error = new Error(SECRET);
+          if (mode === 'reject') return Promise.reject(error);
+          throw error;
+        },
+      };
+      const events: CollaborationServerEvent[] = [];
+      const extension = extensionOf({ storage, onEvent: (event) => events.push(event) });
+      await expect(extension.onLoadDocument(loadPayload())).rejects.toMatchObject({
+        reason: 'saved-room-unavailable',
+        message: 'saved-room-unavailable',
+      });
+      expect(events).toEqual([
+        { type: 'room-upgrade-refused', roomName: ROOM, reason: 'error', code: 'backup-failed' },
+      ]);
+      expect(memory.saves).toEqual([]);
+      expect(memory.stored()).toBe(earlier);
+    }
+  );
 });

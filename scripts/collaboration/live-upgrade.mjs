@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { ROOT, run } from './common.mjs';
 
 const scenarios = ['drain', 'clients-first', 'overlap', 'cold-rooms', 'missing-peer', 'crash'];
+// The last 1.5.5.1 release before 2.45.0 introduced the live drain protocol.
+const LAST_PRE_BRIDGE_RELEASE = '2.44.0';
 
 export function liveBaseline(releases, format, retryVersion) {
   const latest = releases.at(-1);
@@ -12,10 +14,16 @@ export function liveBaseline(releases, format, retryVersion) {
   return latest;
 }
 
-// The last same-format predecessor supplies a real saved room for the bridge.
+// Keep testing the last release without the drain protocol even after bridge patches.
+// Later formats already support drains. Test their own same-format predecessor instead.
 export function originalRelease(releases, entry, format) {
   if (format === entry.format) return;
-  const previous = releases[releases.indexOf(entry) - 1];
+  const index = releases.indexOf(entry);
+  const legacy = releases
+    .slice(0, index)
+    .find((release) => release.version === LAST_PRE_BRIDGE_RELEASE);
+  if (legacy && legacy.format === entry.format) return legacy;
+  const previous = releases[index - 1];
   if (previous?.format === entry.format) return previous;
 }
 
@@ -54,6 +62,8 @@ export function liveUpgrade(entry, format, earlier, later, execute = run, previo
     assert.ok(evidence[name], `Missing live room test result for ${name}`);
   if (changed) {
     if (previous) assert.ok(evidence.drain.original > 0, 'No edits from the pre-bridge room');
+    assert.equal(evidence.drain.asked, 2, 'Expected both participants in the drain');
+    assert.equal(evidence.drain.answered, evidence.drain.asked, 'Incomplete room drain');
     assert.ok(evidence.crash.before > 0, 'Crash test admitted no edits');
     assert.equal(evidence.crash.lostWithTheCrash, 0, 'Crash recovery lost edits');
   }

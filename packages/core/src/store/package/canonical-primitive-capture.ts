@@ -317,7 +317,9 @@ export function runObservedStoreTransaction<T>(
   store: object,
   run: () => T,
   committed: (result: NoInfer<T>) => boolean,
-  historyGroup?: HistoryGroup
+  historyGroup?: HistoryGroup,
+  /** The transaction adds one comment and nothing else (`isNewCommentJournal`). */
+  newComment = false
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
@@ -340,7 +342,8 @@ export function runObservedStoreTransaction<T>(
         frame.outsideUndo,
         frame.splitCuts?.cuts() ?? [],
         cutLinksOf(frame),
-        frame.clipboardMove
+        frame.clipboardMove,
+        newComment
       );
     }
     completed = true;

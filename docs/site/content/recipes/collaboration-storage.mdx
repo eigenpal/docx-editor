@@ -4,6 +4,8 @@ description: 'Implement CollaborationRoomStorage for Hocuspocus with PostgreSQL,
 category: 'Task recipes'
 ---
 
+For automatic room migration, we recommend the [Hocuspocus bridge](#plan-a-format-change) with persistent storage. Store each room's state, DOCX export, and digest together. After a format change, the server verifies the export and migrates eligible rooms on first open.
+
 You run the room server and choose the storage. The SDK calls your `CollaborationRoomStorage` through `collaborationServerExtension`. It includes no PostgreSQL or S3 driver. Keep database access on the server. Production use requires an EigenPal Pro License.
 
 ## Run the examples
@@ -191,10 +193,10 @@ For overlapping servers, use storage that checks live ownership and the expected
 
 ## Plan a format change
 
-1. Deploy a bridge with the original format to servers, workers, and clients. Both the bridge and target must report `bridge: true` for a live upgrade. Without a bridge, use a coordinated shutdown.
-2. Stop new connections to the old server. Request a drain and compare `answered` with `asked` in `rooms-drained`. The counts cover only connected clients that support the protocol. Even `0/0` can hide older tabs and disconnected participants.
+1. Deploy a bridge with the original format to servers, workers, and clients. For `docx-collaboration:1.5.5.1`, use `2.45.1`. The bridge first shipped in `2.45.0`. Both the bridge and target must report `bridge: true` for a live upgrade. Without a bridge, use a coordinated shutdown.
+2. Stop new connections to the old server. Request a drain and compare `answered` with `asked` in `rooms-drained`. These counts cover only room connections that support the protocol. Even `0/0` can hide older tabs and disconnected participants. From format `1.6.6.2`, `unsupported` reports room connections without the protocol when the count exceeds zero. Count each room connection separately, even for the same user. The `2.45.x` bridge lacks that field. Automatic shutdown continues after a timeout.
 3. Check every expected participant and the final save. If someone is missing, keep that room on the previous build. Reconnect the original tab to the same generation and recover its edits before you retry.
-4. Verify an independent backup and the export before the target takes ownership. During migration, the target calls your optional `backUp` before it saves the converted room. Monitor storage exceptions too. A failed `backUp` can stop migration without a `room-upgrade-refused` event.
+4. Verify an independent backup and the export before the target takes ownership. During migration, the target calls your optional `backUp` before it saves the converted room. For format `1.6.6.2`, a failed backup stops migration and emits `room-upgrade-refused` with code `backup-failed`. Check `room-upgraded.backup` for `completed` or `not-configured`. Monitor storage exceptions too. Earlier releases can stop without this event.
 5. After conversion, keep the target available. Restoring the previous backup discards later edits. Preserve both generations before you consider a rollback.
 
 ### Tell participants what to do

@@ -206,28 +206,48 @@ export function inSchemaOrder(
   children: readonly OoxmlNode[],
   sequence: readonly string[]
 ): readonly OoxmlNode[] {
-  // A read already orders w:pPr and w:rPr (CT_PPr, CT_RPr, ECMA-376
-  // Part 1 §§17.3.1.26, 17.3.2.28). Only allocate sort slots after an
-  // inversion. An extension keeps its position and does not reset last.
+  return orderKnownChildren(children, (node) => {
+    const rank = rankOf(sequence, node);
+    return rank === sequence.length ? -1 : rank;
+  });
+}
+
+/** Order merged w:pPr children (CT_PPr, ECMA-376 Part 1 §17.3.1.26). @internal */
+export function orderMergedParagraphProperties<T>(
+  children: readonly T[],
+  wmlNameOf: (child: T) => string | undefined
+): readonly T[] {
+  return orderKnownChildren(children, (child) => {
+    const name = wmlNameOf(child);
+    return name === undefined ? -1 : CT_PPR_SEQUENCE.indexOf(name);
+  });
+}
+
+function orderKnownChildren<T>(
+  children: readonly T[],
+  rankOfChild: (child: T) => number
+): readonly T[] {
+  // Reads already order w:pPr and w:rPr (CT_PPr, CT_RPr, ECMA-376 Part 1
+  // §§17.3.1.26, 17.3.2.28). Allocate sort slots only on an inversion.
   let last = -1;
   for (const child of children) {
-    const rank = rankOf(sequence, child);
-    if (rank === sequence.length) continue;
-    if (rank < last) return orderModelledChildren(children, sequence);
+    const rank = rankOfChild(child);
+    if (rank < 0) continue;
+    if (rank < last) return orderModelledChildren(children, rankOfChild);
     last = rank;
   }
   return children;
 }
 
-function orderModelledChildren(
-  children: readonly OoxmlNode[],
-  sequence: readonly string[]
-): readonly OoxmlNode[] {
+function orderModelledChildren<T>(
+  children: readonly T[],
+  rankOfChild: (child: T) => number
+): readonly T[] {
   const slots: number[] = [];
-  const modelled: { readonly node: OoxmlNode; readonly rank: number }[] = [];
+  const modelled: { readonly node: T; readonly rank: number }[] = [];
   children.forEach((child, index) => {
-    const rank = rankOf(sequence, child);
-    if (rank === sequence.length) return;
+    const rank = rankOfChild(child);
+    if (rank < 0) return;
     slots.push(index);
     modelled.push({ node: child, rank });
   });

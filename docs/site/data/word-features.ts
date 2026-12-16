@@ -1394,7 +1394,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause. Caret movement and other edits start separate steps, including during collaboration.',
+      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause.',
   },
   {
     id: 'collab.mount-modes',

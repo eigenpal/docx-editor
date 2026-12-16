@@ -399,6 +399,8 @@ const scenarios = {
     await stop(reopened);
     return {
       original: original.length,
+      asked: drained.asked,
+      answered: drained.answered,
       before: aliceEnd.typed.length + bobEnd.typed.length,
       refusedOnHold: aliceEnd.refused + bobEnd.refused,
       after: alice2End.typed.length + bob2End.typed.length,

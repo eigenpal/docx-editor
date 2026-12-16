@@ -28,6 +28,7 @@ import {
   NODE_REPLACED_BY_FIELD,
   NODE_SHELL_FIELD,
   NODE_TEXT_FIELD,
+  SPLIT_BRANCH_FIELDS,
   childArrayOf,
   internNamespace,
   namespaceIdOf,
@@ -91,7 +92,7 @@ import {
   type ChildListings,
 } from './registry-listings.ts';
 import { AdoptionIndex } from './registry-adoption.ts';
-import { InlineIndex } from './paragraph-inline-index.ts';
+import { InlineIndex, isOutOfDocument } from './paragraph-inline-index.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import {
   readBinaries,
@@ -173,7 +174,8 @@ export class DocumentRegistry {
           a,
           b
         ),
-      (id) => this.splitSiblings.textChanged(id)
+      (id) => this.splitSiblings.textChanged(id),
+      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null)
     );
     this.adoption = new AdoptionIndex(this.schema.nodes, {
       kindOf: (id) => this.kindOf(id),
@@ -280,14 +282,14 @@ export class DocumentRegistry {
   }
 
   /**
-   * How many XML parts the directory holds.
+   * How many entries the part directory holds: parts of records, parts kept as one value
+   * (`opaque-parts.ts`), and entries no reader shows, as the resource caps count them.
    *
-   * {@link partEntries} decodes and sorts the whole directory. The journal's part cap read it
-   * once per `putXmlPart` effect, so admitting N parts walked the directory N times. The
-   * count is cached; any write to the part map, local or remote, drops it.
+   * The journal's part cap reads it once per `putXmlPart` effect. The count is cached; any
+   * write to the part map, local or remote, drops it.
    */
   partCount(): number {
-    if (this.partCountCache < 0) this.partCountCache = this.partEntries().length;
+    if (this.partCountCache < 0) this.partCountCache = this.schema.parts.size;
     return this.partCountCache;
   }
 
@@ -804,11 +806,7 @@ export class DocumentRegistry {
         (event.path.length === 0 ||
           event.target instanceof Y.Array ||
           (event.target instanceof Y.Map &&
-            [...event.changes.keys.keys()].some((key) =>
-              ['deleted', 'replacedBy', 'splitFrom', 'splitLineage', 'children'].includes(
-                String(key)
-              )
-            )))
+            [...event.changes.keys.keys()].some((key) => SPLIT_BRANCH_FIELDS.has(String(key)))))
       )
         this.splitDedup.invalidate();
       if (event.path.length > 0) this.splitTextSources.noteChanged(keyId(event.path[0]!));
@@ -884,8 +882,10 @@ export class DocumentRegistry {
         const id = keyId(event.path[0]!);
         this.adoption.sync(id);
         this.adoption.recomputeListerSurvivors(id);
-        // A delete or restore changes which lister can place this node's children.
+        // A delete or restore changes which lister can place this node's children, and whether
+        // the paragraphs under it are in the document.
         for (const child of this.childrenSnapshot.get(id) ?? []) changed.add(child);
+        this.inline.subtreeChanged(id, (at) => this.childrenSnapshot.get(at) ?? []);
       }
     }
     // A contested child goes to the lister first in document order. A sibling moving, or a

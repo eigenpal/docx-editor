@@ -1,13 +1,21 @@
 ---
 title: 'Get started with DOCX collaboration'
-description: 'Connect React or Vue editors with WebRTC. Check collaboration formats before upgrading a live deployment.'
+description: 'Connect React or Vue editors with WebRTC. Use the Hocuspocus bridge for automatic migration of saved rooms.'
 category: 'Getting Started'
 seoTitle: 'Real-time DOCX collaboration quickstart for React and Vue'
 ---
 
-This quickstart connects two editors through WebRTC with `useWebrtcCollaboration`. Start with a working editor from the [Quickstart](/docs/2.x/quickstart).
+<Callout>
 
-Before updating an existing deployment, [compare collaboration formats and check bridge support](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment). A minor package update can require room migration.
+**Zero-maintenance migration for eligible rooms**
+
+We recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). When someone first opens a room after a format change, the server verifies its DOCX export. If the checks pass, the server migrates the room automatically. You don't need a migration script.
+
+Before you switch formats, [check compatibility](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment), verify backups, and recover unsent edits.
+
+</Callout>
+
+This quickstart connects two editors through WebRTC with `useWebrtcCollaboration`. WebRTC alone does not migrate saved rooms. Start with a working editor from the [Quickstart](/docs/2.x/quickstart).
 
 ## Install collaboration packages
 
@@ -120,7 +128,7 @@ For leaving and rejoining a room, see [Connect with `useWebrtcCollaboration`](/d
 | `room` field | Value |
 | --- | --- |
 | `roomId` | The same ID for every participant |
-| `identity` | `{ actorId, name }`; use a distinct `actorId` for each active editor, including tabs of the same user |
+| `identity` | `{ actorId, name }`; use a distinct `actorId` for each active editor, including tabs of the same user. A new comment does not reuse the id of a deleted comment that the editor saw. After a reopen with the same `actorId`, an id deleted before the reopen can come back. |
 | `bootstrap` | `{ kind: 'create-or-join', document: bytes }` with the initial DOCX bytes |
 | `signaling` | Required; it has no default |
 

@@ -70,7 +70,7 @@ Each release that changes the format makes every operator repeat an upgrade: cli
 
 1. Look for a compatible design first. A fix that released readers already understand keeps the format, as [Why a bug fix can require a migration](#why-a-bug-fix-can-require-a-migration) describes.
 2. Open a pull request that changes the format against the `collaboration-format-next` branch, not `main`. That branch collects `migration-required` changes for one release, and several changes share one increment there.
-3. Merge `collaboration-format-next` into `main` when at least 30 days have passed since the last release that changed the format.
+3. Promote the batch to `main` at least 30 days after the last format change. Follow [Promote a batch after a squash merge](#promote-a-batch-after-a-squash-merge) when GitHub squashes the integration.
 
 `bun run collaboration:check` enforces the 30 days. It fails a format change that targets any branch other than `collaboration-format-next` sooner than that, and it fails a release check in the same way. CI passes the target branch with `--target`. On the format branch, run `bun run collaboration:check --target collaboration-format-next`.
 
@@ -78,9 +78,43 @@ Never record a `migration-required` change as `compatible` to avoid a format cha
 
 #### Maintain the format branch
 
+For a topic branch, the local hook reads the GitHub CLI pull request base from the repository configuration. Set it before you commit to keep tracking your own remote branch.
+
+```bash
+git config --local "branch.$(git branch --show-current).gh-merge-base" collaboration-format-next
+```
+
+Use `main` as the value if you retarget the pull request. Without an explicit base, only an upstream of `origin/collaboration-format-next` selects the format branch. The hook always checks `main` for detached commits and commits on `main`. CI uses the actual pull request target. Release checks enforce the format interval unless an approved early release applies.
+
 - Merge `main` into `collaboration-format-next` at least once a week, so that the combined release has small conflicts.
 - CI runs on pull requests against the branch. Run `bun run collaboration:test --all` on the branch before you merge it into `main`.
 - When the branch merges, its release notes carry one `Breaking collaboration upgrade` notice for each decision.
+
+#### Promote a batch after a squash merge
+
+A squash keeps the reviewed files but drops the merge parent from `main`. A direct pull request from the format branch can then conflict with changes already in the batch.
+
+1. Find the latest pull request that merged `main` into `collaboration-format-next`. Record its number, final tested commit, and squash commit.
+2. After the release interval, fetch the tested commit. Compare it with that specific squash commit, even if later fixes landed. If the files differ, check the recorded IDs. Resolve genuine differences in a reviewed integration before proceeding.
+3. Create a promotion branch from the tested commit. Merge the format branch to include later fixes, then merge the latest `main`. Review any conflicts. Never replace one branch with the other.
+
+```bash
+# Run this script with integration_pr, tested_head, and squash_commit set.
+set -eu
+git fetch origin main collaboration-format-next
+git fetch origin "refs/pull/${integration_pr}/head"
+test "$(git rev-parse FETCH_HEAD)" = "$tested_head" || exit 1
+git merge-base --is-ancestor "$squash_commit" origin/collaboration-format-next || exit 1
+git diff --exit-code "$tested_head" "$squash_commit" || exit 1
+git switch --create promote-collaboration-format "$tested_head"
+git merge --no-edit origin/collaboration-format-next
+git merge --no-edit origin/main
+git diff --stat origin/main...HEAD
+```
+
+Check the changes against `main`. Confirm that the release notes contain only pending changes. Run `bun run collaboration:check --base origin/main --target main`, rebuild the packages, and run `bun run collaboration:test --all`. Open the promotion pull request against `main` after these checks pass. The release workflow checks the interval again.
+
+After GitHub squashes the promotion into `main`, check for changes that landed on the format branch during review. Preserve those commits before starting the next batch. Base the next `collaboration-format-next` branch on the promoted `main` commit. Reapply pending changes through review and check the new format against the published catalog.
 
 #### Release a format change early
 
@@ -205,7 +239,7 @@ The pull request and release workflows run the same package matrix. The shard fo
 
 - With the same format, the test changes the server version and rolls it back while two participants edit.
 - If any format field changes, the test checks both deployment orders, overlapping servers, inactive rooms, missing participants, and crash recovery.
-- If the preceding release shares the bridge format, the test creates a room with that release. It verifies all three builds’ edits after restart and checks that migration runs once.
+- For the first bridge format, the test creates a room with 2.44.0, the last release without the protocol. Later formats use the preceding release when it shares the bridge format. It verifies all three builds’ edits after restart and checks that migration runs once.
 - If the published SDK cannot drain rooms, publish a bridge with the same format first. Capture it in the catalog.
 - If any required scenario fails or returns no result, the matrix fails. Inspect `live-room-upgrade` in `.cache/collaboration/failure.json`.
 

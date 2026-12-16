@@ -130,7 +130,7 @@ async function upgrade(storage) {
           throw new Error('backup unavailable');
         },
       }),
-    /backup unavailable/
+    { reason: 'saved-room-unavailable' }
   );
   assert.equal(stateDigest((await storage.load(name)).state), digest);
   const migrated = await load(storage);

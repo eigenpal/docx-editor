@@ -121,6 +121,17 @@ export interface DocumentCollaborationSession extends EditorCollaborationSession
    *   otherwise undoes as it does without groups. If a peer removed everything that the top
    *   ungrouped step wrote, that `undo()` changes nothing and returns true. Call `undo()`
    *   again to revert the group.
+   * - A new comment is a step of its own, unless a group holds it. An undo of that step
+   *   changes nothing and returns true when another participant replied to the comment or
+   *   deleted it, also when that participant deleted the reply again. The step leaves the
+   *   history. To remove the thread, delete it. An undo of an ungrouped step above it never
+   *   reverts it, as for a group's step.
+   * - An undo of a new comment removes the comment and its markers. When another participant
+   *   restores the comment at the same time, as an undo of a delete of it does, the comment
+   *   stays with its text.
+   * - A step that holds a comment and other edits undoes as a whole: a group, or one
+   *   document update. A reply of another participant to its comment then shows as a
+   *   separate comment, and joins the thread again on a redo.
    * - Destroying the session, or attaching an editor to it, closes an open group.
    *
    * @throws CollaborationUndoGroupError with `undo-group-already-open` when this session

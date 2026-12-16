@@ -6,14 +6,16 @@ order: 64.5
 seoTitle: 'Hocuspocus server setup and room migration for DOCX collaboration'
 ---
 
-`collaborationServerExtension` does the room's part of a Hocuspocus server. Add it to `extensions`, and write two things: an access check and a storage adapter.
+For automatic room migration, we recommend the [Hocuspocus bridge](#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). Deploy the bridge to clients and servers before you change formats.
+
+Add `collaborationServerExtension` to `extensions` and supply an access check and a storage adapter. By default, the extension [migrates eligible rooms on first open](/docs/2.x/pro/collaboration-versions#rooms-upgrade-when-the-server-loads-them).
 
 | You write | The extension does |
 | --- | --- |
 | `onAuthenticate`: who can open which room | Refuses clients of another collaboration format |
 | `storage.load` and `storage.save`: where room bytes are | Checks each stored room before it becomes the live room |
-| `storage.backUp`, optional | Stores each room with a DOCX export |
-| `createRoom`, optional | Upgrades a stored room when the collaboration format changes |
+| `storage.backUp`, optional | Calls your backup method before replacing an earlier room. Without it, you must preserve the backup separately. |
+| `createRoom`, optional | Uses your initial state when storage has no room. |
 
 For every option and limit, see [Run a room server](/docs/2.x/pro/collaboration#run-a-room-server).
 
@@ -116,6 +118,10 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 - Implement `list` to backfill exports on startup. Run `backfillExports()` and check the failure count before changing formats.
 - Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
+A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
+
+From format `1.6.6.2`, `rooms-drained.unsupported` counts room connections without the drain protocol. All three counts apply per room connection. One tab connected to three rooms counts three times. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
+
 A drain cannot protect disconnected clients or guarantee storage after a crash. Keep the editor open so users can save a local copy before reloading.
 
 ### Check your storage implementation
@@ -124,7 +130,9 @@ For implementations with room holds and listing, use the [storage check](https:/
 
 The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
 
-When a client cannot reconnect, keep its room on the previous format. Offer a local DOCX download during the wait. Never replay updates into a different room generation.
+The SQLite example supports one previous format per recovery run. It waits up to 90 seconds for reconnects. The parent stops the recovery server after 120 seconds. If the database has several pending formats, restore each with its matching build before you continue.
+
+If a participant is missing, keep the room on its previous format. Route the original tab back to that build and retry recovery with the same database. Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
 
 ## Deploy a release that changes the format
 
@@ -132,11 +140,11 @@ Most releases keep the collaboration format, and you deploy them as any other re
 
 ### Upgrade with the bridge
 
-The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. Older tabs cannot confirm that they sent their edits.
+The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. For format `1.5.5.1`, the bridge starts with `2.45.0`. Tabs on `2.44.0` and earlier cannot confirm a drain. Ask users to save unsent edits and reload those tabs before the format change.
 
-1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep a backup and a current export for each room.
+1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep an independent backup and a current export for each room. For inactive rooms, run [the export job](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once) with the bridge. Check for failures before continuing.
 2. Route each room to one owner. Stop new connections to the retiring server and request a drain.
-3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. An equal count in `rooms-drained` covers only connected participants that support the protocol.
+3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. Equal counts in `rooms-drained` cover only connections that support the protocol.
 4. Let the replacement server load and verify each room on first access. Monitor `room-upgraded` and `room-upgrade-refused`.
 5. If a participant is missing after a crash, keep that room on the earlier format. Recover pending edits before retrying. Never clear the ownership record to force a migration.
 
@@ -185,14 +193,16 @@ declare const metrics: { count(name: string, labels: Record<string, string>): vo
 export function onEvent(event: CollaborationServerEvent): void {
   const reason = event.type === 'room-upgrade-refused' ? event.reason : '';
   metrics.count('collaboration_room_events', { type: event.type, reason });
-  if (event.type !== 'room-upgraded') console.warn(JSON.stringify(event));
+  if (event.type !== 'room-upgraded' || event.backup === 'not-configured' || event.hidden > 0) {
+    console.warn(JSON.stringify(event));
+  }
 }
 ```
 
 | Event `type` | Meaning | Action |
 | --- | --- | --- |
-| `room-upgraded` | The server upgraded a stored room. | None, when `hidden` is 0. |
-| `rooms-drained` | The server requested confirmation before shutdown. | Compare `asked` and `answered`. Keep the previous build available if a tab did not answer. |
+| `room-upgraded` | The server upgraded a stored room. | Inspect `hidden`. If `backup` is `not-configured`, verify your independent backup. The value `completed` means the adapter finished `backUp`. |
+| `rooms-drained` | The server requested confirmation before shutdown. | Check `unsupported` and compare `answered` with `asked`. Keep the previous build available for missing or incompatible clients. |
 | `room-upgrade-deferred` | Another server holds the room, or a lock operation is pending. | Check `heldBy`. For this server, check pending renewals and releases. For another server, check routing and wait for release. |
 | `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
 | `room-export-backfilled` | The server created a missing or outdated export. | No action required. |
@@ -209,7 +219,7 @@ A refused upgrade leaves the room unchanged in storage. `reason` says why:
 | `stale-export` | The server stopped before it exported the last state. | Migrate the room in a job. |
 | `too-large` | The state is larger than `maxUpgradeStateBytes`, 64 MiB by default. | Migrate the room in a job, or raise the limit. |
 | `check-failed` | The upgraded room differs from the export. | Read `changedParts` in the event, and report the defect. |
-| `error` | The state or the export cannot be read. | Act on `code`. |
+| `error` | A read or backup failed. | For `backup-failed`, restore backup access and verify the original state before retrying. For other codes, check the state and export. |
 | `disabled` | `upgradeOnLoad` is `false`. | Migrate the room in a job. |
 
 The job exports each room with the earlier release and migrates it with the target release. See [Migrate rooms on a server](/docs/2.x/pro/collaboration-versions#migrate-rooms-on-a-server).
@@ -237,7 +247,7 @@ The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/col
 - **Validate `documentName`** in `onAuthenticate`. It is client input, and it reaches your storage.
 - **Implement `backUp`**, and keep the earlier state until you accept an upgrade.
 - **Plan for blocking work.** An export and an upgrade run on the server's thread: 0.2 and 0.5 seconds for a 75 KB document, 2 and 7 seconds for a 521-page document. For long documents, set `exportIntervalMs`. See [Plan for the cost of exports and upgrades](/docs/2.x/pro/collaboration#plan-for-the-cost-of-exports-and-upgrades).
-- **Compress stored state.** A room state is about seven times its uncompressed XML, and gzip reduces it about nine times.
+- **Compress stored state.** A room state is about five times its uncompressed XML, and gzip reduces it about eight times.
 - **Plan for many joins at once.** Each join encodes the whole room on the server's thread: about 30 ms for a 75 KB document. When 100 participants join within seconds, edits wait up to 0.6 seconds, and memory peaks near 1 GB. The process keeps that peak after the joins end, so size memory for it. Leave WebSocket compression off: it compresses each update again for each participant and multiplies server CPU. To measure your own documents, run the [load benchmark](https://github.com/eigenpal/docx-editor/tree/main/benchmarks/collaboration-server).
 - **Alert on `room-upgrade-refused` and `room-export-failed`.**
 

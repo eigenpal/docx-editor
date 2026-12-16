@@ -55,6 +55,7 @@ export interface CollaborationDrainResult {
     readonly answered: number;
     readonly asked: number;
     readonly rooms: number;
+    readonly unsupported?: number;
 }
 
 // @public
@@ -219,6 +220,7 @@ export interface CollaborationServerConnection {
 
 // @public
 export type CollaborationServerEvent = {
+    readonly backup?: 'completed' | 'not-configured';
     readonly from: string;
     readonly hidden: number;
     readonly hiddenAt: readonly CollaborationMigrationPosition[];
@@ -256,6 +258,7 @@ export type CollaborationServerEvent = {
     readonly asked: number;
     readonly rooms: number;
     readonly type: 'rooms-drained';
+    readonly unsupported?: number;
 } | {
     readonly code: string;
     readonly roomName: string;

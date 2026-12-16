@@ -14,10 +14,11 @@
 // would fail a correct commit or pass a wrong one. Stale packages are skipped with a notice
 // instead; CI checks every package against a fresh build.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FORMAT_BRANCH } from '../collaboration/policy.mjs';
 import { PACKAGES } from '../lib/packages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -82,17 +83,30 @@ function run(label, command, args) {
   });
 }
 
-function mergeBase() {
-  return new Promise((resolveBase) => {
-    const attempt = (refs) => {
-      if (refs.length === 0) return resolveBase('');
-      const child = spawn('git', ['merge-base', 'HEAD', refs[0]], { cwd: ROOT });
-      let out = '';
-      child.stdout.on('data', (chunk) => (out += chunk));
-      child.on('close', (code) => (code === 0 ? resolveBase(out.trim()) : attempt(refs.slice(1))));
-    };
-    attempt(['origin/main', 'main']);
-  });
+// Use an explicit PR base first. Pushing a topic can replace its upstream with
+// its own remote branch. A local branch name alone never selects the batch.
+export function collaborationComparison(cwd = ROOT) {
+  const git = (...args) => {
+    const { status, stdout } = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    return status === 0 ? stdout.trim() : '';
+  };
+  const branch = git('symbolic-ref', '--quiet', 'HEAD');
+  const batch = 'refs/remotes/origin/' + FORMAT_BRANCH;
+  if (branch.startsWith('refs/heads/') && branch !== 'refs/heads/main') {
+    const topic = branch.slice('refs/heads/'.length);
+    const target = git('config', '--local', '--get', `branch.${topic}.gh-merge-base`);
+    const formatPR = target
+      ? target === FORMAT_BRANCH
+      : git('rev-parse', '--symbolic-full-name', '@{upstream}') === batch;
+    if (formatPR) {
+      const base = git('merge-base', 'HEAD', batch);
+      if (base) return ['--base', base, '--target', FORMAT_BRANCH];
+    }
+  }
+  const main =
+    git('merge-base', 'HEAD', 'refs/remotes/origin/main') ||
+    git('merge-base', 'HEAD', 'refs/heads/main');
+  return main ? ['--base', main] : [];
 }
 
 async function main() {
@@ -102,15 +116,10 @@ async function main() {
   // The collaboration policy CI job needs a decision record for any change under the covered
   // implementation paths. It reads the working tree and untracked files too, so it sees what
   // this commit adds. A checkout without a main ref (a shallow clone, a fork) leaves it to CI.
-  const base = await mergeBase();
-  if (base) {
+  const comparison = collaborationComparison();
+  if (comparison.length) {
     gates.push(
-      run('collaboration policy', 'node', [
-        'scripts/collaboration/cli.mjs',
-        'check',
-        '--base',
-        base,
-      ])
+      run('collaboration policy', 'node', ['scripts/collaboration/cli.mjs', 'check', ...comparison])
     );
   } else {
     notes.push('Skipped collaboration policy: no main ref to compare against.');

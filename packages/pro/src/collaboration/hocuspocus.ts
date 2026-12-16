@@ -384,9 +384,16 @@ export async function createHocuspocusCollaboration(
         }, UPGRADE_HOLD_MS)
       : null;
   };
+  let recoveryProbe = false;
+  const forgetSocket = (): void => {
+    connected = false;
+    recoveryProbe = false;
+    drainedSocket = false;
+    cancelAnswer();
+  };
   const onStatus = (event: { readonly status: string }): void => {
-    connected = event.status === 'connected';
-    if (!connected) drainedSocket = false;
+    if (event.status === 'connected') connected = true;
+    else forgetSocket();
     // The socket is open, but no server accepted this replica yet. `synced` ends the hold.
     if (upgradeHold !== null) return;
     session.setTransportStatus(
@@ -395,19 +402,21 @@ export async function createHocuspocusCollaboration(
       connected ? undefined : 'websocket disconnected'
     );
   };
-  let recoveryProbe = false;
   const confirmRecovery = () => {
     recoveryProbe = false;
     connectedProvider.sendStateless?.('docx-replica-synced');
   };
   const onSynced = (): void => {
+    if (!connected || !connectedProvider.isSynced) return;
     if (recoveryProbe) confirmRecovery();
+    pendingAnswer?.();
     // An acknowledgement on the draining socket can also emit synced.
-    if (connected && !drainedSocket && upgradeHold !== null) releaseHold();
+    if (!drainedSocket && upgradeHold !== null) releaseHold();
   };
   // The server stops soon. Stop editing, and answer when the server holds every local edit,
   // so the room that the next server loads lacks none of them.
   const onStateless = (event: { readonly payload: string }): void => {
+    if (!connected) return;
     // A replacement server in the original format waits for returning replicas
     // to exchange their changes before it starts a drain.
     if (event.payload === 'docx-replica-probe') {
@@ -421,7 +430,13 @@ export async function createHocuspocusCollaboration(
     drainedSocket = true;
     holdForUpgrade('room-upgrade-pending', true);
     const answer = (): void => {
-      if (connectedProvider.hasUnsyncedChanges === true) return;
+      // A handshake alone does not confirm delivery. An unknown count must time out.
+      if (
+        pendingAnswer !== answer ||
+        !connectedProvider.isSynced ||
+        connectedProvider.hasUnsyncedChanges !== false
+      )
+        return;
       cancelAnswer();
       connectedProvider.sendStateless?.(drainedMessage(drainId));
     };
@@ -460,8 +475,7 @@ export async function createHocuspocusCollaboration(
   const onClose = (event: {
     readonly event?: { readonly code?: number; readonly reason?: string };
   }) => {
-    recoveryProbe = false;
-    drainedSocket = false;
+    forgetSocket();
     if (generationChanged || !event.event) return;
     if (event.event.code === 4410 && event.event.reason === 'room-upgrade-pending') {
       holdForUpgrade('room-upgrade-pending', true);

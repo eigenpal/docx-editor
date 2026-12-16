@@ -281,10 +281,16 @@ export function historyGroupOfJournal(journal: CanonicalPrimitiveJournal): Histo
 export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolean;
 
 // @public
+export function isNewCommentJournal(journal: CanonicalPrimitiveJournal): boolean;
+
+// @public
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
 
 // @internal
 export function noteRestoredText(node: OoxmlElement): void;
+
+// @internal
+export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
 
 // @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;

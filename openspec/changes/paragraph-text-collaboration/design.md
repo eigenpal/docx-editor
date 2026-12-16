@@ -75,7 +75,7 @@ Shared text counts UTF-16 code units, and Yjs replaces a half of a surrogate pai
 
 ### Materialization groups the delta
 
-The materializer reads a paragraph's delta and groups consecutive items by wrapper chain, then by run, then by text element. It builds wrappers from their records, runs from their records plus the run's formatting attributes, and text elements from their records. An embed materializes its node's subtree in place. Only paragraphs whose text or embedded nodes changed are rebuilt.
+The materializer reads a paragraph's delta and groups consecutive items by wrapper chain, then by run, then by text element. It builds wrappers from their records, runs from their records plus the run's formatting attributes, and text elements from their records. An embed materializes its node's subtree in place. Only paragraphs whose text or embedded nodes changed are rebuilt. Before grouping, the characters of one wrapper agree on the revisions around it: a revision that only some of a wrapper's consecutive characters hold around it goes just inside the wrapper for every character that holds it. Without that rule, a strike of a whole content control and a concurrent suggestion inside the control group into three copies of the control with one `w:id`. Characters that all agree keep the revision around the wrapper. A local edit does not store the move: a kept character whose wrapper list changed only by revisions placed deeper inside wrappers keeps its stored list, so the strike is around the whole control again once the suggestion goes.
 
 ### Moved text keeps an identity
 

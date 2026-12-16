@@ -113,15 +113,16 @@ export async function verifyCatalog({ allowCurrent = false } = {}) {
   return value;
 }
 export function table(value = catalog()) {
+  // The format alone cannot tell us whether the deployment can upgrade live.
+  function upgrade(entry, index) {
+    if (index === 0) return '[Export and reseed](#upgrade-saved-rooms)';
+    return entry.format === value.releases[index - 1].format
+      ? 'Same format; no room migration'
+      : '[Plan migration](#upgrade-at-a-glance)';
+  }
   const rows = [
     ['Release', 'Collaboration format', 'Saved-room upgrade'],
-    ...value.releases.map((entry, i) => [
-      entry.version,
-      `\`${entry.format}\``,
-      i === 0 || entry.format !== value.releases[i - 1].format
-        ? '[Export and reseed](#upgrade-saved-rooms)'
-        : 'Same format; no room migration',
-    ]),
+    ...value.releases.map((entry, i) => [entry.version, `\`${entry.format}\``, upgrade(entry, i)]),
   ];
   const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
   const line = (row) => `| ${row.map((cell, i) => cell.padEnd(widths[i])).join(' | ')} |`;

@@ -19,6 +19,7 @@ export {
   historyGroupOfJournal,
   splitCutsOfJournal,
   isJournalOutsideUndo,
+  isNewCommentJournal,
 } from '../store/package/canonical-primitive-journal.ts';
 
 export type {
