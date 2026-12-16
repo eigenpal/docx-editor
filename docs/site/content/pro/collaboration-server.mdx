@@ -6,7 +6,9 @@ order: 64.5
 seoTitle: 'Hocuspocus server setup and room migration for DOCX collaboration'
 ---
 
-`collaborationServerExtension` does the room's part of a Hocuspocus server. Add it to `extensions`, and write two things: an access check and a storage adapter.
+For automatic room migration, we recommend the [Hocuspocus bridge](#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). Deploy the bridge to clients and servers before you change formats.
+
+Add `collaborationServerExtension` to `extensions` and supply an access check and a storage adapter. By default, the extension [migrates eligible rooms on first open](/docs/2.x/pro/collaboration-versions#rooms-upgrade-when-the-server-loads-them).
 
 | You write | The extension does |
 | --- | --- |

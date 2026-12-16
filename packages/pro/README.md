@@ -65,6 +65,8 @@ Without a review module, the editor preserves revisions and comments when saving
 
 ## Collaboration
 
+For saved rooms, we recommend the [Hocuspocus bridge with persistent storage](./docs/collaboration-storage.md#plan-a-format-change). After a format change, the server migrates eligible rooms automatically on first open.
+
 Use `collaborationModule` with a Yjs 13 provider. The package includes WebRTC and Hocuspocus helpers for React and Vue.
 
 Install the peer package for your transport:

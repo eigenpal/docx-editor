@@ -2,6 +2,8 @@
 
 # Store collaboration rooms
 
+For automatic room migration, we recommend the [Hocuspocus bridge](#plan-a-format-change) with persistent storage. Store each room's state, DOCX export, and digest together. After a format change, the server verifies the export and migrates eligible rooms on first open.
+
 You run the room server and choose the storage. The SDK calls your `CollaborationRoomStorage` through `collaborationServerExtension`. It includes no PostgreSQL or S3 driver. Keep database access on the server. Production use requires an EigenPal Pro License.
 
 ## Run the examples

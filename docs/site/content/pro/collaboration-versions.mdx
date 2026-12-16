@@ -6,6 +6,8 @@ order: 65
 seoTitle: 'DOCX collaboration version compatibility and upgrade guide'
 ---
 
+For saved rooms, we recommend the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge) with [persistent room storage](/docs/2.x/recipes/collaboration-storage). The server [migrates eligible rooms automatically](#rooms-upgrade-when-the-server-loads-them). If your storage cannot prevent conflicting writes, [use a coordinated shutdown](/docs/2.x/pro/collaboration-server#upgrade-with-a-coordinated-shutdown).
+
 Collaboration has its own format version, separate from the package version. It decides which clients, servers, and workers can share a room. Ordinary DOCX files never need a collaboration upgrade.
 
 - Compare the complete imported `COLLABORATION_FORMAT_VERSION`. Package versions do not establish room compatibility, and a minor release can require a migration, marked `Breaking collaboration upgrade`.

@@ -36,15 +36,28 @@ test('the server guide and storage recipe explain the bridge drain limits', () =
   }
 });
 
-test('the agent index and both setup pages lead to the bridge check', () => {
+test('both collaboration entry pages lead with the recommended migration setup', () => {
+  for (const page of ['collaboration', 'pro/collaboration']) {
+    const [metadata, content] = read(`docs/site/content/${page}.mdx`).split(/\r?\n---\r?\n/, 2);
+    expect(metadata, page).toContain('Hocuspocus');
+    const callout = content.trimStart().match(/^<Callout\b[^>]*>([\s\S]*?)<\/Callout>/)?.[1] ?? '';
+    expect(callout, page).toContain(
+      '](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge)'
+    );
+    expect(callout, page).toContain('](/docs/2.x/recipes/collaboration-storage)');
+    expect(callout, page).toContain(
+      '](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment)'
+    );
+  }
+  expect(read('docs/site/content/pro/collaboration-server.mdx')).toContain(
+    '### Upgrade with the bridge'
+  );
+});
+
+test('the agent index and version guide lead to the bridge check', () => {
   const description = guide.match(/^description: (.+)$/m)?.[1] ?? '';
   expect(description).toContain('COLLABORATION_FORMAT_VERSION');
   expect(description).toContain('bridge');
-  for (const page of ['collaboration', 'pro/collaboration']) {
-    expect(read(`docs/site/content/${page}.mdx`)).toContain(
-      '/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment'
-    );
-  }
   expect(guide).toContain('## Check an upgrade before deployment');
   expect(guide).toContain(
     'https://raw.githubusercontent.com/eigenpal/docx-editor/main/docs/site/data/collaboration-releases.json'
