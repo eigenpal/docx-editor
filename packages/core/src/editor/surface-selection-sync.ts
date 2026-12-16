@@ -146,8 +146,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * anchor and aborts or duplicates the session) and reconciles once when it ends.
    */
   let composing = false;
-  /** Whether this composition's text goes when it ends (`compositionDropped`). */
-  let composingDropped = false;
+  /** Temporary browser input target while a drawing owns the keyboard. */
+  let drawingComposition: HTMLElement | null = null;
   /** The paragraph the composition started in, so the right one is reconciled. */
   let composingParagraph: string | null = null;
   // The story the composition started in, as a key: a note that another participant removes
@@ -506,6 +506,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   }
 
   function writeSelectionToDom(claim: boolean): void {
+    // A host can repeat the model selection while the browser still owns its input target.
+    if (drawingComposition) return;
     // Only when this surface owns the selection. A render runs on mount and on every commit
     // — including one from another editor sharing the store — and writing unconditionally
     // yanked the caret out of whatever the user was actually typing in. A CLAIMED write is
@@ -552,7 +554,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   // The composing text stays visible in a run painted to a clipped advance.
   const preview = createCompositionPreview(pagesLayer);
   const trackComposition = (): void => {
-    if (!composing) return;
+    if (!composing || drawingComposition) return;
     preview.track();
     if (composingWritten) return;
     // The first write: from here the page is the input method's. A paint that landed since
@@ -649,6 +651,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     },
 
     isComposing: () => composing,
+    hasDrawingComposition: () => drawingComposition !== null,
 
     continuesComposition: () => composed.carried(baseOf) !== null,
 
@@ -739,7 +742,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     },
 
     onCompositionStart: (): void => {
-      // NOTHING IS TOUCHED HERE. Not the model, not the DOM, not the selection.
+      // Leave the text selection and its painted nodes intact for text input.
       //
       // The tempting fix for #383 is to delete the range now, so the composition starts
       // collapsed inside one paragraph. It does not hold: `commit` may DEFER its paint
@@ -760,7 +763,27 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // test of this would pass with the call removed.
       adoptPendingUserSelection();
       composing = true;
-      composingDropped = deps.compositionDropped?.() === true;
+      drawingComposition?.remove();
+      drawingComposition = null;
+      if (deps.compositionDropped?.()) {
+        // A selected w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) ignores typing.
+        // Give the browser a clipped target inside the same editing host. Otherwise it
+        // writes into adjacent w:t (CT_Text, §17.3.3.31) and moves the wp:inline picture
+        // (CT_Inline, §20.4.2.8) until the composition ends.
+        // Put it before the pages. Chromium can resolve the first composition offset
+        // inside a noneditable picture if the target follows that picture. Keep the
+        // caret between two zero-width spaces so it stays inside the target.
+        deps.holdPaint?.(true);
+        drawingComposition = hostDocument().createElement('div');
+        drawingComposition.setAttribute('aria-hidden', 'true');
+        drawingComposition.style.cssText =
+          'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none';
+        const anchor = hostDocument().createTextNode('\u200b\u200b');
+        drawingComposition.append(anchor);
+        pagesLayer.prepend(drawingComposition);
+        hostDocument().getSelection()?.collapse(anchor, 1);
+        return;
+      }
       const selection = deps.selection();
       // Over the last composition's unpainted commit the layout is a pass behind; the caret is
       // just past text that commit placed, so neither a prompt nor a control can claim it.
@@ -784,6 +807,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     },
 
     onCompositionEnd: (event?: CompositionEvent): void => {
+      const composingDropped = drawingComposition !== null;
+      drawingComposition?.remove();
+      drawingComposition = null;
       composing = false;
       composingWritten = false;
       deps.holdPaint?.(false);
@@ -811,7 +837,6 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // clears what the browser wrote.
       const dropped =
         composingDropped || (startedIn !== null && startedIn !== JSON.stringify(scope));
-      composingDropped = false;
 
       if (!dropped && acrossParagraphs) {
         // THE EVENT CARRIES THE ANSWER, so the painted DOM never has to be asked. `data` on
@@ -866,6 +891,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       pagesLayer.removeEventListener('pointerdown', noteUserSelectionGesture, true);
       pagesLayer.removeEventListener('selectstart', noteUserSelectionGesture, true);
       pagesLayer.removeEventListener('input', trackComposition);
+      drawingComposition?.remove();
       preview.restore();
       userSelectionGesture = false;
     },

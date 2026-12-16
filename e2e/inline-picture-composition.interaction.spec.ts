@@ -259,3 +259,38 @@ test.describe('composition beside an inline picture', () => {
     await expect.poll(() => paragraphText(page)).toBe('가나hello');
   });
 });
+
+test('a selected picture ignores composition without showing text or moving', async ({
+  page,
+}, testInfo) => {
+  await openDocument(
+    page,
+    testInfo.config.metadata.reactPort ?? 5273,
+    `<w:p><w:r><w:t>abc</w:t></w:r>${INLINE_PICTURE_RUN}</w:p>`
+  );
+  const picture = await pictureBox(page);
+  await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height / 2);
+  const frame = page.locator('.docx-image-selection-overlay__frame');
+  await expect(frame).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+  await page.keyboard.type('xy');
+  expect(await paragraphText(page)).toBe('abc');
+  for (const [steps, commit] of [
+    [['ㄱ', '가', '간'], '가'],
+    [['나'], '나'],
+  ] as const) {
+    for (const step of steps) {
+      await compose(client, [step]);
+      expect(await page.locator('.docx-page').first().textContent()).toBe('abc');
+      expect(await pictureBox(page)).toEqual(picture);
+    }
+    await client.send('Input.insertText', { text: commit });
+    await expect(frame).toBeVisible();
+    expect(await page.locator('.docx-pages').textContent()).toBe('abc');
+  }
+  await page.keyboard.press('ArrowRight');
+  await expect(frame).toBeHidden();
+  await compose(client, ['ㄱ', '가']);
+  await client.send('Input.insertText', { text: '가' });
+  await expect.poll(() => paragraphText(page)).toBe('abc가');
+});

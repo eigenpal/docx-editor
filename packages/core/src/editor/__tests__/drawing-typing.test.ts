@@ -175,6 +175,32 @@ describe('a typed character on the pages with a drawing selected', () => {
     ['an inline', INLINE_PICTURE],
     ['a floating', PICTURE],
   ] as const) {
+    test(`${name} picture keeps cancelled composition outside the page`, async () => {
+      const opened = await open(body(drawing));
+      const layer = pages(opened);
+      const picture = selectFirstDrawing(opened.editor);
+      layer.focus();
+      const page = layer.querySelector('.docx-page')!;
+      const before = page.textContent;
+      layer.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      const selection = document.getSelection()!;
+      const node = selection.focusNode as Text;
+      expect(layer.contains(node)).toBe(true);
+      node.insertData(selection.focusOffset, '가');
+      layer.dispatchEvent(
+        new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText' })
+      );
+      opened.surface.setSelection(opened.surface.state().selection);
+      expect(selection.focusNode === node).toBe(true);
+      opened.surface.setShowParagraphMarks(true);
+      expect(layer.contains(node)).toBe(true);
+      expect(selection.focusNode === node).toBe(true);
+      expect(page.textContent).toBe(before);
+      layer.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+      expect(layer.contains(node)).toBe(false);
+      expect(opened.editor.snapshot().image?.id).toBe(picture);
+    });
+
     test(`${name} picture ignores a character and Enter, and stays selected`, async () => {
       const opened = await open(body(drawing));
       const { editor, surface } = opened;
