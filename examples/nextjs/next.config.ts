@@ -1,25 +1,15 @@
 import type { NextConfig } from 'next';
-import path from 'path';
-import fs from 'fs';
+import path from 'node:path';
 
-// Detect monorepo: resolve to source when developing locally
 const monorepoRoot = path.resolve(__dirname, '../..');
-const isMonorepo = fs.existsSync(path.join(monorepoRoot, 'src/index.ts'));
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
-  webpack: (config, { webpack }) => {
-    if (isMonorepo) {
-      config.resolve.alias['@docx-editor.dev/react'] = path.join(monorepoRoot, 'src/index.ts');
-    }
-    config.plugins.push(
-      new webpack.DefinePlugin({
-        __ENABLE_FRAMEWORK_SWITCHER__: JSON.stringify(
-          process.env.ENABLE_FRAMEWORK_SWITCHER === 'true'
-        ),
-      })
-    );
-    return config;
+  turbopack: { root: monorepoRoot },
+  compiler: {
+    define: {
+      __ENABLE_FRAMEWORK_SWITCHER__: process.env.ENABLE_FRAMEWORK_SWITCHER === 'true',
+    },
   },
 };
 

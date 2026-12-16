@@ -1,5 +1,4 @@
 import { pdfExportPlugin } from '../shared/pdf-export-plugin';
-import { editorOutput } from '../shared/editor-chunks.mjs';
 import { defineConfig, type Plugin } from 'vite';
 import { readFile } from 'node:fs/promises';
 import vue from '@vitejs/plugin-vue';
@@ -204,6 +203,5 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rolldownOptions: { output: editorOutput },
   },
 });

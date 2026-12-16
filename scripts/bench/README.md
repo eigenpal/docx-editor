@@ -14,7 +14,7 @@ bun run bench:startup 10 1 blank 20
 
 The arguments specify the run count, CPU slowdown, document, and download speed in Mbps. The defaults are five runs, normal CPU speed, a blank document, and no network limit. A positive download speed also adds 35 ms of latency. The sample uses `e2e/fixtures/comprehensive-element-test.docx`.
 
-The benchmark builds production Vite apps from the package exports. It alternates Vite defaults with the [demo chunk settings](../../examples/shared/editor-chunks.mjs). Each run uses a fresh browser context and compressed files from a local HTTP server. The document bytes are already available. Compare runs on the same machine under similar load.
+The benchmark builds production Vite apps from the package exports. It uses the default chunk settings. Each run uses a fresh browser context and compressed files from a local HTTP server. The document bytes are already available. Compare runs on the same machine under similar load.
 
 | Measurement | What it measures |
 | --- | --- |
@@ -30,7 +30,7 @@ The benchmark builds production Vite apps from the package exports. It alternate
 
 Times are medians in milliseconds. Each app must support typing, undo, and redo without another script request. The benchmark checks the font menu and Escape in both adapters. It also delays a separate document request until the loading indicator and toolbar appear.
 
-The benchmark rejects initial helper routes over 100 KiB compressed. It also rejects parallel builds with an initial script over 2 MiB before compression. The default editor must exclude the ProseMirror projection and standalone React select controls.
+The benchmark rejects initial helper routes over 100 KiB compressed. It also rejects builds with an initial script over 3 MiB before compression. The default editor must exclude the ProseMirror projection and standalone React select controls.
 
 ## Bulk revision benchmark
 

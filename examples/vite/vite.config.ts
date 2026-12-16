@@ -1,5 +1,4 @@
 import { pdfExportPlugin } from '../shared/pdf-export-plugin';
-import { editorOutput } from '../shared/editor-chunks.mjs';
 import { defineConfig, type Plugin, type UserConfig } from 'vite';
 import { readFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react';
@@ -263,7 +262,6 @@ export default defineConfig(async (): Promise<UserConfig> => {
     },
     build: {
       outDir: 'dist',
-      rolldownOptions: { output: editorOutput },
     },
   };
 });

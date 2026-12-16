@@ -87,7 +87,7 @@ export default function App() {
 }
 ```
 
-The browser downloads the editor chunk the first time `Editor` renders. Do not import `@docx-editor.dev/react` from other modules in the entry chunk, or the editor moves back into it. For Next.js, use [`dynamic()` with `ssr: false`](/docs/2.x/frameworks/nextjs).
+The browser downloads the editor chunk when you first render `Editor`. Keep the component import inside the lazy module. You can import `useDocxSource` in the parent to start the document request. For App Router pages, see [Next.js](/docs/2.x/frameworks/nextjs).
 
 ### Open and save files in the lazy editor
 

@@ -12,12 +12,13 @@
 // same document still opens — revisions render in their final state and the
 // review controls disable with the engine's own reason.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
+import { demoFonts } from '../../../shared/demo-fonts';
 import { ExampleSwitcher } from '../../../shared/ExampleSwitcher';
 import { GitHubBadge } from '../../../shared/GitHubBadge';
 
@@ -28,7 +29,8 @@ export function Editor() {
   const [title, setTitle] = useState('Untitled document');
   // Font files give the same line and page breaks for every reader. Serve the Google catalog
   // from your own server with googleFonts({ source }); see the fonts guide.
-  const fonts = useFonts(packagedFonts(), googleFonts());
+  const origins = useFonts(packagedFonts(), googleFonts());
+  const fonts = useMemo(() => demoFonts(origins), [origins]);
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Host chrome stays HOST composition — nothing threads through the editor. */}

@@ -7,7 +7,6 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
-import { editorOutput } from '../../examples/shared/editor-chunks.mjs';
 
 const runs = Number(process.argv[2] ?? 5);
 if (!Number.isSafeInteger(runs) || runs < 1) throw new Error('Expected a positive run count');
@@ -96,7 +95,7 @@ const editorRoutes = {
     };`,
 };
 
-async function bundle(name, splitRoute, parallel) {
+async function bundle(name, splitRoute) {
   // Resolve the published entries even if the workspace maps imports to TypeScript sources.
   const entries = new Map();
   for (const pkg of new Set(['core', name])) {
@@ -158,7 +157,7 @@ async function bundle(name, splitRoute, parallel) {
         },
       },
     ],
-    build: { write: false, rolldownOptions: { input, ...(parallel && { output: editorOutput }) } },
+    build: { write: false, rolldownOptions: { input } },
   });
   const entry = output.find((file) => file.type === 'chunk' && file.isEntry);
   const files = new Map(output.map((file) => ['/' + file.fileName, file]));
@@ -187,19 +186,26 @@ async function bundle(name, splitRoute, parallel) {
   for (const chunk of initial) {
     gzip += assets.get('/' + chunk.fileName).bytes.length;
     largestScript = Math.max(largestScript, Buffer.byteLength(chunk.code));
-    if (Object.keys(chunk.modules).some((path) => path.includes('/prosemirror-'))) {
+    const modules = Object.keys(chunk.modules);
+    if (modules.some((path) => path.includes('/prosemirror-'))) {
       throw new Error('The paginated editor loaded a ProseMirror projection');
     }
-    if (Object.keys(chunk.modules).some((path) => path.includes('@radix-ui/react-select/'))) {
+    if (modules.some((path) => path.includes('@radix-ui/react-select/'))) {
       throw new Error('Standalone React toolbar pickers reached the default editor');
     }
+    if (
+      modules.some((path) => /\/(harfbuzz-text-shaper-|plain-metafile-|emf-converter\/)/.test(path))
+    )
+      throw new Error('The default editor loaded an optional shaper or image decoder');
   }
   // A route that drags the full editor into the initial download costs over 1 MB.
   if (splitRoute && !entry.dynamicImports.length)
     throw new Error(`${name} did not split the editor route`);
   if (splitRoute && gzip > 100 * 1024)
     throw new Error(`${name} initial route loads ${gzip} gzip bytes`);
-  if (parallel && largestScript > 2 * 1024 * 1024)
+  // The host uses Vite defaults. Catch a build that joins the whole editor
+  // into one script and serializes parsing on the critical path.
+  if (largestScript > 3 * 1024 * 1024)
     throw new Error(`${name} combined engine chunks into a ${largestScript}-byte script`);
   // Match Vite's production HTML. A static dependency should start downloading
   // with the entry script, without an extra round trip to discover its URL.
@@ -376,36 +382,25 @@ async function measure(browser, { name, assets, splitRoute }) {
 const browser = await chromium.launch();
 try {
   for (const name of Object.keys(mounts)) {
-    const builds = [];
-    for (const parallel of [false, true]) {
-      const route = await bundle(name, true, parallel);
-      await measure(browser, route);
-      const app = await bundle(name, false, parallel);
-      builds.push({ parallel, app, route, samples: [] });
-    }
-    // Alternate the order so one configuration does not always get a cold CPU.
-    for (let i = 0; i < runs; i++) {
-      for (const { app, samples } of i % 2 ? [...builds].reverse() : builds) {
-        samples.push(await measure(browser, app));
-      }
-    }
-    for (const { parallel, app, route, samples } of builds) {
-      const median = (key) => {
-        const sorted = samples.map((row) => row[key]).sort((a, b) => a - b);
-        return Math.round((sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2);
-      };
-      console.log(name, {
-        fixture,
-        slowdown,
-        mbps,
-        bundles: parallel ? 'parallel' : 'default',
-        initialScripts: app.chunks,
-        largestScriptBytes: app.largestScript,
-        initialRouteGzipBytes: route.gzip,
-        fullEditorGzipBytes: app.gzip,
-        ...Object.fromEntries(Object.keys(samples[0]).map((key) => [key, median(key)])),
-      });
-    }
+    const route = await bundle(name, true);
+    await measure(browser, route);
+    const app = await bundle(name, false);
+    const samples = [];
+    for (let i = 0; i < runs; i++) samples.push(await measure(browser, app));
+    const median = (key) => {
+      const sorted = samples.map((row) => row[key]).sort((a, b) => a - b);
+      return Math.round((sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2);
+    };
+    console.log(name, {
+      fixture,
+      slowdown,
+      mbps,
+      initialScripts: app.chunks,
+      largestScriptBytes: app.largestScript,
+      initialRouteGzipBytes: route.gzip,
+      fullEditorGzipBytes: app.gzip,
+      ...Object.fromEntries(Object.keys(samples[0]).map((key) => [key, median(key)])),
+    });
   }
 } finally {
   await browser.close();
