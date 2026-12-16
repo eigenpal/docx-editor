@@ -21,7 +21,8 @@ import {
 } from '../../index.ts';
 import { createPeerHarness, zipDocument, type Peer, W, R, REL } from './document-peer-support.ts';
 import { packageFingerprint } from './document-support.ts';
-import { offeredHit, partOfTableIn } from '../../../../core/src/editor/surface-table-story.ts';
+import { sameStoryPart } from '../../../../core/src/editor/surface-scope.ts';
+import { partOfTableIn } from '../../../../core/src/editor/surface-table-story.ts';
 import { readEditableTableTopology } from '../../../../core/src/store/store/tree-op-table-topology.ts';
 
 const citation = defineCustomNode({ name: 'citation', tagPrefix: 'acme' });
@@ -181,13 +182,10 @@ test('the table pointer controls find a table a peer added to a header', async (
   const headerLine = [...session.paragraphIdsIn(alice.surface!.storyScope())].find((id) =>
     id.startsWith(`${HEADER}#`)
   )!;
-  const hit = { kind: 'insertColumn', tableId: table!.id } as unknown as Parameters<
-    typeof offeredHit
-  >[1];
-  expect(offeredHit(session, hit, headerLine)).toBe(hit);
+  expect(sameStoryPart(session, table!.id, headerLine)).toBe(true);
   // And not while the reader stands in a body line.
   const bodyLine = alice.surface!.session.paragraphIds()[0]!;
-  expect(offeredHit(session, hit, bodyLine)).toBeNull();
+  expect(sameStoryPart(session, table!.id, bodyLine)).toBe(false);
 });
 
 test('a peer table in the body offers no controls to a reader in a header line', async () => {
@@ -201,10 +199,7 @@ test('a peer table in the body offers no controls to a reader in a header line',
   expect(table && !table.id.includes('#')).toBe(true);
   expect(alice.exec({ type: 'editHeaderFooter', position: 'header' }).ok).toBe(true);
   const headerLine = [...session.paragraphIdsIn(alice.surface!.storyScope())][0]!;
-  const hit = { kind: 'insertColumn', tableId: table!.id } as unknown as Parameters<
-    typeof offeredHit
-  >[1];
-  expect(offeredHit(session, hit, headerLine)).toBeNull();
+  expect(sameStoryPart(session, table!.id, headerLine)).toBe(false);
   expect(partOfTableIn(session, table!.id).name).toBe(session.part().name);
 });
 

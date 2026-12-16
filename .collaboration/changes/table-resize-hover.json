@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor showed a full resize guide whenever the pointer crossed a divider.",
+  "after": "The guide stays visible across rows and remote text edits. Column drags respect cell spans. Row drags account for margins and borders, and skip split rows.",
+  "reason": "The editor uses the existing resize commands and shared document format. It resolves cell widths and trailing gaps before it writes the same document properties.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-interaction.test.ts",
+    "packages/core/src/store/__tests__/table-resize-spans.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-span-resize.test.ts"
+  ],
+  "changeset": "table-resize-guides",
+  "migration": null
+}

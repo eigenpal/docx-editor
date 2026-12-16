@@ -10,7 +10,13 @@
 import { fragmentBorders } from './table-fragment-borders.ts';
 import { cellAlignedContentBottom } from './cell-anchor-align-extent.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
-import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
+import {
+  exactOpeningExtensionPt,
+  exactTerminalBorderPt,
+  resizeClosingBorderPt,
+} from './table-exact-terminal-border.ts';
+import { openingBorderDeltaPt } from './table-fragment-content-insets.ts';
+import { rowResizeBorderFields } from './table-row-record-fields.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
 import { relayOutMergedVerticalCell } from './table-cell-text-direction.ts';
 import { separatedCellBorders, separatedMergedCellBorders } from './table-spacing-frame.ts';
@@ -198,7 +204,7 @@ export function finalizeTableRows(
    * keeps cell text inside the authored height of that row.
    */
   terminalDeps: TableFlowDeps | undefined = anchorDeps,
-  purpose: 'paint' | 'pagination' = 'paint'
+  purpose: 'paint' | 'pagination' | 'cell' = 'paint'
 ): TableRowFragmentRecord[] {
   if (rows.length === 0) return [];
 
@@ -457,8 +463,30 @@ export function finalizeTableRows(
     ownershipBudget
   );
 
+  // Only a complete fragment has the page context for its opening and closing
+  // borders. An incremental repaint of individual rows keeps the previous values.
+  const first = sourceRows[0];
+  const last = sourceRows.at(-1);
+  const opening =
+    terminalDeps &&
+    first &&
+    first !== structure.rows[0] &&
+    purpose !== 'cell' &&
+    !rows[0]!.isHeaderRepeat &&
+    !rows[0]!.isContinuation
+      ? openingBorderDeltaPt(structure, first, terminalDeps)
+      : 0;
+  const closing =
+    terminalDeps && last && !rows.at(-1)!.hasContinuation && !rows.at(-1)!.isContinuation
+      ? resizeClosingBorderPt(structure, last, terminalDeps, purpose === 'cell' ? 'cell' : 'story')
+      : 0;
   return expanded.map((row, rowIndex) => ({
     ...row,
+    ...(terminalDeps &&
+      rowResizeBorderFields(
+        row,
+        (rowIndex === 0 ? opening : 0) + (rowIndex === expanded.length - 1 ? closing : 0)
+      )),
     cells: row.cells.map((cell, cellIndex) => {
       if (paintsNothing(cell)) return inertCell(cell);
       return { ...cell, borders: resolved[rowIndex]![cellIndex]! };

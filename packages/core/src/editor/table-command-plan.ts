@@ -29,7 +29,6 @@ import {
   MAX_TABLE_COLUMNS,
   MAX_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
-  MIN_TABLE_COLUMN_WIDTH_TWIPS,
 } from '../store/store/table-constraints.ts';
 import {
   rowCellAtGridColumn,
@@ -427,12 +426,6 @@ function planResizeDivider(
   if (!Number.isInteger(leftWidthTwips) || !Number.isInteger(rightWidthTwips)) {
     return refusal('invalidArgs', 'column widths must be whole twips');
   }
-  if (
-    leftWidthTwips < MIN_TABLE_COLUMN_WIDTH_TWIPS ||
-    rightWidthTwips < MIN_TABLE_COLUMN_WIDTH_TWIPS
-  ) {
-    return refusal('invalidArgs', 'column widths are below the minimum');
-  }
   const topo = readEditableTableTopology(input.part.root, target.tableId);
   if (!topo.ok) {
     const reason = topo.reason === 'duplicate-node-id' ? 'unknown-table' : topo.reason;
@@ -473,9 +466,6 @@ function planResizeRightEdge(
   }
   if (!Number.isInteger(columnWidthTwips) || !Number.isInteger(tableWidthTwips)) {
     return refusal('invalidArgs', 'column widths must be whole twips');
-  }
-  if (columnWidthTwips < MIN_TABLE_COLUMN_WIDTH_TWIPS) {
-    return refusal('invalidArgs', 'column widths are below the minimum');
   }
   const topo = readEditableTableTopology(input.part.root, target.tableId);
   if (!topo.ok) {

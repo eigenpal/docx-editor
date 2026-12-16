@@ -78,13 +78,19 @@ function tableFragment(surface: PaginatedSurface) {
   return fragment;
 }
 
-function pointerAt(surface: PaginatedSurface, x: number, y: number, type: string): PointerEvent {
+function pointerAt(
+  surface: PaginatedSurface,
+  x: number,
+  y: number,
+  type: string,
+  buttons = 0
+): PointerEvent {
   const box = surface.layout().pages[0]!.contentBox;
   return new PointerEvent(type, {
     bubbles: true,
     cancelable: true,
     button: 0,
-    buttons: type === 'pointermove' ? 1 : 0,
+    buttons,
     pointerId: 1,
     pointerType: 'mouse',
     clientX: box.x + x,
@@ -114,8 +120,8 @@ async function dragDivider(
     plans.push(plan);
     return original(plan);
   };
-  handle.dispatchEvent(pointerAt(mounted.surface, x, y, 'pointerdown'));
-  document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointermove'));
+  handle.dispatchEvent(pointerAt(mounted.surface, x, y, 'pointerdown', 1));
+  document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointermove', 1));
   document.dispatchEvent(pointerAt(mounted.surface, x + movePt, y, 'pointerup'));
   expect(plans.length).toBe(1);
   return plans[0]!;
@@ -158,6 +164,18 @@ describe('column drag in an autofit table', () => {
     expect(after.layout).toBeUndefined();
     // The third column keeps its painted width.
     expect(paintedTwips(tableFragment(mounted.surface).columnEdges)[2]).toBe(painted[2]);
+  });
+
+  test('widening a narrow column starts at its painted edge', async () => {
+    const mounted = mount(
+      '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="113"/><w:gridCol w:w="1247"/></w:tblGrid>' +
+        `<w:tr>${tc('', 113)}${tc('Notes', 1247)}</w:tr></w:tbl>`
+    );
+    const painted = paintedTwips(tableFragment(mounted.surface).columnEdges);
+    expect(painted[0]!).toBeLessThan(300);
+    const plan = await dragDivider(mounted, 1, 15);
+    expect(plan.ok).toBe(true);
+    expect(storedTable(mounted.surface).grid).toEqual([painted[0]! + 300, painted[1]! - 300]);
   });
 
   test('a right-to-left table maps the painted widths to grid order', async () => {

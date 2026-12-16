@@ -159,14 +159,24 @@ async function hoverEdge(
     [kind, options ?? {}] as const
   );
   expect(point).not.toBeNull();
+  if (kind === 'divider' || kind === 'right-edge') {
+    await page.mouse.move(point!.x + 6, point!.y);
+    await expect(
+      page.locator('.docx-table-divider-handle, .docx-table-edge-handle-right')
+    ).toHaveCount(0);
+  }
   await page.mouse.move(point!.x, point!.y);
   if (kind === 'insert-row' || kind === 'insert-column') {
     const selector = kind === 'insert-row' ? '.docx-table-insert-row' : '.docx-table-insert-column';
     await expect(page.locator(selector).first()).toBeVisible();
   } else {
-    await page.waitForTimeout(220);
-    await page.mouse.move(point!.x, point!.y);
-    await page.waitForTimeout(40);
+    const selector =
+      kind === 'divider' ? '.docx-table-divider-handle' : '.docx-table-edge-handle-right';
+    const handle = page.locator(selector).first();
+    await expect(handle).toHaveAttribute('data-active', 'true');
+    const opacity = await handle.evaluate((el) => Number(getComputedStyle(el, '::after').opacity));
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThan(0.5);
   }
   return point!;
 }
@@ -178,6 +188,8 @@ async function dragFromHandle(page: Page, selector: string, deltaX: number, delt
   if (!box) throw new Error('handle has no box');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
+  await expect(page.locator('.docx-table-resize-preview')).toBeVisible();
+  await expect(handle).not.toHaveAttribute('data-active', 'true');
   await page.mouse.move(box.x + box.width / 2 + deltaX, box.y + box.height / 2 + deltaY);
   await page.mouse.up();
   await settle(page);

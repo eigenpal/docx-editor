@@ -1,6 +1,31 @@
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
 import type { TableCellFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
 
+// Keep the resolved margin through fragment copies without adding a public layout field.
+const bottomMargin = Symbol('row-bottom-margin');
+const resizeBorder = Symbol('row-resize-border');
+type MarginFields = { readonly [bottomMargin]?: number; readonly [resizeBorder]?: number };
+
+export function rowMarginFields(bottom: number | undefined): MarginFields {
+  return bottom ? { [bottomMargin]: bottom } : {};
+}
+
+function bottomOf(row: SemanticTableRow | TableRowFragmentRecord): number {
+  return (row as MarginFields)[bottomMargin] ?? 0;
+}
+
+// A row reused on a different page can gain or lose an opening or closing rule.
+export function rowResizeBorderFields(row: TableRowFragmentRecord, pt: number) {
+  return pt || (row as MarginFields)[resizeBorder] ? { [resizeBorder]: pt } : undefined;
+}
+
+// An exact w:trHeight (CT_Height, ECMA-376 Part 1 §17.4.80) excludes the largest
+// w:bottom (CT_TblWidth, §§17.4.2, 17.4.5). Layout adds it back after the drag.
+// Use the resolved w:tcMar (CT_TcMar, §17.4.68) or w:tblCellMar (CT_TblCellMar, §17.4.42).
+export function rowHeightForResizePt(row: TableRowFragmentRecord): number {
+  return row.box.height - bottomOf(row) - ((row as MarginFields)[resizeBorder] ?? 0);
+}
+
 /** The authored row facts every fragment of the row carries: its revision, gap fill and frame. */
 export function authoredRowFields(
   row: SemanticTableRow
@@ -15,6 +40,7 @@ export function authoredRowFields(
   | 'spacingFrame'
 > {
   return {
+    ...rowMarginFields(bottomOf(row)),
     ...(row.revisionKind ? { revisionKind: row.revisionKind } : {}),
     ...(row.revisionId !== undefined ? { revisionId: row.revisionId } : {}),
     ...(row.revisionAuthor !== undefined ? { revisionAuthor: row.revisionAuthor } : {}),
@@ -73,7 +99,8 @@ export function placedRowFieldsHold(
     placed.changeSites !== (row.changeSites || undefined) ||
     placed.spacingShading !== (row.spacingShading || undefined) ||
     placed.spacingFrame !== (row.spacingFrame || undefined) ||
-    placed.cells.length !== row.cells.length
+    placed.cells.length !== row.cells.length ||
+    bottomOf(placed) !== bottomOf(row)
   )
     return false;
   for (let index = 0; index < row.cells.length; index += 1) {

@@ -552,7 +552,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Insert, delete, move, or resize rows and columns. Merged cells and repeating header rows can limit row moves, and merged cells can limit resizing and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
+      'Drag thick borders and dividers between merged cells as soon as the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',
@@ -596,7 +596,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit and resize nested tables without changing their outer tables. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
+      'Edit nested tables and resize their dividers independently of adjacent outer dividers. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
   },
   {
     id: 'tables.conditional-formatting',

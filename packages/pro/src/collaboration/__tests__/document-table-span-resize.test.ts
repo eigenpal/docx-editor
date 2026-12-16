@@ -25,6 +25,176 @@ afterEach(() => {
 const cell = (text: string) =>
   `<w:tc>${['B', 'E'].includes(text) ? '<w:tcPr><w:tcBorders><w:left w:val="nil"/></w:tcBorders></w:tcPr>' : ''}<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
 
+function mountPeers(peers: Awaited<ReturnType<typeof harness.pair>>) {
+  const aliceContainer = document.createElement('div');
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    const editor = createDocxEditor({
+      container: peer === peers.alice ? aliceContainer : document.createElement('div'),
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+    editors.push(editor);
+    return editor;
+  }) as [Editor, Editor];
+  const sync = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+  };
+  const tableOf = (editor: Editor) => {
+    const table = editor
+      .surface!.layout()
+      .pages[0]!.fragments.find((fragment) => fragment.kind === 'table');
+    if (table?.kind !== 'table') throw Error('Missing table');
+    return table;
+  };
+  const checkPeers = () => {
+    sync();
+    const a = alice.surface!.session.currentPackage();
+    const b = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(a)).toBe(packageFingerprint(b));
+    expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
+    expect(tableOf(alice).columnEdges).toEqual(tableOf(bob).columnEdges);
+  };
+  const drag = (x: number, y: number, dx: number, dy: number) => {
+    const origin = alice.surface!.layout().pages[0]!.contentBox;
+    const scale = alice.surface!.overlayCoordinates().paintScale;
+    const pointer = (type: string, moved: boolean, buttons: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 1,
+        clientX: (origin.x + x) * scale + (moved ? dx : 0),
+        clientY: (origin.y + y) * scale + (moved ? dy : 0),
+        buttons,
+      });
+    aliceContainer.querySelector('.docx-pages')!.dispatchEvent(pointer('pointermove', false, 0));
+    const handle = aliceContainer.querySelector(
+      dy ? '.docx-table-row-divider-handle' : '.docx-table-divider-handle'
+    )!;
+    handle.dispatchEvent(pointer('pointerdown', false, 1));
+    document.dispatchEvent(pointer('pointermove', true, 1));
+    document.dispatchEvent(pointer('pointerup', true, 0));
+    checkPeers();
+  };
+  return { alice, bob, aliceContainer, sync, tableOf, checkPeers, drag };
+}
+
+test('peers keep the dragged row height when cells have bottom margins', async () => {
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblCellMar><w:bottom w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+        '<w:tr><w:trPr><w:trHeight w:hRule="atLeast" w:val="720"/></w:trPr>' +
+        cell('Address') +
+        '</w:tr><w:tr>' +
+        cell('Notes') +
+        '</w:tr></w:tbl><w:p/>'
+    )
+  );
+  const { alice, bob, tableOf, checkPeers, drag } = mountPeers(peers);
+  const row = tableOf(alice).rows[0]!.box;
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  drag(row.x + row.width / 2, row.y + row.height, 0, 12);
+  const height = () => tableOf(bob).rows[0]!.box.height;
+  expect(height()).toBeCloseTo(row.height + 12 / scale, 2);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(height()).toBeCloseTo(row.height, 2);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  checkPeers();
+  expect(height()).toBeCloseTo(row.height + 12 / scale, 2);
+});
+
+test('peers can widen a narrow column with a short drag', async () => {
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+        '<w:gridCol w:w="113"/><w:gridCol w:w="1247"/></w:tblGrid>' +
+        `<w:tr>${cell('')}${cell('Notes')}</w:tr></w:tbl><w:p/>`
+    )
+  );
+  const { alice, bob, tableOf, checkPeers, drag } = mountPeers(peers);
+  const surface = alice.surface!;
+  const scale = surface.overlayCoordinates().paintScale;
+  const table = tableOf(alice);
+  const row = table.rows[0]!;
+  const start = table.columnEdges[1]!;
+  const x = table.box.x + start;
+  const y = row.box.y + row.box.height / 2;
+  drag(x, y, 6, 0);
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 6 / scale, 2);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start, 2);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 6 / scale, 2);
+});
+
+test('peers can resize the outer divider next to a nested table independently', async () => {
+  // ECMA-376 Part 1 §17.4.65 permits a w:tbl (CT_Tbl, §17.4.37) inside a w:tc (CT_Tc).
+  const inner =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+    '<w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr>${cell('First')}${cell('Second')}</w:tr></w:tbl>`;
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+        '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+        `<w:tr>${cell('Outer')}<w:tc>${inner}<w:p/></w:tc></w:tr></w:tbl><w:p/>`
+    )
+  );
+  const { alice, bob, tableOf, drag, checkPeers } = mountPeers(peers);
+  const nested = (editor: Editor) => {
+    const table = tableOf(editor).rows[0]!.cells[1]!.blocks.find((block) => block.kind === 'table');
+    if (table?.kind !== 'table') throw Error('Missing nested table');
+    return table;
+  };
+  const outer = tableOf(alice);
+  const start = outer.columnEdges[1]!;
+  const inside = nested(alice);
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const y = inside.rows[0]!.box.y + inside.rows[0]!.box.height / 2;
+  drag(outer.box.x + start, y, 8, 0);
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 8 / scale, 2);
+  expect(nested(bob).columnEdges).toEqual(inside.columnEdges);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(outer.columnEdges);
+  drag(inside.box.x + inside.columnEdges[1]!, y, -8, 0);
+  expect(nested(bob).columnEdges[1]).toBeCloseTo(inside.columnEdges[1]! - 8 / scale, 2);
+  expect(tableOf(bob).columnEdges).toEqual(outer.columnEdges);
+});
+
+test('peers resize a border between two spans without moving the neighboring grid lines', async () => {
+  const span = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>';
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+        '<w:gridCol w:w="1800"/><w:gridCol w:w="130"/><w:gridCol w:w="80"/><w:gridCol w:w="1400"/>' +
+        '</w:tblGrid>' +
+        `<w:tr>${span}${span}</w:tr>`.repeat(2) +
+        '</w:tbl><w:p/>'
+    )
+  );
+  const { alice, bob, tableOf, checkPeers, drag } = mountPeers(peers);
+  const table = tableOf(alice);
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const row = table.rows[1]!.box;
+  drag(table.box.x + table.columnEdges[2]!, row.y + row.height / 2, -6, 0);
+  const edges = tableOf(bob).columnEdges;
+  for (const [i, edge] of table.columnEdges.entries()) {
+    expect(edges[i]).toBeCloseTo(i === 2 ? edge - 6 / scale : edge, 2);
+  }
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(table.columnEdges);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(edges);
+});
+
 test('resizing below merged headers converges with concurrent edits, history, deletion, and reconnect', async () => {
   const peers = await harness.pair(
     zipDocument(
@@ -56,34 +226,9 @@ test('resizing below merged headers converges with concurrent edits, history, de
       }
     )
   );
-  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
-    peer.detach();
-    const editor = createDocxEditor({
-      container: document.createElement('div'),
-      document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
-    });
-    editors.push(editor);
-    return editor;
-  }) as [Editor, Editor];
-  const sync = () => {
-    peers.alice.room.session.flushPendingJournals();
-    peers.bob.room.session.flushPendingJournals();
-  };
-  const tableOf = (editor: Editor) => {
-    const table = editor
-      .surface!.layout()
-      .pages[0]!.fragments.find((fragment) => fragment.kind === 'table');
-    if (table?.kind !== 'table') throw Error('Missing table');
-    return table;
-  };
+  const { alice, bob, aliceContainer, sync, tableOf, checkPeers } = mountPeers(peers);
   const converge = () => {
-    sync();
-    const a = alice.surface!.session.currentPackage();
-    const b = bob.surface!.session.currentPackage();
-    expect(packageFingerprint(a)).toBe(packageFingerprint(b));
-    expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
-    expect(tableOf(alice).columnEdges).toEqual(tableOf(bob).columnEdges);
+    checkPeers();
     for (const editor of [alice, bob]) {
       for (const row of tableOf(editor).rows.slice(1)) {
         expect(row.cells[0]!.borders?.right?.widthPt).toBe(0.5);
@@ -122,11 +267,31 @@ test('resizing below merged headers converges with concurrent edits, history, de
   };
   peers.pause();
   resize();
+  // A remote text change must keep the active guide on the unchanged second divider.
+  const table = tableOf(alice);
+  const row = table.rows[1]!;
+  const origin = alice.surface!.layout().pages[0]!.contentBox;
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const pages = aliceContainer.querySelector<HTMLElement>('.docx-pages')!;
+  pages.dispatchEvent(
+    new PointerEvent('pointermove', {
+      bubbles: true,
+      pointerId: 1,
+      clientX: (origin.x + table.box.x + table.columnEdges[2]!) * scale,
+      clientY: (origin.y + row.box.y + row.box.height / 2) * scale,
+    })
+  );
+  const guide = () => aliceContainer.querySelector<HTMLElement>('.docx-table-divider-handle');
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  const activeGuide = guide();
+  expect(activeGuide?.dataset.active).toBe('true');
   bob.surface!.type('Concurrent');
   sync();
   peers.resume();
   converge();
   expect(alice.findMatches('Concurrent')).toHaveLength(1);
+  expect(guide()).toBe(activeGuide);
+  expect(guide()?.dataset.active).toBe('true');
   expect(tableOf(alice).columnEdges[1]).toBeCloseTo(120, 4);
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   converge();

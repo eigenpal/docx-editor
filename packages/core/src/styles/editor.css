@@ -1981,7 +1981,12 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Table interaction furniture (core-owned, semantic geometry). */
-.docx-table-furniture,
+/* Keep the resize target above grips that overlap cells in narrow margins. */
+.docx-table-furniture {
+  z-index: 4;
+  pointer-events: none;
+}
+
 .docx-table-select-layer {
   z-index: 3;
   pointer-events: none;
@@ -2495,86 +2500,31 @@ a.docx-hyperlink:focus-visible {
   * LAYOUT TABLE COLUMN RESIZE
   * ============================================================================ */
 
-.docx-editor .layout-table-resize-handle {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
-.docx-editor .layout-table-resize-handle[data-active='true'] {
-  background-color: transparent;
+.docx-editor .layout-table-resize-handle[data-active='true']::after,
+.docx-editor .layout-table-edge-handle-right[data-active='true']::after,
+.docx-editor .layout-table-row-resize-handle[data-active='true']::after {
+  content: '';
+  position: absolute;
+  background-color: var(--doc-primary);
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .docx-editor .layout-table-resize-handle[data-active='true']::after,
 .docx-editor .layout-table-edge-handle-right[data-active='true']::after {
-  content: '';
-  position: absolute;
   top: 0;
   bottom: 0;
   left: 50%;
   width: 2px;
-  background-color: var(--doc-primary);
-  opacity: 0.75;
-  pointer-events: none;
   transform: translateX(-50%);
 }
 
-.docx-editor .layout-table-resize-handle:hover,
-.docx-editor .layout-table-resize-handle.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-resize-handle:hover::after,
-.docx-editor .layout-table-resize-handle.dragging::after {
-  opacity: 1;
-}
-
-/* Row resize handles */
-.docx-editor .layout-table-row-resize-handle {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
 .docx-editor .layout-table-row-resize-handle[data-active='true']::after {
-  content: '';
-  position: absolute;
   top: 50%;
   right: 0;
   left: 0;
   height: 2px;
-  background-color: var(--doc-primary);
-  opacity: 0.75;
-  pointer-events: none;
   transform: translateY(-50%);
-}
-
-.docx-editor .layout-table-row-resize-handle:hover,
-.docx-editor .layout-table-row-resize-handle.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-row-resize-handle:hover::after,
-.docx-editor .layout-table-row-resize-handle.dragging::after {
-  opacity: 1;
-}
-
-/* Right edge handle */
-.docx-editor .layout-table-edge-handle-right {
-  background-color: transparent;
-  transition: background-color 0.15s;
-}
-
-.docx-editor .layout-table-edge-handle-right[data-active='true'] {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-edge-handle-right:hover,
-.docx-editor .layout-table-edge-handle-right.dragging {
-  background-color: transparent;
-}
-
-.docx-editor .layout-table-edge-handle-right:hover::after,
-.docx-editor .layout-table-edge-handle-right.dragging::after {
-  opacity: 1;
 }
 
 /* Outline heading hover */
@@ -4909,12 +4859,24 @@ a.docx-hyperlink:focus-visible {
   opacity: 1;
 }
 
-.docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='header'] {
-  border-bottom: 1px dotted var(--doc-primary);
-}
+/* Keep the editing rule outside the box model. A top border shifts the
+   footer's painted cells one pixel away from their resize targets. */
+@media screen {
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active]::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px dotted var(--doc-primary);
+    pointer-events: none;
+  }
 
-.docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='footer'] {
-  border-top: 1px dotted var(--doc-primary);
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='header']::before {
+    bottom: 0;
+  }
+
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='footer']::before {
+    top: 0;
+  }
 }
 
 @media print {
