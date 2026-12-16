@@ -461,6 +461,9 @@ export function lineEndAt(
   pieces: readonly FieldAwarePiece[]
 ): (pieceIndex: number, boundary: number) => boolean {
   const endsParagraph = paragraphEndAt(pieces);
+  // Only w:br (CT_Br, ECMA-376 Part 1 §17.3.3.1) or w:tab (CT_Empty,
+  // §17.3.3.32) can add an earlier end here. Skip the per-character table otherwise.
+  if (!pieces.some((piece) => /[\n\t]/.test(piece.text))) return endsParagraph;
   const breakAhead = new Array<Uint8Array>(pieces.length);
   let follows = 0;
   for (let index = pieces.length - 1; index >= 0; index -= 1) {

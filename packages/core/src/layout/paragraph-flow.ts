@@ -284,7 +284,7 @@ export function breakParagraph(
   const pieces = compressCjkPieces(visiblePieces, typography, measurer, advances);
   const automaticSpacing = piecesMayTakeAutomaticSpacing(pieces, typography);
   const seamNaturalWidths = cjkSeamNaturalWidths(pieces, visiblePieces, measurer);
-  const placeableSuffixes = placeableContentSuffixes(pieces, pageBreaksIgnored);
+  const contentFollows = placeableContentSuffixes(pieces, pageBreaksIgnored);
   const replayScope = cellTabReplayScope(flow?.cellAnchorScope, rawPieces);
   const endsParagraph = lineEndAt(pieces);
   const paragraphFinal = paragraphFinalAt(pieces);
@@ -1121,7 +1121,7 @@ export function breakParagraph(
             line.drawings.at(-1)?.start !== spanRange.start - 1,
           plain: plainTab,
           lineFull: line.width >= lineAvailable(),
-          contentFollows: placeableSuffixes[pieceIndex]![boundary] === 1,
+          contentFollows: contentFollows(pieceIndex, boundary),
           pairStart: tabPairStart(pieces, pieceIndex, boundary, fresh.x),
           behindPen: tabBehindPen(piece, penBefore, indentLeft, rightEdge, flow, paragraphRtl),
           unbounded: segmentRight === Number.POSITIVE_INFINITY,
@@ -1293,7 +1293,7 @@ export function breakParagraph(
                 // Spaces fit only inside a protected group; before a word that wraps they trail.
                 !lineEndSpaces.isCollapsibleLineEndWhitespace(candidate) ||
                   (opensWord &&
-                    placeableSuffixes[pieceIndex]![boundary] === 1 &&
+                    contentFollows(pieceIndex, boundary) &&
                     spacesJoinProtectedGroup(cjkBreaks, pieces, pieceIndex, boundary))
               );
               if (fit) {
@@ -1317,7 +1317,7 @@ export function breakParagraph(
       const lineEndWhitespace =
         !keepsEnd &&
         lineEndSpaces.isCollapsibleLineEndWhitespace(candidate) &&
-        ((placeableSuffixes[pieceIndex]![boundary] !== 1 &&
+        ((!contentFollows(pieceIndex, boundary) &&
           !(
             pageBreaksIgnored &&
             consumed === 0 &&
@@ -1359,7 +1359,7 @@ export function breakParagraph(
         // Rules with a floor keep natural spaces on a line with an inline object.
         (line.drawings.length === 0 || flow.spaceShrink.floor === undefined) &&
         !(flow.spaceShrink.everyAlignment && (line.compressesSpaces || joinedEnd)) &&
-        (placeableSuffixes[pieceIndex]![boundary] === 1 || endsParagraph(pieceIndex, boundary)) &&
+        (contentFollows(pieceIndex, boundary) || endsParagraph(pieceIndex, boundary)) &&
         spaceShrinkFit(
           line.spans,
           measurer,

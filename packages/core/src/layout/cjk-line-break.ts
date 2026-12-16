@@ -254,6 +254,14 @@ export function wordBoundaries(
   breakAfterInitialHyphen = false
 ): number[] {
   const boundaries: number[] = [];
+  // ECMA-376 Part 1 §17.3.3.31 w:t (CT_Text). Below U+2E80, no ideographic
+  // pair can break. With no tab, dash or zero-width space, only spaces split a run.
+  if (!/[\t\-\u2010\u2013\u2014\u200b\u2e80-\uffff]/.test(text)) {
+    for (let at = text.indexOf(' '); at !== -1; at = text.indexOf(' ', at + 1))
+      boundaries.push(at + 1);
+    if (boundaries.at(-1) !== text.length) boundaries.push(text.length);
+    return boundaries;
+  }
   for (let index = 0; index < text.length; index += 1) {
     const ch = text[index]!;
     if (ch === '\t') {

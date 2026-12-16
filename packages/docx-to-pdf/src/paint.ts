@@ -66,7 +66,7 @@ import { groupMemberStoryOf, openMemberClip } from './group-text.ts';
 function extractedText(span: SemanticSpanVisit['span']): string {
   if (span.optionalHyphenBreak) return '-';
   const element = span.projected === true && span.range.end - span.range.start === 1;
-  return element ? span.text : span.text.replaceAll('\u00ad', '-');
+  return element || !span.text.includes('\u00ad') ? span.text : span.text.replaceAll('\u00ad', '-');
 }
 
 /** Tabs use their painted spaces or leaders directly. Breaks have no glyph. */
@@ -270,7 +270,13 @@ export async function paint(
     )
       work.report('review-presentation', `Unsupported revision presentation: ${artifact.change}`);
   }
-  const authorSlots = new Map<string, number>(Object.entries(layout.revisionAuthorSlots ?? {}));
+  // Only revision marks and change bars need author colors for w:ins and
+  // w:del (CT_RunTrackChange, ECMA-376 Part 1 §17.13.5.18 and §17.13.5.14).
+  const collectAuthors =
+    layout.displayMode === 'all-markup' || layout.reviewDisplayMode === 'simple-markup';
+  const authorSlots = new Map<string, number>(
+    collectAuthors ? Object.entries(layout.revisionAuthorSlots ?? {}) : []
+  );
   let nextAuthorSlot = 0;
   for (const slot of authorSlots.values()) nextAuthorSlot = Math.max(nextAuthorSlot, slot + 1);
   const addAuthor = (author: string) => {
@@ -308,7 +314,7 @@ export async function paint(
       }
       group.push(visit);
       // A synthetic span carries only the marker from an empty paragraph.
-      if (!visit.line.spans.length) return;
+      if (!collectAuthors || !visit.line.spans.length) return;
       for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
       const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
       if (markup) addAuthor(markup.author);
@@ -325,13 +331,15 @@ export async function paint(
         }
     }
   };
-  forEachStoryBlocks(addCellAuthors);
-  // Comment authors last: a comment takes its author's revision color.
-  for (const artifact of layout.reviewArtifacts) {
-    if (artifact.kind === 'tracked-change') addAuthor(artifact.author);
-  }
-  for (const artifact of layout.reviewArtifacts) {
-    if (artifact.kind === 'comment') addAuthor(artifact.author);
+  if (collectAuthors) {
+    forEachStoryBlocks(addCellAuthors);
+    // Comment authors last: a comment takes its author's revision color.
+    for (const artifact of layout.reviewArtifacts) {
+      if (artifact.kind === 'tracked-change') addAuthor(artifact.author);
+    }
+    for (const artifact of layout.reviewArtifacts) {
+      if (artifact.kind === 'comment') addAuthor(artifact.author);
+    }
   }
   const text = new TextWriter(
     doc,
@@ -575,13 +583,25 @@ export async function paint(
   // over the glyphs as if they were visual and reverse them, so a logical Arabic or Hebrew
   // line extracted scrambled or backwards. Without it they read each glyph's own ToUnicode
   // in visual order and reorder the line themselves (ISO 32000-1 §9.10.3, §14.9.4).
+  // Repeated w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) can share the
+  // UTF-16 encoding. Always use the logical text after composition and projection.
+  const actualText = new Map<string, string>();
+  function encodedText(logical: string): string {
+    if (logical.length > 64) return unicodeHex(logical);
+    let known = actualText.get(logical);
+    if (known === undefined) {
+      if (actualText.size >= 4096) actualText.clear();
+      actualText.set(logical, (known = unicodeHex(logical)));
+    }
+    return known;
+  }
   let logicalText = false;
   /** Painted operators, with their logical text when the line keeps it. */
   const withActualText = (painted: string, logical: string, absorbed = false): string =>
     // PDFium drops surrogate pairs from ActualText. For supplementary w:t
     // characters (CT_Text, ECMA-376 Part 1 §17.3.3.31), use ToUnicode directly.
     logicalText && painted && (logical || absorbed) && !/[\u{10000}-\u{10ffff}]/u.test(logical)
-      ? `/Span << /ActualText <FEFF${unicodeHex(logical)}> >> BDC\n${painted}\nEMC`
+      ? `/Span << /ActualText <FEFF${encodedText(logical)}> >> BDC\n${painted}\nEMC`
       : painted;
   const markersByPage = new Map<number, Set<object>>();
   // Paint w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in line order. Only the
@@ -713,7 +733,7 @@ export async function paint(
           ? paintEquation(visit, page, text, work)
           : text.paint(visit, page, false, undefined, out);
         out.push(
-          text.incomplete.has(visit.span)
+          !logicalText || !painted || text.incomplete.has(visit.span)
             ? painted
             : withActualText(
                 painted,

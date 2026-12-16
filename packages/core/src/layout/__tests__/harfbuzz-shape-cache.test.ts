@@ -48,6 +48,38 @@ const input = (text: string, language = 'en'): ShapeInput => ({
 });
 
 describe('HarfBuzz shape cache', () => {
+  test('a recent hit survives older words when the cache fills again', () => {
+    const shaper = createHarfBuzzTextShaper({ maxCachedShapes: 4 });
+    const word = input('a');
+    const shape = (text: string) => shaper.shape({ ...word, text });
+    shape('a');
+    shape('b');
+    const c = shape('c');
+    const d = shape('d');
+    expect(shape('c')).toBe(c);
+    for (const text of ['e', 'f', 'g']) shape(text);
+    expect(shape('c')).toBe(c);
+    expect(shape('d')).not.toBe(d);
+    shaper.dispose();
+  });
+
+  test('kerning exceptions stay with the text that requested them', () => {
+    const shaper = createHarfBuzzTextShaper();
+    const shared = input('アイ');
+    shaper.shape(shared);
+    const pair = { ...shared, text: 'AV' };
+    const afterKana = shaper.shape(pair);
+    const unkerned = shaper.shape({
+      ...pair,
+      environment: createShapingEnvironment({ ...shared.environment, features: { kern: 0 } }),
+    });
+    const fresh = createHarfBuzzTextShaper();
+    expect(afterKana.glyphs).toEqual(fresh.shape(pair).glyphs);
+    expect(afterKana.glyphs[0]!.advanceX).not.toBe(unkerned.glyphs[0]!.advanceX);
+    fresh.dispose();
+    shaper.dispose();
+  });
+
   test('a run hit between every new text stays cached', () => {
     let shapeCalls = 0;
     const shaper = createHarfBuzzTextShaper({

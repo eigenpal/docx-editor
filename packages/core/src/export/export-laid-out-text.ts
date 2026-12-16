@@ -77,7 +77,12 @@ function isUnicodeTwinText(text: string): boolean {
 export function bindExportLaidOutText(
   shaping: LayoutShapingOptions
 ): ExportLaidOutTextApi['shapeLaidOutText'] {
+  // ECMA-376 Part 1 §17.3.3.31 w:t (CT_Text) and §17.3.2.26 w:rFonts (CT_Fonts).
+  // Share the frozen descriptors only when the shaper returns the same immutable run.
+  // Keep the shaper's own eviction, context checks and resource limits authoritative.
+  const descriptions = new WeakMap<ShapedRun, ExportLaidOutText>();
   const resolved = createShapingFontResolutionCache();
+  let last: { family: string; bold: boolean; italic: boolean; font: ResolvedFont } | undefined;
   const smallCapsSupportByFont = new WeakMap<ResolvedFont, boolean>();
   return (span: StyleSpanRecord): ExportLaidOutText | null => {
     const faceStyle = styleForFontSlot(span.style, span.fontSlot);
@@ -87,12 +92,18 @@ export function bindExportLaidOutText(
       : displayText(span.text, faceStyle);
     if (text.length === 0) return null;
     const family = faceStyle.fontFamily ?? shaping.defaultFont.family;
+    const { bold, italic } = faceStyle;
     const font =
-      resolveShapingFontFace(shaping, resolved, family, faceStyle) ??
-      (isSymbolEncodedFamily(family) && isUnicodeTwinText(text)
-        ? resolveShapingFontFace(shaping, resolved, shaping.defaultFont.family, faceStyle)
-        : null);
+      last && last.family === family && last.bold === bold && last.italic === italic
+        ? last.font
+        : (resolveShapingFontFace(shaping, resolved, family, faceStyle) ??
+          (isSymbolEncodedFamily(family) && isUnicodeTwinText(text)
+            ? resolveShapingFontFace(shaping, resolved, shaping.defaultFont.family, faceStyle)
+            : null));
     if (!font) return null;
+    // Symbol fallback depends on the text. Do not retain it as the requested face.
+    if (font !== last?.font && !isSymbolEncodedFamily(family))
+      last = { family, bold, italic, font };
     try {
       if (
         faceStyle.smallCaps &&
@@ -107,7 +118,9 @@ export function bindExportLaidOutText(
         return null;
       }
       const run = shapeLayoutStyleRun(shaping.shaper, shaping.environment, font, faceStyle, text);
-      return Object.freeze({
+      const known = descriptions.get(run);
+      if (known && known.fixedPointScale === shaping.environment.fixedPointScale) return known;
+      const description = Object.freeze({
         run,
         font: describeAdmittedFontIdentity(run.fontSpans[0]?.font ?? font),
         ...(run.fontSpans.length > 1
@@ -119,6 +132,14 @@ export function bindExportLaidOutText(
           : {}),
         fixedPointScale: shaping.environment.fixedPointScale,
       });
+      if (
+        run.fontSpans.length &&
+        Object.isFrozen(run) &&
+        Object.isFrozen(run.fontSpans) &&
+        run.fontSpans.every(Object.isFrozen)
+      )
+        descriptions.set(run, description);
+      return description;
     } catch {
       return null;
     }

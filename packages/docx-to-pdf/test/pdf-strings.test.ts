@@ -10,8 +10,8 @@ import { exportPdf } from '../src/index.ts';
 import { docx, paragraph } from './fixture.ts';
 
 test('PDF coordinates preserve decimal rounding near half-millionths', () => {
-  for (const base of [0, 0.0000005, 0.0000015, 0.1234565, 999999.9999995]) {
-    const step = Math.max(1, base) * Number.EPSILON;
+  for (const base of [0, 0.0000005, 0.0000015, 0.1234565, 1.2345675, 126.7200005, 999999.9999995]) {
+    const step = Math.max(Number.MIN_VALUE, base * Number.EPSILON);
     for (const value of [base - step, base, base + step, -base - step, -base, -base + step]) {
       expect(coordinate(value)).toBe(String(Number(value.toFixed(6))));
     }

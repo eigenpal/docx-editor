@@ -103,6 +103,19 @@ export function isAnchorPlaceholder(
 export function placeableContentSuffixes(
   pieces: readonly Piece[],
   pageBreaksIgnored = false
+): (pieceIndex: number, boundary: number) => boolean {
+  // w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) needs the following
+  // content. Many paragraphs never ask, so build the suffix table on first use.
+  let table: readonly Uint8Array[] | undefined;
+  return (pieceIndex, boundary) => {
+    table ??= buildSuffixes(pieces, pageBreaksIgnored);
+    return table[pieceIndex]![boundary] === 1;
+  };
+}
+
+function buildSuffixes(
+  pieces: readonly Piece[],
+  pageBreaksIgnored: boolean
 ): readonly Uint8Array[] {
   const suffixes = new Array<Uint8Array>(pieces.length);
   let follows = false;

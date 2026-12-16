@@ -120,6 +120,52 @@ describe('shaping environment reuse', () => {
     expect(seen[5]!.script).toBe('Grek');
   });
 
+  test('direction, kerning, small caps and all four ligature switches vary independently', () => {
+    const { shaper, seen } = recordingShaper();
+    const environment = deepFreeze({ ...operation(), documentLigatures: true });
+    for (let mask = 0; mask < 128; mask++) {
+      const style = {
+        ...DEFAULT_RUN_STYLE,
+        shaping: {
+          script: 'Latn',
+          direction: mask & 1 ? ('rtl' as const) : ('ltr' as const),
+          level: mask & 1,
+          baseLevel: 0,
+        },
+        kerningEnabled: Boolean(mask & 2),
+        kerningMinPt: 1,
+        smallCaps: Boolean(mask & 4),
+        ligatures: {
+          standard: Boolean(mask & 8),
+          contextual: Boolean(mask & 16),
+          historical: Boolean(mask & 32),
+          discretionary: Boolean(mask & 64),
+        },
+      };
+      shapeLayoutStyleRun(shaper, environment, font, style, 'a');
+      shapeLayoutStyleRun(shaper, environment, font, { ...style }, 'b');
+      expect(seen.at(-1)).toBe(seen.at(-2));
+    }
+    expect(new Set(seen).size).toBe(128);
+  });
+
+  test('a cached left-to-right run cannot accept an invalid direction', () => {
+    const { shaper } = recordingShaper();
+    const environment = deepFreeze(operation());
+    const shaping = { script: 'Latn', direction: 'ltr' as const, level: 0, baseLevel: 0 };
+    shapeLayoutStyleRun(shaper, environment, font, { ...DEFAULT_RUN_STYLE, shaping }, 'a');
+    const invalid = { ...shaping, direction: 'invalid' as 'ltr' };
+    expect(() =>
+      shapeLayoutStyleRun(
+        shaper,
+        environment,
+        font,
+        { ...DEFAULT_RUN_STYLE, shaping: invalid },
+        'b'
+      )
+    ).toThrow('direction must be ltr or rtl');
+  });
+
   test('a frozen environment with mutable features is read on every call', () => {
     const { shaper, seen } = recordingShaper();
     const features: Record<string, number> = { liga: 1 };

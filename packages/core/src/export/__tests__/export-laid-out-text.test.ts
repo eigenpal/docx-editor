@@ -145,6 +145,8 @@ test('shared shaping returns the exact glyph run measurement used and a frozen a
   expect(laidOut).not.toBeNull();
   if (!laidOut) return;
 
+  expect(shaping.shapeLaidOutText(span(text, { ...style }))).toBe(laidOut);
+  expect(shaping.shapeLaidOutText(span(text, { ...style, fontSizePt: 32 }))).not.toBe(laidOut);
   expect(laidOut.run.text).toBe(text);
   expect(laidOut.run.glyphs.length).toBeGreaterThan(0);
   expect(laidOut.font.family).toBe(SHARED_TEST_FAMILY);
@@ -213,6 +215,14 @@ test('missing faces and empty text return null instead of a fallback glyph run',
   expect(
     shaping.shapeLaidOutText(span('Hi', { ...DEFAULT_RUN_STYLE, fontFamily: 'Missing Face' }))
   ).toBeNull();
+});
+
+test('a Unicode symbol fallback cannot supply a later private-use glyph or face byte', async () => {
+  const shaping = await sharedShaping();
+  const style = { ...DEFAULT_RUN_STYLE, fontFamily: 'Wingdings' };
+  expect(shaping.shapeLaidOutText(span('✓', style))?.font.family).toBe(SHARED_TEST_FAMILY);
+  expect(shaping.shapeLaidOutText(span('\uf0fc', style))).toBeNull();
+  expect(shaping.shapeLaidOutText(span('A', style))).toBeNull();
 });
 
 test('oversized input stays inside the measurement refusal bound', async () => {

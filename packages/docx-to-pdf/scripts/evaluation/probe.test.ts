@@ -5,7 +5,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
-import { probe, snapshot, compareSnapshots } from './probe.ts';
+import { createHash } from 'node:crypto';
+import { probe, snapshot, compareSnapshots, geometryDifference } from './probe.ts';
 import { readOoxmlPackage } from '../../../core/src/store/package/ooxml-package.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -27,6 +28,18 @@ function fixture(body: string) {
 const paragraph = '<w:p><w:r><w:t>Private synthetic text</w:t></w:r></w:p>';
 
 describe('headless evaluation probe', () => {
+  test('retains the first differing layout path and both hashes regardless of key order', () => {
+    const before = '[{"y":4,"x":1}]';
+    const after = '[{"x":2,"y":5}]';
+    expect(geometryDifference(before, before)).toBeUndefined();
+    expect(geometryDifference(before, '[{"x":1,"y":4}]')).toBeUndefined();
+    expect(geometryDifference(before, after)).toEqual({
+      path: 'pages.0.x',
+      beforeHash: createHash('sha256').update(before).digest('hex'),
+      afterHash: createHash('sha256').update(after).digest('hex'),
+    });
+  });
+
   test('preserves the package, checks edit isolation, undo, and retained layout', () => {
     const result = probe(fixture(paragraph + paragraph));
     expect(result.status).toBe('passed');

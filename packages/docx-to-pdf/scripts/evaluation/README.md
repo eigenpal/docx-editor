@@ -85,10 +85,10 @@ This development command uses the checkout's TypeScript dependency and source co
 
 ## Runtime compilation cache
 
-The Node loader stores compiled TypeScript between processes in a private user cache directory. Cache keys include source content, file location, compiler version, compiler implementation, loader implementation, Node version, platform, and compiler options. The cache contains source code only.
+The Node loader stores compiled TypeScript in a private user cache directory. Checkouts share unchanged modules at the same path under `packages/`. Node resolves imports and module URLs in the active checkout. The key includes source content, path, compiler version and implementation, loader implementation, Node version, platform, and compiler options. The cache contains source code only.
 
 Set `DOCX_EVAL_TRANSPILE_CACHE` to use another private directory. The directory must belong to the current user and use permissions `0700`. Missing or invalid entries compile again. Simultaneous processes publish complete entries through atomic replacement.
 
-The cache keeps eight recent compiler and checkout combinations. Changed files replace their previous compiled version. Cleanup removes only cache namespaces with the loader's ownership marker.
+The cache keeps eight recent compiler configurations. Each shared package path holds up to two compiled versions. Other paths hold one version. Cleanup removes only cache namespaces with the loader's ownership marker.
 
 Unavailable storage preserves compilation and emits a `DOCX_TRANSPILE_CACHE` warning on standard error. Check directory permissions and free space when this warning appears. Standard output retains the JSON export protocol.

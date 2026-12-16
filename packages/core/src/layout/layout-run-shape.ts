@@ -99,9 +99,10 @@ export function layoutShapingScriptOf(style: ResolvedRunStyle, text: string): st
  * validates, sorts and freezes every record. Only a frozen operation environment is keyed: a
  * caller's mutable object could change under the cache.
  */
+type EnvironmentsByScript = Map<string | undefined, Map<number, ShapingEnvironment>>;
 const runEnvironments = new WeakMap<
   LayoutShapingEnvironment,
-  WeakMap<ResolvedFont, Map<string, ShapingEnvironment>>
+  WeakMap<ResolvedFont, EnvironmentsByScript>
 >();
 
 function runShapingEnvironment(
@@ -109,25 +110,38 @@ function runShapingEnvironment(
   font: ResolvedFont,
   style: ResolvedRunStyle
 ): ShapingEnvironment {
-  if (
-    !Object.isFrozen(environment) ||
-    !Object.isFrozen(environment.features) ||
-    !Object.isFrozen(environment.variationAxes) ||
-    !Object.isFrozen(environment.shapingLibrary)
-  )
-    return buildRunShapingEnvironment(environment, font, style);
-  const direction = style.shaping?.direction ?? 'ltr';
-  const script = style.shaping?.script;
-  const key = `${direction}|${script ?? ''}|${isRunKerningEnabled(style) ? 1 : 0}|${
-    environment.documentLigatures ? runLigatureFeatureKey(style) : ''
-  }|${style.smallCaps ? 1 : 0}`;
   let byFont = runEnvironments.get(environment);
-  if (!byFont) runEnvironments.set(environment, (byFont = new WeakMap()));
-  let byKey = byFont.get(font);
-  if (!byKey) byFont.set(font, (byKey = new Map()));
-  let cached = byKey.get(key);
-  if (!cached) byKey.set(key, (cached = buildRunShapingEnvironment(environment, font, style)));
-  return cached;
+  if (!byFont) {
+    if (
+      !Object.isFrozen(environment) ||
+      !Object.isFrozen(environment.features) ||
+      !Object.isFrozen(environment.variationAxes) ||
+      !Object.isFrozen(environment.shapingLibrary)
+    )
+      return buildRunShapingEnvironment(environment, font, style);
+    runEnvironments.set(environment, (byFont = new WeakMap()));
+  }
+  let byScript = byFont.get(font);
+  if (!byScript) byFont.set(font, (byScript = new Map()));
+  const script = style.shaping?.script;
+  const direction = style.shaping?.direction ?? 'ltr';
+  if (direction !== 'ltr' && direction !== 'rtl')
+    return buildRunShapingEnvironment(environment, font, style);
+  // Keep each feature independent without allocating a string for every word.
+  // ECMA-376 Part 1 §17.3.2.19 w:kern (CT_HpsMeasure) uses the resolved
+  // size threshold. §17.3.2.33 w:smallCaps (CT_OnOff) selects small capitals.
+  const key =
+    (direction === 'rtl' ? 1 : 0) |
+    (isRunKerningEnabled(style) ? 2 : 0) |
+    (style.smallCaps ? 4 : 0) |
+    (environment.documentLigatures ? runLigatureFeatureKey(style) << 3 : 0);
+  let byKey = byScript.get(script);
+  const cached = byKey?.get(key);
+  if (cached) return cached;
+  const created = buildRunShapingEnvironment(environment, font, style);
+  if (!byKey) byScript.set(script, (byKey = new Map()));
+  byKey.set(key, created);
+  return created;
 }
 
 function buildRunShapingEnvironment(

@@ -25,12 +25,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { enableCompileCache, registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 // Cache compiled source only; every request still opens and lays out its document.
 enableCompileCache();
 const { default: ts } = await import('typescript');
 
 const configPath = fileURLToPath(new URL('../../tsconfig.json', import.meta.url));
+const packagesDirectory = resolve(dirname(configPath), '..');
 const { config, error } = ts.readConfigFile(configPath, ts.sys.readFile);
 if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
 const base = resolve(dirname(configPath), config.compilerOptions.baseUrl ?? '.');
@@ -77,10 +78,7 @@ function prepareCache() {
     mkdirSync(root, { recursive: true, mode: 0o700 });
     if (!privateDirectory(root))
       throw new Error('Cache directory must be owned by this user with mode 0700');
-    const directory = resolve(
-      root,
-      `compile-${digest(JSON.stringify([compilerIdentity, configPath]))}`
-    );
+    const directory = resolve(root, `compile-${digest(compilerIdentity)}`);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     if (!privateDirectory(directory)) throw new Error('Unsafe cache namespace');
     const receipt = resolve(directory, marker);
@@ -128,7 +126,7 @@ function pruneNamespaces(root, current) {
     }
   }
   previous.sort((a, b) => b.used - a.used);
-  // Keep the current checkout and seven recent compiler/checkout namespaces.
+  // Keep the active compiler and seven recent compiler namespaces.
   for (const entry of previous.slice(7)) {
     try {
       rmSync(entry.path, { recursive: true, force: true });
@@ -148,31 +146,48 @@ function warnCache(message) {
 }
 
 function compile(fileName, source) {
+  // A new engine checkout can reuse unchanged package modules. Give TypeScript
+  // and the cache the same stable name. Node still resolves imports and
+  // import.meta.url from the original absolute URL in this checkout.
+  const local = relative(packagesDirectory, fileName);
+  const inputName = local.startsWith('..' + sep) || isAbsolute(local) ? fileName : local;
   // A fixed-length digest separates the path from the source. Hash the source
   // directly instead of copying and JSON-escaping every module on a cache hit.
-  const file = digest(fileName);
+  const file = digest(inputName);
   const key = compilerHash.copy().update(file).update(source).digest('hex');
-  // Replace changed versions of the same file instead of retaining its complete edit history.
-  const path = cacheDirectory && resolve(cacheDirectory, `${file}.json`);
-  if (path) {
+  // Two checkouts can alternate between different versions of the same module.
+  // Keep at most two versions per shared path. External files keep one slot.
+  const slots = inputName === fileName ? 1 : 2;
+  let path;
+  let oldest = Infinity;
+  for (let slot = 0; cacheDirectory && slot < slots; slot++) {
+    const candidate = resolve(cacheDirectory, slot ? `${file}.1.json` : `${file}.json`);
     try {
-      const stat = lstatSync(path);
-      if (stat.isFile() && stat.size <= 32 * 1024 * 1024) {
-        const entry = JSON.parse(readFileSync(path, 'utf8'));
-        if (
-          entry.key === key &&
-          typeof entry.code === 'string' &&
-          digest(entry.code) === entry.sha256
-        ) {
+      const stat = lstatSync(candidate, { throwIfNoEntry: false });
+      if (!stat?.isFile() || stat.size > 32 * 1024 * 1024) {
+        path = candidate;
+        break;
+      }
+      const entry = JSON.parse(readFileSync(candidate, 'utf8'));
+      if (entry.key === key) {
+        if (typeof entry.code === 'string' && digest(entry.code) === entry.sha256) {
           transpileCacheStats.hits++;
           return entry.code;
         }
+        path = candidate;
+        break;
+      }
+      if (stat.mtimeMs < oldest) {
+        oldest = stat.mtimeMs;
+        path = candidate;
       }
     } catch {
-      /* Missing, incomplete, and damaged entries compile again. */
+      // Replace an incomplete or damaged entry after compiling the source.
+      path = candidate;
+      break;
     }
   }
-  const { outputText } = ts.transpileModule(source, { fileName, compilerOptions });
+  const { outputText } = ts.transpileModule(source, { fileName: inputName, compilerOptions });
   transpileCacheStats.compiled++;
   if (path) {
     const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;

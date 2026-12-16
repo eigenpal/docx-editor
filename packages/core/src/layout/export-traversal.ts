@@ -11,7 +11,7 @@ import type {
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
 import { headerFooterAnchoredDrawingOrigin } from './header-footer-drawing-origin.ts';
 import { everyStoryOrder } from './document-order.ts';
-import { lineSegments } from './line-segments.ts';
+import { lineSegments, type LineSegment } from './line-segments.ts';
 import {
   forEachSemanticStory,
   forEachStoryParagraphFragment,
@@ -83,7 +83,7 @@ export function exportSourceRangeOf(span: StyleSpanRecord): SourceRange | null {
 
 function visitStory(
   root: SemanticStoryVisit,
-  paragraphOrder: ReadonlyMap<string, number>,
+  compareSegments: (left: LineSegment, right: LineSegment) => number,
   visitor: (visit: SemanticSpanVisit) => void,
   spanlessMarkers = false
 ): void {
@@ -143,14 +143,11 @@ function visitStory(
         return;
       }
       for (const line of block.lines) {
-        const segments = [...lineSegments(line)].sort(
-          (left, right) =>
-            (paragraphOrder.get(left.paragraphId) ?? Number.MAX_SAFE_INTEGER) -
-            (paragraphOrder.get(right.paragraphId) ?? Number.MAX_SAFE_INTEGER)
-        );
+        const visual = lineSegments(line);
+        const segments = visual.length < 2 ? visual : [...visual].sort(compareSegments);
         for (const segment of segments) {
           for (const span of segment.spans) {
-            visitor({
+            const visit: SemanticSpanVisit = {
               page,
               story: visitStoryKind,
               rootStory: story,
@@ -162,7 +159,6 @@ function visitStory(
                 width: span.box.width,
                 height: span.box.height,
               }),
-              ...(storyTurns ? { storyTurns } : {}),
               noteScopeId,
               noteAreaKind,
               textboxDepth,
@@ -173,7 +169,8 @@ function visitStory(
               line,
               span,
               sourceRange: exportSourceRangeOf(span),
-            });
+            };
+            visitor(storyTurns ? { ...visit, storyTurns } : visit);
           }
         }
       }
@@ -195,10 +192,17 @@ export function forEachSemanticSpan(
   visitor: (visit: SemanticSpanVisit) => void,
   options: { readonly spanlessMarkers?: boolean } = {}
 ): void {
-  const paragraphOrder = new Map(
-    everyStoryOrder(layout).map((paragraphId, index) => [paragraphId, index])
-  );
+  // Only a line with multiple w:p elements (CT_P, ECMA-376 Part 1 §17.3.1.22)
+  // needs the document-wide paragraph order. Most layouts never need that walk.
+  let paragraphOrder: Map<string, number> | undefined;
+  const compareSegments = (left: LineSegment, right: LineSegment): number => {
+    paragraphOrder ??= new Map(everyStoryOrder(layout).map((id, index) => [id, index]));
+    return (
+      (paragraphOrder.get(left.paragraphId) ?? Number.MAX_SAFE_INTEGER) -
+      (paragraphOrder.get(right.paragraphId) ?? Number.MAX_SAFE_INTEGER)
+    );
+  };
   forEachSemanticStory(layout, (story) =>
-    visitStory(story, paragraphOrder, visitor, options.spanlessMarkers === true)
+    visitStory(story, compareSegments, visitor, options.spanlessMarkers === true)
   );
 }
