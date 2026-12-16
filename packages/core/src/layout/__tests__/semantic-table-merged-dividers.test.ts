@@ -132,6 +132,52 @@ describe('overlapping table resize targets', () => {
     expect(at(result, x, y + 2)?.kind).toBe('columnDivider');
   });
 
+  test('a short row keeps its column reachable where both row handles overlap', () => {
+    // At 60% zoom an exact 3 pt row (w:trHeight, CT_Height, §17.4.80)
+    // fits inside either row handle. Its vertical rule still has a target.
+    const result = layout(
+      `<w:tbl>${GRID}` +
+        tr(
+          tc(
+            p('A'),
+            '<w:gridSpan w:val="2"/><w:tcBorders><w:bottom w:val="single" w:sz="4"/></w:tcBorders>'
+          ) + tc(p('B'))
+        ) +
+        '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="60"/></w:trPr>' +
+        tc(p(''), '<w:tcBorders><w:right w:val="single" w:sz="4"/></w:tcBorders>') +
+        tc(p('')) +
+        tc(p('')) +
+        '</w:tr></w:tbl>'
+    );
+    const table = tableOf(result);
+    const row = table.rows[1]!;
+    expect(row.box.height).toBeCloseTo(3);
+    const atZoom = (dx: number, dy: number) => {
+      const sheet = pageContentToSheet(
+        0,
+        table.box.x + table.columnEdges[1]! + dx,
+        row.box.y + dy,
+        result
+      );
+      return findTableInteractionAt(
+        tableInteractionIndex(result),
+        sheet.x,
+        sheet.y,
+        result,
+        0,
+        0,
+        3.75,
+        {
+          pixelPt: 1.25,
+          dividersOnly: true,
+        }
+      );
+    };
+    expect(atZoom(5, 0)?.kind).toBe('rowDivider');
+    expect(atZoom(0.25, 1)?.kind).toBe('columnDivider');
+    expect(atZoom(5, 3)?.kind).toBe('rowDivider');
+  });
+
   test('a vertical border wins where a row ends at a vertically merged cell', () => {
     const result = layout(
       `<w:tbl>${GRID}` +

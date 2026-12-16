@@ -70,6 +70,14 @@ const HOVER_GUIDE_MS = 300;
 const HANDLE_RADIUS_PX = 3;
 const PT_TO_TWIPS = 20;
 
+// A thick w:sz (CT_Border, ECMA-376 Part 1 §17.3.4, ST_EighthPointMeasure,
+// §17.18.23) can extend past the six-pixel target. Keep the guide on the grid
+// line and include the painted part under the pointer in the same handle.
+function handleRadiusPx(hit: TableInteractionHit, scale: number): number {
+  const reach = 'strokeReachPt' in hit ? (hit.strokeReachPt ?? 0) : 0;
+  return Math.max(HANDLE_RADIUS_PX, reach * scale);
+}
+
 /** i18n keys for core-owned table insertion furniture — canonical in table-chrome.ts. @public */
 export type { TableInteractionLabelKey } from './table-chrome.ts';
 
@@ -486,6 +494,7 @@ export function createSurfaceTableInteraction(
     if (hit.kind !== 'rowDivider' && !resizeWidths(hit, table, input.storeRevision))
       return clearFurniture();
     const handle = guideHandle();
+    const radius = handleRadiusPx(hit, host.scale());
     if (hit.kind !== 'rowDivider') {
       handle.className =
         hit.kind === 'rightEdge'
@@ -493,18 +502,18 @@ export function createSurfaceTableInteraction(
           : 'docx-table-divider-handle layout-table-resize-handle';
       handle.style.cursor = 'col-resize';
       const pos = cssPoint(hit.pageIndex, table.box.x + hit.edgeX, table.box.y, origin);
-      handle.style.left = `${pos.left - HANDLE_RADIUS_PX}px`;
+      handle.style.left = `${pos.left - radius}px`;
       handle.style.top = `${pos.top}px`;
-      handle.style.width = `${2 * HANDLE_RADIUS_PX}px`;
+      handle.style.width = `${2 * radius}px`;
       handle.style.height = `${table.box.height * host.scale()}px`;
     } else {
       handle.className = 'docx-table-row-divider-handle layout-table-row-resize-handle';
       handle.style.cursor = 'row-resize';
       const pos = cssPoint(hit.pageIndex, table.box.x, table.box.y + hit.edgeY, origin);
       handle.style.left = `${pos.left}px`;
-      handle.style.top = `${pos.top - HANDLE_RADIUS_PX}px`;
+      handle.style.top = `${pos.top - radius}px`;
       handle.style.width = `${table.box.width * host.scale()}px`;
-      handle.style.height = `${2 * HANDLE_RADIUS_PX}px`;
+      handle.style.height = `${2 * radius}px`;
     }
   }
 
@@ -708,6 +717,7 @@ export function createSurfaceTableInteraction(
       lastPointerSheet.pageIndex,
       HANDLE_RADIUS_PX / host.scale(),
       {
+        dividersOnly: true,
         pixelPt: 1 / host.scale(),
         includeTable: (id) => sameStoryPart(host.session(), id, input.selection.head.paragraphId),
         resolveColumn: (table, column) =>
@@ -769,7 +779,11 @@ export function createSurfaceTableInteraction(
     const previous = hoverHit;
     hoverHit = offered;
     if (previous && sameGuide(previous, offered)) {
-      if (previous.sourceRevision === offered.sourceRevision) return;
+      if (
+        previous.sourceRevision === offered.sourceRevision &&
+        handleRadiusPx(previous, host.scale()) === handleRadiusPx(offered, host.scale())
+      )
+        return;
     } else {
       clearFurniture();
     }

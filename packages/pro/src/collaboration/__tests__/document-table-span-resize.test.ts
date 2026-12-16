@@ -131,6 +131,42 @@ test('peers can widen a narrow column with a short drag', async () => {
   expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 6 / scale, 2);
 });
 
+test('peers can resize the outer divider next to a nested table independently', async () => {
+  // ECMA-376 Part 1 §17.4.65 permits a w:tbl (CT_Tbl, §17.4.37) inside a w:tc (CT_Tc).
+  const inner =
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+    '<w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>' +
+    `<w:tr>${cell('First')}${cell('Second')}</w:tr></w:tbl>`;
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/>' +
+        '<w:tblCellMar><w:left w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="3600"/></w:tblGrid>' +
+        `<w:tr>${cell('Outer')}<w:tc>${inner}<w:p/></w:tc></w:tr></w:tbl><w:p/>`
+    )
+  );
+  const { alice, bob, tableOf, drag, checkPeers } = mountPeers(peers);
+  const nested = (editor: Editor) => {
+    const table = tableOf(editor).rows[0]!.cells[1]!.blocks.find((block) => block.kind === 'table');
+    if (table?.kind !== 'table') throw Error('Missing nested table');
+    return table;
+  };
+  const outer = tableOf(alice);
+  const start = outer.columnEdges[1]!;
+  const inside = nested(alice);
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const y = inside.rows[0]!.box.y + inside.rows[0]!.box.height / 2;
+  drag(outer.box.x + start, y, 8, 0);
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 8 / scale, 2);
+  expect(nested(bob).columnEdges).toEqual(inside.columnEdges);
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(outer.columnEdges);
+  drag(inside.box.x + inside.columnEdges[1]!, y, -8, 0);
+  expect(nested(bob).columnEdges[1]).toBeCloseTo(inside.columnEdges[1]! - 8 / scale, 2);
+  expect(tableOf(bob).columnEdges).toEqual(outer.columnEdges);
+});
+
 test('peers resize a border between two spans without moving the neighboring grid lines', async () => {
   const span = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>';
   const peers = await harness.pair(

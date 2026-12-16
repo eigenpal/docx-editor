@@ -14,6 +14,7 @@ import type {
 } from './semantic-records.ts';
 import { pageAtY } from './semantic-hit-test.ts';
 import { isCarriedHeadRow } from './table-carried-head-row.ts';
+import { dividerStrokeReach } from './table-divider-strokes.ts';
 
 /** Cumulative column boundary positions in table-local points. */
 export function columnEdgesFromWidths(columnWidthsPt: readonly number[]): readonly number[] {
@@ -81,6 +82,7 @@ export type TableInteractionHit =
       readonly isHeaderRepeat: boolean;
       readonly nestingDepth: number;
       readonly edgeY: number;
+      readonly strokeReachPt?: number;
     }
   | {
       readonly kind: 'columnDivider';
@@ -93,6 +95,7 @@ export type TableInteractionHit =
       readonly isHeaderRepeat: boolean;
       readonly nestingDepth: number;
       readonly edgeX: number;
+      readonly strokeReachPt?: number;
       readonly sheetY: number;
     }
   | {
@@ -105,6 +108,7 @@ export type TableInteractionHit =
       readonly isHeaderRepeat: boolean;
       readonly nestingDepth: number;
       readonly edgeX: number;
+      readonly strokeReachPt?: number;
       readonly sheetY: number;
     }
   | {
@@ -451,11 +455,17 @@ function tableLocalPoint(
   if (
     localX < -dividerRadiusPt ||
     localY < -INSERT_COLUMN_BAND_PX ||
-    localX > table.box.width + dividerRadiusPt ||
     localY > table.box.height + Math.max(INSERT_ROW_BAND_PX, dividerRadiusPt)
   ) {
     return null;
   }
+  // The w:end border (CT_Border, ECMA-376 Part 1 §§17.4.12 and 17.4.13)
+  // can extend outside the table. Include only the painted part there.
+  if (
+    localX > table.box.width + dividerRadiusPt &&
+    !dividerStrokeReach(table, table.columnEdges.length - 1, table.box.width, localY, localX, 0)
+  )
+    return null;
   return { x: localX, y: localY };
 }
 
@@ -465,6 +475,8 @@ function tableLocalPoint(
 interface TableHitOptions {
   /** A thin CSS border still occupies one pixel on screen. */
   readonly pixelPt?: number;
+  /** Skip table bodies and insertion controls when looking for a resize handle. */
+  readonly dividersOnly?: boolean;
   readonly resolveColumn?: (table: TableFragmentRecord, index: number) => string | undefined;
   /** A control outside the active story must not outrank a divider inside it. */
   readonly includeTable?: (tableId: string) => boolean;
@@ -489,45 +501,6 @@ function rowEndsAt(
   );
 }
 
-// At a junction, either neighbor can paint the shared horizontal rule.
-// Check both w:bottom and w:top (CT_Border, §§17.4.3, 17.4.4, 17.4.74, 17.4.76)
-// from w:tcBorders (CT_TcBorders, §17.4.66) or w:tblBorders (CT_TblBorders, §17.4.38).
-function onRowStroke(
-  occ: TableInteractionOccurrence,
-  x: number,
-  y: number,
-  pixelPt: number
-): boolean {
-  const { row, table } = occ;
-  const cellX = x + table.box.x;
-  const atX = (cell: TableRowFragmentRecord['cells'][number]) =>
-    cellX >= cell.box.x && cellX <= cell.box.x + cell.box.width;
-  const covers = (cell: TableRowFragmentRecord['cells'][number], side: 'top' | 'bottom') => {
-    const dx = cellX - cell.box.x;
-    const dy = y + table.box.y - cell.box.y;
-    return (
-      cell.borders?.strokes?.some(
-        (stroke) =>
-          stroke.side === side &&
-          dx >= stroke.x &&
-          dx <= stroke.x + stroke.width &&
-          dy >= stroke.y &&
-          dy <= stroke.y + Math.max(pixelPt, stroke.height)
-      ) ?? false
-    );
-  };
-  let index = table.rows.indexOf(row);
-  const below = table.rows[index + 1]?.cells.find(atX);
-  if (below && covers(below, 'top')) return true;
-  // Only the restart cell publishes the bottom stroke of a vertical merge.
-  while (index >= 0) {
-    const cell = table.rows[index--]!.cells.find(atX);
-    if (!cell) return false;
-    if (!cell.paintInert) return covers(cell, 'bottom');
-  }
-  return false;
-}
-
 function dividerHit(
   index: TableInteractionIndex,
   occ: TableInteractionOccurrence,
@@ -540,7 +513,10 @@ function dividerHit(
   const { table, row } = occ;
   const rowTop = row.box.y - table.box.y;
   const rowBottom = rowTop + row.box.height;
-  if (localY < rowTop || localY > rowBottom + dividerRadiusPt) return null;
+  if (localY < rowTop) return null;
+  const pixelPt = options?.pixelPt ?? 0;
+  const rowStroke = dividerStrokeReach(table, row, rowBottom, localX, localY, pixelPt);
+  if (!rowStroke && localY > rowBottom + dividerRadiusPt) return null;
 
   // Only actual cell edges can compete with the bottom of the row. A grid line
   // hidden inside a span must neither show a handle nor block a horizontal one.
@@ -554,19 +530,28 @@ function dividerHit(
     !row.hasContinuation &&
     localX >= 0 &&
     localX <= table.box.width &&
-    rowDistance <= dividerRadiusPt &&
-    (!merged || rowEndsAt(table, row, localX, options?.pixelPt ?? 0));
-  let nearest = onRow ? rowDistance : dividerRadiusPt;
+    (rowDistance <= dividerRadiusPt || rowStroke > 0) &&
+    (!merged || rowEndsAt(table, row, localX, pixelPt));
+  let nearest = onRow ? rowDistance : Infinity;
+  let strokeReachPt = onRow ? rowStroke : 0;
   let boundary = -1;
   if (localY <= rowBottom && !merged?.rtl) {
     for (let i = 1; i < table.columnEdges.length; i++) {
-      const distance = Math.abs(localX - table.columnEdges[i]!);
-      if (distance > nearest || !rowHasBoundaryAt(row, i)) continue;
+      const edgeX = table.columnEdges[i]!;
+      const distance = Math.abs(localX - edgeX);
+      const stroke = dividerStrokeReach(table, i, edgeX, localY, localX, pixelPt);
+      // Prefer a painted rule over a nearby invisible grid edge. At the
+      // intersection of two painted rules, the nearer divider wins.
+      if (!stroke && (distance > dividerRadiusPt || strokeReachPt)) continue;
+      if (Boolean(stroke) === Boolean(strokeReachPt) && distance > nearest) continue;
+      if (!rowHasBoundaryAt(row, i)) continue;
+      strokeReachPt = stroke;
       nearest = distance;
       boundary = i;
     }
   }
   const common = {
+    ...(strokeReachPt ? { strokeReachPt } : {}),
     pageIndex: occ.pageIndex,
     sourceRevision: index.sourceRevision,
     tableId: table.tableId,
@@ -626,7 +611,7 @@ export function findTableInteractionAt(
 
   const consider = (hit: TableInteractionHit | null, distance = Infinity): void => {
     if (!hit) return;
-    const specificity = HIT_SPECIFICITY[hit.kind];
+    const specificity = HIT_SPECIFICITY[hit.kind] + ('strokeReachPt' in hit ? 1 : 0);
     if (
       hit.nestingDepth < bestDepth ||
       (hit.nestingDepth === bestDepth &&
@@ -641,38 +626,45 @@ export function findTableInteractionAt(
     best = hit;
   };
 
-  let lastTable: TableFragmentRecord | undefined;
-  let included = true;
+  let previous: TableInteractionOccurrence | undefined;
+  let local: ReturnType<typeof tableLocalPoint> = null;
   for (const occ of index.occurrences) {
     if (pageIndex >= 0 && occ.pageIndex !== pageIndex) continue;
-    const local = tableLocalPoint(layout, occ, sheetX, sheetY, offsetX, dividerRadiusPt);
-    if (!local) continue;
-
-    if (occ.table !== lastTable) {
-      lastTable = occ.table;
-      included = options?.includeTable?.(occ.table.tableId) ?? true;
+    if (occ.table !== previous?.table || occ.pageContentBox !== previous.pageContentBox) {
+      previous = occ;
+      local = tableLocalPoint(layout, occ, sheetX, sheetY, offsetX, dividerRadiusPt);
+      if (local && options?.includeTable && !options.includeTable(occ.table.tableId)) local = null;
     }
-    if (!included) continue;
+    if (!local) continue;
     const divider = dividerHit(index, occ, local.x, local.y, dividerRadiusPt, options);
-    const distance =
-      divider?.kind === 'rowDivider'
-        ? onRowStroke(occ, local.x, local.y, options?.pixelPt ?? 0)
-          ? 0
-          : Math.abs(local.y - divider.edgeY)
-        : divider && 'edgeX' in divider
-          ? Math.abs(local.x - divider.edgeX)
-          : Infinity;
-    consider(
-      divider ?? {
-        kind: 'tableBody',
-        pageIndex: occ.pageIndex,
-        sourceRevision: index.sourceRevision,
-        tableId: occ.table.tableId,
-        nestingDepth: occ.nestingDepth,
-        editable: occ.editable,
-      },
-      distance
-    );
+    let distance = Infinity;
+    if (divider?.kind === 'rowDivider') {
+      distance = Math.abs(local.y - divider.edgeY);
+      if (divider.strokeReachPt) {
+        // A column starting below a horizontal rule must not interrupt that
+        // rule. In a row shorter than a handle the top and bottom targets
+        // overlap. Use the actual distance there to keep the column reachable.
+        const below = occ.table.rows[occ.table.rows.indexOf(occ.row) + 1];
+        if (!below || below.box.height >= 2 * dividerRadiusPt) distance = 0;
+      }
+    } else if (divider && 'edgeX' in divider) {
+      distance = Math.abs(local.x - divider.edgeX);
+    }
+    // A w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) inside a w:tc (CT_Tc,
+    // §17.4.65) can touch the outer divider. Only an inner divider takes
+    // precedence during resize. Table selection still uses the innermost table.
+    if (divider || options?.dividersOnly) {
+      consider(divider, distance);
+      continue;
+    }
+    consider({
+      kind: 'tableBody',
+      pageIndex: occ.pageIndex,
+      sourceRevision: index.sourceRevision,
+      tableId: occ.table.tableId,
+      nestingDepth: occ.nestingDepth,
+      editable: occ.editable,
+    });
 
     if (!occ.editable) continue;
 
