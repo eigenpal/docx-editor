@@ -134,6 +134,8 @@ describe('prepared open', () => {
     const editor = createDocxEditor({ container, document: bytes });
     expect(takePreparedOpen(bytes).openedSession).toBeUndefined();
     expect(container.textContent).toContain('prepared body');
+    expect(editor.surface!.session).not.toHaveProperty('projectDoc');
+    expect(editor.surface!.session).not.toHaveProperty('applyPmDoc');
     editor.destroy();
   });
 
@@ -170,6 +172,32 @@ describe('prepare work the mount waits for', () => {
     await nextTask();
     await nextTask();
     expect(events).toEqual(['scheduled', 'prepare', 'mount', 'scheduled']);
+  });
+
+  test('a large main part alone gets a frame without waiting for fonts', async () => {
+    const main = { 'word/document.xml': new Uint8Array(270 * 1024) };
+    const work = () => new Promise<never>(() => {});
+    const { scheduler, events } = recorder({ work });
+    const bytes = zipSync(main);
+    expect(scheduler.shouldYield(bytes)).toBe(true);
+    scheduler.schedule(bytes);
+    await frame();
+    await nextTask();
+    await nextTask();
+    await nextTask();
+    expect(events).toEqual(['scheduled', 'prepare', 'mount', 'scheduled']);
+
+    // The total includes entries after the main part. Keep the existing wait for large files.
+    const large = recorder({ work });
+    large.scheduler.schedule(
+      zipSync({ ...main, 'word/media/photo.png': new Uint8Array(270 * 1024) })
+    );
+    await frame();
+    await nextTask();
+    await nextTask();
+    await nextTask();
+    expect(large.events).toEqual(['scheduled', 'prepare']);
+    large.scheduler.cancel();
   });
 
   test('work that never settles delays the mount by the wait limit only', async () => {

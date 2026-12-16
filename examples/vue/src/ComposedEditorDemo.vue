@@ -2,7 +2,7 @@
   <!-- `?lang=ar` (or any shipped locale code) translates the chrome; the settings panel sets
        it. The library parts mirror on their own for a right-to-left catalog; the demo's own
        header is not a library part, so the wrapper takes the catalog direction. -->
-  <LocaleProvider :i18n="catalog">
+  <LocaleProvider :i18n="demoCatalog">
     <div
       :class="['docx-editor', 'demo-app', colorMode === 'dark' ? 'dark' : '']"
       data-testid="composed-mount"
@@ -30,7 +30,7 @@
         :locale="demoLocale()"
         :zoom-mode="DEMO_ZOOM_MODE"
         :modules="proModules"
-        :fonts="fonts ?? undefined"
+        :fonts="fonts"
         @font-error="onFontError"
       >
         <DemoEditorEffects @chart-pane="showPanel('chart')" @shape-pane="showPanel('shape')" />
@@ -130,7 +130,7 @@ import {
   DocxEditorRefusalNotice,
   DocxEditorLoading,
   LocaleProvider,
-  useDocxSource,
+  useFonts,
   type EditorFontError,
 } from '@docx-editor.dev/vue';
 import {
@@ -148,6 +148,7 @@ import {
   DocxEditorReview,
 } from '@docx-editor.dev/pro/vue';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { demoFonts } from '../../shared/demo-fonts';
 import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import EditorChrome from './EditorChrome.vue';
@@ -166,9 +167,12 @@ import { demoCatalog, demoDirection, demoLocale } from '../../shared/demo-langua
 void DocxEditorMenu;
 const DocxEditorToolbarZoom = DocxEditorToolbar.Zoom;
 
-const props = defineProps<{ fixtureUrl: string }>();
+const props = defineProps<{
+  fixtureUrl: string;
+  bytes: Uint8Array | undefined;
+  loadError: Error | null;
+}>();
 
-const catalog = demoCatalog();
 const direction = demoDirection();
 
 const showAdapterSwitcher =
@@ -226,13 +230,8 @@ const citationForm = ref<CitationFormState | null>(null);
 // a failed fetch reaches `onFontError` below and degrades to the fixed measurer.
 // `cjk: true` serves the East Asian families the sample names, in the background, as the
 // React demo does.
-const {
-  document: bytes,
-  fonts,
-  error: loadError,
-} = useDocxSource(props.fixtureUrl, {
-  fonts: [packagedFonts(), googleFonts({ cjk: true }), emojiFonts()],
-});
+const origins = useFonts(packagedFonts(), googleFonts({ cjk: true }), emojiFonts());
+const fonts = demoFonts(origins);
 
 function onFontError(error: EditorFontError): void {
   console.warn(`[fonts] ${error.code}: ${error.message}`);

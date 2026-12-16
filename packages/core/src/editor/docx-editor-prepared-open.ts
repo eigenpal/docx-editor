@@ -5,18 +5,22 @@
 // keeps the lock policy and the package limits it opened with, and a mount takes it only when
 // its own are the same: two editors can open one bytes object with different budgets.
 
-import { openTreeSession, type OpenTreeSessionResult } from '@docx-editor.dev/core/binding';
 import {
-  openTreeSessionFromPackage,
+  openTreeSessionView,
+  type OpenTreeSessionViewResult,
+  openTreeSessionViewFromPackage,
   type OpenTreeSessionOptions,
 } from '../binding/tree-session.ts';
 import { readOoxmlPackageSteps } from '../store/package/ooxml-package.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { nodeIndexSteps } from '../store/package/ooxml-edit.ts';
 import { contentLockPolicyOf } from '../store/store/content-lock-policy.ts';
-import { bodyBlocksOf, glyphFontWarmCalls } from './resolver-glyph-font-families.ts';
+import {
+  bodyBlocksOf,
+  firstOpeningLimit,
+  glyphFontWarmCalls,
+} from './resolver-glyph-font-families.ts';
 import { setOpeningIndicatorHost, type OpeningIndicatorHost } from './surface-opening-indicator.ts';
-import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import type { OpeningFontScan } from './opening-font-scan.ts';
 import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
 
@@ -30,7 +34,7 @@ export type FontSession = Pick<
 >;
 
 interface PreparedEntry {
-  readonly opened: OpenTreeSessionResult;
+  readonly opened: OpenTreeSessionViewResult;
   readonly options: PreparedOpenOptions;
 }
 
@@ -88,8 +92,8 @@ export function sessionOpenOptions(
 export function prepareOpen(
   bytes: Uint8Array,
   options: PreparedOpenOptions
-): OpenTreeSessionResult {
-  const opened = openTreeSession(bytes, options);
+): OpenTreeSessionViewResult {
+  const opened = openTreeSessionView(bytes, options);
   prepared.set(bytes, { opened, options });
   return opened;
 }
@@ -102,7 +106,7 @@ export function prepareOpen(
 export function prepareOpenSteps(
   bytes: Uint8Array,
   options: PreparedOpenOptions,
-  then: (opened: OpenTreeSessionResult) => ReturnType<Step>
+  then: (opened: OpenTreeSessionViewResult) => ReturnType<Step>
 ): Step {
   const reader = readOoxmlPackageSteps(bytes, options.limits);
   const step: Step = () => {
@@ -110,7 +114,7 @@ export function prepareOpenSteps(
     for (;;) {
       const next = reader.next();
       if (next.done) {
-        const opened = openTreeSessionFromPackage(next.value, options);
+        const opened = openTreeSessionViewFromPackage(next.value, options);
         prepared.set(bytes, { opened, options });
         return then(opened);
       }
@@ -194,7 +198,7 @@ export function openSteps(
     session,
     blocks,
     0,
-    Math.min(blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS)
+    Math.min(blocks.length, firstOpeningLimit(session))
   );
   let scanned = 0;
   let fontsStarted = false;

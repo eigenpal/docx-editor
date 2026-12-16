@@ -8,7 +8,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import type { EditorFontError } from '../../contracts/editor.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import type { FontResolutionRequest } from '../font-composition.ts';
@@ -18,6 +18,7 @@ import { storyBlocks } from '../../layout/story-roots.ts';
 import {
   bodyBlocksOf,
   declaredFontFamilies,
+  firstOpeningLimit,
   resolverGlyphFontFamilies,
 } from '../resolver-glyph-font-families.ts';
 import {
@@ -81,7 +82,7 @@ function bytes(count: number, tail: string, filler = 0): Uint8Array {
 }
 
 function session(data: Uint8Array) {
-  const opened = openTreeSession(data);
+  const opened = openTreeSessionView(data);
   if (!opened.ok) throw new Error(opened.reason);
   return opened.session;
 }
@@ -109,6 +110,25 @@ describe('glyph families of a body prefix', () => {
 });
 
 describe('declared families of a body prefix', () => {
+  test('the first font request stops after a cover page, with room for the first scroll', () => {
+    const pageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    const opened = session(bytes(10, pageBreak + plain(11).repeat(10) + declaredRun('Late Face')));
+    const first = firstOpeningLimit(opened);
+    expect(first).toBeGreaterThan(11);
+    expect(first).toBeLessThan(21);
+    expect(declaredFontFamilies(opened, first)).not.toContain('Late Face');
+    expect(declaredFontFamilies(opened, first + 1)).toContain('Late Face');
+  });
+
+  test('dense text needs fewer opening blocks than short paragraphs with line breaks', () => {
+    const lineBreak = '<w:p><w:r><w:br/></w:r></w:p>';
+    const dense = `<w:p><w:r><w:t>${'ordinary words '.repeat(24)}</w:t></w:r></w:p>`;
+    const short = session(bytes(10, lineBreak + plain(11).repeat(70)));
+    const long = session(bytes(10, dense.repeat(70)));
+    expect(firstOpeningLimit(short)).toBe(PROGRESSIVE_OPEN_FIRST_BLOCKS);
+    expect(firstOpeningLimit(long)).toBeLessThan(firstOpeningLimit(short));
+  });
+
   test('a prefix leaves out a family that only a later run declares', () => {
     const opened = session(bytes(200, declaredRun('Late Face')));
     expect(declaredFontFamilies(opened, PROGRESSIVE_OPEN_FIRST_BLOCKS)).not.toContain('Late Face');

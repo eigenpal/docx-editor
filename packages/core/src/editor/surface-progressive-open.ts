@@ -11,7 +11,7 @@ import type { SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import { showOpeningIndicator } from './surface-opening-indicator.ts';
 
-/** Body blocks a sliced opening lays out at mount, before its first yield. */
+/** Upper bound for the first layout and its font scan. Keep short paragraphs on screen. */
 export const PROGRESSIVE_OPEN_FIRST_BLOCKS = 64;
 
 /** A surface's opening step; `force` runs it even while an IME composition is open. */

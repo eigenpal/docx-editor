@@ -22,7 +22,7 @@
 import type { AutomationCapabilities, AutomationHost } from '../automation/protocol.ts';
 import { createAutomationHost } from '../automation/host.ts';
 import { en } from '@docx-editor.dev/i18n';
-import { openTreeSessionFromPackage } from '../binding/tree-session.ts';
+import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { TreePackageStore } from '../store/store/tree-package-store.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import {
@@ -202,7 +202,7 @@ export function beginEditorPreview(
     show() {
       if (ended || display) return false;
       const paint = record.displayOptions();
-      const opened = openTreeSessionFromPackage(
+      const opened = openTreeSessionViewFromPackage(
         { ok: true, package: store.currentPackage() },
         {
           ...(paint.reviewModel ? { reviewModel: paint.reviewModel } : {}),

@@ -230,7 +230,7 @@ describe('w14 paragraph identity is lossless', () => {
     'footer-page-number.docx',
   ]) {
     test(`${name}: every authored paraId survives an edit, a save and a reopen verbatim`, async () => {
-      const { openTreeSession } = await import('../../binding/tree-session.ts');
+      const { openTreeSession } = await import('../../binding/index.ts');
       const opened = openTreeSession(fixture(name));
       if (!opened.ok) throw new Error(`${name}: ${opened.reason}`);
       const session = opened.session;

@@ -10,7 +10,7 @@ import {
   toolbarPanelPlacement,
   toolbarPopupLeft,
 } from '../toolbar-fit.ts';
-import { barRoomWidth, readAvailableWidth } from '../toolbar-measure.ts';
+import { barRoomWidth, readAvailableWidth, readToolbarRow } from '../toolbar-measure.ts';
 
 describe('toolbar group policy', () => {
   test('a host priority sorts among the built-in priorities', () => {
@@ -163,6 +163,57 @@ describe('available width', () => {
     document.body.appendChild(parent);
     return bar;
   }
+
+  test('one control measurement supplies both the width and the overflow check', () => {
+    const bar = layout({
+      parent: 'display: block',
+      parentWidth: 1000,
+      own: 300,
+      width: 'max-content',
+      overflow: true,
+    });
+    const control = bar.firstElementChild!;
+    let reads = 0;
+    const rect = control.getBoundingClientRect.bind(control);
+    control.getBoundingClientRect = () => {
+      reads += 1;
+      return rect();
+    };
+    const itemWidths = new Map<string, number>();
+    const reading = readToolbarRow(
+      bar,
+      { itemWidths, groupBases: new Map(), groupGaps: new Map(), more: 34 },
+      (id) => id
+    );
+    expect(reading.available).toBe(300);
+    expect(reading.overflowing).toBe(true);
+    expect(itemWidths.get('overflowing')).toBe(350);
+    expect(reads).toBe(1);
+  });
+
+  test('a scaled row counts fixed controls and More in layout pixels', () => {
+    const bar = layout({ parent: 'display: block', parentWidth: 300, own: 300 });
+    bar.style.columnGap = '4px';
+    bar.getBoundingClientRect = () => ({ left: 0, right: 150, width: 150 }) as DOMRect;
+    for (const [kind, width] of [
+      ['fixed', 25],
+      ['more', 15],
+    ] as const) {
+      const control = document.createElement('div');
+      control.setAttribute(`data-toolbar-${kind}`, '');
+      control.getBoundingClientRect = () => ({ left: 0, right: width, width }) as DOMRect;
+      bar.appendChild(control);
+    }
+    const reading = readToolbarRow(
+      bar,
+      { itemWidths: new Map(), groupBases: new Map(), groupGaps: new Map(), more: 10 },
+      (id) => id
+    );
+    expect(reading.fixed).toBe(54);
+    expect(reading.more).toBe(34);
+    expect(reading.overflowing).toBe(false);
+  });
+
   const available = (bar: HTMLElement) => readAvailableWidth(bar, getComputedStyle(bar));
 
   afterEach(() => {

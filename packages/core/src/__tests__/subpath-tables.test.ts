@@ -98,12 +98,15 @@ describe('the published subpath tables agree', () => {
     expect({ missingBuildEntry: missing }).toEqual({ missingBuildEntry: [] });
   });
 
-  test('every build entry is an exported subpath', () => {
-    // The other direction: an entry nobody can import is dead weight in every bundle that
-    // shares its chunks, and reads as a public surface when it is not one.
+  test('only the font and blank document split points are private', () => {
+    // Hosts can use these helpers before loading the editor. Pin the private entries
+    // and their sources. Any other extra entry still fails this check.
     const exported = new Set(jsSubpaths.map(asEntryKey));
-    const orphans = Object.keys(config.entry).filter((entry) => !exported.has(entry));
-    expect({ unexportedBuildEntry: orphans }).toEqual({ unexportedBuildEntry: [] });
+    const internal = Object.entries(config.entry).filter(([entry]) => !exported.has(entry));
+    expect(internal).toEqual([
+      ['font-loading', 'src/editor/custom-fonts.ts'],
+      ['blank-document', 'src/store/package/blank-document.ts'],
+    ]);
   });
 
   test('the build alias table and the tsconfig paths name the same specifiers', () => {

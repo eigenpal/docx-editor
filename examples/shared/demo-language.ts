@@ -1,11 +1,8 @@
 // The demo's interface language: the `?lang=` URL parameter, shared by the React and Vue
 // examples. The settings panel switches it; a right-to-left catalog mirrors the interface.
-import {
-  catalogDirection,
-  locales,
-  type LocaleCode,
-  type Translations,
-} from '@docx-editor.dev/i18n';
+import { catalogDirection, type LocaleCode } from '@docx-editor.dev/i18n';
+import { demoCatalog, demoLanguage } from './demo-catalog';
+export { demoCatalog, demoLanguage };
 
 /** Catalogs offered by the demo, named in their own language. */
 export const DEMO_LANGUAGES: ReadonlyArray<{ readonly code: LocaleCode; readonly name: string }> = [
@@ -25,12 +22,6 @@ export const DEMO_LANGUAGES: ReadonlyArray<{ readonly code: LocaleCode; readonly
   { code: 'zh-CN', name: '简体中文' },
 ];
 
-/** The language the URL asks for, or English for a missing or unknown code. */
-export function demoLanguage(): LocaleCode {
-  const code = new URLSearchParams(globalThis.location?.search ?? '').get('lang') ?? '';
-  return Object.hasOwn(locales, code) ? (code as LocaleCode) : 'en';
-}
-
 /**
  * The regional `locale` for Root: the interface language, or none for English so the
  * defaults (en-US dates, inch measurements) stay as they are.
@@ -39,14 +30,9 @@ export function demoLocale(code: LocaleCode = demoLanguage()): string | undefine
   return code === 'en' ? undefined : code;
 }
 
-/** The catalog to pass to `LocaleProvider`: none for English, so the defaults stay as they are. */
-export function demoCatalog(code: LocaleCode = demoLanguage()): Translations | undefined {
-  return code === 'en' ? undefined : locales[code];
-}
-
-/** The interface direction for `code`, for the demo's own wrapper and new documents. */
-export function demoDirection(code: LocaleCode = demoLanguage()): 'ltr' | 'rtl' {
-  return catalogDirection(demoCatalog(code)) ?? 'ltr';
+/** The direction for the demo wrapper and new documents. */
+export function demoDirection(): 'ltr' | 'rtl' {
+  return catalogDirection(demoCatalog) ?? 'ltr';
 }
 
 /** Open the demo again in `code`. The editor reads the catalog when it mounts. */

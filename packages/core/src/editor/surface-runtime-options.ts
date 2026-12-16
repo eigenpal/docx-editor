@@ -2,7 +2,7 @@
 // remount carries the selection and drawing intent across, and the editor facade shares its
 // review author state. Hosts never set these.
 
-import type { OpenTreeSessionResult } from '@docx-editor.dev/core/binding';
+import type { OpenTreeSessionViewResult } from '../binding/tree-session.ts';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StableReviewAuthorSlots } from '../output/revision-presentation.ts';
 import type {
@@ -31,7 +31,7 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
    * These bytes, already opened with the same review model in an earlier task, so a long
    * document does not parse and lay out in one blocking task. Used once.
    */
-  readonly openedSession?: OpenTreeSessionResult;
+  readonly openedSession?: OpenTreeSessionViewResult;
   /** Lay the body out in slices after mount; see `surface-progressive-open.ts`. */
   readonly progressiveOpen?: boolean;
   /**

@@ -17,7 +17,7 @@ import type { BookmarkPlace, BookmarkSummary } from '../contracts/editor-bookmar
 export type BookmarkSortOrder = 'name' | 'location';
 
 /** Without case, and digits by value, so `section2` comes before `section10`. */
-const NAME_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+let nameOrder: Intl.Collator | undefined;
 
 /**
  * The bookmarks the dialog lists. Hidden bookmarks show only when asked for. Names sort
@@ -30,9 +30,13 @@ export function bookmarkDialogRows(
   options: { readonly sortBy: BookmarkSortOrder; readonly showHidden: boolean }
 ): readonly BookmarkSummary[] {
   const rows = bookmarks.filter((bookmark) => options.showHidden || !bookmark.hidden);
-  return options.sortBy === 'location'
-    ? [...rows].sort((a, b) => a.order - b.order)
-    : [...rows].sort((a, b) => NAME_ORDER.compare(a.name, b.name) || a.order - b.order);
+  if (options.sortBy === 'location') return rows.sort((a, b) => a.order - b.order);
+  if (rows.length < 2) return rows;
+  const order = (nameOrder ??= new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  }));
+  return rows.sort((a, b) => order.compare(a.name, b.name) || a.order - b.order);
 }
 
 /** The order of the places on a Go To list sorted by location. */

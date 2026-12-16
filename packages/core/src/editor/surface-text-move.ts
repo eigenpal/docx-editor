@@ -48,7 +48,7 @@ import {
   type SemanticSelection,
 } from '../layout/semantic-interaction.ts';
 import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
-import { allParagraphs } from '../binding/tree-binding.ts';
+import { allParagraphs } from '../binding/story-paragraphs.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';

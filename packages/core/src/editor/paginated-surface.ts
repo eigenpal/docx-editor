@@ -107,6 +107,7 @@ import {
   openingReveals,
   startOpeningSlices,
 } from './surface-progressive-open.ts';
+import { firstOpeningLimit } from './resolver-glyph-font-families.ts';
 import { scrollBandIntoView, type ContentScrollOptions } from './surface-content-scroll.ts';
 import { createDeferredLayout } from './surface-deferred-layout.ts';
 import { createStablePositions } from './surface-stable-positions.ts';
@@ -177,7 +178,11 @@ import { createSurfaceCharacterDeletion } from './surface-character-deletion.ts'
 
 import { attributeTrackedOps, isDocumentEdit, isTrackedEdit } from './surface-tracked-ops.ts';
 import { isMissingAuthorRefusal } from './docx-editor-author.ts';
-import { openTreeSession, type TreeDocxSession } from '@docx-editor.dev/core/binding';
+import {
+  openTreeSessionView,
+  type TreeDocxSessionView,
+  type TreeApplyResult,
+} from '../binding/tree-session.ts';
 import {
   detectBodyTocs,
   findNode,
@@ -484,7 +489,7 @@ export function mountPaginatedSurface(
   let publishedReadWhilePending = false;
   const opened =
     runtimeOptions.openedSession ??
-    openTreeSession(bytes, {
+    openTreeSessionView(bytes, {
       ...(options.reviewModel ? { reviewModel: options.reviewModel } : {}),
       ...(options.contentLockPolicy ? { contentLockPolicy: options.contentLockPolicy } : {}),
       ...(options.limits ? { limits: options.limits } : {}),
@@ -848,8 +853,8 @@ export function mountPaginatedSurface(
     withoutFormat: readonly TreeDocOp[],
     mark: ReturnType<typeof selectionMark>,
     redoMark?: { paragraphId: string; start: number; end: number },
-    packageEdits?: NonNullable<Parameters<TreeDocxSession['applyTreeOps']>[4]>['packageEdits']
-  ): ReturnType<TreeDocxSession['applyTreeOps']> {
+    packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
+  ): ReturnType<TreeDocxSessionView['applyTreeOps']> {
     const result = applyOps([...withFormat], mark, redoMark, storyScope(), true, packageEdits);
     if (withFormat.length === withoutFormat.length || !result.rejected) return result;
     return applyOps([...withoutFormat], mark, redoMark, storyScope(), true, packageEdits);
@@ -1107,7 +1112,7 @@ export function mountPaginatedSurface(
    * wrote an untracked tab or line break while the user believed they were proposing.
    * Wrapping the session is the only place that covers a lane nobody has written yet.
    */
-  const gatedSession: TreeDocxSession = {
+  const gatedSession: TreeDocxSessionView = {
     ...session,
     // The SCOPE has to travel. `applyOps` defaults it to the open story, so dropping the
     // argument here silently rewrote every caller that named one — and the one caller that
@@ -1124,29 +1129,6 @@ export function mountPaginatedSurface(
       runWithTransactionActor(collaborationSession?.identity.actorId, () =>
         session.ensureListDefinition(kind, geometry)
       ),
-    applyPmDoc: (doc) => {
-      if (editingMode === 'view') {
-        return { committed: false, rejected: true, opCount: 0, reason: VIEWING_REFUSAL };
-      }
-      // Not "text-only" — replication carries the whole package. This path derives ordinary tree
-      // ops and commits them through the same journaled transaction `applyTreeOps` uses, so the
-      // mechanism is the proven one. What is unproven is the DERIVATION: no host in this repo
-      // drives the editor through a ProseMirror doc, so no two-replica test covers a diff that
-      // refuses or under-describes an edit. Admitting it would ship a replicated path nothing
-      // exercises. Prove it, then lift it.
-      if (collaborationSession) {
-        return {
-          committed: false,
-          rejected: true,
-          opCount: 0,
-          reason: 'collaboration-pm-doc-unproven',
-        };
-      }
-      if (selectionTouchesToc()) {
-        return { committed: false, rejected: true, opCount: 0, reason: TOC_READ_ONLY_REFUSAL };
-      }
-      return session.applyPmDoc(doc);
-    },
   };
 
   /** Release a paused opening before another layout uses its session. */
@@ -1173,7 +1155,7 @@ export function mountPaginatedSurface(
     passTimed: (ms) => options.onTiming?.('layout', ms),
   });
   let openingBlockLimit: number | null = runtimeOptions.progressiveOpen
-    ? PROGRESSIVE_OPEN_FIRST_BLOCKS
+    ? firstOpeningLimit(session)
     : null;
   let currentLayout = layoutOnce();
   stablePositions.noteLayout(currentLayout, openingBlockLimit === null);
@@ -3018,15 +3000,15 @@ export function mountPaginatedSurface(
   let legacyCheckboxInteraction: ReturnType<typeof createLegacyCheckboxInteraction> | null = null;
   function applyOps(
     ops: readonly TreeDocOp[],
-    selectionBefore?: Parameters<TreeDocxSession['applyTreeOps']>[1],
-    selectionAfter?: Parameters<TreeDocxSession['applyTreeOps']>[2],
+    selectionBefore?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
+    selectionAfter?: Parameters<TreeDocxSessionView['applyTreeOps']>[2],
     // Defaulted, and therefore evaluated per call: every input path wants the story the
     // reader is in. Only a caller that ALREADY knows which story its ops address — an
     // automation handle names one — passes this, and then the reader's position is irrelevant.
     scope: StoryScope = storyScope(),
     checkSelection = true,
-    packageEdits?: NonNullable<Parameters<TreeDocxSession['applyTreeOps']>[4]>['packageEdits']
-  ): ReturnType<TreeDocxSession['applyTreeOps']> {
+    packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
+  ): ReturnType<TreeDocxSessionView['applyTreeOps']> {
     // A local edit is the user's last word: a format paint that waits must not land over it.
     formatPainter.dropWaitingPaint();
     // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
@@ -3244,7 +3226,7 @@ export function mountPaginatedSurface(
     }
   }
   function commitNow(
-    run: () => ReturnType<TreeDocxSession['applyPmDoc']> | boolean,
+    run: () => TreeApplyResult | boolean,
     selectionAfter?: () => SemanticSelection | null,
     options: SurfaceCommitOptions = {}
   ): string | null {
@@ -5084,7 +5066,7 @@ export function mountPaginatedSurface(
     applyAutomationOps: (staged, scope, packageEdits, requiresReview = false, carry) => {
       // Automation shares edit gates and repainting but retains its capture policy.
       // Its explicit story remains independent of the reader's active story.
-      let result: ReturnType<TreeDocxSession['applyTreeOps']> | null = null;
+      let result: ReturnType<TreeDocxSessionView['applyTreeOps']> | null = null;
       const story = scope ?? BODY_STORY;
       const refusal = commit(
         () => {
@@ -5426,7 +5408,7 @@ export function mountPaginatedSurface(
 
     // Undo and redo are WRITES. They reached the session directly, so a document the toolbar
     // called read-only silently rewound under the reader's hands — the one lane that walked
-    // past `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
+    // past both `applyOps` and `commitReviewOps`.
     undo: () => stepHistory('undo'),
     redo: () => stepHistory('redo'),
     sectionAtPage,

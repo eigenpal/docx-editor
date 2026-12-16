@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { openTreeSession, type TreeDocxSession } from '../../binding/tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../../binding/index.ts';
 import type { CanonicalPrimitiveJournal } from '../package/canonical-primitive-journal.ts';
 import { writeOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement } from '../package/ooxml-tree.ts';

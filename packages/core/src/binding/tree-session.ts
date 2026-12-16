@@ -6,13 +6,8 @@ import { applyDrawingFrameOps } from '../store/store/tree-package-diagram-frame.
 import { chartLanesFor } from '../store/store/tree-package-charts.ts';
 import { embeddedObjectLanesFor } from '../store/store/tree-package-embedded-objects.ts';
 import { createSessionPackageWriter } from './session-package-writer.ts';
-// Tree-backed editing session (cutover step 2b).
-//
-// The replacement for `openDocxSession`'s `PackageModel` path. Same job — open bytes, hand
-// out a ProseMirror projection, accept an edited doc, save — over the canonical tree
-// instead of a semantic model plus a byte-range preservation snapshot.
-//
-// Paragraphs are edited through the canonical tree; unknown content remains preserved there.
+// The editor and the binding share one canonical editing session. Only the binding
+// entry supplies the optional projection methods from session-projection.ts.
 
 import { projectedText, storyCarriesCommentAnchor } from './story-text-reads.ts';
 import {
@@ -100,7 +95,7 @@ import {
   type RunPropertyLike,
   type StyleRunDefaults,
 } from './document-run-defaults.ts';
-import { allParagraphs, docToTreeOps, reconcileDoc, treeToDoc } from './tree-binding.ts';
+import { allParagraphs } from './story-paragraphs.ts';
 import {
   buildParagraphAnchorIndex,
   refreshParagraphAnchorParts,
@@ -148,33 +143,32 @@ export type { StoryScope, StoryTargetRejection } from '@docx-editor.dev/core/sto
 /** One frozen empty queue, so a module-less `reviewItems()` is reference-stable. */
 const EMPTY_REVIEW_ITEMS: readonly ReviewItem[] = Object.freeze([]);
 
-/**
- * Open DOCX bytes into a tree-backed session.
- *
- * Returns a typed rejection rather than throwing: every failure here is a property of the FILE,
- * and a host needs to tell "this is not a package" from "this package is malicious" from "this
- * document has no body".
- *
- * The read is BOUNDED — decompression ratio, part count, XML depth and element counts are all
- * capped — because the bytes are untrusted by definition.
- */
-export function openTreeSession(
+type SessionResult<Session> =
+  { readonly ok: true; readonly session: Session } | Exclude<OpenTreeSessionResult, { ok: true }>;
+export type OpenTreeSessionViewResult = SessionResult<TreeDocxSessionView>;
+
+/** The paginated surface edits the tree directly. It needs no projection. @internal */
+export function openTreeSessionView(
   bytes: Uint8Array,
   options: OpenTreeSessionOptions = {}
-): OpenTreeSessionResult {
-  return openTreeSessionFromPackage(readOoxmlPackage(bytes, options.limits), options);
+): OpenTreeSessionViewResult {
+  return openTreeSessionViewFromPackage(readOoxmlPackage(bytes, options.limits), options);
 }
 
-/**
- * {@link openTreeSession} over a package read already, so a large open can read it in short
- * tasks (`readOoxmlPackageSteps`) and open the session after.
- *
- * @internal
- */
-export function openTreeSessionFromPackage(
+/** Open an existing package, including one read in short tasks. @internal */
+export function openTreeSessionViewFromPackage(
   loaded: OoxmlPackageResult,
   options: OpenTreeSessionOptions = {}
-): OpenTreeSessionResult {
+): OpenTreeSessionViewResult {
+  return openSession(loaded, options, () => ({}));
+}
+
+/** Shared session creation. The binding entry supplies the projection methods. @internal */
+export function openSession<Extension extends object>(
+  loaded: OoxmlPackageResult,
+  options: OpenTreeSessionOptions,
+  extend: (store: TreePackageStore, change: () => TreeModelChange | null) => Extension
+): SessionResult<TreeDocxSessionView & Extension> {
   // The package's refusal as it is, with the limit it crossed when it names one.
   if (!loaded.ok) return loaded;
 
@@ -681,9 +675,10 @@ export function openTreeSessionFromPackage(
     return parts;
   };
 
-  const result: OpenTreeSessionResult = {
+  const result: SessionResult<TreeDocxSessionView & Extension> = {
     ok: true,
     session: {
+      ...extend(packageStore, () => lastChange),
       // A document with paragraphs — body-level OR inside table cells — is editable. There
       // is no per-block gate, because the conditions the legacy gate tested — captured
       // source range, fully-captured slice, projectable runs — are all properties of the
@@ -722,38 +717,6 @@ export function openTreeSessionFromPackage(
 
       applyTreeOpsAtomic(groups, options = {}) {
         return commitSessionTreeOpsAtomic(packageStore, groups, options);
-      },
-
-      projectDoc: () => treeToDoc(bodyStore().part),
-
-      reconcile: (previousDoc) => reconcileDoc(previousDoc, bodyStore().part, lastChange),
-
-      lastCommitWasStructural: () =>
-        lastChange !== null &&
-        (lastChange.created.length > 0 ||
-          lastChange.deleted.length > 0 ||
-          lastChange.splitJoin.length > 0 ||
-          lastChange.impact === 'global'),
-
-      applyPmDoc(doc) {
-        const store = bodyStore();
-        const mapped = docToTreeOps(store.part, doc);
-        if (!mapped.ok) {
-          return { committed: false, rejected: true, opCount: 0, reason: mapped.reason };
-        }
-        if (mapped.ops.length === 0) return { committed: false, rejected: false, opCount: 0 };
-        const result = packageStore.transact(BODY_SCOPE, (ctx) => {
-          for (const op of mapped.ops) ctx.apply(op);
-        });
-        if (!result.ok) {
-          return {
-            committed: false,
-            rejected: true,
-            opCount: mapped.ops.length,
-            reason: result.reason,
-          };
-        }
-        return { committed: true, rejected: false, opCount: mapped.ops.length };
       },
 
       storyParts,

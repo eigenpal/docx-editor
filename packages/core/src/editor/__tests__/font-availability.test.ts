@@ -39,6 +39,31 @@ describe('createLocalFontProbe', () => {
     expect(probe('Aptos')).toBe(false);
   });
 
+  test('each probe measures each generic face once, even when several families are missing', () => {
+    const measured: string[] = [];
+    const context = {
+      font: '',
+      measureText() {
+        measured.push(this.font);
+        return { width: 100 };
+      },
+    };
+    const probe = createLocalFontProbe(context);
+    expect(probe('Missing One')).toBe(false);
+    expect(probe('Missing Two')).toBe(false);
+    expect(probe('Missing One')).toBe(false);
+    expect(measured).toEqual([
+      '32px monospace',
+      '32px "Missing One", monospace',
+      '32px serif',
+      '32px "Missing One", serif',
+      '32px "Missing Two", monospace',
+      '32px "Missing Two", serif',
+    ]);
+    // A different window can have different baselines for both generic faces.
+    expect(createLocalFontProbe(fakeContext([]))('Missing One')).toBe(false);
+  });
+
   test('an installed icon face with only private-use glyphs resolves', () => {
     let font = '';
     const context = {

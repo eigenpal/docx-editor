@@ -1,4 +1,5 @@
 import { pdfExportPlugin } from '../shared/pdf-export-plugin';
+import { editorOutput } from '../shared/editor-chunks.mjs';
 import { defineConfig, type Plugin, type UserConfig } from 'vite';
 import { readFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react';
@@ -118,6 +119,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
             { find: '@', replacement: path.join(monorepoRoot, 'packages/react/src') },
             // The shared language and export controls cannot see this app's workspace links.
             {
+              find: /^@docx-editor\.dev\/i18n\/([a-zA-Z-]+)$/,
+              replacement: `${path.join(monorepoRoot, 'packages/i18n/dist')}/$1.mjs`,
+            },
+            {
               find: /^@docx-editor\.dev\/i18n$/,
               replacement: path.join(monorepoRoot, 'packages/i18n/dist/index.mjs'),
             },
@@ -233,7 +238,11 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
             },
             {
-              find: '@docx-editor.dev/i18n',
+              find: /^@docx-editor\.dev\/i18n\/([a-zA-Z-]+)$/,
+              replacement: `${path.join(monorepoRoot, 'packages/i18n/src')}/$1.ts`,
+            },
+            {
+              find: /^@docx-editor\.dev\/i18n$/,
               replacement: path.join(monorepoRoot, 'packages/i18n/src/index.ts'),
             },
           ],
@@ -254,6 +263,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
     },
     build: {
       outDir: 'dist',
+      rolldownOptions: { output: editorOutput },
     },
   };
 });

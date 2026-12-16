@@ -21,7 +21,7 @@ import {
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import { applyTreeOp } from '../store/tree-ops.ts';
 import type { TreeModelChange } from '../store/tree-store.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSession } from '../../binding/index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

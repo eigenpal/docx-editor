@@ -1,5 +1,5 @@
 import './dom-setup.ts';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { h } from 'vue';
 import { DocxEditorToolbar } from '../src/editor/toolbar';
 import { flush, mountEditorTree } from './helpers/mount';
@@ -37,6 +37,45 @@ afterEach(() => {
   unmount = undefined;
 });
 let unmount: (() => void) | undefined;
+
+test('the font picker checks installed fonts after mount and cancels pending work', async () => {
+  const host = document.defaultView!;
+  const request = Object.getOwnPropertyDescriptor(host, 'requestIdleCallback');
+  const cancel = Object.getOwnPropertyDescriptor(host, 'cancelIdleCallback');
+  const pending = new Map<number, () => void>();
+  let id = 0;
+  Object.defineProperties(host, {
+    requestIdleCallback: {
+      configurable: true,
+      value: (run: () => void) => {
+        pending.set(++id, run);
+        return id;
+      },
+    },
+    cancelIdleCallback: { configurable: true, value: (token: number) => pending.delete(token) },
+  });
+  try {
+    const view = await mount();
+    unmount = view.unmount;
+    const read = spyOn(view.editor(), 'getAvailableFonts');
+    try {
+      expect(pending.size).toBe(1);
+      for (const run of pending.values()) run();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(view.container.querySelector('.docx-toolbar__font-options')).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+    unmount();
+    unmount = undefined;
+    expect(pending.size).toBe(0);
+  } finally {
+    if (request) Object.defineProperty(host, 'requestIdleCallback', request);
+    else Reflect.deleteProperty(host, 'requestIdleCallback');
+    if (cancel) Object.defineProperty(host, 'cancelIdleCallback', cancel);
+    else Reflect.deleteProperty(host, 'cancelIdleCallback');
+  }
+});
 
 for (const slot of ['font.family', 'styles.style', 'zoom.level']) {
   test(`${slot}: named options support arrows, Escape, and focus return`, async () => {

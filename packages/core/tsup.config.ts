@@ -110,6 +110,10 @@ const shared = {
   // package.json: a subpath with no entry here resolves to a missing file.
   entry: {
     index: 'src/index.ts',
+    // Private split points. Hosts can prepare fonts and a blank document before
+    // the editor loads. Consumers still import them from the package or /editor.
+    'font-loading': 'src/editor/custom-fonts.ts',
+    'blank-document': 'src/store/package/blank-document.ts',
     automation: 'src/automation/index.ts',
     binding: 'src/binding/index.ts',
     collaboration: 'src/collaboration/index.ts',

@@ -18,11 +18,21 @@ interface Entry {
 }
 
 const recent = new WeakMap<FontFaceSet, Map<string, Entry>>();
-const detached = new WeakSet<FontFaceLike>();
+const registrations = new WeakMap<
+  FontFaceLike,
+  { faces: Map<string, Entry>; key: string; entry: Entry }
+>();
 const MAX_FACES = 64;
 
 export function noteDetachedFace(face: FontFaceLike): void {
-  detached.add(face);
+  // The next registration replaces the old one only after it loads. Cache
+  // faces on release so the incoming face cannot hide the one it replaces.
+  const registration = registrations.get(face);
+  if (!registration) return;
+  const { faces, key, entry } = registration;
+  faces.delete(key);
+  if (faces.size >= MAX_FACES) faces.delete(faces.keys().next().value!);
+  faces.set(key, entry);
 }
 
 // The host can change these values through document.fonts. Compare the browser's
@@ -68,19 +78,24 @@ export function browserFaceFactory(
       descriptors.unicodeRange,
     ]);
     const entry = faces.get(key);
+    // Reserve the face before the caller awaits load(). A second editor
+    // must not be able to take the same face while it is still off the page.
+    if (entry) faces.delete(key);
     const old = entry?.face.deref();
     if (
       entry &&
       old &&
-      detached.delete(old) &&
       old.status === 'loaded' &&
       !set.has(old) &&
       settings(old) === entry.settings
     )
       return old;
     const face = new Face(alias, bytes.slice().buffer, descriptors);
-    if (faces.size >= MAX_FACES) faces.delete(faces.keys().next().value!);
-    faces.set(key, { face: new WeakRef(face), settings: settings(face) });
+    registrations.set(face, {
+      faces,
+      key,
+      entry: { face: new WeakRef(face), settings: settings(face) },
+    });
     return face;
   };
 }

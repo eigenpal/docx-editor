@@ -11,9 +11,10 @@ import {
   progressiveOpenPending,
   progressiveOpenWait,
 } from './surface-progressive-open.ts';
+import { queueTask } from './sliced-steps.ts';
 
-/** The work one background task aims to do, in milliseconds: room for a frame and for input. */
-const OPENING_SLICE_MS = 12;
+/** Leave time in the same frame to paint a keypress or open a toolbar menu. */
+const OPENING_SLICE_MS = 4;
 
 export interface OpeningLayoutHooks {
   /** The surface the facade holds now; the tasks stop once it is another one. */
@@ -26,18 +27,32 @@ export interface OpeningLayoutHooks {
   settled(): void;
 }
 
-function queueTask(run: () => void, view: Window): void {
-  if (typeof MessageChannel === 'function') {
-    // A message task, not a timer: a chain of nested timers waits 4 ms between steps.
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      run();
-    };
-    channel.port2.postMessage(null);
-    return;
+function queueOpeningTask(run: () => void, view: Window): void {
+  // Message tasks can run ahead of both input and the frame that shows it.
+  // Only the remaining pages are background work. The mount keeps its priority.
+  if (typeof view.scheduler?.postTask !== 'function') return queueTask(run, view);
+  let started = false;
+  const failed = (error: unknown) => {
+    // A previous host window may close before dispatch. Retry only when the
+    // task never started. A layout error must still reach the host exactly once.
+    if (!started) return queueTask(run, view);
+    queueTask(() => {
+      throw error;
+    }, view);
+  };
+  try {
+    void view.scheduler
+      .postTask(
+        () => {
+          started = true;
+          run();
+        },
+        { priority: 'background' }
+      )
+      .catch(failed);
+  } catch (error) {
+    failed(error);
   }
-  view.setTimeout(run, 0);
 }
 
 /** Lay out `surface`'s remaining pages in background tasks, if it has any. */
@@ -51,10 +66,10 @@ export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks
     }
     // A step that waits for fonts goes on once they settle, not in a chain of empty tasks.
     const wait = progressiveOpenWait(surface);
-    if (wait) void wait.then(() => queueTask(slice, hooks.view()));
-    else queueTask(slice, hooks.view());
+    if (wait) void wait.then(() => queueOpeningTask(slice, hooks.view()));
+    else queueOpeningTask(slice, hooks.view());
   };
-  queueTask(slice, hooks.view());
+  queueOpeningTask(slice, hooks.view());
 }
 
 /** An external refresh still opening when the mount ended: the host hears how the open ended. */
