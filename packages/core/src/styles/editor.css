@@ -1740,8 +1740,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Table interaction furniture (core-owned, semantic geometry). */
-/* A grip can overlap a cell when the page margin is narrow. Leave the
- * six-pixel strip on the hovered divider available for a resize. */
+/* Keep the resize target above grips that overlap cells in narrow margins. */
 .docx-table-furniture {
   z-index: 4;
   pointer-events: none;

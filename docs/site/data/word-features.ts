@@ -552,7 +552,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Visible borders show resize guides immediately, including thick borders and dividers between merged cells. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
+      'Drag thick borders and dividers between merged cells as soon as the resize cursor appears. Split rows have no height handle, and merges or repeating headers can limit moves and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',

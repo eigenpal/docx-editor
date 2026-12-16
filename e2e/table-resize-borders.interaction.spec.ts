@@ -159,7 +159,7 @@ test('every painted rule offers the expected resize cursor in the active story',
   await checkBorders(page, footer);
 });
 
-test('a moving pointer sees the guide immediately and keeps its direction across a junction', async ({
+test('a moving pointer gets the cursor immediately and the guide after 300 ms on the same divider', async ({
   page,
 }) => {
   await openTable(page, table());
@@ -168,13 +168,11 @@ test('a moving pointer sees the guide immediately and keeps its direction across
     const b = el.getBoundingClientRect();
     return { x: Math.round(b.right), y: Math.round(b.bottom), left: Math.round(b.left) };
   });
-  // No hover timer can fire during these sweeps. Inspect the element under
-  // the mouse on every step, including the first one inside the target.
+  // Inspect the painted line and the cursor separately, including on entry.
   const now = new Date('2026-01-01T10:00:00Z');
   await page.clock.install({ time: now });
   await page.clock.pauseAt(new Date(now.getTime() + 5000));
-  const move = async (dx: number, dy: number, cursor: string) => {
-    await page.mouse.move(x + dx, y + dy);
+  const check = async (dx: number, dy: number, cursor: string, visible: boolean) => {
     const state = await page.evaluate(
       ({ x, y }) => {
         const el = document.elementFromPoint(x, y)!;
@@ -186,14 +184,30 @@ test('a moving pointer sees the guide immediately and keeps its direction across
       },
       { x: x + dx, y: y + dy }
     );
-    expect(state, `offset ${dx}, ${dy}`).toEqual({ cursor, visible: true });
+    expect(state, `offset ${dx}, ${dy}`).toEqual({ cursor, visible });
+  };
+  const move = async (dx: number, dy: number, cursor: string) => {
+    await page.mouse.move(x + dx, y + dy);
+    await check(dx, dy, cursor, false);
   };
   await page.mouse.move(x - 12, y - 10);
   for (const dx of [-4, -2, 0]) await move(dx, -10, 'col-resize');
+  // Crossing a row on the same divider must not restart the delay.
+  await page.clock.fastForward(299);
   for (let dy = -6; dy <= 6; dy++) await move(0, dy, 'col-resize');
+  await page.clock.fastForward(1);
+  await check(0, 6, 'col-resize', true);
   await page.mouse.move(x - 12, y - 10);
+  await expect(page.locator('.docx-table-divider-handle')).toHaveCount(0);
   for (const dy of [-4, -2, 0]) await move(-12, dy, 'row-resize');
   for (let dx = -6; dx <= 6; dx++) await move(dx, 0, 'row-resize');
+  // Pressing before the delay ends shows only the drag preview.
+  await page.mouse.down();
+  await expect(page.locator('.docx-table-resize-preview')).toBeVisible();
+  await page.clock.fastForward(300);
+  await check(6, 0, 'row-resize', false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
   // The wider row target must stop short of the fixed left border.
   await page.mouse.move(left, y - 4);
   expect(await cursorAt(page, left, y - 4)).not.toBe('row-resize');

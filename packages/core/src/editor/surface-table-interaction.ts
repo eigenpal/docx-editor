@@ -64,10 +64,10 @@ import {
   type TableChromeRefusalHost,
 } from './surface-table-chrome-refusal.ts';
 
-const UNPAINTED_GUIDE_MS = 300;
-// The hit test uses points. Match the fixed CSS handle at every zoom level.
 // The guide follows the rendered w:gridCol (CT_TblGridCol, 17.4.16) or
-// w:trHeight (CT_Height, 17.4.80) boundary. ECMA-376 does not specify a hit radius.
+// w:trHeight (CT_Height, 17.4.80) boundary. ECMA-376 specifies neither
+// the hover delay nor the hit radius. Keep both constant across zoom levels.
+const HOVER_GUIDE_MS = 300;
 const GRID_RADIUS_PX = 3;
 // At 100% zoom the former 4 pt search radius was about 5 CSS pixels.
 // Make the entire target draggable on printed borders at every zoom.
@@ -462,26 +462,20 @@ export function createSurfaceTableInteraction(
     return { ...grid, leftTwips, rightTwips, minDeltaTwips, maxDeltaTwips };
   }
 
-  // Show the guide on entry to a painted border. A borderless layout grid
-  // stays quiet during a pass over text, but still accepts an immediate drag.
-  function guideHandle(painted: boolean): HTMLElement {
-    if (!hoverHandle) {
-      hoverHandle = layer.ownerDocument.createElement('div');
-      hoverHandle.style.position = 'absolute';
-      hoverHandle.style.pointerEvents = 'auto';
-      hoverHandle.addEventListener('pointerdown', onDividerPointerDown);
-      layer.append(hoverHandle);
-    }
-    const handle = hoverHandle;
-    if (painted) {
-      cancelGuide();
+  // The cursor and drag work on entry. Only the full guide waits. Reuse
+  // the handle so a change in border width cannot restart the delay.
+  function guideHandle(): HTMLElement {
+    if (hoverHandle) return hoverHandle;
+    const handle = layer.ownerDocument.createElement('div');
+    hoverHandle = handle;
+    handle.style.position = 'absolute';
+    handle.style.pointerEvents = 'auto';
+    handle.addEventListener('pointerdown', onDividerPointerDown);
+    layer.append(handle);
+    guideTimer = timers.setTimeout(() => {
+      guideTimer = null;
       handle.dataset.active = 'true';
-    } else if (guideTimer === null && !handle.dataset.active) {
-      guideTimer = timers.setTimeout(() => {
-        guideTimer = null;
-        handle.dataset.active = 'true';
-      }, UNPAINTED_GUIDE_MS);
-    }
+    }, HOVER_GUIDE_MS);
     return handle;
   }
 
@@ -498,7 +492,7 @@ export function createSurfaceTableInteraction(
     const { table, origin } = found;
     if (hit.kind !== 'rowDivider' && !resizeWidths(hit, table, input.storeRevision))
       return clearFurniture();
-    const handle = guideHandle(hit.painted);
+    const handle = guideHandle();
     const radius = handleRadiusPx(hit, host.scale());
     if (hit.kind !== 'rowDivider') {
       handle.className =

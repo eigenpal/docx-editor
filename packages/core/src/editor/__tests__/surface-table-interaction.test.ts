@@ -287,7 +287,7 @@ describe('surface table interaction furniture', () => {
     }
   });
 
-  test('moving onto a printed part of the same column shows the pending guide immediately', () => {
+  test('a printed part of the same column widens the target without showing the guide early', () => {
     // The lower cell owns a w:tcBorders (CT_TcBorders, §17.4.66) trailing
     // border (w:end, CT_Border, §17.4.12). The upper cell has none.
     const body = TABLE.replace(
@@ -313,14 +313,17 @@ describe('surface table interaction furniture', () => {
       const handle = move(0, 0)!;
       expect(handle.dataset.active).toBeUndefined();
       expect(move(0, 1)).toBe(handle);
-      expect(handle.dataset.active).toBe('true');
+      expect(handle.dataset.active).toBeUndefined();
+      expect(handle.style.cursor).toBe('col-resize');
       expect(handle.style.width).toBe('10px');
       expect(move(4, 1)).toBe(handle);
       expect(move(6, 1)).toBeNull();
       // Row controls can overlap a printed divider when zoomed out. Another
       // surface or a toolbar outside this page stack cannot activate it.
       const controls = container.querySelector('.docx-table-select-layer')!;
-      expect(move(0, 1, controls)?.dataset.active).toBe('true');
+      const overlap = move(0, 1, controls)!;
+      expect(overlap.style.cursor).toBe('col-resize');
+      expect(overlap.dataset.active).toBeUndefined();
       expect(move(0, 1, document.body)).toBeNull();
       surface.destroy();
     }
