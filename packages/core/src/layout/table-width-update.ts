@@ -768,7 +768,8 @@ export function updateTableWidths(
         undefined,
         undefined,
         insets,
-        settled
+        settled,
+        base
       );
       const candidate = annotateTableFragmentGeometry(
         {
@@ -901,7 +902,8 @@ export function updateTableWidths(
       undefined,
       undefined,
       insets,
-      settled
+      settled,
+      base
     );
     const last = finalized[index]!;
     const candidate = annotateTableFragmentGeometry(

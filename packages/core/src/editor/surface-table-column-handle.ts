@@ -47,6 +47,7 @@ import { createTableGripMenu } from './surface-table-grip-menu.ts';
 import type { TableMenuRequests } from './table-menu-chrome.ts';
 import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
 import { rowPillIn, rowPillInnerX } from './surface-table-row-handle.ts';
+import { sameStoryPart } from './surface-scope.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import {
@@ -868,7 +869,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   function onPointerMove(event: PointerEvent): void {
     const over = event.target as Node | null;
     if (press || pill.contains(over) || menu.owns(over)) return;
-    const { layout, editingMode } = host.read();
+    const { layout, editingMode, selection } = host.read();
     if (editingMode === 'view') return;
     const rect = host.pagesLayer.getBoundingClientRect();
     const scale = host.scale();
@@ -892,6 +893,10 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         // A host style that makes the pill taller keeps it in reach.
         const reach = Math.max(COLUMN_REACH_PX, COLUMN_PILL_GAP_PX + pillHeight + EDGE_GRACE_PX);
         if (localY < -(keeps ? reach : COLUMN_BAND_PX) / scale) continue;
+        // The reach above a footer can overlap the last body row. Do not cover
+        // its dividers with a footer control until the pointer enters the footer.
+        if (localY < 0 && !sameStoryPart(host.session(), table.tableId, selection.head.paragraphId))
+          continue;
         let column = -1;
         for (let index = 0; index < table.columnEdges.length - 1; index += 1) {
           if (localX >= table.columnEdges[index]! && localX <= table.columnEdges[index + 1]!) {

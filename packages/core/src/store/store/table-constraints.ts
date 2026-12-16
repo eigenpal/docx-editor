@@ -3,8 +3,11 @@
 /** Far above the column count of real tables, while keeping allocation bounded. */
 export const MAX_TABLE_COLUMNS = 1024;
 
-/** Minimum grid column width in twips (~0.21") for column resize operations. */
+/** Usual minimum cell width in twips (~0.21") for column resize operations. */
 export const MIN_TABLE_COLUMN_WIDTH_TWIPS = 300;
+
+/** Leave room for one six-pixel resize target at 100% in an already narrow cell. */
+export const NARROW_CELL_MIN_WIDTH_TWIPS = 90;
 
 /**
  * Minimum row height in twips (8pt) for row resize drags. A row divider is hit within 4pt of

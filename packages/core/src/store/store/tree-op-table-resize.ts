@@ -35,7 +35,13 @@ import {
   patchTcPrChild,
   patchTrPrChild,
 } from './tree-op-table-properties.ts';
-import { resizedGridCells, validateTableResizeGrid } from './table-resize-grid.ts';
+import {
+  pointerResizeTopology,
+  resizedGridCells,
+  resizedTrailingWidths,
+  tableResizeMinimums,
+  validateTableResizeGrid,
+} from './table-resize-grid.ts';
 import { readTwipsMeasure } from '../units.ts';
 import { paragraphIdsWithin } from './tree-op-blocks.ts';
 import { fromEdit, TEXT_DEPS } from './tree-op-nodes.ts';
@@ -81,7 +87,8 @@ function ownResizeWidthTwips(op: object, key: string): number | null {
   if (!hasOwnOpKey(op, key)) return null;
   const value = (op as Record<string, unknown>)[key];
   if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) return null;
-  if (value < MIN_TABLE_COLUMN_WIDTH_TWIPS || value > MAX_TABLE_COLUMN_WIDTH_TWIPS) return null;
+  // The minimum depends on the cells that end or start at this grid line.
+  if (value < 1 || value > MAX_TABLE_COLUMN_WIDTH_TWIPS) return null;
   return value;
 }
 
@@ -336,12 +343,14 @@ export function validateTableResizeOp(
   const topologyResult = readEditableTableTopology(part.root, op.tableId, resolved);
   if (!topologyResult.ok) return mapTopologyRejection(topologyResult.reason);
 
-  const { topology } = topologyResult;
   if (op.op === 'setTableRowHeight') {
-    return topology.rows.some((entry) => entry.row.id === op.rowId) ? null : 'unknown-row';
+    return topologyResult.topology.rows.some((entry) => entry.row.id === op.rowId)
+      ? null
+      : 'unknown-row';
   }
 
-  const regular = validateTableResizeGrid(topology);
+  const topology = pointerResizeTopology(topologyResult.topology);
+  const regular = validateTableResizeGrid(topology, true);
   if (regular) return regular;
 
   const readable = validateResizeGridReadable(topology);
@@ -349,6 +358,7 @@ export function validateTableResizeOp(
 
   const start = resizeStartWidths(topology, op);
   if (!start) return 'invalidArgs';
+  const minimums = tableResizeMinimums(topology, start);
 
   if (op.op === 'setTableColumnWidths') {
     const leftIndex = resolveGridColumnIndex(topology, op.leftGridColumnId);
@@ -360,6 +370,8 @@ export function validateTableResizeOp(
     const rightCurrent = start[rightIndex]!;
     const leftWidth = op.leftWidthTwips;
     const rightWidth = op.rightWidthTwips;
+    if (leftWidth < minimums[leftIndex]!.end || rightWidth < minimums[rightIndex]!.start)
+      return 'invalidArgs';
     if (leftWidth + rightWidth !== leftCurrent + rightCurrent) return 'invalidArgs';
     if (leftWidth === leftCurrent && rightWidth === rightCurrent) return 'invalidArgs';
     return null;
@@ -369,6 +381,7 @@ export function validateTableResizeOp(
   const columnIndex = resolveGridColumnIndex(topology, op.gridColumnId);
   if (columnIndex === null) return 'unknown-grid-column';
   if (columnIndex !== lastIndex) return 'invalidArgs';
+  if (op.columnWidthTwips < minimums[lastIndex]!.end) return 'invalidArgs';
 
   const lastCurrent = start[lastIndex]!;
   const currentTotal = start.reduce((sum, width) => sum + width, 0);
@@ -442,7 +455,7 @@ function applyColumnResize(
   );
   if (!topologyResult.ok) return { ok: false, reason: mapTopologyRejection(topologyResult.reason) };
 
-  const { topology } = topologyResult;
+  const topology = pointerResizeTopology(topologyResult.topology);
   const widths = resizedWidths(topology, op);
   if (!widths || !topology.grid) return { ok: false, reason: 'unknown-grid-column' };
 
@@ -487,6 +500,11 @@ function applyColumnResize(
   );
   if (tblPrRejection) return { ok: false, reason: tblPrRejection };
 
+  for (const { properties, width } of resizedTrailingWidths(topology, widths)) {
+    const patched = patchTrPrChild(properties, freshWidthDxaElement('wAfter', nextId, wml, width));
+    if (!patched.ok) return { ok: false, reason: 'tree-invariant' };
+    edits.push((current) => replaceNode(current, properties.id, patched.container, options));
+  }
   for (const { cell, width } of resizedGridCells(topology, widths)) {
     const patched = patchCellTcWidthDxa(cell, width, nextId, wml);
     if (patched !== cell)

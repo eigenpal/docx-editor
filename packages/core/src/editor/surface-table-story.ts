@@ -18,8 +18,7 @@ import type {
   LayoutBox,
   TableFragmentRecord,
 } from '../layout/semantic-records.ts';
-import type { TableInteractionHit } from '../layout/semantic-table-interaction.ts';
-import { partOfNodeId, sameStoryPart } from './surface-scope.ts';
+import { partOfNodeId } from './surface-scope.ts';
 
 /** The session reads that find the story part of a node id. */
 type StoryPartLookup = Pick<TreeDocxSessionView, 'currentPackage' | 'part' | 'storyParts'>;
@@ -36,27 +35,6 @@ type StoryPartLookup = Pick<TreeDocxSessionView, 'currentPackage' | 'part' | 'st
  */
 export function partOfTableIn(session: StoryPartLookup, tableId: string): OoxmlPart {
   return partOfNodeId(session, tableId) ?? session.part();
-}
-
-/**
- * The hit worth painting chrome for, or `null`.
- *
- * Only the story the reader is IN. A write commits under the open scope, so a drag started
- * from the body on a header table would plan against the header part and then be refused by
- * the store: the reader enters the header before resizing a table in it. Painting chrome that
- * cannot act is the failure this lane keeps producing.
- *
- * `openParagraphId` is the caret's paragraph. Two loaded ids carry their part names, so the
- * usual case costs a string scan rather than a session read on every pointer move.
- */
-export function offeredHit(
-  session: StoryPartLookup,
-  hit: TableInteractionHit | null,
-  openParagraphId: string
-): TableInteractionHit | null {
-  // A row's "+" lives in the row controls beside its grip, not in the furniture.
-  if (!hit || hit.kind === 'tableBody' || hit.kind === 'insertRow') return null;
-  return sameStoryPart(session, hit.tableId, openParagraphId) ? hit : null;
 }
 
 /**

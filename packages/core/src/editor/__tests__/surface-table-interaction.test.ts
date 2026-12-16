@@ -321,10 +321,11 @@ describe('surface table interaction furniture', () => {
           tableOnPage(surface.layout()).columnEdges[edge]! - table.columnEdges[edge]!
         ).toBeCloseTo(expected, 3);
       };
-      const revision = surface.layout().revision;
-      drag(-direction * 6, 0);
-      drag(direction * 6, 0);
-      expect(surface.layout().revision).toBe(revision);
+      // Shrinking leaves one handle width. A short drag can still widen the cell.
+      drag(-direction * 6, -direction * ((113 - 90) / 20));
+      surface.undo();
+      drag(direction * 6, direction * 6);
+      surface.undo();
       drag(direction * 15, direction * 15);
       surface.destroy();
     }
@@ -333,7 +334,7 @@ describe('surface table interaction furniture', () => {
   test('a narrow fixed grid hides an immovable divider but keeps the outer edge', () => {
     // The two columns together cannot fit both minimum widths.
     const xml = TABLE.replace('<w:tbl>', '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>')
-      .replaceAll('w:w="3000"/><w:gridCol w:w="3000"', 'w:w="56"/><w:gridCol w:w="120"')
+      .replaceAll('w:w="3000"/><w:gridCol w:w="3000"', 'w:w="56"/><w:gridCol w:w="80"')
       .replaceAll('<w:tcW w:w="3000" w:type="dxa"/>', '');
     const { surface, pages, furniture } = mount(xml);
     const table = tableOnPage(surface.layout());
@@ -344,6 +345,44 @@ describe('surface table interaction furniture', () => {
     expect(furniture.querySelector('.docx-table-edge-handle-right')).not.toBeNull();
     document.dispatchEvent(new Event('scroll'));
     expect(furniture.childElementCount).toBe(0);
+    surface.destroy();
+  });
+
+  test('a divider between two spans resizes both rows even if neither end column starts a cell', () => {
+    const span = (n: number) => `<w:tc><w:tcPr><w:gridSpan w:val="${n}"/></w:tcPr><w:p/></w:tc>`;
+    const { surface, pages, furniture } = mount(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+        '<w:gridCol w:w="1200"/><w:gridCol w:w="110"/><w:gridCol w:w="60"/><w:gridCol w:w="1500"/>' +
+        '</w:tblGrid>' +
+        tr(span(4)) +
+        tr(span(2) + span(2)).repeat(2) +
+        '</w:tbl>'
+    );
+    const table = tableOnPage(surface.layout());
+    const x = table.box.x + table.columnEdges[2]!;
+    const mid = (i: number) => table.rows[i]!.box.y + table.rows[i]!.box.height / 2;
+    pages.dispatchEvent(pointer('pointermove', x, mid(0)));
+    expect(furniture.childElementCount).toBe(0);
+    pages.dispatchEvent(pointer('pointermove', x, table.rows[1]!.box.y));
+    expect(furniture.querySelector('.docx-table-row-divider-handle')).not.toBeNull();
+    pages.dispatchEvent(pointer('pointermove', x, mid(1)));
+    const handle = furniture.querySelector<HTMLElement>('.docx-table-divider-handle')!;
+    expect(handle).not.toBeNull();
+    pages.dispatchEvent(pointer('pointermove', x, mid(2)));
+    expect(furniture.firstElementChild).toBe(handle);
+    handle.dispatchEvent(pointer('pointerdown', x, mid(2)));
+    document.dispatchEvent(pointer('pointermove', x - 4, mid(2), { buttons: 1 }));
+    document.dispatchEvent(pointer('pointerup', x - 4, mid(2)));
+    const changed = tableOnPage(surface.layout());
+    expect(changed.columnEdges).toEqual(
+      table.columnEdges.map((edge, i) => (i === 2 ? edge - 4 : edge))
+    );
+    for (const i of [1, 2]) {
+      expect(changed.rows[i]!.cells[0]!.box.width).toBeCloseTo(table.columnEdges[2]! - 4, 3);
+    }
+    const outer = table.box.x + table.columnEdges[4]!;
+    pages.dispatchEvent(pointer('pointermove', outer, mid(0)));
+    expect(furniture.querySelector('.docx-table-edge-handle-right')).not.toBeNull();
     surface.destroy();
   });
 
@@ -452,8 +491,10 @@ describe('surface table interaction furniture', () => {
       for (const distance of [9, 6, -6]) {
         const table = tableOnPage(surface.layout());
         const row = table.rows[0]!;
-        const x = table.box.x + table.box.width / 4;
+        const x = table.box.x + (table.box.width * 3) / 4;
         const y = row.box.y + row.box.height;
+        pages.dispatchEvent(pointer('pointermove', table.box.x + table.box.width / 4, y));
+        expect(furniture.querySelector('.docx-table-row-divider-handle') !== null).toBe(!merged);
         pages.dispatchEvent(pointer('pointermove', x, y));
         const handle = furniture.querySelector('.docx-table-row-divider-handle')!;
         handle.dispatchEvent(pointer('pointerdown', x, y));
@@ -465,6 +506,29 @@ describe('surface table interaction furniture', () => {
       surface.destroy();
     }
   );
+
+  test('converting an automatic row to an exact height counts its closing border once', () => {
+    const { surface, pages, furniture } = mount(
+      '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+        '<w:tr><w:tc><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="12"/></w:tcBorders>' +
+        '<w:tcMar><w:bottom w:type="dxa" w:w="100"/></w:tcMar></w:tcPr>' +
+        p('Notes') +
+        '</w:tc></w:tr></w:tbl>'
+    );
+    for (const distance of [6, 4, -5]) {
+      const row = tableOnPage(surface.layout()).rows[0]!;
+      const x = row.box.x + row.box.width / 2;
+      const y = row.box.y + row.box.height;
+      pages.dispatchEvent(pointer('pointermove', x, y));
+      const handle = furniture.querySelector('.docx-table-row-divider-handle')!;
+      handle.dispatchEvent(pointer('pointerdown', x, y));
+      document.dispatchEvent(pointer('pointermove', x, y + distance, { buttons: 1 }));
+      document.dispatchEvent(pointer('pointerup', x, y + distance));
+      const resized = tableOnPage(surface.layout()).rows[0]!;
+      expect(resized.box.height - row.box.height).toBeCloseTo(distance, 1);
+    }
+    surface.destroy();
+  });
 
   test('a row dragged above its own top keeps a minimum height and can be dragged back', () => {
     const mounted = mount(TABLE);
@@ -613,7 +677,9 @@ describe('surface table interaction furniture', () => {
     };
     handle.dispatchEvent(pointer('pointerdown', edgeX, y));
     document.dispatchEvent(pointer('pointermove', edgeX + 20, y, { buttons: 1 }));
-    mounted.pages.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    mounted.pages.blur();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mounted.furniture.querySelector('.docx-table-resize-preview')).toBeNull();
     document.dispatchEvent(pointer('pointerup', edgeX + 20, y));
     expect(commits).toBe(0);
     expect(mounted.furniture.querySelector('.docx-table-resize-preview')).toBeNull();

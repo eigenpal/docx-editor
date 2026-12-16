@@ -105,7 +105,7 @@ test('peers keep the dragged row height when cells have bottom margins', async (
   expect(height()).toBeCloseTo(row.height + 12 / scale, 2);
 });
 
-test('peers keep a narrow column still until the drag reaches a valid width', async () => {
+test('peers can widen a narrow column with a short drag', async () => {
   const peers = await harness.pair(
     zipDocument(
       '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
@@ -121,19 +121,42 @@ test('peers keep a narrow column still until the drag reaches a valid width', as
   const start = table.columnEdges[1]!;
   const x = table.box.x + start;
   const y = row.box.y + row.box.height / 2;
-  const initial = packageFingerprint(surface.session.currentPackage());
-  for (const distance of [-6, 6]) {
-    drag(x, y, distance, 0);
-    expect(packageFingerprint(surface.session.currentPackage())).toBe(initial);
-  }
-  drag(x, y, 20, 0);
-  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 20 / scale, 2);
+  drag(x, y, 6, 0);
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 6 / scale, 2);
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   checkPeers();
   expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start, 2);
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   checkPeers();
-  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 20 / scale, 2);
+  expect(tableOf(bob).columnEdges[1]).toBeCloseTo(start + 6 / scale, 2);
+});
+
+test('peers resize a border between two spans without moving the neighboring grid lines', async () => {
+  const span = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>';
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+        '<w:gridCol w:w="1800"/><w:gridCol w:w="130"/><w:gridCol w:w="80"/><w:gridCol w:w="1400"/>' +
+        '</w:tblGrid>' +
+        `<w:tr>${span}${span}</w:tr>`.repeat(2) +
+        '</w:tbl><w:p/>'
+    )
+  );
+  const { alice, bob, tableOf, checkPeers, drag } = mountPeers(peers);
+  const table = tableOf(alice);
+  const scale = alice.surface!.overlayCoordinates().paintScale;
+  const row = table.rows[1]!.box;
+  drag(table.box.x + table.columnEdges[2]!, row.y + row.height / 2, -6, 0);
+  const edges = tableOf(bob).columnEdges;
+  for (const [i, edge] of table.columnEdges.entries()) {
+    expect(edges[i]).toBeCloseTo(i === 2 ? edge - 6 / scale : edge, 2);
+  }
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(table.columnEdges);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  checkPeers();
+  expect(tableOf(bob).columnEdges).toEqual(edges);
 });
 
 test('resizing below merged headers converges with concurrent edits, history, deletion, and reconnect', async () => {

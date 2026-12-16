@@ -1740,7 +1740,13 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* Table interaction furniture (core-owned, semantic geometry). */
-.docx-table-furniture,
+/* A grip can overlap a cell when the page margin is narrow. Leave the
+ * six-pixel strip on the hovered divider available for a resize. */
+.docx-table-furniture {
+  z-index: 4;
+  pointer-events: none;
+}
+
 .docx-table-select-layer {
   z-index: 3;
   pointer-events: none;
@@ -4610,12 +4616,24 @@ a.docx-hyperlink:focus-visible {
   opacity: 1;
 }
 
-.docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='header'] {
-  border-bottom: 1px dotted var(--doc-primary);
-}
+/* Keep the editing rule outside the box model. A top border shifts the
+   footer's painted cells one pixel away from their resize targets. */
+@media screen {
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active]::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px dotted var(--doc-primary);
+    pointer-events: none;
+  }
 
-.docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='footer'] {
-  border-top: 1px dotted var(--doc-primary);
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='header']::before {
+    bottom: 0;
+  }
+
+  .docx-pages--hf-editing .docx-hf[data-docx-hf-active][data-docx-hf='footer']::before {
+    top: 0;
+  }
 }
 
 @media print {

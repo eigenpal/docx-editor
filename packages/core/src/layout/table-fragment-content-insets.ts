@@ -36,14 +36,9 @@ export function firstRowContentDeps(
   const insets = new Map(deps.cellContentInsets);
   const minimumInsets = new Map(deps.cellMinimumContentInsets);
   const band = fragmentTopBandPt(structure, row);
-  let extension = 0;
-  // The band this row borrowed from the bottom rule of the row above, in its authored place.
-  let borrowed = 0;
   for (const cell of row.cells) {
     const top = cell.margins.top + band;
     const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
-    extension = Math.max(extension, top - before.top);
-    borrowed = Math.max(borrowed, before.top - top);
     // There is no cell above a fragment's first row to share this stroke.
     insets.set(cell.id, { ...before, top });
     const minimum = minimumInsets.get(cell.id) ?? cell.minimumContentInsets;
@@ -54,19 +49,48 @@ export function firstRowContentDeps(
     cellContentInsets: insets,
     ...(minimumInsets.size ? { cellMinimumContentInsets: minimumInsets } : {}),
   };
+  return withExactOpeningExtension(
+    structure,
+    row,
+    opened,
+    openingBorderDeltaPt(structure, row, deps, band)
+  );
+}
+
+// Use the same change in w:top (CT_Border, §§17.4.74 and 17.4.76) for
+// layout and for a drag that changes an automatic row to an exact height.
+export function openingBorderDeltaPt(
+  structure: SemanticTableStructure,
+  row: SemanticTableRow,
+  deps: TableFlowDeps,
+  band = fragmentTopBandPt(structure, row)
+): number {
+  if (
+    row === structure.rows[0] ||
+    deps.tableNestingOffset ||
+    deps.textBoxStory ||
+    structure.cellSpacingPt > 0
+  )
+    return 0;
   // A row with no top rule of its own (`w:tcBorders` top or the table's `w:insideH`,
   // ECMA-376 Part 1 §17.4.66, §17.4.22) holds the bottom rule of the row above inside its
   // exact height (`w:trHeight`, §17.4.80). Opening a continuation fragment, the row leaves
   // that rule on the previous page, and its exact height loses the band with it.
-  const ownsTop = row.cells.some(
-    (cell) =>
+  let extension = 0;
+  let borrowed = 0;
+  let ownsTop = false;
+  for (const cell of row.cells) {
+    const top = cell.margins.top + band;
+    const before = deps.cellContentInsets?.get(cell.id) ?? cellContentInsets(cell, true);
+    extension = Math.max(extension, top - before.top);
+    borrowed = Math.max(borrowed, before.top - top);
+    ownsTop ||=
       effectiveBorderSide(
         cell.borders.top,
         (cell.rowTableBorders ?? structure.tableBorders).insideH
-      ).state === 'edge'
-  );
-  const opening = extension > 0.001 || ownsTop ? extension : -borrowed;
-  return withExactOpeningExtension(structure, row, opened, opening);
+      ).state === 'edge';
+  }
+  return extension > 0.001 || ownsTop ? extension : -borrowed;
 }
 
 /** The last row uses its own outer edge, without the next page's neighbor. */

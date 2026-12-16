@@ -272,7 +272,8 @@ export function emitNestedTable(
     undefined,
     occurrenceInsets,
     undefined,
-    tableDeps
+    tableDeps,
+    storyTable ? 'paint' : 'cell'
   );
   for (const pending of nestedDeferred) {
     for (const row of rows) {

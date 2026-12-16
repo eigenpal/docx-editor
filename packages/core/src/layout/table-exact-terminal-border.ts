@@ -3,7 +3,7 @@
 // when the next row does not follow it on the page: it then ends the page with the table's
 // bottom rule (not the inside rule), and that rule needs room below the authored height too.
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
-import { canProbeBorderRows } from './table-border-probe.ts';
+import { canProbeBorderRows, hasTableMerge } from './table-border-probe.ts';
 import { effectiveBorderSide } from './table-border-cascade.ts';
 import { borderExtentPt } from './table-borders.ts';
 import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
@@ -42,14 +42,24 @@ export function tableTerminalDeps(
   deps: TableFlowDeps,
   scope: 'story' | 'cell' = 'story'
 ): TableFlowDeps {
-  if (deps.noteStory || deps.textBoxStory) return deps;
+  const budget = terminalBudget(structure, deps, scope);
+  return budget && exactShape(structure, budget.row)
+    ? { ...deps, exactTerminalBorder: budget }
+    : deps;
+}
+
+function terminalBudget(
+  structure: SemanticTableStructure,
+  deps: TableFlowDeps,
+  scope: 'story' | 'cell'
+): TerminalBorderBudget | null {
+  if (deps.noteStory || deps.textBoxStory || structure.cellSpacingPt > 0) return null;
   let budget = budgets.get(structure);
   if (budget === undefined) {
     budget = readTerminalBudget(structure);
     budgets.set(structure, budget);
   }
-  if (!budget || (scope === 'cell' && !budget.closesGrid)) return deps;
-  return { ...deps, exactTerminalBorder: budget };
+  return scope === 'cell' && !budget?.closesGrid ? null : budget;
 }
 
 /**
@@ -70,6 +80,11 @@ export function closingRowDeps(
     !exactShape(structure, row)
   )
     return deps;
+  const budget = pageClosingBudget(structure, row);
+  return budget ? { ...deps, exactTerminalBorder: budget } : deps;
+}
+
+function pageClosingBudget(structure: SemanticTableStructure, row: SemanticTableRow) {
   let known = closingBudgets.get(structure);
   if (!known) closingBudgets.set(structure, (known = new Map()));
   let budget = known.get(row);
@@ -77,7 +92,31 @@ export function closingRowDeps(
     budget = readClosingBudget(structure, row);
     known.set(row, budget);
   }
-  return budget ? { ...deps, exactTerminalBorder: budget } : deps;
+  return budget;
+}
+
+// A drag writes an exact w:trHeight (CT_Height, §17.4.80), even for an automatic
+// row. Price the same w:bottom (CT_Border, §§17.4.3 and 17.4.4) the next layout
+// will add outside that height. Leave the current row's layout unchanged.
+export function resizeClosingBorderPt(
+  structure: SemanticTableStructure,
+  row: SemanticTableRow,
+  deps: TableFlowDeps,
+  scope: 'story' | 'cell'
+): number {
+  if (structure.cellSpacingPt > 0) return 0;
+  if (row === structure.rows.at(-1)) return terminalBudget(structure, deps, scope)?.widthPt ?? 0;
+  // Only refreshTerminalRow can add a page-closing rule to a nonfinal row.
+  // Its probe leaves floating tables and w:vMerge (CT_VMerge, §17.4.84) alone.
+  if (
+    scope === 'cell' ||
+    deps.tableNestingOffset ||
+    deps.textBoxStory ||
+    structure.float ||
+    hasTableMerge(structure)
+  )
+    return 0;
+  return pageClosingBudget(structure, row)?.widthPt ?? 0;
 }
 
 function exactShape(structure: SemanticTableStructure, row: SemanticTableRow): boolean {
@@ -97,7 +136,6 @@ function readClosingBudget(
   const next = structure.rows[structure.rows.indexOf(row) + 1];
   if (
     !next ||
-    !exactShape(structure, row) ||
     row.cells.some((cell) => cell.headsVerticalMerge || cell.vMergeContinue) ||
     next.cells.some((cell) => cell.vMergeContinue) ||
     !canProbeBorderRows([row], structure.columnWidthsPt.length)
@@ -108,7 +146,9 @@ function readClosingBudget(
 
 function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBudget | null {
   const row = structure.rows.at(-1);
-  if (!row || !exactShape(structure, row)) return null;
+  if (!row) return null;
+  const budget = closingBudget(structure, row);
+  if (!budget) return null;
 
   // An exact w:trHeight (CT_Height, ECMA-376 Part 1 §17.4.80, ST_HeightRule §17.18.37)
   // fixes the content height. Read the closing w:bottom (CT_Border, §§17.4.3 and 17.4.4)
@@ -121,7 +161,7 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
     )
   )
     return null;
-  return closingBudget(structure, row);
+  return budget;
 }
 
 // The closing rule owns this extent. The table's top rule does not constrain it.
