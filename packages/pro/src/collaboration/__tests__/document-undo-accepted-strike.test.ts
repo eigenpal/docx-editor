@@ -15,11 +15,18 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { readOoxmlPart, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { DocxEditor } from '@docx-editor.dev/editor-api/browser';
 import { collaborationModule } from '../collaboration-module.ts';
 import { reviewModule } from '../../review/review-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
-import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import {
+  mainPart,
+  nodeText,
+  packageFingerprint,
+  saveReopenDigest,
+  WML,
+} from './document-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 /** Concurrent inserts at one position order by Yjs client ID; tests run both orders. */
@@ -64,7 +71,7 @@ async function peers(fixture = PARAGRAPH, order: Order = 'Alice first') {
   }) as [Editor, Editor];
   alice.surface!.setAuthor('Alice');
   bob.surface!.setAuthor('Bob');
-  const converge = async (): Promise<string> => {
+  const converge = async (expectedText?: string): Promise<string> => {
     pair.alice.room.session.flushPendingJournals();
     pair.bob.room.session.flushPendingJournals();
     const left = alice.surface!.session.currentPackage();
@@ -73,36 +80,37 @@ async function peers(fixture = PARAGRAPH, order: Order = 'Alice first') {
     expect(saveReopenDigest(right)).toEqual(saveReopenDigest(left));
     expect(pair.alice.room.session.statusSnapshot().failureCount).toBe(0);
     expect(pair.bob.room.session.statusSnapshot().failureCount).toBe(0);
-    const saved = await body(bob);
-    expect(await body(alice)).toBe(saved);
-    expect(liveTextInDeletions(saved)).toEqual([]);
-    expect(deletedTextOutsideDeletions(saved)).toEqual([]);
+    const xml = await savedXml(bob);
+    const saved = body(xml);
+    expect(body(await savedXml(alice))).toBe(saved);
+    const parsed = readOoxmlPart(xml, mainPart(right));
+    if (!parsed.ok) throw new Error(parsed.reason);
+    expectTextKinds(parsed.part.root);
+    if (expectedText !== undefined) expect(nodeText(parsed.part.root)).toBe(expectedText);
     return saved;
   };
   return { pair, alice, bob, converge };
 }
 
+async function savedXml(editor: Editor): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
+
 /** The saved body, without paragraph identities. */
-async function body(editor: Editor): Promise<string> {
-  const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+function body(xml: string): string {
   return xml.replace(/.*<w:body>/s, '').replace(/ w14:\w+="[^"]*"/g, '');
 }
 
-/** Live text elements inside a deletion: every one breaks §17.3.3.7. */
-function liveTextInDeletions(xml: string): string[] {
-  return [...xml.matchAll(/<w:del [^>]*>((?:(?!<\/w:del>).)*)<\/w:del>/g)].flatMap((match) =>
-    [...match[1]!.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((text) => text[1]!)
-  );
+/** Only text inside w:del uses w:delText (§17.13.5.14, §17.3.3.7, §17.3.3.31). */
+function expectTextKinds(node: OoxmlNode, deleted = false): void {
+  if (node.kind === 'textValue') return;
+  const word = node.namespaceUri === WML;
+  if (word && (node.localName === 't' || node.localName === 'delText')) {
+    expect(node.localName).toBe(deleted ? 'delText' : 't');
+  }
+  const inDeletion = deleted || (word && node.localName === 'del');
+  for (const child of node.children) expectTextKinds(child, inDeletion);
 }
-
-/** Deleted text elements outside every deletion. */
-function deletedTextOutsideDeletions(xml: string): string[] {
-  const outside = xml.replace(/<w:del [^>]*>(?:(?!<\/w:del>).)*<\/w:del>/g, '');
-  return [...outside.matchAll(/<w:delText(?:\s[^>]*)?>([^<]*)<\/w:delText>/g)].map((m) => m[1]!);
-}
-
-/** The characters of a saved body, without markup. */
-const textOf = (xml: string) => xml.replace(/<[^>]+>/g, '');
 
 function select(editor: Editor, start: number, end: number, paragraph = 0) {
   const paragraphId = editor.surface!.session.paragraphIds()[paragraph]!;
@@ -138,6 +146,19 @@ async function decidedAfterReopen(editor: Editor, action: 'acceptAll' | 'rejectA
 
 const DELETED =
   /<w:del w:author="Alice" w:date="[^"]+" w:id="\d+"><w:r><w:delText xml:space="preserve"> Outer <\/w:delText><\/w:r><\/w:del>/;
+
+// Both w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) and w:delText (CT_Text, §17.3.3.7)
+// must preserve the same literal text when the reader decodes XML entities.
+test('undo of an accepted deletion preserves literal angle brackets and an ampersand', async () => {
+  const { alice, bob, converge } = await peers(`<w:p>${run('ab &lt;x&gt;&amp;y cd')}</w:p>`);
+  suggestDeletion(alice);
+  const suggested = await converge('ab <x>&y cd');
+  expect(suggested).toContain('<w:delText');
+  expect(bob.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
+  await converge('abcd');
+  expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+  expect(await converge('ab <x>&y cd')).toBe(suggested);
+});
 
 for (const order of Object.keys(ORDERS) as Order[]) {
   test(`${order}: undo of accept all puts a peer suggestion back, and redo and undo again converge`, async () => {
@@ -178,11 +199,10 @@ for (const order of Object.keys(ORDERS) as Order[]) {
         editor.surface!.setEditingMode('edit');
         const type = action === 'accept' ? 'acceptAllRevisions' : 'rejectAllRevisions';
         expect(editor.exec({ type }).ok).toBe(true);
-        const decided = await converge();
-        expect(decided).not.toContain('<w:del ');
-        expect(textOf(decided)).toBe(
+        const decided = await converge(
           action === 'accept' ? 'abInner cdother' : 'ab Outer Inner cdother'
         );
+        expect(decided).not.toContain('<w:del ');
         expect(editor.exec({ type: 'undo' }).ok).toBe(true);
         expect(await converge()).toBe(suggested);
         expect(editor.exec({ type: 'redo' }).ok).toBe(true);
@@ -306,14 +326,13 @@ for (const order of Object.keys(ORDERS) as Order[])
     bob.surface!.deleteBackward();
     await converge();
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);
-    const before = await converge();
-    expect(textOf(before)).toBe('ab Outer Inner cdother');
+    await converge('ab Outer Inner cdother');
 
     suggestDeletion(alice);
     const suggested = await converge();
     expect(suggested).toMatch(DELETED);
     expect(bob.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
-    expect(textOf(await converge())).toBe('abInner cdother');
+    await converge('abInner cdother');
     expect(bob.exec({ type: 'undo' }).ok).toBe(true);
     expect(await converge()).toBe(suggested);
   });
