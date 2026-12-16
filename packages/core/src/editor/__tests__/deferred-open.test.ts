@@ -68,7 +68,7 @@ const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
  * while staying far under the 200× per-entry zip-bomb ratio cap that plain zero-fill
  * trips — the parse must ACCEPT these fixtures, not refuse them.
  */
-function compressibleText(length: number): Uint8Array {
+function compressibleText(length: number): string {
   const lines: string[] = [];
   let total = 0;
   for (let line = 1; total < length; line += 1) {
@@ -76,7 +76,7 @@ function compressibleText(length: number): Uint8Array {
     lines.push(text);
     total += text.length;
   }
-  return strToU8(lines.join('').slice(0, length));
+  return lines.join('').slice(0, length);
 }
 
 /**
@@ -84,7 +84,7 @@ function compressibleText(length: number): Uint8Array {
  * SMALL but its UNCOMPRESSED entries cross the threshold, exactly like a 200-page
  * tracked-changes file that zips under 90 KiB.
  */
-const LARGE = docx(p('large document body'), compressibleText(1024 * 1024));
+const LARGE = docx(p('large document body'), strToU8(compressibleText(1024 * 1024)));
 /** Past the threshold ZIPPED as well — the shortcut branch of `shouldYield`. */
 const LARGE_ZIPPED = docx(p('large zipped body'), incompressible(600 * 1024));
 const SMALL = docx(p('small document body'));
@@ -110,10 +110,12 @@ describe('deferred open of a large document', () => {
     }
   });
 
+  // The scheduler checks the main part's byte count. Pad it with an XML comment
+  // so a synchronous save has little text to lay out, even on a busy runner.
+  // Keep enough paragraphs to require a second layout pass and more pages.
   const mediumText = docx(
-    Array.from({ length: 720 }, (_, index) =>
-      p(`Paragraph ${index}. ` + 'Some ordinary body text. '.repeat(15))
-    ).join('')
+    Array.from({ length: 128 }, (_, index) => p(`Paragraph ${index}.`)).join('') +
+      `<!--${compressibleText(256 * 1024)}-->`
   );
 
   test('a second editor that flushes the same bytes uses its own review model', async () => {
