@@ -23,7 +23,7 @@ export function logRoomEvent(event: CollaborationServerEvent): void {
       );
     if (event.answered < event.asked)
       console.warn(
-        `Only ${event.answered} of ${event.asked} clients confirmed the update. Keep the previous build available for recovery.`
+        `Only ${event.answered} of ${event.asked} room connections confirmed the update. Keep the previous build available for recovery.`
       );
   } else if ('code' in event) {
     console.warn(`[room ${event.roomName}] ${event.type}: ${event.code}`);

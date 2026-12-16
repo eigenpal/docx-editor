@@ -118,7 +118,7 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 
 A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
 
-From format `1.6.6.2`, `rooms-drained.unsupported` counts connected clients without the drain protocol. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
+From format `1.6.6.2`, `rooms-drained.unsupported` counts room connections without the drain protocol. All three counts apply per room connection. One tab connected to three rooms counts three times. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
 
 A drain cannot protect disconnected clients or guarantee storage after a crash. Keep the editor open so users can save a local copy before reloading.
 
@@ -142,7 +142,7 @@ The bridge adds the upgrade protocol without changing the room format. Deploy it
 
 1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep an independent backup and a current export for each room. For inactive rooms, run [the export job](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once) with the bridge. Check for failures before continuing.
 2. Route each room to one owner. Stop new connections to the retiring server and request a drain.
-3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. An equal count in `rooms-drained` covers only connected participants that support the protocol.
+3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. Equal counts in `rooms-drained` cover only connections that support the protocol.
 4. Let the replacement server load and verify each room on first access. Monitor `room-upgraded` and `room-upgrade-refused`.
 5. If a participant is missing after a crash, keep that room on the earlier format. Recover pending edits before retrying. Never clear the ownership record to force a migration.
 

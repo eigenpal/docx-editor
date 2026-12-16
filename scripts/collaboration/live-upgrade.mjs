@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { ROOT, run } from './common.mjs';
 
 const scenarios = ['drain', 'clients-first', 'overlap', 'cold-rooms', 'missing-peer', 'crash'];
+// The last 1.5.5.1 release before 2.45.0 introduced the live drain protocol.
+const LAST_PRE_BRIDGE_RELEASE = '2.44.0';
 
 export function liveBaseline(releases, format, retryVersion) {
   const latest = releases.at(-1);
@@ -17,7 +19,9 @@ export function liveBaseline(releases, format, retryVersion) {
 export function originalRelease(releases, entry, format) {
   if (format === entry.format) return;
   const index = releases.indexOf(entry);
-  const legacy = releases.slice(0, index).find((release) => release.version === '2.44.0');
+  const legacy = releases
+    .slice(0, index)
+    .find((release) => release.version === LAST_PRE_BRIDGE_RELEASE);
   if (legacy && legacy.format === entry.format) return legacy;
   const previous = releases[index - 1];
   if (previous?.format === entry.format) return previous;

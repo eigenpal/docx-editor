@@ -78,7 +78,13 @@ Never record a `migration-required` change as `compatible` to avoid a format cha
 
 #### Maintain the format branch
 
-The local commit hook checks the format branch when your topic branch tracks `origin/collaboration-format-next`. It checks `main` for other upstreams, detached commits, and commits on `main`. CI uses the pull request target. Release checks always enforce the format interval unless an approved early release applies.
+For a topic branch, the local hook reads the GitHub CLI pull request base from the repository configuration. Set it before you commit to keep tracking your own remote branch.
+
+```bash
+git config --local "branch.$(git branch --show-current).gh-merge-base" collaboration-format-next
+```
+
+Use `main` as the value if you retarget the pull request. Without an explicit base, only an upstream of `origin/collaboration-format-next` selects the format branch. The hook always checks `main` for detached commits and commits on `main`. CI uses the actual pull request target. Release checks enforce the format interval unless an approved early release applies.
 
 - Merge `main` into `collaboration-format-next` at least once a week, so that the combined release has small conflicts.
 - CI runs on pull requests against the branch. Run `bun run collaboration:test --all` on the branch before you merge it into `main`.

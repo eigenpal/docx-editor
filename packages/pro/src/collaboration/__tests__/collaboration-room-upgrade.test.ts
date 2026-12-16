@@ -39,6 +39,8 @@ import {
   type HocuspocusCollaborationRoom,
 } from '../hocuspocus.ts';
 import { collaborationMigrationNeed } from '../room-migration.ts';
+import { roomGenerationMessage } from '../room-generation.ts';
+import { readCollaborationDocument } from '../document-read.ts';
 import { zipDocument } from './document-peer-support.ts';
 
 afterAll(() => {
@@ -678,6 +680,42 @@ test('each stored room without a current export gets one when a server starts', 
     });
     expect(memory.rooms.has(fourth)).toBe(true);
   } finally {
+    await server.stop();
+  }
+}, 30_000);
+
+test('a live room reports connections without the protocol even when every requested client answers', async () => {
+  const desk = workspace();
+  const server = startServer(memoryStorage().storage);
+  const roomId = createCollaborationRoomId();
+  const document = new Y.Doc();
+  let legacy: HocuspocusProvider | undefined;
+  try {
+    const alice = await desk.join(server.url, roomId, 'Alice', true);
+    // The provider supports this room format but does not advertise drain support.
+    const provider = new HocuspocusProvider({
+      url: `${server.url}?${COLLABORATION_FORMAT_PARAMETER}=${encodeURIComponent(COLLABORATION_FORMAT_VERSION)}`,
+      name: roomId,
+      token: 'token',
+      document,
+    });
+    legacy = provider;
+    provider.on('open', () => provider.sendStateless(roomGenerationMessage(document)));
+    await until(() => provider.isSynced, 'the other connection to sync');
+    expect(alice.editor.exec({ type: 'insertText', text: 'LASTEDIT' }).ok).toBe(true);
+    const result = await server.extension.drain();
+    expect(result).toEqual({ rooms: 1, asked: 1, answered: 1, unsupported: 1 });
+    expect(server.events).toContainEqual({ type: 'rooms-drained', ...result });
+    await until(
+      () => bodyOf(readCollaborationDocument(document)).includes('LASTEDIT'),
+      'the final edit'
+    );
+    expect(bodyOf(readCollaborationDocument(document)).split('LASTEDIT')).toHaveLength(2);
+    expect(alice.editor.exec({ type: 'insertText', text: 'HELD' }).ok).toBe(false);
+  } finally {
+    legacy?.destroy();
+    document.destroy();
+    desk.close();
     await server.stop();
   }
 }, 30_000);

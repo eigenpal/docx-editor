@@ -219,7 +219,7 @@ export type CollaborationServerEvent =
       /** Connections that hold the upgrade protocol, and how many of them answered. */
       readonly asked: number;
       readonly answered: number;
-      /** Connected clients without the drain protocol, excluded from `asked`. Omitted when zero. */
+      /** Room connections without the drain protocol, excluded from `asked`. Omitted when zero. */
       readonly unsupported?: number;
     }
   | {
@@ -332,7 +332,7 @@ export interface CollaborationDrainResult {
   readonly asked: number;
   /** How many of them answered that the server holds their edits. */
   readonly answered: number;
-  /** Connected clients without the drain protocol, excluded from `asked`. Omitted when zero. */
+  /** Room connections without the drain protocol, excluded from `asked`. Omitted when zero. */
   readonly unsupported?: number;
 }
 

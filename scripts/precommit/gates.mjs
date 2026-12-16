@@ -83,8 +83,8 @@ function run(label, command, args) {
   });
 }
 
-// Use the format branch only when Git explicitly tracks that remote branch.
-// A local branch name alone cannot opt out of the main release interval.
+// Use an explicit PR base first. Pushing a topic can replace its upstream with
+// its own remote branch. A local branch name alone never selects the batch.
 export function collaborationComparison(cwd = ROOT) {
   const git = (...args) => {
     const { status, stdout } = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -92,13 +92,16 @@ export function collaborationComparison(cwd = ROOT) {
   };
   const branch = git('symbolic-ref', '--quiet', 'HEAD');
   const batch = 'refs/remotes/origin/' + FORMAT_BRANCH;
-  if (
-    branch &&
-    branch !== 'refs/heads/main' &&
-    git('rev-parse', '--symbolic-full-name', '@{upstream}') === batch
-  ) {
-    const base = git('merge-base', 'HEAD', batch);
-    if (base) return ['--base', base, '--target', FORMAT_BRANCH];
+  if (branch.startsWith('refs/heads/') && branch !== 'refs/heads/main') {
+    const topic = branch.slice('refs/heads/'.length);
+    const target = git('config', '--local', '--get', `branch.${topic}.gh-merge-base`);
+    const formatPR = target
+      ? target === FORMAT_BRANCH
+      : git('rev-parse', '--symbolic-full-name', '@{upstream}') === batch;
+    if (formatPR) {
+      const base = git('merge-base', 'HEAD', batch);
+      if (base) return ['--base', base, '--target', FORMAT_BRANCH];
+    }
   }
   const main =
     git('merge-base', 'HEAD', 'refs/remotes/origin/main') ||
