@@ -307,7 +307,9 @@ function useProvidedDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorR
         latest.current.onReady?.(editor);
       },
       onChange: (change) => latest.current.onChange?.(change),
-      onFontError: (error) => latest.current.onFontError?.(error),
+      get onFontError() {
+        return latest.current.onFontError;
+      },
       onRevisionMarkupChange: (settings) => latest.current.onRevisionMarkupChange?.(settings),
     }),
     []
@@ -438,7 +440,9 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.zoomMode !== undefined ? { zoomMode: p.zoomMode } : {}),
       ...(p.tableInteractionLabel ? { tableInteractionLabel: p.tableInteractionLabel } : {}),
       ...(p.imageDecodePort ? { imageDecodePort: p.imageDecodePort } : {}),
-      onFontError: (error) => propsRef.current.onFontError?.(error),
+      get onFontError() {
+        return propsRef.current.onFontError;
+      },
     });
     createdFonts.current = p.fonts;
     createdLocalFonts.current = p.localFonts;
@@ -482,24 +486,21 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       });
   }, [editor, localFonts]);
 
-  // Fired AFTER the instance is published: this effect runs in the commit that rendered
-  // the new editor, after child layout effects — so a `DocxEditor.Content` in the tree
-  // has already attached. A SMALL document is mounted by then and `onReady` observes it
-  // directly. A LARGE one is still behind the engine's open yield (`isOpening`), so the
-  // callback waits for the mount's own `change` — the first and only event that can fire
-  // inside that window — and then observes a real document too: `onReady` scrolling to a
-  // page or selecting a range works on any document size.
+  // Child layout effects have already attached the content. A scheduled open
+  // publishes selectionChange when it finishes, including a refused document
+  // that publishes no document change. The host can inspect snapshot().parseError.
   useEffect(() => {
     if (!editor) return undefined;
     if (!editor.snapshot().isOpening) {
       propsRef.current.onReady?.(editor);
       return undefined;
     }
-    const off = editor.on('change', () => {
+    const off = editor.on('selectionChange', () => {
+      const snapshot = editor.snapshot();
+      if (snapshot.isOpening || (!editor.surface && !snapshot.parseError)) return;
       off();
       propsRef.current.onReady?.(editor);
     });
-    // Unsubscribe is idempotent, so the self-removal above and this cleanup can both run.
     return off;
   }, [editor]);
 

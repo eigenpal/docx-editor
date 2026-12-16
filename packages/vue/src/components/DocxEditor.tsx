@@ -34,6 +34,7 @@ import {
 import type { TranslationKey } from '../i18n';
 import { LocaleProvider, useChromeDir, useTranslation } from '../i18n';
 import { useResolvedDark } from '../editor/color-mode-context';
+import { useFontErrorForwarder } from '../editor/useDocxEditorRoot';
 import { DocxEditorRoot } from '../editor/DocxEditorRoot';
 import { DocxEditorViewport } from '../editor/DocxEditorViewport';
 import { DocxEditorContent } from '../editor/DocxEditorContent';
@@ -479,6 +480,7 @@ const DocxEditorFrame = defineComponent({
   props: docxEditorFrameProps,
   emits: docxEditorEmits,
   setup(props, { attrs, emit, slots, expose }) {
+    const onFontError = useFontErrorForwarder((error) => emit('fontError', error));
     const hostSave = computed(
       () =>
         props.saveHandler ??
@@ -726,7 +728,7 @@ const DocxEditorFrame = defineComponent({
           tableInteractionLabel,
           onReady: (editor: Editor) => emit('ready', editor),
           onChange: (change: DocumentChange) => emit('change', change),
-          onFontError: (error: EditorFontError) => emit('fontError', error),
+          onFontError,
         },
         {
           default: () => [
@@ -766,6 +768,7 @@ const DocxEditorImpl = defineComponent({
   props: docxEditorSugarProps,
   emits: docxEditorEmits,
   setup(props, { attrs, emit, slots, expose }) {
+    const onFontError = useFontErrorForwarder((error) => emit('fontError', error));
     const hostSaveProp = () =>
       props.saveHandler ??
       props.onSave ??
@@ -813,7 +816,7 @@ const DocxEditorImpl = defineComponent({
               onChange: (change: DocumentChange) => emit('change', change),
               onRevisionMarkupChange: (settings: ResolvedRevisionMarkup) =>
                 emit('revisionMarkupChange', settings),
-              onFontError: (error: EditorFontError) => emit('fontError', error),
+              onFontError,
               saveHandler:
                 hostSaveProp() !== undefined
                   ? () => {

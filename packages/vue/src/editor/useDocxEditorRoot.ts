@@ -23,6 +23,7 @@ import {
 } from './unsupported-element-registry';
 import {
   computed,
+  getCurrentInstance,
   inject,
   onMounted,
   onUnmounted,
@@ -207,7 +208,7 @@ export const docxEditorRootHostEmitKey: InjectionKey<ShallowRef<DocxEditorRootEm
 export interface DocxEditorRootEmit {
   ready: (editor: Editor) => void;
   change: (change: DocumentChange) => void;
-  fontError: (error: EditorFontError) => void;
+  fontError?: (error: EditorFontError) => void;
   revisionMarkupChange?: (settings: ResolvedRevisionMarkup) => void;
 }
 
@@ -378,10 +379,6 @@ export function useDocxEditorRootOwner(
     emit.change(change);
   };
 
-  const fireFontError = (error: EditorFontError) => {
-    emit.fontError(error);
-  };
-
   const createEditor = () => {
     if (typeof globalThis.window === 'undefined') return;
     destroyEditor();
@@ -420,7 +417,9 @@ export function useDocxEditorRootOwner(
       ...(p.zoomMode !== undefined ? { zoomMode: p.zoomMode } : {}),
       ...(p.tableInteractionLabel ? { tableInteractionLabel: p.tableInteractionLabel } : {}),
       ...(p.imageDecodePort ? { imageDecodePort: p.imageDecodePort } : {}),
-      onFontError: fireFontError,
+      get onFontError() {
+        return activeFontErrorListener(emit.fontError);
+      },
     });
     const notify = deferredTick(() => {
       tick.value++;
@@ -456,7 +455,10 @@ export function useDocxEditorRootOwner(
           fireReady(instance);
           return;
         }
-        const off = instance.on('change', () => {
+        // A refused open publishes completion without a document change.
+        const off = instance.on('selectionChange', () => {
+          const snapshot = instance.snapshot();
+          if (snapshot.isOpening || (!instance.surface && !snapshot.parseError)) return;
           off();
           fireReady(instance);
         });
@@ -662,4 +664,29 @@ export function useDocxEditorRootOwner(
 /** @internal Returns true when a parent setup already owns the root. */
 export function useDocxEditorRootOwned(): boolean {
   return inject(docxEditorRootOwnerKey, false);
+}
+
+type FontErrorListener = NonNullable<DocxEditorRootEmit['fontError']>;
+
+// Vue removes declared event listeners from attrs. Read the current vnode so
+// replacing a listener does not rebuild the editor. A component that forwards
+// the event only handles it when the application listens at the other end.
+const forwardedFontErrors = new WeakMap<FontErrorListener, () => boolean>();
+
+function activeFontErrorListener(listener?: FontErrorListener): FontErrorListener | undefined {
+  return listener && forwardedFontErrors.get(listener)?.() !== false ? listener : undefined;
+}
+
+/** @internal Forward a component event only when its application listener exists. */
+export function useFontErrorForwarder(emit: FontErrorListener): FontErrorListener {
+  const owner = getCurrentInstance();
+  forwardedFontErrors.set(emit, () => {
+    const props = owner?.vnode.props;
+    return !!(
+      props?.onFontErrorOnce ||
+      props?.['onFont-errorOnce'] ||
+      activeFontErrorListener(props?.onFontError ?? props?.['onFont-error'])
+    );
+  });
+  return emit;
 }

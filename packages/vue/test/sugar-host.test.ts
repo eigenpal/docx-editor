@@ -1,6 +1,9 @@
 import './dom-setup.ts';
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { HarfBuzzShapingError } from '@docx-editor.dev/core/layout';
+import { resetFontFailureWarningForTests } from '../../core/src/editor/font-configuration.ts';
+import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { h, nextTick } from 'vue';
 import { createT, en, type TranslationKey, type Translations } from '@docx-editor.dev/i18n';
 import { CHROME_MENUS, defaultChromeGroups, chromeSlotId } from '@docx-editor.dev/core/editor';
@@ -214,6 +217,72 @@ describe('DocxEditor sugar emits', () => {
     await view.flush();
     expect(changes.length).toBeGreaterThan(0);
     view.unmount();
+  });
+
+  test('a refused scheduled open delivers the instance once, with its failure', async () => {
+    const source = docx(
+      Array.from(
+        { length: 720 },
+        (_, index) =>
+          `<w:p><w:r><w:t>Paragraph ${index}. ${'Some ordinary body text. '.repeat(15)}</w:t></w:r></w:p>`
+      ).join('')
+    );
+    const ready: Editor[] = [];
+    const props = {
+      document: source,
+      limits: { xml: { maxBytes: 20000 } },
+      onReady: (editor: Editor) => ready.push(editor),
+    };
+    const view = await mountSugarAsync(props);
+    try {
+      await flushUntil(() => ready.length > 0);
+      expect(ready[0]!.snapshot().isOpening).toBe(false);
+      expect(ready[0]!.snapshot().parseError).toContain('too-large');
+      ready[0]!.load(SOURCE);
+      await view.flush();
+      expect(ready[0]!.snapshot().parseError).toBeNull();
+      expect(ready).toHaveLength(1);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('only an application handler suppresses the missing shaper script warning', async () => {
+    resetFontFailureWarningForTests();
+    const error = new HarfBuzzShapingError('notInitialized', {
+      diagnostic: 'Missing text shaper script',
+    });
+    const fonts = () => {
+      throw error;
+    };
+    const reported: unknown[] = [];
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    const warnings = () =>
+      log.mock.calls.filter(([text]) => String(text).includes('Missing text shaper script'));
+    try {
+      const handled = {
+        document: SOURCE,
+        fonts,
+        onFontError: (cause: unknown) => reported.push(cause),
+      };
+      const first = await mountSugarAsync(handled);
+      try {
+        await flushUntil(() => reported.length > 0);
+        expect(warnings()).toHaveLength(0);
+      } finally {
+        first.unmount();
+      }
+      const second = await mountSugarAsync({ fonts });
+      try {
+        await flushUntil(() => warnings().length > 0, 2000);
+        expect(warnings()).toHaveLength(1);
+      } finally {
+        second.unmount();
+      }
+    } finally {
+      log.mockRestore();
+      resetFontFailureWarningForTests();
+    }
   });
 
   test('forwards fontError when the font resolver throws', async () => {

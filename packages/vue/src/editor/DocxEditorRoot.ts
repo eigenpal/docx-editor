@@ -37,6 +37,7 @@ import { ContentControlContext, useContentControlInstance } from './useContentCo
 import { ImageInsertProvider } from './images/ImageInsert';
 import {
   docxEditorRootHostEmitKey,
+  useFontErrorForwarder,
   useDocxEditorRootOwned,
   useDocxEditorRootOwner,
   type DocxEditorRootEmit,
@@ -86,7 +87,6 @@ export interface ProvideDocxEditorResult {
 const noopEmit: DocxEditorRootEmit = {
   ready: () => {},
   change: () => {},
-  fontError: () => {},
 };
 
 /**
@@ -110,7 +110,9 @@ export function provideDocxEditor(options: DocxEditorRootProps): ProvideDocxEdit
   const { editorRef } = useDocxEditorRootOwner(rootProps, {
     ready: (editor) => hostEmit.value.ready(editor),
     change: (change) => hostEmit.value.change(change),
-    fontError: (error) => hostEmit.value.fontError(error),
+    get fontError() {
+      return hostEmit.value.fontError;
+    },
     revisionMarkupChange: (settings) => hostEmit.value.revisionMarkupChange?.(settings),
   });
   return {
@@ -188,13 +190,14 @@ export const DocxEditorRoot = defineComponent({
       ChromeDarkContext,
       useResolvedDark(() => props.colorMode)
     );
+    const fontError = useFontErrorForwarder((error) => emit('fontError', error));
     const ownedAbove = useDocxEditorRootOwned();
     const hostEmit = inject(docxEditorRootHostEmitKey, null);
     if (ownedAbove && hostEmit) {
       hostEmit.value = {
         ready: (editor) => emit('ready', editor),
         change: (change) => emit('change', change),
-        fontError: (error) => emit('fontError', error),
+        fontError,
         revisionMarkupChange: (settings) => emit('revisionMarkupChange', settings),
       };
       onUnmounted(() => {
@@ -204,7 +207,7 @@ export const DocxEditorRoot = defineComponent({
       useDocxEditorRootOwner(props, {
         ready: (editor) => emit('ready', editor),
         change: (change) => emit('change', change),
-        fontError: (error) => emit('fontError', error),
+        fontError,
         revisionMarkupChange: (settings) => emit('revisionMarkupChange', settings),
       });
     }

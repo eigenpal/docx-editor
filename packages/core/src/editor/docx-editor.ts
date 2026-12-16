@@ -908,6 +908,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // The message names the reason only: `detail` can quote the file, and hosts log errors.
       emitError(editorError(result.reason, `failed to open document: ${result.reason}`));
       diagnostics.openRejected(result.reason, result.limit, result.detail);
+      // An immediate or flushed mount has no scheduler left to publish the refusal.
+      if (!openScheduler.isScheduled()) emitSelectionChange();
       return;
     }
     openFailure.clear();
