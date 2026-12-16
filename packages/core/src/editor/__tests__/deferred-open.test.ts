@@ -14,6 +14,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { zipSync, unzipSync, strToU8 } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { createDocumentRefresh } from '../document-refresh.ts';
 import { continueOpeningLayout, moveOpeningLayout } from '../docx-editor-opening-layout.ts';
 import { progressiveOpenPending, registerProgressiveOpen } from '../surface-progressive-open.ts';
 import { trackedDocx } from './paginated-surface-fixtures.ts';
@@ -156,6 +157,68 @@ describe('deferred open of a large document', () => {
     } finally {
       first.destroy();
       second.destroy();
+    }
+  });
+
+  for (const [mode, expected] of [
+    ['view', 'viewing'],
+    ['suggesting', 'suggesting'],
+  ] as const) {
+    test(`a scheduled mount applies ${mode} before the first editable frame`, async () => {
+      const container = document.createElement('div');
+      const editor = createDocxEditor({
+        container,
+        document: mediumText,
+        fonts: [],
+        author: 'Editor',
+        modules: [stubReviewModule()],
+      });
+      try {
+        expect(editor.snapshot().isOpening).toBe(true);
+        editor.setMode(mode);
+        // A save or command would flush the open and skip the ordinary mount path.
+        await until(() => !editor.snapshot().isOpening);
+        expect(editor.getEditingMode()).toBe(expected);
+        expect(editor.snapshot().editable).toBe(mode !== 'view');
+        expect(container.querySelector('.docx-pages[contenteditable="true"]') !== null).toBe(
+          mode !== 'view'
+        );
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  test('Select All can finish layout during refresh without leaving writes blocked', async () => {
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: SMALL, fonts: [] });
+    const refresh = createDocumentRefresh(editor);
+    try {
+      const submission = await refresh.capture();
+      let selected = false;
+      editor.on('change', (change) => {
+        if (change.source !== 'refresh') return;
+        // After the mount returns, before the next layout task.
+        queueMicrotask(() => {
+          if (!editor.surface || !progressiveOpenPending(editor.surface)) return;
+          container.querySelector('.docx-pages')!.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'a',
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+          selected = !progressiveOpenPending(editor.surface);
+        });
+      });
+      const applying = refresh.applyUpdate({ submission, sequence: 1, bytes: mediumText });
+      await until(() => refresh.snapshot().phase === 'complete');
+      expect((await applying).ok).toBe(true);
+      expect(selected).toBe(true);
+      expect(editor.exec({ type: 'insertText', text: 'After refresh' }).ok).toBe(true);
+    } finally {
+      editor.destroy();
     }
   });
 

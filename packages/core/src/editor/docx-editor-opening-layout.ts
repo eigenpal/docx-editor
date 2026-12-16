@@ -79,8 +79,13 @@ export function moveOpeningLayout(surface: object, view: Window): void {
 export function continueOpeningLayout(surface: object, hooks: OpeningLayoutHooks): void {
   if (!progressiveOpenPending(surface)) return;
   const slice = (): void => {
-    if (hooks.current() !== surface || !progressiveOpenPending(surface)) return;
-    if (hooks.slice(() => continueProgressiveOpen(surface, OPENING_SLICE_MS))) {
+    if (hooks.current() !== surface) return;
+    // Select All and document-end navigation can finish layout between tasks.
+    // A refresh still needs its completion signal to release the write guard.
+    if (
+      !progressiveOpenPending(surface) ||
+      hooks.slice(() => continueProgressiveOpen(surface, OPENING_SLICE_MS))
+    ) {
       hooks.settled();
       return;
     }

@@ -1743,7 +1743,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** A deferred open must resolve host intent against the incoming document, not the old one. */
   function applyHostModeDecision(fallback: DocumentEditingMode = 'editing', publish = true): void {
-    if (openScheduler.isScheduled()) {
+    if (openScheduler.isWaitingForMount()) {
       pendingHostModeFallback = fallback;
       return;
     }

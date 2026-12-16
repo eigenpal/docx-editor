@@ -153,6 +153,8 @@ export interface OpenScheduler {
   flush(): void;
   /** Whether a mount is currently waiting on its frame — `snapshot().isOpening`. */
   isScheduled(): boolean;
+  /** The mount itself still publishes an opening snapshot, but can now apply host settings. */
+  isWaitingForMount(): boolean;
 }
 
 export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
@@ -301,5 +303,6 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
     },
 
     isScheduled: () => scheduled !== null,
+    isWaitingForMount: () => scheduled !== null && !scheduled.mounted(),
   };
 }
