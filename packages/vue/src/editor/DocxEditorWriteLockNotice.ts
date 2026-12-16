@@ -44,7 +44,7 @@ export interface DocxEditorWriteLockNoticeProps {
  * The notice that says why the editor refuses edits at the selection
  * (`snapshot().writeLock`), without a hover. The editor announces each new lock through its
  * own live region, so this element is not a live region. Fill the default slot to render
- * your own notice from the same state.
+ * your own notice from the same state. The default notice skips generated tables of contents.
  *
  * @public
  */
@@ -69,7 +69,8 @@ export const DocxEditorWriteLockNotice = defineComponent({
     const { t: ambient } = useTranslation();
     return () => {
       const lock = writeLock.value;
-      if (!lock) return null;
+      if (!lock || (lock.code === 'tableOfContents' && !slots.default && !props.children))
+        return null;
       const t = props.t ?? ambient;
       const key = `writeLock.${lock.code}` as const;
       const translated = t(key);

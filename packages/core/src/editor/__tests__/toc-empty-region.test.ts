@@ -136,6 +136,10 @@ test('an empty table of contents paints the label tab, shown on hover, with Refr
   expect(chrome()!.hasAttribute('data-hover')).toBe(true);
 
   press(refresh);
+  chrome()!
+    .closest('.docx-pages')!
+    .parentElement!.querySelector<HTMLButtonElement>('[data-toc-update=entire]')!
+    .click();
   expect(placeholder()).toBeNull();
   const rows = editor.surface!.session.paragraphIds().filter((id) => {
     const text = paragraphTextOf(editor.surface!.session.part(), id);

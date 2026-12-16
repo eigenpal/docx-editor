@@ -137,13 +137,13 @@ export interface PaginatedSurfaceOptions {
   readonly showParagraphMarks?: boolean;
   readonly onToggleParagraphMarks?: () => void;
   /**
-   * The Refresh button of a table of contents label tab, through the editor's command path:
-   * `refusal` gives the reason `can()` refuses the refresh (or null), and `run` executes it.
+   * The Update menu on a table of contents label tab, through the editor's command path:
+   * `refusal` gives the reason `can()` refuses the refresh (or null), and `run` executes the selected update mode.
    * Without it, the surface refreshes directly and paints the button enabled.
    */
   readonly tocRefresh?: {
     readonly refusal: (tocId: string) => string | null;
-    readonly run: (tocId: string) => void;
+    readonly run: (tocId: string, mode?: 'entire' | 'pageNumbers') => void;
   };
   /** Show bracket marks at bookmarks. Paint-level; the document does not change. */
   readonly showBookmarks?: boolean;
@@ -275,9 +275,7 @@ export interface PaginatedSurfaceOptions {
   readonly imageDecodePort?: import('../store/package/image-resources.ts').ImageDecodePort;
   /**
    * Localized name for a generated TOC, written as the control's `w:alias` on insert.
-   *
-   * The update ACTIONS are not here: they are rows in the host's context menu, which owns
-   * its own labels. The engine paints no menu of its own.
+   * The label tab uses the interface language. Hosts supply their own context menu labels.
    */
   readonly tocLabels?: { readonly title: string };
 }

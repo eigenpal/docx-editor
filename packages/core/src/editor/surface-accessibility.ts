@@ -3,7 +3,7 @@ import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
 /**
  * Painted chrome words, as CSS custom properties the stylesheet reads: the header and footer
- * hover hints, the name and Refresh button of the table of contents label tab, and the hint
+ * hover hints, the name and actions on the table of contents label tab, and the hint
  * in an empty table of contents.
  */
 const HINTS = [
@@ -12,7 +12,8 @@ const HINTS = [
   ['--docx-hf-edit-header', 'headerFooter.editHeaderHint'],
   ['--docx-hf-edit-footer', 'headerFooter.editFooterHint'],
   ['--docx-toc-tab-name', 'toc.tabLabel'],
-  ['--docx-toc-tab-refresh', 'toc.tabRefresh'],
+  ['--docx-toc-tab-refresh', 'toc.update'],
+  ['--docx-toc-tab-customize', 'toc.customize'],
   ['--docx-toc-empty-hint', 'toc.emptyHint'],
 ] as const;
 

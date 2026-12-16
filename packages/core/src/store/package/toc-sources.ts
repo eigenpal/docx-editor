@@ -90,6 +90,22 @@ function sourceOptions(instruction: TocInstruction): SourceOptions | null {
   }
   return { tc, outline: outline || !tc, identifier, minLevel, maxLevel };
 }
+
+// ECMA-376 Part 1 §17.16.5.68: \o limits heading levels. \f and \l
+// select TC entries (§17.16.5.63) independently. Include future headings
+// in those ranges, without creating styles for levels the field excludes.
+export function tocSourceLevels(instruction: TocInstruction): number[] {
+  const options = sourceOptions(instruction);
+  return Array.from({ length: 9 }, (_, i) => i).filter(
+    (level) =>
+      !options ||
+      (options.outline &&
+        level + 1 >= instruction.outlineStart &&
+        level + 1 <= instruction.outlineEnd) ||
+      (options.tc && level + 1 >= options.minLevel && level + 1 <= options.maxLevel)
+  );
+}
+
 /**
  * Whether a `TOC` field (ECMA-376 §17.16.5.68) lists captions: the `\\a` or `\\c` switch makes
  * it a list of figures or tables, not a table of contents built from the document outline.

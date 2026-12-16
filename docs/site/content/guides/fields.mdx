@@ -249,11 +249,37 @@ Use `refreshToc` after you change headings or entry fields. Choose the update yo
 
 Both commands appear in the context menu anywhere on the TOC, including its heading and dot leaders. **Insert > Refresh table of contents** rebuilds the TOC at the caret, or the document's only TOC.
 
-The TOC label also has a **Refresh** button. For an empty TOC, hover over the placeholder to show the label. The placeholder stays out of saved files, printed pages, and exports. Viewing mode hides the button. Use `editor.can({ type: 'refreshToc', mode: 'entire' })` to check availability in custom controls. Suggesting mode refuses the command with code `unsupported`.
+Click an entry and select **Update** on the table label. For an empty table, hover over the placeholder. The placeholder stays out of saved files, printed pages, and exports.
+
+- Select **Update page numbers only** after moving content between pages. This keeps the saved entries and their formatting.
+- Select **Update entire table** after adding, removing, or renaming headings. This rebuilds entries from the source text and applies the paragraph style for each level.
+
+The menu omits the first option when the field requires a full update or has no page numbers. Viewing mode hides the buttons. Suggesting mode disables both buttons. Use `editor.can({ type: 'refreshToc', mode: 'entire' })` to check availability in custom controls.
+
+With the cursor in a generated entry, press Tab to focus **Update** or Shift+Tab to focus **Customize**. Press Enter to open the control. Use the arrow keys to select an update. Press Escape to return to the entry.
 
 Each refresh adds one undo step. A full refresh from the menu, label, or caret places the caret in the first entry. A page-number refresh keeps the caret in place.
 
 If you generate DOCX files, write a TOC field, such as `TOC \o "1-3" \h \z \u`. Static text and links cannot refresh. The editor accepts complex fields and simple fields (`w:fldSimple`). For a simple field, both commands rebuild all entries as a complex field.
+
+## Customize a table of contents
+
+To change an entry's text, edit the source heading and update the entire table. Generated entries are read-only.
+
+1. Click an entry and select **Customize** on the table label.
+2. Keep **All levels** to include every level the field allows, or select a single level.
+3. Adjust the font, color, or spacing. Select a single level to change its indentation. For numbered entries, you can also change the tab leader, page number alignment, and tab position.
+4. Select **Apply and update** to save the styles and rebuild this table in one undo step. Select **Cancel** to discard the draft.
+
+**Mixed** means the levels have different values. Only the settings you change apply to all levels. For example, select **Italic** to italicize every entry and keep each level's indentation.
+
+To make an exception, select level 2 and clear **Italic** before you apply the changes. Level 2 keeps regular text even if its style inherits from level 1.
+
+All tables of contents in the document share the level styles. A full update replaces individual formatting with those styles. To keep individual formatting, select **Update page numbers only**.
+
+If a level has no style, the editor recovers the formatting its saved entries share. Missing or conflicting values inherit from the base style. The editor adds default spacing and indentation only for levels without saved entries.
+
+In a shared session, customization requires an existing styles part. If another participant changes the styles, reopen the dialog to review their changes.
 
 ## Remove a table of contents
 

@@ -94,8 +94,7 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(status.querySelector('[aria-hidden="true"]:not(svg)')?.textContent).toBe(
       'Cursor in table of contents'
     );
-    const reason =
-      'The table of contents is generated. Refresh it, or move the cursor out of it to edit.';
+    const reason = 'Table of contents entries are read-only.';
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     // It sits in the bar, which a host renders wherever it likes.
@@ -103,6 +102,23 @@ describe('DocxEditor.Toolbar write-lock status', () => {
 
     await act(async () => caretIn(editor!, 3));
     expect(container.querySelector(STATUS)).toBeNull();
+  });
+
+  test('a generated row stays protected without a floating notice and still supports custom notices', async () => {
+    const view = mountTree(
+      <>
+        <DocxEditor.WriteLockNotice />
+        <DocxEditor.WriteLockNotice>
+          {({ lock }) => <output data-test-lock={lock.code} />}
+        </DocxEditor.WriteLockNotice>
+      </>
+    );
+    await settle();
+    await act(async () => caretIn(view.editor(), 1));
+    expect(view.container.querySelector('.docx-write-lock-notice')).toBeNull();
+    expect(view.container.querySelector('[data-test-lock=tableOfContents]')).not.toBeNull();
+    await act(async () => caretIn(view.editor(), 3));
+    expect(view.container.querySelector('[data-test-lock]')).toBeNull();
   });
 
   test('writeLockStatus={false} hides it', async () => {

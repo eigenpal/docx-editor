@@ -82,6 +82,8 @@ export interface ContentLockPolicy {
  * nothing may escape between the unvalidated intermediate and the validated result.
  */
 export interface EditOptions {
+  /** Styles after the transaction's setup and customization edits. @internal */
+  readonly tocStyles?: OoxmlElement;
   readonly deferValidation?: boolean;
   /**
    * The text of the glossary block a control's `w:placeholder/w:docPart` names, so a control

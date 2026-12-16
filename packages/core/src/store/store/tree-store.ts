@@ -1,3 +1,4 @@
+import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
 import { commitInvariantRefusal } from './transaction-commit-invariants.ts';
@@ -615,6 +616,9 @@ export class TreeDocumentStore {
           : null;
       const editOptions = {
         deferValidation: true,
+        ...(op.op === 'replaceTocResult' || op.op === 'insertToc'
+          ? { tocStyles: stylesPartOf(working)?.root }
+          : {}),
         placeholderText:
           this.placeholderTextOverride ??
           ((docPart: string) => placeholderTextOf(working, docPart)),

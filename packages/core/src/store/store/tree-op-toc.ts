@@ -1,3 +1,4 @@
+import { tocRowStyles } from '../package/toc-format.ts';
 import { withHeadingSymbols } from './toc-heading-symbols.ts';
 import { resolveTocSources } from '../package/toc-sources.ts';
 import { tocRowOmitsPageNumber } from '../package/toc-rows.ts';
@@ -12,8 +13,8 @@ import {
 } from '../package/toc-detect.ts';
 import {
   bookmarkPairNodes,
-  buildTocContentControl,
-  buildTocEntryParagraph,
+  styledTocControl,
+  styledTocEntry,
   type TocEntryPlan,
 } from '../package/toc-build.ts';
 import { parseTocInstruction, TOC_MAX_ENTRIES } from '../package/toc-instruction.ts';
@@ -339,8 +340,9 @@ function replaceResultParagraphs(
       identity,
       hostPrefix
     );
+  const styles = tocRowStyles(options?.tocStyles);
   const newEntries = entries.map((entry) =>
-    withIdentity(buildTocEntryParagraph(mint, entry, toc.instruction))
+    withIdentity(styledTocEntry(mint, entry, toc.instruction, styles.get(entry.level)))
   );
   const begin = container.children[beginIdx] as OoxmlElement;
   const end = container.children[endIdx] as OoxmlElement;
@@ -425,11 +427,12 @@ export function applyInsertToc(
   if (index < 0) return { ok: false, reason: 'tree-invariant' };
   const mint = createNodeIdAllocator(current);
   const control = withFreshParaIds(
-    buildTocContentControl(
+    styledTocControl(
       mint,
       op.entries.map((entry) => withHeadingSymbols(part, entry)),
       instruction,
-      op.alias
+      op.alias,
+      tocRowStyles(options?.tocStyles)
     ),
     new Set(usedParaIds(current.root)),
     actorScopedSeed(`${op.beforeParagraphId}:toc`),

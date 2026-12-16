@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Updates generated rows with existing paragraph styles or default level styles.",
+  "after": "Updates can also reuse saved formatting and edit level styles. Peers receive ordinary paragraph and style changes.",
+  "reason": "The editor uses the existing package and paragraph edits. Style definitions, tab stops, row text and selection anchors keep their existing meanings. No stored or transmitted format changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/toc-label-tab-peers.test.ts",
+    "packages/core/src/editor/__tests__/toc-row-styles.test.ts",
+    "packages/core/src/editor/__tests__/toc-label-tab.test.ts"
+  ],
+  "changeset": "format-table-of-contents",
+  "migration": null
+}

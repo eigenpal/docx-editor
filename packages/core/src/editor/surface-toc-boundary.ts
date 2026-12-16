@@ -1,6 +1,6 @@
 import { findNode, type OoxmlPart } from '@docx-editor.dev/core/store';
 import { selectionRects } from '../layout/selection-rects.ts';
-import { rangesForToc } from './surface-toc-ranges.ts';
+import { rangesForToc, tocControlId } from './surface-toc-ranges.ts';
 // TOC hover geometry for both authored content controls and plain complex fields.
 import { contentControlsInLayout } from '../layout/semantic-interaction.ts';
 import type { DetectedToc } from '../store/package/toc-detect.ts';
@@ -33,6 +33,28 @@ function boundsForEntries(part: OoxmlPart, toc: DetectedToc, ids: Set<string>): 
   const next: TocPageBounds = { ids, pages: new WeakMap() };
   if (start) boundsByStart.set(start, next);
   return next;
+}
+
+const startPages = new WeakMap<SemanticLayout, Map<string, number | null>>();
+
+/**
+ * The page where the content control `controlId` starts, including a synthetic boundary during progressive open. A
+ * table of contents shows its label tab only there: on a page it continues to, a tab on top
+ * of the region would cover that page's header.
+ */
+export function controlStartPage(layout: SemanticLayout, controlId: string): number | null {
+  let cache = startPages.get(layout);
+  if (!cache) startPages.set(layout, (cache = new Map()));
+  if (cache.has(controlId)) return cache.get(controlId)!;
+  let start: number | null = null;
+  for (const [index, page] of layout.pages.entries()) {
+    if (page.contentControls?.some((control) => control.id === controlId)) {
+      start = index;
+      break;
+    }
+  }
+  cache.set(controlId, start);
+  return start;
 }
 
 export function tocBoundaryForLayout(
@@ -93,11 +115,18 @@ export function tocBoundaryForLayout(
     ];
   });
   if (fragments.length === 0) return null;
+  // A progressive open can already show the rows of a w:sdt (CT_SdtBlock,
+  // ECMA-376 §17.5.2.29) before its final boundary exists. The temporary
+  // boundary must use the same id as the caret, keyboard and pointer.
+  const id = tocControlId(toc, part);
+  let starts = startPages.get(currentLayout);
+  if (!starts) startPages.set(currentLayout, (starts = new Map()));
+  starts.set(id, fragments[0]!.pageIndex);
   return {
     tocId: toc.id,
     additional: true,
     boundary: {
-      id: `toc:${toc.id}`,
+      id,
       controlType: 'richText',
       lock: 'unlocked',
       effectiveLock: 'unlocked',

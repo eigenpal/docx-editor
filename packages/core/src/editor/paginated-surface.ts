@@ -1,3 +1,4 @@
+import { retainTocFocus, tocPopup, tocTabKey } from './toc-popup.ts';
 import { paintedTargets } from '../output/semantic-paint-retained.ts';
 import { pointerStoryTransitions } from './surface-pointer-stories.ts';
 import { crossesTableCellBoundary } from './table-cell-boundary.ts';
@@ -53,7 +54,6 @@ import {
 } from './surface-field-code-input.ts';
 import {
   fullyProtectedTocParagraphs,
-  tocAtCaret,
   tocChromeOwningParagraph,
   targetTocIn,
   tocControlId,
@@ -69,22 +69,17 @@ import {
 } from './surface-toc-ranges.ts';
 import {
   liveMenuTocId,
-  controlStartPage,
   markTocRowLink,
   menuUndoMark,
   selectionEndInToc,
-  markTocTabRefresh,
+  paintTocTabState,
   pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
   tocOfTabControl,
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
-import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
-import {
-  emptyTocControlIds,
-  emptyTocOwningParagraph,
-  tocTabUnderPointer,
-} from './surface-toc-empty.ts';
+import { tocBoundaryForLayout, controlStartPage } from './surface-toc-boundary.ts';
+import { tocTabUnderPointer } from './surface-toc-empty.ts';
 import { createSurfaceInsertBlocks } from './surface-insert-blocks.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { createTocCommands } from './surface-toc-commands.ts';
@@ -2089,62 +2084,26 @@ export function mountPaginatedSurface(
     return published;
   }
 
-  /** TOC chrome is hover-projected; never sticky from caret/click. */
+  /** Pointer hover is independent of the TOC at the caret. */
   let hoveredTocControlId: string | null = null;
 
   function tocControlIdOf(toc: ReturnType<typeof detectBodyTocs>[number]): string {
     return tocControlId(toc, session.part());
   }
 
-  /**
-   * Chrome sends `mousedown` and then `contextmenu` for one right-click. Repainting on the
-   * pointermove that enters a TOC replaced the node the gesture started on, and the
-   * `contextmenu` that followed fired on a detached element, so it never bubbled to this
-   * layer and the first right-click on a TOC did nothing. So hover moves attributes only.
-   */
   function applyTocHoverChrome(): void {
     const controls = paintedTargets(pagesLayer, 'toc');
-    if (!controls.length) return;
-    // The caret's TOC shows its boundary and label tab: where a write at the caret is
-    // refused, and in a paragraph of the TOC's own `w:sdt` (`CT_SdtBlock`, ECMA-376
-    // §17.5.2.29) with `w:docPartObj` (`CT_SdtDocPart`, §17.5.2.13) that holds no field
-    // text, such as its heading, as hover does. An empty TOC has no row, so its heading
-    // counts too. Set here, not painted, as hover is.
-    const part = session.part();
-    const caretToc =
-      tocAtCaret(part, selection.head) ?? emptyTocOwningParagraph(part, selection.head.paragraphId);
-    const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
-    const emptyIds = emptyTocControlIds(part);
-    // Written only when a value changes: this runs on every overlay render, typing included.
-    const toggle = (element: HTMLElement, name: string, on: boolean) => {
-      if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
-    };
-    // A tab shows for the caret's TOC, and for a hovered empty one: each gets the refusal of
-    // the refresh command, read once per TOC.
-    const refusals = new Map<string, string | null>();
-    const refusalOf = (controlId: string): string | null => {
-      if (!refusals.has(controlId)) {
-        const toc = controlId === caretTocId ? caretToc : tocOfTabControl(part, controlId);
-        refusals.set(controlId, toc ? (options.tocRefresh?.refusal(toc.id) ?? null) : null);
-      }
-      return refusals.get(controlId)!;
-    };
-    for (const chrome of controls) {
-      const id = chrome.getAttribute('data-docx-content-control');
-      const empty = id !== null && emptyIds.has(id);
-      toggle(chrome, 'data-toc-empty', empty);
-      toggle(chrome, 'data-active', id === caretTocId);
-      const start = id === null ? null : controlStartPage(currentLayout, id);
-      const pageIndex = Number(chrome.closest<HTMLElement>('.docx-page')?.dataset.pageIndex);
-      toggle(chrome, 'data-toc-continued', start !== null && pageIndex !== start);
-      if (id !== null && (id === caretTocId || (empty && id === hoveredTocControlId)))
-        markTocTabRefresh(chrome, refusalOf(id), translate);
-      toggle(chrome, 'data-hover', id === hoveredTocControlId);
-      // Show-all keeps every boundary visible on its own account; only the hover- and
-      // caret-owned visibility goes back off here.
-      const visible = id === hoveredTocControlId || id === caretTocId;
-      if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
-    }
+    if (controls.length)
+      paintTocTabState(
+        controls,
+        session.part(),
+        selection,
+        currentLayout,
+        hoveredTocControlId,
+        showAllContentControls,
+        options.tocRefresh,
+        translate
+      );
   }
 
   function setHoveredTocControlId(next: string | null): void {
@@ -2158,7 +2117,7 @@ export function mountPaginatedSurface(
   }
 
   function onTocPointerMove(event: PointerEvent): void {
-    // The label tab sits above the region: the pointer on its way to Refresh keeps the hover.
+    // The label tab sits above the region: the pointer on its way to Update keeps the hover.
     const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId);
     if (onTab) return setHoveredTocControlId(onTab);
     const toc = tocForGesture(event);
@@ -2197,7 +2156,7 @@ export function mountPaginatedSurface(
       .filter((entry) => entry !== null);
     const tocControlIds = new Set(tocBoundaries.map((entry) => entry.boundary.id));
     // An empty TOC keeps its chrome: the boundary is hidden at rest like any TOC boundary, and
-    // the label tab with Refresh shows on hover (`applyTocHoverChrome`), because the
+    // the label tab with Update shows on hover (`applyTocHoverChrome`), because the
     // placeholder line takes no caret.
     const suppressedIds = new Set<string>();
     for (const toc of tocs) {
@@ -2446,6 +2405,15 @@ export function mountPaginatedSurface(
 
   let activeContentControlMenu: HTMLElement | null = null;
   let stopContentControlMenuDismiss: (() => void) | undefined;
+  function restoreTocSelection(): void {
+    pagesLayer.focus({ preventScroll: true });
+    // A focused input replaces the browser selection. Restore the model
+    // before Chrome reports its temporary caret at the start of page one.
+    selectionSync.noteBrowserSelectionFixup();
+    selectionSync.mirrorToDom(true);
+    if (selectionTouchesToc()) surface.revealPosition(selection.head, { block: 'centerIfNeeded' });
+  }
+
   function closeContentControlMenu(menu: HTMLElement): void {
     if (activeContentControlMenu === menu) {
       activeContentControlMenu = null;
@@ -2456,7 +2424,10 @@ export function mountPaginatedSurface(
     const restoreFocus = menu.contains(pagesLayer.ownerDocument.activeElement);
     menu.remove();
     if (controlId) setContentControlWidgetOpen(controlId, false);
-    if (restoreFocus) pagesLayer.focus({ preventScroll: true });
+    if (restoreFocus && !destroyed) {
+      if (menu.dataset.tocPopup) restoreTocSelection();
+      else pagesLayer.focus({ preventScroll: true });
+    }
   }
 
   function removeExistingContentControlMenu(): HTMLElement | null {
@@ -2501,6 +2472,16 @@ export function mountPaginatedSurface(
    * same rule in the link lane.
    */
   function onTocRowClick(event: MouseEvent): void {
+    // Assistive technology can activate a button without a pointerdown.
+    if (event.detail === 0 && !activeContentControlMenu) {
+      const button = (event.target as Element | null)?.closest?.<HTMLButtonElement>(
+        '.docx-toc-tab button'
+      );
+      if (button && !button.disabled) {
+        openContentControlWidget(button.dataset.docxCcId!, button.dataset.docxCcWidget!);
+        return;
+      }
+    }
     if (event.button === 0) setContextTocId(null);
     if (event.button !== 0 || (event.target as Element | null)?.closest('a.docx-hyperlink')) return;
     if (!(event.metaKey || event.ctrlKey)) return;
@@ -2538,9 +2519,39 @@ export function mountPaginatedSurface(
   };
 
   function openContentControlWidget(controlId: string, kind: string): void {
-    if (kind === 'tocRefresh') {
-      const tocId = tocOfTabControl(session.part(), controlId)?.id ?? controlId;
-      return options.tocRefresh ? options.tocRefresh.run(tocId) : void refreshToc(tocId);
+    if (kind === 'tocRefresh' || kind === 'tocCustomize') {
+      const previous = removeExistingContentControlMenu();
+      if (previous?.dataset.docxCcId === controlId && previous.dataset.tocPopup === kind) return;
+      const toc = tocOfTabControl(session.part(), controlId);
+      if (!toc) return;
+      const allowed = () =>
+        editingMode === 'edit' && !options.tocRefresh?.refusal(toc.id) && canRefreshToc(toc.id);
+      if (!allowed()) return;
+      const page = currentLayout.pages[controlStartPage(currentLayout, controlId) ?? 0];
+      const popup = tocPopup(
+        {
+          layer: pagesLayer,
+          controlId,
+          toc,
+          translate,
+          width: page?.contentBox.width || 468,
+          shared: !!collaborationSession,
+          session,
+          update: (mode) => {
+            if (!allowed()) return;
+            if (options.tocRefresh) options.tocRefresh.run(toc.id, mode);
+            else refreshToc(toc.id, mode);
+          },
+          apply: (changes) => allowed() && refreshToc(toc.id, 'entire', undefined, changes),
+          close: closeContentControlMenu,
+        },
+        kind
+      );
+      if (!popup) return;
+      activeContentControlMenu = popup.panel;
+      setContentControlWidgetOpen(controlId, true);
+      stopContentControlMenuDismiss = popup.show();
+      return;
     }
     const reason = contentControlsOps.disabledReason(controlId, 'edit');
     if (reason) {
@@ -2822,6 +2833,7 @@ export function mountPaginatedSurface(
     // a repaint carry a gesture the queued `selectionchange` has not delivered yet, rather
     // than erase it — see `adoptBeforePaint`.
     commitPaintOwed = false;
+    const restoreTocFocus = retainTocFocus(pagesLayer);
     const adopted = selectionSync.adoptBeforePaint();
     const paintBegan = now();
     materializedSet = visiblePages();
@@ -2902,6 +2914,7 @@ export function mountPaginatedSurface(
     // re-resolves its target here rather than trusting what existed at mount.
     viewportBinding?.watchScrollerSize();
     selectionSync.mirrorToDom();
+    restoreTocFocus?.();
     // After a peer's change the caret page is recorded, but the view does not move: layout moved
     // the caret, not the reader. Only this reader's own edits and caret moves bring it into view.
     followCaretIntoView(
@@ -3050,6 +3063,11 @@ export function mountPaginatedSurface(
     collaboration: collaborationSession,
     historyGroup: () => commitHistoryGroup.value,
     defaultScope: () => storyScope(),
+    tocWidth: (id) => {
+      const toc = targetToc(id);
+      const start = toc && controlStartPage(currentLayout, tocControlIdOf(toc));
+      return start == null ? undefined : currentLayout.pages[start]?.contentBox.width;
+    },
     canRepair: () => !destroyed && editingMode !== 'view' && session.editable,
     later: (task) => timers.setTimeout(fieldScope.wrap(task), 0),
     positions: stablePositions,
@@ -4074,6 +4092,7 @@ export function mountPaginatedSurface(
 
   const { refreshToc } = createTocRefresh({
     session,
+    beginSelectionHistory: () => documentSelectionHistory.begin(),
     layout: () => surface.layout(),
     completeOpen: () => completeProgressiveOpen(surface),
     target: targetToc,
@@ -4083,7 +4102,8 @@ export function mountPaginatedSurface(
       menuUndoMark(session.part(), selection, toc) !== undefined,
     caretInRows: (toc) => selectionEndInToc(session.part(), selection, toc),
     undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
-    apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+    apply: (ops, before, changes) =>
+      applyJournaledOps(ops, before, undefined, BODY_STORY, undefined, changes),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
     // Inside a field update the commit installs the caret, with one paint that follows it.
     select: (at) => {
@@ -5157,7 +5177,7 @@ export function mountPaginatedSurface(
       if (translate === next) return;
       translate = next;
       applySurfaceStrings(pagesLayer, next);
-      applyTocHoverChrome(); // The Refresh tooltip in the new language.
+      applyTocHoverChrome(); // The table controls in the new language.
       textFormInteraction?.update();
       const nextBreakStrings = breakMarkStringsFromTranslate(next);
       const labelsMoved =
@@ -5892,6 +5912,16 @@ export function mountPaginatedSurface(
   );
   const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (
+      tocTabKey(
+        event,
+        pagesLayer,
+        selectionTouchesToc,
+        openContentControlWidget,
+        restoreTocSelection
+      )
+    )
+      return;
     const inputMethodKey = selectionSync.noteKeyDown(event);
     directionChord.keydown(event);
     if (compositionPageBreak.keydown(event, inputMethodKey, selectionSync.isComposing())) return;

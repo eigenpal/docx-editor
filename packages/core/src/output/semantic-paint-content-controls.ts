@@ -103,6 +103,7 @@ export function paintContentControlChrome(
     ...(chrome?.additionalBoundaries ?? []).filter(
       (candidate) =>
         suppressed?.has(candidate.id) !== true &&
+        candidate.fragments.some((fragment) => fragment.pageIndex === page.index) &&
         !pageControls.some((control) => control.id === candidate.id)
     ),
   ];
@@ -157,15 +158,13 @@ export function paintContentControlChrome(
 
 /**
  * The label tab of a table of contents (the TOC field, ECMA-376 Part 1, 17.16.5.68, often in a
- * `w:docPartObj` content control, 17.5.2.13): its name and a Refresh button, above the top left
+ * `w:docPartObj` content control, 17.5.2.13): its name, Update and Customize, above the top left
  * of the region. It uses the content-control label tab, so the stylesheet shows it only while
  * the caret is in the table (`data-active`).
  *
  * The words come from the interface language through `--docx-toc-tab-*` properties on the
- * pages layer, as for the header and footer hints, so a language change needs no repaint. The
- * button is a widget (`data-docx-cc-widget="tocRefresh"`): the pointer lane keeps the caret and
- * hands the press to the surface, which runs the `refreshToc` command, so the button and the
- * context menu row share one gate and one refusal. A document nobody may write gets no button.
+ * pages layer. The surface keeps the caret in the document while a widget has focus.
+ * Both widgets use the same permission check as the refresh command.
  */
 function paintTocTab(
   document: Document,
@@ -179,9 +178,7 @@ function paintTocTab(
   tab.className = 'docx-content-control-label docx-toc-tab';
   tab.dataset.docxMarker = '';
   tab.setAttribute('contenteditable', 'false');
-  // Pointer chrome, as the label tab: the context menu and `refreshToc` are the keyboard and
-  // assistive-technology path, and the region keeps its name on the chrome group.
-  tab.setAttribute('aria-hidden', 'true');
+  tab.setAttribute('role', 'group');
   const name = document.createElement('span');
   name.className = 'docx-toc-tab__name';
   name.dataset.docxMarker = '';
@@ -194,13 +191,24 @@ function paintTocTab(
     refresh.dataset.docxCcWidget = 'tocRefresh';
     refresh.dataset.docxCcId = controlId;
     refresh.setAttribute('contenteditable', 'false');
-    refresh.setAttribute('tabindex', '-1');
-    tab.append(refresh);
+    refresh.setAttribute('aria-haspopup', 'menu');
+    const customize = document.createElement('button');
+    customize.type = 'button';
+    customize.className = 'docx-toc-tab__customize';
+    customize.dataset.docxMarker = '';
+    customize.dataset.docxCcWidget = 'tocCustomize';
+    customize.dataset.docxCcId = controlId;
+    customize.setAttribute('contenteditable', 'false');
+    customize.setAttribute('aria-haspopup', 'dialog');
+    tab.append(refresh, customize);
   }
   const contentLeft = page.contentBox.x - page.box.x;
   const contentTop = page.contentBox.y - page.box.y;
   tab.style.position = 'absolute';
-  tab.style.left = `${(contentLeft + box.x) * scale}px`;
+  const left = (contentLeft + box.x) * scale;
+  tab.style.left = `${left}px`;
+  // The text can shrink at low zoom. Leave both actions on the sheet.
+  tab.style.maxWidth = `${Math.max(0, page.box.width * scale - left - 4)}px`;
   // A fixed screen height, as for the label tab: the tab is chrome and does not zoom.
   tab.style.top = `${Math.max(0, (contentTop + box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
   return tab;

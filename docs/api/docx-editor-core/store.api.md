@@ -1564,6 +1564,8 @@ export interface EditOptions {
     // @internal
     readonly placeholderText?: (docPart: string) => string | undefined;
     readonly revisionIds?: () => string;
+    // @internal
+    readonly tocStyles?: OoxmlElement;
     readonly trackedRevisionIds?: TransactionRevisionIds;
 }
 

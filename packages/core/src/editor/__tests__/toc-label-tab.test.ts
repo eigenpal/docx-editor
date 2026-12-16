@@ -1,13 +1,15 @@
 // The label tab of a generated table of contents (TOC field; ECMA-376 Part 1, 17.16.5.68, in a
-// `w:docPartObj` content control, 17.5.2.13): the region's name and a Refresh button, shown
-// while the caret is in the table. Refresh runs the same command as the context menu row.
+// `w:docPartObj` content control, 17.5.2.13). Update and Customize appear while the caret
+// is in the table. Update uses the same command as the context menu.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, expect, test } from 'bun:test';
-import { strToU8, zipSync } from 'fflate';
-import { paragraphTextOf } from '@docx-editor.dev/core/store';
+import { strToU8, zipSync, strFromU8, unzipSync } from 'fflate';
+import { detectBodyTocs, paragraphTextOf } from '@docx-editor.dev/core/store';
+import { createFixedMeasurer } from '@docx-editor.dev/core/layout';
+import { controlStartPage, tocBoundaryForLayout } from '../surface-toc-boundary.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
 
@@ -113,6 +115,12 @@ function press(target: Element): void {
   target.dispatchEvent(new MouseEvent('click', init));
 }
 
+function updateAll(host: HTMLElement) {
+  const root = host.closest('.docx-pages')!.parentElement!;
+  press(host.querySelector('.docx-toc-tab__refresh')!);
+  root.querySelector<HTMLButtonElement>('[data-toc-update=entire]')!.click();
+}
+
 test('paints a label tab with the region name and a Refresh widget, not the alias label', () => {
   const { chrome } = mount();
   const tab = chrome()!.querySelector('.docx-toc-tab')!;
@@ -121,9 +129,11 @@ test('paints a label tab with the region name and a Refresh widget, not the alia
   const refresh = tab.querySelector<HTMLButtonElement>('button.docx-toc-tab__refresh')!;
   expect(refresh.dataset.docxCcWidget).toBe('tocRefresh');
   expect(refresh.dataset.docxCcId).toBe(chrome()!.dataset.docxContentControl);
-  expect(refresh.getAttribute('tabindex')).toBe('-1');
-  // Pointer chrome: the context menu and the command are the accessible path.
-  expect(tab.getAttribute('aria-hidden')).toBe('true');
+  expect(refresh.getAttribute('aria-haspopup')).toBe('menu');
+  expect(tab.querySelector('.docx-toc-tab__customize')?.getAttribute('aria-haspopup')).toBe(
+    'dialog'
+  );
+  expect(tab.getAttribute('aria-hidden')).toBeNull();
   // The document alias stays the group name; the tab says what the region is.
   expect(chrome()!.textContent).not.toContain('Contents');
 });
@@ -141,7 +151,7 @@ test('the tab shows while the caret is in a row and hides when the caret leaves'
 test('Refresh rebuilds the table, keeps the caret in its first row, and undoes in one step', () => {
   const { editor, surface, paragraph, caretIn, chrome } = mount();
   caretIn('Old entry', 2);
-  press(chrome()!.querySelector('.docx-toc-tab__refresh')!);
+  updateAll(chrome()!);
   expect(paragraph('Old entry')).toBeUndefined();
   const head = surface.state().selection.head;
   const firstRow = paragraphTextOf(surface.session.part(), head.paragraphId);
@@ -157,6 +167,8 @@ test('the button names the whole command in its tooltip, in the interface langua
   english.caretIn('Old entry', 2);
   const button = english.chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
   expect(button.disabled).toBe(false);
+  expect(button.getAttribute('aria-label')).toBe('Update');
+  expect(button.closest('[role=group]')?.getAttribute('aria-label')).toBe('Table of contents');
   expect(button.title).toBe('Refresh table of contents');
   const polish = mount({
     translate: (key) => (key === 'toc.refresh' ? 'Odśwież spis treści' : key),
@@ -205,7 +217,7 @@ test('a press refreshes the table it belongs to, and leaves no target behind', (
   const { editor, paragraph, caretIn, chromes } = mount({ body });
   expect(chromes()).toHaveLength(2);
   caretIn('Second old', 2);
-  press(chromes()[1]!.querySelector('.docx-toc-tab__refresh')!);
+  updateAll(chromes()[1]!);
   expect(paragraph('Second old')).toBeUndefined();
   expect(paragraph('Old entry')).toBeDefined();
   // The caret moves into the first table without a click; the next command acts there.
@@ -221,7 +233,7 @@ test('a table of contents without a content control gets the same tab', () => {
   });
   caretIn('Old entry', 2);
   expect(chrome()!.hasAttribute('data-active')).toBe(true);
-  press(chrome()!.querySelector('.docx-toc-tab__refresh')!);
+  updateAll(chrome()!);
   expect(paragraph('Old entry')).toBeUndefined();
 });
 
@@ -236,18 +248,27 @@ test('a document nobody may write gets the name without the Refresh button', () 
 test('the words come from the interface language', () => {
   const words: Record<string, string> = {
     'toc.tabLabel': 'Spis treści',
-    'toc.tabRefresh': 'Odśwież',
+    'toc.update': 'Odśwież',
+    'toc.allLevels': 'Wszystkie poziomy',
+    'toc.hyphen': 'Kreski',
   };
-  const { pages } = mount({ translate: (key) => words[key] ?? key });
+  const { pages, chrome, caretIn } = mount({ translate: (key) => words[key] ?? key });
   const style = pages.style;
   expect(style.getPropertyValue('--docx-toc-tab-name')).toBe('"Spis treści"');
   expect(style.getPropertyValue('--docx-toc-tab-refresh')).toBe('"Odśwież"');
+  caretIn('Old entry');
+  press(chrome()!.querySelector('.docx-toc-tab__customize')!);
+  const dialog = pages.parentElement!.querySelector('dialog')!;
+  expect(dialog.querySelector('[name=level] [value=all]')!.textContent).toBe(
+    words['toc.allLevels']!
+  );
+  expect(dialog.querySelector('[value=hyphen]')!.textContent).toBe('Kreski');
 });
 
-test('the stylesheet gives the tab English words when the language has none', async () => {
-  const css = await Bun.file(new URL('../../styles/editor.css', import.meta.url)).text();
-  expect(css).toContain("content: var(--docx-toc-tab-name, 'Table of contents')");
-  expect(css).toContain("content: var(--docx-toc-tab-refresh, 'Refresh')");
+test('the tab uses the English catalogue when the language has no translation', () => {
+  const { pages } = mount({ translate: (key) => key });
+  expect(pages.style.getPropertyValue('--docx-toc-tab-refresh')).toBe('"Update"');
+  expect(pages.style.getPropertyValue('--docx-toc-tab-customize')).toBe('"Customize"');
 });
 
 test('exec with the caret in the rows also moves the caret to the first row', () => {
@@ -282,11 +303,32 @@ test('a refresh of another table by id leaves the caret in this table', () => {
   const { editor, surface, paragraph, caretIn, chromes } = mount({ body });
   caretIn('Old entry', 2);
   const before = surface.state().selection.head;
-  press(chromes()[1]!.querySelector('.docx-toc-tab__refresh')!);
+  updateAll(chromes()[1]!);
   expect(paragraph('Second old')).toBeUndefined();
   expect(surface.state().selection.head).toEqual(before);
   expect(editor.exec({ type: 'undo' }).ok).toBe(true);
   expect(paragraph('Second old')).toBeDefined();
+});
+
+test('a progressive open uses the same table id before and after the control is laid out', () => {
+  const { surface } = mount({
+    body: p('Before') + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + TOC + p('After'),
+  });
+  const part = surface.session.part();
+  const toc = detectBodyTocs(part)[0]!;
+  const complete = surface.layout();
+  const opening = {
+    ...complete,
+    contentControls: [],
+    pages: complete.pages.map((page) => ({ ...page, contentControls: [] })),
+  };
+  const measure = createFixedMeasurer(6, 14);
+  const full = tocBoundaryForLayout(toc, complete, part, measure)!;
+  const early = tocBoundaryForLayout(toc, opening, part, measure)!;
+  expect(full.additional).toBe(false);
+  expect(early.additional).toBe(true);
+  expect(early.boundary.id).toBe(full.boundary.id);
+  expect(controlStartPage(opening, early.boundary.id)).toBe(1);
 });
 
 test('a long table shows its tab only on top of the region where it starts', () => {
@@ -302,4 +344,155 @@ test('a long table shows its tab only on top of the region where it starts', () 
   expect(first!.hasAttribute('data-toc-continued')).toBe(false);
   for (const fragment of fragments) expect(fragment.hasAttribute('data-active')).toBe(true);
   for (const fragment of rest) expect(fragment.hasAttribute('data-toc-continued')).toBe(true);
+});
+
+function change(dialog: HTMLElement, name: string, value: string) {
+  const field = dialog.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  field.value = value;
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+test('a repaint with the Update menu open keeps the caret in the selected row', () => {
+  const { surface, chrome, pages, caretIn, paragraph } = mount();
+  caretIn('Old entry', 4);
+  const before = surface.state().selection;
+  press(chrome()!.querySelector('.docx-toc-tab__refresh')!);
+  // Chrome can collapse its selection at the first page when a font loads.
+  // The press on Update did not start a document selection gesture.
+  const line = pages.querySelector(`[data-line-id][data-paragraph-id="${paragraph('Before')}"]`)!;
+  const range = document.createRange();
+  range.setStart(line, 0);
+  range.collapse(true);
+  const selection = document.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  surface.contentControls.setShowAll(true);
+  expect(surface.state().selection).toEqual(before);
+  pages.parentElement!.querySelector<HTMLButtonElement>('[data-toc-update=pageNumbers]')!.click();
+  expect(surface.state().selection).toEqual(before);
+});
+
+test('the update menu keeps saved entries on a numbers-only update and closes on Escape', () => {
+  const { chrome, pages, caretIn, paragraph } = mount();
+  caretIn('Old entry');
+  const root = pages.parentElement!;
+  press(chrome()!.querySelector('.docx-toc-tab__refresh')!);
+  expect(root.querySelectorAll('[data-toc-update]')).toHaveLength(2);
+  root.querySelector<HTMLButtonElement>('[data-toc-update=pageNumbers]')!.click();
+  expect(paragraph('Old entry')).toBeDefined();
+  press(chrome()!.querySelector('.docx-toc-tab__refresh')!);
+  root
+    .querySelector('[role=menu]')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(root.querySelector('[data-toc-popup]')).toBeNull();
+});
+
+test('a table without page numbers omits the page action, leader and alignment settings', () => {
+  const { chrome, pages, caretIn } = mount({ body: BODY.replace('\\h ', '\\h \\n ') });
+  caretIn('Old entry');
+  // A screen reader can activate a button with no preceding pointer gesture.
+  chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!.click();
+  const root = pages.parentElement!;
+  expect(root.querySelector('[data-toc-update=entire]')).not.toBeNull();
+  expect(root.querySelector('[data-toc-update=pageNumbers]')).toBeNull();
+  root
+    .querySelector('[role=menu]')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__customize')!.click();
+  const dialog = root.querySelector('dialog')!;
+  expect(dialog.querySelector('[name=indent]')).not.toBeNull();
+  expect(dialog.querySelector('[name=leader], [name=alignment], [name=position]')).toBeNull();
+});
+
+test('Customize rejects an invalid draft before changing levels or writing the document', async () => {
+  const { chrome, pages, caretIn, editor } = mount({ body: BODY.replace('"1-1"', '"1-2"') });
+  caretIn('Old entry');
+  const before = unzipSync(new Uint8Array(await editor.save()));
+  press(chrome()!.querySelector('.docx-toc-tab__customize')!);
+  const dialog = pages.parentElement!.querySelector<HTMLDialogElement>('dialog')!;
+  change(dialog, 'after', '-4');
+  change(dialog, 'level', '1');
+  expect(dialog.querySelector<HTMLSelectElement>('[name=level]')!.value).toBe('all');
+  change(dialog, 'after', '2');
+  change(dialog, 'font', 'url(https://example.invalid/font)');
+  expect(dialog.querySelector<HTMLInputElement>('[name=font]')!.validity.valid).toBe(false);
+  dialog.querySelector<HTMLButtonElement>('[type=submit]')!.click();
+  expect(dialog.open).toBe(true);
+  const after = unzipSync(new Uint8Array(await editor.save()));
+  for (const name of ['word/styles.xml', 'word/document.xml'])
+    expect(after[name]).toEqual(before[name]);
+});
+
+test('Customize keeps a draft without a preview, saves several levels and undoes in one step', async () => {
+  const { chrome, pages, caretIn, paragraph, editor } = mount({
+    body: BODY.replace('"1-1"', '"1-2"'),
+  });
+  caretIn('Old entry');
+  function open() {
+    press(chrome()!.querySelector('.docx-toc-tab__customize')!);
+    return pages.parentElement!.querySelector<HTMLDialogElement>('dialog')!;
+  }
+  const canceled = open();
+  change(canceled, 'after', '16');
+  change(canceled, 'leader', 'hyphen');
+  expect(canceled.querySelector('.docx-toc-preview')).toBeNull();
+  expect(paragraph('Old entry')).toBeDefined();
+  canceled.querySelector<HTMLButtonElement>('button[type=button]')!.click();
+  expect(paragraph('Old entry')).toBeDefined();
+  const dialog = open();
+  expect(dialog.querySelector<HTMLSelectElement>('[name=leader]')!.value).toBe('dot');
+  expect(dialog.querySelector<HTMLSelectElement>('[name=level]')!.value).toBe('all');
+  expect(dialog.querySelector<HTMLInputElement>('[name=after]')!.value).toBe('5');
+  change(dialog, 'after', '0');
+  change(dialog, 'line', '1.15');
+  change(dialog, 'font', 'A & B');
+  change(dialog, 'leader', 'hyphen');
+  change(dialog, 'color', '#cc0000');
+  change(dialog, 'size', '13.5');
+  change(dialog, 'level', '1');
+  expect(dialog.querySelector<HTMLSelectElement>('[name=leader]')!.value).toBe('hyphen');
+  change(dialog, 'indent', '24');
+  change(dialog, 'level', '0');
+  expect(dialog.querySelector<HTMLInputElement>('[name=after]')!.value).toBe('0');
+  dialog.querySelector<HTMLButtonElement>('[type=submit]')!.click();
+  expect(dialog.isConnected).toBe(false);
+  expect(paragraph('Old entry')).toBeUndefined();
+  const xml = async () =>
+    strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/styles.xml']!);
+  const styles = await xml();
+  const updatedSelection = editor.surface!.state().selection;
+  expect(styles.match(/w:leader="hyphen"/g)).toHaveLength(2);
+  for (const property of [
+    'w:after="0"',
+    'w:line="276"',
+    'w:ascii="A &amp; B"',
+    'w:leader="hyphen"',
+    'w:val="CC0000"',
+    'w:val="27"',
+    'w:left="480"',
+  ])
+    expect(styles).toContain(property);
+  expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(paragraph('Old entry')).toBeDefined();
+  expect(await xml()).not.toContain('w:styleId="TOC1"');
+  expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+  expect(await xml()).toBe(styles);
+  expect(editor.surface!.state().selection).toEqual(updatedSelection);
+  editor.load(await editor.save());
+  expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+  expect(await xml()).toBe(styles);
+  const id =
+    pages.parentElement?.querySelector<HTMLElement>('.docx-generated-region')?.dataset
+      .paragraphId ??
+    editor
+      .surface!.session.paragraphIds()
+      .find((id) =>
+        paragraphTextOf(editor.surface!.session.part(), id).startsWith('Introduction\t')
+      )!;
+  editor.surface!.setSelection({
+    anchor: { paragraphId: id, offset: 1 },
+    head: { paragraphId: id, offset: 1 },
+  });
+  expect(editor.snapshot().writeLock?.code).toBe('tableOfContents');
+  expect(editor.exec({ type: 'insertText', text: 'accidental' }).ok).toBe(false);
 });

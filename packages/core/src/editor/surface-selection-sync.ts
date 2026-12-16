@@ -470,6 +470,10 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   /** Arm one adoption opportunity. Secondary buttons are not a caret gesture. */
   function noteUserSelectionGesture(event: Event): void {
     if (event.type.startsWith('pointer') && (event as PointerEvent).button !== 0) return;
+    // Widget buttons keep the document caret. Opening a menu can move the
+    // browser selection to the start of the pages during a pending repaint.
+    // That temporary selection must never replace the model selection.
+    if ((event.target as Element | null)?.closest?.('[data-docx-cc-widget]')) return;
     userSelectionGesture = true;
     gestureSinceInputMethodEdit = true;
   }

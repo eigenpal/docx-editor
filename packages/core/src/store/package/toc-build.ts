@@ -1,3 +1,5 @@
+import type { TocRowStyle } from './toc-format.ts';
+import { propertyElement } from '../store/tree-op-properties.ts';
 import { resolveTocSources } from './toc-sources.ts';
 import { TOC_SYMBOL_MARK, tocSymbolNode, type TocSymbol } from './toc-symbol-text.ts';
 // Build TOC result paragraphs and ensure heading bookmarks.
@@ -154,6 +156,25 @@ function runWithText(mint: () => string, text: string, symbols?: readonly TocSym
   } as unknown as OoxmlNode;
 }
 
+// A w:tab (CT_Empty, ECMA-376 Part 1 §17.3.3.32) uses the level's custom
+// w:tabs (CT_Tabs §17.3.1.38). A w:ptab (CT_PTab §17.3.3.23) ignores them.
+// Use the absolute margin stop only when the style has no page stop.
+function pageTabRun(mint: () => string, styled: boolean): OoxmlNode {
+  if (!styled) return ptabRun(mint);
+  return runWithChildren(mint, [
+    {
+      id: mint(),
+      kind: 'tab',
+      namespaceUri: WML_NAMESPACE_URI,
+      localName: 'tab',
+      prefix: 'w',
+      namespaceBindings: [],
+      attributes: [],
+      children: [],
+    } as OoxmlNode,
+  ]);
+}
+
 function ptabRun(mint: () => string): OoxmlNode {
   return {
     id: mint(),
@@ -257,19 +278,27 @@ function withoutDirectIndent(properties: OoxmlNode): OoxmlNode {
   return { ...properties, children } as OoxmlNode;
 }
 
-function paragraphProperties(mint: () => string, styleId: string): OoxmlNode {
+function paragraphProperties(
+  mint: () => string,
+  styleId: string,
+  earlierStops?: string[]
+): OoxmlNode {
   const children: OoxmlNode[] = [
-    {
-      id: mint(),
-      kind: 'generic',
-      namespaceUri: WML_NAMESPACE_URI,
-      localName: 'pStyle',
-      prefix: 'w',
-      namespaceBindings: [],
-      attributes: [wAttr('val', styleId)],
-      children: [],
-    } as unknown as OoxmlNode,
+    propertyElement({ localName: 'pStyle', attributes: { val: styleId } }, mint()),
   ];
+  // A run w:tab (CT_Empty §17.3.3.32) advances to the next stop, even
+  // on a short title. Clear any intervening stops on this row only.
+  // Keep the style's numbering tabs available for titles that use them.
+  // w:tabs (CT_Tabs §17.3.1.38), w:tab (CT_TabStop §17.3.1.37),
+  // w:val="clear" (ST_TabJc §17.18.84).
+  if (earlierStops?.length) {
+    children.push({
+      ...propertyElement({ localName: 'tabs' }, mint()),
+      children: earlierStops.map((pos) =>
+        propertyElement({ localName: 'tab', attributes: { val: 'clear', pos } }, mint())
+      ),
+    } as OoxmlNode);
+  }
   return {
     id: mint(),
     kind: 'paragraphProperties',
@@ -316,8 +345,7 @@ function pageNumberRuns(mint: () => string, entry: TocEntryPlan): OoxmlNode[] {
  * Build one TOC entry paragraph node.
  *
  * Without `paragraphPropertiesTemplate`, the row's `w:pPr` holds only its `TOC1`…`TOC9`
- * level style; this is what inserting and refreshing a table of contents write. A supplied
- * template is reused without its direct `w:ind`.
+ * level style. A supplied template is reused without its direct `w:ind`.
  */
 export function buildTocEntryParagraph(
   mint: () => string,
@@ -325,10 +353,21 @@ export function buildTocEntryParagraph(
   instruction: TocInstruction,
   paragraphPropertiesTemplate?: OoxmlNode
 ): OoxmlNode {
-  const styleId = `TOC${Math.min(entry.level + 1, 9)}`;
+  return styledTocEntry(mint, entry, instruction, undefined, paragraphPropertiesTemplate);
+}
+
+export function styledTocEntry(
+  mint: () => string,
+  entry: TocEntryPlan,
+  instruction: TocInstruction,
+  style?: TocRowStyle,
+  paragraphPropertiesTemplate?: OoxmlNode
+): OoxmlNode {
+  const styleId = style?.id ?? `TOC${Math.min(entry.level + 1, 9)}`;
   const runs: OoxmlNode[] = [runWithText(mint, entry.text, entry.symbols)];
-  if (!instruction.omitPageNumbers && entry.pageNumberText !== '') {
-    runs.push(ptabRun(mint), ...pageNumberRuns(mint, entry));
+  const hasPageNumber = !instruction.omitPageNumbers && entry.pageNumberText !== '';
+  if (hasPageNumber) {
+    runs.push(pageTabRun(mint, !!style?.stop), ...pageNumberRuns(mint, entry));
   }
 
   const content: OoxmlNode[] = instruction.hyperlink
@@ -348,7 +387,11 @@ export function buildTocEntryParagraph(
 
   const properties = paragraphPropertiesTemplate
     ? withFreshIds(withoutDirectIndent(paragraphPropertiesTemplate), mint)
-    : paragraphProperties(mint, styleId);
+    : paragraphProperties(
+        mint,
+        styleId,
+        hasPageNumber && !entry.text.includes('\t') ? style?.earlierStops : undefined
+      );
 
   return {
     id: mint(),
@@ -379,6 +422,16 @@ export function buildTocContentControl(
   instruction: TocInstruction,
   alias: string
 ): OoxmlNode {
+  return styledTocControl(mint, entries, instruction, alias);
+}
+
+export function styledTocControl(
+  mint: () => string,
+  entries: readonly TocEntryPlan[],
+  instruction: TocInstruction,
+  alias: string,
+  styles?: ReadonlyMap<number, TocRowStyle>
+): OoxmlNode {
   // The field opens INSIDE the first entry's paragraph, not in one of its own: begin,
   // the instruction and the separator are followed by that entry's hyperlink in the same
   // `w:p`. A paragraph holding only the opening has an empty field result, and its mark
@@ -389,7 +442,9 @@ export function buildTocContentControl(
     instructionText(mint, instruction.raw),
     fieldChar(mint, 'separate'),
   ]);
-  const entryParagraphs = entries.map((entry) => buildTocEntryParagraph(mint, entry, instruction));
+  const entryParagraphs = entries.map((entry) =>
+    styledTocEntry(mint, entry, instruction, styles?.get(entry.level))
+  );
   const first = entryParagraphs[0];
   const opened: readonly OoxmlNode[] =
     first === undefined

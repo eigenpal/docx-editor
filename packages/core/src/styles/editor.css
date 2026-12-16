@@ -1156,9 +1156,8 @@ a.docx-hyperlink:focus-visible {
   display: block;
 }
 
-/* The table of contents label tab: the region's name and a Refresh button, in the label tab
-   style, while the caret is in the table. The words come from the interface language through
-   `--docx-toc-tab-*` on the pages layer; the English text is the fallback. */
+/* The table of contents label offers Update and Customize. The pages layer
+   supplies the localized labels through `--docx-toc-tab-*`. */
 /* An empty table of contents has no row for the caret, so the tab also shows on hover. */
 .docx-content-control-chrome[data-active] .docx-toc-tab,
 .docx-content-control-chrome[data-toc-empty][data-hover] .docx-toc-tab {
@@ -1169,17 +1168,250 @@ a.docx-hyperlink:focus-visible {
   overflow: visible;
 }
 
+.docx-toc-menu {
+  z-index: 100;
+  pointer-events: auto;
+}
+.docx-toc-menu button:focus-visible {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: -2px;
+}
+.docx-toc-dialog {
+  box-sizing: border-box;
+  width: min(568px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px 78px;
+  border: 1px solid var(--doc-border);
+  border-radius: 16px;
+  background: var(--doc-surface);
+  color: var(--doc-text);
+  box-shadow: var(--doc-shadow-lg);
+  font: 13px/1.45 var(--doc-font-ui, system-ui, sans-serif);
+  pointer-events: auto;
+}
+.docx-toc-dialog::backdrop {
+  background: var(--doc-shadow-strong);
+}
+.docx-toc-dialog form {
+  --toc-inset: 22px;
+  margin: 0;
+  padding: var(--toc-inset) var(--toc-inset) 0;
+}
+.docx-toc-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: inherit;
+}
+.docx-toc-dialog p {
+  margin: 6px 0 16px;
+  color: var(--doc-text-muted);
+  text-wrap: pretty;
+}
+.docx-toc-dialog [role='alert'] {
+  color: var(--doc-error);
+}
+.docx-toc-grid {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+  margin-block-end: 14px;
+}
+.docx-toc-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.docx-toc-scope {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--doc-bg);
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.docx-toc-scope label:only-child {
+  grid-column: 1 / -1;
+}
+.docx-toc-text {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) repeat(3, minmax(0, 0.9fr));
+}
+.docx-toc-spacing {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.docx-toc-layout {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.docx-toc-layout:not(:has([name='alignment'])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.docx-toc-dialog :is(select, input, button),
+.docx-toc-text label:has([type='checkbox']) {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--doc-border-input);
+  border-radius: 7px;
+  background: var(--doc-surface);
+  min-height: 34px;
+  min-width: 0;
+  padding: 0 8px;
+  margin: 0;
+}
+.docx-toc-dialog :is(input, select) {
+  width: 100%;
+  height: 34px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.docx-toc-dialog :is(select, input[type='checkbox'], input[type='color']) {
+  cursor: pointer;
+}
+.docx-toc-text label:has([type='checkbox']) {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2px 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.docx-toc-text label:has([name='bold']) {
+  font-weight: 700;
+}
+.docx-toc-text label:has([name='italic']) {
+  font-style: italic;
+}
+.docx-toc-text input[type='checkbox'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.docx-toc-text label:has(input:checked) {
+  background: var(--doc-toggle-active-bg);
+  color: var(--doc-toggle-active-fg);
+  border-color: var(--doc-toggle-active-bg);
+}
+.docx-toc-text label:has(input:indeterminate) {
+  border-style: dashed;
+  background: var(--doc-bg);
+}
+.docx-toc-dialog input[type='color'] {
+  padding: 3px 6px;
+}
+.docx-toc-dialog input[type='color'][data-mixed] {
+  background: linear-gradient(135deg, var(--doc-surface) 49%, var(--doc-text-muted) 51%);
+}
+.docx-toc-dialog input[type='color'][data-mixed]::-webkit-color-swatch {
+  opacity: 0;
+}
+.docx-toc-dialog input[type='color'][data-mixed]::-moz-color-swatch {
+  opacity: 0;
+}
+.docx-toc-dialog :is(input, select, button):focus-visible,
+.docx-toc-text label:has(input[type='checkbox']:focus-visible) {
+  outline: 2px solid var(--doc-primary);
+  outline-offset: 2px;
+}
+.docx-toc-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: 20px;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--doc-border);
+  background: var(--doc-surface);
+}
+.docx-toc-dialog button {
+  cursor: pointer;
+  padding: 6px 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.docx-toc-dialog button[type='submit'] {
+  background: var(--doc-primary);
+  border-color: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .docx-toc-dialog button:hover,
+  .docx-toc-text label:has(input[type='checkbox']:not(:checked)):hover {
+    background: var(--doc-bg-hover);
+  }
+  .docx-toc-dialog button[type='submit']:hover {
+    background: var(--doc-primary-hover);
+  }
+}
+.docx-toc-dialog button:active {
+  transform: scale(0.98);
+}
+@media (forced-colors: active) {
+  .docx-toc-text label:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+}
+@media (max-width: 540px) {
+  .docx-toc-dialog form {
+    --toc-inset: 16px;
+  }
+  .docx-toc-grid {
+    gap: 8px;
+  }
+  .docx-toc-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docx-toc-text {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .docx-toc-text label {
+    grid-column: span 2;
+  }
+  .docx-toc-text label:has([name='font']) {
+    grid-column: span 4;
+  }
+  .docx-toc-dialog button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 420px) {
+  .docx-toc-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-height: 420px) {
+  .docx-toc-dialog footer {
+    position: static;
+  }
+}
+
 /* One tab per table of contents, where it starts: a page it continues to has none. */
 .docx-content-control-chrome[data-toc-continued] .docx-toc-tab {
   display: none;
 }
 
-.docx-toc-tab__name::before {
-  content: var(--docx-toc-tab-name, 'Table of contents');
+.docx-toc-tab__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.docx-toc-tab__refresh {
+.docx-toc-tab__name::before {
+  content: var(--docx-toc-tab-name);
+}
+
+.docx-toc-tab button {
   appearance: none;
+  flex: none;
   margin: 0;
   padding: 0;
   padding-inline-start: 6px;
@@ -1193,15 +1425,24 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-toc-tab__refresh::before {
-  content: var(--docx-toc-tab-refresh, 'Refresh');
+  content: var(--docx-toc-tab-refresh) ' ▾';
 }
 
-.docx-toc-tab__refresh:hover:not(:disabled) {
+.docx-toc-tab__customize::before {
+  content: var(--docx-toc-tab-customize);
+}
+
+.docx-toc-tab button:focus-visible {
+  outline: 2px solid var(--doc-on-primary);
+  outline-offset: 1px;
+}
+
+.docx-toc-tab button:hover:not(:disabled) {
   text-decoration: underline;
 }
 
 /* Refused as the context menu row is refused; the reason is the button's tooltip. */
-.docx-toc-tab__refresh:disabled {
+.docx-toc-tab button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -3135,6 +3376,9 @@ a.docx-hyperlink:focus-visible {
   :is(
     .docx-contextmenu,
     .docx-dialog-mount,
+    .docx-toc-dialog,
+    .docx-toc-menu,
+    .docx-toc-tab,
     .docx-review,
     .docx-hyperlink-popup,
     .docx-equation-popup,
