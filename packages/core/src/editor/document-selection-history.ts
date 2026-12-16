@@ -32,10 +32,16 @@ interface SavedSelection {
 interface Entry {
   readonly before: SavedSelection;
   readonly after: SavedSelection;
+  readonly answeredFieldUpdate: boolean;
 }
 
 /** Local selection metadata for the document's existing undo items. */
 export class DocumentSelectionHistory {
+  // The notice belongs to this editor. Relate the first document update to
+  // its undo item. Keep updateFields (CT_OnOff, ECMA-376 Part 1, 17.15.1.90)
+  // and dirty on fldChar and fldSimple (CT_FldChar and CT_SimpleField,
+  // Part 1, 17.16.18 and 17.16.19) unchanged.
+  readonly fieldUpdateNotice = { handled: false };
   private readonly entries = new WeakMap<object, Entry>();
   private readonly position;
   /** The entry the last edit closed, until the end of the turn. */
@@ -81,6 +87,7 @@ export class DocumentSelectionHistory {
     if (!this.position) return () => {};
     const revision = this.revision();
     const before = this.save();
+    const handled = this.fieldUpdateNotice.handled;
     const previous = this.position.current();
     return () => {
       const position = this.position!;
@@ -89,12 +96,12 @@ export class DocumentSelectionHistory {
       // A frame that extended a history group replaced the top entry: the group keeps the
       // selection its first frame started from.
       const replaced = previous !== null && previous !== key && position.merged?.(previous);
+      const earlier = this.entries.get(key) ?? (replaced ? this.entries.get(previous) : undefined);
       this.entries.set(key, {
-        before:
-          this.entries.get(key)?.before ??
-          (replaced ? this.entries.get(previous)?.before : undefined) ??
-          before,
+        before: earlier?.before ?? before,
         after: this.save(),
+        answeredFieldUpdate:
+          !!earlier?.answeredFieldUpdate || (!handled && this.fieldUpdateNotice.handled),
       });
       this.lastClosed = { key, revision: this.revision() };
       queueMicrotask(() => {
@@ -112,7 +119,7 @@ export class DocumentSelectionHistory {
     if (!closed || this.position?.current() !== closed.key) return;
     if (this.revision() !== closed.revision) return;
     const entry = this.entries.get(closed.key);
-    if (entry) this.entries.set(closed.key, { before: entry.before, after: this.save() });
+    if (entry) this.entries.set(closed.key, { ...entry, after: this.save() });
   }
 
   step(direction: 'undo' | 'redo', run: () => boolean) {
@@ -120,6 +127,8 @@ export class DocumentSelectionHistory {
     const changed = run();
     const key = direction === 'undo' ? undoKey : this.position?.current();
     const entry = key ? this.entries.get(key) : undefined;
+    if (changed && entry?.answeredFieldUpdate)
+      this.fieldUpdateNotice.handled = direction === 'redo';
     const saved = direction === 'undo' ? entry?.before : entry?.after;
     return {
       changed,

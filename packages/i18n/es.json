@@ -203,7 +203,8 @@
     "indivisibleContent": "Esto no se puede hacer dentro de un control de contenido, un vínculo o un campo. Mueva el cursor fuera de él.",
     "editLimit": "Esta edición es demasiado grande o está anidada a demasiada profundidad. Haga una edición más pequeña o edite texto fuera de los vínculos y controles de contenido anidados.",
     "revisionUnsupported": "Esta edición afecta a un cambio con seguimiento que no se puede modificar aquí. Edite fuera de ese cambio.",
-    "deletedContentControl": "Este control de contenido está eliminado como cambio sugerido. Escriba junto al control."
+    "deletedContentControl": "Este control de contenido está eliminado como cambio sugerido. Escriba junto al control.",
+    "fieldBookmarkMissing": "El editor no encuentra el marcador. El resultado guardado se mantiene sin cambios."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

@@ -46,7 +46,7 @@ export interface EditorFieldCommands {
    */
   removeToc: { tocId?: string };
   /**
-   * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
+   * Update REF, NOTEREF, PAGEREF, and body SEQ results from the values the engine
    * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
    * selection touches; `'document'` updates every one in the body and the notes, and also
    * rebuilds every table of contents in the body, as `refreshToc` with the `entire` mode does.

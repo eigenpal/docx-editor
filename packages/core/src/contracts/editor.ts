@@ -1551,12 +1551,11 @@ export interface EditorSnapshot {
    */
   readonly sectionBreak?: SectionBreakKind | null;
   /**
-   * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
-   * PAGEREF field, or a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer.
-   * `requested` is true when the document asks for a field update on open
-   * (`w:updateFields` in the settings, or `w:dirty` on such a field or a TOC field) and no
-   * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
-   * its own. Optional and additive like `sectionBreak`.
+   * Field update state. `atSelection` reports a REF, NOTEREF, PAGEREF, or SEQ field,
+   * or a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer.
+   * `requested` reports a pending request on open (`w:updateFields` or `w:dirty`).
+   * A successful document update answers the request. Undo restores it and redo clears it.
+   * The editor never runs the command on its own.
    */
   readonly fieldUpdate?: { readonly atSelection: boolean; readonly requested: boolean };
   /**

@@ -1100,7 +1100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields calculate numbers and totals in body text, headers, and footers. Updated complex fields use instruction formatting unless MERGEFORMAT preserves the saved result style. Unsupported switches and formula terms keep saved results.',
+      'Page fields calculate numbers and totals in body text, headers, and footers. Updated complex fields use instruction formatting unless MERGEFORMAT preserves the saved result style. Locked fields, unsupported switches, and unsupported formula terms keep saved results.',
   },
   {
     id: 'fields.toc',
@@ -1116,14 +1116,14 @@ export const wordFeatures: WordFeature[] = [
   },
   {
     id: 'fields.cross-references',
-    name: 'REF and NOTEREF cross-references',
+    name: 'REF, PAGEREF, and NOTEREF cross-references',
     category: 'fields',
     editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. References recognize leading placeholder spaces even when a form field instruction spans multiple runs. Unsupported switches and header and footer references keep saved results.',
+      'REF supports text case and numbering, PAGEREF supports formatted numbers, and NOTEREF reads note numbers. Update body position labels in English. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1183,7 +1183,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'Insert MERGEFIELD through the editing API and supply its cached result. DATE and TIME can display a host-supplied date. Selected field results support editing outside collaboration, and external instructions and macros stay inactive.',
+      'Supply saved MERGEFIELD results and a date for DATE and TIME. Update body SEQ captions with next, repeat, or reset switches. External instructions and macros stay inactive.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

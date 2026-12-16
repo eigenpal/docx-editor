@@ -1338,7 +1338,8 @@
     "indivisibleContent": "Bu işlem bir içerik denetimi, bağlantı veya alan içinde yapılamaz. İmleci bunun dışına taşıyın.",
     "editLimit": "Bu düzenleme çok büyük veya çok derin iç içe. Daha küçük bir düzenleme yapın ya da iç içe bağlantıların ve içerik denetimlerinin dışındaki metni düzenleyin.",
     "revisionUnsupported": "Bu düzenleme, burada değiştirilemeyen izlenen bir değişikliğe dokunuyor. Bunun yerine o değişikliğin dışında düzenleme yapın.",
-    "deletedContentControl": "Bu içerik denetimi önerilen bir değişiklik olarak silinmiş. Bunun yerine denetimin yanına yazın."
+    "deletedContentControl": "Bu içerik denetimi önerilen bir değişiklik olarak silinmiş. Bunun yerine denetimin yanına yazın.",
+    "fieldBookmarkMissing": "Düzenleyici yer işaretini bulamıyor. Kayıtlı sonuç değişmeden kalır."
   },
   "equationPopup": {
     "apply": "Uygula",

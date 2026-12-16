@@ -106,6 +106,13 @@ export function synthesizeAtomicField(
   pending: PendingFieldProjection,
   ctx: AtomicSynthesisContext
 ): AtomicFieldSynthesis | null {
+  // A locked fldChar (CT_FldChar, ECMA-376 Part 1, 17.16.18, fldLock ST_OnOff,
+  // Part 1, 22.9.2.7) keeps even an empty result. Form controls display their
+  // stored ffData (CT_FFData, Part 1, 17.16.17).
+  if (pending.locked && !pending.formSpec) {
+    const { cachedText, props, style } = pending;
+    return cachedText ? { text: cachedText, props, style } : null;
+  }
   // ADVANCE has no value (17.16.5.2): a saved result never shows, and the marker moves the text
   // after it. A nested field in its code is not modeled and leaves the field as before.
   if (pending.advanceSpec && !pending.hasNestedField) {

@@ -244,6 +244,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'there is no field to update at the selection': 'disabledReason.noFieldAtSelection',
   'the document has no field to update': 'disabledReason.noFieldInDocument',
   'the editor cannot compute the result of this field': 'disabledReason.fieldNotComputable',
+  'the editor cannot find the bookmark for this field': 'disabledReason.fieldBookmarkMissing',
   'the field is in protected content': 'disabledReason.fieldProtected',
   'the field is locked against updates': 'disabledReason.fieldLocked',
   'fields cannot be updated while suggesting; turn off suggesting to update them':

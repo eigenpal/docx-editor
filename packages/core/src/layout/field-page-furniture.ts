@@ -21,6 +21,7 @@ import { formatPageFormula } from './field-formula.ts';
 import { formatNumericPicture } from './field-numeric-picture.ts';
 import {
   formatPageFieldNumber,
+  formatReferenceNumber,
   isPageFieldNumberFormat,
   type PageFieldSwitches,
 } from './field-page-switches.ts';
@@ -38,6 +39,7 @@ import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { paragraphStartPages } from './paragraph-start-page.ts';
 import { pageRefCalibrationVerdict, pageRefLatched } from './field-pageref-calibration.ts';
 import { restoredPageRefResult } from './field-pageref-restore.ts';
+import { pageRefFormat } from './field-ref-format.ts';
 import type { PageRefFieldProjection } from './field-ref.ts';
 import {
   completedStories,
@@ -451,6 +453,23 @@ export interface PageRefHostRecord {
   readonly format?: string;
 }
 
+export function pageRefHost(page: PageRecord): PageRefHostRecord {
+  const source = page.pageFieldSource;
+  return {
+    pageNumber: source?.pageNumber ?? page.index + 1,
+    ...(source?.format ? { format: source.format } : {}),
+  };
+}
+
+// PAGEREF (ECMA-376 Part 1, 17.16.5.45) applies explicit switches to the
+// number before section formatting (pgNumType, CT_PageNumber, Part 1, 17.6.12).
+export function formatPageRef(host: PageRefHostRecord, ref: PageRefFieldProjection): string {
+  const format = pageRefFormat(ref);
+  if (typeof format === 'number') return formatDecimal(host.pageNumber).padStart(format, '0');
+  if (format) return formatReferenceNumber(host.pageNumber, format);
+  return formatPageNumber(host.pageNumber, host.format);
+}
+
 export { pageRefCalibrationVerdict } from './field-pageref-calibration.ts';
 
 /** Collect the PAGEREF target ids one block's markers name, into `into`. */
@@ -513,7 +532,7 @@ export function paintedPageRefVerdicts(pages: readonly PageRecord[]): ReadonlyMa
  */
 export function paintedPageRefKey(pageRef: PageRefFieldProjection): string {
   const restored = restoredPageRefResult(pageRef) === undefined ? '' : '\u0000restored';
-  return `${pageRef.targetParagraphId}\u0000${pageRef.cached}${restored}`;
+  return `${pageRef.targetParagraphId}\u0000${pageRefFormat(pageRef) ?? ''}\u0000${pageRef.cached}${restored}`;
 }
 
 /** The resolved PAGEREF target → host-page map for one finalize, plus its reuse token. */
@@ -558,11 +577,7 @@ function buildPageRefTargetIndexUncached(pages: readonly PageRecord[]): PageRefT
   // table of contents reads the same helper, so its rows and PAGEREF results agree.
   const hosts = new Map<string, PageRefHostRecord>();
   for (const [paragraphId, page] of paragraphStartPages(pages, wanted)) {
-    const source = page.pageFieldSource;
-    hosts.set(paragraphId, {
-      pageNumber: source?.pageNumber ?? page.index + 1,
-      ...(source?.format ? { format: source.format } : {}),
-    });
+    hosts.set(paragraphId, pageRefHost(page));
   }
   let token = '';
   for (const [paragraphId, host] of hosts) {
@@ -609,7 +624,7 @@ function substituteBodyPageFieldLine(
       // The target never placed (deleted target, or a bookmark in furniture): keep the cache.
       const hostPage = pageRefs?.hosts.get(pageRef.targetParagraphId);
       if (!hostPage) continue;
-      const computed = formatPageNumber(hostPage.pageNumber, hostPage.format);
+      const computed = formatPageRef(hostPage, pageRef);
       if (computed.length === 0) continue;
       const live = pageRefCalibrationVerdict(
         pageRef.calibration,

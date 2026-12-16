@@ -21,6 +21,7 @@
 // only ever with the sanitized projection, never with an authored target.
 
 import { isUnsupportedComponentTarget } from '../output/unsupported-elements.ts';
+import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import { caretAt, type SemanticLayout } from '@docx-editor.dev/core/layout';
 import { storyContentBox } from './surface-story-geometry.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
@@ -213,8 +214,19 @@ export function createSurfaceNavigation(deps: NavigationDeps): SurfaceNavigation
     return true;
   };
 
+  // A REF or PAGEREF link (ECMA-376 Part 1, 17.16.5.51 and 17.16.5.45)
+  // should take the user to the bookmark that supplied the result. Keep
+  // exact jumps cheap. Build aliases only for the first miss in an index.
+  const aliases = (index: BookmarkIndex) => bookmarkNameLookup(index);
+  const byIndex = new WeakMap<BookmarkIndex, ReturnType<typeof aliases>>();
   const goToBookmark = (name: string): boolean => {
-    const anchor = deps.bookmarks().get(name);
+    const index = deps.bookmarks();
+    let anchor = index.get(name);
+    if (!anchor) {
+      let lookup = byIndex.get(index);
+      if (!lookup) byIndex.set(index, (lookup = aliases(index)));
+      anchor = lookup(name)?.value;
+    }
     if (!anchor) return false;
     // A bookmark in front of a leading page break lands on the text after the break. Only the
     // position goes on: the bookmark record also carries its name, which a caret must not.

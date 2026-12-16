@@ -1,16 +1,9 @@
-// REF cross-reference fields (§17.16.5.45): live results from the bookmark target and the
+// REF cross-reference fields (§17.16.5.51): live results from the bookmark target and the
 // resolved numbering, so a reference tracks its section instead of painting a stale cache.
 //
-// The instruction is attacker-controlled and NEVER executes. Recognition is one bounded,
-// quote-aware tokenize pass over a length-capped string; anything outside the supported
-// grammar — an unknown switch (`\p`, `\f`, `\d`, `\#`, …), a missing bookmark argument, an
-// over-long name — resolves to null and the field keeps painting its cached result exactly as
-// before. `\* MERGEFORMAT` is inert; `\h` only parses (navigation is not wired here). `\t`
-// suppresses the number's literal text (the template filter in `list-counters.ts` states the
-// delimiter rule). The same tokenizer also recognizes `NOTEREF <bookmark> [\h]` — the number
-// of the note whose reference mark sits inside the bookmark, resolved by `field-noteref.ts`
-// through the painter's own numbering; its `\p` / `\f` switches stay out of the grammar on
-// purpose, so such fields keep their cache.
+// field-ref-parse.ts recognizes a bounded grammar. Unknown switches keep their
+// saved results. Instructions never execute. PAGEREF uses the target page at
+// finalize. NOTEREF reads its note number through field-noteref.ts.
 //
 // Resolution reads three story-derived inputs, all bounded:
 //   - bookmark name → target paragraph, indexed ONLY for referenced names (the index can never
@@ -20,7 +13,7 @@
 //     placeholder, so its marker (`(c)`) is not the number a reader cites; `\n` → the
 //     target's OWN level expansion (`(c)`, `(ii)`), which is what the cached values show
 //     for that switch;
-//   - a plain REF → the bookmarked text inside the target paragraph, length-capped.
+//   - a plain REF → bounded bookmark text with its case switch (§17.16.4.3.2).
 //
 // CALIBRATION — the document's own cached results are the oracle. The full-context join is
 // scheme-dependent in ways the composition cannot reproduce across every real numbering shape
@@ -58,6 +51,7 @@ import {
 } from './field-pageref-restore.ts';
 import { carriedPageRefCells, carriedVerdicts } from './field-ref-carry.ts';
 import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
+import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
 import {
   flattenContentControls,
   fldSimpleInstr,
@@ -66,6 +60,7 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
+import { formatRefText, sameReference, withPageRefFormat } from './field-ref-format.ts';
 import {
   bookmarkRangeText,
   fldSimpleCachedText,
@@ -597,25 +592,26 @@ function buildRefFieldContext(
       if (field.spec) referenced.add(field.spec.bookmark);
     }
   }
-  const targets = new Map<string, OoxmlElement>();
+  function* owners() {
+    for (const scan of blockScans) if (scan.bookmarkOwners) yield* scan.bookmarkOwners;
+  }
+  const targetOf = bookmarkNameLookup(owners(), referenced);
   // A page reference to a bookmark carried past break-only paragraphs names the page of the
   // text after them (`bookmarkPageParagraph`). Only PAGEREF reads it: REF text and number
   // switches keep the bookmark's own paragraph.
   const following = followingParagraphs(blocks);
   const pageTargets = new Map<string, OoxmlElement>();
   const pageTargetOf = (name: string): OoxmlElement | undefined => {
-    const owner = targets.get(name);
+    const owner = targetOf(name);
     if (!owner) return undefined;
-    let target = pageTargets.get(name);
-    if (!target) pageTargets.set(name, (target = bookmarkPageParagraph(owner, name, following)));
+    let target = pageTargets.get(owner.name);
+    if (!target)
+      pageTargets.set(
+        owner.name,
+        (target = bookmarkPageParagraph(owner.value, owner.name, following))
+      );
     return target;
   };
-  for (const scan of blockScans) {
-    if (!scan.bookmarkOwners) continue;
-    for (const [name, paragraph] of scan.bookmarkOwners) {
-      if (referenced.has(name) && !targets.has(name)) targets.set(name, paragraph);
-    }
-  }
 
   // AUTONUM prepass: one counter per kind, advanced in document order over the SAME scan (a
   // Map iterates in insertion order, and note stories joined after the body). Computed before
@@ -643,14 +639,15 @@ function buildRefFieldContext(
     const mods = refSpecModifiersOf(spec);
     // A PAGEREF value is pagination's to compute — it must never resolve as bookmark text.
     if (mods.pageRef) return null;
-    const target = targets.get(spec.bookmark);
-    if (!target) return null;
+    const owner = targetOf(spec.bookmark);
+    if (!owner) return null;
+    const target = owner.value;
     if (mods.noteRef) {
       // NOTEREF: the display number of the note whose reference mark sits inside the
       // bookmark. The index derives through the painter's own numbering path; a pass with
       // no numbering input (a story laid out without notes) keeps the cache.
       if (noteNumbering === undefined) return null;
-      const referenceNodeId = firstNoteReferenceIdInBookmark(target, spec.bookmark);
+      const referenceNodeId = firstNoteReferenceIdInBookmark(target, owner.name);
       if (referenceNodeId === null) return null;
       return noteRefMarkIndex(blocks, noteNumbering).get(referenceNodeId) ?? null;
     }
@@ -674,8 +671,10 @@ function buildRefFieldContext(
     // `\t` on a plain REF would filter the bookmarked TEXT, which has no counter template to
     // filter against — cached fallback, the pre-existing degradation for that shape.
     if (mods.suppressNonDelimiterText) return null;
-    const text = bookmarkRangeText(target, spec.bookmark);
-    return text.length > 0 ? text : null;
+    const text = bookmarkRangeText(target, owner.name);
+    if (!text || (mods.textCase && text.length >= MAX_REF_TEXT_CHARS)) return null;
+    const result = formatRefText(text, mods.textCase);
+    return result.length <= MAX_REF_TEXT_CHARS ? result : null;
   };
 
   const computedValues = new Map<string, string | null>();
@@ -683,7 +682,8 @@ function buildRefFieldContext(
     // The modifier singletons join the key, so `REF x \w`, `REF x \w \t` and `NOTEREF x`
     // never share a computed value.
     const mods = refSpecModifiersOf(spec);
-    const modKey = `${mods.suppressNonDelimiterText ? 't' : ''}${mods.noteRef ? 'x' : ''}`;
+    const modKey =
+      mods.textCase ?? `${mods.suppressNonDelimiterText ? 't' : ''}${mods.noteRef ? 'x' : ''}`;
     const key = `${spec.numberSwitch ?? '-'}${modKey}\u0000${spec.bookmark}`;
     if (computedValues.has(key)) return computedValues.get(key) ?? null;
     const value = resolve(spec);
@@ -734,16 +734,21 @@ function buildRefFieldContext(
       if (refSpecModifiersOf(field.spec).pageRef) {
         const target = pageTargetOf(field.spec.bookmark);
         if (target) {
-          let cell = pageRefCells.get(field.anchorId);
+          const cellKey =
+            field.anchorId + '\u0000' + (refSpecModifiersOf(field.spec).pageFormat ?? '');
+          let cell = pageRefCells.get(cellKey);
           if (cell === undefined && pageRefCells.size < MAX_REF_VERDICTS) {
             cell = Object.freeze({});
-            pageRefCells.set(field.anchorId, cell);
+            pageRefCells.set(cellKey, cell);
           }
           if (cell !== undefined) {
             pageRefByAnchor.set(field.anchorId, {
               spec: field.spec,
               projection: withPageRefResultTexts(
-                { targetParagraphId: target.id, cached: field.cached, calibration: cell },
+                withPageRefFormat(
+                  { targetParagraphId: target.id, cached: field.cached, calibration: cell },
+                  field.spec
+                ),
                 field.texts
               ),
             });
@@ -757,7 +762,7 @@ function buildRefFieldContext(
       const computed = computedOf(field.spec);
       // Keyed by the cache as well: a result written through the editing API is a new authored
       // cache, so it calibrates afresh and paints when the computed value does not reproduce it.
-      const verdictKey = `${field.anchorId}\u0000${field.cached}`;
+      const verdictKey = `${field.anchorId}\u0000${refSpecModifiersOf(field.spec).textCase ?? ''}\u0000${field.cached}`;
       let verdict = verdicts.get(verdictKey);
       if (verdict === undefined) {
         verdict =
@@ -790,29 +795,14 @@ function buildRefFieldContext(
     liveValueOf: (anchorId, spec) => {
       const entry = liveByAnchor.get(anchorId);
       if (!entry || entry.live === null) return null;
-      // The projection parsed the same instruction this scan did; a disagreement means the
-      // anchor id names some other field now — fail to the cache. Modifiers are frozen
-      // singletons, so identity compares them.
-      if (
-        entry.spec.bookmark !== spec.bookmark ||
-        entry.spec.numberSwitch !== spec.numberSwitch ||
-        refSpecModifiersOf(entry.spec) !== refSpecModifiersOf(spec)
-      ) {
-        return null;
-      }
+      if (!sameReference(entry.spec, spec)) return null;
       return entry.live;
     },
     autonumValueOf: (anchorId) => autonumByAnchor.get(anchorId) ?? null,
     pageRefProjectionOf: (anchorId, spec) => {
       const entry = pageRefByAnchor.get(anchorId);
       if (!entry) return null;
-      // Same agreement rule as liveValueOf: the anchor must still name this instruction.
-      if (
-        entry.spec.bookmark !== spec.bookmark ||
-        refSpecModifiersOf(entry.spec) !== refSpecModifiersOf(spec)
-      ) {
-        return null;
-      }
+      if (!sameReference(entry.spec, spec)) return null;
       return entry.projection;
     },
   };
@@ -837,9 +827,7 @@ export function refFieldComputedValue(
   spec: RefFieldSpec
 ): string | null {
   const entry = computedByContext.get(context)?.get(anchorId);
-  if (!entry || entry.spec.bookmark !== spec.bookmark) return null;
-  if (entry.spec.numberSwitch !== spec.numberSwitch) return null;
-  return refSpecModifiersOf(entry.spec) === refSpecModifiersOf(spec) ? entry.live : null;
+  return entry && sameReference(entry.spec, spec) ? entry.live : null;
 }
 
 /** LISTNUM display text by field anchor id, per context, off the public interface. */

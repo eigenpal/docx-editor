@@ -33,7 +33,7 @@ const FOOTER = `<w:ftr xmlns:w="${W}">${p(run('Page ') + field('PAGE', '1'))}</w
 const PAGE_BREAK = '<w:r><w:br w:type="page"/></w:r>';
 
 /** Four pages, each split by a page break, with one footer that holds a PAGE field. */
-function docx(): Uint8Array {
+function docx(footer = FOOTER): Uint8Array {
   const body = ['One', 'Two', 'Three', 'Four']
     .map((text, index) => p(run(text) + (index < 3 ? PAGE_BREAK : '')))
     .join('');
@@ -50,7 +50,7 @@ function docx(): Uint8Array {
       `<Relationships xmlns="${REL}">` +
         `<Relationship Id="rIdF" Type="${R}/footer" Target="footer1.xml"/></Relationships>`
     ),
-    'word/footer1.xml': strToU8(FOOTER),
+    'word/footer1.xml': strToU8(footer),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr>` +
         '<w:footerReference w:type="default" r:id="rIdF"/></w:sectPr></w:body></w:document>'
@@ -64,10 +64,10 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function mount(): DocxEditorInstance {
+function mount(footer = FOOTER): DocxEditorInstance {
   const container = document.createElement('div');
   document.body.appendChild(container);
-  const editor = createDocxEditor({ container, document: docx() });
+  const editor = createDocxEditor({ container, document: docx(footer) });
   mounted.push(editor);
   return editor;
 }
@@ -224,4 +224,18 @@ test('a right-click at the footer field of another page moves the open footer th
   expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
   expect(caretPage()).toBe('3');
   expect(paintedFooter(3)).toContain('Page 4');
+});
+
+// fldLock (ST_OnOff §22.9.2.7) on fldChar (CT_FldChar §17.16.18) preserves the
+// stored PAGE (§17.16.5.44) even when the footer appears on a later page.
+test('a locked footer keeps its page number and refuses an update on that page', async () => {
+  const editor = mount(
+    FOOTER.replace('w:fldCharType="begin"', 'w:fldCharType="begin" w:fldLock="true"')
+  );
+  const before = caretInFooter(editor, 2, FIELD_AT + 1);
+  expect(paintedFooter(2)).toContain('Page 1');
+  expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'locked' });
+  expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'locked' });
+  expect(editor.surface!.state().selection).toEqual(before);
+  expect(await footerXml(editor)).toContain('w:fldLock="true"');
 });

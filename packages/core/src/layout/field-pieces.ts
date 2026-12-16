@@ -603,6 +603,7 @@ export interface PendingFieldProjection {
    * verdict for the same field however either walk collected its cached text.
    */
   beginId: string;
+  locked: boolean;
   /** True when this pending field is a well-formed atomic unit (begin will close). */
   atomic: boolean;
   /** True when this closed FORMTEXT field exposes its authored result as ordinary text. */

@@ -1,7 +1,8 @@
-// Update fields: write the value the engine computes into the cached result of REF
-// (ECMA-376 Part 1, §17.16.5.51), NOTEREF (§17.16.5.40), and PAGEREF (§17.16.5.45) fields,
-// after a `w:fldChar` separate (`CT_FldChar`, §17.16.18) or inside a `w:fldSimple`
-// (`CT_SimpleField`, §17.16.19). The field instruction is read and never executed.
+// Update the saved results of REF, NOTEREF, PAGEREF, and body SEQ fields
+// (ECMA-376 Part 1, 17.16.5.51, 17.16.5.40, 17.16.5.45, and 17.16.5.56).
+// Write runs and text (w:r CT_R, w:t CT_Text, Part 1, 17.3.2.25 and 17.3.3.31)
+// after fldChar separate or inside fldSimple (CT_FldChar and CT_SimpleField,
+// Part 1, 17.16.18 and 17.16.19). Never execute instrText (CT_Text, Part 1, 17.16.23).
 //
 // Paint already shows a computed value when it reproduces the saved one. A saved result that
 // the computed value does not reproduce stays on the page until the user asks for an update:
@@ -38,9 +39,11 @@ import { fieldsInParagraph } from '../automation/fields.ts';
 import {
   pageRefPageNumbersFromLayout,
   planFieldUpdates,
+  provisionalPageRefNumbers,
   type FieldUpdateSelection,
   type RefFieldRefreshOptions,
 } from '../layout/field-ref-refresh.ts';
+import { isBodyUpdateCode } from '../layout/field-body-update.ts';
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
 import { matchAllowlistedPageField } from '../layout/field-instruction.ts';
 import { readWithoutDirtyFields } from '../store/package/ooxml-read-metadata.ts';
@@ -68,7 +71,7 @@ export interface FieldUpdateRefusal {
 /** What chrome shows about field updates. */
 export interface FieldUpdateState {
   /**
-   * The selection touches a REF, NOTEREF, or PAGEREF field, or a page-number field of the open
+   * The selection touches a REF, NOTEREF, PAGEREF, or SEQ field, or a page-number field of the open
    * header or footer.
    */
   readonly atSelection: boolean;
@@ -82,6 +85,7 @@ export interface FieldUpdateState {
 export const NO_FIELD_AT_SELECTION = 'there is no field to update at the selection';
 export const NO_FIELD_IN_DOCUMENT = 'the document has no field to update';
 export const FIELD_NOT_COMPUTABLE = 'the editor cannot compute the result of this field';
+const FIELD_BOOKMARK_MISSING = 'the editor cannot find the bookmark for this field';
 export const FIELD_PROTECTED = 'the field is in protected content';
 export const FIELD_LOCKED = 'the field is locked against updates';
 export const FIELD_UPDATE_SUGGESTING =
@@ -110,6 +114,7 @@ export interface SurfaceFieldUpdateOps {
 }
 
 export interface FieldUpdateDeps {
+  readonly notice: { handled: boolean };
   readonly session: TreeDocxSessionView;
   /** Land typing that waits in the buffer, so the update reads the selection after it. */
   readonly flushPendingInput: () => void;
@@ -149,19 +154,19 @@ const STATE_NONE: FieldUpdateState = Object.freeze({ atSelection: false, request
 const STATE_AT: FieldUpdateState = Object.freeze({ atSelection: true, requested: false });
 
 /** Whether a field instruction is one this update supports. */
-function supported(code: string): boolean {
-  return parseRefInstruction(code) !== null;
+function supported(code: string, body: boolean): boolean {
+  return parseRefInstruction(code) !== null || (body && isBodyUpdateCode(code));
 }
 
-/** A REF, NOTEREF, or PAGEREF instruction, supported or not. Linear: one anchored token. */
-const REF_FAMILY = /^\s*(?:REF|NOTEREF|PAGEREF)(?:\s|$)/i;
+/** A REF, NOTEREF, PAGEREF, or SEQ instruction, supported or not. Linear: one anchored token. */
+const UPDATE_FAMILY = /^\s*(?:REF|NOTEREF|PAGEREF|SEQ)(?:\s|$)/i;
 
 interface FieldsInRange {
   /** The supported, unlocked fields by paragraph. */
   readonly fields: ReadonlyMap<string, ReadonlySet<string>>;
   /** Supported fields with `w:fldLock`, which an update never writes. */
   readonly locked: number;
-  /** REF-family fields the update cannot compute: other switches, or another story. */
+  /** Reference and sequence fields the update cannot compute: other switches, or another story. */
   readonly unsupported: number;
   /**
    * Page-number fields of a header or footer that paint their value live on each page. An
@@ -177,7 +182,7 @@ function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'f
   return !!begin && fieldOnOffAttribute(begin, attribute) === true;
 }
 
-/** The REF-family fields of the paragraphs a selection covers. */
+/** The reference and sequence fields of the paragraphs a selection covers. */
 function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
   const scope = deps.storyScope();
   const part = readStoryPart(deps.session, scope);
@@ -196,6 +201,7 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
   const to = ids.indexOf(end.paragraphId);
   if (from < 0 || to < from) return NO_FIELDS;
   const found = new Map<string, Set<string>>();
+  let body: boolean | undefined;
   let locked = 0;
   let unsupported = 0;
   let live = 0;
@@ -205,11 +211,22 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
       if (paragraphId === start.paragraphId && field.end < start.offset) continue;
       if (paragraphId === end.paragraphId && field.start > end.offset) continue;
-      if (!REF_FAMILY.test(field.code)) {
-        if (scope.kind === 'headerFooter' && matchAllowlistedPageField(field.code)) live += 1;
+      if (!UPDATE_FAMILY.test(field.code)) {
+        if (scope.kind === 'headerFooter' && matchAllowlistedPageField(field.code)) {
+          if (field.locked) locked += 1;
+          else live += 1;
+        }
         continue;
       }
-      if (!computable || !supported(field.code)) unsupported += 1;
+      if (
+        !computable ||
+        (!parseRefInstruction(field.code) &&
+          !(
+            isBodyUpdateCode(field.code) &&
+            (body ??= scope.kind === 'body' && !textboxStoryParagraphIds(part, start.paragraphId))
+          ))
+      )
+        unsupported += 1;
       else if (field.locked) locked += 1;
       else {
         let set = found.get(paragraphId);
@@ -223,10 +240,11 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
 
 /** What the body and note stories hold, memoized per story revisions. */
 interface DocumentFields {
-  /** A REF, NOTEREF, or PAGEREF field, supported or not. */
+  /** A REF, NOTEREF, PAGEREF, or SEQ field, supported or not. */
   readonly any: boolean;
   /** A field this update supports. */
   readonly supported: boolean;
+  readonly unlocked: boolean;
 }
 /** Body, footnote, and endnote revisions: a key that changes when any of the three changes. */
 function storiesKey(session: TreeDocxSessionView): string {
@@ -239,6 +257,8 @@ function storiesKey(session: TreeDocxSessionView): string {
 function planRefusal(selection: FieldUpdateSelection): FieldUpdateRefusal | null {
   const { found, locked, fieldLocked, uncomputable } = selection;
   if (found === 0) return null;
+  if (selection.missingBookmarks === found)
+    return { code: 'unsupported', reason: FIELD_BOOKMARK_MISSING };
   if (locked === found) return { code: 'locked', reason: FIELD_PROTECTED };
   if (fieldLocked === found) return { code: 'locked', reason: FIELD_LOCKED };
   return uncomputable + locked + fieldLocked === found
@@ -249,7 +269,6 @@ function planRefusal(selection: FieldUpdateSelection): FieldUpdateRefusal | null
 export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps {
   const { session } = deps;
   let requested: boolean | undefined;
-  let handled = false;
   // Per loaded document, not shared: a reload of another asking document then moves the
   // snapshot, so chrome that keys on the document sees the new one.
   const STATE_REQUESTED: FieldUpdateState = Object.freeze({ atSelection: false, requested: true });
@@ -271,19 +290,22 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     }
     let any = false;
     let isSupported = false;
+    let unlocked = false;
     for (const [story, ids, skipToc] of stories) {
       for (const paragraphId of ids) {
         if (skipToc && inBodyToc(story, paragraphId)) continue;
         for (const field of fieldsInParagraph(story, paragraphId)) {
-          if (!REF_FAMILY.test(field.code)) continue;
+          if (!UPDATE_FAMILY.test(field.code)) continue;
           any = true;
-          if (supported(field.code)) isSupported = true;
+          if (!supported(field.code, skipToc)) continue;
+          isSupported = true;
+          if (!field.locked) unlocked = true;
         }
-        if (isSupported) break;
+        if (unlocked) break;
       }
-      if (isSupported) break;
+      if (unlocked) break;
     }
-    const found = Object.freeze({ any, supported: isSupported });
+    const found = Object.freeze({ any, supported: isSupported, unlocked });
     documentFields = { key, fields: found };
     return found;
   }
@@ -310,19 +332,20 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       )
     )
       return (requested = true);
-    if (all) return (requested = documentFieldsOf().supported);
+    if (all) return (requested = documentFieldsOf().unlocked);
     const pkg = session.currentPackage();
-    const stories: [OoxmlPart, readonly string[]][] = [];
-    if (!clean) stories.push([part, session.paragraphIds()], [part, textboxParagraphIds(part)]);
+    const stories: [OoxmlPart, readonly string[], boolean][] = [];
+    if (!clean)
+      stories.push([part, session.paragraphIds(), true], [part, textboxParagraphIds(part), false]);
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
       if (notesPart && !readWithoutDirtyFields(notesPart.root))
-        stories.push([notesPart, paragraphIdsOf(notesPart)]);
+        stories.push([notesPart, paragraphIdsOf(notesPart), false]);
     }
-    requested = stories.some(([story, ids]) =>
+    requested = stories.some(([story, ids, body]) =>
       ids.some((paragraphId) =>
         fieldsInParagraph(story, paragraphId).some((field) => {
-          if (!supported(field.code)) return false;
+          if (field.locked || !supported(field.code, body)) return false;
           const anchor = findNode(story, field.fieldNodeId);
           return !!anchor && fieldOnOffAttribute(anchor, 'dirty') === true;
         })
@@ -399,7 +422,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     // Any page number: a PAGEREF whose target exists is computable once pagination is complete.
     planFieldUpdates(
       session.part(),
-      { ...deps.refreshOptions(), pageRefPageNumberOf: () => '1' },
+      { ...deps.refreshOptions(), pageRefPageNumberOf: provisionalPageRefNumbers },
       selection
     );
     planned = { key, refusal: planRefusal(selection) };
@@ -434,7 +457,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
     // Undo returns the selection the user had, for every write of the update.
     const before = deps.selectionMark();
-    const done = deps.commit(() => {
+    const update = () => {
       if (tocIds.length === 0) return writeFieldResults(scope, false, before);
       // One undo step: each table of contents refresh joins this group, and so do the fields.
       // A refresh that a write guard refuses is skipped, as a field the update cannot compute
@@ -445,10 +468,15 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       if (refreshed === 0 && !documentFieldsOf().supported) return false;
       const fields = writeFieldResults(scope, refreshed > 0, before);
       return refreshed > 0 || fields;
+    };
+    return deps.commit(() => {
+      const revision = session.packageRevision();
+      const done = update();
+      // Record the answer before the history group closes, including partial success.
+      if (scope === 'document' && (done || session.packageRevision() !== revision))
+        deps.notice.handled = true;
+      return done;
     });
-    // An update that changed the package answers the request, also when a part was refused.
-    if (done && scope === 'document') handled = true;
-    return done;
   }
 
   /**
@@ -461,13 +489,15 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     before: SelectionMark | null
   ): boolean {
     const selection = selectionFor(scope);
+    const layout = deps.layout();
     const plan = planFieldUpdates(
       session.part(),
       {
         ...deps.refreshOptions(),
-        pageRefPageNumberOf: pageRefPageNumbersFromLayout(deps.layout()),
+        pageRefPageNumberOf: pageRefPageNumbersFromLayout(layout),
       },
-      selection
+      selection,
+      layout
     );
     const groups: { scope: StoryScope; ops: readonly TreeDocOp[] }[] = [];
     if (plan.body) groups.push({ scope: BODY, ops: [plan.body] });
@@ -480,7 +510,6 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
         deps.refuse(nothing.reason);
         return false;
       }
-      if (scope === 'document') handled = true;
       return true;
     }
     // One undo step for every story the update writes: `deps.commit` holds the group.
@@ -491,7 +520,6 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
         return false;
       }
     }
-    if (scope === 'document') handled = true;
     return true;
   }
 
@@ -499,7 +527,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     const inRange = fieldsInRange(deps);
     const at =
       inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0 || inRange.live > 0;
-    const asks = !handled && requestedOnOpen();
+    const asks = !deps.notice.handled && requestedOnOpen();
     return at ? (asks ? STATE_BOTH : STATE_AT) : asks ? STATE_REQUESTED : STATE_NONE;
   }
 

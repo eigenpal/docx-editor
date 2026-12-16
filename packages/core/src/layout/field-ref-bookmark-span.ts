@@ -4,6 +4,8 @@
 // writes it only when the whole bookmarked range is in that paragraph.
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import { bookmarkNameLookup } from '../store/package/bookmark-names.ts';
+import { MAX_REF_BOOKMARK_NAME_CHARS } from './field-ref-parse.ts';
 import { wmlAttribute } from './field-ref-text.ts';
 
 /** Node budget for one paragraph's bookmark walk; a larger paragraph counts as not whole. */
@@ -13,18 +15,20 @@ const MAX_DEPTH = 16;
 /**
  * A predicate over bookmark names, read from `paragraphs` on first use. A name answers true
  * only when the first `w:bookmarkStart` with that name has its matching `w:bookmarkEnd` in
- * the same paragraph.
+ * the same paragraph. An absent start returns undefined, distinct from a spanning bookmark.
  */
 export function bookmarkInOneParagraph(
   paragraphs: () => Iterable<OoxmlElement>
-): (name: string) => boolean {
-  let whole: Map<string, boolean> | null = null;
+): (name: string) => boolean | undefined {
+  let lookup: ReturnType<typeof bookmarkNameLookup<boolean>> | undefined;
   return (name) => {
-    if (whole === null) {
-      whole = new Map();
+    if (!lookup) {
+      const whole = new Map<string, boolean>();
       for (const paragraph of paragraphs()) readParagraph(paragraph, whole);
+      lookup = bookmarkNameLookup(whole);
     }
-    return whole.get(name) === true;
+    const match = lookup(name);
+    return match === null ? false : match?.value;
   };
 }
 
@@ -43,7 +47,8 @@ function readParagraph(paragraph: OoxmlElement, whole: Map<string, boolean>): vo
     }
     if (node.kind === 'bookmarkStart') {
       const name = wmlAttribute(node, 'name');
-      if (name !== undefined) starts.push({ name, id: wmlAttribute(node, 'id') });
+      if (name && name.length <= MAX_REF_BOOKMARK_NAME_CHARS)
+        starts.push({ name, id: wmlAttribute(node, 'id') });
     } else if (node.kind === 'bookmarkEnd') {
       const id = wmlAttribute(node, 'id');
       if (id !== undefined) ends.add(id);

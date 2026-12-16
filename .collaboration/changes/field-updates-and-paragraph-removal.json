@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Some field updates left old text. A concurrent update could leave extra text in the next paragraph after deletion.",
+  "after": "Supported field updates write saved results. Deleting a complete plain field paragraph keeps the next paragraph intact.",
+  "reason": "Editors use existing field result writes and whole paragraph deletions. The shared format and offset rules stay unchanged. Each editor keeps its own notice state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/core/src/store/__tests__/field-result-whole-field.test.ts",
+    "packages/core/src/editor/__tests__/field-update-command.test.ts"
+  ],
+  "changeset": "formatted-field-results",
+  "migration": null
+}

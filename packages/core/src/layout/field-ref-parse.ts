@@ -6,6 +6,8 @@
 // quote-aware tokenize pass over a length-capped string; anything outside the supported
 // grammar resolves to null and the field keeps painting its cached result.
 
+import { MAX_NUMERIC_PICTURE_CHARS } from './field-numeric-picture.ts';
+import { generalFormatOf, type PageFieldNumberFormat } from './field-page-switches.ts';
 import { MAX_FIELD_INSTRUCTION_CHARS } from './field-instruction.ts';
 
 /** The common bookmark-name limit is 40; this is the fail-closed bound, not a fidelity claim. */
@@ -35,6 +37,9 @@ export interface RefSpecModifiers {
   readonly noteRef: boolean;
   /** The instruction was `PAGEREF`: paint the page number of the bookmark target's page. */
   readonly pageRef: boolean;
+  readonly textCase?: 'UPPER' | 'LOWER' | 'FIRSTCAP' | 'CAPS';
+  /** A number is the width of an all-zero picture. */
+  readonly pageFormat?: PageFieldNumberFormat | number;
 }
 const REF_MODS_NONE: RefSpecModifiers = Object.freeze({
   suppressNonDelimiterText: false,
@@ -56,6 +61,17 @@ const REF_MODS_PAGEREF: RefSpecModifiers = Object.freeze({
   noteRef: false,
   pageRef: true,
 });
+// Only four case names, the PAGE formats, and 1..64 zero positions can enter this map.
+// Keep identity comparison between the scan and projection without retaining document text.
+const formats = new Map<string | number, RefSpecModifiers>();
+function formatted(mods: RefSpecModifiers): RefSpecModifiers {
+  const key = mods.textCase ?? mods.pageFormat!;
+  const known = formats.get(key);
+  if (known) return known;
+  formats.set(key, Object.freeze(mods));
+  return mods;
+}
+
 const refSpecModifiers = new WeakMap<RefFieldSpec, RefSpecModifiers>();
 
 export function refSpecModifiersOf(spec: RefFieldSpec): RefSpecModifiers {
@@ -68,7 +84,7 @@ export function refSpecModifiersOf(spec: RefFieldSpec): RefSpecModifiers {
  * One linear pass, no regex over file-derived text. An unterminated quote fails the whole
  * parse (null) rather than guessing where the argument ends.
  */
-function tokenizeInstruction(collapsed: string): string[] | null {
+export function tokenizeInstruction(collapsed: string): string[] | null {
   const tokens: string[] = [];
   let index = 0;
   while (index < collapsed.length) {
@@ -93,8 +109,8 @@ function tokenizeInstruction(collapsed: string): string[] | null {
 }
 
 /**
- * Recognize `REF <bookmark> [\r|\w|\n] [\t] [\h] [\* MERGEFORMAT]` or
- * `NOTEREF <bookmark> [\h] [\* MERGEFORMAT]`, or null for anything else.
+ * Recognize REF with numbering or case switches, PAGEREF with a numeric format,
+ * and NOTEREF. All three accept a hyperlink switch and MERGEFORMAT.
  *
  * The keyword matches case-insensitively; the bookmark name keeps its authored case (it is a
  * lookup key into a Map, never an object property, so hostile names like `__proto__` are just
@@ -124,6 +140,7 @@ export function parseRefInstruction(raw: string): RefFieldSpec | null {
   let sawR = false;
   let sawW = false;
   let sawT = false;
+  let textCase: RefSpecModifiers['textCase'];
   let hyperlink = false;
   for (let index = 2; index < tokens.length; index += 1) {
     const token = tokens[index]!.toUpperCase();
@@ -132,14 +149,20 @@ export function parseRefInstruction(raw: string): RefFieldSpec | null {
     else if (token === '\\N') sawN = true;
     else if (token === '\\T') sawT = true;
     else if (token === '\\H') hyperlink = true;
-    else if (token === '\\*' && tokens[index + 1]?.toUpperCase() === 'MERGEFORMAT') index += 1;
-    else if (token === '\\*MERGEFORMAT') continue;
-    else return null;
+    else if (token.startsWith('\\*')) {
+      const arg = token === '\\*' ? tokens[++index]?.toUpperCase() : token.slice(2);
+      if (arg === 'MERGEFORMAT') continue;
+      if (textCase || (arg !== 'UPPER' && arg !== 'LOWER' && arg !== 'FIRSTCAP' && arg !== 'CAPS'))
+        return null;
+      textCase = arg;
+    } else return null;
   }
+  if (textCase && (sawN || sawR || sawW || sawT)) return null;
   // Several number switches in one instruction: `\n` outranks `\r` outranks `\w`. Real
   // documents write `\w \n \h` and cache the `\n`-shaped value; calibration guards the rest.
   const numberSwitch: RefFieldSpec['numberSwitch'] = sawN ? 'n' : sawR ? 'r' : sawW ? 'w' : null;
   const spec: RefFieldSpec = { bookmark, numberSwitch, hyperlink };
+  if (textCase) refSpecModifiers.set(spec, formatted({ ...REF_MODS_NONE, textCase }));
   if (sawT) refSpecModifiers.set(spec, REF_MODS_SUPPRESS);
   return spec;
 }
@@ -159,25 +182,38 @@ function parseNoteRefSwitches(tokens: readonly string[], bookmark: string): RefF
   return spec;
 }
 
-/**
- * The PAGEREF switch arm: `\h` inert, `\* MERGEFORMAT` inert, anything else fails closed.
- *
- * `\p` (the "above/below" relative form) is unrecognized ON PURPOSE — such a field keeps its
- * cached result, never a guessed position word. The value itself is a property of pagination,
- * so the projection paints the cache and marks the span for the document finalize pass
- * (`finalizePageFieldProjection`) to substitute the target's page number.
- */
+// ECMA-376 Part 1 PAGEREF §17.16.5.45, numeric switches §§17.16.4.2,
+// 17.16.4.3.1 (ST_NumberFormat §17.18.59). Only zero padding is supported
+// for pictures. Never silently turn another picture into an unformatted number.
 function parsePageRefSwitches(tokens: readonly string[], bookmark: string): RefFieldSpec | null {
   let hyperlink = false;
+  let pageFormat: RefSpecModifiers['pageFormat'];
   for (let index = 2; index < tokens.length; index += 1) {
-    const token = tokens[index]!.toUpperCase();
-    if (token === '\\H') hyperlink = true;
-    else if (token === '\\*' && tokens[index + 1]?.toUpperCase() === 'MERGEFORMAT') index += 1;
-    else if (token === '\\*MERGEFORMAT') continue;
-    else return null;
+    const token = tokens[index]!;
+    if (token.toUpperCase() === '\\H') {
+      hyperlink = true;
+      continue;
+    }
+    const kind = token.slice(0, 2);
+    if (kind !== '\\*' && kind !== '\\#') return null;
+    const arg = token.length === 2 ? tokens[++index] : token.slice(2);
+    if (!arg) return null;
+    if (kind === '\\*' && arg.toUpperCase() === 'MERGEFORMAT') continue;
+    if (pageFormat !== undefined) return null;
+    if (kind === '\\#') {
+      if (arg.length > MAX_NUMERIC_PICTURE_CHARS || !/^0+$/.test(arg)) return null;
+      pageFormat = arg.length;
+    } else {
+      const format = generalFormatOf(arg);
+      if (!format || format === 'instruction' || format === 'result') return null;
+      pageFormat = format;
+    }
   }
   const spec: RefFieldSpec = { bookmark, numberSwitch: null, hyperlink };
-  refSpecModifiers.set(spec, REF_MODS_PAGEREF);
+  refSpecModifiers.set(
+    spec,
+    pageFormat === undefined ? REF_MODS_PAGEREF : formatted({ ...REF_MODS_PAGEREF, pageFormat })
+  );
   return spec;
 }
 

@@ -21,6 +21,12 @@ describe('localizeDisabledReason', () => {
     expect(localizeDisabledReason('editor is not ready', t)).toBe('Localized editor state');
   });
 
+  test('explains why a missing bookmark leaves a field unchanged', () => {
+    expect(
+      localizeDisabledReason('the editor cannot find the bookmark for this field', createT(en))
+    ).toBe(en.disabledReason.fieldBookmarkMissing);
+  });
+
   test('preserves unknown engine diagnostics', () => {
     expect(localizeDisabledReason('custom refusal detail', createT(en))).toBe(
       'custom refusal detail'

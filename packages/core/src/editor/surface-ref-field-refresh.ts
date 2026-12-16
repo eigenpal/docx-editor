@@ -2,7 +2,6 @@
 
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import {
-  pageRefPageNumbersFromLayout,
   type NumberingIndex,
   type RevisionDisplayMode,
   type SemanticLayout,
@@ -10,6 +9,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import {
+  lazyPageRefNumbers,
   pageRefPaintedLiveFromLayout,
   planNoteRefFieldResultRefreshes,
   planRefFieldResultRefreshAsPainted,
@@ -47,13 +47,9 @@ export function refreshSurfaceRefFieldResults(input: {
 
   // The canonical layout is expensive and most documents contain no PAGEREF. Defer it until
   // the planner asks for its first target; ordinary REF-only saves never build it.
-  let filteredPageRefNumberOf: ((targetParagraphId: string) => string | null) | undefined;
-  const pageRefPageNumberOf = input.reviewerFilterActive
-    ? (targetParagraphId: string): string | null => {
-        filteredPageRefNumberOf ??= pageRefPageNumbersFromLayout(input.canonicalUnfilteredLayout());
-        return filteredPageRefNumberOf(targetParagraphId);
-      }
-    : pageRefPageNumbersFromLayout(input.layout);
+  const pageRefPageNumberOf = lazyPageRefNumbers(() =>
+    input.reviewerFilterActive ? input.canonicalUnfilteredLayout() : input.layout
+  );
   // The verdict each PAGEREF painted, read off the same pages the number comes from.
   let filteredPaintedLive: PageRefPaintedLive | undefined;
   const pageRefPaintedLive: PageRefPaintedLive = input.reviewerFilterActive

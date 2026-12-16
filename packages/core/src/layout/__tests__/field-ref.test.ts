@@ -94,7 +94,7 @@ describe('parseRefInstruction', () => {
     expect(parseRefInstruction('REF target \\f')).toBeNull();
     expect(parseRefInstruction('REF target \\d "-"')).toBeNull();
     expect(parseRefInstruction('REF target \\# 0.00')).toBeNull();
-    expect(parseRefInstruction('REF target \\* Upper')).toBeNull();
+    expect(parseRefInstruction('REF target \\* Unknown')).toBeNull();
     // Missing or malformed bookmark argument.
     expect(parseRefInstruction('REF')).toBeNull();
     expect(parseRefInstruction('REF \\r')).toBeNull();
@@ -102,8 +102,8 @@ describe('parseRefInstruction', () => {
     expect(parseRefInstruction('REF "unterminated')).toBeNull();
     // Other keywords are not this field.
     expect(parseRefInstruction('SEQ figure')).toBeNull();
-    // PAGEREF parses (its value defers to pagination finalize), but only `\h` and the inert
-    // `\* MERGEFORMAT` are in its grammar — `\p` keeps the cache.
+    // PAGEREF parses (its value defers to pagination finalize), including `\h` and the inert
+    // `\* MERGEFORMAT` — `\p` keeps the cache.
     expect(parseRefInstruction('PAGEREF _Ref1 \\h')?.bookmark).toBe('_Ref1');
     expect(parseRefInstruction('PAGEREF _Ref1 \\p')).toBeNull();
     // Over the shared instruction cap fails closed.

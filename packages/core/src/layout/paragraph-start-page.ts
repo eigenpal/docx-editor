@@ -140,15 +140,15 @@ export function pastLeadingBreaks(
  */
 export function paragraphStartPages(
   pages: readonly PageRecord[],
-  wanted: ReadonlySet<string>
+  wanted?: ReadonlySet<string>
 ): ReadonlyMap<string, PageRecord> {
   const textStarts = leadingBreakTextStarts(pages);
   const result = new Map<string, PageRecord>();
   for (const page of pages) {
-    if (result.size >= wanted.size) break;
+    if (wanted && result.size >= wanted.size) break;
     for (const fragment of paragraphFragmentsOf(page)) {
       const id = fragment.paragraphId;
-      if (!wanted.has(id) || result.has(id)) continue;
+      if ((wanted && !wanted.has(id)) || result.has(id)) continue;
       // Skip the break-only fragments in front of the text.
       const textStart = textStarts.get(id);
       if (textStart && fragment.fragmentIndex < textStart.fragmentIndex) continue;

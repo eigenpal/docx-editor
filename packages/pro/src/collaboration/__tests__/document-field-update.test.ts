@@ -15,8 +15,9 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { strFromU8, unzipSync } from 'fflate';
-import { Awareness } from 'y-protocols/awareness';
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { caretAt } from '@docx-editor.dev/core/layout';
 import {
   canonicalOoxmlFingerprint,
   readOoxmlPackage,
@@ -72,7 +73,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, bytes: Uint8Array = fi
     ydoc.destroy();
   };
   opened.push(destroy);
-  return { ydoc, editor, container, destroy };
+  return { ydoc, awareness, session: room.session, editor, container, destroy };
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
@@ -363,4 +364,205 @@ test('a peer that reconnects after a target move, a save, and an undo agrees', a
   expect(xml).toContain('<w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>');
   sync(a, b);
   expect([painted(a), painted(b)]).toEqual(['1', '1']);
+});
+
+const formattedRefs = zipDocument(
+  para(run('See ') + refField('TARGET \\*Upper \\h', 'stale title')) +
+    para(run('Page ') + refField('target \\* roman', 'stale page').replace(' REF ', ' PAGEREF ')) +
+    '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:bookmarkStart w:id="1" w:name="Target"/>' +
+    run('Blue port') +
+    '<w:bookmarkEnd w:id="1"/></w:p>' +
+    para(run('Body words')) +
+    para(refField('Target \\p', 'prior label')) +
+    para(refField('Target \\p', 'prior page label').replace(' REF ', ' PAGEREF '))
+);
+
+test('a remote selection follows the width of a formatted reference through update and undo', async () => {
+  const bytes = zipDocument(
+    para(run('See ') + refField('Target \\* Upper', 'x') + run(' here')) +
+      para(
+        '<w:bookmarkStart w:id="1" w:name="Target"/>' +
+          run('outer harbor') +
+          '<w:bookmarkEnd w:id="1"/>'
+      )
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  const surface = b.editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  surface.setSelection({ anchor: { paragraphId, offset: 4 }, head: { paragraphId, offset: 5 } });
+  applyAwarenessUpdate(
+    a.awareness,
+    encodeAwarenessUpdate(b.awareness, [b.awareness.clientID]),
+    'relay'
+  );
+  const remoteWidth = () => {
+    const [range] = a.session.remoteSelections();
+    expect(range).toMatchObject({ actorId: 'Bob', anchor: { offset: 4 }, head: { offset: 5 } });
+    const layout = a.editor.surface!.layout();
+    const start = caretAt(layout, {
+      paragraphId: range!.anchor.nodeId,
+      offset: range!.anchor.offset,
+    });
+    const end = caretAt(layout, { paragraphId: range!.head.nodeId, offset: range!.head.offset });
+    return end!.x - start!.x;
+  };
+  const before = remoteWidth();
+  expect(before).toBeGreaterThan(0);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  const after = remoteWidth();
+  expect(after).toBeGreaterThan(before);
+  expect(surface.state().selection).toMatchObject({ anchor: { offset: 4 }, head: { offset: 5 } });
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(remoteWidth()).toBe(before);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(remoteWidth()).toBe(after);
+});
+
+test('formatted references converge on update, undo, redo, reconnect and reopen', async () => {
+  const a = await peer('Alice', undefined, formattedRefs);
+  const b = await peer('Bob', a);
+  caret(a, 0, 5);
+  caret(b, 3, 4);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: ' more' }).ok).toBe(true);
+  sync(a, b);
+  const updated = await converged(a, b);
+  expect(updated).toContain('BLUE PORT');
+  expect(updated).toContain('>ii<');
+  expect(updated).toContain('>above<');
+  expect(updated).toContain('Body more words');
+  const late = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  sync(a, late);
+  const previous = await converged(b, late);
+  expect(previous).toContain('stale page');
+  expect(previous).toContain('prior label');
+  expect(previous).toContain('prior page label');
+  expect(await converged(a, b)).toContain('stale title');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('>ii<');
+  const reopened = await peer('Dave', undefined, new Uint8Array(await a.editor.save()));
+  const saved = await converged(a, reopened);
+  expect(saved).toContain('BLUE PORT');
+  expect(saved.match(/>above</g)).toHaveLength(2);
+});
+
+test('a concurrent deletion removes the formatted field without losing the other result', async () => {
+  const a = await peer('Alice', undefined, formattedRefs);
+  const b = await peer('Bob', a);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  const surface = b.editor.surface!;
+  const ids = surface.session.paragraphIds();
+  surface.setSelection({
+    anchor: { paragraphId: ids[0]!, offset: 0 },
+    head: { paragraphId: ids[1]!, offset: 0 },
+  });
+  expect(b.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+  sync(a, b);
+  const result = await converged(a, b);
+  expect(result).not.toContain('BLUE PORT');
+  expect(result).not.toContain('stale title');
+  expect(result).toContain('>ii<');
+});
+
+test('caption updates in a shared body support one undo, redo, and a late join', async () => {
+  const caption = (code: string, result: string) =>
+    para(refField(code, result).replace(' REF ', ' SEQ '));
+  const bytes = zipDocument(
+    caption('Figure', 'old1') +
+      caption('Figure \\r 5', 'old2') +
+      caption('Figure \\* ROMAN', 'old3') +
+      para(run('Body words'))
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  caret(b, 3, 4);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(b.editor.exec({ type: 'insertText', text: ' more' }).ok).toBe(true);
+  sync(a, b);
+  const result = await converged(a, b);
+  expect(result).toContain('>VI<');
+  expect(result).toContain('Body more words');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('old3');
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  const joiner = await peer('Cara', stored(Y.encodeStateAsUpdate(a.ydoc)));
+  expect(await converged(b, joiner)).toContain('>VI<');
+});
+
+// fldLock (ST_OnOff §22.9.2.7) on fldChar (CT_FldChar §17.16.18) and
+// fldSimple (CT_SimpleField §17.16.19) freezes the result, even when a peer
+// changes a bookmark after the first layout found matching text.
+test('a field update after a remote bookmark edit preserves locked results for both editors', async () => {
+  const locked = refField('Target', 'port').replace(
+    'w:fldCharType="begin"',
+    'w:fldCharType="begin" w:fldLock="true"'
+  );
+  const bytes = zipDocument(
+    para(`<w:bookmarkStart w:id="1" w:name="Target"/>${run('port')}<w:bookmarkEnd w:id="1"/>`) +
+      para(run('Fixed ') + locked) +
+      para(
+        run('Simple ') +
+          '<w:fldSimple w:instr="REF Target" w:fldLock="1">' +
+          run('port') +
+          '</w:fldSimple>'
+      ) +
+      para(run('Live ') + refField('Target', 'port'))
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  caret(b, 0, 1);
+  expect(b.editor.exec({ type: 'insertText', text: 'assp' }).ok).toBe(true);
+  sync(a, b);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  const check = (client: Peer) => {
+    client.editor.surface!.layout();
+    const text = client.container.querySelector('.docx-pages')!.textContent!;
+    expect(text).toContain('Fixed port');
+    expect(text).toContain('Simple port');
+    expect(text).toContain('Live passport');
+  };
+  check(a);
+  check(b);
+  const xml = await converged(a, b);
+  expect(xml.match(/>port</g)).toHaveLength(2);
+  const reopened = await peer('Carol', undefined, new Uint8Array(await a.editor.save()));
+  check(reopened);
+});
+
+// The open request is local, even when both editors share the updated field result.
+test('undo and redo of a shared update restore only the acting editor’s notice', async () => {
+  const bytes = zipDocument(
+    para(`<w:bookmarkStart w:id="1" w:name="Target"/>${run('Bookmark')}<w:bookmarkEnd w:id="1"/>`) +
+      para(
+        refField('Target', 'saved').replace(
+          'w:fldCharType="begin"',
+          'w:fldCharType="begin" w:dirty="1"'
+        )
+      )
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a);
+  const requests = () => [a, b].map(({ editor }) => editor.snapshot().fieldUpdate?.requested);
+  expect(requests()).toEqual([true, true]);
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  sync(a, b);
+  expect(requests()).toEqual([false, true]);
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).toContain('>saved<');
+  expect(requests()).toEqual([true, true]);
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  expect(await converged(a, b)).not.toContain('>saved<');
+  expect(requests()).toEqual([false, true]);
 });

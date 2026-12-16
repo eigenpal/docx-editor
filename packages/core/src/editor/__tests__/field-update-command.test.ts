@@ -467,11 +467,33 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  test('a missing bookmark has its own update message and keeps the saved result', async () => {
+    for (const code of [
+      'REF Missing',
+      'PAGEREF Missing \\* roman',
+      'REF Missing \\p',
+      'NOTEREF Missing',
+    ]) {
+      const editor = mount(docx(p(field(code, 'Stored value'))));
+      caretIn(editor, 0, 1);
+      const reason = {
+        ok: false,
+        code: 'unsupported',
+        reason: 'the editor cannot find the bookmark for this field',
+      };
+      expect(editor.can({ type: 'updateFields' })).toMatchObject(reason);
+      expect(editor.exec({ type: 'updateFields' })).toMatchObject(reason);
+      expect(await xmlOf(editor)).toContain('Stored value');
+      expect(editor.snapshot().canUndo).toBe(false);
+      editor.destroy();
+    }
+  });
+
   test('names a REF with an unsupported switch as a field it cannot compute', () => {
     const editor = mount(
       docx(
         p(bookmarked('Target', 'New title')) +
-          p(`${run('See ')}${field('REF Target \\p', 'above')}`)
+          p(`${run('See ')}${field('REF Target \\f', 'unavailable')}`)
       )
     );
     caretIn(editor, 1, 5);
@@ -505,6 +527,26 @@ describe('update requested on open', () => {
     editor.exec({ type: 'updateFields', scope: 'document' });
     expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
     expect(await xmlOf(editor)).toContain('New title</w:t></w:r><w:r><w:fldChar');
+    editor.destroy();
+  });
+
+  test('only undo of the document update restores the notice and redo closes it', () => {
+    const editor = mount(docx(STALE_REF, '<w:updateFields w:val="true"/>'));
+    const requested = () => editor.snapshot().fieldUpdate?.requested;
+    caretIn(editor, 1, 5);
+    expect(editor.exec({ type: 'updateFields' }).ok).toBe(true);
+    expect(requested()).toBe(true);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    expect(requested()).toBe(false);
+    caretIn(editor, 0, 1);
+    expect(editor.exec({ type: 'insertText', text: 'a' }).ok).toBe(true);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(requested()).toBe(false);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(requested()).toBe(true);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(requested()).toBe(false);
     editor.destroy();
   });
 
@@ -547,6 +589,398 @@ describe('update requested on open', () => {
   test('a document without the request reports none', () => {
     const editor = mount(docx(STALE_REF));
     expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
+    editor.destroy();
+  });
+});
+
+// ECMA-376 Part 1 REF §17.16.5.51 and PAGEREF §17.16.5.45. A simple
+// field (CT_SimpleField §17.16.19) and a complex field (CT_FldChar §17.16.18,
+// CT_Text §17.16.23) use the same result formatting.
+describe('cross-reference result formats', () => {
+  test('case changes affect only the requested result and survive one undo and redo', async () => {
+    const source = '«école BLEUE»';
+    const cases = [
+      ['Upper', '«ÉCOLE BLEUE»'],
+      ['Lower', '«école bleue»'],
+      ['FirstCap', '«École BLEUE»'],
+      ['Caps', '«École Bleue»'],
+    ] as const;
+    const editor = mount(
+      docx(
+        p(bookmarked('Target', source)) +
+          cases
+            .map(([name]) => p(field('REF Target \\* ' + name + ' \\h \\* MERGEFORMAT', 'old')))
+            .join('') +
+          p(
+            '<w:fldSimple w:instr="ref &quot;Target&quot; \\*upper">' +
+              run('old') +
+              '</w:fldSimple>'
+          )
+      )
+    );
+    caretIn(editor, 1, 1);
+    expect(editor.can({ type: 'updateFields' }).ok).toBe(true);
+    expect(editor.exec({ type: 'updateFields' }).ok).toBe(true);
+    expect((await xmlOf(editor)).match(/>old</g)).toHaveLength(4);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    expect(xml).toContain(source);
+    for (const [, value] of cases) expect(xml).toContain(value);
+    expect(xml).not.toContain('>old<');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect((await xmlOf(editor)).match(/>old</g)).toHaveLength(4);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(await xmlOf(reopened)).not.toContain('>old<');
+    reopened.destroy();
+    editor.destroy();
+  });
+
+  test('each page reference follows the target with its own format through a page move', async () => {
+    const cases = [
+      ['\\* ROMAN', 'II', 'III'],
+      ['\\* roman', 'ii', 'iii'],
+      ['\\* ALPHABETIC', 'B', 'C'],
+      ['\\*alphabetic', 'b', 'c'],
+      ['\\* ArabicDash', '- 2 -', '- 3 -'],
+      ['\\# "000"', '002', '003'],
+      ['\\* Arabic', '2', '3'],
+    ];
+    const editor = mount(
+      docx(
+        cases
+          .map(([code]) =>
+            p(run('Page ') + field('PAGEREF Target \\h ' + code + ' \\* MERGEFORMAT', 'old'))
+          )
+          .join('') +
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr>' +
+          bookmarked('Target', 'Title') +
+          '</w:p>'
+      )
+    );
+    const container = mounted.at(-1)!;
+    caretIn(editor, 0, 6);
+    expect(editor.can({ type: 'updateFields' }).ok).toBe(true);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    async function check(column: number) {
+      editor.surface!.layout();
+      const painted = container.querySelector('.docx-pages')!.textContent!;
+      const xml = await xmlOf(editor);
+      for (const row of cases) {
+        expect(painted).toContain('Page ' + row[column]);
+        expect(xml).toContain('<w:t>' + row[column] + '</w:t>');
+      }
+    }
+    await check(1);
+    caretIn(editor, 0, 0);
+    editor.surface!.insertPageBreak();
+    await check(2);
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(await xmlOf(reopened)).toContain('<w:t>003</w:t>');
+    reopened.destroy();
+    editor.destroy();
+  });
+
+  test('unsupported or conflicting switches cannot overwrite an authored result', async () => {
+    const codes = [
+      'REF Target \\* Upper \\* Lower',
+      'REF Target \\n \\* Upper',
+      'PAGEREF Target \\* roman \\* Arabic',
+      'PAGEREF Target \\# "0.00"',
+      'PAGEREF Target \\# ' + '0'.repeat(65),
+      'PAGEREF Target \\* Unknown',
+      'REF Target \\*',
+    ];
+    const editor = mount(
+      docx(p(bookmarked('Target', 'Title')) + codes.map((code) => p(field(code, 'keep'))).join(''))
+    );
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(false);
+    expect((await xmlOf(editor)).match(/>keep</g)).toHaveLength(codes.length);
+    editor.destroy();
+  });
+});
+
+// SEQ §17.16.5.56 numbers body captions in document order, independently of selection.
+describe('caption updates', () => {
+  test('an unrepresentable result keeps its saved text without losing the count', async () => {
+    const files = unzipSync(
+      docx(
+        p(bookmarked('Target', 'Title')) +
+          p(field('PAGEREF Target \\* alphabetic', 'page label')) +
+          p(field('SEQ Table \\r 32768 \\* roman', 'table label')) +
+          p(field('SEQ Table', 'next table'))
+      )
+    );
+    files['word/document.xml'] = strToU8(
+      strFromU8(files['word/document.xml']!).replace(
+        '<w:sectPr/>',
+        '<w:sectPr><w:pgNumType w:start="781"/></w:sectPr>'
+      )
+    );
+    const editor = mount(zipSync(files));
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    for (const text of ['page label', 'table label', '32769'])
+      expect(xml).toContain('>' + text + '<');
+    editor.destroy();
+  });
+
+  test('F9 reads preceding captions without rewriting them, then one command refreshes both series', async () => {
+    const editor = mount(
+      docx(
+        p(field('SEQ Figure', 'old1')) +
+          p(field('SEQ Table', 'old2')) +
+          p(field('SEQ figure \\c', 'old3')) +
+          p(field('SEQ Figure \\r 5', 'old4')) +
+          p(run('No. ') + field('SEQ Figure \\* ROMAN', 'old5')) +
+          p('<w:fldSimple w:instr="SEQ Table \\n \\* alphabetic">' + run('old6') + '</w:fldSimple>')
+      )
+    );
+    caretIn(editor, 4, 5);
+    expect(editor.snapshot().fieldUpdate?.atSelection).toBe(true);
+    expect(editor.can({ type: 'updateFields' }).ok).toBe(true);
+    expect(editor.exec({ type: 'updateFields' }).ok).toBe(true);
+    const selected = await xmlOf(editor);
+    expect(selected).toContain('>VI<');
+    expect(selected.match(/>old\d</g)).toHaveLength(5);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    expect(xml.match(/>1</g)).toHaveLength(3);
+    expect(xml).toContain('>5<');
+    expect(xml).toContain('>b<');
+    expect(xml).not.toContain('>old');
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(await xmlOf(reopened)).toContain('>VI<');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(await xmlOf(editor)).toBe(selected);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(await xmlOf(editor)).toBe(xml);
+    reopened.destroy();
+    editor.destroy();
+  });
+
+  test('a missing predecessor or unknown reset keeps the result until the next known reset', async () => {
+    const editor = mount(
+      docx(
+        p(field('SEQ Figure \\c', 'never')) +
+          p(field('SEQ Figure \\s 1', 'heading')) +
+          p(field('SEQ Figure', 'uncertain')) +
+          p(field('SEQ Figure \\r 8', 'reset')) +
+          p(
+            field('SEQ Figure', 'locked').replace(
+              'w:fldCharType="begin"',
+              'w:fldCharType="begin" w:fldLock="true"'
+            )
+          ) +
+          p(field('SEQ Figure', 'next'))
+      )
+    );
+    caretIn(editor, 0, 1);
+    expect(editor.can({ type: 'updateFields' }).ok).toBe(false);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    for (const result of ['never', 'heading', 'uncertain', '8', 'locked', '10'])
+      expect(xml).toContain('>' + result + '<');
+    editor.destroy();
+  });
+
+  test('a note does not advance a body sequence and a save alone never updates it', async () => {
+    const editor = mount(
+      docxWithNote(
+        p(field('SEQ Fig', 'stale')) + p(field('SEQ Fig', 'later')),
+        p(field('SEQ Fig', 'note'))
+      )
+    );
+    expect(await xmlOf(editor)).toContain('>stale<');
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const files = unzipSync(new Uint8Array(await editor.save()));
+    expect(strFromU8(files['word/document.xml']!)).toContain('>2<');
+    expect(strFromU8(files['word/footnotes.xml']!)).toContain('>note<');
+    editor.destroy();
+  });
+});
+
+// fldLock (ST_OnOff §22.9.2.7) applies to both fldChar (CT_FldChar §17.16.18)
+// and fldSimple (CT_SimpleField §17.16.19), including the visible result of a nested field.
+describe('locked field results', () => {
+  const lock = (body: string) =>
+    body.replace('w:fldCharType="begin"', 'w:fldCharType="begin" w:fldLock="1"');
+  const simple = (code: string, result: string, locked = 'true') =>
+    `<w:fldSimple w:instr="${code}" w:fldLock="${locked}">${result}</w:fldSimple>`;
+
+  test('saved values stay visible while the next unlocked number still updates', async () => {
+    const bytes = docx(
+      p(lock(field('PAGE', 'saved page'))) +
+        p(simple('NUMPAGES', run('saved total'))) +
+        p(lock(field('AUTONUM', 'saved count'))) +
+        p(simple('LISTNUM LegalDefault', run('saved label'))) +
+        p(run('empty[') + simple('PAGE', '') + run(']')) +
+        p(run('live ') + simple('PAGE', run('wrong'), 'false')) +
+        p(
+          run('next ') +
+            field('PAGE', 'also wrong').replace(
+              'w:fldCharType="begin"',
+              'w:fldCharType="begin" w:fldLock="0"'
+            )
+        )
+    );
+    const editor = mount(bytes);
+    const check = () => {
+      const shown = mounted.at(-1)!.querySelector('.docx-pages')!.textContent!;
+      for (const result of [
+        'saved page',
+        'saved total',
+        'saved count',
+        'saved label',
+        'empty[]',
+        'live 1',
+        'next 1',
+      ])
+        expect(shown).toContain(result);
+      expect(shown).not.toContain('wrong');
+    };
+    check();
+    const reopened = mount(new Uint8Array(await editor.save()));
+    check();
+    reopened.destroy();
+    editor.destroy();
+  });
+
+  test('nested page numbers respect a lock on the outer result or an inner field', () => {
+    const outer = (result: string) =>
+      field('IF 1 = 1 "yes" "no"', 'placeholder').replace(
+        '<w:r><w:t>placeholder</w:t></w:r>',
+        result
+      );
+    const editor = mount(
+      docx(
+        p(lock(outer(field('PAGE', 'outerComplex')))) +
+          p(
+            simple('QUOTE', field('PAGE', 'outerSimple') + simple('PAGE', run('innerSimple'), '0'))
+          ) +
+          p(outer(lock(field('PAGE', 'innerComplex')) + run('/') + field('PAGE', '9'))) +
+          p(
+            simple(
+              'QUOTE',
+              simple('PAGE', run('child')) + run('/') + simple('PAGE', run('9'), '0'),
+              '0'
+            )
+          )
+      )
+    );
+    const shown = mounted.at(-1)!.querySelector('.docx-pages')!.textContent!;
+    for (const result of [
+      'outerComplex',
+      'outerSimple',
+      'innerSimple',
+      'innerComplex/1',
+      'child/1',
+    ])
+      expect(shown).toContain(result);
+    expect(shown).not.toContain('9');
+    editor.destroy();
+  });
+
+  test('a locked reference alone never requests an update or loses its refusal reason', () => {
+    for (const settings of [undefined, '<w:updateFields w:val="true"/>']) {
+      const editor = mount(
+        docx(p(bookmarked('Target', 'new')) + p(lock(field('REF Target', 'old', true))), settings)
+      );
+      expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
+      expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
+        ok: false,
+        code: 'locked',
+      });
+      editor.destroy();
+    }
+  });
+});
+
+// REF §17.16.5.51 and PAGEREF §17.16.5.45 use a different label when the
+// field and its bookmark are on different physical pages.
+describe('position labels', () => {
+  test('F9 updates only the selected label and document update respects order and pagination', async () => {
+    const editor = mount(
+      docx(
+        p(field('REF "Target" \\p \\h', 'old1')) +
+          p('<w:fldSimple w:instr="pageref target \\h \\p">' + run('old2') + '</w:fldSimple>') +
+          p(bookmarked('Target', 'port')) +
+          p(field('REF Target \\h \\p', 'old3')) +
+          p(field('PAGEREF Target \\p \\* MERGEFORMAT', 'old4')) +
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr>' +
+          field('PAGEREF Target \\p', 'old5') +
+          field('REF Target \\p', 'old6') +
+          '</w:p>'
+      )
+    );
+    caretIn(editor, 0, 1);
+    expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect((await xmlOf(editor)).match(/>old\d</g)).toHaveLength(5);
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    expect(xml.match(/>below</g)).toHaveLength(2);
+    expect(xml.match(/>above</g)).toHaveLength(3);
+    expect(xml).toContain('>on page 1<');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect((await xmlOf(editor)).match(/>old\d</g)).toHaveLength(5);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    const reopened = mount(new Uint8Array(await editor.save()));
+    expect(await xmlOf(reopened)).toContain('>on page 1<');
+    reopened.destroy();
+    editor.destroy();
+  });
+
+  test('a second update reads the new location and the section number format', async () => {
+    const files = unzipSync(
+      docx(p(field('PAGEREF Target \\p', 'old')) + p(bookmarked('Target', 'port')))
+    );
+    files['word/document.xml'] = strToU8(
+      strFromU8(files['word/document.xml']!).replace(
+        '<w:sectPr/>',
+        '<w:sectPr><w:pgNumType w:start="7" w:fmt="upperRoman"/></w:sectPr>'
+      )
+    );
+    const editor = mount(zipSync(files));
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    expect(await xmlOf(editor)).toContain('>below<');
+    caretIn(editor, 1, 0);
+    editor.surface!.insertPageBreak();
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    expect(await xmlOf(editor)).toContain('>on page VIII<');
+    editor.destroy();
+  });
+
+  test('labels in one paragraph respect bookmark edges and leave ambiguous or translated results alone', async () => {
+    const foreign = field('REF Target \\p', 'dessus').replace(
+      '<w:r><w:instrText',
+      '<w:r><w:rPr><w:lang w:val="fr-FR"/></w:rPr><w:instrText'
+    );
+    const editor = mount(
+      docx(
+        p(
+          field('REF Target \\p', 'old1') +
+            bookmarked('Target', 'port') +
+            field('REF Target \\p', 'old2')
+        ) +
+          p(
+            '<w:bookmarkStart w:id="2" w:name="Inner"/>' +
+              run('a') +
+              field('REF Inner \\p', 'inside') +
+              run('b') +
+              '<w:bookmarkEnd w:id="2"/>'
+          ) +
+          p(foreign) +
+          p(field('PAGEREF Missing \\p', 'absent')) +
+          p(field('REF Target \\p \\n', 'number'))
+      )
+    );
+    expect(editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+    const xml = await xmlOf(editor);
+    for (const text of ['below', 'above', 'inside', 'dessus', 'absent', 'number'])
+      expect(xml).toContain('>' + text + '<');
+    caretIn(editor, 2, 1);
+    expect(editor.can({ type: 'updateFields' })).toMatchObject({ ok: false, code: 'unsupported' });
     editor.destroy();
   });
 });

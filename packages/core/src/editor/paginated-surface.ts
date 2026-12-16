@@ -4188,6 +4188,7 @@ export function mountPaginatedSurface(
 
   const fieldUpdates = createFieldUpdates({
     session,
+    notice: documentSelectionHistory.fieldUpdateNotice,
     flushPendingInput: flushPendingInputAndLayout,
     layout: () => surface.layout(),
     completeOpen: () => completeProgressiveOpen(surface),
