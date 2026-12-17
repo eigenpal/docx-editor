@@ -21,9 +21,11 @@ const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/
 const NUMREL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
 
 // [100] .. [300]: every number keeps three digits before and after an insert.
-const NUMBERING =
+/** The list; `complex` gives the marker a complex-script face (`w:rFonts` `w:cs`, 17.3.2.26). */
+const numbering = (complex: boolean) =>
   `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` +
   '<w:start w:val="100"/><w:numFmt w:val="decimal"/><w:lvlText w:val="[%1]"/>' +
+  (complex ? '<w:rPr><w:rFonts w:ascii="Latin" w:hAnsi="Latin" w:cs="Wide"/></w:rPr>' : '') +
   '<w:pPr><w:ind w:left="2160" w:hanging="1800"/></w:pPr></w:lvl></w:abstractNum>' +
   '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
 
@@ -32,10 +34,10 @@ const STAMP = 'w:author="Reviewer" w:date="2026-12-16T10:00:00Z"';
 
 const STYLES_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 
-/** A table style that sets 8 pt text, which reaches a list marker in its cells (17.7.6). */
+/** A table style that sets 8 pt text in both faces, which reaches a list marker in its cells (17.7.6). */
 const STYLES =
   `<w:styles xmlns:w="${W}"><w:style w:type="table" w:styleId="Small">` +
-  '<w:name w:val="Small"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style></w:styles>';
+  '<w:name w:val="Small"/><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style></w:styles>';
 
 /** `paragraph` alone in a one-cell table with the 8 pt style. */
 const inSmallTable = (paragraph: string) =>
@@ -58,7 +60,7 @@ function body(rtl: boolean, tables = false): string {
   return items.join('') + '<w:sectPr/>';
 }
 
-function docx(rtl: boolean, tables = false): Uint8Array {
+function docx(rtl: boolean, tables = false, complex = false): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -73,7 +75,7 @@ function docx(rtl: boolean, tables = false): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${NUMREL}" Target="numbering.xml"/>` +
         `<Relationship Id="rId8" Type="${STYLES_REL}" Target="styles.xml"/></Relationships>`
     ),
-    'word/numbering.xml': strToU8(NUMBERING),
+    'word/numbering.xml': strToU8(numbering(complex)),
     'word/styles.xml': strToU8(STYLES),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body(rtl, tables)}</w:body></w:document>`
@@ -93,7 +95,8 @@ function markersOf(surface: PaginatedSurface): string[] {
       if (block.kind !== 'paragraph' || !block.marker) continue;
       const { text, change, pieces, box } = block.marker;
       const placed = pieces?.map(
-        (piece) => `${piece.text}:${piece.change}@${piece.box.x}/${piece.style.fontSizePt}`
+        (piece) =>
+          `${piece.text}:${piece.change}@${piece.box.x}/${piece.style.fontSizePt}/${piece.style.fontFamily}`
       );
       out.push(`${text}|${JSON.stringify(change)}|${box.x},${box.width}|${placed?.join(';')}`);
     }
@@ -126,24 +129,25 @@ function coldMarkers(surface: PaginatedSurface): string[] {
 }
 
 describe('changed list numbers on reused pages', () => {
-  test('keep the table style face of a marker in a table cell', () => {
-    const { surface, dispose } = mount(docx(false, true));
-    try {
-      const small = (markers: string[]) => markers.filter((marker) => marker.includes('/8'));
-      expect(small(markersOf(surface)).length).toBeGreaterThan(5);
-      const first = surface.session.paragraphIds()[1]!;
-      surface.setSelection({
-        anchor: { paragraphId: first, offset: 4 },
-        head: { paragraphId: first, offset: 4 },
-      });
-      surface.splitParagraph();
-      const after = markersOf(surface);
-      expect(after).toEqual(coldMarkers(surface));
-      expect(surface.state().perf!.reusedPages).toBeGreaterThan(0);
-    } finally {
-      dispose();
-    }
-  });
+  for (const rtl of [false, true])
+    test(`keep the table style face of a marker in a table cell (rtl=${rtl})`, () => {
+      const { surface, dispose } = mount(docx(rtl, true, rtl));
+      try {
+        const small = (markers: string[]) => markers.filter((marker) => marker.includes('/8'));
+        expect(small(markersOf(surface)).length).toBeGreaterThan(5);
+        const first = surface.session.paragraphIds()[1]!;
+        surface.setSelection({
+          anchor: { paragraphId: first, offset: 4 },
+          head: { paragraphId: first, offset: 4 },
+        });
+        surface.splitParagraph();
+        const after = markersOf(surface);
+        expect(after).toEqual(coldMarkers(surface));
+        expect(surface.state().perf!.reusedPages).toBeGreaterThan(0);
+      } finally {
+        dispose();
+      }
+    });
 
   for (const rtl of [false, true])
     test(`match a cold layout after an insert, undo, and redo (rtl=${rtl})`, () => {

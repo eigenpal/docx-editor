@@ -14,7 +14,7 @@
 import { carryPageOrder } from './document-order.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
-import { markerComplexStyle } from './list-marker-complex-face.ts';
+import { markerComplexStyle, markerComplexStyleFor } from './list-marker-complex-face.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { listMarkerExtents, listMarkerWidth } from './list-marker-geometry.ts';
 import {
@@ -30,6 +30,7 @@ import type { ResolvedListItem } from './list-resolve.ts';
 import type {
   BlockFragmentRecord,
   ListMarkerRecord,
+  ParagraphFragmentRecord,
   PageRecord,
   SemanticLayout,
   TextMeasurer,
@@ -99,8 +100,9 @@ function relabeledMarker(
   marker: ListMarkerRecord,
   item: ResolvedListItem,
   measurer: TextMeasurer,
-  rtl: boolean
+  props: ParagraphFragmentRecord['props']
 ): ListMarkerRecord {
+  const rtl = paragraphIsRtl(props);
   const change = listNumberChangeOf(item);
   if (
     marker.picture ||
@@ -114,7 +116,15 @@ function relabeledMarker(
   // Right-to-left pieces resolve at base level 1. Every other marker can still mix scripts.
   const nextPieces = change
     ? // The marker keeps its face, which a table style can set (17.7.6), so the pieces do too.
-      changedMarkerPieces(change, item, marker.box, measurer, rtl, marker.style)
+      changedMarkerPieces(
+        change,
+        item,
+        marker.box,
+        measurer,
+        rtl,
+        marker.style,
+        rtl ? markerComplexStyleFor(item.numFmt, marker.style, props) : undefined
+      )
     : rtl
       ? rtlListMarkerPieces(
           item.markerText,
@@ -152,9 +162,7 @@ function relabeledBlocks(
     if (block.kind === 'paragraph') {
       const item = block.marker ? listItems.get(block.paragraphId) : undefined;
       const marker =
-        item && block.marker
-          ? relabeledMarker(block.marker, item, measurer, paragraphIsRtl(block.props))
-          : null;
+        item && block.marker ? relabeledMarker(block.marker, item, measurer, block.props) : null;
       if (marker && marker !== block.marker) replaced = { ...block, marker };
     } else if (!tablesWithoutMarkers.has(block)) {
       let rows: (typeof block.rows)[number][] | null = null;

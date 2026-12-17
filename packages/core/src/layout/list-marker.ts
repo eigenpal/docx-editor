@@ -17,7 +17,8 @@ import {
   listMarkerWidth,
 } from './list-marker-geometry.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
-import { markerComplexStyle } from './list-marker-complex-face.ts';
+import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import { carryViewNumber } from './list-view-number-state.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { changedMarkerPieces, listNumberChangeOf } from './list-view-number.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
@@ -41,7 +42,15 @@ export type ListPictureBulletResolver = (
  */
 function directionalItem(item: ResolvedListItem, rtl: boolean): ResolvedListItem {
   if (!rtl) return item;
-  return { ...item, indent: { ...item.indent, left: item.indent.right, right: item.indent.left } };
+  const mirrored = {
+    ...item,
+    indent: { ...item.indent, left: item.indent.right, right: item.indent.left },
+  };
+  // The marker measures as it paints: in its complex-script face, and for a number that
+  // tracked changes move, as both of its numbers.
+  rememberMarkerComplexStyle(mirrored, markerComplexStyle(item));
+  carryViewNumber(item, mirrored);
+  return mirrored;
 }
 
 export function directionalListFirstLineShift(

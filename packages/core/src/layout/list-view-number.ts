@@ -36,6 +36,8 @@ export interface ListMarkerPieceRecord extends Pick<ListMarkerRecord, 'text' | '
   readonly change?: keyof ListMarkerChangeRecord;
 }
 
+import { changeSideStyle } from './list-view-number-state.ts';
+
 export { listNumberChangeOf } from './list-view-number-state.ts';
 
 /** Whether two changes show the same numbers. */
@@ -59,13 +61,15 @@ export function changedMarkerPieces(
   box: LayoutBox,
   measurer: TextMeasurer,
   rtl: boolean,
-  style: ResolvedRunStyle = item.markerStyle
+  baseStyle: ResolvedRunStyle = item.markerStyle,
+  baseComplex: ResolvedRunStyle | undefined = markerComplexStyle(item)
 ): readonly ListMarkerPieceRecord[] {
-  const complex = markerComplexStyle(item);
   // From the leading edge: the left for left to right, the right for right to left.
   let edge = rtl ? box.x + box.width : box.x;
   const bySide = CHANGE_SIDES.filter((side) => change[side] !== undefined).map((side) => {
     const text = change[side]!;
+    const style = changeSideStyle(item, side, baseStyle);
+    const complex = baseComplex && changeSideStyle(item, side, baseComplex);
     const sideItem = { ...item, markerText: text, markerStyle: style };
     rememberMarkerComplexStyle(sideItem, complex);
     const width = listMarkerWidth(sideItem, measurer);

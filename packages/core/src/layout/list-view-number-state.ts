@@ -7,7 +7,9 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { FullContextNumberSource } from './list-counters.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { ListMarkerChangeRecord } from './list-view-number.ts';
+import { withRevisionMarkupEmphasis } from './revision-markup-style.ts';
 import { paragraphMarkRevisionsOf } from './revision-projection.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 
 /** One number a revision view gives the paragraph. */
 export interface ViewNumberSide {
@@ -16,6 +18,8 @@ export interface ViewNumberSide {
   readonly source?: FullContextNumberSource;
   /** True when revision markup replaced the number with a mark, such as `^` or `#`. */
   readonly replaced?: boolean;
+  /** The face revision markup draws the number in, when it sets one. */
+  readonly emphasis?: 'bold' | 'italic';
 }
 
 /**
@@ -70,6 +74,16 @@ export function listNumberChangeOf(item: ResolvedListItem): ListMarkerChangeReco
     changeRecords.set(view, record);
   }
   return record;
+}
+
+/** The face one side of `item`'s changed number draws in: `style`, or its revision emphasis. */
+export function changeSideStyle(
+  item: ResolvedListItem,
+  side: keyof ListMarkerChangeRecord,
+  style: ResolvedRunStyle
+): ResolvedRunStyle {
+  const emphasis = viewNumbers.get(item)?.[side]?.emphasis;
+  return emphasis ? withRevisionMarkupEmphasis(style, emphasis) : style;
 }
 
 /** The tracked revisions of an item's own paragraph mark, by side. */

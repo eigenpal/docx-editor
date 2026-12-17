@@ -86,16 +86,34 @@ function paragraphChangesItsPlace(paragraph: OoxmlElement): boolean {
 const movingContainers = new WeakMap<OoxmlElement, boolean>();
 
 /**
- * Whether `node` holds a change that can move a list number. Text changes cannot, and a table
- * cannot, because the views read cells as stored.
+ * Whether `node` holds a change that can move a list number. Text changes cannot. A table can:
+ * the views read a cell's paragraph marks as stored, but they apply a cell paragraph's tracked
+ * properties (`w:pPrChange`), which can number it or take its number away.
  */
 function movesListNumbers(node: OoxmlNode): boolean {
-  if (node.kind === 'textValue' || node.kind === 'table') return false;
+  if (node.kind === 'textValue') return false;
   if (node.kind === 'paragraph') return paragraphChangesItsPlace(node);
+  if (node.kind === 'table') return tableMovesListNumbers(node);
   if (!holdsRevisionContainer(node)) return false;
   let known = movingContainers.get(node);
   if (known === undefined) {
     known = node.children.some(movesListNumbers);
+    movingContainers.set(node, known);
+  }
+  return known;
+}
+
+/** Whether a paragraph anywhere in `node`, a table or a part of one, changes its place. */
+function tableMovesListNumbers(node: OoxmlElement): boolean {
+  let known = movingContainers.get(node);
+  if (known === undefined) {
+    known = node.children.some((child) =>
+      child.kind === 'textValue'
+        ? false
+        : child.kind === 'paragraph'
+          ? paragraphChangesItsPlace(child)
+          : tableMovesListNumbers(child)
+    );
     movingContainers.set(node, known);
   }
   return known;
@@ -203,7 +221,7 @@ function viewSide(item: ResolvedListItem | undefined): ViewNumberSide | undefine
 
 /**
  * `side` as revision markup shows it (CT_TrackChange marks, §17.13.5): hidden, a `^` or `#`
- * in its place, or itself. Other marks are styles that paint applies.
+ * in its place, in bold or italic, or itself. Other marks are lines and colors that paint draws.
  */
 function markedSide(
   side: ViewNumberSide | undefined,
@@ -215,7 +233,8 @@ function markedSide(
   if (mark === 'hidden') return undefined;
   if (mark === 'caret' || mark === 'pound')
     return { text: mark === 'caret' ? '^' : '#', replaced: true };
-  return side;
+  // Bold and italic change the face, so layout measures and places the side in it.
+  return mark === 'bold' || mark === 'italic' ? { ...side, emphasis: mark } : side;
 }
 
 /**
@@ -269,7 +288,9 @@ function derivedItem(item: ResolvedListItem, view: ViewNumber): ResolvedListItem
   const key = framedTokenJoin([
     view.change ? 'change' : 'single',
     view.removed?.text ?? '',
+    view.removed?.emphasis ?? '',
     view.added?.text ?? '',
+    view.added?.emphasis ?? '',
   ]);
   const cached = derivedItems.get(item);
   if (cached?.key === key) return cached.derived;

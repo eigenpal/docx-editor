@@ -21,7 +21,7 @@ import {
   rememberMarkerComplexStyle,
   rtlMarkerRuns,
 } from './list-marker-complex-face.ts';
-import { listNumberChangeOf } from './list-view-number-state.ts';
+import { changeSideStyle, listNumberChangeOf } from './list-view-number-state.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
 export function listMarkerDisplayText(item: ResolvedListItem): string {
@@ -110,10 +110,12 @@ export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer):
   if (change) {
     const complex = markerComplexStyle(item);
     let width = 0;
-    for (const text of [change.removed, change.added]) {
+    for (const key of ['removed', 'added'] as const) {
+      const text = change[key];
       if (text === undefined) continue;
-      const side = { ...item, markerText: text };
-      rememberMarkerComplexStyle(side, complex);
+      const markerStyle = changeSideStyle(item, key, item.markerStyle);
+      const side = { ...item, markerText: text, markerStyle };
+      rememberMarkerComplexStyle(side, complex && changeSideStyle(item, key, complex));
       width += listMarkerWidth(side, measurer);
     }
     return width;

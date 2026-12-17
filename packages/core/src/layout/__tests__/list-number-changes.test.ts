@@ -72,6 +72,36 @@ const row = (cell: string) => `<w:tr><w:tc>${cell}</w:tc></w:tr>`;
 const document = (...blocks: string[]) =>
   part(`<w:document xmlns:w="${W}"><w:body>${blocks.join('')}<w:p/></w:body></w:document>`);
 
+/** A right-to-left list whose complex-script face (`w:rFonts` `w:cs`, §17.3.2.26) is `Wide`. */
+const complexNumbering = (hanging: number) =>
+  buildNumberingIndex(
+    part(
+      `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
+        '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/>' +
+        '<w:rPr><w:rFonts w:ascii="Latin" w:hAnsi="Latin" w:cs="Wide"/></w:rPr>' +
+        `<w:pPr><w:ind w:left="1440" w:hanging="${hanging}"/></w:pPr></w:lvl>` +
+        '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+      '/word/numbering.xml'
+    ).root
+  );
+
+/** The fixed measurer, with the `Wide` face three times as wide. */
+const wide = {
+  ...measurer,
+  measure: (text: string, style: Parameters<typeof measurer.measure>[1]) =>
+    measurer.measure(text, style) * (style.fontFamily === 'Wide' ? 3 : 1),
+};
+
+/** A filter that only carries revision markup settings. */
+const markupFilter = (
+  settings: Parameters<typeof resolveRevisionMarkup>[0],
+  key: string
+): RevisionAuthorFilter => ({
+  hiddenAuthors: new Set(),
+  revisionMarkup: resolveRevisionMarkup(settings),
+  cacheKey: `|markup:${key}`,
+});
+
 interface LayoutOptions {
   readonly displayMode?: RevisionDisplayMode;
   readonly hidden?: readonly string[];
@@ -213,29 +243,63 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     // The complex-script face (`w:rFonts` `w:cs`, §17.3.2.26) draws the right-to-left
     // characters of the marker. A period between two numbers joins the numbers, but a period
     // at the end of a side does not, so `2.1.` measured whole is not its sides measured apart.
-    const complexNumbering = buildNumberingIndex(
-      part(
-        `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
-          '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
-          '<w:lvlText w:val="%1."/><w:rPr><w:rFonts w:ascii="Latin" w:hAnsi="Latin" w:cs="Wide"/></w:rPr>' +
-          '<w:pPr><w:ind w:left="1440" w:hanging="1080"/></w:pPr></w:lvl>' +
-          '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
-        '/word/numbering.xml'
-      ).root
-    );
     const source = document(deleted(1, 'First', 0, true), item('Second', 0, true));
-    const wide = {
-      ...measurer,
-      measure: (text: string, style: Parameters<typeof measurer.measure>[1]) =>
-        measurer.measure(text, style) * (style.fontFamily === 'Wide' ? 3 : 1),
-    };
-    const laid = layout(source, { numbering: complexNumbering, measurer: wide });
+    const laid = layout(source, { numbering: complexNumbering(1080), measurer: wide });
     const marker = [...markersOf(laid).values()][1]!;
     expect(marker.change).toEqual({ removed: '2.', added: '1.' });
     const width = marker.pieces!.reduce((sum, piece) => sum + piece.box.width, 0);
     expect(width).toBeCloseTo(marker.box.width, 5);
     const left = Math.min(...marker.pieces!.map((piece) => piece.box.x));
     expect(left).toBeCloseTo(marker.box.x, 5);
+  });
+
+  test('a changed right-to-left marker keeps clear of the text after it', () => {
+    // With a narrow hanging indent (`w:ind` `w:hanging`, §17.3.1.12) both numbers outgrow the
+    // slot, so the first line has to measure them as they paint to place the text past them.
+    const source = document(deleted(1, 'First', 0, true), item('Second', 0, true));
+    const laid = layout(source, { numbering: complexNumbering(540), measurer: wide });
+    const page = laid.pages[0]!;
+    const fragment = [...paragraphFragmentsOf(page)][1]!;
+    const marker = fragment.marker!;
+    const textRight = Math.max(
+      ...fragment.lines[0]!.spans.filter((span) => span.text.trim()).map(
+        (s) => s.box.x + s.box.width
+      )
+    );
+    const markerLeft = Math.min(...marker.pieces!.map((piece) => piece.box.x));
+    expect(textRight).toBeLessThanOrEqual(markerLeft + 1e-6);
+  });
+
+  test('a changed number takes the bold or italic face of its revision markup', () => {
+    const source = document(deleted(1, 'Gone'), item('Kept'));
+    const filter = markupFilter(
+      { deletions: { mark: 'bold' }, insertions: { mark: 'italic' } },
+      'bold-italic'
+    );
+    const marker = [...markersOf(layout(source, { filter })).values()][1]!;
+    const [removed, added] = marker.pieces!;
+    expect([removed!.change, removed!.style.bold, removed!.style.italic]).toEqual([
+      'removed',
+      true,
+      false,
+    ]);
+    expect([added!.change, added!.style.bold, added!.style.italic]).toEqual(['added', false, true]);
+    expect(removed!.box.width + added!.box.width).toBeCloseTo(marker.box.width, 5);
+  });
+
+  test('a table cell that a tracked change numbers moves the numbers after the table', () => {
+    // The cell paragraph is numbered only by its `w:pPrChange` (§17.13.5.29), which the
+    // Original view undoes. An unrelated tracked change after the table changes nothing.
+    const numberedLater =
+      `<w:p><w:pPr>${numPr(0)}<w:pPrChange w:id="5" ${STAMP}><w:pPr/></w:pPrChange></w:pPr>` +
+      '<w:r><w:t>Cell</w:t></w:r></w:p>';
+    const realigned =
+      `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="7" ${STAMP}><w:pPr/></w:pPrChange>` +
+      '</w:pPr><w:r><w:t>Centered</w:t></w:r></w:p>';
+    const plain = document(table('', row(numberedLater)), item('After'));
+    const withOther = document(table('', row(numberedLater)), item('After'), realigned);
+    expect(shown(layout(plain))).toEqual(['a.', 'a.→b.']);
+    expect(shown(layout(withOther))).toEqual(shown(layout(plain)));
   });
 
   test('a list item in a table cell says its changed numbers in the cell language', () => {
