@@ -139,6 +139,7 @@ for (const [write, peer, prior, afterComposition] of [
       // The update reached the model. The scheduled paint has not run in this task.
       const before =
         peer === 'same' ? 'Brecieve\nnote' : peer === 'other' ? 'recieve\nBnote' : 'recieve\nnote';
+      const paintedBefore = before.replaceAll('\n', '');
       expect(alice.session.bodyText()).toBe(before);
       expect(word.isConnected).toBe(true);
       // Firefox can remove the selected w:r (CT_R) and leave its replacement
@@ -299,7 +300,7 @@ for (const [write, peer, prior, afterComposition] of [
       } else if (afterComposition) {
         expect(refusals).toEqual(['the proofing selection changed']);
         check(before + 'X');
-        expect(pages.textContent).toBe(before.replace('\n', '') + 'X');
+        expect(pages.textContent).toBe(paintedBefore + 'X');
         alice.undo();
         check(before);
         alice.redo();
@@ -310,9 +311,9 @@ for (const [write, peer, prior, afterComposition] of [
         expect(pages.textContent).toBe('recievenote');
       } else if (peer === 'same') {
         // A refusal must refresh the painted range before the next flush.
-        expect(pages.textContent).toBe(before.replace('\n', ''));
+        expect(pages.textContent).toBe(paintedBefore);
         check(before);
-        expect(pages.textContent).toBe(before.replace('\n', ''));
+        expect(pages.textContent).toBe(paintedBefore);
         expect(refusals).toEqual(['the proofing selection changed']);
         expect(alice.refusalSince(0)).toBe(refusals[0]!);
         if (
@@ -368,7 +369,7 @@ for (const [write, peer, prior, afterComposition] of [
         expect(refusals).toEqual([]);
         const corrected = before.replace('recieve', 'receive');
         check(corrected);
-        expect(pages.textContent).toBe(corrected.replace('\n', ''));
+        expect(pages.textContent).toBe(corrected.replaceAll('\n', ''));
         alice.undo();
         check(before);
         alice.redo();
