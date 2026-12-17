@@ -179,7 +179,7 @@
     "@changesets/cli": "^3.1.0",
     "@changesets/get-release-plan": "5.0.3",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@microsoft/api-extractor": "^7.60.2",
+    "@microsoft/api-extractor": "^7.61.0",
     "@microsoft/tsdoc": "^0.17.1",
     "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
@@ -236,7 +236,7 @@
     "vite": {
       "postcss": "8.5.34"
     },
-    "prosemirror-view": "1.44.2",
+    "prosemirror-view": "1.44.3",
     "prosemirror-state": "1.4.4",
     "prosemirror-model": "1.25.13",
     "prosemirror-transform": "1.12.8",
@@ -245,7 +245,7 @@
     "vue": "3.5.47"
   },
   "resolutions": {
-    "prosemirror-view": "1.44.2",
+    "prosemirror-view": "1.44.3",
     "prosemirror-state": "1.4.4",
     "prosemirror-model": "1.25.13",
     "prosemirror-transform": "1.12.8",
