@@ -34,10 +34,8 @@ import { ParagraphFrameFlow } from './paragraph-frame-flow.ts';
 // lines and style spans, each carrying a stable source range. It reads the CANONICAL TREE
 // and a measurement port, never the DOM and never ProseMirror.
 //
-// A paragraph that does not fit the remaining page height is FRAGMENTED rather than moved
-// wholesale: the lines that fit stay, the rest continue on the next page under the same
-// paragraph id. That is what makes a cross-page paragraph one paragraph for selection and
-// two boxes for pagination.
+// Lines that fit stay on the page. The remaining lines continue on the next page.
+// Both fragments keep the same paragraph ID so selection treats them as one paragraph.
 
 import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
