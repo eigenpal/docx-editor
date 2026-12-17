@@ -11,6 +11,7 @@
 // instead of its text, and the published records get their labels from the current list
 // items afterwards. A number whose width moves still changes the key and is laid out again.
 
+import { listItemNumberSource } from './cell-list-marker.ts';
 import { carryPageOrder } from './document-order.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
@@ -96,12 +97,28 @@ export function listItemToken(item: ResolvedListItem | undefined): string {
   return item ? listLayoutToken(item) : '';
 }
 
+// Table styles (§17.7.6) can set w:lang (CT_Language, ECMA-376 Part 1 §17.3.2.20).
+// A w:numFmt (CT_NumFmt, §17.9.17) of ordinal (ST_NumberFormat, §17.18.59) at
+// any referenced level can therefore change width in the cell alone.
+function hasOrdinalLevel(item: ResolvedListItem): boolean {
+  return listItemNumberSource(item)?.levels.some((level) => level?.numFmt === 'ordinal') ?? false;
+}
+
+/** Keep the full label in table keys when the story width cannot predict the cell width. */
+export function tableListItemToken(item: ResolvedListItem | undefined): string {
+  return item && hasOrdinalLevel(item) ? item.cacheToken : listItemToken(item);
+}
+
 function relabeledMarker(
   marker: ListMarkerRecord,
   item: ResolvedListItem,
   measurer: TextMeasurer,
   props: ParagraphFragmentRecord['props']
 ): ListMarkerRecord {
+  // tableListItemToken invalidates the cell when the number changes. Keep the
+  // localized label and pieces that cellListItem measured for this revision.
+  if (marker.style.languageLatin !== item.markerStyle.languageLatin && hasOrdinalLevel(item))
+    return marker;
   const rtl = paragraphIsRtl(props);
   const change = listNumberChangeOf(item);
   if (

@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': minor
 ---
 
-All Markup shows a list number that tracked changes move as the old number struck through and the new number underlined, and list marker records expose both numbers as `change`. Right-to-left list numbers in a second column or a text frame, and picture bullets in a second column, now paint at their marker position. Fixes #2920
+All Markup shows both numbers when tracked edits renumber list items. List marker records expose the old and new numbers in `change`. Fixes #2920

@@ -374,6 +374,22 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     ]);
   });
 
+  test('a centered marker uses the height of its bold number', () => {
+    const source = document(
+      deleted(1, 'Gone'),
+      `<w:p><w:pPr><w:textAlignment w:val="center"/>${numPr(0)}</w:pPr><w:r><w:t>Kept</w:t></w:r></w:p>`
+    );
+    const filter = markupFilter({ deletions: { mark: 'bold' } }, 'bold');
+    const metrics = {
+      ...measurer,
+      lineMetrics: (style: Parameters<typeof measurer.lineMetrics>[0]) =>
+        style.bold ? { height: 30, baseline: 24 } : { height: 10, baseline: 8 },
+    };
+    const marker = [...markersOf(layout(source, { filter, measurer: metrics })).values()][1]!;
+    // The marker center is 9 pt above its baseline. The text center is 3 pt above its baseline.
+    expect(marker.style.baselineShiftPt).toBeCloseTo(-6);
+  });
+
   test('a changed number reserves the height of its revision face', () => {
     // A bold face that stands taller than the regular one sets the marker's ascent.
     const tallBold = {
@@ -415,7 +431,16 @@ describe('list numbers that tracked changes move, in All Markup', () => {
         '/word/styles.xml'
       ).root
     );
-    const source = document(deleted(1, 'Gone'), table('French', row(item('In a French cell'))));
+    const before = document(
+      item('Remove me'),
+      deleted(1, 'Gone'),
+      table('French', row(item('In a French cell')))
+    );
+    const body = before.root.children[0] as OoxmlElement;
+    const source = {
+      ...before,
+      root: { ...before.root, children: [{ ...body, children: body.children.slice(1) }] },
+    };
     const options = { numbering: ordinalNumbering, styleCascade };
     const cellText = (mode: RevisionDisplayMode) =>
       [...markersOf(layout(source, { ...options, displayMode: mode })).values()].at(-1)!.text;
@@ -425,6 +450,17 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     const marker = [...markersOf(layout(source, options)).values()].at(-1)!;
     expect(marker.change).toEqual({ removed, added });
     expect(marker.text).toBe(removed + added);
+    // The English labels keep their width after the edit. The French ones change from 3e2e to 2e1er.
+    for (const displayMode of ['all-markup', 'original', 'proposed'] as const) {
+      const session = createLayoutSession();
+      const initial = layout(before, { ...options, displayMode, session });
+      expect(shown(initial)).toEqual(shown(layout(before, { ...options, displayMode })));
+      const sessionLayout = layout(source, { ...options, displayMode, session });
+      const fresh = layout(source, { ...options, displayMode });
+      expect([...markersOf(sessionLayout).values()].at(-1)).toEqual(
+        [...markersOf(fresh).values()].at(-1)
+      );
+    }
   });
 
   test('the numbers agree with the Original and Proposed views of the same document', () => {

@@ -90,10 +90,28 @@ export function listMarkerExtents(item: ResolvedListItem, measurer: TextMeasurer
  */
 export function listMarkerCenter(item: ResolvedListItem, measurer: TextMeasurer) {
   if (item.markerText.length === 0 || item.markerStyle.hidden || complexFaceRuns(item)) return;
+  // w:textAlignment (CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39) centers
+  // the marker as one unit. Either revision face can set the top or bottom.
+  const sides = changeSideItems(item);
+  if (!sides) {
+    const { ascent, descent } = markerBand(item, measurer);
+    return (ascent - descent) / 2;
+  }
+  let ascent = 0;
+  let descent = 0;
+  for (const side of sides) {
+    const band = markerBand(side, measurer);
+    ascent = Math.max(ascent, band.ascent);
+    descent = Math.max(descent, band.descent);
+  }
+  return (ascent - descent) / 2;
+}
+
+function markerBand(item: ResolvedListItem, measurer: TextMeasurer) {
   const box = lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item));
   // The face's line gap sits above its ascent and is not part of the band that centers.
   const gap = Math.min(lineGapOf(measurer.lineMetrics(item.markerStyle)), box.baseline);
-  return (box.baseline - gap - (box.height - box.baseline)) / 2;
+  return { ascent: box.baseline - gap, descent: box.height - box.baseline };
 }
 
 /**

@@ -79,7 +79,9 @@ export function markerMarkBox(
 ): LayoutBox {
   const x = box.x + visit.storyOrigin.x;
   const placed = { ...box, x, y: box.y + visit.storyOrigin.y };
-  if (!beforeGap || !markerRevisions(visit)) return placed;
+  // The w:suff gap (CT_LevelSuffix, ECMA-376 Part 1 §17.9.28) follows the
+  // proposed number even when another paragraph caused the change.
+  if (!beforeGap || (!visit.paragraph.marker?.change && !markerRevisions(visit))) return placed;
   const gap = visit.absoluteBox.x - (x + box.width);
   return gap > 0 ? { ...placed, width: box.width + gap } : placed;
 }

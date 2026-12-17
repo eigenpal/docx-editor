@@ -22,9 +22,9 @@ const NUMREL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationsh
 
 // [100] .. [300]: every number keeps three digits before and after an insert.
 /** The list; `complex` gives the marker a complex-script face (`w:rFonts` `w:cs`, 17.3.2.26). */
-const numbering = (complex: boolean) =>
+const numbering = (complex: boolean, format: string) =>
   `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` +
-  '<w:start w:val="100"/><w:numFmt w:val="decimal"/><w:lvlText w:val="[%1]"/>' +
+  `<w:start w:val="100"/><w:numFmt w:val="${format}"/><w:lvlText w:val="[%1]"/>` +
   (complex ? '<w:rPr><w:rFonts w:ascii="Latin" w:hAnsi="Latin" w:cs="Wide"/></w:rPr>' : '') +
   '<w:pPr><w:ind w:left="2160" w:hanging="1800"/></w:pPr></w:lvl></w:abstractNum>' +
   '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
@@ -36,8 +36,10 @@ const STYLES_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relati
 
 /** A table style that sets 8 pt text in both faces, which reaches a list marker in its cells (17.7.6). */
 const STYLES =
-  `<w:styles xmlns:w="${W}"><w:style w:type="table" w:styleId="Small">` +
-  '<w:name w:val="Small"/><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style></w:styles>';
+  `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +
+  '<w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+  '<w:style w:type="table" w:styleId="Small"><w:name w:val="Small"/>' +
+  '<w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/><w:lang w:val="fr-FR"/></w:rPr></w:style></w:styles>';
 
 /** `paragraph` alone in a one-cell table with the 8 pt style. */
 const inSmallTable = (paragraph: string) =>
@@ -60,7 +62,7 @@ function body(rtl: boolean, tables = false): string {
   return items.join('') + '<w:sectPr/>';
 }
 
-function docx(rtl: boolean, tables = false, complex = false): Uint8Array {
+function docx(rtl: boolean, tables = false, complex = false, format = 'decimal'): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -75,7 +77,7 @@ function docx(rtl: boolean, tables = false, complex = false): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${NUMREL}" Target="numbering.xml"/>` +
         `<Relationship Id="rId8" Type="${STYLES_REL}" Target="styles.xml"/></Relationships>`
     ),
-    'word/numbering.xml': strToU8(numbering(complex)),
+    'word/numbering.xml': strToU8(numbering(complex, format)),
     'word/styles.xml': strToU8(STYLES),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body(rtl, tables)}</w:body></w:document>`
@@ -129,6 +131,24 @@ function coldMarkers(surface: PaginatedSurface): string[] {
 }
 
 describe('changed list numbers on reused pages', () => {
+  test('keeps the language of table ordinals after a same-width edit', () => {
+    const { surface, dispose } = mount(docx(false, true, false, 'ordinal'));
+    try {
+      const firstCell = () => markersOf(surface).find((marker) => marker.includes('/8'));
+      expect(firstCell()).toStartWith('[131e][130e]|');
+      const first = surface.session.paragraphIds()[1]!;
+      const position = { paragraphId: first, offset: 4 };
+      surface.setSelection({ anchor: position, head: position });
+      surface.splitParagraph();
+      expect(firstCell()).toStartWith('[132e][131e]|');
+      expect(markersOf(surface)).toEqual(coldMarkers(surface));
+      surface.undo();
+      expect(firstCell()).toStartWith('[131e][130e]|');
+    } finally {
+      dispose();
+    }
+  });
+
   for (const rtl of [false, true])
     test(`keep the table style face of a marker in a table cell (rtl=${rtl})`, () => {
       const { surface, dispose } = mount(docx(rtl, true, rtl));

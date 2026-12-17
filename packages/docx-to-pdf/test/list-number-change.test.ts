@@ -75,7 +75,7 @@ test('a changed list number draws the Original number struck and the Proposed on
   expect(rules[1]!).toBeLessThan(baseline);
   // The deleted item's strike runs on across the gap to its text, at the 36pt indent. The kept
   // item's two numbers fill the hanging indent, so its text moves on to the default tab stop at
-  // 144pt. A number that only moved has no mark revision, so its rules stop at its glyphs.
+  // 144pt. Only the underline of the proposed number crosses that gap.
   const TEXT_X = 72 + 36;
   const spans = (color: string) =>
     [
@@ -87,7 +87,9 @@ test('a changed list number draws the Original number struck and the Proposed on
       ),
     ].map((match) => ({ x: Number(match[1]), end: Number(match[1]) + Number(match[2]) }));
   expect(spans(author).find(({ x }) => x < TEXT_X)!.end).toBeCloseTo(TEXT_X, 0);
-  for (const { end } of spans('0 1 0')) expect(end).toBeLessThan(TEXT_X + 1);
+  const [strike, underline] = spans('0 1 0');
+  expect(strike!.end).toBeCloseTo(underline!.x, 0);
+  expect(underline!.end).toBeCloseTo(144, 0);
 });
 
 test('a configured revision color applies to a number that only moved', async () => {
