@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { paragraphFragmentsOf } from '../../layout/index.ts';
 import { createDocxEditor } from '../docx-editor.ts';
+import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
 import { reviewModule } from '../../../../pro/src/review/review-module.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
 
@@ -269,6 +270,36 @@ describe('TOC refresh editor lane', () => {
     expect(xml).toContain('w:br');
     expect(xml).toContain('Introduction');
     editor.destroy();
+  });
+
+  test('a single refresh numbers offscreen headings from the expanded table', () => {
+    // The new rows take more than one page. Force the layout pass to yield
+    // while the later pages still contain the old heading positions.
+    const headings = Array.from({ length: 70 }, (_, index) => {
+      const heading = HEADING.replace('Introduction', `Chapter ${index + 1}`);
+      // Start a page every four headings (w:pageBreakBefore, CT_OnOff, ECMA-376 §17.3.1.23).
+      if (index > 0 && index % 4 === 0) {
+        return heading.replace('</w:pPr>', '<w:pageBreakBefore/></w:pPr>');
+      }
+      return heading;
+    }).join('');
+    const bytes = docx(BODY.replace(HEADING, headings));
+    function numbers(budget: number) {
+      const container = document.createElement('div');
+      const editor = createDocxEditor({ container, document: bytes });
+      const restore = setDeferredLayoutForTest(1, budget);
+      try {
+        expect(editor.exec({ type: 'refreshToc' }).ok).toBe(true);
+        // A save would refresh the table again and hide an incorrect first pass.
+        return [...heldDocumentXml(editor).matchAll(/<w:t>(\d+)<\/w:t>/g)].map((m) => m[1]);
+      } finally {
+        restore();
+        editor.destroy();
+      }
+    }
+    const expected = numbers(Infinity);
+    expect(expected).toHaveLength(70);
+    expect(numbers(0)).toEqual(expected);
   });
 
   test('a refresh that moves the headings it lists is one undo step', () => {

@@ -6,7 +6,7 @@
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../store/package/subtree-memo-policy.ts';
-import { allParagraphs } from './tree-binding.ts';
+import { allParagraphs } from './story-paragraphs.ts';
 
 /**
  * A story's text, every paragraph of it, joined by newlines and read from the CANONICAL TREE.

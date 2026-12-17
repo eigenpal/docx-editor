@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { buffer } from 'node:stream/consumers';
 import { expect, test, type Page } from '@playwright/test';
 
 import ar from '../packages/i18n/ar.json' with { type: 'json' };
@@ -33,38 +33,40 @@ async function saveAndReopen(page: Page) {
   await chooser.setFiles({
     name: 'numbered-contents.docx',
     mimeType: docxType,
-    buffer: await readFile(await download.path()),
+    buffer: await buffer(await download.createReadStream()),
   });
   await previous.waitForElementState('hidden');
 }
 
+// Select and measure in one browser task. A repaint can detach the nodes
+// between locator.evaluateAll's lookup and callback, returning zero sizes.
 /** Read the rendered leader, including the caret-safe CSS text used while editing. */
 async function leaders(page: Page) {
-  return page.locator(rows).evaluateAll((elements) =>
-    elements.map((row) => {
+  return page.evaluate((selector) => {
+    return Array.from(document.querySelectorAll(selector), (row) => {
       const span = row.querySelector<HTMLElement>('.docx-tab-leader > span');
       const text = span?.dataset.docxMarkerText ?? span?.textContent ?? '';
       return [...new Set(text)].join('');
-    })
-  );
+    });
+  }, rows);
 }
 
 async function rowStyles(page: Page) {
-  return page.locator(rows).evaluateAll((els) =>
-    els.map((el) => {
+  return page.evaluate((selector) => {
+    return Array.from(document.querySelectorAll(selector), (el) => {
       const text = [...el.querySelectorAll('.layout-run-text')].filter((run) =>
         run.textContent?.trim()
       );
       if (text.length < 2 || !/^\d+$/.test(text.at(-1)!.textContent!.trim()))
         return 'missing page number';
       return [...new Set(text.map((run) => getComputedStyle(run).fontStyle))].join(',');
-    })
-  );
+    });
+  }, rows);
 }
 
 async function numberedPositions(page: Page) {
-  return page.locator(rows).evaluateAll((els) =>
-    els.map((row) => {
+  return page.evaluate((selector) => {
+    return Array.from(document.querySelectorAll(selector), (row) => {
       const sheet = row.closest('.docx-page')!.getBoundingClientRect();
       const text = [...row.querySelectorAll('.layout-run-text')].filter((span) =>
         span.textContent?.trim()
@@ -75,13 +77,14 @@ async function numberedPositions(page: Page) {
         Math.round(((sheet.right - number.getBoundingClientRect().right) * 612) / sheet.width),
         Math.round(((text[0]!.getBoundingClientRect().left - sheet.left) * 612) / sheet.width),
       ];
-    })
-  );
+    });
+  }, rows);
 }
 
 async function geometry(page: Page) {
-  return page.locator(rows).evaluateAll((elements) =>
-    elements.map((element, index) => {
+  return page.evaluate((selector) => {
+    const elements = document.querySelectorAll<HTMLElement>(selector);
+    return Array.from(elements, (element, index) => {
       const row = element.getBoundingClientRect();
       const page = element.closest('.docx-page')!;
       const sheet = page.getBoundingClientRect();
@@ -94,7 +97,7 @@ async function geometry(page: Page) {
         .filter((span) => span.textContent?.trim())
         .at(-1)!;
       return {
-        title: (element as HTMLElement).innerText.split('\t')[0]!.trim(),
+        title: element.innerText.split('\t')[0]!.trim(),
         number: number.textContent!.trim(),
         layout: {
           height: row.height,
@@ -103,8 +106,8 @@ async function geometry(page: Page) {
           right: Math.round(sheet.right - number.getBoundingClientRect().right),
         },
       };
-    })
-  );
+    });
+  }, rows);
 }
 
 // New headings move the last three entries down. Check each original entry's

@@ -13,6 +13,7 @@ import type {
   ParagraphFragmentRecord,
 } from './semantic-records.ts';
 import type { TableFloatXSpec, TableFloatYSpec } from './table-float-properties.ts';
+import { movedListMarker } from './list-marker-move.ts';
 
 const MAX_FRAME_PT = 1584;
 const MAX_FRAME_NODES = 10000;
@@ -358,18 +359,7 @@ export function translateParagraphFragment(
     ...(fragment.borders
       ? { borders: fragment.borders.map((border) => ({ ...border, box: move(border.box) })) }
       : {}),
-    // The picture bullet shares the marker's coordinate space, so it moves with the marker.
-    ...(fragment.marker
-      ? {
-          marker: {
-            ...fragment.marker,
-            box: move(fragment.marker.box),
-            ...(fragment.marker.picture
-              ? { picture: { ...fragment.marker.picture, box: move(fragment.marker.picture.box) } }
-              : {}),
-          },
-        }
-      : {}),
+    ...(fragment.marker ? { marker: movedListMarker(fragment.marker, move) } : {}),
     lines: fragment.lines.map((line) => ({
       ...line,
       box: move(line.box),

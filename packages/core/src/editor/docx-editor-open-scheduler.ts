@@ -11,6 +11,7 @@
 // environment without `requestAnimationFrame` — headless and server hosts mount
 // synchronously by definition.
 
+import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { hostTimers, hostWindowOf } from './host-realm.ts';
 import { queueTask } from './sliced-steps.ts';
 
@@ -20,14 +21,17 @@ import { queueTask } from './sliced-steps.ts';
  * Mount cost tracks the content, and the zipped size lies about it: a 200-page
  * tracked-changes document is ~1.6 MB of XML but zips under 90 KiB, while WordprocessingML
  * routinely compresses 10–20×. So the threshold reads the true entry sizes from the ZIP
- * central directory (see {@link zipContentExceeds} — a bounded scan, no decompression).
- * Documents under this mount well inside a frame or two on current hardware; over it,
- * the synchronous mount visibly freezes the page the document was opened from.
+ * central directory (see {@link openingPlan} — a bounded scan, no decompression).
  */
 const OPEN_PAINT_YIELD_CONTENT_BYTES = 512 * 1024;
+// The main part (w:document, CT_Document, ECMA-376 Part 1 §17.2.3) can hold
+// dozens of pages at this size. The conventional ZIP name is only a scheduling
+// hint. The package reader resolves the actual part by relationship (§11.3.10).
+const OPEN_PAINT_YIELD_DOCUMENT_BYTES = 256 * 1024;
+const DOCUMENT_ENTRY = WML_MAIN_DOCUMENT_PART.slice(1);
 
 /**
- * Whether the ZIP's entries sum past `limit` uncompressed — WITHOUT inflating anything.
+ * Choose a loading frame for a large main part. Only large packages wait for fonts.
  * The central directory records every entry's uncompressed size; walking it costs
  * microseconds on any real document.
  *
@@ -35,12 +39,13 @@ const OPEN_PAINT_YIELD_CONTENT_BYTES = 512 * 1024;
  * count is a bounded uint16, the walk advances monotonically and bounds-checks every
  * read, the sizes are only summed and compared — never fed to an allocation — and the
  * sum exits early at the limit, so a forged huge size simply means "defer", which the
- * real parser then judges. Anything malformed answers `false` and the open proceeds on
+ * real parser then judges. A malformed directory falls back to
  * the synchronous path, where the parser reports the actual error.
  */
-function zipContentExceeds(bytes: Uint8Array, limit: number): boolean {
+function openingPlan(bytes: Uint8Array): 'immediate' | 'progressive' | 'wait-for-fonts' {
   const length = bytes.byteLength;
-  if (length < 22) return false;
+  if (length >= OPEN_PAINT_YIELD_CONTENT_BYTES) return 'wait-for-fonts';
+  if (length < 22) return 'immediate';
   const view = new DataView(bytes.buffer, bytes.byteOffset, length);
   // End-of-central-directory: signature PK\x05\x06, at most 64 KiB of trailing comment.
   const scanFloor = Math.max(0, length - (64 * 1024 + 22));
@@ -51,23 +56,29 @@ function zipContentExceeds(bytes: Uint8Array, limit: number): boolean {
       break;
     }
   }
-  if (eocd < 0) return false;
+  if (eocd < 0) return 'immediate';
   const entryCount = view.getUint16(eocd + 10, true);
   let offset = view.getUint32(eocd + 16, true);
   let total = 0;
+  let largeMainPart = false;
   for (let entry = 0; entry < entryCount; entry += 1) {
-    if (offset + 46 > length) return false;
-    if (view.getUint32(offset, true) !== 0x02014b50) return false;
+    if (offset + 46 > length) return 'immediate';
+    if (view.getUint32(offset, true) !== 0x02014b50) return 'immediate';
     // A ZIP64 sentinel (0xFFFFFFFF) sums as huge and exits below: correct — it IS huge.
-    total += view.getUint32(offset + 24, true);
-    if (total >= limit) return true;
-    offset +=
-      46 +
-      view.getUint16(offset + 28, true) +
-      view.getUint16(offset + 30, true) +
-      view.getUint16(offset + 32, true);
+    const size = view.getUint32(offset + 24, true);
+    total += size;
+    if (total >= OPEN_PAINT_YIELD_CONTENT_BYTES) return 'wait-for-fonts';
+    const nameLength = view.getUint16(offset + 28, true);
+    const nameEnd = offset + 46 + nameLength;
+    if (nameEnd > length) return 'immediate';
+    if (size >= OPEN_PAINT_YIELD_DOCUMENT_BYTES && nameLength === DOCUMENT_ENTRY.length) {
+      // The fixed length above bounds this read even for an invalid central directory.
+      const name = String.fromCharCode(...bytes.subarray(offset + 46, nameEnd));
+      if (name.toLowerCase() === DOCUMENT_ENTRY) largeMainPart = true;
+    }
+    offset = nameEnd + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
   }
-  return false;
+  return largeMainPart ? 'progressive' : 'immediate';
 }
 
 /**
@@ -142,6 +153,8 @@ export interface OpenScheduler {
   flush(): void;
   /** Whether a mount is currently waiting on its frame — `snapshot().isOpening`. */
   isScheduled(): boolean;
+  /** The mount itself still publishes an opening snapshot, but can now apply host settings. */
+  isWaitingForMount(): boolean;
 }
 
 export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
@@ -162,8 +175,7 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
     shouldYield: (bytes) =>
       typeof viewOf().requestAnimationFrame === 'function' &&
       typeof viewOf().cancelAnimationFrame === 'function' &&
-      (bytes.byteLength >= OPEN_PAINT_YIELD_CONTENT_BYTES ||
-        zipContentExceeds(bytes, OPEN_PAINT_YIELD_CONTENT_BYTES)),
+      openingPlan(bytes) !== 'immediate',
 
     // `requestAnimationFrame` fires BEFORE the pending paint, so the heavy work goes
     // into a task queued from inside it — the first slot guaranteed to run after the
@@ -221,7 +233,9 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
             if (timer !== null) timers.clearTimeout(timer);
             timer = timers.setTimeout(run, 0);
           };
-          timer = timers.setTimeout(proceed, PREPARED_WORK_WAIT_MS);
+          // A medium document gets a loading frame without adding a network wait.
+          const waitMs = openingPlan(bytes) === 'progressive' ? 0 : PREPARED_WORK_WAIT_MS;
+          timer = timers.setTimeout(proceed, waitMs);
           work.then(proceed, proceed);
           return;
         }
@@ -289,5 +303,6 @@ export function createOpenScheduler(hooks: OpenSchedulerHooks): OpenScheduler {
     },
 
     isScheduled: () => scheduled !== null,
+    isWaitingForMount: () => scheduled !== null && !scheduled.mounted(),
   };
 }

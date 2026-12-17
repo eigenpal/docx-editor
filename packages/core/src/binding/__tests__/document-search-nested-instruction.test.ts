@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { collectTextMatches } from '../document-search.ts';
-import { openTreeSession } from '../tree-session.ts';
+import { openTreeSession } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';

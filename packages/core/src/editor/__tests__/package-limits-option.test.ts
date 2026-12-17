@@ -7,7 +7,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { createDocxEditor } from '../docx-editor.ts';
 import type { DocxEditorConfig } from '../docx-editor-types.ts';
-import { prepareOpen, prepareOpenSteps, takePreparedOpen } from '../docx-editor-prepared-open.ts';
+import { createPreparedOpens } from '../docx-editor-prepared-open.ts';
 import { createDocumentRefresh } from '../document-refresh.ts';
 import { fragmentCellShape } from '../cell-rectangle-paste.ts';
 import { checkedPackageLimits, packageLimitsProblem } from '../package-limits-option.ts';
@@ -202,6 +202,8 @@ describe('createDocxEditor limits', () => {
 });
 
 describe('prepared open', () => {
+  const { prepareOpen, prepareOpenSteps, takePreparedOpen } = createPreparedOpens();
+
   // A large document opens through the prepare steps; they read with the mount's limits.
   function runSteps(limits: DocxEditorConfig['limits']) {
     let outcome: { ok: boolean; reason?: string } | null = null;

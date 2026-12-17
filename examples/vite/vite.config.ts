@@ -118,6 +118,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
             { find: '@', replacement: path.join(monorepoRoot, 'packages/react/src') },
             // The shared language and export controls cannot see this app's workspace links.
             {
+              find: /^@docx-editor\.dev\/i18n\/([a-zA-Z-]+)$/,
+              replacement: `${path.join(monorepoRoot, 'packages/i18n/dist')}/$1.mjs`,
+            },
+            {
               find: /^@docx-editor\.dev\/i18n$/,
               replacement: path.join(monorepoRoot, 'packages/i18n/dist/index.mjs'),
             },
@@ -233,7 +237,11 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
             },
             {
-              find: '@docx-editor.dev/i18n',
+              find: /^@docx-editor\.dev\/i18n\/([a-zA-Z-]+)$/,
+              replacement: `${path.join(monorepoRoot, 'packages/i18n/src')}/$1.ts`,
+            },
+            {
+              find: /^@docx-editor\.dev\/i18n$/,
               replacement: path.join(monorepoRoot, 'packages/i18n/src/index.ts'),
             },
           ],

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import '@docx-editor.dev/core/styles/editor.css';
 
 // Icons and share image match the other demos, so the favicon and link previews
 // use the same artwork. The manifest-sized PNGs are declared as icons only; this

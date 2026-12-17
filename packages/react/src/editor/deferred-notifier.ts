@@ -91,9 +91,13 @@ export function notificationYieldsToTask(): boolean {
   return waveStreak > MAX_MICROTASK_WAVES_BEFORE_YIELD;
 }
 
+// The engine uses this private marker to distinguish state subscriptions from
+// application error handlers. A state subscription cannot display an error.
+const STATE_OBSERVER = Symbol.for('docx-editor.dev/state-observer');
+
 export function deferredTick(notify: () => void): () => void {
   let scheduled = false;
-  return () => {
+  const tick = () => {
     if (scheduled) return;
     scheduled = true;
     const flush = () => {
@@ -103,4 +107,6 @@ export function deferredTick(notify: () => void): () => void {
     if (notificationYieldsToTask()) yieldTask(flush);
     else queueMicrotask(flush);
   };
+  tick[STATE_OBSERVER] = true;
+  return tick;
 }

@@ -6,7 +6,7 @@ import { carryAutofitScope } from './autofit-context-reuse.ts';
 import { currentFieldResultsMode } from '../store/package/field-result-mode.ts';
 import { valueDigest } from './autofit-value-token.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
-import { listItemToken } from './list-marker-reuse.ts';
+import { tableListItemToken } from './list-marker-reuse.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { AutofitFieldContext, TableAutofitContext } from './table-autofit-widths.ts';
@@ -82,7 +82,7 @@ export function autofitContextOf(deps: AutofitFlowDeps): TableAutofitContext {
         deps.projectionTokenForParagraph?.(paragraph) ?? '',
         deps.drawingTokenForParagraph?.(paragraph) ?? '',
         deps.refFields?.tokenForParagraph(paragraph.id) ?? '',
-        listItemToken(deps.listItems?.get(paragraph.id)),
+        tableListItemToken(deps.listItems?.get(paragraph.id)),
       ].join('\0');
       paragraphTokens.set(paragraph, token);
       return token;

@@ -437,16 +437,6 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             <DocxEditorHorizontalRuler />
           </div>
         ) : null}
-        {/* The font compatibility bar: shown when the document's declared faces render
-          in substitutes, dismissible per set of missing families. `fontNotice={false}`
-          removes it; `renderFontNotice` draws the host's own from the same state. */}
-        {fontNotice === false ? null : (
-          <DocxEditorFontNotice
-            t={translate}
-            {...(typeof fontNotice === 'object' ? fontNotice : {})}
-            {...(renderFontNotice ? { children: renderFontNotice } : {})}
-          />
-        )}
         {/* The field update bar: shown when the document asks for a field update on open. */}
         {fieldUpdateNotice === false ? null : (
           <DocxEditorFieldUpdateNotice
@@ -493,6 +483,15 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             otherwise, so it costs the loaded editor nothing. */}
           <DocxEditorLoading overlay indicator={loadingIndicator} />
         </div>
+        {/* A warning can arrive after the first page. Keep it below the workspace
+            so showing or dismissing it leaves the text and caret in place. */}
+        {fontNotice === false ? null : (
+          <DocxEditorFontNotice
+            t={translate}
+            {...(typeof fontNotice === 'object' ? fontNotice : {})}
+            {...(renderFontNotice ? { children: renderFontNotice } : {})}
+          />
+        )}
       </div>
     ) : (
       viewport

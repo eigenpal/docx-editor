@@ -707,6 +707,7 @@ function buildRefFieldContext(
     { readonly spec: RefFieldSpec; readonly live: string | null }
   >();
   const computedByAnchor = new Map<string, { spec: RefFieldSpec; live: string | null }>();
+  let hasPageRefCache = false;
   const pageRefByAnchor = new Map<
     string,
     { readonly spec: RefFieldSpec; readonly projection: PageRefFieldProjection }
@@ -743,6 +744,7 @@ function buildRefFieldContext(
             pageRefCells.set(cellKey, cell);
           }
           if (cell !== undefined) {
+            if (field.cached) hasPageRefCache = true;
             pageRefByAnchor.set(field.anchorId, {
               spec: field.spec,
               projection: withPageRefResultTexts(
@@ -807,10 +809,19 @@ function buildRefFieldContext(
       return entry.projection;
     },
   };
+  if (hasPageRefCache) cachedPageRefs.set(context, pageRefByAnchor);
   budget.finish(context);
   if (listNum) listNumByContext.set(context, listNum.byAnchor);
   computedByContext.set(context, computedByAnchor);
   return context;
+}
+
+const cachedPageRefs = new WeakMap<
+  RefFieldContext,
+  ReadonlyMap<string, { readonly projection: PageRefFieldProjection }>
+>();
+export function cachedPageRefsOf(context: RefFieldContext) {
+  return cachedPageRefs.get(context);
 }
 
 const computedByContext = new WeakMap<

@@ -13,7 +13,7 @@ describe('composed vue demo surface', () => {
     expect(source).toContain('DocxEditorNavigation');
     expect(source).toContain('DocxEditorHorizontalRuler');
     expect(source).toContain('DocxEditorVerticalRuler');
-    expect(source).toContain('useDocxSource');
+    expect(source).toContain('useFonts');
     expect(source).toContain('DocxEditorReview');
     expect(source).toContain('@docx-editor.dev/pro/vue');
   });
@@ -21,6 +21,7 @@ describe('composed vue demo surface', () => {
   test('main bootstraps the composed demo from fixture params', () => {
     const source = readFileSync(resolve(root, 'src/main.ts'), 'utf8');
     expect(source).toContain('ComposedEditorDemo');
+    expect(source).toContain('useDocxSource');
     expect(source).toContain('sample.docx');
     expect(source).toContain('PreviewBanner');
   });

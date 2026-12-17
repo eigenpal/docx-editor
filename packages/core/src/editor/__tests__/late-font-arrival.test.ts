@@ -9,6 +9,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { FontSource } from '../../contracts/editor.ts';
 import { sha256FontBytes } from '../../layout/index.ts';
+import { MAX_DEFERRED_STEPS } from '../../layout/font-deferred.ts';
 import type { FontConfigurationFragment } from '../font-composition.ts';
 import { composeFontOrigins } from '../font-resolver.ts';
 import {
@@ -51,6 +52,22 @@ test('pending holds until the delivered faces install', async () => {
   arrival.settle(delivered[0]);
   expect(arrival.pending()).toBe(false);
   expect(changes()).toBe(0);
+});
+
+test('a chain of deferred font batches stops at the export limit', async () => {
+  const { arrival, delivered, reported } = arrivalFor();
+  const batch = Promise.resolve(someFaces);
+  arrival.track(batch, undefined, 1, () => true, MAX_DEFERRED_STEPS - 1);
+  await tick();
+  expect(delivered).toHaveLength(1);
+  const last = delivered[0]!;
+  arrival.settle(last);
+  arrival.track(batch, undefined, 1, () => true, last.step);
+  await tick();
+  expect(delivered).toHaveLength(1);
+  expect(arrival.pending()).toBe(false);
+  expect(reported).toHaveLength(1);
+  expect(reported[0]).toBeInstanceOf(RangeError);
 });
 
 test('a late answer that is not an object ends the wait without an error', async () => {

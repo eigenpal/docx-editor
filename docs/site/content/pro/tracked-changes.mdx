@@ -403,6 +403,17 @@ function SimpleMarkupButton() {
 
 Display modes change the view only. They never accept, reject, or remove saved revisions. For marks, colors, and change bars, see [Customize revision markup](/docs/2.x/pro/revision-markup).
 
+### List numbers in All Markup
+
+Tracked insertions, deletions, and moves can change later list numbers. In All Markup, the editor and PDF export show both numbers for each renumbered item. By default, they strike through the Original number and underline the Proposed number.
+
+- A deleted item shows only its original number in the deletion author's color.
+- An inserted item shows only its proposed number in the insertion author's color.
+- A number that changes because of other edits has no author. With `byAuthor` colors, it keeps the list's own color.
+- If a tracked formatting change sets the item's numbering, the item shows its proposed number without marks.
+
+Table cells use their own language for ordinal numbers. A tracked change to a cell paragraph's numbering can change later numbers. Tracked paragraph marks in cells and tracked table rows do not affect the count. Lists in headers, footers, and notes show one number.
+
 ## Filter changes
 
 Filters are view-only. They hide markup and cards, but saving writes the same revision markup as with no filter.

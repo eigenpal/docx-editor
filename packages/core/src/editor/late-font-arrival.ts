@@ -1,6 +1,7 @@
 import {
   lateAnswerFailures,
   lateAnswerHasFaces,
+  MAX_DEFERRED_STEPS,
   mergeDeferredAnswer,
   withoutReportedFailures,
 } from '../layout/font-deferred.ts';
@@ -88,6 +89,7 @@ export function lateFacesInstalled(
 export interface LateFontDelivery {
   readonly full: FontConfigurationFragment;
   readonly token: object;
+  readonly step: number;
 }
 
 /**
@@ -143,8 +145,15 @@ export function createLateFontArrival(options: {
       later: Promise<FontConfigurationFragment | undefined>,
       installed: FontConfigurationFragment | undefined,
       generation: number,
-      current: () => boolean
+      current: () => boolean,
+      previousSteps = 0
     ): void {
+      if (previousSteps >= MAX_DEFERRED_STEPS) {
+        options.report(
+          new RangeError(`Font loading stopped after ${MAX_DEFERRED_STEPS} deferred steps`)
+        );
+        return;
+      }
       const token = {};
       timers.set(
         token,
@@ -167,9 +176,10 @@ export function createLateFontArrival(options: {
             options.report(cause);
             return settle(token);
           }
-          if (!options.editedAt) return options.deliver(generation, { full, token });
+          const delivery = { full, token, step: previousSteps + 1 };
+          if (!options.editedAt) return options.deliver(generation, delivery);
           void whenEditsPause(options.editedAt).then(() =>
-            current() ? options.deliver(generation, { full, token }) : settle(token)
+            current() ? options.deliver(generation, delivery) : settle(token)
           );
         },
         () => settle(token)

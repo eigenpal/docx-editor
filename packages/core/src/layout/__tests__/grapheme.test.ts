@@ -4,6 +4,7 @@ import { describe, expect, test, afterEach } from 'bun:test';
 import {
   GRAPHEME_SEGMENTER_LOCALE,
   graphemeCount,
+  graphemeOffsetToUtf16,
   intlGraphemeBoundary,
   isIntlSegmenterAvailable,
   resetGraphemeBoundary,
@@ -53,4 +54,37 @@ describe('Intl.Segmenter grapheme boundary', () => {
     // A surrogate pair is two UTF-16 units but one grapheme, so offset 2 is grapheme 1.
     expect(utf16OffsetToGrapheme('\u{1F600}x', 2)).toBe(1);
   });
+});
+
+test('printable ASCII, CRLF, and mixed clusters match the native segmenter', () => {
+  const intl = new Intl.Segmenter('und', { granularity: 'grapheme' });
+  const printable = Array.from({ length: 95 }, (_, i) => String.fromCharCode(i + 32)).join('');
+  for (const text of ['', printable, 'a\r\nb', 'A\u0301BC', '1\ufe0f\u20e3', 'abc👨‍👩‍👧‍👦']) {
+    const expected = Array.from(intl.segment(text), ({ segment, index }, i) => ({
+      index: i,
+      text: segment,
+      utf16From: index,
+      utf16To: index + segment.length,
+    }));
+    expect(segmentGraphemes(text)).toEqual(expected);
+  }
+});
+
+test('selection offsets clamp at both ends and stay outside joined characters', () => {
+  for (const text of ['', 'Hello ~!', 'ab\r\ncd', 'a\u0301bc', 'x👩🏽‍💻y']) {
+    const intl = new Intl.Segmenter('und', { granularity: 'grapheme' });
+    const starts = Array.from(intl.segment(text), ({ index }) => index);
+    starts.push(text.length);
+    expect(graphemeOffsetToUtf16(text, -1)).toBe(0);
+    expect(utf16OffsetToGrapheme(text, -1)).toBe(0);
+    for (const [i, start] of starts.entries()) {
+      expect(graphemeOffsetToUtf16(text, i)).toBe(start);
+      const end = starts[i + 1] ?? text.length + 1;
+      for (let offset = start; offset < end; offset += 1) {
+        expect(utf16OffsetToGrapheme(text, offset)).toBe(i);
+      }
+    }
+    expect(graphemeOffsetToUtf16(text, starts.length)).toBe(text.length);
+    expect(utf16OffsetToGrapheme(text, text.length + 1)).toBe(starts.length - 1);
+  }
 });

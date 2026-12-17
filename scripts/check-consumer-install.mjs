@@ -202,8 +202,19 @@ async function assertNextPageRenders(appDir, env) {
         if (response.status !== 200) {
           throw new Error(`Next.js consumer page answered ${response.status}`);
         }
-        if (!html.includes('data-consumer="next"')) {
+        if (!html.includes('data-consumer="next"') || !html.includes('docx-toolbar__')) {
           throw new Error('Next.js consumer page is missing its server-rendered markup');
+        }
+        const direct = await fetch(`http://127.0.0.1:${port}/direct`);
+        const shell = await direct.text();
+        if (
+          !direct.ok ||
+          !shell.includes('docx-toolbar__') ||
+          !shell.includes('docx-editor__loading')
+        ) {
+          throw new Error(
+            'Next.js consumer page did not render the editor from a server component'
+          );
         }
         return;
       } catch (error) {
@@ -554,7 +565,18 @@ createApp({ render: () => h(DocxEditor, { modules: [telemetry.module] }) }).moun
   // bundler directive, and Turbopack refused to build any Next.js app that rendered the
   // editor. Build with both bundlers Next.js ships, without the optional addon installed,
   // then serve the page, because a bundle can build and still fail when the server renders it.
-  mkdirSync(path.join(nextAppDir, 'app'), { recursive: true });
+  mkdirSync(path.join(nextAppDir, 'app/direct'), { recursive: true });
+  // An editor on the first screen needs no loader or bundler settings. This page
+  // imports the package directly, so a missing client boundary fails the build.
+  writeFileSync(
+    path.join(nextAppDir, 'app/direct/page.tsx'),
+    `import { DocxEditor } from '@docx-editor.dev/react';
+
+export default function Page() {
+  return <DocxEditor document="blank" fonts={[]} />;
+}
+`
+  );
   writeFileSync(
     path.join(nextAppDir, 'package.json'),
     JSON.stringify(

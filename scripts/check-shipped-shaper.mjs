@@ -13,6 +13,7 @@
 // type-checks.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dist = path.join(root, 'packages/core/dist');
@@ -48,7 +49,11 @@ if (!existsSync(wasm) || statSync(wasm).size === 0) {
 const glue = esm.filter((file) => read(file).includes('harfbuzz.wasm'));
 if (glue.length === 0) {
   failures.push('no ESM chunk references harfbuzz.wasm; the runtime was not inlined');
-} else if (!glue.some((file) => /\w+\(new URL\("harfbuzz\.wasm",\s*import\.meta\.url\)\.href\)/.test(read(file)))) {
+} else if (
+  !glue.some((file) =>
+    /\w+\(new URL\("harfbuzz\.wasm",\s*import\.meta\.url\)\.href\)/.test(read(file))
+  )
+) {
   failures.push(
     'the emitted glue reads harfbuzz.wasm directly; setHarfBuzzWasmUrl is wired to nothing'
   );
@@ -64,5 +69,17 @@ if (failures.length > 0) {
   console.error('Shipped shaper checks failed:');
   for (const failure of failures) console.error(`  - ${failure}`);
   process.exit(1);
+}
+
+// Each format must publish the runtime and the shaper together. A successful
+// WASM fetch alone does not establish that the second module can be loaded.
+for (const file of ['layout.js', 'layout.cjs']) {
+  const entry = await import(pathToFileURL(path.join(dist, file)).href);
+  const layout = file.endsWith('.cjs') ? entry.default : entry;
+  if (layout.isHarfBuzzInitialized()) throw new Error(`${file} initialized shaping on import`);
+  const first = layout.initializeHarfBuzz();
+  if (first !== layout.initializeHarfBuzz()) throw new Error(`${file} started a second load`);
+  await first;
+  layout.createHarfBuzzTextShaper().dispose();
 }
 console.log(`check:shipped-shaper: core's dist ships a browser-resolvable shaper`);

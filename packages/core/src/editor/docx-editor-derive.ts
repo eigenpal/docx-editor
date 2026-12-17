@@ -81,7 +81,7 @@ import {
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { findNode, paragraphTextOf, parentNodeOf } from '@docx-editor.dev/core/store';
 import type { OoxmlParagraphNode } from '@docx-editor.dev/core/store';
-import { allParagraphs } from '../binding/tree-binding.ts';
+import { allParagraphs } from '../binding/story-paragraphs.ts';
 import { paragraphStyleId } from '../binding/document-outline.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { bookmarkCommandRefusal } from './docx-editor-bookmarks.ts';

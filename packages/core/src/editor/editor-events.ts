@@ -16,6 +16,9 @@ import type { EditorDiagnostic } from '../contracts/diagnostics.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import type { Editor } from '../contracts/editor.ts';
 
+// Adapter state subscriptions read the next snapshot. They do not handle errors.
+const STATE_OBSERVER = Symbol.for('docx-editor.dev/state-observer');
+
 /**
  * Public reads that can land buffered typing outside the snapshot derive: each reads layout,
  * the caret's page, or the ordered selection. The reads that derive from `snapshot()` hold
@@ -332,7 +335,12 @@ export function createEditorEvents(
         for (const handler of [...handlers.reviewItemReveal]) handler(value);
       });
     },
-    hasErrorHandlers: () => handlers.error.size > 0,
+    hasErrorHandlers: () => {
+      for (const listener of handlers.error) {
+        if (!(STATE_OBSERVER in listener)) return true;
+      }
+      return false;
+    },
     hasParagraphsChangeHandlers: () => handlers.paragraphsChange.size > 0,
     hasDiagnosticHandlers: () => handlers.diagnostic.size > 0,
     hasReviewChangesResolvedHandlers: () => handlers.reviewChangesResolved.size > 0,

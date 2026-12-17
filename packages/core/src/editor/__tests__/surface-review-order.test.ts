@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
-import { openTreeSession } from '../../binding/index.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { createReviewOrderIndex } from '../surface-review-order.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -57,7 +57,7 @@ function docx(body: string): Uint8Array {
 }
 
 function setup(body = PLAIN_BODY) {
-  const opened = openTreeSession(docx(body));
+  const opened = openTreeSessionView(docx(body));
   if (!opened.ok) throw new Error(opened.reason);
   const session = opened.session;
   const order = createReviewOrderIndex(session);

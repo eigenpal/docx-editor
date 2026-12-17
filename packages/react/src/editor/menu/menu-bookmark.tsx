@@ -1,6 +1,6 @@
 // Insert › Bookmark. Kept in its own file, so the menu parts file stays under its line cap.
 
-import { isApplePlatform } from '@docx-editor.dev/i18n';
+import { useApplePlatform } from '../usePlatformShortcut';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { MenuItem, type MenuActionProps } from './parts';
@@ -17,7 +17,7 @@ const GO_TO_CHORD: EditorCommand = { type: 'openGoTo', fromShortcut: true };
  */
 export function MenuGoToBookmarkRow() {
   const chord = useEditorCommand(GO_TO_CHORD);
-  const shortcutKey = isApplePlatform()
+  const shortcutKey = useApplePlatform()
     ? 'toolbar.goToBookmarkShortcutApple'
     : 'toolbar.goToBookmarkShortcut';
   return <MenuItem slotId="insert.goToBookmark" {...(chord.isEnabled ? { shortcutKey } : {})} />;

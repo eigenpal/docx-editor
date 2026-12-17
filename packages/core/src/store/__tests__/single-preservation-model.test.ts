@@ -20,7 +20,7 @@ import { applyTreeOp } from '../store/tree-ops.ts';
 import { deriveOoxmlIndexes } from '../package/ooxml-indexes.ts';
 import { paragraphTextOf } from '../store/tree-ops.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSession } from '../../binding/index.ts';
 import { zipSync, strToU8 } from 'fflate';
 
 const CORE_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

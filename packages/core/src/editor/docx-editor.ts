@@ -47,7 +47,7 @@ import { bindPopupChromeRequests } from './text-form-field-chrome.ts';
 import { completePendingSuggesting } from './opening-editing-mode.ts';
 import { localEditAt, subscribeDocumentChanges } from './docx-editor-document-changes.ts';
 import { attachTargetRefusal, hostWindowOf, registerEditorHost } from './host-realm.ts';
-import { continueOpeningLayout, withOpeningRefresh } from './docx-editor-opening-layout.ts';
+import * as openingLayout from './docx-editor-opening-layout.ts';
 import { formattingCommandActive } from './docx-editor-active.ts';
 import { createEditorScrolling } from './docx-editor-scroll.ts';
 import { createAnchorNavigation } from './docx-editor-anchor-navigation.ts';
@@ -206,17 +206,14 @@ import {
   sampleFontShapingOptions,
   toEditorFontError,
 } from './font-configuration.ts';
-import {
-  normalizeFontResolverResult,
-  type FontConfigurationBase,
-  type FontConfigurationFragment,
-} from './font-composition.ts';
+import { normalizeFontResolverResult, type FontConfigurationBase } from './font-composition.ts';
 import { splitDeferredAnswer } from '../layout/font-deferred.ts';
 import { createEditorFallbackFonts } from './shared-fallback-fonts.ts';
 import {
   createLateFontArrival,
   answerFontRequest,
   lateFacesInstalled,
+  whenEditsPause,
   type LateFontDelivery,
 } from './late-font-arrival.ts';
 import { initializeHarfBuzz } from '../layout/harfbuzz-shaper.ts';
@@ -226,7 +223,6 @@ import {
   documentFontResolutionRequest,
   admittedDocumentSubstitutions,
   applyDocumentFontSubstitutions,
-  documentUnavailableFaces,
   fallbacksForMissingFamilies,
 } from '../layout/document-font-substitution.ts';
 import {
@@ -251,12 +247,7 @@ import {
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import * as fontSetup from './font-setup-warning.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
-import {
-  fontFaceEnvironmentOf,
-  admittedFontSources,
-  registerEmbeddedFontFaces,
-  type EmbeddedFontFaceRegistration,
-} from './embedded-font-faces.ts';
+import * as paintFonts from './embedded-font-faces.ts';
 import {
   mountPaginatedSurface,
   type PaginatedSurface,
@@ -360,11 +351,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let pendingBytes: Uint8Array | null = null;
   /** Pending input belongs to these exact remount bytes, including a deferred mount. */
   let pendingTextFormInputs = new WeakMap<Uint8Array, PendingTextFormInput>();
+  const preparedSessions = preparedOpen.createPreparedOpens();
   /** Defers a big document's open behind a painted frame; see `docx-editor-open-scheduler.ts`. */
   const openScheduler = createOpenScheduler({
     mount: (bytes) => mountBytes(bytes),
     // Fonts resolved before the mount are laid out once, by the mount; see `preparedOpenHook`.
-    prepare: preparedOpen.preparedOpenHook(
+    prepare: preparedSessions.preparedOpenHook(
       () => preparedOpen.sessionOpenOptions(reviewModelOption(modules, reportDiagnostic), config),
       (bytes, session) => {
         if (deferredRefreshBytes === bytes) return null;
@@ -474,7 +466,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * (issue #78 — a file's own family name must never reach the page-global FontFaceSet).
    * Owned per load: a replaced document and `destroy()` remove exactly these faces.
    */
-  let embeddedFaces: EmbeddedFontFaceRegistration | null = null;
+  let embeddedFaces: paintFonts.EmbeddedFontFaceRegistration | null = null;
   let disposeShapedFonts = (): void => {};
   let fontMeasurementEpoch = 0;
   function disposeEmbeddedFaces(): void {
@@ -527,7 +519,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const target = preparedFontSession ? { session: preparedFontSession } : surface;
       lateFonts.settle(late); // quietly; every install exit announces below, refused or thrown
       try {
-        if (target) await resolveDocumentFonts(loadSeq, target, request, late?.full);
+        if (target) await resolveDocumentFonts(loadSeq, target, request, late);
       } finally {
         if (late && !destroyed) (bump(), emitSelectionChange());
         considerLocalFonts();
@@ -697,6 +689,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** The pages now live in `document`: per-document fonts, the fit observer, and a report. */
   function followHost(document: Document): void {
+    if (surface) openingLayout.moveOpeningLayout(surface, hostWindowOf(document));
     reviewDialogs.destroyDialogs(); // their pickers listen to the window they opened in
     embeddedFaces?.showIn(document);
     zoomLane.detach();
@@ -837,7 +830,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...diagnostics.surfaceHooks(suggesting, () => surface),
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
-      ...preparedOpen.takePreparedOpen(bytes, config, openingFonts),
+      ...preparedSessions.takePreparedOpen(bytes, config, openingFonts),
       ...moduleOptions(modules),
       onHostMoved: followHost,
       // Host listeners hear a commit after it completes, never from inside the store.
@@ -910,6 +903,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // The message names the reason only: `detail` can quote the file, and hosts log errors.
       emitError(editorError(result.reason, `failed to open document: ${result.reason}`));
       diagnostics.openRejected(result.reason, result.limit, result.detail);
+      // An immediate or flushed mount has no scheduler left to publish the refusal.
+      if (!openScheduler.isScheduled()) emitSelectionChange();
       return;
     }
     openFailure.clear();
@@ -932,9 +927,9 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     const opened = surface;
     if (!preparedOpen.stillOpening(opened)) diagnostics.openSettled(opened);
     else
-      continueOpeningLayout(
+      openingLayout.continueOpeningLayout(
         opened,
-        withOpeningRefresh(
+        openingLayout.withOpeningRefresh(
           {
             current: () => surface,
             view: () => hostWindowOf(container),
@@ -1136,7 +1131,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     seq: number,
     mounted: { readonly session: preparedOpen.FontSession },
     asked: LiveFontRequest,
-    late?: FontConfigurationFragment
+    delivery?: LateFontDelivery
   ): Promise<void> {
     const lifetime = fontLifetime.capture();
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
@@ -1154,10 +1149,16 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return true;
     };
     const configured = configuredFonts;
+    const preparing = !delivery && preparedFontSession === mounted.session;
     const embedded = mounted.session.embeddedFonts();
-    // The zero-config, nothing-embedded common case does NO font work at all: no
     if (!configured && embedded.length === 0 && localFonts.sources().length === 0) return;
-    if (late && lateFacesInstalled(late, resolvedFontConfiguration)) return;
+    const late = delivery?.full;
+    if (late && lateFacesInstalled(late, resolvedFontConfiguration)) {
+      // The next batch can contain new faces even when this batch adds none.
+      const { now, later } = splitDeferredAnswer(late);
+      if (later) lateFonts.track(later, now, lifetime.generation, current, delivery?.step);
+      return;
+    }
     if (!late && !resolvedFontConfiguration) initializeHarfBuzz().catch(() => {});
     fontsResolving = true;
     bump();
@@ -1188,7 +1189,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       if (stale()) return;
       const failedFaces = failedFontFaces(raw, reportOnce); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
-      if (later) lateFonts.track(later, raw, lifetime.generation, current);
+      if (later) lateFonts.track(later, raw, lifetime.generation, current, delivery?.step);
       if (
         embedded.length + localFonts.sources().length === 0 &&
         (!hostExplicit || (raw?.supportedFamilies?.length && !normalizeFontResolverResult(raw)))
@@ -1332,15 +1333,17 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       } finally {
         reportDocumentDrops();
       }
-      // Paint-side twin, BEFORE the remount: only ADMITTED faces, as the validated copies.
-      // App sources register too, or paint would draw a name in whatever the platform picks
-      // over shaped metrics. Aliases keep that safe; see `embedded-font-faces.ts`.
-      const admitted = admittedFontSources(fonts.sources, shaping.fonts);
-      const registration = await registerEmbeddedFontFaces(
-        admitted,
-        fontFaceEnvironmentOf(container?.ownerDocument),
-        fonts.substitutions ?? [],
-        documentUnavailableFaces(fonts)
+      // If the opening request outlasted the mount, wait for a typing pause
+      // before registering its faces. A toolbar pick is a separate request.
+      const opened = surface;
+      if (preparing && opened?.session === mounted.session && current()) {
+        await whenEditsPause(() => localEditAt(opened));
+        if (supersededNow()) return;
+      }
+      const { admitted, registration } = await paintFonts.registerDocumentFontFaces(
+        fonts,
+        shaping.fonts,
+        container?.ownerDocument
       );
       if (!current()) {
         registration.dispose();
@@ -1741,7 +1744,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   /** A deferred open must resolve host intent against the incoming document, not the old one. */
   function applyHostModeDecision(fallback: DocumentEditingMode = 'editing', publish = true): void {
-    if (openScheduler.isScheduled()) {
+    if (openScheduler.isWaitingForMount()) {
       pendingHostModeFallback = fallback;
       return;
     }
@@ -1934,6 +1937,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         reviewDialogs.destroyDialogs();
         endPreview();
         surface.park();
+        openingLayout.moveOpeningLayout(surface, hostWindowOf(null));
         mountGeneration += 1;
       }
       container = null;

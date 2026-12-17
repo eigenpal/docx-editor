@@ -523,6 +523,10 @@ function rewritePageNumberInParagraph(
     if (node.id === targetId) {
       return {
         ...node,
+        // Replace the whole PAGEREF result (ECMA-376 Part 1 §17.16.5.45).
+        // A fresh w:t (CT_Text, §17.3.3.31) lets collaboration distinguish
+        // a recalculated value from digits moved between rows.
+        id: mint(),
         children: [{ id: mint(), kind: 'textValue', value: pageNumberText }],
       } as OoxmlNode;
     }

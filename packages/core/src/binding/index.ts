@@ -24,8 +24,8 @@ export {
   type MapResult,
   type TreeBindingRejection,
 } from './tree-binding.ts';
+export { openTreeSession } from './session-projection.ts';
 export {
-  openTreeSession,
   PROJECTION_ORIGIN,
   type DocumentStyleEntry,
   type PackageWriteOptions,

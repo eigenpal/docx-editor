@@ -13,6 +13,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // one-shot `selectstart` guard stops the browser from moving the selection. The engine's own
 // selection is then written into the DOM at that focus, as `focus()` does.
 
+import type { ProofingHost } from '@docx-editor.dev/core/editor';
+
 /** The focus lane that lets the browser's spellchecker run on the pages. @internal */
 export interface SurfaceProofingFocus {
   /**
@@ -24,13 +26,13 @@ export interface SurfaceProofingFocus {
 }
 
 /**
- * Bind the focus lane to `pagesLayer`. `mirror` writes the model selection into the DOM.
+ * Bind the focus lane to the host's pages.
  * @internal
  */
 export function bindSurfaceProofingFocus(
-  pagesLayer: HTMLElement,
-  mirror: () => void
+  host: Pick<ProofingHost, 'pages' | 'mirrorSelection' | 'isComposing' | 'typingPending'>
 ): SurfaceProofingFocus {
+  const { pages: pagesLayer } = host;
   // Whether the browser focused the pages in this focus session. A focus from script does
   // not count: the browser's checker stays off until the next focus from a gesture.
   let gestureFocused = false;
@@ -43,7 +45,7 @@ export function bindSurfaceProofingFocus(
     armed = false;
     // The press set the model selection before the pages had focus, so the DOM has not
     // received it. Write it now, before the browser's `selectstart`.
-    mirror();
+    host.mirrorSelection(true);
     // Chromium starts its checker on a selection CHANGE after the gesture focus is complete,
     // and inside the `focus` event it is not complete yet. So after the press, write the
     // selection again as a change: drop the range, then write the model selection.
@@ -51,8 +53,12 @@ export function bindSurfaceProofingFocus(
     view?.setTimeout(() => {
       const hostDocument = pagesLayer.ownerDocument;
       if (disposed || !gestureFocused || hostDocument.activeElement !== pagesLayer) return;
+      // The first syllable can arrive before this task. Its native range can
+      // still be ahead of the painted w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31),
+      // even between compositions. Moving it would reorder the next syllable.
+      if (host.isComposing() || host.typingPending()) return;
       hostDocument.getSelection()?.removeAllRanges();
-      mirror();
+      host.mirrorSelection(true);
     }, 0);
   };
   const onBlur = (): void => {

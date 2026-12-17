@@ -8,7 +8,7 @@ import {
   projectOmmlEquation,
   type OoxmlNode,
 } from '../../store/index.ts';
-import { openTreeSession } from '../tree-session.ts';
+import { openTreeSession } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';

@@ -49,6 +49,7 @@ import type {
   TableRowFragmentRecord,
 } from './semantic-records.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
+import { movedListMarker } from './list-marker-move.ts';
 
 /**
  * A complete table fragment moved by `dy`, with the anchored drawings its cell paragraphs
@@ -118,23 +119,10 @@ export function shiftBlocks(
             })),
           }
         : {}),
+      // The picture bullet and the pieces move with the marker, or a marker in a bottom-aligned
+      // cell paints them at the pre-shift origin.
       ...(block.marker
-        ? {
-            marker: {
-              ...block.marker,
-              box: { ...block.marker.box, y: block.marker.box.y + dy },
-              // The picture bullet shares the marker's coordinate space and moves with it, or
-              // a bullet in a bottom-aligned cell paints at the pre-shift origin.
-              ...(block.marker.picture
-                ? {
-                    picture: {
-                      ...block.marker.picture,
-                      box: { ...block.marker.picture.box, y: block.marker.picture.box.y + dy },
-                    },
-                  }
-                : {}),
-            },
-          }
+        ? { marker: movedListMarker(block.marker, (box) => ({ ...box, y: box.y + dy })) }
         : {}),
       lines: block.lines.map((line) => ({
         ...line,

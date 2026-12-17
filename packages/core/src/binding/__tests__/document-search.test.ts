@@ -11,7 +11,7 @@
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { bodyStoryRoot, storyParagraphs } from '../../store/package/story-blocks.ts';
-import { openTreeSession, type TreeDocxSession } from '../tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../index.ts';
 import type { OoxmlNode, OoxmlParagraphNode } from '../../store/package/ooxml-tree.ts';
 import {
   collectTextMatches,

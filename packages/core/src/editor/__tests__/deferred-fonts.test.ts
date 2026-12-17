@@ -50,6 +50,52 @@ function lateAnswer() {
 const shaped = (editor: DocxEditorInstance) => editor.fontMeasurement().measurer === 'shaped';
 
 describe('deferred font faces in the editor', () => {
+  test('a background origin can defer its only face again', async () => {
+    const late = lateAnswer();
+    const background = deferFonts(
+      defineFontResolver(() => ({ sources: [], deferred: late.promise }))
+    );
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Late', 'text')),
+      fonts: defineFontResolver(async (request) => ({
+        ...(await background(request)),
+        supportedFamilies: ['Late'],
+      })),
+    });
+    try {
+      late.resolve({ sources: [source('Late')] });
+      await until(
+        () => shaped(editor) && !editor.fontMeasurement().resolving,
+        'nested face installed'
+      );
+      expect(editor.snapshot().fontSubstitutions).not.toContain('Late');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a repeated batch still delivers its remaining faces', async () => {
+    const first = lateAnswer();
+    const second = lateAnswer();
+    const early = source('Early');
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Early', 'now') + runIn('Late', 'later')),
+      fonts: () => ({ sources: [early], deferred: first.promise }),
+    });
+    try {
+      await until(() => shaped(editor), 'immediate face installed');
+      first.resolve({ sources: [early], deferred: second.promise });
+      second.resolve({ sources: [source('Late')] });
+      await until(() => !editor.fontMeasurement().resolving, 'late faces installed');
+      expect(editor.snapshot().fontSubstitutions).not.toContain('Late');
+      expect(editor.snapshot().fontSubstitutions).not.toContain('Early');
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('the immediate faces install first, the late ones on arrival', async () => {
     const late = lateAnswer();
     const editor = createDocxEditor({

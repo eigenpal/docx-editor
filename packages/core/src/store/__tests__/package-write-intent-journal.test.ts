@@ -35,7 +35,7 @@ import { contentControlsIn } from '../package/content-control-nodes.ts';
 import type { ImageDecodePort } from '../package/image-resources.ts';
 import { addPackageComment, deletePackageComments } from '../store/comment-package-write.ts';
 import type { TreePackageStore } from '../store/tree-package-store.ts';
-import { openTreeSession, type TreeDocxSession } from '../../binding/tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../../binding/index.ts';
 import {
   assertPackagesEquivalent,
   findKind,

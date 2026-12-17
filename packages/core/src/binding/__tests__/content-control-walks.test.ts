@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '@docx-editor.dev/core/store';
-import { allParagraphs } from '../tree-binding.ts';
+import { allParagraphs } from '../story-paragraphs.ts';
 import { collectTextMatches } from '../document-search.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

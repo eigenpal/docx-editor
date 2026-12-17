@@ -33,6 +33,7 @@ import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { lineBox } from './semantic-paint-line-box.ts';
 import { appendEmptyLineAnchor, emptyLineBand } from './semantic-paint-empty-line.ts';
 import { paintListMarkerPicture } from './semantic-paint-list-marker-picture.ts';
+import { paintListMarkerChange } from './semantic-paint-list-marker-change.ts';
 import { listMarkerGlyphBand } from './semantic-paint-list-marker-glyph.ts';
 import { setFurnitureText } from './semantic-paint-furniture-text.ts';
 import { paintNoteSeparatorSpan } from './semantic-paint-note-rule.ts';
@@ -1270,7 +1271,9 @@ function paintListMarker(
   // A right-to-left marker: `1.` shows as `.1`. Left-to-right pieces only split scripts.
   if (marker.pieces?.[0]?.style.shaping?.baseLevel === 1) glyph.dir = 'rtl';
   const host = mountRunText(document, glyph, '', marker.style, scale);
-  setFurnitureText(host, marker.text, resolved.furnitureTextAsAttribute);
+  if (marker.change)
+    paintListMarkerChange(document, host, fragment, ctx, resolved.furnitureTextAsAttribute);
+  else setFurnitureText(host, marker.text, resolved.furnitureTextAsAttribute);
   element.append(glyph);
   return element;
 }

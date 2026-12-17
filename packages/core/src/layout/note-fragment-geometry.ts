@@ -12,6 +12,7 @@ import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { paragraphKeeps } from './pagination-keeps.ts';
 import { tableReferenceRowBand } from './note-table-reference-band.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+import { movedListMarker } from './list-marker-move.ts';
 
 type NoteRefPosition = { readonly paragraphId: string; readonly atomOffset: number };
 
@@ -44,21 +45,7 @@ export function shiftParagraphFragment(
         }
       : {}),
     ...(fragment.marker
-      ? {
-          marker: {
-            ...fragment.marker,
-            box: { ...fragment.marker.box, y: fragment.marker.box.y + dy },
-            // The picture bullet shares the marker's coordinate space and moves with it.
-            ...(fragment.marker.picture
-              ? {
-                  picture: {
-                    ...fragment.marker.picture,
-                    box: { ...fragment.marker.picture.box, y: fragment.marker.picture.box.y + dy },
-                  },
-                }
-              : {}),
-          },
-        }
+      ? { marker: movedListMarker(fragment.marker, (box) => ({ ...box, y: box.y + dy })) }
       : {}),
     lines: fragment.lines.map((line) => ({
       ...line,

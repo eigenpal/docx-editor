@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { bindSurfaceProofingFocus } from '../surface-proofing-focus.ts';
 import { bindProofingRecheck, isWebKit } from '../surface-proofing-recheck.ts';
 
 // A manual clock for the lane's window timers. Real timers made the tests depend on the load of
@@ -111,6 +112,43 @@ afterEach(() => {
 const type = (pages: HTMLElement, data: string): void => {
   pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data }));
 };
+
+describe('spellcheck after the first press', () => {
+  for (const phase of ['idle', 'composing', 'queued'] as const) {
+    test(`the delayed selection change respects input when ${phase}`, () => {
+      mounted = mountPages();
+      const { pages, first } = mounted;
+      const selection = document.getSelection()!;
+      let mirrors = 0;
+      let inputStarted = false;
+      const focus = bindSurfaceProofingFocus({
+        pages,
+        mirrorSelection() {
+          mirrors++;
+          selection.collapse(first, 0);
+        },
+        isComposing: () => inputStarted && phase === 'composing',
+        typingPending: () => inputStarted && phase === 'queued',
+      });
+      try {
+        const press = { isTrusted: true, button: 0, pointerType: 'mouse' } as PointerEvent;
+        expect(focus.takeNativeFocus(press)).toBe(true);
+        pages.dispatchEvent(new MouseEvent('mousedown'));
+        pages.focus();
+        expect(mirrors).toBe(1);
+        // A syllable can start or even commit before the focus timer fires.
+        inputStarted = phase !== 'idle';
+        if (inputStarted) selection.collapse(first, 1);
+        advance(1);
+        expect(mirrors).toBe(inputStarted ? 1 : 2);
+        expect(selection.anchorNode === first).toBe(true);
+        expect(selection.anchorOffset).toBe(inputStarted ? 1 : 0);
+      } finally {
+        focus.dispose();
+      }
+    });
+  }
+});
 
 describe('bindProofingRecheck', () => {
   test('after typing stops, moves the selection to the paragraph start for one task', () => {

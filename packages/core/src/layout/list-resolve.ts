@@ -40,6 +40,7 @@ import { markerSymbolFontAvailability } from './marker-symbol-font.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { withListMarkerSource } from './cell-list-marker.ts';
 import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import { rememberMarkRevisions } from './list-view-number-state.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
@@ -63,7 +64,7 @@ interface ListResolveChangeEvidence {
   readonly preservesNumberedSequence: boolean;
 }
 
-const listResolveEvidenceBySession = new WeakMap<LayoutSession, ListResolveChangeEvidence>();
+const listResolveEvidenceBySession = new WeakMap<object, ListResolveChangeEvidence>();
 let listResolveBlockVisits = 0;
 let listResolveBlockScans = 0;
 let listResolveParagraphCompares = 0;
@@ -121,9 +122,7 @@ export function attachListResolveChangeEvidence(session: LayoutSession, scope: L
   });
 }
 
-function consumeListResolveChangeEvidence(
-  session: LayoutSession
-): ListResolveChangeEvidence | undefined {
+function consumeListResolveChangeEvidence(session: object): ListResolveChangeEvidence | undefined {
   const evidence = listResolveEvidenceBySession.get(session);
   listResolveEvidenceBySession.delete(session);
   return evidence;
@@ -454,6 +453,7 @@ function resolveListSequence(
       markerText: advanced.markerText,
       number,
     });
+    rememberMarkRevisions(item, paragraph);
     map.set(paragraph.id, item);
   }
   listNum.finish(map);
@@ -479,7 +479,7 @@ interface ResolvedListItemsMemoEntry {
 const resolvedListItemsMemos = new WeakMap<readonly OoxmlElement[], ResolvedListItemsMemoEntry>();
 
 /** Session-stable outer memo for semantic body layout. */
-const resolvedListItemsMemosBySession = new WeakMap<LayoutSession, ResolvedListItemsMemoEntry>();
+const resolvedListItemsMemosBySession = new WeakMap<object, ResolvedListItemsMemoEntry>();
 
 type WithResolvedListItemsOptions = {
   readonly numberingIndex?: NumberingIndex;
@@ -570,7 +570,7 @@ function resolvedListItemsMemoHit(
   options: WithResolvedListItemsOptions,
   isFontAvailable: ((family: string) => boolean) | undefined,
   blocks: readonly OoxmlElement[],
-  memoOwner: LayoutSession | undefined
+  memoOwner: object | undefined
 ): ResolvedListItemsMemoEntry | undefined {
   const memo = memoOwner
     ? resolvedListItemsMemosBySession.get(memoOwner)
@@ -588,7 +588,7 @@ function resolvedListItemsMemoHit(
 
 function rememberResolvedListItemsMemo(
   blocks: readonly OoxmlElement[],
-  memoOwner: LayoutSession | undefined,
+  memoOwner: object | undefined,
   entry: ResolvedListItemsMemoEntry
 ): void {
   if (memoOwner) resolvedListItemsMemosBySession.set(memoOwner, entry);
@@ -598,7 +598,7 @@ function rememberResolvedListItemsMemo(
 function withResolvedListItemsInternal<T extends WithResolvedListItemsOptions>(
   options: T,
   flowBlocks: readonly OoxmlElement[],
-  memoOwner: LayoutSession | undefined
+  memoOwner: object | undefined
 ): T & {
   readonly numberingIndex: NumberingIndex;
   readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
@@ -708,6 +708,16 @@ export function withResolvedListItemsForSession<T extends WithResolvedListItemsO
   return resolved;
 }
 
+/** @internal The list items of another revision view of the body, memoized per `owner`. */
+export function viewListItems(
+  options: WithResolvedListItemsOptions,
+  blocks: readonly OoxmlElement[],
+  owner: object | undefined
+): ReadonlyMap<string, ResolvedListItem> | undefined {
+  return withResolvedListItemsInternal({ ...options, listItems: undefined }, blocks, owner)
+    .listItems;
+}
+
 /**
  * The list items the last body layout of `session` counted, in story order, or undefined. It
  * holds the paragraphs a hidden mark takes out of the flow, which still count.
@@ -807,7 +817,7 @@ interface LastStoryResolve {
   };
 }
 const lastStoryResolvesByAnchor = new WeakMap<OoxmlElement, LastStoryResolve>();
-const lastStoryResolvesBySession = new WeakMap<LayoutSession, LastStoryResolve>();
+const lastStoryResolvesBySession = new WeakMap<object, LastStoryResolve>();
 /**
  * The last session resolve per block list. A session with none of its own starts from another
  * session's resolve of the same blocks: the result is a function of its inputs alone, and a
@@ -816,7 +826,7 @@ const lastStoryResolvesBySession = new WeakMap<LayoutSession, LastStoryResolve>(
 const lastStoryResolvesByBlocks = new WeakMap<readonly OoxmlElement[], LastStoryResolve>();
 
 function rememberSessionResolve(
-  memoOwner: LayoutSession,
+  memoOwner: object,
   blocks: readonly OoxmlElement[],
   next: LastStoryResolve
 ): void {
@@ -858,7 +868,7 @@ function resolveStoryListItemsStable(
   linkedIndex: NumberingIndex,
   styleCascade: StyleCascadeTable | undefined,
   isFontAvailable: ((family: string) => boolean) | undefined,
-  memoOwner: LayoutSession | undefined
+  memoOwner: object | undefined
 ): ReadonlyMap<string, ResolvedListItem> {
   const first = blocks[0];
   const lastBlock = blocks[blocks.length - 1];

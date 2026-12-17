@@ -380,17 +380,7 @@ function shiftBlock(
 }
 
 function shiftParagraph(fragment: ParagraphFragmentRecord, dy: number): ParagraphFragmentRecord {
-  const moved = translateParagraphFragment(fragment, 0, dy);
-  const pieces = moved.marker?.pieces;
-  if (!moved.marker || !pieces) return moved;
-  // Right-to-left marker pieces share the marker's coordinate space.
-  return {
-    ...moved,
-    marker: {
-      ...moved.marker,
-      pieces: pieces.map((piece) => ({ ...piece, box: moveBox(piece.box, dy) })),
-    },
-  };
+  return translateParagraphFragment(fragment, 0, dy);
 }
 
 function shiftTable(

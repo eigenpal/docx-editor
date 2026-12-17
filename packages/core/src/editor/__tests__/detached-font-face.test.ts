@@ -69,6 +69,23 @@ test('only a released face in the same window can be used again', async () => {
   other.dispose();
 });
 
+test('a later font batch can reuse the released face while its replacement is active', async () => {
+  const a = host();
+  const first = await a.register();
+  const [original] = a.set;
+  const second = await a.register();
+  expect(a.set.size).toBe(2);
+  first.dispose();
+  const [replacement] = a.set;
+  const third = await a.register();
+  expect(a.set.has(original)).toBe(true);
+  expect(a.set.has(replacement)).toBe(true);
+  second.dispose();
+  expect([...a.set]).toEqual([original]);
+  third.dispose();
+  expect(a.set.size).toBe(0);
+});
+
 test('a declared hash cannot claim a face, and a host change discards it', async () => {
   const a = host();
   const first = await a.register();

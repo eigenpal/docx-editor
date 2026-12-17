@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { PAINTED_PAGE } from './painted-page.ts';
 
 const ADAPTERS = [
-  { name: 'React', url: 'http://localhost:5273/' },
-  { name: 'Vue', url: 'http://localhost:5274/' },
+  { name: 'React', key: 'reactPort', port: 5273 },
+  { name: 'Vue', key: 'vuePort', port: 5274 },
 ] as const;
 
 for (const adapter of ADAPTERS) {
@@ -14,7 +14,8 @@ for (const adapter of ADAPTERS) {
       if (message.type() === 'error') runtimeErrors.push(message.text());
     });
 
-    await page.goto(adapter.url);
+    const port = test.info().config.metadata[adapter.key] ?? adapter.port;
+    await page.goto(`http://localhost:${port}/`);
 
     await expect(page.getByTestId('composed-mount')).toBeVisible();
     await expect(page.locator(PAINTED_PAGE).first()).toBeVisible();

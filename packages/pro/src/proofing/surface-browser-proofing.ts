@@ -25,7 +25,7 @@ import { bindUnannouncedInputReadback } from './surface-unannounced-input.ts';
 export function bindBrowserProofing(host: ProofingHost): ProofingBinding {
   const { pages } = host;
   pages.spellcheck = true;
-  const focus = bindSurfaceProofingFocus(pages, () => host.mirrorSelection(true));
+  const focus = bindSurfaceProofingFocus(host);
   const input = bindUnannouncedInputReadback(host);
   const recheck = isWebKit(pages.ownerDocument.defaultView) ? bindProofingRecheck(host) : null;
   // Before the surface's paste handler: a paste edits the range the extension selected, whose

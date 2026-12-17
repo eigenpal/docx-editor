@@ -11,7 +11,7 @@ import {
   type TextboxStoryExpansionWork,
 } from '../document-search-frames.ts';
 import { textboxStoriesInPart } from '../../store/package/textbox-stories.ts';
-import { openTreeSession, type TreeDocxSession } from '../tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

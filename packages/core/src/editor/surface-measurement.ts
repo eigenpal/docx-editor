@@ -18,7 +18,7 @@ const updates = new WeakMap<
 
 /** What a surface does around a measurement update that keeps its layout. */
 export interface KeptLayoutHooks {
-  /** Finish any paused layout pass: a slice of an opening, the background pass after an edit. */
+  /** Drop restorable opening work and finish any layout that cannot be interrupted. */
   settle(): void;
   /** Take the new measurer everywhere a layout to come reads one; `repaint` the pages too. */
   adopt(repaint: boolean): void;
@@ -42,9 +42,8 @@ export function registerKeptLayout(surface: PaginatedSurface, hooks: KeptLayoutH
 
 /**
  * The faces that the layout of `surface` measured, for the choice between a kept layout and a
- * new one (`laid-out-font-reuse.ts`). A paused pass finishes first. It holds the measurer it
- * started with, and the faces of the blocks it has still to lay out are not recorded yet. Left
- * paused, it would lay those blocks out with a released measurer, under the kept producer.
+ * new one (`laid-out-font-reuse.ts`). Drop a restorable opening pass and finish any other
+ * paused pass. Resuming either with the old measurer would use released fonts for later pages.
  */
 export function laidOutFontFacesOf(surface: PaginatedSurface) {
   keptLayouts.get(surface)?.settle();

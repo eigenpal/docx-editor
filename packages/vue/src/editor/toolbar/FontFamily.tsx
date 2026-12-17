@@ -1,5 +1,5 @@
 import { usePickerKeyboard } from './usePickerKeyboard';
-import { listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import { hostWindowOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
 import { useDocxEditor } from '../context';
 import {
   computed,
@@ -248,6 +248,21 @@ const FontFamilyRoot = defineComponent({
     const open = ref(false);
     const rootRef = ref<HTMLDivElement | null>(null);
     usePickerKeyboard(rootRef, open);
+
+    // Vue reads the computed options only when the list opens. Give the
+    // browser a chance to cache its installed-font checks after first paint.
+    // An earlier click still reads the complete list in the same render.
+    watch(
+      [rootRef, state.isEnabled],
+      ([root, enabled], _, onCleanup) => {
+        if (!root || !enabled || slots.default) return;
+        const view = hostWindowOf(root);
+        if (typeof view.requestIdleCallback !== 'function') return;
+        const idle = view.requestIdleCallback(() => void state.options.value, { timeout: 100 });
+        onCleanup(() => view.cancelIdleCallback(idle));
+      },
+      { flush: 'post' }
+    );
 
     watch(open, (isOpen, _, onCleanup) => {
       if (!isOpen) return;

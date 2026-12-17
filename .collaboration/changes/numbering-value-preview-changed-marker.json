@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "In All Markup, the numbering value preview shows no format for a list number that tracked changes move.",
+  "after": "The preview keeps the list format when the format draws the Original or Proposed number.",
+  "reason": "The change reads the local layout for a dialog preview. It writes no shared state and sends no operation.",
+  "tests": [
+    "packages/core/src/editor/__tests__/list-restart-continue.test.ts"
+  ],
+  "changeset": "numbering-value-preview-changed-marker",
+  "migration": null
+}

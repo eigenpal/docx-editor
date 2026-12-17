@@ -597,7 +597,7 @@ function DocxEditorToolbarRoot(props: DocxEditorToolbarProps) {
             className="docx-toolbar__contextual"
             {...{ [GROUP_ATTRIBUTE]: TABLE_CONTEXTUAL_GROUP_ID }}
           >
-            <TableChromeGroup overrides={tableOverrides} separator={false} />
+            {tableChromeVisible ? <TableChromeGroup overrides={tableOverrides} /> : null}
           </div>
         ) : null}
         {appended.length > 0 ? (

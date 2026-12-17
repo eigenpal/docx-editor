@@ -104,7 +104,7 @@ function storyOf(
   return story && storyScopeOfPartName(session, part.name, NO_STORY) !== NO_STORY ? story : null;
 }
 
-const PART_ORDER = new Intl.Collator('en', { numeric: true });
+let partOrder: Intl.Collator | undefined;
 
 /** The stories in document order: the body, then the other story parts by name. */
 function storyParts(
@@ -118,7 +118,11 @@ function storyParts(
   }
   // Numeric order of the part names, so `header2.xml` comes before `header10.xml`.
   return found.sort(([a, x], [b, y]) =>
-    x === 'body' ? -1 : y === 'body' ? 1 : PART_ORDER.compare(a.name, b.name)
+    x === 'body'
+      ? -1
+      : y === 'body'
+        ? 1
+        : (partOrder ??= new Intl.Collator('en', { numeric: true })).compare(a.name, b.name)
   );
 }
 

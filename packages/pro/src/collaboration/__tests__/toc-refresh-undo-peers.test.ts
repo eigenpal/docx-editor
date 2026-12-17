@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // participants converge, and one undo by the author brings back the cached rows on both sides.
 import { expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { detectBodyTocs, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 
@@ -41,12 +42,14 @@ const BODY =
   `<w:fldChar w:fldCharType="separate"/></w:r>${run('Cached entry')}</w:p>` +
   '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
   '</w:sdtContent></w:sdt>' +
-  Array.from(
-    { length: 70 },
-    (_, at) =>
-      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run(`Chapter ${at + 1}`)}</w:p>` +
+  Array.from({ length: 70 }, (_, at) => {
+    // Cross the single-digit boundary as the table grows (w:pageBreakBefore, CT_OnOff, §17.3.1.23).
+    const page = at > 0 && at % 4 === 0 ? '<w:pageBreakBefore/>' : '';
+    return (
+      `<w:p><w:pPr><w:pStyle w:val="Heading1"/>${page}</w:pPr>${run(`Chapter ${at + 1}`)}</w:p>` +
       `<w:p>${run('Text')}</w:p>`
-  ).join('');
+    );
+  }).join('');
 
 test('one undo of a long refresh restores the cached rows for both participants', async () => {
   const harness = createPeerHarness('toc-refresh-undo');
@@ -78,6 +81,18 @@ test('one undo of a long refresh restores the cached rows for both participants'
     flush();
     await until(() => views.every((view) => !text(view).includes('Cached entry')));
     expect(text(views[1]!)).toBe(text(views[0]!));
+    // Both peers can agree on damaged fields. Read the cached numbers before a save can repair them.
+    for (const { editor } of views) {
+      const part = editor.surface!.session.part();
+      expect(detectBodyTocs(part)[0]!.resultParagraphIds).toHaveLength(70);
+      const numbers = [...serializeOoxmlPart(part).matchAll(/<w:t>(\d+)<\/w:t>/g)].map((m) =>
+        Number(m[1])
+      );
+      expect(numbers[0]).toBeGreaterThan(1);
+      expect(numbers).toEqual(
+        Array.from({ length: 70 }, (_, at) => numbers[0]! + Math.floor(at / 4))
+      );
+    }
 
     expect(alice.exec({ type: 'undo' }).ok).toBe(true);
     flush();

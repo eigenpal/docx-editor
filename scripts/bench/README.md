@@ -2,6 +2,36 @@
 
 Measures each stage of the one pipeline — bytes → parse → identity → store → layout → edit/relayout → save — on a long document, so stage-level regressions show up as numbers instead of anecdotes.
 
+## Client startup
+
+Install Playwright Chromium and run `bun run build:packages`. Run the benchmark from the repository root.
+
+```bash
+bun run bench:startup
+bun run bench:startup 10 4 sample
+bun run bench:startup 10 1 blank 20
+```
+
+The arguments specify the run count, CPU slowdown, document, and download speed in Mbps. The defaults are five runs, normal CPU speed, a blank document, and no network limit. A positive download speed also adds 35 ms of latency. The sample uses `e2e/fixtures/comprehensive-element-test.docx`.
+
+The benchmark builds production Vite apps from the package exports. It uses the default chunk settings. Each run uses a fresh browser context and compressed files from a local HTTP server. The document bytes are already available. Compare runs on the same machine under similar load.
+
+| Measurement | What it measures |
+| --- | --- |
+| `initialRouteGzipBytes` | Compressed JavaScript before opening a separate editor route. The initial route uses `customFonts` and `blankDocumentBytes` or the adapter's `useDocxSource`. |
+| `fullEditorGzipBytes` | Compressed JavaScript for a first screen with the full editor. Both sizes count static imports and exclude CSS, fonts, and dynamic imports. |
+| `initialScripts`, `largestScriptBytes` | Number of initial scripts and size of the largest script before compression. |
+| `loadedMs` | Navigation to the end of module initialization. |
+| `readyMs` | Navigation to the first editable frame with a visible page, toolbar for adapters, and text for the sample. |
+| `typedMs`, `keyToTextMs` | Time to the first frame with the typed character, from navigation and from keydown. |
+| `fontMenuMs` | First click to the frame with visible font choices in React or Vue. |
+| `settledMs` | Navigation to the frame when the remaining pages finish layout. This can include edits during layout. |
+| `firstPages`, `finalPages` | Page counts at the first editable frame and after layout finishes. |
+
+Times are medians in milliseconds. Each app must support typing, undo, and redo without another script request. The benchmark checks the font menu and Escape in both adapters. It also delays a separate document request until the loading indicator and toolbar appear.
+
+The benchmark rejects initial helper routes over 100 KiB compressed. It also rejects builds with an initial script over 3 MiB before compression. The default editor must exclude the ProseMirror projection and standalone React select controls.
+
 ## Bulk revision benchmark
 
 Compare filtered accept/reject with individual review decisions at 100, 1,000, and 10,000 revisions. See [Bulk revision benchmark and review](./bulk-review.md) for commands, measurements, and scope.
