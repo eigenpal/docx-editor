@@ -219,6 +219,35 @@ describe('DocxEditor sugar emits', () => {
     view.unmount();
   });
 
+  test('detaching during a scheduled open delays ready until content returns', async () => {
+    const { createApp, ref } = await import('vue');
+    const readings: number[] = [];
+    const visible = ref(true);
+    const app = createApp({
+      render: () =>
+        h(
+          DocxEditor.Root,
+          {
+            document: LARGE_SOURCE,
+            onReady: (editor: Editor) => readings.push(editor.snapshot().page.total),
+          },
+          { default: () => (visible.value ? h(DocxEditor.Content) : null) }
+        ),
+    });
+    app.mount(document.createElement('div'));
+    try {
+      await nextTick();
+      visible.value = false;
+      await nextTick();
+      expect(readings).toEqual([]);
+      visible.value = true;
+      await flushUntil(() => readings.length > 0);
+      expect(readings).toEqual([1]);
+    } finally {
+      app.unmount();
+    }
+  });
+
   test('a refused scheduled open delivers the instance once, with its failure', async () => {
     const source = docx(
       Array.from(
@@ -237,6 +266,7 @@ describe('DocxEditor sugar emits', () => {
     try {
       await flushUntil(() => ready.length > 0);
       expect(ready[0]!.snapshot().isOpening).toBe(false);
+      expect(ready[0]!.snapshot().openFailure?.code).toBe('open.xml-part-size-limit');
       expect(ready[0]!.snapshot().parseError).toContain('too-large');
       ready[0]!.load(SOURCE);
       await view.flush();

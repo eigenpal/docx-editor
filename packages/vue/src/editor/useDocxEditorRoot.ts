@@ -456,9 +456,10 @@ export function useDocxEditorRootOwner(
           return;
         }
         // A refused open publishes completion without a document change.
+        // Detaching before mount leaves neither a page nor an open failure.
         const off = instance.on('selectionChange', () => {
           const snapshot = instance.snapshot();
-          if (snapshot.isOpening || (!instance.surface && !snapshot.parseError)) return;
+          if (snapshot.isOpening || (snapshot.page.total === 0 && !snapshot.openFailure)) return;
           off();
           fireReady(instance);
         });

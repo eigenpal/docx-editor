@@ -489,7 +489,8 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
 
   // Child layout effects have already attached the content. A scheduled open
   // publishes selectionChange when it finishes, including a refused document
-  // that publishes no document change. The host can inspect snapshot().parseError.
+  // that publishes no document change. Detaching before mount also clears
+  // isOpening, but leaves neither a page nor an open failure.
   useEffect(() => {
     if (!editor) return undefined;
     if (!editor.snapshot().isOpening) {
@@ -498,7 +499,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     }
     const off = editor.on('selectionChange', () => {
       const snapshot = editor.snapshot();
-      if (snapshot.isOpening || (!editor.surface && !snapshot.parseError)) return;
+      if (snapshot.isOpening || (snapshot.page.total === 0 && !snapshot.openFailure)) return;
       off();
       propsRef.current.onReady?.(editor);
     });

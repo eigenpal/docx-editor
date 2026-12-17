@@ -530,6 +530,23 @@ describe('DocxEditor.Loading', () => {
     expect(view.container.querySelector('.docx-ruler-frame--opening')).toBeNull();
   });
 
+  test('detaching during a scheduled open delays onReady until content returns', async () => {
+    const readings: number[] = [];
+    const tree = (visible: boolean) => (
+      <DocxEditorRoot
+        document={LARGE_SOURCE}
+        onReady={(editor) => readings.push(editor.snapshot().page.total)}
+      >
+        {visible && <DocxEditorContent />}
+      </DocxEditorRoot>
+    );
+    const view = render(tree(true));
+    view.rerender(tree(false));
+    expect(readings).toEqual([]);
+    view.rerender(tree(true));
+    await waitFor(() => expect(readings).toEqual([1]));
+  });
+
   test('a refused scheduled open delivers the instance once, with its failure', async () => {
     const source = docx(
       Array.from(
@@ -548,6 +565,7 @@ describe('DocxEditor.Loading', () => {
     try {
       await waitFor(() => expect(ready).toHaveLength(1));
       expect(ready[0]!.snapshot().isOpening).toBe(false);
+      expect(ready[0]!.snapshot().openFailure?.code).toBe('open.xml-part-size-limit');
       expect(ready[0]!.snapshot().parseError).toContain('too-large');
       await act(async () => ready[0]!.load(SOURCE));
       expect(ready[0]!.snapshot().parseError).toBeNull();
