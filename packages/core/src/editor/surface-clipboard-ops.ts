@@ -1,3 +1,5 @@
+import { bodyCopyText } from '../layout/field-copy-text.ts';
+import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
 import { equationPlainText } from './surface-equations.ts';
 import {
@@ -51,6 +53,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import {
   buildCopyFlavours,
+  DEFERRED_COPY_PARAGRAPHS,
   cellBlockCoverage,
   type CopyFlavours,
 } from './clipboard-copy-payload.ts';
@@ -146,6 +149,10 @@ export interface SurfaceClipboardDeps {
   flushPendingInputAndLayout(): void;
   /** Range-edit lane: the selection in document order. */
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
+  /** Model endpoints suffice for plain text. The plan settles any missing lines it needs. */
+  openingCopy?(): Parameters<typeof buildCopyFlavours>[0] | null;
+  restoreWholeCut?(text: string, html: string | null): boolean | null;
+  replacementRange?(): { from: SemanticPosition; to: SemanticPosition };
   /** Range-edit lane: the current selection as a history mark. */
   selectionMark(): HistoryMark | null;
   /** Range-edit lane: what removing the selection takes, and where a replacement lands. */
@@ -333,7 +340,7 @@ export function createSurfaceClipboardOps(
       pasteIntoCells(normalized);
       return;
     }
-    const range = deps.orderedRange();
+    const range = deps.replacementRange?.() ?? deps.orderedRange();
     const lines = clampTextFormPaste(
       session,
       range.from,
@@ -489,46 +496,53 @@ export function createSurfaceClipboardOps(
     const grown = deps.selectionOverPrompts();
     if (grown) deps.setSelection(grown);
     deps.flushPendingInputAndLayout();
+    const rectangle = deps.cellSelection();
+    const opening = !rectangle && deps.openingCopy?.();
+    if (opening) return buildCopyFlavours({ ...opening, deferHtml, ...options });
     // One selected chart copies whole, through the in-memory chart clipboard.
     const chartCopy = chartCopyFlavours(deps);
     if (chartCopy) return chartCopy;
     // Any other selected drawing copies whole as a one-drawing fragment.
     const drawingCopy = drawingCopyFlavours(deps);
     if (drawingCopy) return drawingCopy;
-    const rectangle = deps.cellSelection();
     const range = deps.orderedRange();
     const order = deps.paragraphOrder();
     const selected = rectangle
       ? paragraphsInCells(deps.layout(), rectangle.cellIds)
       : order.slice(order.indexOf(range.from.paragraphId), order.indexOf(range.to.paragraphId) + 1);
-    const ranges = new Map(
-      selected.map((id) => [
-        id,
-        {
-          start: !rectangle && id === range.from.paragraphId ? range.from.offset : 0,
-          end: !rectangle && id === range.to.paragraphId ? range.to.offset : Infinity,
-        },
-      ])
-    );
     const copyScope = deps.storyScope();
     // Clipboard preflight reads the selected part without retaining a story-store slot.
     const copyPart =
       copyScope.kind === 'body'
         ? session.part()
         : partOfNodeId(session, selected[0] ?? range.from.paragraphId);
-    if (copyPart && selectionContainsClipboardObject(copyPart, ranges)) {
-      const chart = selectionContainsClipboardChart(copyPart, ranges);
-      // A chart refuses with the sentence hosts translate, as the copy and cut commands do.
-      deps.commit(
-        () =>
-          ({
-            committed: false,
-            rejected: true,
-            opCount: 0,
-            reason: chart ? CHART_CLIPBOARD_REASON : 'unsupported-content',
-          }) as TreeApplyResult
+    if (
+      copyPart &&
+      !(selected.length >= DEFERRED_COPY_PARAGRAPHS && canDeferFragmentPreparation(copyPart.root))
+    ) {
+      const ranges = new Map(
+        selected.map((id) => [
+          id,
+          {
+            start: !rectangle && id === range.from.paragraphId ? range.from.offset : 0,
+            end: !rectangle && id === range.to.paragraphId ? range.to.offset : Infinity,
+          },
+        ])
       );
-      return { text: '', html: null, reason: chart ? 'chart-content' : 'unsupported-content' };
+      if (selectionContainsClipboardObject(copyPart, ranges)) {
+        const chart = selectionContainsClipboardChart(copyPart, ranges);
+        // A chart refuses with the sentence hosts translate, as the copy and cut commands do.
+        deps.commit(
+          () =>
+            ({
+              committed: false,
+              rejected: true,
+              opCount: 0,
+              reason: chart ? CHART_CLIPBOARD_REASON : 'unsupported-content',
+            }) as TreeApplyResult
+        );
+        return { text: '', html: null, reason: chart ? 'chart-content' : 'unsupported-content' };
+      }
     }
     // Plain text is the proposed text: deleted words and deleted paragraph marks stay out, as
     // the HTML flavour already leaves them out. The Original view shows the text before the
@@ -560,7 +574,7 @@ export function createSurfaceClipboardOps(
         ...(deferHtml ? { deferHtml } : {}),
       });
     }
-    const { from, to } = deps.orderedRange();
+    const { from, to } = range;
     const textPart = session.part();
     // Plain text spells each equation in its linear form instead of U+FFFC.
     const text = plainCopyText(
@@ -568,26 +582,26 @@ export function createSurfaceClipboardOps(
         deps.layout(),
         from,
         to,
-        deps.paragraphOrder(),
+        order,
         (id, offset) =>
           fields.resultAt(id, offset) ??
           (textPart ? equationPlainText(textPart, id, offset) : null),
-        fields.markedText,
+        copyScope.kind === 'body' &&
+          selected.length >= DEFERRED_COPY_PARAGRAPHS &&
+          selected.length * 2 >= order.length
+          ? bodyCopyText(deps.layout(), fields.markedText)
+          : fields.markedText,
         proposed && textPart ? (id) => markDeletedIn(textPart, id) : undefined
       )
     );
-    const scope = deps.storyScope();
     const collapsed = from.paragraphId === to.paragraphId && from.offset === to.offset;
-    if (collapsed || scope.kind !== 'body') return { text, html: null };
-    // A copy is a pure READ: `session.part()` is the body part, and the body-only guard
-    // above keeps body extraction on the package reader. Non-body preflight uses its active story.
-    const part = session.part();
+    if (collapsed || copyScope.kind !== 'body') return { text, html: null };
     const coverage = fragmentCoverageOf(
       deps.layout(),
-      part,
+      textPart,
       from,
       to,
-      deps.paragraphOrder(),
+      order,
       deps.editingMode() === 'suggest'
     );
     return buildCopyFlavours({
@@ -595,9 +609,8 @@ export function createSurfaceClipboardOps(
       cellRectangle: false,
       coverage,
       pkg: session.currentPackage(),
-      ...(deferHtml ? { deferHtml } : {}),
-      ...(options?.requireFullFragment ? { requireFullFragment: true } : {}),
-      ...(options?.fragmentOnly ? { fragmentOnly: true } : {}),
+      deferHtml,
+      ...options,
     });
   }
 
@@ -929,6 +942,9 @@ export function createSurfaceClipboardOps(
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
     pasteKeptOnlyText = false;
     routedPlainText = text;
+    const restored =
+      !forcePlain && richStory && !deps.cellSelection() ? deps.restoreWholeCut?.(text, html) : null;
+    if (restored != null) return restored;
     // A paste of this session's last cut moves the cut content (`clipboard-cut-link.ts`).
     pastingCut = forcePlain ? null : pastedCutOf(session, html);
     pastingWholeWords = !forcePlain && isWordPaste(session, html);

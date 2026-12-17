@@ -213,12 +213,28 @@ function plan(
   }
   if (markers.size) return null;
   // The final w:p keeps its mark and w:pPr (CT_PPr, §17.3.1.26).
-  const kept = Object.freeze({ ...body, children: Object.freeze(body.children.slice(at)) });
+  return retainParagraph(part, edges, last, length, [...bookmarks, ...blocks], deleted, dirty, end);
+}
+
+function retainParagraph(
+  part: OoxmlPart,
+  { body, first, last, at }: NonNullable<ReturnType<typeof endpoints>>,
+  paragraph: OoxmlParagraphNode,
+  length: number,
+  ops: TreeDocOp[],
+  deleted: string[],
+  dirty: Set<string>,
+  end: Position
+): BodyRemoval | null {
+  const kept = Object.freeze({
+    ...body,
+    children: Object.freeze([paragraph, ...body.children.slice(at + 1)]),
+  });
   let remaining = withBody(part, body, kept);
   if (length) {
     const clear = Object.freeze({
       op: 'deleteText',
-      paragraphId: last.id,
+      paragraphId: paragraph.id,
       start: 0,
       end: length,
     } as const);
@@ -227,14 +243,17 @@ function plan(
     );
     if (!result.ok) return null;
     remaining = result.part;
-    blocks.push(clear);
-    dirty.add(last.id);
+    ops.push(clear);
+    dirty.add(paragraph.id);
   }
+  // Delete the last block after clearing the first. Its fallback caret is
+  // then the start of the surviving paragraph, also for individual ops.
+  if (paragraph.id !== last.id) ops.push(Object.freeze({ op: 'deleteBlock', blockId: last.id }));
   return {
-    ops: Object.freeze([...bookmarks, ...blocks]),
+    ops: Object.freeze(ops),
     first,
     end,
-    collapseTo,
+    collapseTo: Object.freeze({ paragraphId: paragraph.id, offset: 0 }),
     remaining,
     deleted,
     dirty: [...dirty],
@@ -280,6 +299,40 @@ export function wholeBodyRemoval(
   return result;
 }
 
+// A replacement joins into the FIRST w:p (CT_P, §17.3.1.22), keeping its
+// w:pPr (CT_PPr, §17.3.1.26). Reuse the complete range proof. Delete the
+// last paragraph only after every intervening table has left the body.
+const replacements = new WeakMap<BodyRemoval, BodyRemoval>();
+export function wholeBodyReplacement(
+  part: OoxmlPart,
+  selection: { anchor: Position; head: Position }
+): BodyRemoval | null {
+  const base = wholeBodyRemoval(part, selection);
+  if (!base) return null;
+  const cached = replacements.get(base);
+  if (cached) return cached;
+  const edges = endpoints(part)!;
+  const { first, last } = edges;
+  const children = first.children.filter(
+    (child) => child.kind !== 'bookmarkStart' && child.kind !== 'bookmarkEnd'
+  );
+  const kept =
+    children.length === first.children.length
+      ? first
+      : Object.freeze({ ...first, children: Object.freeze(children) });
+  const length = plainEnd(kept);
+  if (length === null) return null;
+  const ops = base.ops.filter(
+    (op) => op.op !== 'deleteText' && !(op.op === 'deleteBlock' && op.blockId === first.id)
+  );
+  const deleted = [...base.deleted.slice(1), last.id];
+  const dirty = new Set(base.dirty);
+  dirty.delete(last.id);
+  const replacement = retainParagraph(part, edges, kept, length, ops, deleted, dirty, base.end);
+  if (replacement) replacements.set(base, replacement);
+  return replacement;
+}
+
 // A local transaction can apply this exact sequence of validated operations
 // in one step. A collaboration journal must still see each primitive. Enforced
 // w:documentProtection (CT_DocProtect, §17.15.1.29) uses all normal gates.
@@ -288,11 +341,13 @@ export function preparedBodyRemoval(
   settings: OoxmlPart | null | undefined,
   ops: readonly TreeDocOp[]
 ): TreeOpResult | null {
-  const known = byMode[currentFieldResultsMode()].get(part.root);
+  const base = byMode[currentFieldResultsMode()].get(part.root);
+  if (!base) return null;
+  const known = [base, replacements.get(base)].find(
+    (plan) => plan?.ops.length === ops.length && ops.every((op, i) => plan.ops[i] === op)
+  );
   if (
     !known ||
-    known.ops.length !== ops.length ||
-    !ops.every((op, i) => known.ops[i] === op) ||
     isCanonicalPrimitiveCaptureActive() ||
     readDocumentProtection(settings?.root).enforced
   )
@@ -319,7 +374,14 @@ export function bodyRemovalHandler(apply: NonNullable<Batch[typeof removal]>): B
 }
 
 export function tryBodyRemoval(ctx: TransactionContext, ops: readonly TreeDocOp[]): boolean {
-  if (ops.length < 2 || (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock'))
-    return false;
-  return (ctx as TransactionContext & Batch)[removal]?.(ops) ?? false;
+  if (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock') return false;
+  // Validate the exact removal prefix. The same transaction still checks
+  // every insert, split and format operation against the retained paragraph.
+  const next = ops.findIndex(
+    (op) => op.op !== 'deleteBookmark' && op.op !== 'deleteBlock' && op.op !== 'deleteText'
+  );
+  const prefix = next < 0 ? ops : ops.slice(0, next);
+  if (!(ctx as TransactionContext & Batch)[removal]?.(prefix)) return false;
+  for (let i = prefix.length; i < ops.length; i++) ctx.apply(ops[i]!);
+  return true;
 }

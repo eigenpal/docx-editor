@@ -68,9 +68,20 @@ export function noteRestoredTextBetween(before: OoxmlNode, after: OoxmlNode): vo
       markAll(right);
       return;
     }
-    const byId = new Map<string, OoxmlNode>();
-    for (const child of left.children) byId.set(child.id, child);
-    for (const child of right.children) {
+    // Restoring properties often keeps w:t (CT_Text, §17.3.3.31)
+    // at its original index. Build the id map only where a child moved.
+    let byId: Map<string, OoxmlNode> | undefined;
+    for (let index = 0; index < right.children.length; index += 1) {
+      const child = right.children[index]!;
+      const prior = left.children[index];
+      if (prior?.id === child.id) {
+        walk(prior, child);
+        continue;
+      }
+      if (!byId) {
+        byId = new Map();
+        for (const entry of left.children) byId.set(entry.id, entry);
+      }
       const counterpart = byId.get(child.id);
       if (counterpart) walk(counterpart, child);
       else markAll(child);

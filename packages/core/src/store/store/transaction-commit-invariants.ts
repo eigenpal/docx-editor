@@ -26,12 +26,17 @@ export interface CommitInvariantRefusal {
 export function commitInvariantRefusal(
   before: OoxmlPackage,
   working: OoxmlPackage,
-  touched: ReadonlySet<string>
+  touched: ReadonlySet<string>,
+  previousSnapshot?: OoxmlPackage
 ): CommitInvariantRefusal | null {
   for (const name of touched) {
     const previous = before.parts.get(name);
     const next = working.parts.get(name);
     if (next === undefined) continue;
+    // A cut followed by its paste can restore the exact immutable part
+    // that undo would install. The store already validated this object.
+    // Recheck the package below, including all part relationships.
+    if (next === previousSnapshot?.parts.get(name)) continue;
     // A part this transaction CREATED has no previous tree to diff against, so it is
     // validated whole; an edited part is validated as a delta, because everything the ops
     // did not touch is object-identical to a tree that was already validated.

@@ -33,6 +33,7 @@ import { trackedFragment } from './clipboard-fragment-tracked.ts';
 import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 import { transactionStoryPart } from './tree-store.ts';
+import { tryBodyRemoval } from './whole-body-removal.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
@@ -290,8 +291,8 @@ export function applyFragmentPaste(
     () => {
       const result = storyStore.transact(
         (ctx) => {
-          for (const op of input.priorOps ?? []) {
-            if (!ctx.apply(op)) return;
+          if (input.priorOps && (scope.kind !== 'body' || !tryBodyRemoval(ctx, input.priorOps))) {
+            for (const op of input.priorOps) if (!ctx.apply(op)) return;
           }
           if (input.landing) {
             const landing = input.landing(transactionStoryPart(storyStore));

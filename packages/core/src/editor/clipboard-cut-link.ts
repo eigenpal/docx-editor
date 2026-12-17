@@ -26,7 +26,8 @@ import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { wordCutRange } from './clipboard-word-spacing.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
-import { cutIdFromHtml, withCutId } from './clipboard-fragment-codec.ts';
+import { namePendingCut, pendingCutName, rememberedEditorCopy } from './clipboard-editor-copy.ts';
+import { cutIdFromHtml, withCutId, sameClipboardFragment } from './clipboard-fragment-codec.ts';
 
 /** The last cut id of each session, keyed by the session object. */
 const lastCutOf = new WeakMap<object, string>();
@@ -136,6 +137,7 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
         }
       : {}),
   };
+  if (marked.pendingHtml) namePendingCut(marked, id);
   return {
     flavours: marked,
     remove: (removal) => {
@@ -145,6 +147,25 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
       return removed;
     },
   };
+}
+
+/** An uninterrupted local cut. Never trust a cut id from an external paste on its own. */
+export function matchesLocalCut(
+  session: object,
+  owner: Node,
+  text: string,
+  html: string | null
+): boolean {
+  const id = lastCutOf.get(session);
+  const local = rememberedEditorCopy(owner);
+  if (!id || !local || local.text !== text) return false;
+  if (!html) return !local.html && pendingCutName(local) === id;
+  return (
+    !!local.html &&
+    cutIdFromHtml(local.html) === id &&
+    cutIdFromHtml(html) === id &&
+    sameClipboardFragment(local.html, html)
+  );
 }
 
 /** The id of the session's last cut, when `html` is the fragment that cut wrote; else null. */

@@ -32,7 +32,7 @@ export interface TableRenderDeps {
     ctx: RenderContext,
     children: readonly OoxmlNode[],
     sharedFields?: FieldState
-  ) => string;
+  ) => Generator<void, string>;
   readonly advanceFieldState: (node: OoxmlElement, fields: FieldState) => void;
 }
 
@@ -221,12 +221,12 @@ export function renderedTableCellContexts(
   return cellContextsOf(ctx, conditionalFormats, placements, gridColumnCount(placements));
 }
 
-export function renderHtmlTable(
+export function* renderHtmlTable(
   ctx: RenderContext,
   table: OoxmlElement,
   fields: FieldState,
   deps: TableRenderDeps
-): string {
+): Generator<void, string> {
   const tblPr = table.children.find((child) => child.kind === 'tableProperties');
   const ownTblPr = tblPr && isElement(tblPr) ? tblPr : null;
   let tblBorders: OoxmlElement | null = null;
@@ -292,6 +292,9 @@ export function renderHtmlTable(
       deps.advanceFieldState(item.skip, fields);
       continue;
     }
+    // A row boundary (w:tr, CT_Row, ECMA-376 Part 1 §17.4.78) lets
+    // a large copy give input a turn without losing the open table.
+    yield;
     const rowIndex = item.row;
     const height = wmlChild(wmlChild(rows[rowIndex] ?? null, 'trPr'), 'trHeight');
     const heightValue = parseTwipsValue(attrOf(height, 'val', WML_NAMESPACE_URI));
@@ -352,7 +355,7 @@ export function renderHtmlTable(
       // The condition's rPr/pPr layer under the cell's own styles, so a styled
       // header row keeps its bold and text color in the copied HTML.
       const cellCtx = cellContexts.get(placement.cell) ?? ctx;
-      out += `<td dir="ltr"${attrs}>${deps.renderBlocks(cellCtx, placement.cell.children, fields)}</td>`;
+      out += `<td dir="ltr"${attrs}>${yield* deps.renderBlocks(cellCtx, placement.cell.children, fields)}</td>`;
     }
     out += '</tr>';
   }

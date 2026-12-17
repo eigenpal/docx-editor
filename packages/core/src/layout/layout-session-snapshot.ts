@@ -6,6 +6,7 @@
 // section session's checkpoints were laid out under. Putting all of that back is what lets a
 // newer edit drop such a pass instead of first finishing it.
 
+import { snapshotListResolve } from './list-resolve.ts';
 import { saveBodyLimit } from './body-block-limit.ts';
 import type { LayoutSession } from './layout-session.ts';
 import { saveReserveContext, takeReadReserves } from './note-reserve-resume.ts';
@@ -16,9 +17,11 @@ import { takeMovedSeedReserves } from './note-reserves.ts';
 export function snapshotBodyPrefix(session: LayoutSession): () => void {
   const restore = snapshotLayoutSession(session);
   const restoreLimit = saveBodyLimit(session);
+  const restoreLists = snapshotListResolve(session);
   return () => {
     restore();
     restoreLimit?.();
+    restoreLists();
   };
 }
 

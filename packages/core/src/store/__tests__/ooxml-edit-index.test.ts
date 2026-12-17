@@ -286,6 +286,31 @@ test('history reuses node indexes while restoring exact nodes and parents', () =
   expect(recorder.completeVisits).toBe(0);
 });
 
+test('a package paste and its undo move lookup storage with the story', () => {
+  const store = new TreeDocumentStore(load(['Text', 'More']));
+  const before = store.part;
+  const paragraphId = paragraphIdsOf(before)[0]!;
+  expect(
+    store.transact((tx) =>
+      tx.apply({
+        op: 'insertText',
+        paragraphId,
+        offset: 2,
+        text: 'X',
+      })
+    ).ok
+  ).toBe(true);
+  const after = store.part;
+  expectIndexMatchesTree(after, 'paste');
+  const recorder = nodeIndexTestRecorder();
+  recorder.reset();
+  store.replacePart(before);
+  expectIndexMatchesTree(before, 'package undo');
+  store.replacePart(after);
+  expectIndexMatchesTree(after, 'package redo');
+  expect(recorder.completeBuilds).toBe(0);
+});
+
 test('undo branches preserve allocator reservations and detached snapshot reads', () => {
   const store = new TreeDocumentStore(load(['Draft', 'Tail']));
   const original = store.part;

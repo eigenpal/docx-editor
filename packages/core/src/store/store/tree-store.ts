@@ -354,6 +354,7 @@ export class TreeDocumentStore {
   replacePart(part: OoxmlPart): void {
     const existing = this.current.parts.get(part.name);
     if (part === existing) return;
+    if (existing && existing.root !== part.root) carryIndexToHistoryRoot(existing.root, part.root);
     this.current = withPart(this.current, part);
     this.rev += 1;
   }
@@ -773,7 +774,7 @@ export class TreeDocumentStore {
       : (opCaret ?? undefined);
 
     // Fail closed at the commit boundary: an invalid part or package abandons the transaction.
-    const invalid = commitInvariantRefusal(before, working, touched);
+    const invalid = commitInvariantRefusal(before, working, touched, this.undoStack.at(-1)?.pkg);
     if (invalid) return invalid;
 
     if (recordsHistory) {

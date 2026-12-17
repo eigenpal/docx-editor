@@ -163,6 +163,75 @@ describe('a large copy', () => {
     expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 
+  // Cut the entire w:body (CT_Body, §17.2.2), including a w:tbl
+  // (CT_Tbl, §17.4.37). The paste must restore the table even when
+  // the platform has only received the immediate plain flavour.
+  function cutTable() {
+    surface.destroy();
+    const paragraph = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
+    const table = '<w:tbl><w:tr><w:tc>' + paragraph + '</w:tc></w:tr></w:tbl>';
+    const opened = mountPaginatedSurface(
+      container,
+      docxOf(paragraph.repeat(DEFERRED_COPY_PARAGRAPHS) + table + '<w:p/><w:sectPr/>')
+    );
+    if (!opened.ok) throw new Error(opened.reason);
+    surface = opened.surface;
+    surface.selectAll();
+    const before = surface.session.part();
+    const { event, data } = copyEvent(container);
+    Object.defineProperty(event, 'type', { value: 'cut' });
+    createClipboardHandlers(surface).onCut(event);
+    expect(surface.session.bodyText()).toBe('');
+    return { before, text: data.get('text/plain')! };
+  }
+
+  for (const ready of [false, true]) {
+    test('paste restores a local whole cut, with HTML ready: ' + ready, async () => {
+      const { before, text } = cutTable();
+      let html = null;
+      if (ready) {
+        await nextTask();
+        html = (await stub.written[0]!.result)['text/html']!;
+        await settle();
+      }
+      expect(surface.pasteRich(text, html)).toBe(true);
+      expect(surface.session.part()).toBe(before);
+      surface.undo();
+      expect(surface.session.bodyText()).toBe('');
+      surface.redo();
+      expect(surface.session.part().root).toBe(before.root);
+      await nextTask();
+      await stub.written[0]?.result;
+    });
+  }
+
+  for (const reason of ['force plain', 'blur', 'new copy', 'edited destination']) {
+    test('a pending cut cannot restore the snapshot after ' + reason, async () => {
+      const { before, text } = cutTable();
+      if (reason === 'force plain') surface.armForcePlainPaste();
+      if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+      if (reason === 'new copy') document.dispatchEvent(new Event('copy'));
+      if (reason === 'edited destination') surface.type('Preserve');
+      expect(surface.pasteRich(text, null)).toBe(true);
+      expect(surface.session.part().root).not.toBe(before.root);
+      if (reason === 'edited destination')
+        expect(surface.session.bodyText()).toStartWith('Preserve');
+      await nextTask();
+      await stub.written[0]?.result.catch(() => {});
+    });
+  }
+
+  test('a cut id alone cannot replace changed clipboard content with an older snapshot', async () => {
+    const { before, text } = cutTable();
+    await nextTask();
+    const html = (await stub.written[0]!.result)['text/html']!;
+    await settle();
+    const changed = html.replace(/(data-docx-fragment=")[^"]+/, '$1eA==');
+    expect(changed).not.toBe(html);
+    surface.pasteRich(text, changed);
+    expect(surface.session.part().root).not.toBe(before.root);
+  });
+
   test('a newer copy in the window cancels the pending write', async () => {
     createClipboardHandlers(surface).onCopy(copyEvent(container).event);
     // Another copy runs in the document before the HTML is ready.

@@ -397,6 +397,7 @@ const THEME_FONT_ATTRIBUTES: ReadonlyArray<readonly [theme: string, literal: str
   ['cstheme', 'cs'],
 ];
 
+const themeFontNames = new Map(THEME_FONT_ATTRIBUTES);
 const THEME_COLOR_ATTRIBUTES = new Set([
   'themeColor',
   'themeTint',
@@ -414,14 +415,20 @@ const THEME_COLOR_ATTRIBUTES = new Set([
 export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): OoxmlNode {
   if (node.kind === 'textValue') return node;
   let attributes: readonly OoxmlAttribute[] = node.attributes;
-  if (node.localName === 'rFonts' && node.namespaceUri === WML_NAMESPACE_URI) {
+  if (
+    node.localName === 'rFonts' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    attributes.some(
+      (attr) => attr.namespaceUri === WML_NAMESPACE_URI && themeFontNames.has(attr.localName)
+    )
+  ) {
     const next: OoxmlAttribute[] = [];
     const literalized = new Map<string, string>();
     for (const attribute of node.attributes) {
-      const mapping = THEME_FONT_ATTRIBUTES.find(([theme]) => theme === attribute.localName);
+      const mapping = themeFontNames.get(attribute.localName);
       if (mapping && attribute.namespaceUri === WML_NAMESPACE_URI) {
         const face = themeFaceFor(fonts, attribute.value);
-        if (face) literalized.set(mapping[1], face);
+        if (face) literalized.set(mapping, face);
         continue;
       }
       next.push(attribute);
@@ -453,10 +460,17 @@ export function literalizeThemeReferences(node: OoxmlNode, fonts: ThemeFonts): O
         )
     );
   }
-  const children = node.children.map((child) => literalizeThemeReferences(child, fonts));
-  const childrenChanged = children.some((child, index) => child !== node.children[index]);
-  if (attributes === node.attributes && !childrenChanged) return node;
-  return { ...node, attributes, children } as OoxmlNode;
+  // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) often already
+  // names explicit fonts. Share every unchanged subtree of a large table.
+  let children: OoxmlNode[] | undefined;
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]!;
+    const next = literalizeThemeReferences(child, fonts);
+    if (next !== child) children ??= node.children.slice();
+    if (children) children[index] = next;
+  }
+  if (attributes === node.attributes && !children) return node;
+  return { ...node, attributes, children: children ?? node.children } as OoxmlNode;
 }
 
 // ---------------------------------------------------------------------------

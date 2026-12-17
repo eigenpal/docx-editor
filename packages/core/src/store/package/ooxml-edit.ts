@@ -1,4 +1,5 @@
 import {
+  changedChildren,
   discardLargeIndexForSmallRestore,
   partIndexes,
   mintStates,
@@ -499,39 +500,18 @@ function addIndexedSubtree(index: PartIndex, node: OoxmlNode, parentId: string):
   for (const child of node.children) addIndexedSubtree(index, child, node.id);
 }
 
-function changedChildren(oldChildren: readonly OoxmlNode[], newChildren: readonly OoxmlNode[]) {
-  // Trim the identical prefix and suffix by OBJECT identity before pairing anything. An
-  // edit to a wide element replaces one child among thousands — the body loses or gains a
-  // paragraph — and an identical child under the same parent id needs no entry touched at
-  // all. Pairing maps are then built only over the changed window, so a rebuild costs the
-  // window plus pointer comparisons, not one map operation per sibling.
-  const shorter = Math.min(oldChildren.length, newChildren.length);
-  let first = 0;
-  while (first < shorter && oldChildren[first] === newChildren[first]) first += 1;
-  let oldPast = oldChildren.length;
-  let newPast = newChildren.length;
-  while (
-    oldPast > first &&
-    newPast > first &&
-    oldChildren[oldPast - 1] === newChildren[newPast - 1]
-  ) {
-    oldPast -= 1;
-    newPast -= 1;
-  }
-  return { first, oldPast, newPast };
-}
-
 function diffPatch(
   index: PartIndex,
   oldNode: OoxmlNode,
   newNode: OoxmlNode,
-  newParentId: string | null
+  newParentId: string | null,
+  unchangedEdge = false
 ): void {
   if (oldNode === newNode) {
     // Identical subtree: every entry inside it is already right. Even its own parent EDGE
     // usually is — the parent kept its id through the rebuild — so only a genuine move to a
     // differently-identified parent writes anything.
-    if (newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
+    if (!unchangedEdge && newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
       setParentId(index, newNode.id, newParentId);
     }
     return;
@@ -542,13 +522,30 @@ function diffPatch(
     return;
   }
   index.nodes.set(newNode.id, newNode);
-  if (newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
+  if (!unchangedEdge && newParentId !== null && parentIdOf(index, newNode.id) !== newParentId) {
     setParentId(index, newNode.id, newParentId);
   }
   const oldChildren = oldNode.kind === 'textValue' ? [] : oldNode.children;
   const newChildren = newNode.kind === 'textValue' ? [] : newNode.children;
 
   const { first, oldPast, newPast } = changedChildren(oldChildren, newChildren);
+
+  // Formatting w:r (CT_R, ECMA-376 Part 1 §17.3.2.25) and w:p
+  // (CT_P, §17.3.1.22) normally preserves the ids and edges of their
+  // ancestors. Prove alignment before descending. Moves still need
+  // removals before additions and the full parent check below.
+  if (index.uniqueIds && oldPast === newPast) {
+    let aligned = first;
+    while (aligned < oldPast && oldChildren[aligned]!.id === newChildren[aligned]!.id) aligned++;
+    if (aligned === oldPast) {
+      for (let at = first; at < oldPast; at++) {
+        const previous = oldChildren[at]!,
+          next = newChildren[at]!;
+        if (previous !== next) diffPatch(index, previous, next, newNode.id, true);
+      }
+      return;
+    }
+  }
 
   const oldById = new Map<string, OoxmlNode>();
   for (let at = first; at < oldPast; at += 1) {

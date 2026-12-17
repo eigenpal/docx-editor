@@ -431,6 +431,7 @@ import {
 } from './surface-content-control-range.ts';
 import { createHeaderFooterOps } from './surface-hf-ops.ts';
 import { createImageOps } from './surface-image-ops.ts';
+import { withPart } from '../store/package/ooxml-package.ts';
 import { createBodySelection } from './surface-body-selection.ts';
 import { pictureInsertHooks } from './picture-insert-caret.ts';
 import { createChartOps } from './surface-chart-ops.ts';
@@ -862,7 +863,8 @@ export function mountPaginatedSurface(
     armedAtCaret: () => armedAtCaret(),
     armedPosition: () => pendingFormats?.position,
     selection: () => selection,
-    orderedRange: () => orderedRange(),
+    // The first replaced character is in the model, even during pagination.
+    orderedRange: () => modelRange(),
     textOf: (paragraphId) => textOf(paragraphId),
     partOf: (paragraphId) => partOfNodeId(session, paragraphId) ?? session.part(),
     view: () => revisionView(),
@@ -932,6 +934,7 @@ export function mountPaginatedSurface(
   const paragraphOrder = () => scopedDocumentOrder(editingLayout(), hfOutsideBox(), noteScopeId());
   const bodySelection = createBodySelection({
     session,
+    owner: pagesLayer,
     shared: !!collaborationSession,
     directBody: () =>
       editingMode === 'edit' && storyScope().kind === 'body' && !textboxEditing?.active(),
@@ -3049,18 +3052,13 @@ export function mountPaginatedSurface(
     ops: readonly TreeDocOp[],
     selectionBefore?: Parameters<TreeDocxSessionView['applyTreeOps']>[1],
     selectionAfter?: Parameters<TreeDocxSessionView['applyTreeOps']>[2],
-    // Defaulted, and therefore evaluated per call: every input path wants the story the
-    // reader is in. Only a caller that ALREADY knows which story its ops address — an
-    // automation handle names one — passes this, and then the reader's position is irrelevant.
+    // Input targets the active story. Automation can address a different one.
     scope: StoryScope = storyScope(),
     checkSelection = true,
     packageEdits?: NonNullable<Parameters<TreeDocxSessionView['applyTreeOps']>[4]>['packageEdits']
   ): ReturnType<TreeDocxSessionView['applyTreeOps']> {
-    // A local edit is the user's last word: a format paint that waits must not land over it.
+    // Retire any pending format paint and land earlier typing before this edit.
     formatPainter.dropWaitingPaint();
-    // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
-    // is a defensive no-op — kept so a future direct caller still lands buffered typing
-    // before its ops address the document.
     typeBuffer.flush();
     const refusal = writeRefusal(
       ops.some(isDocumentEdit) || !!packageEdits?.length,
@@ -3073,6 +3071,7 @@ export function mountPaginatedSurface(
     const attributed = trackedOps(
       checkSelection && textFormInteraction ? textFormInteraction.annotate(ops) : ops
     );
+    if (scope.kind === 'body') bodySelection.beforeFormat(attributed);
     const result = applyJournaledOps(
       attributed,
       selectionBefore,
@@ -4174,6 +4173,15 @@ export function mountPaginatedSurface(
     paragraphOrder: bodySelection.order,
     flushPendingInputAndLayout,
     settleSelectionLayout,
+    wholeReplacement: () => {
+      if (
+        selection.anchor.paragraphId === selection.head.paragraphId ||
+        trackedAuthorOrNone() !== undefined
+      )
+        return null;
+      flushPendingInputAndLayout();
+      return bodySelection.remove(true);
+    },
     trackedAuthorOrNone,
     atParagraphEnd: (paragraphId, offset) => nextStyle.atParagraphEnd(paragraphId, offset),
     revisionView,
@@ -4281,6 +4289,20 @@ export function mountPaginatedSurface(
     now,
     flushPendingInputAndLayout,
     orderedRange,
+    replacementRange: modelRange,
+    openingCopy: () => (showFieldCodes ? null : bodySelection.openingCopy(layoutSession)),
+    restoreWholeCut(text, html) {
+      flushPendingInputAndLayout();
+      const cut = bodySelection.cutSource(text, html);
+      if (!cut) return null;
+      const { paragraphId, offset } = cut.end;
+      const mark = { paragraphId, start: offset, end: offset };
+      const restore = () =>
+        applyOps([], selectionMark(), mark, { kind: 'body' }, true, [
+          (pkg) => withPart(pkg, cut.part),
+        ]);
+      return commit(restore, () => collapsedAt(cut.end)) === null;
+    },
     selectionMark,
     deleteSelectionPlan,
     consumePendingFormatOps,
@@ -4314,6 +4336,9 @@ export function mountPaginatedSurface(
 
   /** The removal of a ranged selection, by Delete or, with `cut`, by a cut. */
   function rangeRemoval(cut: boolean): { ops: readonly TreeDocOp[]; collapseTo: SemanticPosition } {
+    // A complete plain body has no controls. Cut removes it like Delete.
+    const whole = !cellSelection && bodySelection.remove(false, cut);
+    if (whole) return whole;
     // Cut of all of a control's content takes the control: its content joins into one
     // paragraph, and the control around it goes (`cut-control-removal.ts`).
     const removals =
@@ -4323,8 +4348,6 @@ export function mountPaginatedSurface(
     // A `contentLocked` control inside the range goes whole only in a deleting plan
     // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
     // cut deletes as Delete does: the locked control goes, and the control around it stays.
-    const whole = !cut && !cellSelection && bodySelection.remove();
-    if (whole) return whole;
     const deleting = deleteSelectionPlan(undefined, true);
     if (removals.length === 0 || deletesLockedControl(deleting.ops, findControl)) return deleting;
     const plan = deleteSelectionPlan(undefined, false);
@@ -4678,18 +4701,22 @@ export function mountPaginatedSurface(
     },
 
     navigate(command, extend = false) {
-      if (command === 'documentEnd' || bodySelection.pending()) completeProgressiveOpen(surface); // The real end.
+      const collapse = !extend && (command === 'left' || command === 'right');
+      if (
+        command === 'documentEnd' ||
+        (bodySelection.pending() && !collapse && command !== 'documentStart')
+      )
+        completeProgressiveOpen(surface);
       // Arrow keys move from the caret AFTER the typed text, over the layout
       // that includes it.
       flushPendingInputAndLayout();
       if (
-        !extend &&
-        (command === 'left' || command === 'right') &&
+        collapse &&
         (selection.anchor.paragraphId !== selection.head.paragraphId ||
           selection.anchor.offset !== selection.head.offset)
       ) {
         // Collapse to the selected edge without taking another navigation step.
-        const range = orderedRange();
+        const range = modelRange();
         desiredX = null;
         const target = collapseSelection(
           editingLayout(),
@@ -4698,6 +4725,8 @@ export function mountPaginatedSurface(
           command,
           measurer
         );
+        // The visual start may be the right edge in a bidirectional paragraph.
+        if (bodySelection.pending() && target === range.to) completeProgressiveOpen(surface);
         setSelection(collapsedAt(target), true);
         return;
       }

@@ -1,3 +1,8 @@
+import {
+  currentFieldResultsMode,
+  withFieldResultsMode,
+} from '../store/package/field-result-mode.ts';
+import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
 // Copy flavour assembly (rich-clipboard-fidelity tasks 3.3 and 3.5).
 //
 // One builder feeds both clipboard lanes — the DOM `copy`/`cut` event and the command
@@ -9,12 +14,15 @@
 
 import type { FragmentCoverage, OoxmlPackage } from '@docx-editor.dev/core/store';
 import {
+  completeClipboardSteps,
+  prepareFragmentSteps,
+  finishFragmentSteps,
   finishFragmentExtraction,
   prepareFragmentExtraction,
   type FragmentExtractResult,
   type PreparedFragment,
 } from '../store/store/clipboard-fragment-extract.ts';
-import { interopHtmlFromFragmentPackage } from './clipboard-html-write.ts';
+import { interopHtmlSteps } from './clipboard-html-write.ts';
 import { wrapInteropHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 
 /** Fragment zips above this stay off the clipboard attribute (base64 grows them 4/3). */
@@ -145,14 +153,21 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
   if (input.cellRectangle) return { text: input.text, html: gridHtmlOf(input.text) };
   if (!input.coverage || !input.pkg) return { text: input.text, html: null };
 
-  const prepared = prepareFragmentExtraction(input.pkg, input.coverage);
-  if (!prepared.ok)
+  const { pkg, coverage, deferHtml: defer } = input;
+  const later =
+    defer && !input.fragmentOnly && coverage.paragraphIds.length >= DEFERRED_COPY_PARAGRAPHS;
+  const part = later && pkg.parts.get(coverage.partName);
+  const prepared =
+    part && canDeferFragmentPreparation(part.root)
+      ? null
+      : prepareFragmentExtraction(pkg, coverage);
+  if (prepared && !prepared.ok)
     return {
       text: input.text,
       html: null,
       ...(prepared.reason === 'unsupported-content' ? { reason: prepared.reason } : {}),
     };
-  if (input.fragmentOnly) {
+  if (input.fragmentOnly && prepared) {
     const full = finishFragmentExtraction(prepared.fragment);
     if (!full.ok) return { text: input.text, html: null };
     if (full.bytes.byteLength > (input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES)) {
@@ -168,15 +183,32 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
     (input.coverage.lastMarkCovered || input.coverage.endOffset === 0)
       ? input.coverage.paragraphIds
       : undefined;
-  const defer = input.deferHtml;
-  if (defer && input.coverage.paragraphIds.length >= DEFERRED_COPY_PARAGRAPHS) {
-    const fragment = prepared.fragment;
+  if (later) {
+    const mode = currentFieldResultsMode();
     const pendingHtml = (async () => {
       await defer();
-      const full = finishFragmentExtraction(fragment);
-      if (!full.ok) return null;
-      await defer();
-      return htmlOf(input, fragment, full).html;
+      // Keep the captured package and field mode. Yield between blocks,
+      // XML chunks and compressed slices, even within a page-spanning table.
+      const build = function* (): Generator<void, string | null> {
+        const ready = prepared ?? (yield* prepareFragmentSteps(pkg, coverage));
+        if (!ready.ok) return null;
+        const full = yield* finishFragmentSteps(ready.fragment);
+        if (!full.ok) return null;
+        return (yield* htmlSteps(input, ready.fragment, full)).html;
+      };
+      const steps = build();
+      for (;;) {
+        const next = withFieldResultsMode(mode, () => {
+          const until = performance.now() + 8;
+          do {
+            const step = steps.next();
+            if (step.done) return step;
+          } while (performance.now() < until);
+          return null;
+        });
+        if (next) return next.value;
+        await defer();
+      }
     })().catch((error: unknown) => {
       // A newer clipboard action stopped the build (`clipboard-deferred-write.ts`).
       if ((error as { name?: unknown } | null)?.name !== 'CancelledCopyError')
@@ -190,27 +222,28 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
       sourceParagraphIds,
     };
   }
+  if (!prepared) return { text: input.text, html: null };
   const full = finishFragmentExtraction(prepared.fragment);
   if (!full.ok) return { text: input.text, html: null };
-  const built = htmlOf(input, prepared.fragment, full);
+  const built = completeClipboardSteps(htmlSteps(input, prepared.fragment, full));
   return built.oversized
     ? { text: input.text, html: null, oversized: true }
     : { text: input.text, html: built.html, sourceParagraphIds };
 }
 
 /** The HTML flavour of an extracted fragment, with the size degrade tiers. */
-function htmlOf(
+function* htmlSteps(
   input: CopyFlavourInput,
   fragment: PreparedFragment,
   full: Extract<FragmentExtractResult, { ok: true }>
-): { readonly html: string | null; readonly oversized?: true } {
+): Generator<void, { readonly html: string | null; readonly oversized?: true }> {
   const budget = input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES;
   let fragmentBytes: Uint8Array | null = full.bytes;
   if (full.bytes.byteLength > budget && input.requireFullFragment)
     return { html: null, oversized: true };
   if (full.bytes.byteLength > budget) {
     // Tier 1: media stays home. Tier 2: no fragment at all; the interop HTML still ships.
-    const lean = finishFragmentExtraction(fragment, { omitMedia: true });
+    const lean = yield* finishFragmentSteps(fragment, { omitMedia: true });
     fragmentBytes = lean.ok && lean.bytes.byteLength <= budget ? lean.bytes : null;
   }
 
@@ -222,7 +255,7 @@ function htmlOf(
   // synchronous inflate + parse inside the copy handler.
   let inner: string;
   try {
-    inner = interopHtmlFromFragmentPackage(full.package);
+    inner = yield* interopHtmlSteps(full.package);
   } catch (error) {
     console.error('docx-editor: copy HTML flavour failed to render', error);
     inner = '';

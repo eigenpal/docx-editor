@@ -26,6 +26,7 @@ import {
   documentOrder,
   documentOrderIndex,
   indexPositions,
+  knownBodyParagraph,
   paragraphIndexIn,
 } from './document-order.ts';
 import {
@@ -736,7 +737,11 @@ export function moveCaret(
     const end = moved && verticalLineEndTarget(layout, moved.position, moved.desiredX, deps);
     return end ? { ...end, desiredX: moved!.desiredX } : moved;
   }
-  const stops = options.stops ?? caretStops(layout, options.measurer);
+  // Only a page step can still need body stops here. Find its origin in one
+  // w:p (CT_P, ECMA-376 §17.3.1.22). Other stories supply their own stops.
+  if (!options.stops && !knownBodyParagraph(layout, position.paragraphId)) return null;
+  const stops =
+    options.stops ?? paragraphCaretStops(layout, position.paragraphId, options.measurer).stops;
   if (stops.length === 0) return null;
   let index = stops.findIndex(
     (stop) =>
@@ -815,13 +820,27 @@ export function moveCaret(
       // line count, and keeps the column position across the jump, like an arrow key does.
       const targetX = desiredX ?? current.x;
       const step = command === 'pageUp' ? -1 : 1;
-      const targetPage = nearestPageWithStops(stops, current.pageIndex, step);
-      const onTarget = stops.filter((stop) => stop.pageIndex === targetPage);
+      // A w:br (CT_Br, §17.3.3.1) or section break can leave blank sheets.
+      // Visit body pages in the direction of travel until one has a stop.
+      let onTarget: readonly CaretGeometry[] = [];
+      if (options.stops) {
+        const targetPage = nearestPageWithStops(stops, current.pageIndex, step);
+        onTarget = stops.filter((stop) => stop.pageIndex === targetPage);
+      } else {
+        for (let i = current.pageIndex + step; i >= 0 && i < layout.pages.length; i += step) {
+          onTarget = caretStopsForBlocks(layout, i, layout.pages[i]!.fragments, options.measurer);
+          if (onTarget.length) break;
+        }
+      }
       if (onTarget.length === 0) {
         // Off the first or last sheet: the document edge, which is what every editor does
         // rather than refusing the key.
-        const edge = command === 'pageUp' ? stops[0]! : stops[stops.length - 1]!;
-        return { position: edge.position, desiredX: targetX };
+        const page = current.pageIndex;
+        const edges =
+          options.stops ??
+          caretStopsForBlocks(layout, page, layout.pages[page]!.fragments, options.measurer);
+        const edge = step < 0 ? edges[0] : edges.at(-1);
+        return { position: (edge ?? current).position, desiredX: targetX };
       }
       // The stop nearest the SAME point on the target sheet, both axes: the caret should
       // land where the eye expects it, not at the top of the page.

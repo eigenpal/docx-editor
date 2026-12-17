@@ -128,3 +128,28 @@ export function preservesNodeIds(
   }
   return true;
 }
+
+export function changedChildren(
+  oldChildren: readonly OoxmlNode[],
+  newChildren: readonly OoxmlNode[]
+) {
+  // Trim the identical prefix and suffix by OBJECT identity before pairing anything. An
+  // edit to a wide element replaces one child among thousands — the body loses or gains a
+  // paragraph — and an identical child under the same parent id needs no entry touched at
+  // all. Pairing maps are then built only over the changed window, so a rebuild costs the
+  // window plus pointer comparisons, not one map operation per sibling.
+  const shorter = Math.min(oldChildren.length, newChildren.length);
+  let first = 0;
+  while (first < shorter && oldChildren[first] === newChildren[first]) first += 1;
+  let oldPast = oldChildren.length;
+  let newPast = newChildren.length;
+  while (
+    oldPast > first &&
+    newPast > first &&
+    oldChildren[oldPast - 1] === newChildren[newPast - 1]
+  ) {
+    oldPast -= 1;
+    newPast -= 1;
+  }
+  return { first, oldPast, newPast };
+}

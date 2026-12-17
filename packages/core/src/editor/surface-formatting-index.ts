@@ -279,6 +279,20 @@ export function paragraphFormattingEntry(
   return entry ?? state.entries.get(id);
 }
 
+// A toolbar read and the command that follows it share the same
+// fragments. Keep only the most recent full selection per page set.
+// Check exclusions on every read. They belong to the editing context.
+const fullSelections = new WeakMap<
+  readonly PageRecord[],
+  {
+    start: number;
+    end: number;
+    fragments: ParagraphFragmentRecord[];
+    spans: StyleSpanRecord[];
+    inTable: boolean;
+  }
+>();
+
 // A long selection needs both w:pPr (CT_PPr, ECMA-376 Part 1 §17.3.1.26) and
 // w:rPr (CT_RPr, §17.3.2.28). Read both during one body walk. Building
 // separate complete indexes for these one-time reads costs more than
@@ -301,6 +315,14 @@ export function bodyFormatting(
   const all = first === 0 && last === order.length - 1;
   const selected = all ? order : order.slice(first, last + 1);
   if (readOnly && selected.some(readOnly)) return null;
+  const known = all && fullSelections.get(layout.pages);
+  if (known && known.start === from.offset && known.end === to.offset)
+    return {
+      fragments: known.fragments,
+      spans: known.spans,
+      inTable: known.inTable,
+      order: selected,
+    };
   const fragments: ParagraphFragmentRecord[] = [];
   const spans: StyleSpanRecord[] = [];
   let inTable = false;
@@ -347,5 +369,14 @@ export function bodyFormatting(
   };
   const pages = all ? layout.pages : pagesHoldingRange(layout, from, to, index);
   for (const page of pages) eachParagraphFragment([page.fragments], visit);
-  return found === selected.length ? { fragments, spans, inTable, order: selected } : null;
+  if (found !== selected.length) return null;
+  if (all)
+    fullSelections.set(layout.pages, {
+      start: from.offset,
+      end: to.offset,
+      fragments,
+      spans,
+      inTable,
+    });
+  return { fragments, spans, inTable, order: selected };
 }

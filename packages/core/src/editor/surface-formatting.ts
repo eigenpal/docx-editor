@@ -472,7 +472,8 @@ export function isRunPropertyActive(
   paragraphOrder?: readonly string[],
   readOnly?: ReadOnlySpan
 ): boolean {
-  const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly);
+  const body = !cells?.length ? bodyFormatting(layout, selection, paragraphOrder) : null;
+  const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly, body?.spans);
   // A collapsed caret in an empty paragraph has no text span. Read its mark face,
   // as the toolbar does, so the toggle and the next typed character agree.
   const empty =

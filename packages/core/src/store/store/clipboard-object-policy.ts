@@ -65,3 +65,26 @@ export function containsClipboardObject(nodes: readonly OoxmlNode[]): boolean {
 export function containsClipboardChart(nodes: readonly OoxmlNode[]): boolean {
   return containsMatching(nodes, isClipboardChart);
 }
+
+// A w:object (CT_Object, ECMA-376 Part 1 §17.3.3.19) or a chart in a
+// w:drawing (CT_Drawing, §17.3.3.9) must refuse before cut deletes anything.
+// A w:footnoteReference or w:endnoteReference (CT_FtnEdnRef, §§17.11.14,
+// 17.11.7) can reach one in another part. Keep the full preflight for these.
+const simpleRoots = new WeakMap<OoxmlElement, boolean>();
+export function canDeferFragmentPreparation(root: OoxmlElement): boolean {
+  const known = simpleRoots.get(root);
+  if (known !== undefined) return known;
+  const simple = !containsMatching(
+    [root],
+    (node) =>
+      node.kind !== 'textValue' &&
+      (node.kind === 'noteReference' ||
+        node.kind === 'drawing' ||
+        node.localName === 'drawing' ||
+        node.localName === 'AlternateContent' ||
+        node.localName === 'object' ||
+        node.localName === 'pict')
+  );
+  simpleRoots.set(root, simple);
+  return simple;
+}

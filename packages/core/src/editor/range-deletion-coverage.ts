@@ -214,20 +214,28 @@ export function coveredParagraphIdsIn(
 export function fullyCoveredBlocksIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
-  knownIds: ReadonlySet<string>
+  knownIds: KnownParagraphs
 ): string[] {
+  if (!covered.size) return [];
+  // A short selection reaches only ancestors of its covered paragraphs.
+  // Across many paragraphs one tree walk costs less than all parent lookups.
+  const paths = covered.size < 256 ? coveredBlockPaths(part, covered) : null;
+  const parents = paths?.controls ?? paths?.tables;
+  if (paths && !parents) return [];
+  // If the entire selectable story is covered, one visible paragraph
+  // proves coverage. Do not visit the remaining cells of a large table.
+  const reaches = (node: OoxmlNode): boolean =>
+    node.kind !== 'textValue' &&
+    ((node.kind === 'paragraph' && covered.has(node.id)) || node.children.some(reaches));
   const out: string[] = [];
   const walk = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    if (node.kind === 'table' || isContentControl(node)) {
-      const paragraphs = paragraphIdsUnder(node);
-      const known = paragraphs.filter((id) => knownIds.has(id));
-      // At least one selectable paragraph, and all of them covered. A block whose every
-      // paragraph is layout-invisible has nothing the gesture could have covered.
-      if (known.length > 0 && known.every((id) => covered.has(id))) {
-        out.push(node.id);
-        return;
-      }
+    if (node.kind === 'textValue' || (parents && !parents.has(node))) return;
+    if (
+      (node.kind === 'table' || isContentControl(node)) &&
+      (covered === knownIds ? reaches(node) : coveredBlockParagraphs(node, covered, knownIds))
+    ) {
+      out.push(node.id);
+      return;
     }
     for (const child of node.children) walk(child);
   };

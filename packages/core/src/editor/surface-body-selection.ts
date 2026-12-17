@@ -9,7 +9,17 @@ import {
 import { cellSelectionRects, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { selectionRectsOnPages } from '../layout/selection-rects.ts';
-import { wholeBodyRemoval } from '../store/store/whole-body-removal.ts';
+import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
+import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
+import { openingCopyText } from '../layout/opening-copy-text.ts';
+import type { LayoutSession } from '../layout/layout-session.ts';
+import { fullyCoveredBlocksIn } from './range-deletion-coverage.ts';
+import type { CopyFlavourInput } from './clipboard-copy-payload.ts';
+import type { TreeDocOp } from '../store/store/tree-op-types.ts';
+import { matchesLocalCut } from './clipboard-cut-link.ts';
+import { DEFERRED_COPY_PARAGRAPHS } from './clipboard-copy-payload.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
@@ -18,6 +28,7 @@ import { surfaceSelectionMarkRects } from './surface-selection-ops.ts';
 interface BodySelectionHost {
   session: TreeDocxSessionView;
   shared: boolean;
+  owner: Node;
   directBody(): boolean;
   layout(): SemanticLayout;
   selection(): SemanticSelection;
@@ -30,10 +41,11 @@ interface BodySelectionHost {
   resume(limit: number): void;
 }
 
-interface BeforeClear {
+interface BodyCheckpoint {
   revision: number;
   body: object;
-  cleared: object;
+  after?: object;
+  cut?: { part: OoxmlPart; end: SemanticSelection['head'] };
   limit: number | null;
   restore(): void;
 }
@@ -41,7 +53,7 @@ interface BeforeClear {
 export function createBodySelection(host: BodySelectionHost) {
   const { session } = host;
   let opening: SemanticSelection | undefined;
-  let saved: BeforeClear | undefined;
+  let saved: BodyCheckpoint | undefined;
 
   function pending(range = host.selection()): boolean {
     return host.limit() !== null && !!opening && selectionsEqual(opening, range);
@@ -87,20 +99,91 @@ export function createBodySelection(host: BodySelectionHost) {
       });
   }
 
-  function remove(): ReturnType<typeof wholeBodyRemoval> {
-    if (!host.directBody()) return null;
-    const whole = wholeBodyRemoval(session.part(), host.selection());
+  function openingCopy(layout: LayoutSession): CopyFlavourInput | null {
+    if (!pending() || !host.directBody()) return null;
+    const part = session.part();
+    const whole = wholeBodyRemoval(part, host.selection());
+    if (!whole || !canDeferFragmentPreparation(part.root)) return null;
+    const pkg = session.currentPackage();
+    const copy = openingCopyText(part, stylesPartOf(pkg), layout);
+    if (!copy || copy.paragraphIds.at(-1) !== whole.end.paragraphId) return null;
+    const { text, paragraphIds } = copy;
+    const covered = new Set(paragraphIds);
+    return {
+      pkg,
+      text,
+      cellRectangle: false,
+      coverage: {
+        partName: part.name,
+        startOffset: 0,
+        endOffset: whole.end.offset,
+        lastMarkCovered: true,
+        paragraphIds,
+        coveredParagraphIds: paragraphIds,
+        fullyCoveredBlockIds: fullyCoveredBlocksIn(part, covered, covered),
+      },
+    };
+  }
+
+  // One long selection can rewrite most of the body. Preserve the same
+  // pagination checkpoints for a format command as for a replacement.
+  function beforeFormat(ops: readonly TreeDocOp[]) {
+    if (ops.length < 2048 || host.shared || !host.directBody()) return;
+    if (
+      !ops.every(
+        (op) =>
+          op.op === 'setRunProperties' ||
+          op.op === 'setParagraphProperties' ||
+          op.op === 'setParagraphMarkProperties' ||
+          op.op === 'setListNumbering'
+      )
+    )
+      return;
+    const restore = host.snapshot();
+    if (restore)
+      saved = {
+        revision: session.packageRevision(),
+        body: session.part().root,
+        limit: host.limit(),
+        restore,
+      };
+  }
+
+  function remove(replace = false, cut = false): ReturnType<typeof wholeBodyRemoval> {
+    if (!host.directBody() || (replace && host.shared)) return null;
+    const plan = replace ? wholeBodyReplacement : wholeBodyRemoval;
+    const whole = plan(session.part(), host.selection());
     if (!whole || host.shared) return whole;
     const restore = host.snapshot();
     if (restore)
       saved = {
         revision: session.packageRevision(),
         body: session.part().root,
-        cleared: whole.remaining.root,
+        after: replace ? undefined : whole.remaining.root,
+        ...(cut && whole.deleted.length >= DEFERRED_COPY_PARAGRAPHS
+          ? { cut: { part: session.part(), end: whole.end } }
+          : {}),
         limit: host.limit(),
         restore,
       };
     return whole;
+  }
+
+  // A cut of the complete w:body (CT_Body, §17.2.2) already has an
+  // immutable, validated source. Only reinsert it at the exact untouched
+  // destination. A large w:tbl (CT_Tbl, §17.4.37) may exceed the untrusted
+  // fragment budget. Neither the HTML nor its decoded tree is imported here.
+  function cutSource(text: string, html: string | null) {
+    if (
+      !saved?.cut ||
+      !host.directBody() ||
+      host.shared ||
+      session.packageRevision() !== saved.revision + 1 ||
+      session.part().root !== saved.after ||
+      !matchesLocalCut(session, host.owner, text, html)
+    )
+      return null;
+    return saved.cut;
   }
 
   // Keep one set of pagination checkpoints for this exact undo/redo pair.
@@ -109,7 +192,12 @@ export function createBodySelection(host: BodySelectionHost) {
     if (!saved) return;
     const root = session.part().root;
     if (revision === saved.revision && root === saved.body) return;
-    if (revision === saved.revision + 1 && root === saved.cleared) return;
+    // A replacement also inserts into the retained paragraph. Remember
+    // the committed root, including its validated insert and format ops.
+    if (revision === saved.revision + 1) {
+      saved.after ??= root;
+      if (root === saved.after) return;
+    }
     if (revision === saved.revision + 2 && root === saved.body) {
       saved.restore();
       saved.revision = revision;
@@ -160,7 +248,10 @@ export function createBodySelection(host: BodySelectionHost) {
     paintedSelection,
     selectAll,
     remove,
+    cutSource,
+    openingCopy,
     beforeLayout,
+    beforeFormat,
     pagesBuilt,
     overlay,
     settleSelectionLayout,

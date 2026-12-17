@@ -13,7 +13,7 @@ import { docx } from './paginated-surface-fixtures.ts';
 
 let surface: PaginatedSurface;
 let scroller: HTMLElement;
-function open(last = '') {
+function open(last = '', extra = '') {
   scroller = document.createElement('div');
   scroller.className = 'docx-editor__scroll-container';
   const container = document.createElement('div');
@@ -24,7 +24,7 @@ function open(last = '') {
     (_, i) => `<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Line ${i}</w:t></w:r></w:p>`
   ).join('');
   const end = last ? `<w:p><w:r><w:t>${last}</w:t></w:r></w:p>` : '<w:p/>';
-  const mounted = mountPaginatedSurface(container, docx(paragraphs + end + '<w:sectPr/>'), {
+  const mounted = mountPaginatedSurface(container, docx(paragraphs + extra + end + '<w:sectPr/>'), {
     progressiveOpen: true,
   } as Parameters<typeof mountPaginatedSurface>[2]);
   if (!mounted.ok) throw new Error(mounted.reason);
@@ -84,15 +84,28 @@ test('Select All includes the unplaced text of a nonempty last paragraph', () =>
 test('copy and replace use the whole selection during opening', () => {
   open();
   expect(surface.copyFlavours().text).toContain('Line 127');
+  expect(progressiveOpenPending(surface)).toBe(true);
   surface.deleteForward();
   expect(surface.session.bodyText()).toBe('');
 });
 
-test('typing over the opening selection replaces the last page too', () => {
-  open();
-  surface.type('replacement');
-  expect(surface.session.bodyText()).toBe('replacement');
-});
+for (const text of ['replacement', 'two\nlines']) {
+  test('replace all during opening and undo without laying out the missing pages: ' + text, () => {
+    const selection = open('Last line');
+    const before = serializeOoxmlPart(surface.session.part());
+    if (text.includes('\n')) surface.insertPlainText(text);
+    else surface.type(text);
+    expect(surface.session.bodyText()).toBe(text);
+    expect(surface.session.paragraphIds()[0]).toBe(selection.anchor.paragraphId!);
+    expect(surface.session.paragraphIds()).toHaveLength(text.split('\n').length);
+    surface.undo();
+    expect(progressiveOpenPending(surface)).toBe(true);
+    expect(surface.state().selection).toEqual(selection);
+    expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+    surface.redo();
+    expect(surface.session.bodyText()).toBe(text);
+  });
+}
 
 test('a format command applies to unplaced lines as well as visible lines', () => {
   open();
@@ -109,4 +122,57 @@ test('a later caret replaces the pending selection and deletes only one characte
   expect(surface.session.bodyText()).toStartWith('ine 0\n');
   expect(surface.session.bodyText()).toEndWith('Line 127\n');
   expect(progressiveOpenPending(surface)).toBe(true);
+});
+
+for (const command of ['left', 'documentStart'] as const) {
+  test(command + ' can return to the start without laying out unplaced pages', () => {
+    const { anchor } = open('Last line');
+    surface.navigate(command);
+    expect(surface.state().selection).toEqual({ anchor, head: anchor });
+    expect(progressiveOpenPending(surface)).toBe(true);
+    surface.type('A');
+    expect(surface.session.bodyText()).toStartWith('ALine 0');
+  });
+}
+
+test('copy before pagination skips merged cells and retains a REF result', () => {
+  const marker = '<w:bookmarkStart w:id="1" w:name="target"/>';
+  const reference =
+    '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+    '<w:r><w:instrText> REF </w:instrText></w:r><w:r><w:instrText>target </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Source</w:t></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  const row = (mode: string, value: string) =>
+    '<w:tr><w:tc><w:tcPr><w:vMerge w:val="' +
+    mode +
+    '"/></w:tcPr><w:p><w:r><w:t>' +
+    value +
+    '</w:t></w:r></w:p></w:tc></w:tr>';
+  const table =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+    row('restart', 'Visible') +
+    row('continue', 'Omitted') +
+    '</w:tbl>';
+  open(
+    'Last',
+    '<w:p>' +
+      marker +
+      '<w:r><w:t>Source</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>' +
+      table +
+      reference
+  );
+  const early = surface.copyFlavours();
+  expect(progressiveOpenPending(surface)).toBe(true);
+  expect(early.text).toEndWith('Source\nVisible\nSource\nLast');
+  completeProgressiveOpen(surface);
+  const placed = surface.copyFlavours();
+  expect(early.text).toBe(placed.text);
+  expect(early.html).toBe(placed.html);
+});
+
+test('hidden runs still use projected text when copying while opening', () => {
+  open('Last', '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>Invisible</w:t></w:r></w:p>');
+  const early = surface.copyFlavours();
+  expect(early.text).not.toContain('Invisible');
+  expect(early.text).toEndWith('Last');
 });

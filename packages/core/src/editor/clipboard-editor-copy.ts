@@ -35,6 +35,16 @@ export interface EditorClipboardCopy {
   readonly html: string | null;
 }
 
+// Keep the identity of a pending local cut separate from clipboard data.
+// A fresh copy of the same words, or focus leaving the window, loses it.
+const pendingCuts = new WeakMap<EditorClipboardCopy, string>();
+export function namePendingCut(copy: EditorClipboardCopy, id: string): void {
+  pendingCuts.set(copy, id);
+}
+export function pendingCutName(copy: EditorClipboardCopy): string | undefined {
+  return pendingCuts.get(copy);
+}
+
 interface WindowCopyRecord {
   copy: EditorClipboardCopy | null;
 }
@@ -71,7 +81,10 @@ function recordOf(view: Window): WindowCopyRecord {
 export function rememberEditorCopy(view: Window | undefined, copy: EditorClipboardCopy): void {
   if (!view?.document) return;
   if (copy.text === '' && !copy.html) return;
-  recordOf(view).copy = { text: copy.text, html: copy.html };
+  const remembered = { text: copy.text, html: copy.html };
+  const id = pendingCuts.get(copy);
+  if (id) pendingCuts.set(remembered, id);
+  recordOf(view).copy = remembered;
 }
 
 /** Forget the editor's last copy in `view`, when the clipboard content is no longer known. */

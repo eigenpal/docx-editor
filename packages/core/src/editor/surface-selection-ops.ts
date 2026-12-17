@@ -346,7 +346,11 @@ export function fragmentCoverageOf(
         ? reachPastPaintedEnd(layout, part, to.paragraphId, to.offset, textOf)
         : to.offset,
     coveredParagraphIds: [...covered],
-    fullyCoveredBlockIds: fullyCoveredBlocksIn(part, covered, new Set(effectiveOrder)),
+    fullyCoveredBlockIds: fullyCoveredBlocksIn(
+      part,
+      covered,
+      covered.size === effectiveOrder.length ? covered : indexPositions(effectiveOrder)
+    ),
     lastMarkCovered: to.offset === textOf(lastId).length,
   };
 }

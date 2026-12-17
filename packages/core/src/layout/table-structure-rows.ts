@@ -195,7 +195,11 @@ interface PlanMemo {
   /** Null when the view omits the row. */
   readonly plan: TableRowPlan | null;
 }
-const plans = new WeakMap<OoxmlNode, PlanMemo>();
+// The font scan and the active revision view can project the same w:tr
+// (CT_Row, ECMA-376 Part 1 §17.4.78) differently. Keep both readings so
+// neither discards all the unchanged rows of the other on each edit.
+const plans = new WeakMap<OoxmlNode, PlanMemo[]>();
+const MAX_ROW_PLANS = 2;
 
 /** The grid plan of `rowNode`, or null when the view omits the row. */
 export function planTableRow(
@@ -203,11 +207,15 @@ export function planTableRow(
   displayMode: RevisionDisplayMode,
   authorFilter: RevisionAuthorFilter | undefined
 ): TableRowPlan | null {
-  const known = reuse ? plans.get(rowNode) : undefined;
-  if (known && known.displayMode === displayMode && known.authorFilter === authorFilter)
-    return known.plan;
+  if (!reuse) return readRowPlan(rowNode, displayMode, authorFilter);
+  let entries = plans.get(rowNode);
+  if (!entries) plans.set(rowNode, (entries = []));
+  for (const known of entries) {
+    if (known.displayMode === displayMode && known.authorFilter === authorFilter) return known.plan;
+  }
   const plan = readRowPlan(rowNode, displayMode, authorFilter);
-  if (reuse) plans.set(rowNode, { displayMode, authorFilter, plan });
+  if (entries.length >= MAX_ROW_PLANS) entries.shift();
+  entries.push({ displayMode, authorFilter, plan });
   return plan;
 }
 

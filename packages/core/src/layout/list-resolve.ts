@@ -1,3 +1,5 @@
+import { numberedParagraphsOfBlock } from './list-block-paragraphs.ts';
+export { blockHasNumberedParagraphs } from './list-block-paragraphs.ts';
 import { registerListGeometry, rememberListItemShape } from './list-marker-reuse.ts';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
 import { mergeListIndent } from './list-indent-merge.ts';
@@ -729,63 +731,6 @@ export function sessionListItems(
   return resolvedListItemsMemosBySession.get(session)?.listItems;
 }
 
-/** Numbered paragraphs of one top-level block, memoized per (immutable block, cascade). */
-interface NumberedBlockMemo {
-  readonly styleCascade: StyleCascadeTable | undefined;
-  readonly numbered: readonly OoxmlElement[];
-  /** Numbered paragraphs plus headings and paragraphs with LISTNUM fields: what the walk reads. */
-  readonly walked: readonly OoxmlElement[];
-}
-const numberedBlockMemos = new WeakMap<OoxmlElement, NumberedBlockMemo>();
-const NO_NUMBERED_PARAGRAPHS: readonly OoxmlElement[] = Object.freeze([]);
-
-/**
- * Whether any paragraph in `block` can carry a list item under `styleCascade`. Both list
- * resolves give items only to these paragraphs, so a block without one has no list token.
- */
-export function blockHasNumberedParagraphs(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): boolean {
-  return numberedBlockMemo(block, styleCascade).numbered.length > 0;
-}
-
-function numberedBlockMemo(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): NumberedBlockMemo {
-  const cached = numberedBlockMemos.get(block);
-  if (cached && cached.styleCascade === styleCascade) return cached;
-  const numbered: OoxmlElement[] = [];
-  const walked: OoxmlElement[] = [];
-  for (const paragraph of walkStoryParagraphs([block], 8, true)) {
-    const prelude = paragraphListPrelude(paragraph, styleCascade);
-    if (prelude.numPr !== null) numbered.push(paragraph);
-    if (
-      prelude.numPr !== null ||
-      prelude.numberedSectionMark ||
-      prelude.outlineLevel !== null ||
-      listNumFieldsOf(paragraph).length > 0
-    )
-      walked.push(paragraph);
-  }
-  const memo = {
-    styleCascade,
-    numbered: numbered.length > 0 ? numbered : NO_NUMBERED_PARAGRAPHS,
-    walked: walked.length > 0 ? walked : NO_NUMBERED_PARAGRAPHS,
-  };
-  numberedBlockMemos.set(block, memo);
-  return memo;
-}
-
-/** The paragraphs of one block the list walk reads. */
-function numberedParagraphsOfBlock(
-  block: OoxmlElement,
-  styleCascade: StyleCascadeTable | undefined
-): readonly OoxmlElement[] {
-  return numberedBlockMemo(block, styleCascade).walked;
-}
-
 /**
  * The previous full-story resolve, for reuse BY IDENTITY across keystrokes.
  *
@@ -995,3 +940,18 @@ export {
   listMarkerBox,
   listMarkerWidth,
 } from './list-marker-geometry.ts';
+
+// A checkpoint for the same w:numPr (CT_NumPr, ECMA-376 Part 1
+// §17.3.1.19) sequence should recover the numbering walk with the
+// measured lines. A new cascade, font oracle or numbering index still
+// has to pass the normal checks before it can reuse this result.
+export function snapshotListResolve(session: LayoutSession): () => void {
+  const resolved = resolvedListItemsMemosBySession.get(session);
+  const last = lastStoryResolvesBySession.get(session);
+  return () => {
+    if (resolved) resolvedListItemsMemosBySession.set(session, resolved);
+    else resolvedListItemsMemosBySession.delete(session);
+    if (last) lastStoryResolvesBySession.set(session, last);
+    else lastStoryResolvesBySession.delete(session);
+  };
+}

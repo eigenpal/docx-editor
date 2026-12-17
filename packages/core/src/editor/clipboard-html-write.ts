@@ -1,3 +1,4 @@
+import { completeClipboardSteps } from '../store/store/clipboard-fragment-extract.ts';
 // Serializes a clipboard fragment package — the miniature WordprocessingML OPC zip the copy
 // lane produces — into the visible half of the `text/html` flavour. Structure comes from the
 // canonical tree (headings, real lists, tables, anchors); formatting comes from a small
@@ -766,7 +767,7 @@ function renderParagraph(
 /** Injected into the extracted table renderer, so the runtime dependency stays one-way. */
 const tableRenderDeps = {
   renderBlocks: (ctx: RenderContext, children: readonly OoxmlNode[], shared?: FieldState) =>
-    renderBlocks(ctx, children, shared),
+    renderBlockSteps(ctx, children, shared),
   advanceFieldState,
 };
 
@@ -776,13 +777,17 @@ interface OpenList {
   readonly abstractId: string;
 }
 
-function renderBlocks(
+function renderBlocks(ctx: RenderContext, children: readonly OoxmlNode[]): string {
+  return completeClipboardSteps(renderBlockSteps(ctx, children));
+}
+
+function* renderBlockSteps(
   ctx: RenderContext,
   children: readonly OoxmlNode[],
   // A field can span from a body paragraph into a table cell; the table's cells
   // continue the CALLER's field state instead of resetting it.
   sharedFields?: FieldState
-): string {
+): Generator<void, string> {
   let out = '';
   const openLists: OpenList[] = [];
   let listBaseLevel: number | null = null;
@@ -867,9 +872,10 @@ function renderBlocks(
     out += renderParagraph(ctx, paragraph, { asListItem: true }, fields);
   };
 
-  const visit = (nodes: readonly OoxmlNode[]): void => {
+  const visit = function* (nodes: readonly OoxmlNode[]): Generator<void> {
     for (const child of nodes) {
       if (!isElement(child)) continue;
+      if (!sharedFields) yield;
       switch (child.kind) {
         case 'paragraph': {
           const pPrNode = child.children.find((inner) => inner.kind === 'paragraphProperties');
@@ -885,16 +891,16 @@ function renderBlocks(
         }
         case 'table':
           closeAllLists();
-          out += renderHtmlTable(ctx, child, fields, tableRenderDeps);
+          out += yield* renderHtmlTable(ctx, child, fields, tableRenderDeps);
           break;
         case 'contentControl': {
           const content = child.children.find((inner) => inner.kind === 'contentControlContent');
-          if (content && isElement(content)) visit(content.children);
+          if (content && isElement(content)) yield* visit(content.children);
           break;
         }
         case 'generic':
           // Unknown wrappers may hide block content; raw markup itself never travels.
-          visit(child.children);
+          yield* visit(child.children);
           break;
         case 'bookmarkStart': {
           // Without its anchor, `w:anchor` hyperlinks in the same copy dangle.
@@ -911,7 +917,7 @@ function renderBlocks(
       }
     }
   };
-  visit(children);
+  yield* visit(children);
   closeAllLists();
   return out;
 }
@@ -939,6 +945,13 @@ export function interopHtmlFromFragmentPackage(
   pkg: OoxmlPackage,
   options?: InteropHtmlOptions
 ): string {
+  return completeClipboardSteps(interopHtmlSteps(pkg, options));
+}
+
+export function* interopHtmlSteps(
+  pkg: OoxmlPackage,
+  options?: InteropHtmlOptions
+): Generator<void, string> {
   const documentPart = pkg.parts.get(pkg.mainDocumentPart);
   if (!documentPart || !isElement(documentPart.root)) return '';
   const body = documentPart.root.children.find((child) => child.kind === 'body');
@@ -964,7 +977,7 @@ export function interopHtmlFromFragmentPackage(
   };
   // The body renders FIRST (assigning reference ordinals), then the shipped set
   // closes over cross-note references before the note lists render.
-  const bodyHtml = renderBlocks(ctx, body.children);
+  const bodyHtml = yield* renderBlockSteps(ctx, body.children);
   const shipped = shippedNoteIds(
     ctx,
     { footnote: footnotesRoot, endnote: endnotesRoot },

@@ -1,9 +1,10 @@
+import { storyMeasurement } from './story-measurer.ts';
 import type { TableAutofitContext } from './table-autofit-widths.ts';
 
 const scopes = new WeakMap<
   object,
   {
-    measurer: TableAutofitContext['measurer'];
+    measurement: ReturnType<typeof storyMeasurement>;
     passToken: string | undefined;
     fieldToken: string;
     scope: object;
@@ -36,7 +37,15 @@ export function carryAutofitScope(
     fieldToken
   );
   const scope = shared ? known!.scope : {};
-  scopes.set(next, { measurer: context.measurer, passToken: context.passToken, fieldToken, scope });
+  // AutoFit (w:tblLayout, CT_TblLayoutType, ECMA-376 Part 1 §17.4.52)
+  // can keep widths when the surface replaces a measurer with an equivalent
+  // one. A producer change gets a separate measurement slot.
+  scopes.set(next, {
+    measurement: storyMeasurement(context.measurer),
+    passToken: context.passToken,
+    fieldToken,
+    scope,
+  });
   contextScopes.set(context, scope);
   return inputsEqual && shared;
 }
@@ -55,7 +64,7 @@ export function autofitContextMatches(
   return !!(
     inputsEqual &&
     known &&
-    known.measurer === context.measurer &&
+    known.measurement === storyMeasurement(context.measurer) &&
     known.passToken === context.passToken &&
     known.fieldToken === fieldToken
   );

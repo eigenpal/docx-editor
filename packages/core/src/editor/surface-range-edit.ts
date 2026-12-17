@@ -105,6 +105,7 @@ export interface SurfaceRangeEditDeps {
   flushPendingInputAndLayout(): void;
   /** A replacement needs every line of a selection made during opening. */
   settleSelectionLayout?(): void;
+  wholeReplacement?(): RangeDeletionPlan | null;
   /** The author a tracked edit is attributed to, or undefined when the edit lands direct. */
   trackedAuthorOrNone(): string | undefined;
   /** `w:next` lane: whether an offset sits at the end of a paragraph's MODEL text. */
@@ -460,6 +461,10 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
    * deleted vetoes the whole transaction.
    */
   function deleteSelectionPlan(trackedAuthor?: string, removal = false): RangeDeletionPlan {
+    if (!removal && !trackedAuthor && !rangeOverride && !planCells()) {
+      const whole = deps.wholeReplacement?.();
+      if (whole) return { ops: whole.ops, collapseTo: whole.collapseTo };
+    }
     deps.settleSelectionLayout?.();
     // Every replacing lane reads `replaceAt` from the plan it already holds, so the landing
     // rule cannot be skipped by a lane that never heard of it — that is how tabs, breaks and

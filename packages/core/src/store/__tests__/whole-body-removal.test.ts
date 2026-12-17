@@ -3,7 +3,11 @@ import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlPart } from '../package/oox
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { createNodeIdAllocator, findNode, nodeIndexTestRecorder } from '../package/ooxml-edit.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
-import { tryBodyRemoval, wholeBodyRemoval } from '../store/whole-body-removal.ts';
+import {
+  tryBodyRemoval,
+  wholeBodyRemoval,
+  wholeBodyReplacement,
+} from '../store/whole-body-removal.ts';
 
 function part(xml: string, name = '/word/document.xml'): OoxmlPart {
   const result = readOoxmlPart(xml, { name, contentType: 'application/xml' });
@@ -72,6 +76,56 @@ describe('whole body removal', () => {
       expect(store.part.root).toBe(plan.remaining.root);
     });
   }
+
+  test('replace a body with bookmarks and tables in one undoable transaction', () => {
+    const body = content.replace('<w:p>', '<w:p><w:pPr><w:jc w:val="right"/></w:pPr>');
+    const last = tail.replace('</w:p>', text + '</w:p>');
+    const store = new TreeDocumentStore(documentPart(body, last));
+    const before = store.part;
+    const removal = planOf(before);
+    const anchor = { paragraphId: removal.first.id, offset: 0 };
+    const plan = wholeBodyReplacement(before, { anchor: removal.end, head: anchor });
+    if (!plan) throw new Error('Expected whole replacement');
+    expect(plan.collapseTo).toEqual(anchor);
+    const insert = { op: 'insertText', ...anchor, text: 'new' } as const;
+    const ops = [...plan.ops, insert];
+    const sequential = new TreeDocumentStore(documentPart(body, last));
+    const expected = sequential.transact((tx) => {
+      for (const op of ops) expect(tx.apply(op)).toBe(true);
+    });
+    const result = store.transact((tx) => {
+      expect(tryBodyRemoval(tx, ops)).toBe(true);
+    });
+    expect(expected.ok && result.ok).toBe(true);
+    if (!expected.ok || !result.ok) return;
+    expect({ ...result.change, commitId: '' }).toEqual({ ...expected.change, commitId: '' });
+    const xml = serializeOoxmlPart(store.part);
+    expect(xml).toEqual(serializeOoxmlPart(sequential.part));
+    expect(xml).toContain('right');
+    expect(xml).toContain('new');
+    expect(xml).not.toContain('center');
+    expect(xml).not.toContain('bookmark');
+    store.undo();
+    expect(store.part).toBe(before);
+    store.redo();
+    expect(serializeOoxmlPart(store.part)).toEqual(xml);
+  });
+
+  test('an invalid insertion after the removal rejects the entire replacement', () => {
+    const store = new TreeDocumentStore(documentPart(content));
+    const before = store.part;
+    const removal = planOf(before);
+    const anchor = { paragraphId: removal.first.id, offset: 0 };
+    const plan = wholeBodyReplacement(before, { anchor, head: removal.end })!;
+    const result = store.transact((tx) => {
+      expect(
+        tryBodyRemoval(tx, [...plan.ops, { op: 'insertText', ...anchor, offset: 99, text: 'bad' }])
+      ).toBe(true);
+    });
+    expect(result.ok).toBe(false);
+    expect(store.part).toBe(before);
+    expect(store.canUndo).toBe(false);
+  });
 
   test('both selection directions must include the complete last run', () => {
     const source = documentPart(content, `<w:p>${text}</w:p>`);
