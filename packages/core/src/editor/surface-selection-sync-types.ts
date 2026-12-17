@@ -28,6 +28,10 @@ export interface SurfaceSelectionSyncDeps {
    * write, is taken up before an edit. Proofing extensions select the word they fix that way.
    */
   readonly adoptsScriptRanges?: boolean;
+  /** Without a verified range, any pending layout can invalidate the painted offsets. */
+  proofingRangeStale?(range?: SemanticSelection): boolean;
+  /** Report the declined edit after the current revision reaches the page. */
+  refuseProofingRange?(reason: string): void;
   /** The CURRENT model selection — read per call, never captured. */
   selection(): SemanticSelection;
   /** Publish a selection: mirrors it into the DOM and reports the new state. */
@@ -212,9 +216,12 @@ export interface SurfaceSelectionSync {
    *
    * `selectionchange` is queued. A native caret can therefore already be visible at the
    * clicked point while the model still holds the previous range; commands must close that
-   * window synchronously or they edit the stale range.
+   * window synchronously or they edit the stale range. Return false to cancel an
+   * insertion into a script-selected range that the editor has not repainted yet.
    */
-  adoptBeforeInput(): void;
+  adoptBeforeInput(inputType?: string, requireRange?: boolean): boolean;
+  /** Report a correction whose target is stale or unknown. */
+  refuseProofingRange(): void;
   /**
    * While held, the browser's selection is not read back: a proofing lane has moved it for
    * one task to start the browser's spellchecker (the pro proofing module). The lane
@@ -252,8 +259,9 @@ export interface SurfaceSelectionSync {
    * have left it. Neither is the user's selection. For a short window after the edit, an
    * in-pages `selectionchange` with no pointer or `selectstart` behind it re-asserts the model
    * selection instead of being adopted. A real gesture still wins.
+   * After a refused insertion, also preserve a different script range for the retry.
    */
-  noteInputMethodEdit(): void;
+  noteInputMethodEdit(source?: 'refused-insertion'): void;
   /**
    * A key the keymap or the browser acts on itself ends that window: a caret key, or an
    * editing chord, moves the selection on purpose. An input method's own `keydown` (`key`
@@ -269,7 +277,8 @@ export interface SurfaceSelectionSync {
   /** Whether the browser's selection is the user's, not an input method's correction. */
   browserSelectionTrusted(): boolean;
   readonly onSelectionChange: () => void;
-  readonly onCompositionStart: () => void;
+  /** Keep composition off the document after a stale range refusal. */
+  readonly onCompositionStart: (refused?: boolean) => void;
   readonly onCompositionEnd: (event?: CompositionEvent) => void;
   /** Drop capture listeners. Safe to call once from surface destroy/detach. */
   destroy(): void;

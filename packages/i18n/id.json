@@ -1376,7 +1376,8 @@
     "editLimit": "Pengeditan ini terlalu besar atau bersarang terlalu dalam. Lakukan pengeditan yang lebih kecil, atau edit teks di luar tautan dan kontrol konten yang bersarang.",
     "revisionUnsupported": "Pengeditan ini menyentuh perubahan terlacak yang tidak dapat diubah di sini. Edit di luar perubahan itu sebagai gantinya.",
     "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya.",
-    "fieldBookmarkMissing": "Editor tidak dapat menemukan penanda. Hasil yang tersimpan tidak berubah."
+    "fieldBookmarkMissing": "Editor tidak dapat menemukan penanda. Hasil yang tersimpan tidak berubah.",
+    "proofingSelectionChanged": "Editor tidak dapat memverifikasi pilihan. Pilih kembali teks dan coba lagi."
   },
   "equationPopup": {
     "apply": "Terapkan",

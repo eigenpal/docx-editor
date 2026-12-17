@@ -33,11 +33,10 @@ export interface BrowserMutationRepairDeps {
 
 export interface BrowserMutationRepair {
   /**
-   * Call after a handled `beforeinput`: watch for the browser applying it anyway. Only a
-   * deletion is watched: a deletion commits at once, so a repaint restores it, while typed
-   * text is still queued and a repaint now would hide it until the queue lands.
+   * Watch for the browser applying a deletion or a refused edit anyway. Both leave
+   * no input queued. Repainting an accepted insertion could hide buffered text.
    */
-  watch(event: InputEvent): void;
+  watch(event: InputEvent, refused?: boolean): void;
   /** Stop watching: a composition starts. */
   stop(): void;
   /** Stop watching and remove the `input` listener. */
@@ -49,6 +48,7 @@ export function createBrowserMutationRepair(
 ): BrowserMutationRepair {
   let observer: MutationObserver | null = null;
   let timer: number | null = null;
+  let source: 'refused-insertion' | undefined;
   /** Records the observer delivered before `input`, should a microtask checkpoint fall between. */
   let delivered: MutationRecord[] = [];
 
@@ -62,11 +62,12 @@ export function createBrowserMutationRepair(
 
   deps.pagesLayer.addEventListener('input', onInput);
   return {
-    watch(event) {
+    watch(event, refused) {
       stop();
-      if (!event.inputType.startsWith('delete')) return;
+      if (!refused && !event.inputType.startsWith('delete')) return;
       const win = hostWindowOf(deps.pagesLayer);
       if (typeof win.MutationObserver !== 'function') return;
+      source = refused && event.inputType.startsWith('insert') ? 'refused-insertion' : undefined;
       // Started AFTER the handler's own commit and paint, so only the browser's edit is seen.
       observer = new win.MutationObserver((records) => {
         delivered.push(...records);
@@ -97,6 +98,6 @@ export function createBrowserMutationRepair(
     discardRetainedPaintOf(deps.pagesLayer, touched.length > 0 || !caret ? touched : [caret]);
     deps.render(false);
     // The browser's caret, and the input method's correction of it, are on their way.
-    deps.sync.noteInputMethodEdit();
+    deps.sync.noteInputMethodEdit(source);
   }
 }

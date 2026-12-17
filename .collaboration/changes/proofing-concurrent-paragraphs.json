@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A correction could replace an earlier selection or overwrite a remote edit. A pending layout could also discard a correction in a different paragraph.",
+  "after": "The editor rejects stale offsets and protects text that awaits a composition commit. A correction in an unchanged paragraph can proceed while another paragraph waits for layout.",
+  "reason": "The local editor checks the affected paragraph before it submits the same text operations. The room format and replay rules stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-proofing-module.test.ts",
+    "packages/pro/src/proofing/__tests__/surface-unannounced-readback.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-proofing-concurrent.test.ts",
+    "e2e/browser-spellcheck.interaction.spec.ts",
+    "e2e/collaboration.proofing.spec.ts"
+  ],
+  "changeset": "proofing-concurrent-paragraphs",
+  "migration": null
+}

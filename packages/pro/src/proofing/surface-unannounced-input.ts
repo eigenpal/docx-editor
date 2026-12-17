@@ -17,7 +17,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // When the readback sees no change, the text that the event names replaces the model
 // selection. Otherwise the paragraph is repainted from the document.
 
-import type { ProofingHost, ProofingSpanChanges } from '@docx-editor.dev/core/editor';
+import type {
+  ProofingHost,
+  ProofingSelection,
+  ProofingSpanChanges,
+} from '@docx-editor.dev/core/editor';
 
 /** The part of the surface that the readback drives. */
 export type UnannouncedInputDeps = Pick<
@@ -81,41 +85,68 @@ export function bindUnannouncedInputReadback(deps: UnannouncedInputDeps): { dest
     deps.around(event, () => readBack(input));
   };
   const readBack = (input: InputEvent): void => {
+    const discard = (): void => {
+      // Only a refused correction needs a notice. A browser can also send
+      // an input event to report a paint repair, without any text to apply.
+      const correction =
+        input.inputType?.startsWith('insert') &&
+        (input.data || input.dataTransfer?.getData('text/plain'));
+      deps.repaint(correction ? 'stale-selection' : undefined);
+    };
     // When the readback sees nothing, the text that the event names replaces the model
-    // selection, if that is a range: the range that the writer selected first. Gecko writes
-    // the text of a replaced whole run outside the paragraph. A collapsed model selection may
-    // be a caret from before the writer's selection, so the fix is dropped, not misplaced.
-    const fallback = (): void => {
+    // selection only if the writer selected a range. A collapsed model selection may
+    // be a caret from before the writer's selection. Handle verified run removals separately.
+    const fallback = (paragraphId: string, span: HTMLElement | null): void => {
       const text = input.data ?? input.dataTransfer?.getData('text/plain') ?? '';
       const { anchor, head } = deps.selection();
       // Only a range inside one paragraph, of no more words than the text: an extension
       // selects the word that it fixes. A wider range can be the user's earlier selection.
-      const range = anchor.paragraphId === head.paragraphId && anchor.offset !== head.offset;
+      const range =
+        anchor.paragraphId === paragraphId &&
+        head.paragraphId === paragraphId &&
+        anchor.offset !== head.offset;
       const from = Math.min(anchor.offset, head.offset);
       const to = Math.max(anchor.offset, head.offset);
       const replaced = range ? deps.textOf(anchor.paragraphId).slice(from, to) : '';
       const fits = wordCount(replaced) <= wordCount(text);
       // A refused edit leaves the browser's text on the page, so the paint is rebuilt always.
-      if (range && fits && text.length > 0 && input.inputType.startsWith('insert')) {
-        deps.type(text);
+      // A one-word selection can still be in another w:r (CT_R, §17.3.2.25).
+      // Do not replace it if the browser reports a write in a disjoint span.
+      const overlaps = span && from < Number(span.dataset.end) && to > Number(span.dataset.start);
+      if (!range || !overlaps || !fits || !text || !input.inputType?.startsWith('insert')) {
+        return discard();
       }
+      deps.type(text);
       deps.repaint();
     };
     const records = mutations?.takeRecords() ?? [];
-    // Typed text that the model does not hold yet would shift every offset. Drop the write.
-    if (deps.typingPending()) return deps.repaint();
     const anchor = pagesLayer.ownerDocument.getSelection()?.anchorNode ?? null;
+    // Typed text that the model does not hold yet would shift every offset. Drop the write.
+    const removed = removedRunRange(deps, anchor, input, records);
+    if (deps.typingPending(removed)) return discard();
+    if (removed && input.data) {
+      // The extension can select and replace w:t (CT_Text, §17.3.3.31) before
+      // selectionchange. The model can still hold a caret or a range in a different
+      // w:p (CT_P, §17.3.1.22). Only the verified run identifies the replacement.
+      deps.setSelection(removed);
+      deps.type(input.data);
+      return deps.repaint();
+    }
     const element = anchor?.nodeType === 1 ? (anchor as Element) : (anchor?.parentElement ?? null);
     const holder = element?.closest<HTMLElement>('[data-paragraph-id]');
     const paragraphId = holder?.dataset.paragraphId;
     if (!paragraphId || !pagesLayer.contains(holder)) {
-      return replaceStrayRun(deps, anchor, input, records) ? undefined : fallback();
+      if (replaceStrayRun(deps, anchor, input, records)) return;
+      // An unknown target cannot authorize an edit in a different w:p
+      // (CT_P, ECMA-376 Part 1 §17.3.1.22), even for a one-word selection.
+      return discard();
     }
     const modelText = deps.textOf(paragraphId);
     const changes = spanChangesOf(records, paragraphId);
     const painted = deps.paintedText(paragraphId, anchor, changes);
     const change = painted === null ? null : changedMiddle(modelText, painted);
-    if (!change) return fallback();
+    if (!change)
+      return fallback(paragraphId, element?.closest<HTMLElement>('[data-start]') ?? null);
     let { start, end, text } = change;
     // The diff is minimal: `seperate` to `separate` changes one letter. The event names the
     // whole text the writer inserted, so the edit grows to it when it covers the change. Then
@@ -217,6 +248,79 @@ function spanChangesOf(
     }
   }
   return { erased, added: (element) => added.has(element) && element.isConnected };
+}
+
+/**
+ * Gecko can put a corrected word directly under the pages. No paragraph surrounds it.
+ * Match the removal of w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) and its w:r
+ * (CT_R, §17.3.2.25) to one painted run before the host checks the selection.
+ * A detached span alone does not prove which word the browser replaced.
+ */
+function removedRunRange(
+  deps: UnannouncedInputDeps,
+  loose: Node | null,
+  input: InputEvent,
+  records: readonly MutationRecord[]
+): ProofingSelection | undefined {
+  if (
+    loose?.nodeType !== 3 ||
+    loose.parentNode !== deps.pages ||
+    !input.data ||
+    loose.nodeValue !== input.data ||
+    !input.inputType.startsWith('insert')
+  )
+    return;
+  // The initial paint can add pages, and a selection can remove the empty caret.
+  // Reject other text or paragraph removals in the same batch.
+  const [text, run, insertion] = records.slice(-3);
+  if (!text || !run || !insertion) return;
+  for (const record of records.slice(0, -3)) {
+    for (const node of record.removedNodes) {
+      if (
+        node.nodeType !== 1 ||
+        node.hasChildNodes() ||
+        (node as Element).hasAttribute('data-paragraph-id')
+      )
+        return;
+    }
+  }
+  const span = text.target as HTMLElement;
+  const original = text.removedNodes[0];
+  if (
+    span.nodeType !== 1 ||
+    text.addedNodes.length ||
+    text.removedNodes.length !== 1 ||
+    original?.nodeType !== 3 ||
+    run.removedNodes.length !== 1 ||
+    run.removedNodes[0] !== span ||
+    run.addedNodes.length ||
+    run.target.nodeType !== 1 ||
+    !deps.pages.contains(run.target) ||
+    insertion.target !== deps.pages ||
+    insertion.removedNodes.length ||
+    insertion.addedNodes.length !== 1 ||
+    insertion.addedNodes[0] !== loose
+  )
+    return;
+  const { paragraphId, start, end } = span.dataset ?? {};
+  if (
+    !paragraphId ||
+    (run.target as HTMLElement).dataset?.paragraphId !== paragraphId ||
+    !start ||
+    !end ||
+    !/^\d{1,9}$/.test(start) ||
+    !/^\d{1,9}$/.test(end)
+  )
+    return;
+  const from = Number(start);
+  const to = Number(end);
+  if (
+    from >= to ||
+    to - from !== original.nodeValue?.length ||
+    deps.textOf(paragraphId).slice(from, to) !== original.nodeValue
+  )
+    return;
+  return { anchor: { paragraphId, offset: from }, head: { paragraphId, offset: to } };
 }
 
 /**

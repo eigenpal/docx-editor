@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A spellcheck refresh could move the caret before the first syllable during composition.",
+  "after": "Typing cancels the delayed refresh so participants receive the text in the order you type it.",
+  "reason": "The change affects the local browser selection. It does not change text operations or room data.",
+  "tests": [
+    "packages/pro/src/proofing/__tests__/surface-proofing-focus.test.ts",
+    "e2e/furniture-composition.interaction.spec.ts",
+    "e2e/collaboration.proofing.spec.ts"
+  ],
+  "changeset": "proofing-focus-input",
+  "migration": null
+}

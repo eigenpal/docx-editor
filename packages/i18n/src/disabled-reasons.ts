@@ -41,6 +41,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no document is open': 'disabledReason.noDocument',
   // Keyed on `CELLS_CHANGED_REASON` in the engine's `delete-cells-chrome.ts`.
   'the selected cells changed': 'disabledReason.selectedCellsChanged',
+  'the proofing selection changed': 'disabledReason.proofingSelectionChanged',
   // Keyed on the `TEXT_DRAG_*_REASON` constants in the engine's `surface-text-move.ts`; the
   // sentences must stay the same.
   'dragged text can be dropped only in the part of the document it came from':

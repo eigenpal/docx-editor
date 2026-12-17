@@ -37,7 +37,10 @@ import type { SemanticLayout } from './semantic-records.ts';
  */
 export interface LayoutScope {
   readonly impact: ImpactClass;
-  /** Node ids touched directly by the coalesced commits. */
+  /**
+   * Node ids touched directly by the coalesced commits. For text-local edits,
+   * include every affected paragraph, even when only a run or inline control changes.
+   */
   readonly paragraphIds: ReadonlySet<string>;
   /** Ids the commits created — no previous layout exists for these. */
   readonly created: ReadonlySet<string>;

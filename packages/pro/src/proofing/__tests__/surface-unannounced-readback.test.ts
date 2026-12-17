@@ -21,6 +21,7 @@ function mount(model = 'I will recieve it') {
     head: { paragraphId: 'p1', offset: text.length },
   };
   let typing = false;
+  let removedRun: ProofingSelection | undefined;
   const calls: string[] = [];
   const pages = document.createElement('div');
   pages.className = 'docx-pages';
@@ -75,7 +76,10 @@ function mount(model = 'I will recieve it') {
     },
     around: (_event, run) => run(),
     paintedText: () => fragment.textContent,
-    typingPending: () => typing,
+    typingPending: (range) => {
+      removedRun = range;
+      return typing;
+    },
   });
   /** Write `value` into the second span, put the caret after it, and fire `input`. */
   const write = (
@@ -93,6 +97,7 @@ function mount(model = 'I will recieve it') {
     lane,
     write,
     text: () => text,
+    removedRun: () => removedRun,
     select: (next: ProofingSelection) => (selection = next),
     setTyping: (on: boolean) => (typing = on),
   };
@@ -106,6 +111,85 @@ afterEach(() => {
 });
 
 describe('bindUnannouncedInputReadback', () => {
+  // ECMA-376 Part 1 §17.3.2.25 w:r (CT_R), §17.3.3.31 w:t (CT_Text).
+  // A browser can move the replacement outside the painted paragraph.
+  for (const variant of [
+    'exact',
+    'empty caret',
+    'old text',
+    'wrong end',
+    'other line',
+    'extra removal',
+    'wrong word',
+  ]) {
+    test(`matches a removed run to the original text and the inserted word: ${variant}`, () => {
+      mounted = mount('I will recieve');
+      mounted.setTyping(true);
+      const line = mounted.pages.firstElementChild as HTMLElement;
+      const span = line.lastElementChild as HTMLElement;
+      if (variant === 'empty caret') {
+        const caret = document.createElement('div');
+        mounted.pages.append(caret);
+        caret.remove();
+      }
+      if (variant === 'old text') span.firstChild!.nodeValue = 'another';
+      if (variant === 'wrong end') span.dataset.end = '15';
+      if (variant === 'other line') line.dataset.paragraphId = 'p2';
+      if (variant === 'extra removal') line.firstElementChild!.remove();
+      span.firstChild!.remove();
+      span.remove();
+      const loose = document.createTextNode(variant === 'wrong word' ? 'unknown' : 'receive');
+      mounted.pages.prepend(loose);
+      document.getSelection()!.collapse(loose, 7);
+      mounted.pages.dispatchEvent(
+        new InputEvent('input', { inputType: 'insertText', data: 'receive' })
+      );
+      const range = {
+        anchor: { paragraphId: 'p1', offset: 7 },
+        head: { paragraphId: 'p1', offset: 14 },
+      };
+      expect(mounted.removedRun()).toEqual(
+        variant === 'exact' || variant === 'empty caret' ? range : undefined
+      );
+      expect(mounted.calls).toEqual(['repaint']);
+      expect(mounted.text()).toBe('I will recieve');
+    });
+  }
+
+  for (const [previous, start, end] of [
+    ['same word', 7, 14],
+    ['different word', 2, 6],
+    ['caret', 2, 2],
+    ['whole paragraph', 0, 14],
+    ['unknown target', 2, 6],
+  ] as const) {
+    test(`a loose word with no pending paint and a selection on ${previous}`, () => {
+      mounted = mount('I will recieve');
+      mounted.select({
+        anchor: { paragraphId: 'p1', offset: start },
+        head: { paragraphId: 'p1', offset: end },
+      });
+      if (previous !== 'unknown target') {
+        const span = mounted.pages.querySelector('[data-start="7"]')!;
+        span.firstChild!.remove();
+        span.remove();
+      }
+      const loose = document.createTextNode('receive');
+      mounted.pages.prepend(loose);
+      document.getSelection()!.collapse(loose, 7);
+      mounted.pages.dispatchEvent(
+        new InputEvent('input', { inputType: 'insertText', data: 'receive' })
+      );
+      if (previous === 'unknown target') {
+        expect(mounted.calls).toEqual(['repaint']);
+        expect(mounted.text()).toBe('I will recieve');
+      } else {
+        expect(mounted.calls).toEqual(['select 7-14', 'type receive', 'repaint']);
+        expect(mounted.text()).toBe('I will receive');
+      }
+    });
+  }
+
   test('reads back a write with no beforeinput as typing over the whole fixed word', () => {
     mounted = mount();
     mounted.write('receive it', { inputType: 'insertText', data: 'receive' });
@@ -167,6 +251,18 @@ describe('bindUnannouncedInputReadback', () => {
       head: { paragraphId: 'p1', offset: 17 },
     });
     // The write leaves the painted text unchanged, so the readback sees nothing.
+    mounted.write('recieve it', { inputType: 'insertText', data: 'receive' });
+    expect(mounted.calls).toEqual(['repaint']);
+    expect(mounted.text()).toBe('I will recieve it');
+  });
+
+  test('a correction without a text change cannot replace a selection in another run', () => {
+    // ECMA-376 Part 1 §17.3.2.25 w:r (CT_R) and §17.3.3.31 w:t (CT_Text).
+    mounted = mount();
+    mounted.select({
+      anchor: { paragraphId: 'p1', offset: 2 },
+      head: { paragraphId: 'p1', offset: 6 },
+    });
     mounted.write('recieve it', { inputType: 'insertText', data: 'receive' });
     expect(mounted.calls).toEqual(['repaint']);
     expect(mounted.text()).toBe('I will recieve it');

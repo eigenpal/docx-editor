@@ -1,5 +1,8 @@
 // Which element holds the browser's selection, for the two-way selection mirror.
 
+import type { SemanticSelection } from '@docx-editor.dev/core/layout';
+import { selectionsEqual, semanticSelectionFromDom } from './dom-selection.ts';
+
 /** The pages' tree: the document, or the shadow root the editor is mounted in. */
 type FocusRoot = Node & { readonly activeElement?: Element | null };
 
@@ -42,4 +45,24 @@ export function pagesOwnSelection(pagesLayer: HTMLElement): boolean {
   // it would leave this surface unable to show its own caret.
   if (!anchor.isConnected) return true;
   return pagesLayer.contains(anchor);
+}
+
+/**
+ * A proofing extension can select w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31)
+ * before the browser delivers selectionchange. Ignore both the range we wrote
+ * and its visible part, which can be shorter when a page is outside the viewport.
+ * Before the first mirror, require focus. A refused mirror leaves no safe baseline.
+ */
+export function unmirroredSelection(
+  pages: HTMLElement,
+  lastMirror: SemanticSelection | null | undefined,
+  visibleMirror: SemanticSelection | null
+): SemanticSelection | null {
+  if (lastMirror === null) return null;
+  const dom = pages.ownerDocument.getSelection();
+  if (!dom || dom.isCollapsed || !pages.contains(dom.anchorNode)) return null;
+  if (lastMirror === undefined && focusedElement(pages) !== pages) return null;
+  const range = semanticSelectionFromDom(pages, dom);
+  if (!range || (visibleMirror && selectionsEqual(range, visibleMirror))) return null;
+  return lastMirror && selectionsEqual(range, lastMirror) ? null : range;
 }

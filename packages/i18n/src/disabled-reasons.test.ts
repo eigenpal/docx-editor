@@ -9,6 +9,18 @@ describe('localizeDisabledReason', () => {
   ])('localizes the stale insert-target refusal: %s', (reason) => {
     expect(localizeDisabledReason(reason, createT(en))).toBe(en.imageInsert.errors.staleTarget);
   });
+  test('asks the user to select the text again after a proofing refusal', () => {
+    const reason = 'the proofing selection changed';
+    expect(localizeDisabledReason(reason, createT(en))).toBe(
+      en.disabledReason.proofingSelectionChanged
+    );
+    const t = createT({
+      ...en,
+      disabledReason: { ...en.disabledReason, proofingSelectionChanged: 'Translated refusal' },
+    });
+    expect(localizeDisabledReason(reason, t)).toBe('Translated refusal');
+  });
+
   test('translates known chrome refusals', () => {
     const t = createT({
       ...en,

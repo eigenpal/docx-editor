@@ -1376,7 +1376,8 @@
     "editLimit": "Ta edycja jest zbyt duża lub zbyt głęboko zagnieżdżona. Wprowadź mniejszą edycję lub edytuj tekst poza zagnieżdżonymi linkami i kontrolkami zawartości.",
     "revisionUnsupported": "Ta edycja dotyczy śledzonej zmiany, której nie można tu zmienić. Zamiast tego edytuj tekst poza tą zmianą.",
     "deletedContentControl": "Ta kontrolka zawartości jest usunięta jako sugerowana zmiana. Zamiast tego wpisz tekst obok kontrolki.",
-    "fieldBookmarkMissing": "Edytor nie może znaleźć zakładki. Zapisany wynik pozostaje bez zmian."
+    "fieldBookmarkMissing": "Edytor nie może znaleźć zakładki. Zapisany wynik pozostaje bez zmian.",
+    "proofingSelectionChanged": "Edytor nie mógł zweryfikować zaznaczenia. Zaznacz tekst ponownie i spróbuj jeszcze raz."
   },
   "equationPopup": {
     "apply": "Zastosuj",
