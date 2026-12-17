@@ -25,7 +25,7 @@
     "yjs": "^13.6.32"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "3.1185.0",
+    "@aws-sdk/client-s3": "3.1188.0",
     "@hocuspocus/server": "^4.6.0",
     "@types/pg": "8.23.1",
     "@types/react": "^19.2.18",
