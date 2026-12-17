@@ -235,19 +235,19 @@
     "vite": {
       "postcss": "8.5.34"
     },
-    "prosemirror-view": "1.44.0",
+    "prosemirror-view": "1.44.2",
     "prosemirror-state": "1.4.4",
     "prosemirror-model": "1.25.13",
-    "prosemirror-transform": "1.12.7",
+    "prosemirror-transform": "1.12.8",
     "@happy-dom/global-registrator": "21.0.4",
     "happy-dom": "21.0.4",
     "vue": "3.5.47"
   },
   "resolutions": {
-    "prosemirror-view": "1.44.0",
+    "prosemirror-view": "1.44.2",
     "prosemirror-state": "1.4.4",
     "prosemirror-model": "1.25.13",
-    "prosemirror-transform": "1.12.7",
+    "prosemirror-transform": "1.12.8",
     "@happy-dom/global-registrator": "21.0.4",
     "happy-dom": "21.0.4",
     "vue": "3.5.47"
