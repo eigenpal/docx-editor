@@ -12,12 +12,12 @@ import { demoExporters } from '../../shared/menu-exporters';
 // The library chrome's styling comes from the CORE stylesheet (`docx-toolbar` and
 // `docx-menubar` families); this demo styles only its own header.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DocxEditor,
   LocaleProvider,
   useDocxEditor,
-  useDocxSource,
+  useFonts,
   useEditorCaret,
   useEditorEvent,
   useEditorState,
@@ -34,8 +34,9 @@ import { DEMO_HYPHENATION_PATTERNS } from '../../shared/demo-hyphenation';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
-import { demoCatalog, demoDirection, demoLanguage, demoLocale } from '../../shared/demo-language';
+import { demoCatalog, demoDirection, demoLocale } from '../../shared/demo-language';
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { demoFonts } from '../../shared/demo-fonts';
 import { emojiFonts } from '@docx-editor.dev/fonts/emoji';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { BrandLogo } from '../../shared/BrandLogo';
@@ -421,7 +422,7 @@ function EditorChrome({
   // A right-to-left interface starts new documents right to left, in the interface language.
   const newDocument = () => {
     const rtl = demoDirection() === 'rtl';
-    const language = DEMO_CATALOG?._lang;
+    const language = demoCatalog?._lang;
     if (!collaborating)
       editor?.load(
         blankDocumentBytes(
@@ -608,9 +609,6 @@ function EditorChrome({
         }}
       />
 
-      {/* A compatibility bar when document fonts render in substitutes. */}
-      <DocxEditor.FontNotice />
-
       {/* Offers a field update when the document asks for one on open. */}
       <DocxEditor.FieldUpdateNotice />
 
@@ -684,11 +682,18 @@ function RulerRow() {
 // `?lang=ar` (or any shipped locale code) translates the chrome; the settings panel sets it.
 // Under `LocaleProvider` the library parts mirror on their own for a right-to-left catalog;
 // the demo's own header is not a library part, so the wrapper takes the catalog direction.
-const DEMO_CATALOG = demoCatalog(demoLanguage());
 // Regional settings (dates, measurement unit) follow the interface language.
 const DEMO_LOCALE = demoLocale();
 
-export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
+export function ComposedEditorDemo({
+  fixtureUrl,
+  bytes,
+  loadError,
+}: {
+  fixtureUrl: string;
+  bytes: Uint8Array | undefined;
+  loadError: Error | null;
+}) {
   const showAdapterSwitcher =
     Boolean(import.meta.env.DEV) || import.meta.env.VITE_ENABLE_FRAMEWORK_SWITCHER === 'true';
   const [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
@@ -725,13 +730,8 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const [citationForm, setCitationForm] = useState<CitationFormState | null>(null);
   const closeCitationForm = useCallback(() => setCitationForm(null), []);
 
-  // The whole boot in ONE call: fetch the fixture, serve the default substitute faces
-  // (Carlito for Calibri, Liberation Serif for Times, …), register them for paint, compose
-  // the configuration, and cancel the fetch if this unmounts. Only the fetch — on the
-  // on-demand path there is no font work in flight to cancel, because none starts until
-  // the engine has parsed the document.
-  //
-  // Both resolvers resolve ON DEMAND: the engine calls them after the parse with the
+  // The parent fetches the fixture while this component loads.
+  // The engine calls the resolvers after the parse with the
   // families this fixture declares. A family loads when the document names it, or when it
   // is the document's default face — Calibri here, so Carlito comes along whatever the
   // fixture says. What it avoids is loading all five eager families up front.
@@ -752,22 +752,15 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   // one. They load in the background: the first paint never waits for 4-8 MB faces, and
   // the document lays out again when they arrive.
   //
-  // The trade is one reflow. Nothing can know the families before the parse, so the
-  // document opens on the fixed measurer and re-paginates when the faces land; the eager
-  // `{ fonts: defaultFonts }` still holds `document` back until fonts settle, at the cost
-  // of all 20 eager faces on every document.
-  const {
-    document: bytes,
-    fonts,
-    error: loadError,
-  } = useDocxSource(fixtureUrl, {
-    fonts: [packagedFonts(), googleFonts({ cjk: true }), emojiFonts()],
-  });
+  // Give the opening page a chance to use its packaged faces before it appears.
+  // Keep the catalog available even when downloads stall.
+  const origins = useFonts(packagedFonts(), googleFonts({ cjk: true }), emojiFonts());
+  const fonts = useMemo(() => demoFonts(origins), [origins]);
 
   const activeDocument = collaboration.document ?? bytes;
 
   return (
-    <LocaleProvider {...(DEMO_CATALOG ? { i18n: DEMO_CATALOG } : {})}>
+    <LocaleProvider {...(demoCatalog ? { i18n: demoCatalog } : {})}>
       <div
         className={`docx-editor demo-app${colorMode === 'dark' ? ' dark' : ''}`}
         data-testid="composed-mount"
@@ -798,7 +791,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
             {...(DEMO_LOCALE ? { locale: DEMO_LOCALE } : {})}
             zoomMode={DEMO_ZOOM_MODE}
             modules={collaboration.modules}
-            {...(fonts ? { fonts } : {})}
+            fonts={fonts}
             onFontError={(error) => console.warn(`[fonts] ${error.code}: ${error.message}`)}
           >
             <DemoEditorEffects onChartPane={showPanel} />
@@ -949,6 +942,8 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
                 </>
               ) : null}
             </div>
+            {/* Late font warnings must not move the page under the reader. */}
+            <DocxEditor.FontNotice />
           </DocxEditor.Root>
         )}
       </div>

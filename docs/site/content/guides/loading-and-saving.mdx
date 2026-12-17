@@ -91,6 +91,32 @@ async function download() {
 | Core `Editor.save()` | `Promise<ArrayBuffer>`. Rejects when saving fails. |
 | **File > Save** | Calls `onSave` in React or emits `save` in Vue. |
 
+## Load the editor and document in parallel
+
+If the editor opens on your first screen, import it directly. Render it while the document downloads. In React and Vue, pass `undefined` until the bytes arrive to show the editor's loading screen.
+
+If the editor opens on another route, put the `DocxEditor` import in that route's component. Keep `useDocxSource` in the parent component that starts the download. Load the route component and the document at the same time. Show a loading indicator until the component mounts. Show an error if either request fails.
+
+In React, start the import in an effect and render the component when the import completes. In Vue, use `defineAsyncComponent` with `delay: 0` for immediate loading feedback.
+
+In JavaScript, you can import `blankDocumentBytes` and `customFonts` before loading the module that imports `createDocxEditor`. Check your production bundle to confirm that the initial route excludes the editor.
+
+For long documents, the first pages can accept edits while the editor lays out later pages. The page count can increase during this time. Keep the loading indicator enabled to show progress below the available pages.
+
+### Load fonts and languages
+
+The demos use [background font loading](/docs/2.x/customization/fonts#choose-when-large-fonts-load) so you can edit while fonts download. Text and page breaks can move when the fonts arrive. The [demo font resolver](https://github.com/eigenpal/docx-editor/blob/main/examples/shared/demo-fonts.ts) supplies the font list before the files arrive.
+
+For a translated interface, import the selected language alongside the editor. For example, `import('@docx-editor.dev/i18n/fr')` downloads the French catalog. Importing the complete `locales` object includes every language.
+
+### How the editor loads
+
+The JavaScript, React, and Vue packages separate document helpers from the full editor. The default editor excludes the optional document projection and standalone toolbar controls. Your bundler chooses the final files. You need no configuration for these changes.
+
+For [Next.js](/docs/2.x/frameworks/nextjs), import `DocxEditor` directly on the first screen. The page can show the toolbar and the loading indicator while the editor downloads.
+
+The [React demo](https://github.com/eigenpal/docx-editor/blob/main/examples/vite/src/main.tsx) and [Vue demo](https://github.com/eigenpal/docx-editor/blob/main/examples/vue/src/main.ts) start the document request while the editor component loads. They use Vite’s default chunk settings. The browser can download and parse the shared files together. Measure your production build on your target devices and networks.
+
 ## Choose a document source
 
 | `document` value | Result |

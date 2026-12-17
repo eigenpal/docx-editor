@@ -6,7 +6,7 @@
 // ids follow the open document (`tree-package-update.ts`): the caret's paragraph keeps its id,
 // and a collaboration session publishes the difference as an ordinary journal.
 
-import { openTreeSession } from '../binding/tree-session.ts';
+import { openTreeSessionView } from '../binding/tree-session.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 import type { OoxmlPackage, OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import { surfacePackageLimits } from './surface-package-limits.ts';
@@ -58,7 +58,7 @@ export function openReplacementPackage(
 ):
   | { readonly ok: true; readonly package: OoxmlPackage }
   | { readonly ok: false; readonly failure: DocumentOpenFailure } {
-  const opened = openTreeSession(bytes, { limits });
+  const opened = openTreeSessionView(bytes, { limits });
   return opened.ok
     ? { ok: true, package: opened.session.currentPackage() }
     : { ok: false, failure: refusedOpenFailure(opened) };

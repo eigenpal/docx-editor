@@ -14,15 +14,11 @@ import { isRunLevelMcAlternateContent } from '../store/package/drawing-projectio
 // worse than a refused one, because only the refusal can be reconciled.
 
 import type { OoxmlProperty, TreeDocOp } from '../store/store/tree-op-types.ts';
-import { createRecentRootCache } from '../store/store/recent-root-cache.ts';
-import { createSubtreeAggregateMemo } from '../store/package/subtree-memo-policy.ts';
 import { Node as PMNode } from 'prosemirror-model';
 import {
-  collectStoryParagraphs,
   findNode,
   isPageBreakNode,
   PAGE_BREAK_CHAR,
-  storyRootsOf,
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
@@ -251,60 +247,6 @@ export function bodyParagraphs(part: OoxmlPart): OoxmlNode[] {
     for (const child of node.children) walk(child);
   };
   walk(part.root);
-  return paragraphs;
-}
-
-/**
- * EVERY editable paragraph of a part, in reading order — body paragraphs AND paragraphs
- * inside table cells (descending through nested tables), including header/footer story
- * roots (`w:hdr` / `w:ftr`) and typed note bodies (`w:footnote` / `w:endnote`) so scoped
- * furniture / note editing addresses the same set.
- *
- * Deliberately separate from `bodyParagraphs`: the PM projection (`treeToDoc`/
- * `docToTreeOps`) stays a body-level lane, while the paginated surface addresses cell
- * paragraphs directly by node id — selection clamping, Enter's minted-tail diff and
- * select-all all need the full set.
- */
-/**
- * Memoized on the PART's identity. Parts are immutable, so one walk per part is always
- * enough — and the paraId index reads every story on every package revision, so without this
- * a keystroke in the body re-walked each header, footer and notes part to rediscover
- * paragraphs that had not moved. Entries die with their part.
- *
- * Callers treat the result as read-only; nothing in the tree mutates it.
- *
- * BOUNDED, not a bare `WeakMap`, for the reason `story-roots.ts` gives about its own cache:
- * undo history retains up to 200 package snapshots by reference, and every part it keeps
- * alive would keep an O(document) array alive with it. `paragraphAnchors` populates one per
- * revision, so a bare map would grow with the history rather than with the document.
- */
-const paragraphsByPart = createRecentRootCache<OoxmlNode[]>(16);
-const paragraphsByStoryChild = createSubtreeAggregateMemo<readonly OoxmlNode[]>();
-
-function appendStoryChildParagraphs(child: OoxmlNode, into: OoxmlNode[]): void {
-  let paragraphs = paragraphsByStoryChild.get(child);
-  if (!paragraphs) {
-    const collected: OoxmlNode[] = [];
-    collectStoryParagraphs([child], collected, 0);
-    paragraphs = Object.freeze(collected);
-    paragraphsByStoryChild.set(child, paragraphs, paragraphs.length);
-  }
-  for (const paragraph of paragraphs) into.push(paragraph);
-}
-
-export function allParagraphs(part: OoxmlPart): OoxmlNode[] {
-  const cached = paragraphsByPart.get(part);
-  if (cached) return cached;
-  // The walk itself lives in the store lane (`story-blocks.ts`) because the automation lane
-  // asks the same question and the two must not answer it differently — a paragraph inside a
-  // nested table or a content control has to be in the story for both, or an offset computed
-  // through one and applied through the other lands in a different paragraph.
-  const paragraphs: OoxmlNode[] = [];
-  for (const story of storyRootsOf(part)) {
-    if (story.root.kind === 'textValue') continue;
-    for (const child of story.root.children) appendStoryChildParagraphs(child, paragraphs);
-  }
-  paragraphsByPart.set(part, paragraphs);
   return paragraphs;
 }
 

@@ -1,12 +1,12 @@
 // `firstChangedParagraph`: the paragraph a preview's reveal scrolls to, found by node identity.
 
 import { describe, expect, test } from 'bun:test';
-import { openTreeSession } from '@docx-editor.dev/core/binding';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { firstChangedParagraph } from '../editor-preview-display.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
 
 function open(body: string) {
-  const opened = openTreeSession(docx(body));
+  const opened = openTreeSessionView(docx(body));
   if (!opened.ok) throw new Error(opened.reason);
   return opened.session;
 }

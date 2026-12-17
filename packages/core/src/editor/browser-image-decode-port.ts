@@ -9,8 +9,7 @@ import type {
   SupportedImageMime,
 } from '../store/package/image-resources.ts';
 import type { ImageResourceLimits } from '../store/runtime/limits.ts';
-import { drawingRenderers, metafileRasterOptions } from '../store/package/drawing-renderers.ts';
-import { clampMetafileBitmapSources } from '../store/package/metafile-bitmap-source.ts';
+import { drawingRenderers } from '../store/package/drawing-renderers.ts';
 import { decodeTiffFrame } from '../store/package/tiff-frame.ts';
 
 export { decodeTiffFrame, type DecodedTiffFrame } from '../store/package/tiff-frame.ts';
@@ -87,30 +86,12 @@ export async function convertBrowserMetafile(
   _limits: ImageResourceLimits
 ): Promise<Readonly<{ bytes: Uint8Array; mime: SupportedImageMime }> | null> {
   const rasterize = drawingRenderers().metafile?.rasterize;
-  if (!rasterize) return convertPlainMetafile(bytes);
+  if (!rasterize) {
+    const { convertPlainMetafile } = await import('./plain-metafile.ts');
+    return convertPlainMetafile(bytes, MAX_METAFILE_RASTER_EDGE);
+  }
   const raster = await rasterize(bytes, mime, { maxEdge: MAX_METAFILE_RASTER_EDGE });
   return raster ? Object.freeze({ bytes: raster.bytes, mime: raster.mime }) : null;
-}
-
-async function convertPlainMetafile(
-  bytes: Uint8Array
-): Promise<Readonly<{ bytes: Uint8Array; mime: SupportedImageMime }> | null> {
-  // Keep the full converter: its embedded image decoders preserve TIFF and CMYK JPEG content.
-  const { convertMetafileToDataUrl } = await import('emf-converter');
-  const copy = new Uint8Array(clampMetafileBitmapSources(bytes));
-  const buffer = copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength);
-  const dataUrl = await convertMetafileToDataUrl(
-    buffer,
-    metafileRasterOptions(MAX_METAFILE_RASTER_EDGE)
-  );
-  const prefix = 'data:image/png;base64,';
-  if (!dataUrl?.startsWith(prefix)) return null;
-  const binary = atob(dataUrl.slice(prefix.length));
-  const pngBytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    pngBytes[index] = binary.charCodeAt(index);
-  }
-  return Object.freeze({ bytes: pngBytes, mime: 'image/png' as const });
 }
 
 /**

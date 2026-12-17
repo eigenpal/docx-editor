@@ -648,7 +648,12 @@ const DocxEditorToolbarRoot = defineComponent({
                     class: 'docx-toolbar__contextual',
                     [GROUP_ATTRIBUTE]: TABLE_CONTEXTUAL_GROUP_ID,
                   },
-                  h(TableChromeGroup, { overrides: tableOverrides, separator: false })
+                  // The provider hears selectionChange before the toolbar snapshot.
+                  // Keep the measured wrapper, but insert its controls in the same
+                  // render that adds their width to the overflow calculation.
+                  tableChromeVisible.value
+                    ? h(TableChromeGroup, { overrides: tableOverrides })
+                    : undefined
                 ),
               ]
             : []),

@@ -60,8 +60,8 @@ const PM_TOKENS: readonly { readonly pattern: RegExp; readonly why: string }[] =
 
 const CONCRETE_SESSION_TOKENS: readonly RegExp[] = [
   /\bTreeDocxSession\b/,
-  /\bOpenTreeSessionResult\s*\[\s*['"]session['"]\s*\]/,
-  /\bReturnType\s*<\s*typeof\s+openTreeSession\s*>\s*\[\s*['"]session['"]\s*\]/,
+  /\bOpenTreeSessionResult\b/,
+  /\bopenTreeSession\b/,
 ];
 
 function collectFiles(
@@ -165,14 +165,14 @@ describe('ProseMirror stays inside the binding (tasks 6.5, 6.6)', () => {
     expect(violations(readFileSync(bindingApi!, 'utf8'))).toContain('ProseMirror module specifier');
   });
 
-  test('only the paginated surface names the concrete binding session', () => {
+  test('the editor uses the session view without the ProseMirror projection', () => {
     const owners = collectSources(existingLanePath('core/src/editor'), true)
       .filter((file) => {
         const source = stripComments(readFileSync(file, 'utf8'));
         return CONCRETE_SESSION_TOKENS.some((pattern) => pattern.test(source));
       })
       .map((file) => relative(PACKAGES, file).replaceAll('\\', '/'));
-    expect(owners).toEqual(['core/src/editor/paginated-surface.ts']);
+    expect(owners).toEqual([]);
   });
 
   test('semantic history reads the canonical tree, never the PM history plugin', () => {
@@ -193,6 +193,7 @@ describe('ProseMirror stays inside the binding (tasks 6.5, 6.6)', () => {
     expect(violations('if (undoDepth(state) > 0) {}')).toEqual(['ProseMirror history plugin']);
     for (const source of [
       'const session: TreeDocxSession = get();',
+      'const opened = openTreeSession(bytes);',
       "type Session = OpenTreeSessionResult['session'];",
       "type Session = ReturnType<typeof openTreeSession>['session'];",
     ]) {

@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
 import type { FontResolutionRequest } from '../font-composition.ts';
 import { docx } from './paginated-surface-fixtures.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { resolverGlyphFontFamilies } from '../resolver-glyph-font-families.ts';
 import {
   symbolFieldFontFamilies,
@@ -242,7 +242,7 @@ test('deduplicates field, symbol, and marker faces without mutating the session'
   const bytes = withNumbering(
     symbolField('Wingdings') + '<w:p><w:r><w:sym w:font="wingdings" w:char="F0FC"/></w:r></w:p>'
   );
-  const opened = openTreeSession(bytes);
+  const opened = openTreeSessionView(bytes);
   if (!opened.ok) throw new Error(opened.reason);
   const before = opened.session.currentPackage();
   expect(resolverGlyphFontFamilies(opened.session).map((family) => family.toLowerCase())).toContain(
@@ -274,7 +274,7 @@ test('resolves a used marker through paragraph style and numbering-level overrid
 });
 
 test('text edits reuse marker inputs and paragraph formatting refreshes marker faces', () => {
-  const opened = openTreeSession(withNumbering('<w:p><w:r><w:t>item</w:t></w:r></w:p>'));
+  const opened = openTreeSessionView(withNumbering('<w:p><w:r><w:t>item</w:t></w:r></w:p>'));
   if (!opened.ok) throw new Error(opened.reason);
   const session = opened.session;
   const paragraphId = session.paragraphIds()[0]!;

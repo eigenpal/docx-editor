@@ -110,7 +110,7 @@
   "dependencies": {
     "@docx-editor.dev/i18n": "^2.45.1",
     "bidi-js": "1.1.0",
-    "emf-converter": "5.0.9",
+    "emf-converter": "5.0.14",
     "fast-xml-parser": "^5.12.1",
     "fflate": "^0.8.4",
     "harfbuzzjs": "1.6.4",
@@ -118,7 +118,7 @@
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-model": "^1.25.13",
     "prosemirror-state": "^1.4.4",
-    "prosemirror-view": "^1.44.2",
+    "prosemirror-view": "^1.44.3",
     "utif2": "4.1.0"
   },
   "peerDependencies": {

@@ -15,7 +15,10 @@ import './dom-setup.ts';
 // React's `act` refuses to run outside an act-configured environment.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { HarfBuzzShapingError } from '@docx-editor.dev/core/layout';
+import { resetFontFailureWarningForTests } from '../../core/src/editor/font-configuration.ts';
+import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { renderToString } from 'react-dom/server';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { zipSync, strToU8 } from 'fflate';
@@ -525,6 +528,81 @@ describe('DocxEditor.Loading', () => {
       expect(view.container.textContent).toContain('large body');
     });
     expect(view.container.querySelector('.docx-ruler-frame--opening')).toBeNull();
+  });
+
+  test('detaching during a scheduled open delays onReady until content returns', async () => {
+    const readings: number[] = [];
+    const tree = (visible: boolean) => (
+      <DocxEditorRoot
+        document={LARGE_SOURCE}
+        onReady={(editor) => readings.push(editor.snapshot().page.total)}
+      >
+        {visible && <DocxEditorContent />}
+      </DocxEditorRoot>
+    );
+    const view = render(tree(true));
+    view.rerender(tree(false));
+    expect(readings).toEqual([]);
+    view.rerender(tree(true));
+    await waitFor(() => expect(readings).toEqual([1]));
+  });
+
+  test('a refused scheduled open delivers the instance once, with its failure', async () => {
+    const source = docx(
+      Array.from(
+        { length: 720 },
+        (_, index) =>
+          `<w:p><w:r><w:t>Paragraph ${index}. ${'Some ordinary body text. '.repeat(15)}</w:t></w:r></w:p>`
+      ).join('')
+    );
+    const ready: Editor[] = [];
+    const props = {
+      document: source,
+      limits: { xml: { maxBytes: 20000 } },
+      onReady: (editor: Editor) => ready.push(editor),
+    };
+    const view = render(<DocxEditor {...props} />);
+    try {
+      await waitFor(() => expect(ready).toHaveLength(1));
+      expect(ready[0]!.snapshot().isOpening).toBe(false);
+      expect(ready[0]!.snapshot().openFailure?.code).toBe('open.xml-part-size-limit');
+      expect(ready[0]!.snapshot().parseError).toContain('too-large');
+      await act(async () => ready[0]!.load(SOURCE));
+      expect(ready[0]!.snapshot().parseError).toBeNull();
+      expect(ready).toHaveLength(1);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('only an application handler suppresses the missing shaper script warning', async () => {
+    resetFontFailureWarningForTests();
+    const error = new HarfBuzzShapingError('notInitialized', {
+      diagnostic: 'Missing text shaper script',
+    });
+    const fonts = () => {
+      throw error;
+    };
+    const reported: unknown[] = [];
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    const warnings = () =>
+      log.mock.calls.filter(([text]) => String(text).includes('Missing text shaper script'));
+    try {
+      const handled = {
+        document: SOURCE,
+        fonts,
+        onFontError: (cause: unknown) => reported.push(cause),
+      };
+      const first = render(<DocxEditor {...handled} />);
+      await waitFor(() => expect(reported.length).toBeGreaterThan(0));
+      expect(warnings()).toHaveLength(0);
+      first.unmount();
+      render(<DocxEditor document={SOURCE} fonts={fonts} />);
+      await waitFor(() => expect(warnings()).toHaveLength(1));
+    } finally {
+      log.mockRestore();
+      resetFontFailureWarningForTests();
+    }
   });
 
   test('onReady waits for a LARGE document to mount, so it can scroll a real document', async () => {

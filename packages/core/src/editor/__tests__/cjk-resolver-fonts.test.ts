@@ -5,7 +5,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 import { openDocumentForExport } from '../../export/export-session.ts';
 import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -86,13 +86,13 @@ test('document theme language overrides conflicting proofing language in live re
   const families = await requested(bytes);
   expect(families).toContain('Japanese Body');
   expect(families).not.toContain('Chinese Body');
-  const opened = openTreeSession(bytes);
+  const opened = openTreeSessionView(bytes);
   if (!opened.ok) throw new Error(opened.reason);
   expect(opened.session.documentThemeFonts().minorEastAsia).toBe('Japanese Body');
 });
 
 test('body edits retain theme language resolution identity', () => {
-  const opened = openTreeSession(fixture(paragraph('zh-CN'), 'ja-JP'));
+  const opened = openTreeSessionView(fixture(paragraph('zh-CN'), 'ja-JP'));
   if (!opened.ok) throw new Error(opened.reason);
   const session = opened.session;
   const fonts = session.documentThemeFonts();
@@ -121,7 +121,7 @@ test('headless layout honors theme language with conflicting or absent run langu
 });
 
 test('incremental discovery sees CJK introduced into an existing Latin run', () => {
-  const opened = openTreeSession(fixture(paragraph('zh-CN', 'plain')));
+  const opened = openTreeSessionView(fixture(paragraph('zh-CN', 'plain')));
   if (!opened.ok) throw new Error(opened.reason);
   const session = opened.session;
   expect(resolverGlyphFontFamilies(session)).not.toContain('Chinese Body');
@@ -136,7 +136,7 @@ test('incremental discovery sees CJK introduced into an existing Latin run', () 
 test('incremental discovery retains conditional table fonts after a text edit', () => {
   const table =
     '<w:tbl><w:tblPr><w:tblStyle w:val="CJK"/><w:tblLook w:firstRow="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>日本語</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
-  const opened = openTreeSession(fixture(table));
+  const opened = openTreeSessionView(fixture(table));
   if (!opened.ok) throw new Error(opened.reason);
   const session = opened.session;
   // The table style's Japanese language selects no theme face (probe z02).

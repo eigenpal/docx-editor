@@ -17,8 +17,11 @@ import {
   listMarkerWidth,
 } from './list-marker-geometry.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
-import { markerComplexStyle } from './list-marker-complex-face.ts';
+import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import { carryViewNumber } from './list-view-number-state.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
+import { changedMarkerPieces, listNumberChangeOf } from './list-view-number.ts';
+import type { RevisionAttribution } from './revision-projection.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -40,7 +43,15 @@ export type ListPictureBulletResolver = (
  */
 function directionalItem(item: ResolvedListItem, rtl: boolean): ResolvedListItem {
   if (!rtl) return item;
-  return { ...item, indent: { ...item.indent, left: item.indent.right, right: item.indent.left } };
+  const mirrored = {
+    ...item,
+    indent: { ...item.indent, left: item.indent.right, right: item.indent.left },
+  };
+  // The marker measures as it paints: in its complex-script face, and for a number that
+  // tracked changes move, as both of its numbers.
+  rememberMarkerComplexStyle(mirrored, markerComplexStyle(item));
+  carryViewNumber(item, mirrored);
+  return mirrored;
 }
 
 export function directionalListFirstLineShift(
@@ -202,6 +213,7 @@ export function listMarkerAlignShift(
  * Build a marker record for the first fragment of a list paragraph.
  *
  * `originX` shifts cell-relative markers into page/content space (0 for body).
+ * `markRevisions` are the paragraph mark's shown revisions, in All Markup.
  * Returns undefined when the marker is empty, vanished, or has no geometry.
  */
 export function publishListMarker(
@@ -210,10 +222,12 @@ export function publishListMarker(
   firstLine: (LineMarkerDrop & { readonly box: LayoutBox; readonly baseline: number }) | undefined,
   originX = 0,
   rtlExtent?: number,
-  resolvePictureBullet?: ListPictureBulletResolver
+  resolvePictureBullet?: ListPictureBulletResolver,
+  markRevisions?: readonly RevisionAttribution[]
 ): ListMarkerRecord | undefined {
   if (!item || !firstLine) return undefined;
   if (!item.markerText && !item.picBullet) return undefined;
+  const change = listNumberChangeOf(item);
   // A line that centers its runs moves the marker glyphs off the text's baseline (17.3.1.39).
   if (firstLine.markerDrop) item = droppedMarker(item, firstLine.markerDrop);
   const width = listMarkerWidth(item, measurer);
@@ -250,15 +264,17 @@ export function publishListMarker(
   const pieces =
     'picture' in picture
       ? undefined
-      : rtlExtent !== undefined
-        ? rtlListMarkerPieces(
-            item.markerText,
-            item.markerStyle,
-            markerBox,
-            measurer,
-            markerComplexStyle(item)
-          )
-        : ltrListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer);
+      : change
+        ? changedMarkerPieces(change, item, markerBox, measurer, rtlExtent !== undefined)
+        : rtlExtent !== undefined
+          ? rtlListMarkerPieces(
+              item.markerText,
+              item.markerStyle,
+              markerBox,
+              measurer,
+              markerComplexStyle(item)
+            )
+          : ltrListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer);
   return {
     text: item.markerText,
     style: item.markerStyle,
@@ -268,6 +284,9 @@ export function publishListMarker(
     numFmt: item.numFmt,
     ...(item.ordinal === undefined ? {} : { ordinal: item.ordinal }),
     ...picture,
+    ...(change ? { change } : {}),
+    // A changed number shows the mark's own revision, which the last fragment holds.
+    ...(change && markRevisions?.length ? { markRevisions } : {}),
     ...(pieces ? { pieces } : {}),
   };
 }
@@ -275,5 +294,12 @@ export function publishListMarker(
 /** The item with its marker glyphs lowered by `drop` points. */
 function droppedMarker(item: ResolvedListItem, drop: number): ResolvedListItem {
   const style = item.markerStyle;
-  return { ...item, markerStyle: { ...style, baselineShiftPt: style.baselineShiftPt - drop } };
+  const dropped = {
+    ...item,
+    markerStyle: { ...style, baselineShiftPt: style.baselineShiftPt - drop },
+  };
+  // The copy keeps what the marker measures and paints with beside the item.
+  rememberMarkerComplexStyle(dropped, markerComplexStyle(item));
+  carryViewNumber(item, dropped);
+  return dropped;
 }

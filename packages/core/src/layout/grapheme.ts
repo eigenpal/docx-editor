@@ -1,5 +1,5 @@
 // Unicode grapheme segmentation for semantic positions (interactive-paginated-editing 3.3).
-// Uses Intl.Segmenter through a small replaceable boundary — no hand-written splitter.
+// The default boundary uses Intl.Segmenter except for strings of printable ASCII.
 
 /**
  * One user-perceived character, and the UTF-16 range that encodes it.
@@ -48,12 +48,21 @@ function requireIntlSegmenter(): IntlSegmenterCtor {
 }
 
 function createIntlBoundary(): GraphemeBoundary {
-  const segmenter = new (requireIntlSegmenter())(GRAPHEME_SEGMENTER_LOCALE, {
-    granularity: 'grapheme',
-  });
+  let segmenter: InstanceType<IntlSegmenterCtor> | undefined;
   return {
     segment(text: string): readonly GraphemeSegment[] {
       const out: GraphemeSegment[] = [];
+      // Every printable ASCII character stands alone. Check the entire string first:
+      // a following non-ASCII mark can join the preceding letter. CRLF also needs Intl.
+      if (/^[ -~]*$/.test(text)) {
+        for (let index = 0; index < text.length; index += 1) {
+          out.push({ index, text: text[index]!, utf16From: index, utf16To: index + 1 });
+        }
+        return out;
+      }
+      segmenter ??= new (requireIntlSegmenter())(GRAPHEME_SEGMENTER_LOCALE, {
+        granularity: 'grapheme',
+      });
       let index = 0;
       for (const part of segmenter.segment(text)) {
         const utf16From = part.index;
@@ -191,7 +200,6 @@ function clearGraphemeMemo(): void {
   memoSegments2 = null;
   indexedText = null;
   indexedOffsets = null;
-  indexedCount = 0;
 }
 
 /** How many user-perceived characters the text holds. */
@@ -216,13 +224,17 @@ export function graphemeCount(text: string): number {
  */
 let indexedText: string | null = null;
 let indexedOffsets: Int32Array | null = null;
-let indexedCount = 0;
 
-function graphemeIndexFor(text: string): { offsets: Int32Array; count: number } {
-  if (indexedText === text && indexedOffsets) {
-    return { offsets: indexedOffsets, count: indexedCount };
-  }
+function graphemeIndexFor(text: string): Int32Array | null {
+  if (indexedText === text) return indexedOffsets;
   const segments = segmentGraphemes(text);
+  // When each UTF-16 unit is a separate grapheme, every offset maps to itself.
+  // Cache that result too. Rechecking the entire paragraph per character is quadratic.
+  if (isDefaultGraphemeBoundary() && segments.length === text.length) {
+    indexedText = text;
+    indexedOffsets = null;
+    return null;
+  }
   // offsets[i] is the grapheme index containing utf16 offset i; one extra slot
   // holds the end position, so a clamped offset never reads out of range.
   const offsets = new Int32Array(text.length + 1);
@@ -234,8 +246,7 @@ function graphemeIndexFor(text: string): { offsets: Int32Array; count: number } 
   offsets[text.length] = segments.length;
   indexedText = text;
   indexedOffsets = offsets;
-  indexedCount = segments.length;
-  return { offsets, count: segments.length };
+  return offsets;
 }
 
 /**
@@ -247,8 +258,8 @@ function graphemeIndexFor(text: string): { offsets: Int32Array; count: number } 
  */
 export function utf16OffsetToGrapheme(text: string, utf16Offset: number): number {
   const clamped = Math.max(0, Math.min(utf16Offset, text.length));
-  const { offsets } = graphemeIndexFor(text);
-  return offsets[clamped]!;
+  const offsets = graphemeIndexFor(text);
+  return offsets ? offsets[clamped]! : clamped;
 }
 
 /** The UTF-16 offset a grapheme index starts at. Clamps rather than throwing. */

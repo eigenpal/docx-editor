@@ -17,12 +17,18 @@
 // hash, and the painter emits `font-family: "<alias>", "<declared family>"`. Document text
 // gets the embedded glyphs; the declared name keeps whatever it means to the host page.
 
-import type { FontFaceRequest, FontSource, FontSourceSubstitution } from '../contracts/editor.ts';
+import type {
+  FontConfiguration,
+  FontFaceRequest,
+  FontSource,
+  FontSourceSubstitution,
+} from '../contracts/editor.ts';
 import {
   boundedStructuralFontValidator,
   FontResolutionError,
   type FontResourceSnapshot,
 } from '../layout/font-resource.ts';
+import { documentUnavailableFaces } from '../layout/document-font-substitution.ts';
 import { isOwnFamilyHostFace } from '../layout/served-font-families.ts';
 import { isFailedSlotStandIn } from '../layout/failed-slot-stand-ins.ts';
 import { sfntFaceIsBold } from '../layout/synthetic-bold.ts';
@@ -596,4 +602,24 @@ export function admittedFontSources(
     );
   }
   return admitted;
+}
+
+/**
+ * Register only the validated copies accepted for measurement. This includes
+ * app faces so the browser paints w:rFonts (CT_Fonts, ECMA-376 Part 1
+ * §17.3.2.26) with the same files that supplied the text widths.
+ */
+export async function registerDocumentFontFaces(
+  fonts: FontConfiguration,
+  snapshot: FontResourceSnapshot,
+  doc: Document | undefined
+) {
+  const admitted = admittedFontSources(fonts.sources, snapshot);
+  const registration = await registerEmbeddedFontFaces(
+    admitted,
+    fontFaceEnvironmentOf(doc),
+    fonts.substitutions ?? [],
+    documentUnavailableFaces(fonts)
+  );
+  return { admitted, registration };
 }

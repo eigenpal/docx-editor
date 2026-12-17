@@ -39,19 +39,9 @@ export function translateBlocks(
       };
     }
     const moved = translateParagraphFragment(block, dx, dy);
-    const pieces = moved.marker?.pieces;
-    if (!moved.positionedFrame && !pieces) return moved;
+    if (!moved.positionedFrame) return moved;
     return {
       ...moved,
-      // Right-to-left marker pieces share the marker's coordinate space.
-      ...(moved.marker && pieces
-        ? {
-            marker: {
-              ...moved.marker,
-              pieces: pieces.map((piece) => ({ ...piece, box: moveBox(piece.box, dx, dy) })),
-            },
-          }
-        : {}),
       ...(moved.positionedFrame
         ? {
             positionedFrame: {

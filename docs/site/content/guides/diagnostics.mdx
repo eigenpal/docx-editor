@@ -265,7 +265,7 @@ A diagnostic never names a font family. To find which families have no font file
 
 | Code | Cause | Action |
 | --- | --- | --- |
-| <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load; fallback metrics apply. | Serve the HarfBuzz WebAssembly file from your bundler. |
+| <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load. The editor uses fallback metrics. | Check that your deployment serves the editor scripts and the HarfBuzz WebAssembly file. |
 | <a id="font-load-failed" />`font.load-failed` | A font face did not load. | Check the source URL and its CORS headers. |
 | <a id="font-missing" />`font.missing` | A requested font is not available, or document text uses a family that has no font file. The text uses a fallback font, so layout is approximate. | Add `packagedFonts()` and `googleFonts({ source })`, or your own files, to the `fonts` option. See [Recommended setup](/docs/2.x/guides/fonts#recommended-setup). |
 | <a id="font-installed" />`font.installed` | A notice: document text uses a family that has no font file, and the reader's computer supplies it. The browser measures it, so layout can differ for each reader. | Add font files for the families in `installedFontFamilies`. |

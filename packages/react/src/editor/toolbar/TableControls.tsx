@@ -29,7 +29,6 @@ import { useToolbarLabel } from './toolbar-context';
 import { useDocxEditor } from '../context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from './ToolbarButton';
 import type { ToolbarSlotPartComponent } from './parts';
-import { ToolbarSeparator } from './parts';
 import { ToolbarTableMergeCells, ToolbarTableSplitCell } from './TableCellStructure';
 import { Slot } from './Slot';
 import { ColorPickerPanel } from '../color/ColorPicker';
@@ -867,13 +866,13 @@ export const ToolbarTableCellFill: TableCellFillNamespace = Object.assign(TableC
   Main: fillCompound.Main,
 });
 
-/** The five contextual table chrome controls in registry order. @internal */
+// The toolbar mounts these controls with their separator when it measures
+// the group. The provider can hear selectionChange one frame earlier.
+/** The contextual table controls in registry order. @internal */
 export function TableChromeGroup({
   overrides = new Map(),
-  separator = true,
 }: {
   overrides?: ReadonlyMap<string, React.ReactElement>;
-  separator?: boolean;
 }): ReactNode {
   const visible = useTableChromeProviderVisible();
   if (!visible) return null;
@@ -888,7 +887,6 @@ export function TableChromeGroup({
 
   return (
     <>
-      {separator ? <ToolbarSeparator /> : null}
       {entries.map((Part) => {
         const override = overrides.get(Part.docxSlot);
         if (override) {

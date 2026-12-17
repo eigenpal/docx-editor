@@ -26,6 +26,7 @@ import type { FieldAtomMarker, ModelRange } from './field-pieces.ts';
 import type { InlineDrawingRecord, AnchoredDrawingRecord } from './drawing-layout.ts';
 import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
+import type { ListMarkerChangeRecord, ListMarkerPieceRecord } from './list-view-number.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import type { LineEffectRoom } from './run-text-effect-extent.ts';
 import type { LineMarkerDrop } from './run-vertical-alignment.ts';
@@ -654,11 +655,19 @@ export interface ListMarkerRecord {
    * why both are published rather than one replacing the other.
    */
   readonly picture?: ListMarkerPictureRecord;
+  /** In All Markup, the numbers tracked changes move this marker between; `text` holds both. */
+  readonly change?: ListMarkerChangeRecord;
   /**
-   * In a right-to-left paragraph: `text` in VISUAL order, one piece per direction run, each
-   * styled at its bidi level. Paint draws these instead of `text`, which stays logical.
+   * The tracked revisions of the paragraph mark, on the marker of a changed number in All
+   * Markup. The fragment's own `markRevisions` sit on the paragraph's LAST fragment, and a
+   * paragraph that spans pages holds its marker on the first. @internal
    */
-  readonly pieces?: readonly Pick<ListMarkerRecord, 'text' | 'style' | 'box'>[];
+  readonly markRevisions?: readonly RevisionAttribution[];
+  /**
+   * `text` in VISUAL order, each piece with its face and box: the direction runs of a
+   * right-to-left marker, the scripts of a mixed one, or the two sides of a changed one.
+   */
+  readonly pieces?: readonly ListMarkerPieceRecord[];
 }
 
 /**

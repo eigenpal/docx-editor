@@ -48,6 +48,9 @@ export function createLocalFontProbe(
 ): (family: string) => boolean {
   if (!context) return () => true;
   const memo = new Map<string, boolean>();
+  // Every family uses the same sample and the same two generic faces. Keep these
+  // widths with the probe, so changing the host window discards them too.
+  const baselines = new Map<string, number>();
   const measure: FontProbeMeasure = (font) => {
     context.font = font;
     return context.measureText(SAMPLE).width;
@@ -63,7 +66,11 @@ export function createLocalFontProbe(
     }
     let resolved = false;
     for (const generic of GENERIC_BASELINES) {
-      const base = measure(`32px ${generic}`);
+      let base = baselines.get(generic);
+      if (base === undefined) {
+        base = measure(`32px ${generic}`);
+        baselines.set(generic, base);
+      }
       const withFamily = measure(`32px "${family}", ${generic}`);
       if (withFamily !== base) {
         resolved = true;

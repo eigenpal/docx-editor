@@ -75,6 +75,12 @@ export function measurementToTwips(value: number, unit: MeasurementUnit): number
  */
 export function formatMeasurement(twips: number, unit: MeasurementUnit, locale?: string): string {
   const value = twipsToMeasurement(twips, unit);
+  // The rulers need several labels before first paint. These values already have
+  // at most two decimal places. For ungrouped English labels, the number's string
+  // is identical, except that it loses the sign of negative zero.
+  if ((locale === 'en' || locale === 'en-US') && Math.abs(value) < 1000 && !Object.is(value, -0)) {
+    return String(value);
+  }
   // Latin digits, as in the number inputs beside this text: `ar` and `hi` would otherwise
   // format with native digits.
   const options: Intl.NumberFormatOptions = { maximumFractionDigits: 2, numberingSystem: 'latn' };

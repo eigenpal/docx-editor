@@ -18,7 +18,7 @@ import { readOoxmlPackage, withPart, writeOoxmlPackage } from '../package/ooxml-
 import { withoutPart } from '../package/package-edit.ts';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';
 import { resolveHeaderFooterPartsBySection } from '../package/hf-references.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSession } from '../../binding/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

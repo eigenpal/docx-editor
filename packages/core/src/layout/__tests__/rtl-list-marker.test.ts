@@ -87,5 +87,11 @@ for (const region of [{ width: 20 }, { frame: true }, { columns: true }])
     expect(b.box.x - right).toBeGreaterThanOrEqual(0);
     if (region.width === 20) expect(rtl.box.width).toBe(1);
     if (region.columns) expect(b.box.x).toBeGreaterThan(100);
+    // The pieces of a right-to-left marker sit in its box, in the second column too.
+    expect(b.pieces?.length).toBeGreaterThan(1);
+    for (const piece of b.pieces!) {
+      expect(piece.box.x).toBeGreaterThanOrEqual(b.box.x - 1e-9);
+      expect(piece.box.x + piece.box.width).toBeLessThanOrEqual(b.box.x + b.box.width + 1e-9);
+    }
     if (region.frame) expect(b.box.x + b.box.width).toBeLessThanOrEqual(70);
   });

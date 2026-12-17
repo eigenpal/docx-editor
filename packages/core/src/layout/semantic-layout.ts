@@ -34,10 +34,8 @@ import { ParagraphFrameFlow } from './paragraph-frame-flow.ts';
 // lines and style spans, each carrying a stable source range. It reads the CANONICAL TREE
 // and a measurement port, never the DOM and never ProseMirror.
 //
-// A paragraph that does not fit the remaining page height is FRAGMENTED rather than moved
-// wholesale: the lines that fit stay, the rest continue on the next page under the same
-// paragraph id. That is what makes a cross-page paragraph one paragraph for selection and
-// two boxes for pagination.
+// Lines that fit stay on the page. The remaining lines continue on the next page.
+// Both fragments keep the same paragraph ID so selection treats them as one paragraph.
 
 import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
@@ -217,8 +215,10 @@ import {
   type SemanticLayout,
 } from './semantic-records.ts';
 import { withResolvedListItems, withResolvedListItemsForSession } from './list-resolve.ts';
+import { withTrackedListNumbers } from './list-number-changes.ts';
 import { listItemToken, markerFlowToken, relabelListMarkers } from './list-marker-reuse.ts';
 import { limitBodyBlocks } from './body-block-limit.ts';
+import { forgetOpeningPageRefs, checkOpeningRefs } from './field-pageref-opening.ts';
 import { refTokenForTableBlock } from './field-ref.ts';
 import {
   createListFirstLineMetrics,
@@ -314,9 +314,13 @@ function* layoutInModeSteps(
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
   const drawingOptions = withDrawingSourceOrder(projection, part);
-  const optionsWithLists = options.session
-    ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
-    : withResolvedListItems(drawingOptions, allBlocks);
+  const optionsWithLists = withTrackedListNumbers(
+    options.session
+      ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
+      : withResolvedListItems(drawingOptions, allBlocks),
+    drawingOptions,
+    { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
+  );
 
   // REF cross-references resolve against the document's bookmarks and resolved numbering,
   // so the context is built here — the one place that sees both — and rides the options
@@ -333,6 +337,8 @@ function* layoutInModeSteps(
     optionsWithLists
   );
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
+  const check = checkOpeningRefs(part, revision, options, refFields, layoutSemanticDocumentSteps);
+  if (check) yield* check;
 
   function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
     const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
@@ -388,6 +394,7 @@ function* layoutInModeSteps(
     // Reused records keep the labels they were laid out with; renumbered ones get theirs here.
     // A sliced open's prefix passes only append blocks, which renumber nothing before them.
     if (options.session && options.bodyBlockLimit === undefined) {
+      forgetOpeningPageRefs(options.session);
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
     const pass = publishLayoutPass(projected, part, controlToken, allBlocks, sections, blocks);
@@ -2425,18 +2432,17 @@ function* layoutBlocksPass(
       const mergedLines = mergeBoundaries ? remapMergedLines(pending, mergeBoundaries) : null;
       const holdsMarker =
         markerStart === undefined ? fragmentIndex === 0 : pending[0]!.range.start === markerStart;
-      const rawMarker = holdsMarker
+      // The column offset goes in before the pieces and the picture are placed from the box.
+      const marker = holdsMarker
         ? publishListMarker(
             listItem,
             measurer,
             pending[0],
-            listMarkerAlignShift(fragmentFirstAlignOffset, alignment, rtl),
+            regionX + listMarkerAlignShift(fragmentFirstAlignOffset, alignment, rtl),
             rtl ? indent.left + available + indent.right : undefined,
-            options.inlineDrawingLayout?.pictureBulletResource
+            options.inlineDrawingLayout?.pictureBulletResource,
+            showsMarkup ? markRevisions : undefined
           )
-        : undefined;
-      const marker = rawMarker
-        ? { ...rawMarker, box: { ...rawMarker.box, x: rawMarker.box.x + regionX } }
         : undefined;
       if (!frame && fragmentIndex === 0) {
         const top = fragmentParagraphStartY - fragmentBefore - fragmentTopExtent;

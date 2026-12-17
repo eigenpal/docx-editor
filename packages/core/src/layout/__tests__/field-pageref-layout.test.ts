@@ -8,7 +8,11 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '@docx-editor.dev/core/store';
-import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
+import {
+  createFixedMeasurer,
+  layoutSemanticDocument,
+  layoutSemanticDocumentSteps,
+} from '../semantic-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { paragraphFragmentsOf, type PageGeometry, type SemanticLayout } from '../index.ts';
@@ -154,6 +158,102 @@ function withBlocks(
 }
 
 describe('a repagination repaints dependent PAGEREF fields in a warm session', () => {
+  test('a reference on a completed page does not replay the original document', () => {
+    let removed = false;
+    const measuring = {
+      ...measurer,
+      measure: (...args: Parameters<typeof measurer.measure>) => {
+        if (removed && args[0].includes('deleted')) throw new Error('measured deleted paragraph');
+        return measurer.measure(...args);
+      },
+    };
+    const before = load(
+      pageRefParagraph(' PAGEREF target ', '1') +
+        heading('target', 'The heading') +
+        filler(1, 'deleted') +
+        filler(100)
+    );
+    const options = { measurer: measuring, geometry: SMALL, session: createLayoutSession() };
+    layoutSemanticDocument(before, 1, { ...options, bodyBlockLimit: 18 });
+    const after = withBlocks(before, (blocks) => blocks.filter((_, index) => index !== 2));
+    removed = true;
+    expect(textsOf(layoutSemanticDocument(after, 2, options))).toContain('page 1');
+  });
+
+  test('an interrupted opening never measures later pages with a released font', () => {
+    let released = false;
+    let measuredHeading = false;
+    const fallback = createFixedMeasurer(6, 10);
+    const first = {
+      ...fallback,
+      measure: (...args: Parameters<typeof measurer.measure>) => {
+        if (released) throw new Error('released font');
+        if (args[0].includes('heading')) measuredHeading = true;
+        return fallback.measure(...args);
+      },
+    };
+    // The target would be on page 13 in fallback. The first complete layout
+    // uses the new font, which puts it on page 17 before the edit and 16 after.
+    const before = load(
+      pageRefParagraph(' PAGEREF target ', '17') +
+        pageRefParagraph(' PAGEREF target ', '13') +
+        filler(99) +
+        heading('target', 'The heading')
+    );
+    const options = { measurer: first, geometry: SMALL, session: createLayoutSession() };
+    const prefix = { ...options, bodyBlockLimit: 8 };
+    layoutSemanticDocument(before, 1, prefix);
+    const after = withBlocks(before, (blocks) => [...blocks.slice(0, 2), ...blocks.slice(8)]);
+    layoutSemanticDocument(after, 2, prefix);
+    layoutSemanticDocument(after, 2, { ...options, bodyBlockLimit: 12 });
+    expect(measuredHeading).toBe(false);
+    const growing = layoutSemanticDocumentSteps(after, 2, { ...options, bodyBlockLimit: 102 });
+    expect(growing.next().done).toBe(false);
+    released = true;
+    const complete = layoutSemanticDocument(after, 2, { ...options, measurer });
+    expect(textsOf(complete).slice(0, 2)).toEqual(['page 16', 'page 13']);
+  });
+
+  test('joined paragraphs at both ends keep the original bookmark page', () => {
+    const join =
+      '<w:p><w:pPr><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr><w:r><w:t>*</w:t></w:r></w:p>';
+    const before = load(
+      join +
+        pageRefParagraph(' PAGEREF target ', '3') +
+        filler(11) +
+        heading('target', 'The heading') +
+        join +
+        filler(1)
+    );
+    const options = { measurer, geometry: SMALL, session: createLayoutSession() };
+    layoutSemanticDocument(before, 1, { ...options, bodyBlockLimit: 8 });
+    const after = withBlocks(before, (blocks) => [...blocks.slice(0, 2), ...blocks.slice(8)]);
+    const complete = layoutSemanticDocument(after, 2, options);
+    expect(complete.pages).toHaveLength(2);
+    expect(textsOf(complete)).toContain('*page 2');
+  });
+
+  for (const [cached, expected] of [
+    ['3', '2'],
+    ['9', '9'],
+  ] as const) {
+    test(`an edit before the bookmark opens changes a cached ${cached} to ${expected}`, () => {
+      // The target starts on page 3. Delete a page before the opening pass
+      // reaches it. Only a cache matching the original page may follow it.
+      const before = load(
+        pageRefParagraph(' PAGEREF target ', cached) + filler(11) + heading('target', 'The heading')
+      );
+      const options = { measurer, geometry: SMALL, session: createLayoutSession() };
+      const prefix = { ...options, bodyBlockLimit: 8 };
+      expect(textsOf(layoutSemanticDocument(before, 1, prefix))).not.toContain('The heading');
+      const after = withBlocks(before, (blocks) => [blocks[0]!, ...blocks.slice(7)]);
+      expect(textsOf(layoutSemanticDocument(after, 2, prefix))).not.toContain('The heading');
+      const complete = layoutSemanticDocument(after, 2, options);
+      expect(complete.pages).toHaveLength(2);
+      expect(textsOf(complete)).toContain(`page ${expected}`);
+    });
+  }
+
   test('the target moving a page updates the painted number, live past its cache', () => {
     // The cache says 2 and the target IS on page 2, so the field calibrates live. The edit
     // pushes the heading to page 3 while the PAGEREF paragraph survives by identity — only

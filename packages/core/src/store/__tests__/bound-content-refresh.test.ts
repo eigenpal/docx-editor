@@ -10,7 +10,7 @@ import {
   parseBindingXPath,
   parsePrefixMappings,
 } from '../package/custom-xml-binding.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSession } from '../../binding/index.ts';
 import { zipDoc } from './canonical-primitive-journal-coverage-support.ts';
 
 const ITEM_ID = '{4E5C8A11-2B3D-4F60-9A7B-1C2D3E4F5A6B}';

@@ -9,7 +9,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSession } from '../../binding/index.ts';
 import { paintSemanticLayout } from '../../output/semantic-paint.ts';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
 import {

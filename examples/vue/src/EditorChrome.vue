@@ -134,7 +134,6 @@
       @change="onFileSelected"
     />
 
-    <DocxEditorFontNotice />
     <DocxEditorFieldUpdateNotice />
 
     <!-- Explains a file that did not open, with an action to try another one. -->
@@ -157,7 +156,6 @@ import {
   DocxEditorMenu,
   DocxEditorToolbar,
   DocxEditorFieldUpdateNotice,
-  DocxEditorFontNotice,
   DocxEditorOpenFailure,
   DocxEditorOpenFailureAction,
   DocxEditorPageSetupDialog,
@@ -240,7 +238,7 @@ function onFileSelected(event: Event): void {
 
 // A right-to-left interface starts new documents right to left, in the interface language.
 function newDocument(): void {
-  const language = demoCatalog()?._lang;
+  const language = demoCatalog?._lang;
   editor.value?.load(
     blankDocumentBytes(
       demoDirection() === 'rtl'

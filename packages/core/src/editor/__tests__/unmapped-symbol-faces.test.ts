@@ -8,11 +8,11 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { unmappedSymbolFaces } from '../unmapped-symbol-faces.ts';
 
 function sessionOf(body: string) {
-  const opened = openTreeSession(docx(body));
+  const opened = openTreeSessionView(docx(body));
   if (!opened.ok) throw new Error(opened.reason);
   return opened.session;
 }

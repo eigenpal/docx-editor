@@ -1,6 +1,6 @@
 ---
 title: 'Installation'
-description: 'Install the DOCX editor in React or Vue, add the stylesheet, and set a client-only boundary for server-rendered apps.'
+description: 'Install the DOCX editor in React or Vue, add the stylesheet, and choose a framework setup.'
 category: 'Getting started'
 order: 2
 ---
@@ -105,13 +105,13 @@ For a complete load and save flow, see the [quickstart](/docs/2.x/quickstart).
 
 ## Choose a framework setup
 
-The editor uses the DOM to measure text, so it renders on the client only. Server-rendered frameworks need a client-only boundary.
+The browser measures text and paints document pages. Some frameworks can render the toolbar and loading indicator on the server.
 
 | Framework | Boundary | Guide |
 | --- | --- | --- |
 | Vite with React | None | [Vite](/docs/2.x/frameworks/vite) |
 | Vite with Vue | None | [Vite with Vue](/docs/2.x/frameworks/vite-vue) |
-| Next.js | `dynamic()` with `ssr: false` | [Next.js](/docs/2.x/frameworks/nextjs) |
+| Next.js | Direct import in an App Router page | [Next.js](/docs/2.x/frameworks/nextjs) |
 | Remix | Mount check and `React.lazy` | [Remix](/docs/2.x/frameworks/remix) |
 | Astro | React island with `client:only` | [Astro](/docs/2.x/frameworks/astro) |
 | Nuxt | `.client.vue` component | [Nuxt](/docs/2.x/frameworks/nuxt) |

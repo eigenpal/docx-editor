@@ -226,10 +226,11 @@ export interface DocxEditorRootProps {
    */
   lockedControlNavigation?: LockedControlNavigation;
 
-  /** Fired once per instance, after it is published to the tree (and after any
-   *  `DocxEditor.Content` in the same commit has attached its mount point). A large
-   *  document mounts behind one painted frame; `onReady` fires AFTER that mount lands,
-   *  so scrolling or selecting from it works on any document size. */
+  /**
+   * Runs once per instance after any `DocxEditor.Content` in the same commit attaches.
+   * For a scheduled open, the callback waits for the document to mount or the editor to refuse it.
+   * Check `editor.snapshot().openFailure` before you scroll or select text.
+   */
   onReady?: (editor: Editor) => void;
   /** Fired when the document changes (revision + identity deltas, not bytes). */
   onChange?: (change: DocumentChange) => void;
@@ -307,7 +308,9 @@ function useProvidedDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorR
         latest.current.onReady?.(editor);
       },
       onChange: (change) => latest.current.onChange?.(change),
-      onFontError: (error) => latest.current.onFontError?.(error),
+      get onFontError() {
+        return latest.current.onFontError;
+      },
       onRevisionMarkupChange: (settings) => latest.current.onRevisionMarkupChange?.(settings),
     }),
     []
@@ -438,7 +441,9 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       ...(p.zoomMode !== undefined ? { zoomMode: p.zoomMode } : {}),
       ...(p.tableInteractionLabel ? { tableInteractionLabel: p.tableInteractionLabel } : {}),
       ...(p.imageDecodePort ? { imageDecodePort: p.imageDecodePort } : {}),
-      onFontError: (error) => propsRef.current.onFontError?.(error),
+      get onFontError() {
+        return propsRef.current.onFontError;
+      },
     });
     createdFonts.current = p.fonts;
     createdLocalFonts.current = p.localFonts;
@@ -482,24 +487,22 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
       });
   }, [editor, localFonts]);
 
-  // Fired AFTER the instance is published: this effect runs in the commit that rendered
-  // the new editor, after child layout effects — so a `DocxEditor.Content` in the tree
-  // has already attached. A SMALL document is mounted by then and `onReady` observes it
-  // directly. A LARGE one is still behind the engine's open yield (`isOpening`), so the
-  // callback waits for the mount's own `change` — the first and only event that can fire
-  // inside that window — and then observes a real document too: `onReady` scrolling to a
-  // page or selecting a range works on any document size.
+  // Child layout effects have already attached the content. A scheduled open
+  // publishes selectionChange when it finishes, including a refused document
+  // that publishes no document change. Detaching before mount also clears
+  // isOpening, but leaves neither a page nor an open failure.
   useEffect(() => {
     if (!editor) return undefined;
     if (!editor.snapshot().isOpening) {
       propsRef.current.onReady?.(editor);
       return undefined;
     }
-    const off = editor.on('change', () => {
+    const off = editor.on('selectionChange', () => {
+      const snapshot = editor.snapshot();
+      if (snapshot.isOpening || (snapshot.page.total === 0 && !snapshot.openFailure)) return;
       off();
       propsRef.current.onReady?.(editor);
     });
-    // Unsubscribe is idempotent, so the self-removal above and this cleanup can both run.
     return off;
   }, [editor]);
 

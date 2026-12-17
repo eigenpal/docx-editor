@@ -105,6 +105,8 @@ A font that you pick in the toolbar keeps the text in its previous font until th
 
 When opening a large document, the editor requests fonts for the first pages before drawing them. It requests additional families as it lays out later pages. Your resolver can receive several requests during one open.
 
+If you start typing before that first request finishes, the editor waits for a one-second pause before applying those fonts. It waits up to three seconds for the pause. Different font widths can still change line and page breaks.
+
 Pass `defaultFonts` to avoid a second layout for the five default families. `useDocxSource` then waits for fonts before it returns the document.
 
 ```ts
@@ -334,6 +336,8 @@ Read `editor.fontMeasurement()` to inspect measurement.
 `{ measurer: 'fixed', resolving: false }` means no usable font source remains.
 
 ## Customize the font notice
+
+The React and Vue editors show the notice below the workspace. Showing or dismissing it keeps the top of the document in place. If you compose your own editor, put the notice after the viewport, outside the scroll container.
 
 To replace the default notice, pass `renderFontNotice` in React, or fill the `#fontNotice` slot in Vue. The component renders only while there are substituted families, or families that [font access](#ask-the-reader-for-font-access) can read, that the reader has not dismissed. Keep `role="status"` on it, so that assistive technology announces the notice.
 

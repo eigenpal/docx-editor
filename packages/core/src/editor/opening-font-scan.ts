@@ -14,9 +14,9 @@ import { PREPARED_WORK_WAIT_MS } from './docx-editor-open-scheduler.ts';
 import {
   bodyBlockIndexOf,
   bodyBlocksOf,
+  firstOpeningLimit,
   glyphFontWarmCalls,
 } from './resolver-glyph-font-families.ts';
-import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 
 /** What the scan reads from the editor. */
 export interface OpeningFontScanHost {
@@ -130,7 +130,8 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
     begin(session) {
       const blocks = bodyBlocksOf(session).length;
       owner = session;
-      limit = blocks > PROGRESSIVE_OPEN_FIRST_BLOCKS ? PROGRESSIVE_OPEN_FIRST_BLOCKS : undefined;
+      const first = firstOpeningLimit(session);
+      limit = blocks > first ? first : undefined;
       scanned = queuedTo = limit ?? blocks;
       queue = [];
       wait = null;

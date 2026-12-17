@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';
 import { buildParagraphAnchorIndex } from '../paragraph-anchors.ts';
-import { allParagraphs } from '../tree-binding.ts';
+import { allParagraphs } from '../story-paragraphs.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';

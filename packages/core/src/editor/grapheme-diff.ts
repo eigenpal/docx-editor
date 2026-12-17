@@ -5,17 +5,15 @@
 // only the mark would leave a base letter and a mark in different edits. Both cuts move
 // outward until they sit on a grapheme boundary of the old text and of the new text.
 
-const segmenter =
-  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-    : null;
+let segmenter: Intl.Segmenter | undefined;
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
 /** A test for grapheme boundaries of `text`; without `Intl.Segmenter`, code point boundaries. */
 function boundariesOf(text: string): (at: number) => boolean {
-  if (segmenter) {
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
     const starts = new Set<number>([text.length]);
     for (const { index } of segmenter.segment(text)) starts.add(index);
     return (at) => starts.has(at);

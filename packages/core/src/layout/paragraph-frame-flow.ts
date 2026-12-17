@@ -13,6 +13,7 @@ import {
 } from './paragraph-frame.ts';
 import { fragmentSignature } from './semantic-fragment-signature.ts';
 import type { LineRecord, ParagraphFragmentRecord } from './semantic-records.ts';
+import { movedListMarker } from './list-marker-move.ts';
 
 function shiftFragmentX(
   fragment: ParagraphFragmentRecord,
@@ -28,17 +29,7 @@ function shiftFragmentX(
           shadingBox: { ...fragment.shadingBox, width: Math.max(fragment.shadingBox.width, width) },
         }
       : {}),
-    ...(fragment.marker
-      ? {
-          marker: {
-            ...fragment.marker,
-            box: move(fragment.marker.box),
-            ...(fragment.marker.picture
-              ? { picture: { ...fragment.marker.picture, box: move(fragment.marker.picture.box) } }
-              : {}),
-          },
-        }
-      : {}),
+    ...(fragment.marker ? { marker: movedListMarker(fragment.marker, move) } : {}),
     lines: fragment.lines.map((line) => ({
       ...line,
       box: { ...line.box, width },

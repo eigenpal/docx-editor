@@ -9,6 +9,7 @@ import {
   type BlockFragmentRecord,
   type SemanticSpanVisit,
 } from '@docx-editor.dev/core/layout';
+import { isMovedNumberRevision } from './marker-markup.ts';
 
 // These are the print values of the named document revision tokens.
 const COLORS: Record<string, string> = {
@@ -148,5 +149,8 @@ export function spanMarkup(
               ? settings.movedTo
               : settings.insertions
             : settings.formatting;
-  return { ...style, author: (removing ?? revision).author };
+  const owner = removing ?? revision;
+  // A list number that only moved has no author, so colored by author it keeps its own color.
+  const color = style.color === 'byAuthor' && isMovedNumberRevision(owner) ? 'auto' : style.color;
+  return { ...style, color, author: owner.author };
 }

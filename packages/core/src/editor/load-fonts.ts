@@ -19,7 +19,7 @@ import {
   HARD_MAX_FONT_BYTES,
   boundedStructuralFontValidator,
   sha256FontBytes,
-} from '@docx-editor.dev/core/layout';
+} from '../layout/font-resource.ts';
 import type { FontConfigurationFragment } from './font-composition.ts';
 
 /** One URL to fetch and the face it claims to be. */

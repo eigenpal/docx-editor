@@ -14,7 +14,7 @@
 
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { isValidParaId, paraIdOf } from '@docx-editor.dev/core/store';
-import { allParagraphs } from './tree-binding.ts';
+import { allParagraphs } from './story-paragraphs.ts';
 
 /**
  * The validated `w14:paraId` of one paragraph NODE, remembered on the node itself.
