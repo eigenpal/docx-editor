@@ -198,6 +198,8 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     numFmt: 'represented',
     ordinal: 'represented',
     picture: 'layout-only',
+    // A Markdown list item has no struck number; the list writes its own.
+    change: 'explicitly-omitted',
     pieces: 'layout-only',
   } satisfies Record<keyof ListMarkerRecord, MarkdownFieldPolicy>,
   table: {

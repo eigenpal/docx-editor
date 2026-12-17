@@ -1,0 +1,135 @@
+// A reused page relabels the changed list numbers of its markers, and they match a cold layout.
+//
+// In All Markup, a list paragraph after a deleted one (`w:del` on its mark, CT_TrackChange,
+// ECMA-376 Part 1 §17.13.5.15) shows its Original number struck and its Proposed number
+// underlined. Inserting an item renumbers both. When the two numbers keep their width, the
+// editor reuses the later pages and only relabels their markers: the relabel has to carry the
+// change, or a reused page shows one number.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { describe, expect, test } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
+import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
+import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+const NUMREL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
+
+// [100] .. [300]: every number keeps three digits before and after an insert.
+const NUMBERING =
+  `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` +
+  '<w:start w:val="100"/><w:numFmt w:val="decimal"/><w:lvlText w:val="[%1]"/>' +
+  '<w:pPr><w:ind w:left="2160" w:hanging="1800"/></w:pPr></w:lvl></w:abstractNum>' +
+  '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
+
+const NUM_PR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+const STAMP = 'w:author="Reviewer" w:date="2026-12-16T10:00:00Z"';
+
+function body(rtl: boolean): string {
+  const bidi = rtl ? '<w:bidi/>' : '';
+  const items = [
+    `<w:p><w:pPr>${bidi}${NUM_PR}<w:rPr><w:del w:id="1" ${STAMP}/></w:rPr></w:pPr>` +
+      `<w:del w:id="2" ${STAMP}><w:r><w:delText>Deleted item</w:delText></w:r></w:del></w:p>`,
+  ];
+  for (let index = 0; index < 200; index += 1) {
+    // A page break lets the flow line up again after the inserted item.
+    if (index === 20) items.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    items.push(`<w:p><w:pPr>${bidi}${NUM_PR}</w:pPr><w:r><w:t>Item ${index}</w:t></w:r></w:p>`);
+  }
+  return items.join('') + '<w:sectPr/>';
+}
+
+function docx(rtl: boolean): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${NUMREL}" Target="numbering.xml"/></Relationships>`
+    ),
+    'word/numbering.xml': strToU8(NUMBERING),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body>${body(rtl)}</w:body></w:document>`
+    ),
+  });
+}
+
+/** Every marker: its text, change, and pieces with their sides and places. */
+function markersOf(surface: PaginatedSurface): string[] {
+  const out: string[] = [];
+  const visit = (blocks: readonly BlockFragmentRecord[]): void => {
+    for (const block of blocks) {
+      if (block.kind !== 'paragraph' || !block.marker) continue;
+      const { text, change, pieces, box } = block.marker;
+      const placed = pieces?.map((piece) => `${piece.text}:${piece.change}@${piece.box.x}`);
+      out.push(`${text}|${JSON.stringify(change)}|${box.x},${box.width}|${placed?.join(';')}`);
+    }
+  };
+  for (const page of surface.layout().pages) visit(page.fragments);
+  return out;
+}
+
+function mount(bytes: Uint8Array): { surface: PaginatedSurface; dispose(): void } {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const opened = mountPaginatedSurface(container, bytes);
+  if (!opened.ok) throw new Error(opened.reason);
+  return {
+    surface: opened.surface,
+    dispose() {
+      opened.surface.destroy();
+      container.remove();
+    },
+  };
+}
+
+function coldMarkers(surface: PaginatedSurface): string[] {
+  const cold = mount(surface.session.save());
+  try {
+    return markersOf(cold.surface);
+  } finally {
+    cold.dispose();
+  }
+}
+
+describe('changed list numbers on reused pages', () => {
+  for (const rtl of [false, true])
+    test(`match a cold layout after an insert, undo, and redo (rtl=${rtl})`, () => {
+      const { surface, dispose } = mount(docx(rtl));
+      try {
+        expect(surface.layout().pages.length).toBeGreaterThan(3);
+        const before = markersOf(surface);
+        expect(before[0]).toStartWith('[100]|{"removed":"[100]"}');
+        expect(before.at(-1)).toStartWith('[300][299]|{"removed":"[300]","added":"[299]"}');
+        // Enter in the first item that is not deleted.
+        const first = surface.session.paragraphIds()[1]!;
+        surface.setSelection({
+          anchor: { paragraphId: first, offset: 4 },
+          head: { paragraphId: first, offset: 4 },
+        });
+        surface.splitParagraph();
+        const after = markersOf(surface);
+        expect(after.at(-1)).toStartWith('[301][300]|{"removed":"[301]","added":"[300]"}');
+        expect(after).toEqual(coldMarkers(surface));
+        // The renumbered tail was reused and relabelled, not laid out again.
+        expect(surface.state().perf!.reusedPages).toBeGreaterThan(0);
+
+        surface.undo();
+        expect(markersOf(surface)).toEqual(before);
+        surface.redo();
+        expect(markersOf(surface)).toEqual(after);
+      } finally {
+        dispose();
+      }
+    });
+});

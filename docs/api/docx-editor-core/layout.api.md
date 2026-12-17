@@ -2504,6 +2504,12 @@ export function listMarkerBox(item: ResolvedListItem, markerWidth: number, lineY
 } | null;
 
 // @public
+export interface ListMarkerChangeRecord {
+    readonly added?: string;
+    readonly removed?: string;
+}
+
+// @public
 export interface ListMarkerPictureRecord {
     readonly box: LayoutBox;
     readonly ownerPartName: string;
@@ -2512,15 +2518,21 @@ export interface ListMarkerPictureRecord {
 }
 
 // @public
+export interface ListMarkerPieceRecord extends Pick<ListMarkerRecord, 'text' | 'style' | 'box'> {
+    readonly change?: keyof ListMarkerChangeRecord;
+}
+
+// @public
 export interface ListMarkerRecord {
     // (undocumented)
     readonly box: LayoutBox;
+    readonly change?: ListMarkerChangeRecord;
     readonly level: number;
     readonly numFmt: string;
     readonly numId: string;
     readonly ordinal?: number;
     readonly picture?: ListMarkerPictureRecord;
-    readonly pieces?: readonly Pick<ListMarkerRecord, 'text' | 'style' | 'box'>[];
+    readonly pieces?: readonly ListMarkerPieceRecord[];
     // (undocumented)
     readonly style: ResolvedRunStyle;
     // (undocumented)

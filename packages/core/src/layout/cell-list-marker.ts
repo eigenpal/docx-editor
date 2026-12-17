@@ -7,6 +7,7 @@ import { markerMeasureToken } from './list-marker-measure-key.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
 import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import { carryViewNumber, showsViewNumber } from './list-view-number.ts';
 import { runStylesEqual } from './run-style.ts';
 import {
   cascadeParagraphFormatting,
@@ -29,6 +30,12 @@ const markerSources = new WeakMap<ResolvedListItem, MarkerSource>();
 /** Record the numbering level run properties and raw marker text of a resolved item. */
 export function withListMarkerSource(item: ResolvedListItem, source: MarkerSource): void {
   markerSources.set(item, source);
+}
+
+/** Give `to`, an item derived from `from`, what `from`'s marker was built from. */
+export function carryListMarkerSource(from: ResolvedListItem, to: ResolvedListItem): void {
+  const source = markerSources.get(from);
+  if (source) markerSources.set(to, source);
 }
 
 /** The same counter snapshot supplies the cell marker and any reference to its number. */
@@ -83,8 +90,9 @@ export function cellListItem(
     return item;
   }
   const complex = markerComplexStyleFor(item.numFmt, markerStyle, cascaded.paragraphProperties);
+  // A number the revision views give keeps the language its views counted in.
   const markerText =
-    markerStyle.languageLatin === item.markerStyle.languageLatin
+    markerStyle.languageLatin === item.markerStyle.languageLatin || showsViewNumber(item)
       ? item.markerText
       : (ordinalMarkerText(source.number, markerStyle.languageLatin) ?? item.markerText);
   const result = {
@@ -99,6 +107,7 @@ export function cellListItem(
     ]),
   };
   withListMarkerSource(result, source);
+  carryViewNumber(item, result);
   rememberMarkerComplexStyle(result, complex);
   if (!byStyle) cellItems.set(item, (byStyle = new WeakMap()));
   byStyle.set(cellStyle, result);

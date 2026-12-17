@@ -1,0 +1,275 @@
+// In All Markup, a list number that tracked changes move shows the number of the Original view
+// struck, then the number of the Proposed view underlined, as Word does. A deleted paragraph
+// mark (`w:del`, CT_TrackChange, ECMA-376 Part 1 §17.13.5.15) takes its paragraph out of the
+// Proposed view's count, and an inserted one (§17.13.5.20) out of the Original view's. The
+// numbers are `w:lvlText` (CT_LevelText, §17.9.11) for the paragraph's `w:numPr` (CT_NumPr,
+// §17.3.1.19).
+
+import { describe, expect, test } from 'bun:test';
+import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '../../store/index.ts';
+import { createLayoutSession } from '../layout-session.ts';
+import { buildNumberingIndex } from '../numbering-index.ts';
+import { revisionAuthorFilter, type RevisionDisplayMode } from '../revision-projection.ts';
+import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
+import {
+  paragraphFragmentsOf,
+  type ListMarkerRecord,
+  type SemanticLayout,
+} from '../semantic-records.ts';
+import { buildStyleCascadeTable } from '../style-cascade.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const STAMP = 'w:author="Reviewer" w:date="2026-12-16T10:00:00Z"';
+const measurer = createFixedMeasurer(6, 14);
+
+function part(xml: string, name = '/word/document.xml'): OoxmlPart {
+  const parsed = readOoxmlPart(xml, { name, contentType: 'app/xml' });
+  if (!parsed.ok) throw Error(parsed.reason);
+  return parsed.part;
+}
+
+const numberingIndex = buildNumberingIndex(
+  part(
+    `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
+      '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/>' +
+      '<w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>' +
+      '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
+      '<w:lvlText w:val="%2)"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>' +
+      '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+    '/word/numbering.xml'
+  ).root
+);
+
+const numPr = (level: number) =>
+  `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr>`;
+const bidi = (rtl: boolean) => (rtl ? '<w:bidi/>' : '');
+
+/** A list paragraph with no tracked change. */
+const item = (text: string, level = 0, rtl = false) =>
+  `<w:p><w:pPr>${bidi(rtl)}${numPr(level)}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+/** A list paragraph deleted whole: its text and its mark. */
+const deleted = (id: number, text: string, level = 0, rtl = false) =>
+  `<w:p><w:pPr>${bidi(rtl)}${numPr(level)}<w:rPr><w:del w:id="${id}" ${STAMP}/></w:rPr></w:pPr>` +
+  `<w:del w:id="${id + 1}" ${STAMP}><w:r><w:delText>${text}</w:delText></w:r></w:del></w:p>`;
+
+/** A list paragraph inserted whole: its text and its mark. */
+const inserted = (id: number, text: string, level = 0) =>
+  `<w:p><w:pPr>${numPr(level)}<w:rPr><w:ins w:id="${id}" ${STAMP}/></w:rPr></w:pPr>` +
+  `<w:ins w:id="${id + 1}" ${STAMP}><w:r><w:t>${text}</w:t></w:r></w:ins></w:p>`;
+
+const table = (style: string, ...rows: string[]) =>
+  `<w:tbl><w:tblPr>${style ? `<w:tblStyle w:val="${style}"/>` : ''}` +
+  '<w:tblW w:w="5000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+  `<w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>${rows.join('')}</w:tbl>`;
+const row = (cell: string) => `<w:tr><w:tc>${cell}</w:tc></w:tr>`;
+
+const document = (...blocks: string[]) =>
+  part(`<w:document xmlns:w="${W}"><w:body>${blocks.join('')}<w:p/></w:body></w:document>`);
+
+interface LayoutOptions {
+  readonly displayMode?: RevisionDisplayMode;
+  readonly hidden?: readonly string[];
+  readonly session?: ReturnType<typeof createLayoutSession>;
+  readonly styleCascade?: ReturnType<typeof buildStyleCascadeTable>;
+}
+
+function layout(source: OoxmlPart, options: LayoutOptions = {}): SemanticLayout {
+  const filter = options.hidden ? revisionAuthorFilter(options.hidden) : undefined;
+  return layoutSemanticDocument(source, 1, {
+    measurer,
+    numberingIndex,
+    displayMode: options.displayMode ?? 'all-markup',
+    geometry: { width: 400, height: 2000, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    ...(filter ? { revisionAuthorFilter: filter } : {}),
+    ...(options.session ? { session: options.session } : {}),
+    ...(options.styleCascade ? { styleCascade: options.styleCascade } : {}),
+  });
+}
+
+/** Each numbered paragraph's marker, by paragraph id, in reading order. */
+function markersOf(laid: SemanticLayout): Map<string, ListMarkerRecord> {
+  const markers = new Map<string, ListMarkerRecord>();
+  for (const page of laid.pages)
+    for (const fragment of paragraphFragmentsOf(page))
+      if (fragment.marker) markers.set(fragment.paragraphId, fragment.marker);
+  return markers;
+}
+
+/** What each marker shows: `c.→a.` for a change, `~a.` for a removed side alone. */
+function shown(laid: SemanticLayout): string[] {
+  return [...markersOf(laid).values()].map(({ text, change }) =>
+    !change
+      ? text
+      : change.added === undefined
+        ? `~${change.removed}`
+        : change.removed === undefined
+          ? `+${change.added}`
+          : `${change.removed}→${change.added}`
+  );
+}
+
+describe('list numbers that tracked changes move, in All Markup', () => {
+  test('a deleted item shows its number struck, and later items show both numbers', () => {
+    const source = document(deleted(1, 'First'), deleted(3, 'Second'), item('Third'));
+    expect(shown(layout(source))).toEqual(['~a.', '~b.', 'c.→a.']);
+    const third = [...markersOf(layout(source)).values()][2]!;
+    // `text` holds both numbers, which is what the marker box measures.
+    expect(third.text).toBe('c.a.');
+    expect(third.pieces!.map((piece) => [piece.text, piece.change])).toEqual([
+      ['c.', 'removed'],
+      ['a.', 'added'],
+    ]);
+    const [removed, added] = third.pieces!;
+    expect(removed!.box.x).toBe(third.box.x);
+    expect(added!.box.x).toBe(removed!.box.x + removed!.box.width);
+    expect(removed!.box.width + added!.box.width).toBe(third.box.width);
+  });
+
+  test('an inserted item shows its number underlined, and later items show both numbers', () => {
+    const source = document(item('One'), inserted(1, 'New'), item('Two'), item('Three'));
+    expect(shown(layout(source))).toEqual(['a.', '+b.', 'b.→c.', 'c.→d.']);
+  });
+
+  test('a number both views agree on shows once, without a change', () => {
+    // The Original view counts One and Three, the Proposed view New and Three. The All Markup
+    // walk counts all three paragraphs, but no view gives Three the letter c.
+    const source = document(deleted(1, 'One'), inserted(3, 'New'), item('Three'));
+    expect(shown(layout(source))).toEqual(['~a.', '+a.', 'b.']);
+  });
+
+  test('a nested level renumbers on its own', () => {
+    const source = document(
+      item('Parent'),
+      item('Child one', 1),
+      deleted(1, 'Child two', 1),
+      item('Child three', 1),
+      item('Next parent')
+    );
+    expect(shown(layout(source))).toEqual(['a.', '1)', '~2)', '3)→2)', 'b.']);
+  });
+
+  test('a paragraph whose own numbering changed shows its new marker plain', () => {
+    // A `w:pPrChange` (§17.13.5.29) holds the `w:pPr` the paragraph had before. Word shows a
+    // change to the paragraph's own `w:numPr` as formatting, and the items after it move.
+    const changedTo = (level: number, old: string) =>
+      `<w:p><w:pPr>${numPr(level)}<w:pPrChange w:id="1" ${STAMP}><w:pPr>${old}</w:pPr>` +
+      '</w:pPrChange></w:pPr><w:r><w:t>Changed</w:t></w:r></w:p>';
+    const demoted = document(item('One'), changedTo(1, numPr(0)), item('Three'));
+    expect(shown(layout(demoted))).toEqual(['a.', '1)', 'c.→b.']);
+    const numbered = document(item('One'), changedTo(0, ''), item('Three'));
+    expect(shown(layout(numbered))).toEqual(['a.', 'b.', 'b.→c.']);
+  });
+
+  test('a list item in a table cell moves with the changes before it', () => {
+    const styleCascade = buildStyleCascadeTable(
+      part(
+        `<w:styles xmlns:w="${W}"><w:style w:type="table" w:styleId="Probe">` +
+          '<w:name w:val="Probe"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style></w:styles>',
+        '/word/styles.xml'
+      ).root
+    );
+    const source = document(deleted(1, 'Gone'), table('Probe', row(item('In styled cell'))));
+    const laid = layout(source, { styleCascade });
+    expect(shown(laid)).toEqual(['~a.', 'b.→a.']);
+    const cell = [...markersOf(laid).values()][1]!;
+    expect(cell.style.fontSizePt).toBe(8);
+    expect(cell.pieces!.every((piece) => piece.style.fontSizePt === 8)).toBe(true);
+  });
+
+  test('the numbers agree with the Original and Proposed views of the same document', () => {
+    const source = document(
+      item('a'),
+      deleted(1, 'b'),
+      inserted(3, 'c'),
+      item('d'),
+      item('d.1', 1),
+      inserted(5, 'd.2', 1),
+      deleted(7, 'd.3', 1),
+      item('d.4', 1),
+      table('', row(item('e'))),
+      deleted(11, 'g'),
+      item('h')
+    );
+    const original = markersOf(layout(source, { displayMode: 'original' }));
+    const proposed = markersOf(layout(source, { displayMode: 'proposed' }));
+    const markup = markersOf(layout(source));
+    expect(shown(layout(source))).toEqual([
+      'a.',
+      '~b.',
+      '+b.',
+      'c.',
+      '1)',
+      '+2)',
+      '~2)',
+      '3)',
+      'd.',
+      '~e.',
+      'f.→e.',
+    ]);
+    for (const [id, marker] of markup) {
+      const removed = original.get(id)?.text;
+      const added = proposed.get(id)?.text;
+      if (removed === added) {
+        expect(marker.change).toBeUndefined();
+        if (removed !== undefined) expect(marker.text).toBe(removed);
+      } else {
+        expect(marker.change).toEqual({
+          ...(removed === undefined ? {} : { removed }),
+          ...(added === undefined ? {} : { added }),
+        });
+        expect(marker.text).toBe((removed ?? '') + (added ?? ''));
+      }
+    }
+  });
+
+  test('the other views and a document without tracked changes show one number', () => {
+    const source = document(deleted(1, 'First'), item('Second'));
+    expect(shown(layout(source, { displayMode: 'proposed' }))).toEqual(['a.']);
+    expect(shown(layout(source, { displayMode: 'original' }))).toEqual(['a.', 'b.']);
+    expect(shown(layout(document(item('One'), item('Two'))))).toEqual(['a.', 'b.']);
+  });
+
+  test("a hidden author's changes move no number", () => {
+    const source = document(deleted(1, 'First'), item('Second'));
+    expect(shown(layout(source, { hidden: ['Reviewer'] }))).toEqual(['a.']);
+  });
+
+  test('a right-to-left paragraph shows the Original number on the right', () => {
+    const source = document(deleted(1, 'First', 0, true), item('Second', 0, true));
+    const marker = [...markersOf(layout(source)).values()][1]!;
+    expect(marker.change).toEqual({ removed: 'b.', added: 'a.' });
+    const pieces = marker.pieces!;
+    // Visual order: the Proposed number's pieces, then the Original number's.
+    const sides = pieces.map((piece) => piece.change);
+    expect(sides.indexOf('removed')).toBeGreaterThan(sides.lastIndexOf('added'));
+    for (let index = 1; index < pieces.length; index += 1)
+      expect(pieces[index]!.box.x).toBeGreaterThanOrEqual(pieces[index - 1]!.box.x);
+    const right = Math.max(...pieces.map((piece) => piece.box.x + piece.box.width));
+    expect(right).toBeCloseTo(marker.box.x + marker.box.width, 5);
+    expect(Math.min(...pieces.map((piece) => piece.box.x))).toBeGreaterThanOrEqual(
+      marker.box.x - 1e-9
+    );
+  });
+
+  test('a session keeps its view walks across an edit and agrees with a fresh layout', () => {
+    // The relabel of reused pages is in `editor/__tests__/list-number-changes-relabel.test.ts`.
+    const before = document(item('Removed later'), deleted(1, 'Deleted'), item('Kept'));
+    // The same nodes without the first paragraph, as an edit leaves them.
+    const body = before.root.children[0] as OoxmlElement;
+    const after = {
+      ...before,
+      root: { ...before.root, children: [{ ...body, children: body.children.slice(1) }] },
+    };
+    const session = createLayoutSession();
+    expect(shown(layout(before, { session }))).toEqual(['a.', '~b.', 'c.→b.']);
+    const warm = layout(after, { session });
+    expect(shown(warm)).toEqual(['~a.', 'b.→a.']);
+    expect(shown(warm)).toEqual(shown(layout(after)));
+    const marker = [...markersOf(warm).values()][1]!;
+    expect(marker.pieces!.map((piece) => [piece.text, piece.change])).toEqual([
+      ['b.', 'removed'],
+      ['a.', 'added'],
+    ]);
+  });
+});

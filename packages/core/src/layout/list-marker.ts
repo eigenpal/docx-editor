@@ -19,6 +19,7 @@ import {
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
 import { markerComplexStyle } from './list-marker-complex-face.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
+import { changedMarkerPieces, listNumberChangeOf } from './list-view-number.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -214,6 +215,7 @@ export function publishListMarker(
 ): ListMarkerRecord | undefined {
   if (!item || !firstLine) return undefined;
   if (!item.markerText && !item.picBullet) return undefined;
+  const change = listNumberChangeOf(item);
   // A line that centers its runs moves the marker glyphs off the text's baseline (17.3.1.39).
   if (firstLine.markerDrop) item = droppedMarker(item, firstLine.markerDrop);
   const width = listMarkerWidth(item, measurer);
@@ -250,15 +252,17 @@ export function publishListMarker(
   const pieces =
     'picture' in picture
       ? undefined
-      : rtlExtent !== undefined
-        ? rtlListMarkerPieces(
-            item.markerText,
-            item.markerStyle,
-            markerBox,
-            measurer,
-            markerComplexStyle(item)
-          )
-        : ltrListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer);
+      : change
+        ? changedMarkerPieces(change, item, markerBox, measurer, rtlExtent !== undefined)
+        : rtlExtent !== undefined
+          ? rtlListMarkerPieces(
+              item.markerText,
+              item.markerStyle,
+              markerBox,
+              measurer,
+              markerComplexStyle(item)
+            )
+          : ltrListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer);
   return {
     text: item.markerText,
     style: item.markerStyle,
@@ -268,6 +272,7 @@ export function publishListMarker(
     numFmt: item.numFmt,
     ...(item.ordinal === undefined ? {} : { ordinal: item.ordinal }),
     ...picture,
+    ...(change ? { change } : {}),
     ...(pieces ? { pieces } : {}),
   };
 }

@@ -217,6 +217,7 @@ import {
   type SemanticLayout,
 } from './semantic-records.ts';
 import { withResolvedListItems, withResolvedListItemsForSession } from './list-resolve.ts';
+import { withTrackedListNumbers } from './list-number-changes.ts';
 import { listItemToken, markerFlowToken, relabelListMarkers } from './list-marker-reuse.ts';
 import { limitBodyBlocks } from './body-block-limit.ts';
 import { refTokenForTableBlock } from './field-ref.ts';
@@ -314,9 +315,13 @@ function* layoutInModeSteps(
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
   const drawingOptions = withDrawingSourceOrder(projection, part);
-  const optionsWithLists = options.session
-    ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
-    : withResolvedListItems(drawingOptions, allBlocks);
+  const optionsWithLists = withTrackedListNumbers(
+    options.session
+      ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
+      : withResolvedListItems(drawingOptions, allBlocks),
+    drawingOptions,
+    { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
+  );
 
   // REF cross-references resolve against the document's bookmarks and resolved numbering,
   // so the context is built here — the one place that sees both — and rides the options
@@ -2425,18 +2430,16 @@ function* layoutBlocksPass(
       const mergedLines = mergeBoundaries ? remapMergedLines(pending, mergeBoundaries) : null;
       const holdsMarker =
         markerStart === undefined ? fragmentIndex === 0 : pending[0]!.range.start === markerStart;
-      const rawMarker = holdsMarker
+      // The column offset goes in before the pieces and the picture are placed from the box.
+      const marker = holdsMarker
         ? publishListMarker(
             listItem,
             measurer,
             pending[0],
-            listMarkerAlignShift(fragmentFirstAlignOffset, alignment, rtl),
+            regionX + listMarkerAlignShift(fragmentFirstAlignOffset, alignment, rtl),
             rtl ? indent.left + available + indent.right : undefined,
             options.inlineDrawingLayout?.pictureBulletResource
           )
-        : undefined;
-      const marker = rawMarker
-        ? { ...rawMarker, box: { ...rawMarker.box, x: rawMarker.box.x + regionX } }
         : undefined;
       if (!frame && fragmentIndex === 0) {
         const top = fragmentParagraphStartY - fragmentBefore - fragmentTopExtent;

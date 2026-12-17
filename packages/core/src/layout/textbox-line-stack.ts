@@ -11,6 +11,7 @@
 
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import type { BlockFragmentRecord, LayoutBox } from './semantic-records.ts';
+import { movedListMarker } from './list-marker-move.ts';
 
 /**
  * `fragments` with their lines stacked from the bottom of a flow `flowHeight` tall. A story
@@ -43,20 +44,7 @@ export function stackLinesFromBottom(
         ? { borders: fragment.borders.map((border) => ({ ...border, box: mirror(border.box) })) }
         : {}),
       ...(fragment.marker
-        ? {
-            marker: {
-              ...fragment.marker,
-              box: move(fragment.marker.box, markerShift),
-              ...(fragment.marker.picture
-                ? {
-                    picture: {
-                      ...fragment.marker.picture,
-                      box: move(fragment.marker.picture.box, markerShift),
-                    },
-                  }
-                : {}),
-            },
-          }
+        ? { marker: movedListMarker(fragment.marker, (box) => move(box, markerShift)) }
         : {}),
       lines: fragment.lines.map((line) => {
         const dy = shift(line.box);
