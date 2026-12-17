@@ -302,6 +302,67 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     expect(shown(layout(withOther))).toEqual(shown(layout(plain)));
   });
 
+  test('a hidden paragraph that a tracked change numbers moves the numbers after it', () => {
+    // The empty paragraph's mark is hidden (`w:vanish`, §17.3.2.41), so it has no line, but it
+    // still counts. Its numbering comes only from its `w:pPrChange` (§17.13.5.29).
+    const hiddenNumbered =
+      `<w:p><w:pPr>${numPr(0)}<w:rPr><w:vanish/></w:rPr>` +
+      `<w:pPrChange w:id="5" ${STAMP}><w:pPr/></w:pPrChange></w:pPr></w:p>`;
+    const source = document(hiddenNumbered, item('Visible'));
+    expect(shown(layout(source)).at(-1)).toBe('a.→b.');
+  });
+
+  test('a changed number keeps its revision face on a centered line', () => {
+    // A line that centers its runs (`w:textAlignment`, §17.3.1.39) drops a larger marker onto
+    // the text's baseline. The dropped marker keeps the bold and italic of its numbers.
+    const largeNumbering = buildNumberingIndex(
+      part(
+        `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
+          '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/>' +
+          '<w:rPr><w:sz w:val="48"/></w:rPr><w:pPr><w:ind w:left="1440" w:hanging="1080"/></w:pPr>' +
+          '</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+        '/word/numbering.xml'
+      ).root
+    );
+    const centered =
+      `<w:p><w:pPr><w:textAlignment w:val="center"/>${numPr(0)}</w:pPr>` +
+      '<w:r><w:t>Centered</w:t></w:r></w:p>';
+    const source = document(deleted(1, 'Gone'), centered);
+    const filter = markupFilter(
+      { deletions: { mark: 'bold' }, insertions: { mark: 'italic' } },
+      'bold-italic'
+    );
+    const marker = [
+      ...markersOf(layout(source, { filter, numbering: largeNumbering })).values(),
+    ][1]!;
+    expect(
+      marker.pieces!.map((piece) => [piece.change, piece.style.bold, piece.style.italic])
+    ).toEqual([
+      ['removed', true, false],
+      ['added', false, true],
+    ]);
+  });
+
+  test('a changed number reserves the height of its revision face', () => {
+    // A bold face that stands taller than the regular one sets the marker's ascent.
+    const tallBold = {
+      ...measurer,
+      lineMetrics: (style: Parameters<typeof measurer.lineMetrics>[0]) => {
+        const metrics = measurer.lineMetrics(style);
+        return style.bold
+          ? { height: metrics.height * 3, baseline: metrics.baseline * 3 }
+          : metrics;
+      },
+    };
+    const source = document(deleted(1, 'Gone'), item('Kept'));
+    const lineHeight = (filter?: RevisionAuthorFilter) => {
+      const laid = layout(source, { measurer: tallBold, ...(filter ? { filter } : {}) });
+      return [...paragraphFragmentsOf(laid.pages[0]!)][1]!.lines[0]!.box.height;
+    };
+    const bold = markupFilter({ deletions: { mark: 'bold' } }, 'bold');
+    expect(lineHeight(bold)).toBeGreaterThan(lineHeight() * 2);
+  });
+
   test('a list item in a table cell says its changed numbers in the cell language', () => {
     // The table style sets the language (`w:lang`, §17.3.2.20) that an ordinal number
     // (`w:numFmt` ordinal, §17.18.59) is said in.

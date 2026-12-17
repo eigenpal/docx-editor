@@ -58,6 +58,18 @@ function markerExtents(text: string, style: ResolvedRunStyle, measurer: TextMeas
 /** The line ascent and painted depth of visible w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11). */
 export function listMarkerExtents(item: ResolvedListItem, measurer: TextMeasurer) {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return { ascent: 0, descent: 0 };
+  const sides = changeSideItems(item);
+  if (sides) {
+    // Each number of a changed marker stands in its own face, which revision markup can set.
+    let ascent = 0;
+    let descent = 0;
+    for (const side of sides) {
+      const box = listMarkerExtents(side, measurer);
+      ascent = Math.max(ascent, box.ascent);
+      descent = Math.max(descent, box.descent);
+    }
+    return { ascent, descent };
+  }
   const runs = complexFaceRuns(item);
   if (!runs) return markerExtents(listMarkerDisplayText(item), item.markerStyle, measurer);
   // The tallest ascent and deepest descent can belong to different runs.
@@ -84,6 +96,29 @@ export function listMarkerCenter(item: ResolvedListItem, measurer: TextMeasurer)
   return (box.baseline - gap - (box.height - box.baseline)) / 2;
 }
 
+/**
+ * For a number that tracked changes move, each of its numbers as a marker of its own, in the
+ * face revision markup draws it in. Undefined for a marker that shows one number.
+ */
+function changeSideItems(item: ResolvedListItem): ResolvedListItem[] | undefined {
+  const change = listNumberChangeOf(item);
+  if (!change) return undefined;
+  const complex = markerComplexStyle(item);
+  const sides: ResolvedListItem[] = [];
+  for (const key of ['removed', 'added'] as const) {
+    const text = change[key];
+    if (text === undefined) continue;
+    const side = {
+      ...item,
+      markerText: text,
+      markerStyle: changeSideStyle(item, key, item.markerStyle),
+    };
+    rememberMarkerComplexStyle(side, complex && changeSideStyle(item, key, complex));
+    sides.push(side);
+  }
+  return sides;
+}
+
 /** The direction runs of a marker with a complex-script face, or undefined without one. */
 function complexFaceRuns(item: ResolvedListItem) {
   const complex = markerComplexStyle(item);
@@ -106,20 +141,8 @@ export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer):
   if (item.picBullet) return item.picBullet.width;
   // A number that tracked changes move measures each side as a marker of its own, as it is
   // placed and painted, so the sides fill the marker box exactly.
-  const change = listNumberChangeOf(item);
-  if (change) {
-    const complex = markerComplexStyle(item);
-    let width = 0;
-    for (const key of ['removed', 'added'] as const) {
-      const text = change[key];
-      if (text === undefined) continue;
-      const markerStyle = changeSideStyle(item, key, item.markerStyle);
-      const side = { ...item, markerText: text, markerStyle };
-      rememberMarkerComplexStyle(side, complex && changeSideStyle(item, key, complex));
-      width += listMarkerWidth(side, measurer);
-    }
-    return width;
-  }
+  const sides = changeSideItems(item);
+  if (sides) return sides.reduce((width, side) => width + listMarkerWidth(side, measurer), 0);
   // A marker with a complex-script face measures each face's run, as it paints.
   const runs = complexFaceRuns(item);
   if (runs) {

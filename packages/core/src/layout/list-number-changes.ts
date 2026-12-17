@@ -22,6 +22,7 @@ import { holdsRevisionContainer } from '../store/store/revision-container-presen
 import { revisionMarkupStyle, type ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 import { carryListMarkerSource, listItemNumberSource } from './cell-list-marker.ts';
 import { framedTokenJoin } from './framed-token.ts';
+import { listCountingBlocks } from './hidden-paragraph-mark.ts';
 import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import { carryListItemShape, registerListGeometry } from './list-marker-reuse.ts';
 import { copyListItemsWithListNum } from './list-resolve-listnum.ts';
@@ -164,7 +165,8 @@ export function withTrackedListNumbers<T extends ListWalkInputs>(
 ): T {
   const listItems = resolved.listItems;
   if (context.displayMode !== 'all-markup' || inputs.listItems || !listItems?.size) return resolved;
-  if (!storyMovesListNumbers(context.blocks)) return resolved;
+  // The count reads the paragraphs a hidden mark takes out of the flow, so the check does too.
+  if (!storyMovesListNumbers(listCountingBlocks(context.blocks))) return resolved;
   const owners = viewOwnersOf(context.session);
   const view = (mode: RevisionDisplayMode, owner: object | undefined) =>
     viewListItems(

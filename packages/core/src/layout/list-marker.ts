@@ -289,5 +289,12 @@ export function publishListMarker(
 /** The item with its marker glyphs lowered by `drop` points. */
 function droppedMarker(item: ResolvedListItem, drop: number): ResolvedListItem {
   const style = item.markerStyle;
-  return { ...item, markerStyle: { ...style, baselineShiftPt: style.baselineShiftPt - drop } };
+  const dropped = {
+    ...item,
+    markerStyle: { ...style, baselineShiftPt: style.baselineShiftPt - drop },
+  };
+  // The copy keeps what the marker measures and paints with beside the item.
+  rememberMarkerComplexStyle(dropped, markerComplexStyle(item));
+  carryViewNumber(item, dropped);
+  return dropped;
 }
