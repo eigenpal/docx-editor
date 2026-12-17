@@ -144,6 +144,8 @@ export interface CountedListItem {
   readonly ordinal?: number;
   /** The numbers of every level the item drew with. */
   readonly counters?: readonly number[];
+  /** The marker text of the count, which a number that tracked changes move does not draw. */
+  readonly markerText?: string;
 }
 
 /** An item before the caret item: counted by layout, or read off a drawn marker. */
@@ -465,7 +467,8 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
           ? deps.markerFormat(target.numId, level, continuedFrom.counters)
           : null
         : deps.markerFormatAfter(before, target.numId, level);
-    if (!format || !drawsMarker(format, item.marker)) return { own: NO_NUMBER, continued: null };
+    if (!format || !drawsMarker(format, item.marker, own?.markerText))
+      return { own: NO_NUMBER, continued: null };
     return { own: format, continued };
   }
 
@@ -560,24 +563,19 @@ function restartsLevel(restartAfter: number | null, higher: number): boolean {
   return restartAfter !== null && higher <= restartAfter;
 }
 
-/** Whether `format` at the marker's own number draws the marker's text. */
-function drawsMarker(format: ListMarkerFormat, marker: ListMarkerRecord): boolean {
+/**
+ * Whether `format` at the marker's own number draws the marker's text. `counted` is the text
+ * layout counted for the item: in All Markup, a number that tracked changes move draws the
+ * numbers of the Original and Proposed views instead (`ListMarkerRecord.change`).
+ */
+function drawsMarker(
+  format: ListMarkerFormat,
+  marker: ListMarkerRecord,
+  counted: string | undefined
+): boolean {
   if (marker.ordinal === undefined) return false;
   const own = formatNumFmt(format.numFmt, marker.ordinal);
-  if (own === '') return false;
-  // In All Markup, a number that tracked changes move draws the Original and Proposed numbers
-  // (`ListMarkerRecord.change`), not the counted one. The format draws the marker when it
-  // draws one of those sides.
-  if (marker.change) {
-    return [marker.change.removed, marker.change.added].some(
-      (side) =>
-        side !== undefined &&
-        side.length > format.markerPrefix.length + format.markerSuffix.length &&
-        side.startsWith(format.markerPrefix) &&
-        side.endsWith(format.markerSuffix)
-    );
-  }
-  return format.markerPrefix + own + format.markerSuffix === marker.text;
+  return own !== '' && format.markerPrefix + own + format.markerSuffix === (counted ?? marker.text);
 }
 
 /** The format of a marker that draws no number of its own. */

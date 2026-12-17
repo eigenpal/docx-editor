@@ -6,10 +6,15 @@
 // §17.3.1.19).
 
 import { describe, expect, test } from 'bun:test';
+import { resolveRevisionMarkup } from '../../contracts/revision-markup.ts';
 import { readOoxmlPart, type OoxmlElement, type OoxmlPart } from '../../store/index.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { buildNumberingIndex } from '../numbering-index.ts';
-import { revisionAuthorFilter, type RevisionDisplayMode } from '../revision-projection.ts';
+import {
+  revisionAuthorFilter,
+  type RevisionAuthorFilter,
+  type RevisionDisplayMode,
+} from '../revision-projection.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import {
   paragraphFragmentsOf,
@@ -70,15 +75,19 @@ const document = (...blocks: string[]) =>
 interface LayoutOptions {
   readonly displayMode?: RevisionDisplayMode;
   readonly hidden?: readonly string[];
+  readonly filter?: RevisionAuthorFilter;
+  readonly numbering?: ReturnType<typeof buildNumberingIndex>;
+  readonly measurer?: typeof measurer;
   readonly session?: ReturnType<typeof createLayoutSession>;
   readonly styleCascade?: ReturnType<typeof buildStyleCascadeTable>;
 }
 
 function layout(source: OoxmlPart, options: LayoutOptions = {}): SemanticLayout {
-  const filter = options.hidden ? revisionAuthorFilter(options.hidden) : undefined;
+  const filter =
+    options.filter ?? (options.hidden ? revisionAuthorFilter(options.hidden) : undefined);
   return layoutSemanticDocument(source, 1, {
-    measurer,
-    numberingIndex,
+    measurer: options.measurer ?? measurer,
+    numberingIndex: options.numbering ?? numberingIndex,
     displayMode: options.displayMode ?? 'all-markup',
     geometry: { width: 400, height: 2000, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
     ...(filter ? { revisionAuthorFilter: filter } : {}),
@@ -175,6 +184,91 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     const cell = [...markersOf(laid).values()][1]!;
     expect(cell.style.fontSizePt).toBe(8);
     expect(cell.pieces!.every((piece) => piece.style.fontSizePt === 8)).toBe(true);
+  });
+
+  test('a paragraph that becomes numbered shows its Proposed number', () => {
+    // The paragraph is numbered only by a tracked `w:pPrChange` (§17.13.5.29). In the Proposed
+    // view it is a., so it never shows the All Markup count b.
+    const numberedLater =
+      `<w:p><w:pPr>${numPr(0)}<w:pPrChange w:id="5" ${STAMP}><w:pPr/></w:pPrChange></w:pPr>` +
+      '<w:r><w:t>Now numbered</w:t></w:r></w:p>';
+    const source = document(deleted(1, 'Gone'), numberedLater, item('Kept'));
+    expect(shown(layout(source))).toEqual(['~a.', 'a.', 'b.']);
+  });
+
+  test('a removed number follows the deletion mark of the revision markup settings', () => {
+    const source = document(deleted(1, 'Gone'), item('Kept'));
+    const withMark = (mark: 'hidden' | 'caret' | 'pound'): RevisionAuthorFilter => ({
+      hiddenAuthors: new Set(),
+      revisionMarkup: resolveRevisionMarkup({ deletions: { mark } }),
+      cacheKey: `|markup:${mark}`,
+    });
+    expect(shown(layout(source, { filter: withMark('caret') }))).toEqual(['~^', '^→a.']);
+    expect(shown(layout(source, { filter: withMark('pound') }))).toEqual(['~#', '#→a.']);
+    // A hidden deletion shows no removed number: the deleted item has no marker at all.
+    expect(shown(layout(source, { filter: withMark('hidden') }))).toEqual(['+a.']);
+  });
+
+  test('the pieces of a changed right-to-left marker fill its box exactly', () => {
+    // The complex-script face (`w:rFonts` `w:cs`, §17.3.2.26) draws the right-to-left
+    // characters of the marker. A period between two numbers joins the numbers, but a period
+    // at the end of a side does not, so `2.1.` measured whole is not its sides measured apart.
+    const complexNumbering = buildNumberingIndex(
+      part(
+        `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
+          '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/>' +
+          '<w:lvlText w:val="%1."/><w:rPr><w:rFonts w:ascii="Latin" w:hAnsi="Latin" w:cs="Wide"/></w:rPr>' +
+          '<w:pPr><w:ind w:left="1440" w:hanging="1080"/></w:pPr></w:lvl>' +
+          '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+        '/word/numbering.xml'
+      ).root
+    );
+    const source = document(deleted(1, 'First', 0, true), item('Second', 0, true));
+    const wide = {
+      ...measurer,
+      measure: (text: string, style: Parameters<typeof measurer.measure>[1]) =>
+        measurer.measure(text, style) * (style.fontFamily === 'Wide' ? 3 : 1),
+    };
+    const laid = layout(source, { numbering: complexNumbering, measurer: wide });
+    const marker = [...markersOf(laid).values()][1]!;
+    expect(marker.change).toEqual({ removed: '2.', added: '1.' });
+    const width = marker.pieces!.reduce((sum, piece) => sum + piece.box.width, 0);
+    expect(width).toBeCloseTo(marker.box.width, 5);
+    const left = Math.min(...marker.pieces!.map((piece) => piece.box.x));
+    expect(left).toBeCloseTo(marker.box.x, 5);
+  });
+
+  test('a list item in a table cell says its changed numbers in the cell language', () => {
+    // The table style sets the language (`w:lang`, §17.3.2.20) that an ordinal number
+    // (`w:numFmt` ordinal, §17.18.59) is said in.
+    const ordinalNumbering = buildNumberingIndex(
+      part(
+        `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0">` +
+          '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="ordinal"/>' +
+          '<w:lvlText w:val="%1"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>' +
+          '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+        '/word/numbering.xml'
+      ).root
+    );
+    const styleCascade = buildStyleCascadeTable(
+      part(
+        `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +
+          '<w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+          '<w:style w:type="table" w:styleId="French"><w:name w:val="French"/>' +
+          '<w:rPr><w:sz w:val="16"/><w:lang w:val="fr-FR"/></w:rPr></w:style></w:styles>',
+        '/word/styles.xml'
+      ).root
+    );
+    const source = document(deleted(1, 'Gone'), table('French', row(item('In a French cell'))));
+    const options = { numbering: ordinalNumbering, styleCascade };
+    const cellText = (mode: RevisionDisplayMode) =>
+      [...markersOf(layout(source, { ...options, displayMode: mode })).values()].at(-1)!.text;
+    const removed = cellText('original');
+    const added = cellText('proposed');
+    expect(removed).not.toBe('2nd');
+    const marker = [...markersOf(layout(source, options)).values()].at(-1)!;
+    expect(marker.change).toEqual({ removed, added });
+    expect(marker.text).toBe(removed + added);
   });
 
   test('the numbers agree with the Original and Proposed views of the same document', () => {

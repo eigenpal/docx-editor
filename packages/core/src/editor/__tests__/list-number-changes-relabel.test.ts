@@ -30,7 +30,19 @@ const NUMBERING =
 const NUM_PR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
 const STAMP = 'w:author="Reviewer" w:date="2026-12-16T10:00:00Z"';
 
-function body(rtl: boolean): string {
+const STYLES_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+
+/** A table style that sets 8 pt text, which reaches a list marker in its cells (17.7.6). */
+const STYLES =
+  `<w:styles xmlns:w="${W}"><w:style w:type="table" w:styleId="Small">` +
+  '<w:name w:val="Small"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style></w:styles>';
+
+/** `paragraph` alone in a one-cell table with the 8 pt style. */
+const inSmallTable = (paragraph: string) =>
+  '<w:tbl><w:tblPr><w:tblStyle w:val="Small"/><w:tblW w:w="5000" w:type="dxa"/></w:tblPr>' +
+  `<w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>`;
+
+function body(rtl: boolean, tables = false): string {
   const bidi = rtl ? '<w:bidi/>' : '';
   const items = [
     `<w:p><w:pPr>${bidi}${NUM_PR}<w:rPr><w:del w:id="1" ${STAMP}/></w:rPr></w:pPr>` +
@@ -39,27 +51,32 @@ function body(rtl: boolean): string {
   for (let index = 0; index < 200; index += 1) {
     // A page break lets the flow line up again after the inserted item.
     if (index === 20) items.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-    items.push(`<w:p><w:pPr>${bidi}${NUM_PR}</w:pPr><w:r><w:t>Item ${index}</w:t></w:r></w:p>`);
+    const paragraph = `<w:p><w:pPr>${bidi}${NUM_PR}</w:pPr><w:r><w:t>Item ${index}</w:t></w:r></w:p>`;
+    // Every tenth item after the break sits in a table, so reused pages hold table markers.
+    items.push(tables && index > 20 && index % 10 === 0 ? inSmallTable(paragraph) : paragraph);
   }
   return items.join('') + '<w:sectPr/>';
 }
 
-function docx(rtl: boolean): Uint8Array {
+function docx(rtl: boolean, tables = false): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>'
+        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'
     ),
     '_rels/.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${OD}" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${NUMREL}" Target="numbering.xml"/></Relationships>`
+      `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${NUMREL}" Target="numbering.xml"/>` +
+        `<Relationship Id="rId8" Type="${STYLES_REL}" Target="styles.xml"/></Relationships>`
     ),
     'word/numbering.xml': strToU8(NUMBERING),
+    'word/styles.xml': strToU8(STYLES),
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}"><w:body>${body(rtl)}</w:body></w:document>`
+      `<w:document xmlns:w="${W}"><w:body>${body(rtl, tables)}</w:body></w:document>`
     ),
   });
 }
@@ -69,9 +86,15 @@ function markersOf(surface: PaginatedSurface): string[] {
   const out: string[] = [];
   const visit = (blocks: readonly BlockFragmentRecord[]): void => {
     for (const block of blocks) {
+      if (block.kind === 'table') {
+        for (const row of block.rows) for (const cell of row.cells) visit(cell.blocks);
+        continue;
+      }
       if (block.kind !== 'paragraph' || !block.marker) continue;
       const { text, change, pieces, box } = block.marker;
-      const placed = pieces?.map((piece) => `${piece.text}:${piece.change}@${piece.box.x}`);
+      const placed = pieces?.map(
+        (piece) => `${piece.text}:${piece.change}@${piece.box.x}/${piece.style.fontSizePt}`
+      );
       out.push(`${text}|${JSON.stringify(change)}|${box.x},${box.width}|${placed?.join(';')}`);
     }
   };
@@ -103,6 +126,25 @@ function coldMarkers(surface: PaginatedSurface): string[] {
 }
 
 describe('changed list numbers on reused pages', () => {
+  test('keep the table style face of a marker in a table cell', () => {
+    const { surface, dispose } = mount(docx(false, true));
+    try {
+      const small = (markers: string[]) => markers.filter((marker) => marker.includes('/8'));
+      expect(small(markersOf(surface)).length).toBeGreaterThan(5);
+      const first = surface.session.paragraphIds()[1]!;
+      surface.setSelection({
+        anchor: { paragraphId: first, offset: 4 },
+        head: { paragraphId: first, offset: 4 },
+      });
+      surface.splitParagraph();
+      const after = markersOf(surface);
+      expect(after).toEqual(coldMarkers(surface));
+      expect(surface.state().perf!.reusedPages).toBeGreaterThan(0);
+    } finally {
+      dispose();
+    }
+  });
+
   for (const rtl of [false, true])
     test(`match a cold layout after an insert, undo, and redo (rtl=${rtl})`, () => {
       const { surface, dispose } = mount(docx(rtl));

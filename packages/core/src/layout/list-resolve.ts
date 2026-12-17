@@ -40,7 +40,7 @@ import { markerSymbolFontAvailability } from './marker-symbol-font.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { withListMarkerSource } from './cell-list-marker.ts';
 import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
-import { rememberInsertedMark } from './list-view-number.ts';
+import { rememberMarkRevisions } from './list-view-number-state.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
@@ -453,7 +453,7 @@ function resolveListSequence(
       markerText: advanced.markerText,
       number,
     });
-    rememberInsertedMark(item, paragraph);
+    rememberMarkRevisions(item, paragraph);
     map.set(paragraph.id, item);
   }
   listNum.finish(map);

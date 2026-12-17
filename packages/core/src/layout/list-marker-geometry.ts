@@ -16,7 +16,12 @@ import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import { lineGapOf } from './shaped-line-metrics.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { markerScriptWidth } from './list-marker-script.ts';
-import { markerComplexStyle, rtlMarkerRuns } from './list-marker-complex-face.ts';
+import {
+  markerComplexStyle,
+  rememberMarkerComplexStyle,
+  rtlMarkerRuns,
+} from './list-marker-complex-face.ts';
+import { listNumberChangeOf } from './list-view-number-state.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
 export function listMarkerDisplayText(item: ResolvedListItem): string {
@@ -99,6 +104,20 @@ export function listMarkerEffectRoom(item: ResolvedListItem): number {
  */
 export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.picBullet) return item.picBullet.width;
+  // A number that tracked changes move measures each side as a marker of its own, as it is
+  // placed and painted, so the sides fill the marker box exactly.
+  const change = listNumberChangeOf(item);
+  if (change) {
+    const complex = markerComplexStyle(item);
+    let width = 0;
+    for (const text of [change.removed, change.added]) {
+      if (text === undefined) continue;
+      const side = { ...item, markerText: text };
+      rememberMarkerComplexStyle(side, complex);
+      width += listMarkerWidth(side, measurer);
+    }
+    return width;
+  }
   // A marker with a complex-script face measures each face's run, as it paints.
   const runs = complexFaceRuns(item);
   if (runs) {

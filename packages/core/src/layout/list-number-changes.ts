@@ -19,17 +19,20 @@
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { holdsRevisionContainer } from '../store/store/revision-container-presence.ts';
-import { carryListMarkerSource } from './cell-list-marker.ts';
+import { revisionMarkupStyle, type ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
+import { carryListMarkerSource, listItemNumberSource } from './cell-list-marker.ts';
 import { framedTokenJoin } from './framed-token.ts';
 import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import { carryListItemShape, registerListGeometry } from './list-marker-reuse.ts';
 import { copyListItemsWithListNum } from './list-resolve-listnum.ts';
 import { viewListItems, type ResolvedListItem } from './list-resolve.ts';
 import {
-  holdsInsertedMark,
+  markRevisionsOf,
   rememberViewNumber,
-  type ListMarkerChangeRecord,
-} from './list-view-number.ts';
+  viewNumberText,
+  type ViewNumber,
+  type ViewNumberSide,
+} from './list-view-number-state.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import {
   numberingParagraphProperties,
@@ -124,6 +127,7 @@ interface TrackedListNumbers {
   readonly listItems: ReadonlyMap<string, ResolvedListItem>;
   readonly original: ReadonlyMap<string, ResolvedListItem> | undefined;
   readonly proposed: ReadonlyMap<string, ResolvedListItem> | undefined;
+  readonly markup: ResolvedRevisionMarkup | undefined;
   readonly result: ReadonlyMap<string, ResolvedListItem>;
 }
 
@@ -158,12 +162,14 @@ export function withTrackedListNumbers<T extends ListWalkInputs>(
     );
   const original = view('original', owners?.original);
   const proposed = view('proposed', owners?.proposed);
+  // Revision markup settings can replace or hide a removed number (`deletions.mark`).
+  const markup = context.authorFilter?.revisionMarkup;
   const last = lastResults.get(listItems);
   const result =
-    last && last.original === original && last.proposed === proposed
+    last && last.original === original && last.proposed === proposed && last.markup === markup
       ? last.result
-      : changedListItems(listItems, original, proposed);
-  lastResults.set(listItems, { listItems, original, proposed, result });
+      : changedListItems(listItems, original, proposed, markup);
+  lastResults.set(listItems, { listItems, original, proposed, markup, result });
   if (result === listItems) return resolved;
   // Only a session keys layout on marker geometry: it relabels the markers it reuses.
   if (context.session) registerListGeometry(result, resolved.measurer);
@@ -174,11 +180,12 @@ export function withTrackedListNumbers<T extends ListWalkInputs>(
 function changedListItems(
   listItems: ReadonlyMap<string, ResolvedListItem>,
   original: ReadonlyMap<string, ResolvedListItem> | undefined,
-  proposed: ReadonlyMap<string, ResolvedListItem> | undefined
+  proposed: ReadonlyMap<string, ResolvedListItem> | undefined,
+  markup: ResolvedRevisionMarkup | undefined
 ): ReadonlyMap<string, ResolvedListItem> {
   let result: Map<string, ResolvedListItem> | null = null;
   for (const [id, item] of listItems) {
-    const shown = shownItem(item, original?.get(id), proposed?.get(id));
+    const shown = shownItem(item, original?.get(id), proposed?.get(id), markup);
     if (shown === item) continue;
     // A copy keeps the LISTNUM values the walk recorded for the map.
     result ??= copyListItemsWithListNum(listItems);
@@ -187,9 +194,28 @@ function changedListItems(
   return result ?? listItems;
 }
 
-/** The number a view shows, or undefined for none. */
-function viewNumber(item: ResolvedListItem | undefined): string | undefined {
-  return item && item.markerText.length > 0 ? item.markerText : undefined;
+/** The number a view shows, with its counter, or undefined for none. */
+function viewSide(item: ResolvedListItem | undefined): ViewNumberSide | undefined {
+  if (!item || item.markerText.length === 0) return undefined;
+  const source = listItemNumberSource(item);
+  return source ? { text: item.markerText, source } : { text: item.markerText };
+}
+
+/**
+ * `side` as revision markup shows it (CT_TrackChange marks, §17.13.5): hidden, a `^` or `#`
+ * in its place, or itself. Other marks are styles that paint applies.
+ */
+function markedSide(
+  side: ViewNumberSide | undefined,
+  kind: 'delete' | 'moveFrom' | 'insert' | 'moveTo',
+  markup: ResolvedRevisionMarkup | undefined
+): ViewNumberSide | undefined {
+  if (!side || !markup) return side;
+  const mark = revisionMarkupStyle(markup, kind).mark;
+  if (mark === 'hidden') return undefined;
+  if (mark === 'caret' || mark === 'pound')
+    return { text: mark === 'caret' ? '^' : '#', replaced: true };
+  return side;
 }
 
 /**
@@ -200,27 +226,36 @@ function viewNumber(item: ResolvedListItem | undefined): string | undefined {
 function shownItem(
   item: ResolvedListItem,
   original: ResolvedListItem | undefined,
-  proposed: ResolvedListItem | undefined
+  proposed: ResolvedListItem | undefined,
+  markup: ResolvedRevisionMarkup | undefined
 ): ResolvedListItem {
   if (item.picBullet || original?.picBullet || proposed?.picBullet) return item;
-  // A tracked `w:numPr` change on the paragraph itself, not a number that moved.
+  const marks = markRevisionsOf(item);
+  const added = viewSide(proposed);
+  // A tracked `w:numPr` change on the paragraph itself, not a number that moved. It shows as
+  // formatting, so the paragraph shows its Proposed number without marks.
   const ownNumberingChanged = original
     ? proposed !== undefined &&
       (original.numId !== proposed.numId || original.ilvl !== proposed.ilvl)
-    : proposed !== undefined && !holdsInsertedMark(item);
-  if (ownNumberingChanged) return item;
-  const removed = viewNumber(original);
-  const added = viewNumber(proposed);
-  if (removed === added) {
-    return removed === undefined || removed === item.markerText
-      ? item
-      : derivedItem(item, removed, null);
-  }
-  const change = {
-    ...(removed === undefined ? {} : { removed }),
-    ...(added === undefined ? {} : { added }),
-  };
-  return derivedItem(item, (removed ?? '') + (added ?? ''), change);
+    : proposed !== undefined && !marks?.insertion;
+  if (ownNumberingChanged) return single(item, added);
+  const removed = viewSide(original);
+  if (removed?.text === added?.text) return single(item, removed);
+  // A number that only moved shows as a deletion and an insertion with no author.
+  const shownRemoved = markedSide(removed, marks?.removal ?? 'delete', markup);
+  const shownAdded = markedSide(added, marks?.insertion ?? 'insert', markup);
+  return derivedItem(item, {
+    change: true,
+    ...(shownRemoved ? { removed: shownRemoved } : {}),
+    ...(shownAdded ? { added: shownAdded } : {}),
+  });
+}
+
+/** `item` showing the one number `side`, or `item` itself when it already shows it. */
+function single(item: ResolvedListItem, side: ViewNumberSide | undefined): ResolvedListItem {
+  return !side || side.text === item.markerText
+    ? item
+    : derivedItem(item, { change: false, added: side });
 }
 
 /** Per All Markup item, its last derived item, so a number that stays keeps its item. */
@@ -229,12 +264,13 @@ const derivedItems = new WeakMap<
   { readonly key: string; readonly derived: ResolvedListItem }
 >();
 
-function derivedItem(
-  item: ResolvedListItem,
-  markerText: string,
-  change: ListMarkerChangeRecord | null
-): ResolvedListItem {
-  const key = framedTokenJoin([markerText, change?.removed ?? '', change?.added ?? '']);
+function derivedItem(item: ResolvedListItem, view: ViewNumber): ResolvedListItem {
+  const markerText = viewNumberText(view);
+  const key = framedTokenJoin([
+    view.change ? 'change' : 'single',
+    view.removed?.text ?? '',
+    view.added?.text ?? '',
+  ]);
   const cached = derivedItems.get(item);
   if (cached?.key === key) return cached.derived;
   const derived: ResolvedListItem = {
@@ -248,7 +284,7 @@ function derivedItem(
   rememberMarkerComplexStyle(derived, markerComplexStyle(item));
   withNumberingParagraphProperties(derived, numberingParagraphProperties(item));
   carryListItemShape(item, derived);
-  rememberViewNumber(derived, change);
+  rememberViewNumber(derived, view);
   derivedItems.set(item, { key, derived });
   return derived;
 }

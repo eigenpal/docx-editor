@@ -1,16 +1,15 @@
 // The number an All Markup list item shows when tracked changes move it.
 //
-// `list-number-changes.ts` decides the numbers. This module holds what each item shows, so
-// that the places that copy an item (a table cell's marker, the relabel after a reused
-// layout) keep it, and it places the two numbers of a changed marker.
+// `list-number-changes.ts` decides the numbers, and `list-view-number-state.ts` keeps what
+// each item shows, so that the places that copy an item (a table cell's marker, the relabel
+// after a reused layout) keep it. This module places the two numbers of a changed marker.
 
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
 import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import { listMarkerWidth } from './list-marker-geometry.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
-import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ResolvedListItem } from './list-resolve.ts';
-import { paragraphMarkRevisionsOf } from './revision-projection.ts';
+import type { ResolvedRunStyle } from './run-style.ts';
 import type { LayoutBox, ListMarkerRecord, TextMeasurer } from './semantic-records.ts';
 
 /**
@@ -37,46 +36,7 @@ export interface ListMarkerPieceRecord extends Pick<ListMarkerRecord, 'text' | '
   readonly change?: keyof ListMarkerChangeRecord;
 }
 
-/** Per derived item: its change, or null for an item that only shows another number. */
-const viewNumbers = new WeakMap<ResolvedListItem, ListMarkerChangeRecord | null>();
-
-const insertedMarks = new WeakSet<ResolvedListItem>();
-
-/** Notes that `paragraph`, numbered by `item`, has a tracked inserted or moved-to mark. */
-export function rememberInsertedMark(item: ResolvedListItem, paragraph: OoxmlElement): void {
-  const revisions = paragraphMarkRevisionsOf(paragraph);
-  if (revisions.some((revision) => revision.kind === 'insert' || revision.kind === 'moveTo'))
-    insertedMarks.add(item);
-}
-
-/** Whether the paragraph of `item` has a tracked inserted or moved-to mark. */
-export function holdsInsertedMark(item: ResolvedListItem): boolean {
-  return insertedMarks.has(item);
-}
-
-/** Record that `item` shows the numbers of the revision views: `change`, or null for one. */
-export function rememberViewNumber(
-  item: ResolvedListItem,
-  change: ListMarkerChangeRecord | null
-): void {
-  viewNumbers.set(item, change);
-}
-
-/** Give `to`, a copy of `from` with another face, the numbers `from` shows. */
-export function carryViewNumber(from: ResolvedListItem, to: ResolvedListItem): void {
-  const change = viewNumbers.get(from);
-  if (change !== undefined) viewNumbers.set(to, change);
-}
-
-/** Whether `item` shows the numbers of the revision views rather than its own counter. */
-export function showsViewNumber(item: ResolvedListItem): boolean {
-  return viewNumbers.has(item);
-}
-
-/** The two numbers `item` shows, or undefined for a marker that shows one. */
-export function listNumberChangeOf(item: ResolvedListItem): ListMarkerChangeRecord | undefined {
-  return viewNumbers.get(item) ?? undefined;
-}
+export { listNumberChangeOf } from './list-view-number-state.ts';
 
 /** Whether two changes show the same numbers. */
 export function sameListNumberChange(
@@ -98,23 +58,22 @@ export function changedMarkerPieces(
   item: ResolvedListItem,
   box: LayoutBox,
   measurer: TextMeasurer,
-  rtl: boolean
+  rtl: boolean,
+  style: ResolvedRunStyle = item.markerStyle
 ): readonly ListMarkerPieceRecord[] {
   const complex = markerComplexStyle(item);
   // From the leading edge: the left for left to right, the right for right to left.
   let edge = rtl ? box.x + box.width : box.x;
   const bySide = CHANGE_SIDES.filter((side) => change[side] !== undefined).map((side) => {
     const text = change[side]!;
-    const sideItem = { ...item, markerText: text };
+    const sideItem = { ...item, markerText: text, markerStyle: style };
     rememberMarkerComplexStyle(sideItem, complex);
     const width = listMarkerWidth(sideItem, measurer);
     const sideBox = { ...box, x: rtl ? edge - width : edge, width };
     edge = rtl ? edge - width : edge + width;
     const parts = (rtl
-      ? rtlListMarkerPieces(text, item.markerStyle, sideBox, measurer, complex)
-      : ltrListMarkerPieces(text, item.markerStyle, sideBox, measurer)) ?? [
-      { text, style: item.markerStyle, box: sideBox },
-    ];
+      ? rtlListMarkerPieces(text, style, sideBox, measurer, complex)
+      : ltrListMarkerPieces(text, style, sideBox, measurer)) ?? [{ text, style, box: sideBox }];
     return parts.map((part) => ({ ...part, change: side }));
   });
   // Visual order runs left to right, so a right-to-left marker lists its last side first.

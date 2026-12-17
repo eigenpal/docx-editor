@@ -113,7 +113,8 @@ function relabeledMarker(
   const { ordinal: _ordinal, pieces: _pieces, change: _change, ...rest } = marker;
   // Right-to-left pieces resolve at base level 1. Every other marker can still mix scripts.
   const nextPieces = change
-    ? changedMarkerPieces(change, item, marker.box, measurer, rtl)
+    ? // The marker keeps its face, which a table style can set (17.7.6), so the pieces do too.
+      changedMarkerPieces(change, item, marker.box, measurer, rtl, marker.style)
     : rtl
       ? rtlListMarkerPieces(
           item.markerText,
