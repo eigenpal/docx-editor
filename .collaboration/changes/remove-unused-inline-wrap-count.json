@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Inline drawing validation counted wrap children in a variable that it never read.",
+  "after": "Inline drawing validation no longer keeps the unused count. It refuses wrap children as anchor-only, as before.",
+  "reason": "Only an unused local variable goes away. Validation results, shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/drawing-anchor-sizerel.test.ts",
+    "packages/core/src/store/__tests__/drawing-package-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-insert.test.ts"
+  ],
+  "changeset": "dependency-updates-2026-12-17",
+  "migration": null
+}

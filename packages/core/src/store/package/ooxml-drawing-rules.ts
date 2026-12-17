@@ -623,11 +623,9 @@ function inlineAnchorChildrenValid(
   if (countKind(children, 'drawingDocPr') > 1) return false;
   if (countKind(children, 'drawingGraphicFramePr') > 1) return false;
 
-  let wrapCount = 0;
   for (const child of children) {
     if (!INLINE_ANCHOR_CHILD_KINDS.has(child.kind)) return false;
     if (ANCHOR_ONLY_CHILD_KINDS.has(child.kind)) return false;
-    if (WRAP_KINDS.has(child.kind)) wrapCount += 1;
   }
 
   const extent = children.find((child) => child.kind === 'drawingExtent');

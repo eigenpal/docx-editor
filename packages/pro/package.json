@@ -122,7 +122,7 @@
     }
   },
   "dependencies": {
-    "emf-converter": "5.0.4",
+    "emf-converter": "5.0.9",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
@@ -133,11 +133,11 @@
     "@docx-editor.dev/react": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@hocuspocus/provider": "^4.9.0",
-    "@hocuspocus/server": "^4.9.0",
+    "@hocuspocus/provider": "^4.10.0",
+    "@hocuspocus/server": "^4.10.0",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "license-check-and-add": "^4.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
