@@ -5,12 +5,12 @@
 // when it is accepted. A deleted list paragraph then has no number, and each later item of its
 // list moves up one. An inserted mark (§17.13.5.20) and a move (§17.13.5.21, §17.13.5.26) move
 // numbers in the same way. So does a tracked change to a paragraph's own `w:numPr` (CT_NumPr,
-// §17.3.1.19, in `w:pPrChange`, §17.13.5.29), but that paragraph shows its new marker plain:
-// Word shows that change as formatting.
+// §17.3.1.19, in `w:pPrChange`, §17.13.5.29), but that paragraph shows its new marker plain,
+// because that change shows as formatting.
 //
-// The standard does not say how a view that shows the changes shows these numbers. Word shows
-// the number of the Original view struck, then the number of the Proposed view underlined:
-// `c.a.`. The All Markup walk counts every paragraph it shows, so its own number is in neither
+// The standard does not say how a view that shows the changes shows these numbers. All Markup
+// shows the number of the Original view struck, then the number of the Proposed view
+// underlined: `c.a.`. The All Markup walk counts every paragraph it shows, so its own number is in neither
 // view. This module counts the body's lists in both views and gives each All Markup item the
 // `w:lvlText` (CT_LevelText, §17.9.11) text of those numbers. Header, footer, and note stories
 // keep their own walk. The walk reads table cells in their stored form in every view (see

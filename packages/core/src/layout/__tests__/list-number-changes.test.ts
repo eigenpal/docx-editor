@@ -1,5 +1,5 @@
 // In All Markup, a list number that tracked changes move shows the number of the Original view
-// struck, then the number of the Proposed view underlined, as Word does. A deleted paragraph
+// struck, then the number of the Proposed view underlined. A deleted paragraph
 // mark (`w:del`, CT_TrackChange, ECMA-376 Part 1 §17.13.5.15) takes its paragraph out of the
 // Proposed view's count, and an inserted one (§17.13.5.20) out of the Original view's. The
 // numbers are `w:lvlText` (CT_LevelText, §17.9.11) for the paragraph's `w:numPr` (CT_NumPr,
@@ -150,8 +150,8 @@ describe('list numbers that tracked changes move, in All Markup', () => {
   });
 
   test('a paragraph whose own numbering changed shows its new marker plain', () => {
-    // A `w:pPrChange` (§17.13.5.29) holds the `w:pPr` the paragraph had before. Word shows a
-    // change to the paragraph's own `w:numPr` as formatting, and the items after it move.
+    // A `w:pPrChange` (§17.13.5.29) holds the `w:pPr` the paragraph had before. A change to
+    // the paragraph's own `w:numPr` shows as formatting, and the items after it move.
     const changedTo = (level: number, old: string) =>
       `<w:p><w:pPr>${numPr(level)}<w:pPrChange w:id="1" ${STAMP}><w:pPr>${old}</w:pPr>` +
       '</w:pPrChange></w:pPr><w:r><w:t>Changed</w:t></w:r></w:p>';

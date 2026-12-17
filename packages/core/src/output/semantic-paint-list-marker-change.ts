@@ -1,6 +1,6 @@
 // The two numbers of a list marker that tracked changes move (`ListMarkerRecord.change`).
 //
-// The Original number is struck and the Proposed number is underlined, as Word shows them.
+// The Original number is struck and the Proposed number is underlined.
 // A side whose paragraph mark carries the revision itself, such as the number of a deleted
 // list paragraph, takes that revision's author like the text beside it. A number that only
 // moved because other paragraphs did has no author: colored by author, it keeps its own color.

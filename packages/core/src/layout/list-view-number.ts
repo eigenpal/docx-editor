@@ -16,8 +16,8 @@ import type { LayoutBox, ListMarkerRecord, TextMeasurer } from './semantic-recor
 /**
  * The two numbers of a list marker that tracked changes move, in All Markup.
  *
- * Word shows the number of the Original view struck, then the number of the Proposed view
- * underlined. A side is absent when the paragraph has no number in that view: a deleted list
+ * The marker shows the number of the Original view struck, then the number of the Proposed
+ * view underlined. A side is absent when the paragraph has no number in that view: a deleted list
  * paragraph shows only `removed`, an inserted one only `added`.
  * @public
  */
