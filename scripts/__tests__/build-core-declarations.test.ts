@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   declarationCandidates,
@@ -85,6 +87,40 @@ test('declaration builds drop sibling source paths and keep local aliases', () =
     Object.keys(editorApi.paths).every((key) => !key.startsWith('@docx-editor.dev/core'))
   ).toBe(true);
   expect(Object.keys(editorApi.paths)).toContain('@docx-editor.dev/editor-api');
+});
+
+test('only Vue declaration programs use the same compatible DOM and ref types', () => {
+  const vue = declarationCompilerOptions(
+    new URL('../../packages/vue/tsup.config.ts', import.meta.url)
+  );
+  const pro = new URL('../../packages/pro/tsup.config.ts', import.meta.url);
+  const proVue = declarationCompilerOptions(pro, { jsx: 'preserve', jsxImportSource: 'vue' });
+  const dom = fileURLToPath(import.meta.resolve('vue-declaration-runtime/dist/runtime-dom.d.ts'));
+  const packageVersion = (file: string): string =>
+    JSON.parse(readFileSync(resolve(dirname(file), '../package.json'), 'utf8')).version;
+  const version = packageVersion(dom);
+  expect(version).toStartWith('3.3.');
+  for (const program of [vue, proVue]) {
+    expect(program.paths.vue).toEqual([dom]);
+    expect(program.paths['@vue/runtime-dom']).toEqual([dom]);
+    for (const name of ['runtime-core', 'shared', 'reactivity']) {
+      const declaration = program.paths[`@vue/${name}`][0];
+      expect(declaration).toEndWith(`${name}.d.ts`);
+      expect(packageVersion(declaration)).toBe(version);
+    }
+  }
+  expect(declarationCompilerOptions(pro).paths).not.toHaveProperty('vue');
+});
+
+test('Nuxt resolves the workspace Vue runtime outside declaration builds', () => {
+  // Nuxt generates a path for @vue/runtime-core. If the declaration dependency
+  // wins resolution, the examples mix two versions of Vue's reactive ref types.
+  const version = (specifier: string): string =>
+    JSON.parse(readFileSync(fileURLToPath(import.meta.resolve(specifier)), 'utf8')).version;
+  expect(
+    version('@vue/runtime-core/package.json'),
+    'Update @vue/runtime-core with the root Vue overrides and resolutions.'
+  ).toBe(version('vue/package.json'));
 });
 
 test('a package checks every sibling it reads, including those behind core', () => {

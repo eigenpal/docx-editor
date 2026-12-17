@@ -10,10 +10,10 @@ seoTitle: 'DOCX editor for Vue 3'
 
 ## Install and mount
 
-Install the adapter, its engine peer, the font package, and Vue 3:
+Use Vue 3.3 or later in the Vue 3 series. Install the adapter, engine, fonts, and Vue together.
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts vue
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts "vue@^3.3.0"
 ```
 
 Import the stylesheet once and render `<DocxEditor>` in a container with a height. The `fonts` option supplies font files for accurate line and page breaks:
@@ -53,7 +53,10 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 
 ## Limits
 
-- The adapter requires Vue 3 and one shared copy of `@docx-editor.dev/core`.
+- The adapter and `@docx-editor.dev/pro/vue` require one shared copy each of Vue and `@docx-editor.dev/core`.
+- If you mount multiple editors, use one Vue app. With separate Vue 3.5 apps, set a distinct `app.config.idPrefix` for each app.
+- For server rendering, create the editor controls in the same order on the server and client. If asynchronous components change that order, mount the editor on the client to keep the control IDs consistent.
+- With Vue 3.3, use TypeScript's `bundler` module resolution. Vue 3.3 uses extensionless imports in its declarations.
 - Load the stylesheet before you mount an editor, and give the editor's parent a measured height.
 - Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - On Nuxt, place the editor import and markup in a `.client.vue` component. See [Nuxt](/docs/2.x/frameworks/nuxt).

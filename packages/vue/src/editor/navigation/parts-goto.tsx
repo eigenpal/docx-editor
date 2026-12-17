@@ -11,7 +11,8 @@
 //
 // Bookmark names come from the file. They go into text content only, never into markup.
 
-import { defineComponent, shallowRef, useId, watch, type CSSProperties, type PropType } from 'vue';
+import { defineComponent, shallowRef, watch, type CSSProperties, type PropType } from 'vue';
+import { useStableDocxId } from '../../lib/stable-id';
 import { scopeDispose } from '../scope-dispose';
 import type { BookmarkPlace, BookmarkSummary } from '@docx-editor.dev/core/contracts/editor';
 import {
@@ -93,7 +94,7 @@ export const NavigationGoTo = defineComponent({
     }));
     const addBookmark = useEditorCommand('insert.bookmark');
     const documentAbsent = useEditorState(selectDocumentAbsent);
-    const baseId = useId();
+    const baseId = useStableDocxId('goto');
     const listId = `${baseId}-list`;
     const labelId = `${baseId}-label`;
     const hintId = `${baseId}-hint`;

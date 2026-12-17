@@ -18,10 +18,10 @@ import {
   defineComponent,
   h,
   ref,
-  useId,
   type CSSProperties,
   type PropType,
 } from 'vue';
+import { useStableDocxId } from '../lib/stable-id';
 import {
   createDialogComposition,
   NativeDialog,
@@ -91,9 +91,9 @@ const OpenSplitCellDialog = defineComponent({
     const columns = ref(initial.columns);
     const rows = ref(initial.rows);
     const refusal = ref<string | null>(null);
-    const columnsId = useId();
-    const rowsId = useId();
-    const messageId = useId();
+    const columnsId = useStableDocxId('split-cell-columns');
+    const rowsId = useStableDocxId('split-cell-rows');
+    const messageId = useStableDocxId('split-cell-message');
     // Asked again on every editor change, so a peer's edit that makes the split impossible
     // greys Split out instead of leaving a press that is refused.
     const snapshot = useEditorState((value) => value);

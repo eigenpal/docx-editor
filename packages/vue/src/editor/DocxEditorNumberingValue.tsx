@@ -27,12 +27,12 @@ import {
   defineComponent,
   h,
   ref,
-  useId,
   watch,
   type ComputedRef,
   type CSSProperties,
   type PropType,
 } from 'vue';
+import { useStableDocxId } from '../lib/stable-id';
 import {
   createDialogComposition,
   NativeDialog,
@@ -142,11 +142,11 @@ const OpenNumberingValueDialog = defineComponent({
         : draft.value.value
     );
     const refusal = ref<string | null>(null);
-    const valueId = useId();
-    const messageId = useId();
-    const continueHintId = useId();
-    const fixedHintId = useId();
-    const groupName = useId();
+    const valueId = useStableDocxId('numbering-value');
+    const messageId = useStableDocxId('numbering-message');
+    const continueHintId = useStableDocxId('numbering-continue-hint');
+    const fixedHintId = useStableDocxId('numbering-fixed-hint');
+    const groupName = useStableDocxId('numbering-mode');
 
     const outcome = computed(() =>
       numberingValueOutcome(

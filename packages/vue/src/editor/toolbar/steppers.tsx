@@ -1,5 +1,6 @@
 import { usePickerKeyboard } from './usePickerKeyboard';
-import { defineComponent, ref, useId, watch } from 'vue';
+import { defineComponent, ref, watch } from 'vue';
+import { useStableDocxId } from '../../lib/stable-id';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
   isComposingKeyEvent,
@@ -105,7 +106,7 @@ export const ToolbarFontSize = defineComponent({
     const rootRef = ref<HTMLSpanElement | null>(null);
     usePickerKeyboard(rootRef, open);
     const inputRef = ref<HTMLInputElement | null>(null);
-    const listId = useId();
+    const listId = useStableDocxId('font-size-list');
 
     const applyHalfPoints = (halfPoints: number) => {
       const editor = editorRef.value;

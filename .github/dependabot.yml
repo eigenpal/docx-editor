@@ -47,6 +47,10 @@ updates:
         patterns: ['*']
         update-types: ['minor', 'patch']
     ignore:
+      # Emit Vue declarations against 3.3. Keep the workspace runtime in sync
+      # with the exact Vue version in the root overrides and resolutions.
+      - dependency-name: 'vue-declaration-runtime'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
       - dependency-name: 'tailwindcss'

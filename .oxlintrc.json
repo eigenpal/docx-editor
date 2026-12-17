@@ -125,6 +125,13 @@
         "no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "vue",
+                "importNames": ["useId"],
+                "message": "Vue 3.3 and 3.4 lack useId. Use useStableDocxId or useReviewStableId."
+              }
+            ],
             "patterns": [
               {
                 "group": [

@@ -1,6 +1,5 @@
 import { DEFAULT_IMAGE_RESOURCE_LIMITS } from '@docx-editor.dev/core/store';
 import {
-  useId,
   computed,
   inject,
   provide,
@@ -10,6 +9,7 @@ import {
   type InjectionKey,
   type Ref,
 } from 'vue';
+import { useStableDocxId } from '../../lib/stable-id';
 import {
   CONTENT_CONTROL_PICTURE_ACCEPT,
   calendarMonth,
@@ -114,7 +114,7 @@ function initialValue(session: ContentControlWidgetSession): string {
 export function useContentControlWidgetState(
   session: Readonly<Ref<ContentControlWidgetSession>>
 ): UseContentControlWidgetResult {
-  const listId = `docx-cc-list-${useId()}`;
+  const listId = useStableDocxId('cc-list');
   const value = ref(initialValue(session.value));
   const refused = ref(false);
   const dateText = ref(calendarDateText(session.value.value, session.value.locale));
