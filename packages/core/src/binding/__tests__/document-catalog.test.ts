@@ -13,7 +13,7 @@ import {
   collectSymbolFontFamilies,
   collectUnmappedSymbolFaces,
 } from '../document-catalog.ts';
-import { openTreeSession, type TreeDocxSession } from '../tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';

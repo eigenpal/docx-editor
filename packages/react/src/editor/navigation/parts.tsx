@@ -18,7 +18,7 @@ import type { TextMatch } from '@docx-editor.dev/core/contracts/editor';
 import { MaterialSymbol } from '../../components/ui/Icons';
 import { selectDocumentAbsent } from '../document-presence';
 import { useEditorState } from '../useEditorState';
-import { usePlatformShortcut } from '../usePlatformShortcut';
+import { useApplePlatform, usePlatformShortcut } from '../usePlatformShortcut';
 import { useNavigationContext } from './navigation-context';
 import { ReplaceSection, ReplaceToggle } from './parts-replace';
 import { findKeyShortcuts, goToKeyShortcuts, goToShortcutLabel } from './navigation-keys';
@@ -142,11 +142,12 @@ export function NavigationTab({
 }: NavigationTabProps): ReactElement {
   const { pane, t, goToShortcut } = useNavigationContext('Tab');
   const shortcut = usePlatformShortcut();
+  const apple = useApplePlatform();
   const selected = pane.tab === value;
   // The Go to tab names its shortcut while it is bound.
   const goToTitle =
     value === 'goto' && goToShortcut
-      ? t('navigation.goTo.tabTitle', { shortcut: shortcut(goToShortcutLabel()) })
+      ? t('navigation.goTo.tabTitle', { shortcut: shortcut(goToShortcutLabel(apple)) })
       : undefined;
   return (
     <button
@@ -158,7 +159,7 @@ export function NavigationTab({
       tabIndex={selected ? 0 : -1}
       className={cx('docx-nav__tab', selected && 'docx-nav__tab--selected', className)}
       style={style}
-      {...(goToTitle ? { title: goToTitle, 'aria-keyshortcuts': goToKeyShortcuts() } : {})}
+      {...(goToTitle ? { title: goToTitle, 'aria-keyshortcuts': goToKeyShortcuts(apple) } : {})}
       onClick={() => pane.setTab(value)}
     >
       {children ?? t(`navigation.tabs.${value}`)}

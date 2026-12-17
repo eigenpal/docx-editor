@@ -12,8 +12,19 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, unzipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
+import { createDocumentRefresh } from '../document-refresh.ts';
+import { continueOpeningLayout, moveOpeningLayout } from '../docx-editor-opening-layout.ts';
+import {
+  completeProgressiveOpen,
+  continueProgressiveOpen,
+  progressiveOpenPending,
+  registerProgressiveOpen,
+} from '../surface-progressive-open.ts';
+import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { laidOutFontFacesOf, updateSurfaceMeasurement } from '../surface-measurement.ts';
+import { createFixedMeasurer } from '../../layout/fixed-measurer.ts';
 import { trackedDocx } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -65,7 +76,7 @@ const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
  * while staying far under the 200× per-entry zip-bomb ratio cap that plain zero-fill
  * trips — the parse must ACCEPT these fixtures, not refuse them.
  */
-function compressibleText(length: number): Uint8Array {
+function compressibleText(length: number): string {
   const lines: string[] = [];
   let total = 0;
   for (let line = 1; total < length; line += 1) {
@@ -73,7 +84,7 @@ function compressibleText(length: number): Uint8Array {
     lines.push(text);
     total += text.length;
   }
-  return strToU8(lines.join('').slice(0, length));
+  return lines.join('').slice(0, length);
 }
 
 /**
@@ -81,7 +92,7 @@ function compressibleText(length: number): Uint8Array {
  * SMALL but its UNCOMPRESSED entries cross the threshold, exactly like a 200-page
  * tracked-changes file that zips under 90 KiB.
  */
-const LARGE = docx(p('large document body'), compressibleText(1024 * 1024));
+const LARGE = docx(p('large document body'), strToU8(compressibleText(1024 * 1024)));
 /** Past the threshold ZIPPED as well — the shortcut branch of `shouldYield`. */
 const LARGE_ZIPPED = docx(p('large zipped body'), incompressible(600 * 1024));
 const SMALL = docx(p('small document body'));
@@ -95,6 +106,339 @@ async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
 }
 
 describe('deferred open of a large document', () => {
+  test('a medium media part alone keeps a short document synchronous', () => {
+    const bytes = docx(p('short body'), incompressible(300 * 1024));
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: bytes });
+    try {
+      expect(editor.snapshot().isOpening).toBe(false);
+      expect(container.textContent).toContain('short body');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  // The scheduler checks the main part's byte count. Pad it with an XML comment
+  // so a synchronous save has little text to lay out, even on a busy runner.
+  // Keep enough paragraphs to require a second layout pass and more pages.
+  const mediumText = docx(
+    Array.from({ length: 128 }, (_, index) => p(`Paragraph ${index}.`)).join('') +
+      `<!--${compressibleText(256 * 1024)}-->`
+  );
+
+  test('a second editor that flushes the same bytes uses its own review model', async () => {
+    let reads = 0;
+    const module = stubReviewModule();
+    const second = createDocxEditor({
+      document: mediumText,
+      fonts: [],
+      modules: [
+        {
+          ...module,
+          review: {
+            ...module.review!,
+            collectReviewItems: () => {
+              reads++;
+              return [];
+            },
+          },
+        },
+      ],
+    });
+    let saving: ReturnType<typeof second.save> | undefined;
+    const first = createDocxEditor({
+      container: document.createElement('div'),
+      document: mediumText,
+      fonts: () => {
+        // The first session exists, but its surface has not mounted yet.
+        if (!saving) {
+          second.attach(document.createElement('div'));
+          saving = second.save();
+        }
+        return { sources: [] };
+      },
+    });
+    try {
+      await until(() => !!saving && !!first.surface);
+      await saving;
+      second.surface!.session.reviewItems();
+      expect(reads).toBeGreaterThan(0);
+      expect(first.surface!.session).not.toBe(second.surface!.session);
+    } finally {
+      first.destroy();
+      second.destroy();
+    }
+  });
+
+  for (const [mode, expected] of [
+    ['view', 'viewing'],
+    ['suggesting', 'suggesting'],
+  ] as const) {
+    test(`a scheduled mount applies ${mode} before the first editable frame`, async () => {
+      const container = document.createElement('div');
+      const editor = createDocxEditor({
+        container,
+        document: mediumText,
+        fonts: [],
+        author: 'Editor',
+        modules: [stubReviewModule()],
+      });
+      try {
+        expect(editor.snapshot().isOpening).toBe(true);
+        editor.setMode(mode);
+        // A save or command would flush the open and skip the ordinary mount path.
+        await until(() => !editor.snapshot().isOpening);
+        expect(editor.getEditingMode()).toBe(expected);
+        expect(editor.snapshot().editable).toBe(mode !== 'view');
+        expect(container.querySelector('.docx-pages[contenteditable="true"]') !== null).toBe(
+          mode !== 'view'
+        );
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  test('Select All can finish layout during refresh without leaving writes blocked', async () => {
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: SMALL, fonts: [] });
+    const refresh = createDocumentRefresh(editor);
+    try {
+      const submission = await refresh.capture();
+      let selected = false;
+      editor.on('change', (change) => {
+        if (change.source !== 'refresh') return;
+        // After the mount returns, before the next layout task.
+        queueMicrotask(() => {
+          if (!editor.surface || !progressiveOpenPending(editor.surface)) return;
+          container.querySelector('.docx-pages')!.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'a',
+              ctrlKey: true,
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+          selected = !progressiveOpenPending(editor.surface);
+        });
+      });
+      const applying = refresh.applyUpdate({ submission, sequence: 1, bytes: mediumText });
+      await until(() => refresh.snapshot().phase === 'complete');
+      expect((await applying).ok).toBe(true);
+      expect(selected).toBe(true);
+      expect(editor.exec({ type: 'insertText', text: 'After refresh' }).ok).toBe(true);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a medium text document accepts edits before all its pages are ready', async () => {
+    const bytes = mediumText;
+    const xmlSize = unzipSync(bytes)['word/document.xml']!.byteLength;
+    expect(xmlSize).toBeGreaterThan(256 * 1024);
+    expect(xmlSize).toBeLessThan(512 * 1024);
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: bytes });
+    try {
+      expect(editor.snapshot().isOpening).toBe(true);
+      let firstPages = 0;
+      const record = () => {
+        if (firstPages || editor.snapshot().isOpening || !editor.surface) return;
+        if (!progressiveOpenPending(editor.surface)) return;
+        const paragraphId = container
+          .querySelector('[data-paragraph-id]')
+          ?.getAttribute('data-paragraph-id');
+        if (!paragraphId) return;
+        firstPages = editor.snapshot().page.total;
+        const at = { paragraphId, offset: 0 };
+        editor.surface.setSelection({ anchor: at, head: at });
+        editor.surface.type('Edited ');
+      };
+      editor.on('change', record);
+      editor.on('selectionChange', record);
+      await until(() => editor.surface !== null && !progressiveOpenPending(editor.surface));
+      expect(firstPages).toBeGreaterThan(0);
+      expect(editor.snapshot().page.total).toBeGreaterThan(firstPages);
+      expect(container.textContent).toContain('Edited Paragraph 0.');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a font update drops an unfinished opening pass before measuring more text', () => {
+    const scroller = document.createElement('div');
+    scroller.className = 'docx-editor__scroll-container';
+    const container = document.createElement('div');
+    scroller.append(container);
+    let calls = 0;
+    const fallback = createFixedMeasurer();
+    const mounted = mountPaginatedSurface(container, mediumText, {
+      progressiveOpen: true,
+      producer: 'fallback',
+      measurer: {
+        ...fallback,
+        measure: (...args: Parameters<typeof fallback.measure>) => {
+          calls += 1;
+          return fallback.measure(...args);
+        },
+      },
+    } as Parameters<typeof mountPaginatedSurface>[2]);
+    if (!mounted.ok) throw new Error(mounted.reason);
+    const { surface } = mounted;
+    try {
+      expect(continueProgressiveOpen(surface, 0)).toBe(false);
+      const paused = calls;
+      laidOutFontFacesOf(surface);
+      expect(calls).toBe(paused);
+      updateSurfaceMeasurement(surface, {
+        measurer: createFixedMeasurer(7, 17),
+        producer: 'active',
+      });
+      completeProgressiveOpen(surface);
+      expect(calls).toBe(paused);
+      expect(surface.layout().pages.length).toBeGreaterThan(2);
+      expect(progressiveOpenPending(surface)).toBe(false);
+    } finally {
+      surface.destroy();
+    }
+  });
+
+  test('saving an early page break updates a reference to a later bookmark', async () => {
+    // The w:br (CT_Br, §17.3.3.1) ends the cover. The opening prefix stops
+    // before w:bookmarkStart (CT_Bookmark, §17.13.6.2) on the second page.
+    const bytes = docx(
+      p('Cover') +
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+        '<w:r><w:instrText> PAGEREF target </w:instrText></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2</w:t></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+        p('Body').repeat(20) +
+        '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Target</w:t></w:r>' +
+        '<w:bookmarkEnd w:id="1"/></w:p>' +
+        `<!--${compressibleText(256 * 1024)}-->`
+    );
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: bytes, fonts: [] });
+    try {
+      let saving: ReturnType<typeof editor.save> | undefined;
+      let edited = false;
+      let stillOpening = false;
+      const edit = () => {
+        if (edited || editor.snapshot().isOpening || !editor.surface) return;
+        if (!progressiveOpenPending(editor.surface)) return;
+        edited = true;
+        const paragraphId = editor.surface.session.paragraphIds()[0]!;
+        const at = { paragraphId, offset: 5 };
+        editor.surface.setSelection({ anchor: at, head: at });
+        editor.exec({ type: 'insertBreak', kind: 'page' });
+        stillOpening = progressiveOpenPending(editor.surface);
+        saving = editor.save();
+      };
+      editor.on('change', edit);
+      editor.on('selectionChange', edit);
+      await until(() => !!saving);
+      const saved = unzipSync(new Uint8Array(await saving!));
+      expect(stillOpening).toBe(true);
+      expect(strFromU8(saved['word/document.xml']!)).toContain('<w:t>3</w:t>');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  for (const failure of ['throw', 'reject']) {
+    test(`remaining layout can continue if a window cannot accept a task (${failure})`, async () => {
+      const surface = {};
+      let completed = 0;
+      const view = {
+        scheduler: {
+          postTask() {
+            const error = new Error('window closed before dispatch');
+            if (failure === 'throw') throw error;
+            return Promise.reject(error);
+          },
+        },
+        setTimeout,
+      } as unknown as Window;
+      registerProgressiveOpen(surface, () => true);
+      continueOpeningLayout(surface, {
+        current: () => surface,
+        view: () => view,
+        slice: (run) => run(),
+        settled: () => completed++,
+      });
+      await until(() => !progressiveOpenPending(surface));
+      expect(completed).toBe(1);
+    });
+  }
+
+  test('a queued slice follows the pages when the old window drops or delays its task', () => {
+    const surface = {};
+    const tasks: Array<() => void> = [];
+    const host = () =>
+      ({
+        scheduler: {
+          postTask(run: () => void) {
+            tasks.push(run);
+            return new Promise<never>(() => {});
+          },
+        },
+      }) as unknown as Window;
+    let view = host();
+    let completed = 0;
+    registerProgressiveOpen(surface, () => true);
+    continueOpeningLayout(surface, {
+      current: () => surface,
+      view: () => view,
+      slice: (run) => run(),
+      settled: () => completed++,
+    });
+    const previous = tasks.shift()!;
+    view = host();
+    moveOpeningLayout(surface, view);
+    moveOpeningLayout(surface, view);
+    expect(tasks).toHaveLength(1);
+    tasks.shift()!();
+    expect(completed).toBe(1);
+    previous();
+    expect(completed).toBe(1);
+  });
+
+  test('remaining layout yields to input and stops when the surface changes', () => {
+    const surface = {};
+    let active: object | null = surface;
+    const tasks: Array<() => void> = [];
+    const view = {
+      scheduler: {
+        postTask(run: () => void, options: { priority: string }) {
+          expect(options.priority).toBe('background');
+          tasks.push(run);
+          return Promise.resolve();
+        },
+      },
+    } as unknown as Window;
+    let count = 0;
+    registerProgressiveOpen(surface, (budget) => {
+      expect(budget).toBeLessThan(8);
+      return ++count === 2;
+    });
+    continueOpeningLayout(surface, {
+      current: () => active,
+      view: () => view,
+      slice: (run) => run(),
+      settled: () => {
+        throw new Error('The previous surface must not publish a layout');
+      },
+    });
+    expect(count).toBe(0);
+    tasks.shift()!();
+    expect(count).toBe(1);
+    active = null;
+    tasks.shift()!();
+    expect(count).toBe(1);
+    expect(tasks).toHaveLength(0);
+  });
+
   test('a text-heavy document defers on its CONTENT size, not its zipped size', async () => {
     // The regression this pins: a long tracked-changes document zips far under any
     // sensible zipped-size threshold, and the open froze with no loading state.

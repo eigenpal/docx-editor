@@ -8,6 +8,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { strToU8, zipSync } from 'fflate';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
+import { DocxEditorNavigation } from '../src/editor/navigation/DocxEditorNavigation.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { DocxEditorHyperLink } from '../src/editor/DocxEditorHyperLink.tsx';
@@ -48,6 +49,7 @@ function tree(t?: (key: string) => string) {
         <DocxEditorToolbar.Bold />
         <DocxEditorToolbar.Link />
       </DocxEditorToolbar>
+      <DocxEditorNavigation />
       <DocxEditorViewport>
         <DocxEditorContent />
         <DocxEditorHyperLink />
@@ -100,6 +102,21 @@ test('the named link control normalizes the host translation', () => {
   expect(link(container).getAttribute('aria-label')).toBe('Lien (⌘+K)');
 });
 
+async function hydrateEditor(markup: string): Promise<HTMLElement> {
+  const errors: unknown[] = [];
+  hydrationContainer = document.createElement('div');
+  hydrationContainer.innerHTML = markup;
+  document.body.append(hydrationContainer);
+  await act(async () => {
+    hydrated = hydrateRoot(hydrationContainer!, tree(), {
+      onRecoverableError: (error) => errors.push(error),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(errors).toEqual([]);
+  return hydrationContainer;
+}
+
 test('server markup without navigator hydrates on a Mac without mismatches', async () => {
   platform('MacIntel');
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -112,17 +129,24 @@ test('server markup without navigator hydrates on a Mac without mismatches', asy
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
   expect(markup!).toContain('aria-label="Insert link (Ctrl+K)"');
-  const errors: unknown[] = [];
-  hydrationContainer = document.createElement('div');
-  hydrationContainer.innerHTML = markup!;
-  document.body.append(hydrationContainer);
-  await act(async () => {
-    hydrated = hydrateRoot(hydrationContainer!, tree(), {
-      onRecoverableError: (error) => errors.push(error),
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(errors).toEqual([]);
-  expect(link(hydrationContainer).getAttribute('title')).toBe('Insert link (⌘+K)');
-  expect(link(hydrationContainer).getAttribute('aria-label')).toBe('Insert link (⌘+K)');
+  const container = await hydrateEditor(markup!);
+  expect(link(container).getAttribute('title')).toBe('Insert link (⌘+K)');
+  expect(link(container).getAttribute('aria-label')).toBe('Insert link (⌘+K)');
 });
+
+for (const [server, client, title, keys] of [
+  ['MacIntel', 'Win32', 'Ctrl+G', 'Control+G'],
+  ['Win32', 'MacIntel', '⌘+Option+G', 'Meta+Alt+G'],
+] as const) {
+  test(`navigation shortcuts hydrate from ${server} to ${client}`, async () => {
+    platform(server);
+    const markup = renderToString(tree());
+    expect(markup).toContain('aria-keyshortcuts="Control+G"');
+    expect(markup).toContain('Go to a bookmark (Ctrl+G)');
+    platform(client);
+    const container = await hydrateEditor(markup);
+    const tab = container.querySelector('#docx-nav-tab-goto')!;
+    expect(tab.getAttribute('title')).toBe(`Go to a bookmark (${title})`);
+    expect(tab.getAttribute('aria-keyshortcuts')).toBe(keys);
+  });
+}

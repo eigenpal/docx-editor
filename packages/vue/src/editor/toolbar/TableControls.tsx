@@ -26,7 +26,6 @@ import { useDocxEditor } from '../context';
 import { useToolbarLabel } from './toolbar-context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from './ToolbarButton';
 import type { ToolbarSlotPartComponent } from './parts';
-import { ToolbarSeparator } from './parts';
 import { Slot } from './Slot';
 import { ColorPickerPanel } from '../color/ColorPicker';
 import { useTableChromeProviderVisible, useTableChromeSlot } from './useTableChrome';
@@ -831,7 +830,6 @@ export const TableChromeGroup = defineComponent({
       type: Object as PropType<Map<string, VNode>>,
       default: () => new Map(),
     },
-    separator: { type: Boolean, default: true },
   },
   setup(props) {
     const visible = useTableChromeProviderVisible();
@@ -846,7 +844,6 @@ export const TableChromeGroup = defineComponent({
       ];
       return (
         <>
-          {props.separator ? <ToolbarSeparator /> : null}
           {entries.map((Part) => {
             const override = props.overrides.get(Part.docxSlot);
             if (override) return <Fragment key={Part.docxSlot}>{override}</Fragment>;

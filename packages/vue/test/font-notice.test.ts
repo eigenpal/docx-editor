@@ -44,10 +44,14 @@ async function settle(): Promise<void> {
 }
 
 describe('<DocxEditor fontNotice>', () => {
-  test('shows the packaged bar by default', async () => {
+  test('places the default font notice after the workspace so it cannot push pages down', async () => {
     const view = await mountSugarAsync({ document: MISSING });
     await settle();
     expect(view.container.querySelector(BAR)?.textContent).toContain(FAMILY);
+    const notice = view.container.querySelector(BAR)!;
+    expect(
+      notice.previousElementSibling?.querySelector('[data-testid="docx-editor-scroll"]')
+    ).toBeTruthy();
   });
 
   test('fontNotice false removes it', async () => {

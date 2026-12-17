@@ -69,6 +69,22 @@ describe('twipsToMeasurement and measurementToTwips', () => {
 });
 
 describe('formatMeasurement', () => {
+  test('ruler labels match localized numbers through rounding, negative zero, and grouping', () => {
+    for (const locale of ['en', 'en-US', 'de-DE']) {
+      const format = new Intl.NumberFormat(locale, {
+        maximumFractionDigits: 2,
+        numberingSystem: 'latn',
+      });
+      for (const unit of ['inch', 'cm'] as const) {
+        for (const twips of [-1440000, -720, -1, 0, 1, 144, 720, 1440, 1439986, 1439999, 1440000]) {
+          expect(formatMeasurement(twips, unit, locale)).toBe(
+            format.format(twipsToMeasurement(twips, unit))
+          );
+        }
+      }
+    }
+  });
+
   test('uses the number format of the locale', () => {
     expect(formatMeasurement(720, 'cm', 'en-US')).toBe('1.27');
     expect(formatMeasurement(720, 'cm', 'de-DE')).toBe('1,27');

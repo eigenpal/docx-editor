@@ -15,7 +15,7 @@ export function validLocale(value: unknown): boolean {
 
 /** Never depend on the browser or server's ambient locale. */
 export function resolveLocale(value: string | undefined): string {
-  if (typeof value !== 'string') return DEFAULT_LOCALE;
+  if (typeof value !== 'string' || value === DEFAULT_LOCALE) return DEFAULT_LOCALE;
   const cached = localeCache.get(value);
   if (cached) return cached;
   let locale = DEFAULT_LOCALE;

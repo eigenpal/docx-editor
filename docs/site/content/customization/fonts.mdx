@@ -283,7 +283,7 @@ The picker lists document, served, and standard families. An unserved standard f
 
 ### Choose when large fonts load
 
-A waiting origin delays the first paint of a large document (over about 512 KB of uncompressed content, so a smaller DOCX file can still wait) by up to 2 seconds. A background origin never delays it, so text can move later.
+For large files, the editor can wait up to 2 seconds for fonts before it displays the first pages. This wait applies when the file or its uncompressed content reaches 512 KiB. A background origin lets the editor display the first pages immediately. Text can move when the fonts arrive.
 
 | Source                       | Default    | To wait                                     |
 | ---------------------------- | ---------- | ------------------------------------------- |

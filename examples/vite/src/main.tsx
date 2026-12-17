@@ -1,5 +1,8 @@
 import './styles.css';
+import { loadDemoEditor } from '../../shared/demo-catalog';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useDocxSource } from '@docx-editor.dev/react';
 import { PreviewBanner } from '../../shared/PreviewBanner';
 
 // One surface: what a visitor sees is what a consumer installs.
@@ -17,15 +20,48 @@ const DEFAULT_DOCUMENT = params.get('textboxes') === '1' ? 'textboxes.docx' : 's
 const fixtureParam = params.get('fixture') ?? '';
 const documentName = /^[\w.-]+\.docx$/.test(fixtureParam) ? fixtureParam : DEFAULT_DOCUMENT;
 
-// Fetch the selected document while the editor modules download. The source hook
-// consumes the same request after mount, including its normal error handling.
-if (params.get('refresh') !== '1' && params.get('dialogs') !== '1') {
-  const documentPreload = document.createElement('link');
-  documentPreload.rel = 'preload';
-  documentPreload.as = 'fetch';
-  documentPreload.crossOrigin = 'anonymous';
-  documentPreload.href = `${base}${documentName}`;
-  document.head.append(documentPreload);
+type EditorModule = typeof import('./ComposedEditorDemo.tsx');
+
+function EditorPage({ fixtureUrl }: { fixtureUrl: string }) {
+  // Start one cancellable request while the component loads. A separate fetch
+  // preload can make WebKit download the same document twice on slow connections.
+  const { document, error } = useDocxSource(fixtureUrl);
+  const [module, setModule] = useState<EditorModule | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    // Suspense can keep a fallback visible for hundreds of milliseconds after
+    // the import completes. The shell can switch as soon as the module arrives.
+    let active = true;
+    void loadDemoEditor(import('./ComposedEditorDemo.tsx')).then(
+      (loaded) => {
+        if (active) setModule(loaded);
+      },
+      (reason) => {
+        if (!active) return;
+        console.error(reason);
+        setFailed(true);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (failed) {
+    return (
+      <div className="loading" role="alert">
+        Could not load the editor. Reload the page to try again.
+      </div>
+    );
+  }
+  if (!module) {
+    return (
+      <div className="loading" role="status">
+        <div className="loading-spinner" />
+        <span>Loading editor...</span>
+      </div>
+    );
+  }
+  return <module.ComposedEditorDemo fixtureUrl={fixtureUrl} bytes={document} loadError={error} />;
 }
 
 // `?treeFirst=1` is a Playwright harness, not a demo surface — see the header of
@@ -57,7 +93,7 @@ if (container) {
                   : tableE2E
                     ? (await import('./test-harness/TableEditingE2EHarness.tsx'))
                         .TableEditingE2EHarness
-                    : (await import('./ComposedEditorDemo.tsx')).ComposedEditorDemo;
+                    : EditorPage;
     root.render(
       <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
         <PreviewBanner />

@@ -15,7 +15,7 @@ import { createSurfaceStyleDeps } from '../surface-pages.ts';
 import { bodyParagraphPlacement } from '../../layout/paragraph-placement.ts';
 import { paragraphFragmentsOf } from '../../layout/semantic-record-queries.ts';
 import { paragraphTextOf } from '../../store/index.ts';
-import { allParagraphs } from '../../binding/tree-binding.ts';
+import { allParagraphs } from '../../binding/story-paragraphs.ts';
 import { layoutProjectionOf, type ReviewDisplayMode } from '../../layout/revision-projection.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { createDocumentRefresh } from '../document-refresh.ts';

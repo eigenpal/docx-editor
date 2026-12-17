@@ -249,6 +249,14 @@ function readMaxWidth(
 /** The bar's in-flow controls: its groups, fixed blocks, and the "⋯" trigger. */
 const CONTROLS = '[data-toolbar-group], [data-toolbar-fixed], [data-toolbar-more]';
 
+function overflowCheck(bar: HTMLElement, style: CSSStyleDeclaration, box: DOMRect) {
+  if (!(box.width > 0)) return null;
+  const left = box.left + bar.clientLeft;
+  const start = left + px(style.paddingLeft);
+  const end = left + bar.clientWidth - px(style.paddingRight);
+  return (rect: DOMRect) => rect.width !== 0 && (rect.right > end + 1 || rect.left < start - 1);
+}
+
 /**
  * True when one of the bar's controls runs past its content box, false when they all fit,
  * and null when the bar has no layout to read (a zero-width box, as in a DOM without
@@ -258,14 +266,10 @@ const CONTROLS = '[data-toolbar-group], [data-toolbar-fixed], [data-toolbar-more
  * @internal
  */
 export function controlsOverflow(bar: HTMLElement, style: CSSStyleDeclaration): boolean | null {
-  const box = bar.getBoundingClientRect();
-  if (!(box.width > 0)) return null;
-  const start = box.left + bar.clientLeft + px(style.paddingLeft);
-  const end = box.left + bar.clientLeft + bar.clientWidth - px(style.paddingRight);
+  const overflows = overflowCheck(bar, style, bar.getBoundingClientRect());
+  if (!overflows) return null;
   for (const control of bar.querySelectorAll(CONTROLS)) {
-    const rect = control.getBoundingClientRect();
-    if (rect.width === 0) continue;
-    if (rect.right > end + 1 || rect.left < start - 1) return true;
+    if (overflows(control.getBoundingClientRect())) return true;
   }
   return false;
 }
@@ -343,6 +347,14 @@ function readRoom(
  * @internal
  */
 export function readAvailableWidth(bar: HTMLElement, style: CSSStyleDeclaration): number {
+  return availableWidth(bar, style);
+}
+
+function availableWidth(
+  bar: HTMLElement,
+  style: CSSStyleDeclaration,
+  overflowing?: boolean | null
+): number {
   const padding = px(style.paddingLeft) + px(style.paddingRight);
   const own = bar.clientWidth - padding;
   const measured = readRoom(bar, style, own, padding);
@@ -353,7 +365,8 @@ export function readAvailableWidth(bar: HTMLElement, style: CSSStyleDeclaration)
   }
   const previous = roomCaps.get(bar);
   if (previous && previous.parentContent !== measured.parentContent) roomCaps.delete(bar);
-  if (controlsOverflow(bar, style) === true) {
+  if (overflowing === undefined) overflowing = controlsOverflow(bar, style);
+  if (overflowing === true) {
     if (grewFromRoom.get(bar))
       roomCaps.set(bar, { parentContent: measured.parentContent, cap: own });
     grewFromRoom.set(bar, false);
@@ -406,13 +419,16 @@ export interface ToolbarRowReading {
  * scaled container shrinks them) with their fraction; `offsetWidth` reports layout px rounded.
  * The bar's own two widths give the ratio, so a control keeps its fraction in layout px.
  */
-function layoutScale(bar: HTMLElement): number {
-  const box = bar.getBoundingClientRect().width;
-  return box > 0 && bar.offsetWidth > 0 ? bar.offsetWidth / box : 1;
+function layoutScale(bar: HTMLElement, width: number): number {
+  const offset = bar.offsetWidth;
+  return width > 0 && offset > 0 ? offset / width : 1;
 }
 
-function layoutWidth(element: Element, scale: number): number {
-  const box = element.getBoundingClientRect().width;
+function layoutWidth(
+  element: Element,
+  scale: number,
+  box = element.getBoundingClientRect().width
+): number {
   if (box > 0) return box * scale;
   const offset = (element as HTMLElement).offsetWidth;
   return typeof offset === 'number' && offset > 0 ? offset : 0;
@@ -461,8 +477,10 @@ export function readToolbarRow(
   const view = hostWindowOf(bar);
   const style = view.getComputedStyle(bar);
   const gap = readColumnGap(style);
-  const available = readAvailableWidth(bar, style);
-  const scale = layoutScale(bar);
+  const box = bar.getBoundingClientRect();
+  const overflows = overflowCheck(bar, style, box);
+  let overflowing: boolean | null = overflows ? false : null;
+  const scale = layoutScale(bar, box.width);
   const separator = bar.querySelector<HTMLElement>('.docx-toolbar__separator');
   let separatorLeading = gap * 2;
   if (separator) {
@@ -475,12 +493,21 @@ export function readToolbarRow(
     );
   }
 
-  for (const group of bar.querySelectorAll<HTMLElement>('[data-toolbar-group]')) {
-    const id = group.getAttribute('data-toolbar-group');
+  // Read each control's rectangle once. The fit needs its layout width, while the
+  // overflow check needs its position before conversion to layout pixels.
+  let fixed = 0;
+  const more = bar.querySelector<HTMLElement>('[data-toolbar-more]');
+  for (const group of bar.querySelectorAll<HTMLElement>(CONTROLS)) {
+    const rect = group.getBoundingClientRect();
+    if (overflows?.(rect)) overflowing = true;
     // A group mid-transition can measure zero; keeping the last real width beats recording a
     // zero that would make it look free forever.
-    const width = layoutWidth(group, scale);
-    if (!id || !(width > 0)) continue;
+    const width = layoutWidth(group, scale, rect.width);
+    if (!(width > 0)) continue;
+    if (group.hasAttribute('data-toolbar-fixed')) fixed += trailingGapCost(width, gap);
+    if (group === more) memory.more = trailingGapCost(width, gap);
+    const id = group.getAttribute('data-toolbar-group');
+    if (!id) continue;
     const items: Element[] = [];
     for (const child of group.children) {
       if (child.hasAttribute(TOOLBAR_ITEM_ATTRIBUTE)) items.push(child);
@@ -510,16 +537,6 @@ export function readToolbarRow(
     memory.groupBases.set(id, separatorLeading + own);
   }
 
-  let fixed = 0;
-  for (const element of bar.querySelectorAll<HTMLElement>('[data-toolbar-fixed]')) {
-    const width = layoutWidth(element, scale);
-    if (width > 0) fixed += trailingGapCost(width, gap);
-  }
-  const more = bar.querySelector<HTMLElement>('[data-toolbar-more]');
-  // More follows flex content; it is not preceded by a separator rule.
-  if (more) {
-    const width = layoutWidth(more, scale);
-    if (width > 0) memory.more = trailingGapCost(width, gap);
-  }
-  return { available, gap, fixed, more: memory.more, overflowing: controlsOverflow(bar, style) };
+  const available = availableWidth(bar, style, overflowing);
+  return { available, gap, fixed, more: memory.more, overflowing };
 }

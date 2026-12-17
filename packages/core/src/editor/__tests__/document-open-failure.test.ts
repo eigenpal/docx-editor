@@ -150,6 +150,27 @@ describe('snapshot().openFailure', () => {
     expect(editor.snapshot().openFailure).toBeNull();
   });
 
+  for (const action of ['flush', 'replace'] as const) {
+    test(`a refusal after ${action} publishes the end of a scheduled open once`, () => {
+      const editor = createDocxEditor({ container: document.createElement('div') });
+      editor.on('error', () => {});
+      try {
+        editor.load(new Uint8Array(600 * 1024));
+        expect(editor.snapshot().isOpening).toBe(true);
+        let failures = 0;
+        editor.on('selectionChange', () => {
+          const snapshot = editor.snapshot();
+          if (!snapshot.isOpening && snapshot.openFailure) failures++;
+        });
+        if (action === 'flush') editor.scrollToPage(1);
+        else editor.load(strToU8('not a zip'));
+        expect(failures).toBe(1);
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
   test('a crashed open reports open.failed and publishes it', () => {
     let published = 0;
     const state = createDocumentOpenFailureState(() => (published += 1));

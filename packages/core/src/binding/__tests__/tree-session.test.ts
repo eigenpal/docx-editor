@@ -7,7 +7,7 @@ import { canonicalSerializeNodeVisits } from '../../store/package/ooxml-serializ
 
 import { describe, expect, test } from 'bun:test';
 import { zipSync, unzipSync, strToU8 } from 'fflate';
-import { openTreeSession, type TreeDocxSession } from '../tree-session.ts';
+import { openTreeSession, type TreeDocxSession } from '../index.ts';
 import { treeSchema } from '../tree-schema.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

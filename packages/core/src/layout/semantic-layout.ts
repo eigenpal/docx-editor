@@ -219,6 +219,7 @@ import {
 import { withResolvedListItems, withResolvedListItemsForSession } from './list-resolve.ts';
 import { listItemToken, markerFlowToken, relabelListMarkers } from './list-marker-reuse.ts';
 import { limitBodyBlocks } from './body-block-limit.ts';
+import { forgetOpeningPageRefs, checkOpeningRefs } from './field-pageref-opening.ts';
 import { refTokenForTableBlock } from './field-ref.ts';
 import {
   createListFirstLineMetrics,
@@ -333,6 +334,8 @@ function* layoutInModeSteps(
     optionsWithLists
   );
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
+  const check = checkOpeningRefs(part, revision, options, refFields, layoutSemanticDocumentSteps);
+  if (check) yield* check;
 
   function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
     const opts = recount && sections.length === 1 ? firstFurniturePass(raw) : raw;
@@ -388,6 +391,7 @@ function* layoutInModeSteps(
     // Reused records keep the labels they were laid out with; renumbered ones get theirs here.
     // A sliced open's prefix passes only append blocks, which renumber nothing before them.
     if (options.session && options.bodyBlockLimit === undefined) {
+      forgetOpeningPageRefs(options.session);
       projected = relabelListMarkers(projected, optionsWithLists.listItems, options.measurer);
     }
     const pass = publishLayoutPass(projected, part, controlToken, allBlocks, sections, blocks);

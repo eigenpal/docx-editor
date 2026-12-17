@@ -889,7 +889,7 @@ export interface FontErrorReporting {
     readonly hasErrorHandlers: () => boolean;
     readonly emitError: (error: EditorError, isCurrent?: () => boolean) => void;
   };
-  readonly diagnostics: EditorDiagnostics;
+  readonly diagnostics: Pick<EditorDiagnostics, 'fontFailed'>;
 }
 
 /** Reports one font failure to the host's handler, the `error` event and the diagnostics. */
@@ -907,7 +907,8 @@ export function reportEditorFontError(
   // strictly worse trade (#282).
   const shaperNeverLoaded =
     error.code === 'wasmUnavailable' ||
-    (error.cause instanceof HarfBuzzShapingError && error.cause.code === 'unsupportedRuntime');
+    (error.cause instanceof HarfBuzzShapingError &&
+      (error.cause.code === 'unsupportedRuntime' || error.cause.code === 'notInitialized'));
   if (shaperNeverLoaded && !host.config.onFontError && !host.events.hasErrorHandlers()) {
     warnFontFailureOnce(error);
   }

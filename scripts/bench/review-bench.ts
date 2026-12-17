@@ -26,7 +26,7 @@ import {
 } from '../../packages/core/src/store/index.ts';
 import { reviewModule } from '../../packages/pro/src/index.ts';
 import { commentsOfPart } from '../../packages/core/src/store/store/comment-reads.ts';
-import { openTreeSession } from '../../packages/core/src/binding/tree-session.ts';
+import { openTreeSession } from '../../packages/core/src/binding/index.ts';
 import { createRevisionAuthorVisibility } from '../../packages/core/src/editor/revision-author-visibility.ts';
 import {
   createFixedMeasurer,

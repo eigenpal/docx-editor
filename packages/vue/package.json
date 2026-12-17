@@ -1,5 +1,8 @@
 {
   "name": "@docx-editor.dev/vue",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "version": "2.45.1",
   "description": "Vue 3 DOCX editor adapter for the @docx-editor.dev editor contract.",
   "main": "./dist/index.cjs",

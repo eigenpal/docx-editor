@@ -72,7 +72,7 @@ export function App() {
 
 Without Vite or another bundler that types CSS imports, TypeScript reports `TS2882` for the stylesheet import. Add `declare module '*.css';` to a `.d.ts` file in your project.
 
-For Next.js and server-side rendering (SSR), load the editor in the browser. Use `dynamic(..., { ssr: false })` inside a Client Component.
+In the [Next.js App Router](https://www.docx-editor.dev/docs/2.x/frameworks/nextjs), import `DocxEditor` directly. Add `'use client'` to components that use hooks, refs, or event handlers.
 
 ## Build your own UI
 

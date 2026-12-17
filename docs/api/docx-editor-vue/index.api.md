@@ -8416,7 +8416,6 @@ export interface DocxEditorRootListeners {
     onChange?: (change: DocumentChange) => void;
     // (undocumented)
     onFontError?: (error: EditorFontError) => void;
-    // (undocumented)
     onReady?: (editor: Editor) => void;
     // (undocumented)
     onRevisionMarkupChange?: (settings: ResolvedRevisionMarkup) => void;

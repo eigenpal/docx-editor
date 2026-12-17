@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families with optional parenthesized labels, set intermediate weights, or resize each run from its own size. For emoji, configure emojiFonts() in the editor and call prepareEmojiFonts() at server startup for PDF export. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
+      'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. For emoji, configure emojiFonts() in the editor and call prepareEmojiFonts() at server startup for PDF export. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -1112,7 +1112,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert a table of contents and customize one or all levels. Page number updates keep individual formatting, while full updates rebuild read-only entries from level styles. Unsupported source switches and suggesting mode prevent updates.',
+      'Insert a table of contents and customize one or all levels. Page number updates preserve formatting, while full updates rebuild read-only entries with level styles and recalculate page numbers. Unsupported source switches and suggesting mode prevent updates.',
   },
   {
     id: 'fields.cross-references',
@@ -1123,7 +1123,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF supports text case and numbering, PAGEREF supports formatted numbers, and NOTEREF reads note numbers. Position labels use the field language. Unsupported switches and header and footer references keep saved results.',
+      'REF supports text case and numbering, PAGEREF tracks formatted page numbers during edits, and NOTEREF reads note numbers. Position labels use the field language. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

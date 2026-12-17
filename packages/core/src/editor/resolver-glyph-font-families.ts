@@ -1,4 +1,6 @@
 import { numberingFontInputs } from './numbering-font-inputs.ts';
+import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
+import { paragraphModelTextOf } from '../store/store/paragraph-model-text.ts';
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   blockStoryContainerChildren,
@@ -136,6 +138,7 @@ const RANGE_MARKERS = new Set([
 /** A body's blocks as the scan reads them, and their positions by id, built on first use. */
 interface FlatBody {
   readonly blocks: readonly OoxmlElement[];
+  firstLimit?: number;
   ids?: Map<string, number>;
 }
 const flatBodies = new WeakMap<object, FlatBody>();
@@ -176,6 +179,30 @@ function flatBodyOf(session: Pick<TreeDocxSessionView, 'part'>): FlatBody {
  */
 export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readonly OoxmlElement[] {
   return flatBodyOf(session).blocks;
+}
+
+/**
+ * Use the same prefix of w:body (CT_Body, ECMA-376 Part 1 §17.2.2) for the first
+ * font request and layout. A manual page break (w:br, CT_Br, §17.3.3.1, type
+ * ST_BrType, §17.18.4) or several thousand characters can fill the screen well
+ * before 64 blocks. These are scheduling hints only. Layout decides page breaks.
+ */
+export function firstOpeningLimit(session: Pick<TreeDocxSessionView, 'part'>): number {
+  const body = flatBodyOf(session);
+  if (body.firstLimit !== undefined) return body.firstLimit;
+  const end = Math.min(body.blocks.length, PROGRESSIVE_OPEN_FIRST_BLOCKS);
+  let characters = 0;
+  for (let i = 0; i < end; i++) {
+    const block = body.blocks[i]!;
+    if (block.kind !== 'paragraph') continue;
+    const text = paragraphModelTextOf(block);
+    characters += text.length;
+    if (characters >= 4096 || text.includes(PAGE_BREAK_CHAR)) {
+      // Include a few blocks after a short cover page for the first scroll.
+      return (body.firstLimit = Math.max(16, i + 1));
+    }
+  }
+  return (body.firstLimit = PROGRESSIVE_OPEN_FIRST_BLOCKS);
 }
 
 /**
@@ -244,7 +271,7 @@ export function declaredFontFamilies(
 ): readonly string[] {
   if (
     bodyLimit === undefined ||
-    bodyLimit > PROGRESSIVE_OPEN_FIRST_BLOCKS ||
+    bodyLimit > firstOpeningLimit(session) ||
     bodyLimit >= bodyBlocksOf(session).length
   ) {
     return session.documentFonts();

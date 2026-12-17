@@ -8,7 +8,7 @@ import {
   type TableCellStyleFormatting,
 } from '@docx-editor.dev/core/layout';
 import { findNode, paragraphOffsetIndex, type OoxmlElement } from '@docx-editor.dev/core/store';
-import { allParagraphs } from '../binding/tree-binding.ts';
+import { allParagraphs } from '../binding/story-paragraphs.ts';
 import type {
   EditorParagraphText,
   ParagraphText,

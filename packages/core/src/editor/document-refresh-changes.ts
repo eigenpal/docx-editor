@@ -1,5 +1,5 @@
 import { paragraphTextOf, type ReviewRevisionItem } from '../store/index.ts';
-import { allParagraphs } from '../binding/tree-binding.ts';
+import { allParagraphs } from '../binding/story-paragraphs.ts';
 import { isValidParaId } from '../store/package/para-id.ts';
 import type {
   RefreshChange,

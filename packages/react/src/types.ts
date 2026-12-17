@@ -443,7 +443,7 @@ export interface DocxEditorProps {
    */
   children?: DocxEditorChildren;
   className?: string;
-  /** Fired after the underlying `Editor` is created. */
+  /** Receives the instance even if the editor refuses the file. Check `editor.snapshot().openFailure` before document operations. */
   onReady?: (editor: Editor) => void;
   /** Fired with the same typed font failure shown by the accessible alert UI. */
   onFontError?: (error: EditorFontError) => void;

@@ -100,7 +100,7 @@ export function Workspace({ bytes }: { bytes: Uint8Array }) {
 }
 ```
 
-`onReady` runs once per instance after `Content` attaches. A new `document` creates a new instance and calls it again.
+`onReady` runs once per instance after `Content` attaches. A new `document` creates a new instance and calls it again. If the editor refuses the file, `onReady` still receives the instance. Check `editor.snapshot().openFailure` before you use the document.
 
 ## Choose optional components
 

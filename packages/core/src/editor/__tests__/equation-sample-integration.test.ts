@@ -24,7 +24,7 @@ import {
   layoutSemanticDocument,
   type SemanticLayout,
 } from '@docx-editor.dev/core/layout';
-import { openTreeSession } from '../../binding/tree-session.ts';
+import { openTreeSessionView } from '../../binding/tree-session.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { createKeyDownHandler } from '../surface-input.ts';
 
@@ -144,7 +144,7 @@ describe('sample.docx equation integration', () => {
   });
 
   test('preserves unedited OMML and reopens an edited equation from package bytes', () => {
-    const opened = openTreeSession(sample());
+    const opened = openTreeSessionView(sample());
     if (!opened.ok) throw new Error(opened.reason);
     const session = opened.session;
     const before = canonicalOoxmlFingerprint(session.part());
