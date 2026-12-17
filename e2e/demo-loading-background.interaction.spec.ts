@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { bodyCompositionFixture } from './empty-line-composition-fixture';
 
 async function holdFonts(page: Page) {
   let releaseFonts!: () => void;
@@ -56,6 +57,37 @@ for (const [adapter, defaultPort] of [
     }
     await expect(page.locator('.demo-loading[role="alert"]')).toContainText('404');
     await expect(page.locator('.loading[role="status"]')).toHaveCount(0);
+  });
+
+  test(`${adapter} keeps the page in place when a late font warning appears and closes`, async ({
+    page,
+  }) => {
+    // w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26): the first family loads
+    // locally. The second stays missing regardless of the machine's fonts.
+    const body = bodyCompositionFixture(
+      '<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri"/></w:rPr><w:t>Opening</w:t></w:r></w:p>' +
+        '<w:p><w:r><w:rPr><w:rFonts w:ascii="Missing Demo Typeface"/></w:rPr><w:t>Missing</w:t></w:r></w:p>'
+    );
+    await page.route('**/sample.docx', (route) => route.fulfill({ body }));
+    const { request, releaseFonts } = await holdFonts(page);
+    const sheet = page.locator('.docx-page').first();
+    const top = () => sheet.evaluate((element) => element.getBoundingClientRect().top);
+    const notice = page.locator('.docx-font-notice');
+    let initial: number;
+    try {
+      await page.goto(url(), { waitUntil: 'domcontentloaded' });
+      await request;
+      await expect(sheet).toContainText('Opening');
+      await expect(notice).toBeHidden();
+      initial = await top();
+    } finally {
+      releaseFonts();
+    }
+    await expect(notice).toContainText('Missing Demo Typeface');
+    expect(await top()).toBe(initial);
+    await notice.locator('.docx-font-notice__dismiss').click();
+    await expect(notice).toBeHidden();
+    expect(await top()).toBe(initial);
   });
 
   test(`${adapter} keeps the caret and font choices while fonts load`, async ({ page }) => {

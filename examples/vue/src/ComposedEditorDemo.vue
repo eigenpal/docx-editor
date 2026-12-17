@@ -103,6 +103,8 @@
             </DemoSidePanel>
           </template>
         </div>
+        <!-- Late font warnings must not move the page under the reader. -->
+        <DocxEditorFontNotice />
       </DocxEditorRoot>
     </div>
   </LocaleProvider>
@@ -112,6 +114,7 @@
 import { ref, watch } from 'vue';
 import {
   DocxEditorRoot,
+  DocxEditorFontNotice,
   DocxEditorViewport,
   DocxEditorContent,
   DocxEditorToolbar,

@@ -213,6 +213,7 @@ import {
   createLateFontArrival,
   answerFontRequest,
   lateFacesInstalled,
+  whenEditsPause,
   type LateFontDelivery,
 } from './late-font-arrival.ts';
 import { initializeHarfBuzz } from '../layout/harfbuzz-shaper.ts';
@@ -222,7 +223,6 @@ import {
   documentFontResolutionRequest,
   admittedDocumentSubstitutions,
   applyDocumentFontSubstitutions,
-  documentUnavailableFaces,
   fallbacksForMissingFamilies,
 } from '../layout/document-font-substitution.ts';
 import {
@@ -247,12 +247,7 @@ import {
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
 import * as fontSetup from './font-setup-warning.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
-import {
-  fontFaceEnvironmentOf,
-  admittedFontSources,
-  registerEmbeddedFontFaces,
-  type EmbeddedFontFaceRegistration,
-} from './embedded-font-faces.ts';
+import * as paintFonts from './embedded-font-faces.ts';
 import {
   mountPaginatedSurface,
   type PaginatedSurface,
@@ -471,7 +466,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
    * (issue #78 — a file's own family name must never reach the page-global FontFaceSet).
    * Owned per load: a replaced document and `destroy()` remove exactly these faces.
    */
-  let embeddedFaces: EmbeddedFontFaceRegistration | null = null;
+  let embeddedFaces: paintFonts.EmbeddedFontFaceRegistration | null = null;
   let disposeShapedFonts = (): void => {};
   let fontMeasurementEpoch = 0;
   function disposeEmbeddedFaces(): void {
@@ -1154,6 +1149,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return true;
     };
     const configured = configuredFonts;
+    const preparing = !delivery && preparedFontSession === mounted.session;
     const embedded = mounted.session.embeddedFonts();
     if (!configured && embedded.length === 0 && localFonts.sources().length === 0) return;
     const late = delivery?.full;
@@ -1337,15 +1333,17 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       } finally {
         reportDocumentDrops();
       }
-      // Paint-side twin, BEFORE the remount: only ADMITTED faces, as the validated copies.
-      // App sources register too, or paint would draw a name in whatever the platform picks
-      // over shaped metrics. Aliases keep that safe; see `embedded-font-faces.ts`.
-      const admitted = admittedFontSources(fonts.sources, shaping.fonts);
-      const registration = await registerEmbeddedFontFaces(
-        admitted,
-        fontFaceEnvironmentOf(container?.ownerDocument),
-        fonts.substitutions ?? [],
-        documentUnavailableFaces(fonts)
+      // If the opening request outlasted the mount, wait for a typing pause
+      // before registering its faces. A toolbar pick is a separate request.
+      const opened = surface;
+      if (preparing && opened?.session === mounted.session && current()) {
+        await whenEditsPause(() => localEditAt(opened));
+        if (supersededNow()) return;
+      }
+      const { admitted, registration } = await paintFonts.registerDocumentFontFaces(
+        fonts,
+        shaping.fonts,
+        container?.ownerDocument
       );
       if (!current()) {
         registration.dispose();

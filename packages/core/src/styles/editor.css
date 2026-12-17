@@ -9636,8 +9636,12 @@ p.docx-review__refused {
   box-shadow: 0 4px 16px var(--doc-shadow);
 }
 
-/* Font compatibility notice (DocxEditor.FontNotice): the bar shown between the toolbar
-   and the workspace when declared faces render in fallbacks. */
+/* The default frame places late font warnings below the workspace. */
+.docx-font-notice {
+  font-family: var(--doc-font-ui, system-ui, sans-serif);
+  border-top: 1px solid var(--doc-border);
+}
+
 .docx-font-notice,
 .docx-notice-bar {
   display: flex;
@@ -9646,9 +9650,12 @@ p.docx-review__refused {
   padding: 6px 16px;
   background: var(--doc-warning-bg);
   color: var(--doc-warning-text);
-  border-bottom: 1px solid var(--doc-border);
   font-size: 13px;
   line-height: 1.4;
+}
+
+.docx-notice-bar {
+  border-bottom: 1px solid var(--doc-border);
 }
 
 .docx-font-notice__text {

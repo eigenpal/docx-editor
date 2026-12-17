@@ -643,13 +643,6 @@ const DocxEditorFrame = defineComponent({
                     h(DocxEditorHorizontalRuler),
                   ])
                 : null,
-              fontNotice.value === false
-                ? null
-                : h(
-                    DocxEditorFontNotice,
-                    { t, ...(typeof fontNotice.value === 'object' ? fontNotice.value : {}) },
-                    slots.fontNotice ? { default: slots.fontNotice } : undefined
-                  ),
               fieldUpdateNotice.value === false
                 ? null
                 : h(DocxEditorFieldUpdateNotice, {
@@ -685,6 +678,14 @@ const DocxEditorFrame = defineComponent({
                   slots.loadingIndicator ? { indicator: slots.loadingIndicator } : undefined
                 ),
               ]),
+              // A late font warning must not push the page and caret down.
+              fontNotice.value === false
+                ? null
+                : h(
+                    DocxEditorFontNotice,
+                    { t, ...(typeof fontNotice.value === 'object' ? fontNotice.value : {}) },
+                    slots.fontNotice ? { default: slots.fontNotice } : undefined
+                  ),
             ]
           )
         : viewport;

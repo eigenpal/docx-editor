@@ -14,6 +14,7 @@ import { sha256FontBytes } from '../../layout/index.ts';
 import { createOpenScheduler, PREPARED_WORK_WAIT_MS } from '../docx-editor-open-scheduler.ts';
 import { createPreparedOpens } from '../docx-editor-prepared-open.ts';
 import { createDocxEditor } from '../docx-editor.ts';
+import { EDIT_PAUSE_MS } from '../late-font-arrival.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -343,6 +344,40 @@ describe('fonts for a large open', () => {
     expect(editor.surface!.session).not.toHaveProperty('projectDoc');
     expect(editor.surface!.session).not.toHaveProperty('applyPmDoc');
     editor.destroy();
+  });
+
+  test('an opening font that arrives after typing starts waits for an edit pause', async () => {
+    // The main part earns a loading frame without a font wait. Keep layout small.
+    const bytes = docx(
+      '<w:p><w:r><w:rPr><w:rFonts w:ascii="DejaVu Sans"/></w:rPr><w:t>body</w:t></w:r></w:p>' +
+        `<!--${'x'.repeat(260 * 1024)}-->`
+    );
+    let deliver!: () => void;
+    const pending = new Promise<typeof dejaVu>((resolve) => {
+      deliver = () => resolve(dejaVu);
+    });
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ document: bytes, container, fonts: () => pending });
+    try {
+      await until(() => editor.surface !== null && !editor.snapshot().isOpening);
+      const paragraphId = container
+        .querySelector('[data-paragraph-id]')!
+        .getAttribute('data-paragraph-id')!;
+      const at = { paragraphId, offset: 0 };
+      editor.surface!.setSelection({ anchor: at, head: at });
+      const start = performance.now();
+      editor.surface!.type('New ');
+      deliver();
+      await until(() => editor.fontMeasurement().measurer === 'shaped');
+      expect(performance.now() - start).toBeGreaterThanOrEqual(EDIT_PAUSE_MS);
+      expect(container.textContent).toContain('New body');
+      editor.surface!.undo();
+      expect(editor.surface!.session.bodyText()).toBe('body');
+      editor.surface!.redo();
+      expect(editor.surface!.session.bodyText()).toBe('New body');
+    } finally {
+      editor.destroy();
+    }
   });
 
   test('fonts slower than the wait limit still apply after the mount', async () => {

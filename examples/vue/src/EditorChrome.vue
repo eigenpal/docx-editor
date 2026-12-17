@@ -134,7 +134,6 @@
       @change="onFileSelected"
     />
 
-    <DocxEditorFontNotice />
     <DocxEditorFieldUpdateNotice />
 
     <!-- Explains a file that did not open, with an action to try another one. -->
@@ -157,7 +156,6 @@ import {
   DocxEditorMenu,
   DocxEditorToolbar,
   DocxEditorFieldUpdateNotice,
-  DocxEditorFontNotice,
   DocxEditorOpenFailure,
   DocxEditorOpenFailureAction,
   DocxEditorPageSetupDialog,

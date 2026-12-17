@@ -609,9 +609,6 @@ function EditorChrome({
         }}
       />
 
-      {/* A compatibility bar when document fonts render in substitutes. */}
-      <DocxEditor.FontNotice />
-
       {/* Offers a field update when the document asks for one on open. */}
       <DocxEditor.FieldUpdateNotice />
 
@@ -755,10 +752,8 @@ export function ComposedEditorDemo({
   // one. They load in the background: the first paint never waits for 4-8 MB faces, and
   // the document lays out again when they arrive.
   //
-  // The trade is one reflow. Nothing can know the families before the parse, so the
-  // document opens on the fixed measurer and re-paginates when the faces land; the eager
-  // `{ fonts: defaultFonts }` still holds `document` back until fonts settle, at the cost
-  // of all 20 eager faces on every document.
+  // Give the opening page a chance to use its packaged faces before it appears.
+  // Keep the catalog available even when downloads stall.
   const origins = useFonts(packagedFonts(), googleFonts({ cjk: true }), emojiFonts());
   const fonts = useMemo(() => demoFonts(origins), [origins]);
 
@@ -947,6 +942,8 @@ export function ComposedEditorDemo({
                 </>
               ) : null}
             </div>
+            {/* Late font warnings must not move the page under the reader. */}
+            <DocxEditor.FontNotice />
           </DocxEditor.Root>
         )}
       </div>
