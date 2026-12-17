@@ -17,5 +17,8 @@ export function useReviewStableId(suffix: string): string {
   const appContext = instance.appContext;
   const sequence = appCounters.get(appContext) ?? 0;
   appCounters.set(appContext, sequence + 1);
-  return `docx-review-${sequence}-${suffix}`;
+  // Vue 3.5 apps can use a distinct prefix for each editor host on the same page.
+  const prefix = (appContext.config as { idPrefix?: string }).idPrefix;
+  const id = `docx-review-${sequence}-${suffix}`;
+  return prefix ? `${prefix}-${id}` : id;
 }

@@ -158,7 +158,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.",
+      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. You can undo corrections and share them during collaborative editing. Each browser decides whether it uses the run language.",
     docsLink: '/docs/2.x/pro/spellcheck',
   },
   {

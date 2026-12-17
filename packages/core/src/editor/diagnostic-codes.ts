@@ -139,6 +139,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [REFRESH_WRITE_REFUSAL, 'edit.refresh-in-progress'],
   [PREVIEW_WRITE_REFUSAL, 'edit.preview-active'],
   ['invalid note scope id', 'edit.stale-target'],
+  ['the proofing selection changed', 'edit.stale-target'],
   [TRACKED_ONLY_EDITING_REASON, 'edit.tracking-required'],
   [SUGGESTING_IMAGE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],
   [TRACKED_PICTURE_REPLACE_REASON, 'edit.tracked-image-replace-unsupported'],

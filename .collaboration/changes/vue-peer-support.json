@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Vue 3.3 and 3.4 cannot load the adapter or the Pro Vue entry.",
+  "after": "The Vue entries load with the supported peers and expose compatible component types.",
+  "reason": "Control identifiers, event bindings, and declaration builds do not change document operations or the room protocol.",
+  "tests": [
+    "packages/vue/test/runtime-audit.test.ts",
+    "packages/vue/test/chart-pane-markup.test.ts",
+    "packages/pro/src/__tests__/review-stable-id-vue.test.ts",
+    "scripts/check-consumer-install.mjs"
+  ],
+  "changeset": "vue-peer-support",
+  "migration": null
+}

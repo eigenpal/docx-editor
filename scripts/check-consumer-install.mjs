@@ -559,6 +559,64 @@ createApp({ render: () => h(DocxEditor, { modules: [telemetry.module] }) }).moun
   run('npm', ['run', 'build'], { cwd: vueAppDir });
   console.log('Fresh Vue consumer install/build passed.');
 
+  // The Vite app skips library checks. Verify the Vue declarations and named
+  // imports at the peer floor too, without React or collaboration providers.
+  const vuePacks = tarballs.filter((file) =>
+    /^docx-editor\.dev-(core|i18n|pro|vue)-\d/.test(path.basename(file))
+  );
+  if (vuePacks.length !== 4) throw new Error('Missing Vue peer test packages');
+  for (const version of ['3.3.0', '3.4.0', '^3.5.0']) {
+    const cwd = mkdtempSync(path.join(tempRoot, 'vue-peer-'));
+    writeFileSync(path.join(cwd, 'package.json'), '{"private":true,"type":"module"}');
+    run(
+      'npm',
+      ['install', '--ignore-scripts', '--no-audit', '--no-fund', `vue@${version}`, ...vuePacks],
+      { cwd }
+    );
+    const { packages } = JSON.parse(readFileSync(path.join(cwd, 'package-lock.json'), 'utf8'));
+    for (const name of ['vue', '@docx-editor.dev/core', '@docx-editor.dev/vue']) {
+      const copies = Object.keys(packages).filter((key) => key.endsWith(`node_modules/${name}`));
+      if (copies.length !== 1)
+        throw new Error(`Expected one copy of ${name}, got ${copies.length}`);
+    }
+    const probe = `import { DocxEditor, DocxEditorChartPane } from '@docx-editor.dev/vue';
+import { DocxEditorCollaborationRoot } from '@docx-editor.dev/pro/vue';
+if (!DocxEditor || !DocxEditorChartPane || !DocxEditorCollaborationRoot) throw Error('Missing Vue export');
+`;
+    run(process.execPath, ['--input-type=module', '-e', probe], { cwd });
+    writeFileSync(
+      path.join(cwd, 'probe.ts'),
+      probe +
+        `
+type ChartProps = InstanceType<typeof DocxEditorChartPane>['$props'];
+const props: ChartProps = { className: 'chart' };
+// @ts-expect-error The emitted declarations must still enforce the prop type.
+const bad: ChartProps = { className: 42 };
+`
+    );
+    run(
+      process.execPath,
+      [
+        path.join(ROOT, 'node_modules/typescript7/bin/tsc'),
+        '--noEmit',
+        '--strict',
+        '--skipLibCheck',
+        'false',
+        '--target',
+        'ES2022',
+        '--module',
+        'ESNext',
+        '--moduleResolution',
+        'Bundler',
+        'probe.ts',
+      ],
+      { cwd }
+    );
+    console.log(
+      `Vue ${packages['node_modules/vue'].version} runtime and declaration checks passed.`
+    );
+  }
+
   // Next.js renders a client component on the server too, so it resolves every package with
   // the `node` condition, where Vite above takes `browser`. That is how 2.42.0 broke: the
   // Node build of emf-converter 5.0.0 imported the optional `@napi-rs/canvas` addon with no

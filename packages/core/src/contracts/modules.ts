@@ -230,23 +230,40 @@ export interface ProofingHost {
   type(text: string): void;
   /** Delete the model selection, as the Delete key does. */
   deleteSelection(): void;
-  /** Rebuild the painted pages from the document. A write by the browser is not kept. */
-  repaint(): void;
+  /**
+   * Rebuild the painted pages from the document and discard the browser's write.
+   * Pass `'stale-selection'` to report that you cannot verify a correction's target.
+   */
+  repaint(refusal?: 'stale-selection'): void;
   /** Run the handling of one event, and report a refusal that it caused. */
   around(event: Event, run: () => void): void;
   /** Write the model selection into the DOM. `claim` also takes the DOM selection. */
   mirrorSelection(claim?: boolean): void;
-  /** Take up the browser's newest selection now, as before a keyboard command. */
-  adoptPendingSelection(): void;
+  /**
+   * Take up the browser's selection before the next edit. Pass the correction
+   * as `apply` to run it synchronously on a verified range in one paragraph.
+   * The editor reports a refusal if the range is missing or stale.
+   * Move separate `type` or `deleteSelection` calls into the callback.
+   * After a refusal, the host ignores immediate calls to either method until
+   * you adopt a fresh selection or the next microtask runs.
+   * A call without a callback cannot verify a later edit. Do not defer the edit
+   * or use an asynchronous callback. Check the selection again after any wait.
+   */
+  adoptPendingSelection(apply?: () => void): void;
   /** While held, the surface does not read the browser's selection back. */
   holdSelection(hold: boolean): void;
   /** Whether an IME composition is in progress. */
   isComposing(): boolean;
   /**
-   * Whether typed or composed text is still queued, or a paint is still owed. In both cases
-   * the painted text does not match the model, so do not read edits back from it.
+   * Whether queued input or a pending paint makes the selected text unsafe to read back.
+   * A pending text edit in a different paragraph can leave the selected range current.
+   * Call during the input event, after you inspect the DOM changes and before you move
+   * the selection. The host checks the live browser caret when a layout is pending.
+   * If the browser puts the replacement directly under the pages, pass the original
+   * run's range with the smaller offset first. Verify both offsets and the exact text
+   * from the DOM changes. The caret must be collapsed at the end of the replacement.
    */
-  typingPending(): boolean;
+  typingPending(removedRun?: ProofingSelection): boolean;
   /**
    * The text that the pages show for a paragraph, read from its painted spans, or null when
    * the paragraph is not painted. `anchor` picks the copy of a repeated paragraph.

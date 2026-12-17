@@ -38,8 +38,17 @@ export function bindSurfaceProofingFocus(
   let gestureFocused = false;
   let armed = false;
   let disposed = false;
+  // The DOM caret can advance before the model commits the first syllable to w:t
+  // (CT_Text, ECMA-376 Part 1 §17.3.3.31). A delayed mirror would move it back.
+  // Keep the refresh only until the first input, even if composition already ended.
+  let cancelRefresh: (() => void) | undefined;
+  const stopRefresh = (): void => {
+    cancelRefresh?.();
+    cancelRefresh = undefined;
+  };
 
   const onFocus = (): void => {
+    stopRefresh();
     gestureFocused = armed;
     if (!armed) return;
     armed = false;
@@ -50,7 +59,9 @@ export function bindSurfaceProofingFocus(
     // and inside the `focus` event it is not complete yet. So after the press, write the
     // selection again as a change: drop the range, then write the model selection.
     const view = pagesLayer.ownerDocument.defaultView;
-    view?.setTimeout(() => {
+    if (!view) return;
+    const timer = view.setTimeout(() => {
+      cancelRefresh = undefined;
       const hostDocument = pagesLayer.ownerDocument;
       if (disposed || !gestureFocused || hostDocument.activeElement !== pagesLayer) return;
       // The first syllable can arrive before this task. Its native range can
@@ -60,8 +71,10 @@ export function bindSurfaceProofingFocus(
       hostDocument.getSelection()?.removeAllRanges();
       host.mirrorSelection(true);
     }, 0);
+    cancelRefresh = () => view.clearTimeout(timer);
   };
   const onBlur = (): void => {
+    stopRefresh();
     gestureFocused = false;
   };
   const onSelectStart = (event: Event): void => {
@@ -89,6 +102,8 @@ export function bindSurfaceProofingFocus(
     guardSelection = true;
   };
 
+  const inputEvents = ['compositionstart', 'beforeinput', 'input'] as const;
+  for (const type of inputEvents) pagesLayer.addEventListener(type, stopRefresh, true);
   pagesLayer.addEventListener('mousedown', onMouseDown, true);
   pagesLayer.addEventListener('focus', onFocus);
   pagesLayer.addEventListener('blur', onBlur);
@@ -109,6 +124,8 @@ export function bindSurfaceProofingFocus(
     },
     dispose() {
       disposed = true;
+      stopRefresh();
+      for (const type of inputEvents) pagesLayer.removeEventListener(type, stopRefresh, true);
       pagesLayer.removeEventListener('mousedown', onMouseDown, true);
       pagesLayer.removeEventListener('focus', onFocus);
       pagesLayer.removeEventListener('blur', onBlur);

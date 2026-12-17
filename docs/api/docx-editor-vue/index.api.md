@@ -309,7 +309,7 @@ export { ChartFormat }
 export { ChartFormatChange }
 
 // @public
-export const ChartInsert: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ChartInsert: vue.DefineComponent<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -322,7 +322,7 @@ export const ChartInsert: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -335,11 +335,11 @@ export const ChartInsert: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface ChartInsertPartComponent {
@@ -412,7 +412,7 @@ export { ColorPick }
 
 // @public
 export const ColorPicker: {
-    Content: vue.DefineComponent<vue.ExtractPropTypes<{
+    Content: vue.DefineComponent<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -429,7 +429,7 @@ export const ColorPicker: {
             default: boolean;
             type: BooleanConstructor;
         };
-    }>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -446,40 +446,40 @@ export const ColorPicker: {
             default: boolean;
             type: BooleanConstructor;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         className: string;
         container: Element | null;
         hexInput: boolean;
         inline: boolean;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    Grid: vue.DefineComponent<{}, () => vue_jsx_runtime.JSX.Element[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    HexInput: vue.DefineComponent<vue.ExtractPropTypes<{
+    }, {}>;
+    Grid: vue.DefineComponent<{}, () => vue_jsx_runtime.JSX.Element[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
+    HexInput: vue.DefineComponent<{
         className: {
             default: undefined;
             type: StringConstructor;
         };
-    }>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         className: string;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    NoColor: vue.DefineComponent<vue.ExtractPropTypes<{
+    }, {}>;
+    NoColor: vue.DefineComponent<{
         className: {
             default: undefined;
             type: StringConstructor;
         };
-    }>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         className: string;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    Root: vue.DefineComponent<vue.ExtractPropTypes<{
+    }, {}>;
+    Root: vue.DefineComponent<{
         asChild: {
             default: boolean;
             type: BooleanConstructor;
@@ -520,7 +520,7 @@ export const ColorPicker: {
             default: null;
             type: PropType<ColorPickerValue>;
         };
-    }>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         asChild: {
             default: boolean;
             type: BooleanConstructor;
@@ -561,7 +561,7 @@ export const ColorPicker: {
             default: null;
             type: PropType<ColorPickerValue>;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         asChild: boolean;
         automaticHex: string;
         className: string;
@@ -571,8 +571,8 @@ export const ColorPicker: {
         open: boolean | undefined;
         themeHexes: readonly string[];
         value: ColorPickerValue;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    Swatch: vue.DefineComponent<vue.ExtractPropTypes<{
+    }, {}>;
+    Swatch: vue.DefineComponent<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -585,7 +585,7 @@ export const ColorPicker: {
             required: true;
             type: PropType<ColorPick>;
         };
-    }>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -598,11 +598,11 @@ export const ColorPicker: {
             required: true;
             type: PropType<ColorPick>;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         className: string;
         hex: string;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
-    Trigger: vue.DefineComponent<vue.ExtractPropTypes<{
+    }, {}>;
+    Trigger: vue.DefineComponent<{
         asChild: {
             default: boolean;
             type: BooleanConstructor;
@@ -611,7 +611,7 @@ export const ColorPicker: {
             default: undefined;
             type: StringConstructor;
         };
-    }>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+    }, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
         asChild: {
             default: boolean;
             type: BooleanConstructor;
@@ -620,10 +620,10 @@ export const ColorPicker: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, {
+    }>>, {
         asChild: boolean;
         className: string;
-    }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+    }, {}>;
 };
 
 // @public
@@ -815,7 +815,7 @@ export interface ContextMenuAnchor {
 
 // @public
 export const ContextMenuCellsSubmenu: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         hidden: {
             default: undefined;
             type: BooleanConstructor;
@@ -824,12 +824,21 @@ export const ContextMenuCellsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>>, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>>;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -845,7 +854,7 @@ export const ContextMenuCellsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
@@ -863,33 +872,33 @@ export const ContextMenuCellsSubmenu: {
         default: undefined;
         type: PropType<ReadonlyMap<string, VNode>>;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     hidden: boolean;
     overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>>;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "table.cells";
 };
 
 // @public (undocumented)
-export const ContextMenuCellVerticalAlignment: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ContextMenuCellVerticalAlignment: vue.DefineComponent<{
     hidden: {
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     hidden: {
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export const ContextMenuColumnsSubmenu: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         hidden: {
             default: undefined;
             type: BooleanConstructor;
@@ -898,12 +907,21 @@ export const ContextMenuColumnsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>>, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>>;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -919,7 +937,7 @@ export const ContextMenuColumnsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
@@ -937,12 +955,12 @@ export const ContextMenuColumnsSubmenu: {
         default: undefined;
         type: PropType<ReadonlyMap<string, VNode>>;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     hidden: boolean;
     overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>>;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "table.columns";
 };
 
@@ -978,7 +996,7 @@ export interface ContextMenuContextValue {
 
 // @public
 export const ContextMenuContinueNumbering: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -999,7 +1017,28 @@ export const ContextMenuContinueNumbering: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1007,7 +1046,7 @@ export const ContextMenuContinueNumbering: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1035,7 +1074,7 @@ export const ContextMenuContinueNumbering: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1068,7 +1107,7 @@ export const ContextMenuContinueNumbering: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1076,13 +1115,13 @@ export const ContextMenuContinueNumbering: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuCopy: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1103,7 +1142,28 @@ export const ContextMenuCopy: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1111,7 +1171,7 @@ export const ContextMenuCopy: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1139,7 +1199,7 @@ export const ContextMenuCopy: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1172,7 +1232,7 @@ export const ContextMenuCopy: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1180,13 +1240,13 @@ export const ContextMenuCopy: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuCopyFormatting: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1207,7 +1267,28 @@ export const ContextMenuCopyFormatting: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1215,7 +1296,7 @@ export const ContextMenuCopyFormatting: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1243,7 +1324,7 @@ export const ContextMenuCopyFormatting: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1276,7 +1357,7 @@ export const ContextMenuCopyFormatting: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1284,13 +1365,13 @@ export const ContextMenuCopyFormatting: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuCut: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1311,7 +1392,28 @@ export const ContextMenuCut: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1319,7 +1421,7 @@ export const ContextMenuCut: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1347,7 +1449,7 @@ export const ContextMenuCut: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1380,7 +1482,7 @@ export const ContextMenuCut: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1388,13 +1490,13 @@ export const ContextMenuCut: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuDelete: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1415,7 +1517,28 @@ export const ContextMenuDelete: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1423,7 +1546,7 @@ export const ContextMenuDelete: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1451,7 +1574,7 @@ export const ContextMenuDelete: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1484,7 +1607,7 @@ export const ContextMenuDelete: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -1492,13 +1615,13 @@ export const ContextMenuDelete: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuDeleteTable: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1519,7 +1642,28 @@ export const ContextMenuDeleteTable: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1527,7 +1671,7 @@ export const ContextMenuDeleteTable: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1555,7 +1699,7 @@ export const ContextMenuDeleteTable: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1588,7 +1732,7 @@ export const ContextMenuDeleteTable: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -1596,13 +1740,13 @@ export const ContextMenuDeleteTable: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuDeleteTableColumn: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1623,7 +1767,28 @@ export const ContextMenuDeleteTableColumn: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1631,7 +1796,7 @@ export const ContextMenuDeleteTableColumn: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1659,7 +1824,7 @@ export const ContextMenuDeleteTableColumn: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1692,7 +1857,7 @@ export const ContextMenuDeleteTableColumn: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -1700,13 +1865,13 @@ export const ContextMenuDeleteTableColumn: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuDeleteTableRow: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1727,7 +1892,28 @@ export const ContextMenuDeleteTableRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1735,7 +1921,7 @@ export const ContextMenuDeleteTableRow: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1763,7 +1949,7 @@ export const ContextMenuDeleteTableRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1796,7 +1982,7 @@ export const ContextMenuDeleteTableRow: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -1804,13 +1990,13 @@ export const ContextMenuDeleteTableRow: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuInsertColumnLeft: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1831,7 +2017,28 @@ export const ContextMenuInsertColumnLeft: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1839,7 +2046,7 @@ export const ContextMenuInsertColumnLeft: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1867,7 +2074,7 @@ export const ContextMenuInsertColumnLeft: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1900,7 +2107,7 @@ export const ContextMenuInsertColumnLeft: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -1908,13 +2115,13 @@ export const ContextMenuInsertColumnLeft: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuInsertColumnRight: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -1935,7 +2142,28 @@ export const ContextMenuInsertColumnRight: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -1943,7 +2171,7 @@ export const ContextMenuInsertColumnRight: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -1971,7 +2199,7 @@ export const ContextMenuInsertColumnRight: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2004,7 +2232,7 @@ export const ContextMenuInsertColumnRight: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2012,13 +2240,13 @@ export const ContextMenuInsertColumnRight: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuInsertPageBreak: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2039,7 +2267,28 @@ export const ContextMenuInsertPageBreak: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -2047,7 +2296,7 @@ export const ContextMenuInsertPageBreak: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2075,7 +2324,7 @@ export const ContextMenuInsertPageBreak: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -2108,7 +2357,7 @@ export const ContextMenuInsertPageBreak: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -2116,13 +2365,13 @@ export const ContextMenuInsertPageBreak: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuInsertRowAbove: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2143,7 +2392,28 @@ export const ContextMenuInsertRowAbove: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2151,7 +2421,7 @@ export const ContextMenuInsertRowAbove: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2179,7 +2449,7 @@ export const ContextMenuInsertRowAbove: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2212,7 +2482,7 @@ export const ContextMenuInsertRowAbove: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2220,13 +2490,13 @@ export const ContextMenuInsertRowAbove: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuInsertRowBelow: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2247,7 +2517,28 @@ export const ContextMenuInsertRowBelow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2255,7 +2546,7 @@ export const ContextMenuInsertRowBelow: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2283,7 +2574,7 @@ export const ContextMenuInsertRowBelow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2316,7 +2607,7 @@ export const ContextMenuInsertRowBelow: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2324,12 +2615,12 @@ export const ContextMenuInsertRowBelow: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
-export const ContextMenuItem: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ContextMenuItem: vue.DefineComponent<{
     active: {
         default: undefined;
         type: BooleanConstructor;
@@ -2362,9 +2653,9 @@ export const ContextMenuItem: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     active: {
         default: undefined;
         type: BooleanConstructor;
@@ -2397,7 +2688,7 @@ export const ContextMenuItem: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     active: boolean;
     className: string;
     disabled: boolean;
@@ -2407,7 +2698,7 @@ export const ContextMenuItem: vue.DefineComponent<vue.ExtractPropTypes<{
     }>;
     onSelect: () => void;
     shortcut: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface ContextMenuItemProps {
@@ -2431,7 +2722,7 @@ export interface ContextMenuItemProps {
 
 // @public
 export const ContextMenuMergeCells: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2452,7 +2743,28 @@ export const ContextMenuMergeCells: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2460,7 +2772,7 @@ export const ContextMenuMergeCells: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2488,7 +2800,7 @@ export const ContextMenuMergeCells: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2521,7 +2833,7 @@ export const ContextMenuMergeCells: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2529,13 +2841,13 @@ export const ContextMenuMergeCells: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuMoveColumnLeft: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2556,7 +2868,28 @@ export const ContextMenuMoveColumnLeft: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2564,7 +2897,7 @@ export const ContextMenuMoveColumnLeft: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2592,7 +2925,7 @@ export const ContextMenuMoveColumnLeft: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2625,7 +2958,7 @@ export const ContextMenuMoveColumnLeft: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2633,13 +2966,13 @@ export const ContextMenuMoveColumnLeft: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuMoveColumnRight: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2660,7 +2993,28 @@ export const ContextMenuMoveColumnRight: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2668,7 +3022,7 @@ export const ContextMenuMoveColumnRight: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2696,7 +3050,7 @@ export const ContextMenuMoveColumnRight: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2729,7 +3083,7 @@ export const ContextMenuMoveColumnRight: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2737,13 +3091,13 @@ export const ContextMenuMoveColumnRight: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuMoveRowDown: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2764,7 +3118,28 @@ export const ContextMenuMoveRowDown: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2772,7 +3147,7 @@ export const ContextMenuMoveRowDown: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2800,7 +3175,7 @@ export const ContextMenuMoveRowDown: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2833,7 +3208,7 @@ export const ContextMenuMoveRowDown: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2841,13 +3216,13 @@ export const ContextMenuMoveRowDown: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuMoveRowUp: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2868,7 +3243,28 @@ export const ContextMenuMoveRowUp: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2876,7 +3272,7 @@ export const ContextMenuMoveRowUp: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2904,7 +3300,7 @@ export const ContextMenuMoveRowUp: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -2937,7 +3333,7 @@ export const ContextMenuMoveRowUp: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -2945,13 +3341,13 @@ export const ContextMenuMoveRowUp: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuParagraph: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -2968,14 +3364,31 @@ export const ContextMenuParagraph: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -2999,7 +3412,7 @@ export const ContextMenuParagraph: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3027,19 +3440,19 @@ export const ContextMenuParagraph: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
-export const ContextMenuPaste: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ContextMenuPaste: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -3060,7 +3473,7 @@ export const ContextMenuPaste: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -3081,7 +3494,7 @@ export const ContextMenuPaste: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3089,11 +3502,11 @@ export const ContextMenuPaste: vue.DefineComponent<vue.ExtractPropTypes<{
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export const ContextMenuPasteFormatting: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3114,7 +3527,28 @@ export const ContextMenuPasteFormatting: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3122,7 +3556,7 @@ export const ContextMenuPasteFormatting: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3150,7 +3584,7 @@ export const ContextMenuPasteFormatting: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3183,7 +3617,7 @@ export const ContextMenuPasteFormatting: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3191,12 +3625,12 @@ export const ContextMenuPasteFormatting: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
-export const ContextMenuPasteWithoutFormatting: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ContextMenuPasteWithoutFormatting: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -3217,7 +3651,7 @@ export const ContextMenuPasteWithoutFormatting: vue.DefineComponent<vue.ExtractP
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -3238,7 +3672,7 @@ export const ContextMenuPasteWithoutFormatting: vue.DefineComponent<vue.ExtractP
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3246,11 +3680,11 @@ export const ContextMenuPasteWithoutFormatting: vue.DefineComponent<vue.ExtractP
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export const ContextMenuRefreshToc: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3267,14 +3701,31 @@ export const ContextMenuRefreshToc: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3298,7 +3749,7 @@ export const ContextMenuRefreshToc: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3326,20 +3777,20 @@ export const ContextMenuRefreshToc: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public (undocumented)
 export const ContextMenuRefreshTocPageNumbers: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3356,14 +3807,31 @@ export const ContextMenuRefreshTocPageNumbers: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3387,7 +3855,7 @@ export const ContextMenuRefreshTocPageNumbers: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3415,20 +3883,20 @@ export const ContextMenuRefreshTocPageNumbers: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuRemoveSectionBreak: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3445,14 +3913,31 @@ export const ContextMenuRemoveSectionBreak: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3476,7 +3961,7 @@ export const ContextMenuRemoveSectionBreak: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3504,20 +3989,20 @@ export const ContextMenuRemoveSectionBreak: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: 'section.removeBreak';
 };
 
 // @public (undocumented)
 export const ContextMenuRemoveToc: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3534,14 +4019,31 @@ export const ContextMenuRemoveToc: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3565,7 +4067,7 @@ export const ContextMenuRemoveToc: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3593,20 +4095,20 @@ export const ContextMenuRemoveToc: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuRepeatHeaderRow: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3627,7 +4129,28 @@ export const ContextMenuRepeatHeaderRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -3635,7 +4158,7 @@ export const ContextMenuRepeatHeaderRow: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3663,7 +4186,7 @@ export const ContextMenuRepeatHeaderRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -3696,7 +4219,7 @@ export const ContextMenuRepeatHeaderRow: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -3704,13 +4227,13 @@ export const ContextMenuRepeatHeaderRow: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuRestartNumbering: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3731,7 +4254,28 @@ export const ContextMenuRestartNumbering: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3739,7 +4283,7 @@ export const ContextMenuRestartNumbering: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3767,7 +4311,7 @@ export const ContextMenuRestartNumbering: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3800,7 +4344,7 @@ export const ContextMenuRestartNumbering: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3808,13 +4352,13 @@ export const ContextMenuRestartNumbering: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuRowsSubmenu: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         hidden: {
             default: undefined;
             type: BooleanConstructor;
@@ -3823,12 +4367,21 @@ export const ContextMenuRowsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>>, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>>;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3844,7 +4397,7 @@ export const ContextMenuRowsSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
@@ -3862,18 +4415,18 @@ export const ContextMenuRowsSubmenu: {
         default: undefined;
         type: PropType<ReadonlyMap<string, VNode>>;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     hidden: boolean;
     overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>>;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "table.rows";
 };
 
 // @public
 export const ContextMenuSectionBreakType: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3890,14 +4443,31 @@ export const ContextMenuSectionBreakType: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -3921,7 +4491,7 @@ export const ContextMenuSectionBreakType: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3949,20 +4519,20 @@ export const ContextMenuSectionBreakType: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: 'section.breakType';
 };
 
 // @public (undocumented)
 export const ContextMenuSelectAll: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -3983,7 +4553,28 @@ export const ContextMenuSelectAll: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -3991,7 +4582,7 @@ export const ContextMenuSelectAll: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4019,7 +4610,7 @@ export const ContextMenuSelectAll: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4052,7 +4643,7 @@ export const ContextMenuSelectAll: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4060,13 +4651,13 @@ export const ContextMenuSelectAll: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSelectCell: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4087,7 +4678,28 @@ export const ContextMenuSelectCell: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4095,7 +4707,7 @@ export const ContextMenuSelectCell: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4123,7 +4735,7 @@ export const ContextMenuSelectCell: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4156,7 +4768,7 @@ export const ContextMenuSelectCell: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -4164,13 +4776,13 @@ export const ContextMenuSelectCell: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSelectColumn: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4191,7 +4803,28 @@ export const ContextMenuSelectColumn: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4199,7 +4832,7 @@ export const ContextMenuSelectColumn: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4227,7 +4860,7 @@ export const ContextMenuSelectColumn: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4260,7 +4893,7 @@ export const ContextMenuSelectColumn: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -4268,13 +4901,13 @@ export const ContextMenuSelectColumn: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSelectRow: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4295,7 +4928,28 @@ export const ContextMenuSelectRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4303,7 +4957,7 @@ export const ContextMenuSelectRow: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4331,7 +4985,7 @@ export const ContextMenuSelectRow: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4364,7 +5018,7 @@ export const ContextMenuSelectRow: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -4372,13 +5026,13 @@ export const ContextMenuSelectRow: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSelectSubmenu: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         hidden: {
             default: undefined;
             type: BooleanConstructor;
@@ -4387,12 +5041,21 @@ export const ContextMenuSelectSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        overrides: {
+            default: undefined;
+            type: PropType<ReadonlyMap<string, VNode>>;
+        };
+    }>>, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>>;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4408,7 +5071,7 @@ export const ContextMenuSelectSubmenu: {
             default: undefined;
             type: PropType<ReadonlyMap<string, VNode>>;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         hidden: boolean;
         overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
@@ -4426,18 +5089,18 @@ export const ContextMenuSelectSubmenu: {
         default: undefined;
         type: PropType<ReadonlyMap<string, VNode>>;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     hidden: boolean;
     overrides: ReadonlyMap<string, VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>>;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "table.select";
 };
 
 // @public
 export const ContextMenuSelectTable: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4458,7 +5121,28 @@ export const ContextMenuSelectTable: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        destructive: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4466,7 +5150,7 @@ export const ContextMenuSelectTable: {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4494,7 +5178,7 @@ export const ContextMenuSelectTable: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         destructive: boolean;
         hidden: boolean;
@@ -4527,7 +5211,7 @@ export const ContextMenuSelectTable: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     destructive: boolean;
     hidden: boolean;
@@ -4535,13 +5219,13 @@ export const ContextMenuSelectTable: {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSetNumberingValue: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4558,14 +5242,31 @@ export const ContextMenuSetNumberingValue: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4589,7 +5290,7 @@ export const ContextMenuSetNumberingValue: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4617,20 +5318,20 @@ export const ContextMenuSetNumberingValue: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuSplitCell: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4647,14 +5348,31 @@ export const ContextMenuSplitCell: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
             [key: string]: any;
         }>;
         labelKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4678,7 +5396,7 @@ export const ContextMenuSplitCell: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4706,37 +5424,37 @@ export const ContextMenuSplitCell: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>;
     labelKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: string;
 };
 
 // @public
 export const ContextMenuStart: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<{}> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
-    }>[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {}, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }>[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{}>>, {}, true, {}, {}, {
         B: {};
         C: {};
         D: {};
         Defaults: {};
         M: {};
         P: {};
-    }, Readonly<{}> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }, Readonly<vue.ExtractPropTypes<{}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }>[], {}, {}, {}, {}>;
     __isFragment?: never;
     __isTeleport?: never;
     __isSuspense?: never;
-} & vue.ComponentOptionsBase<Readonly<{}> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}>[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRowPlacement: 'start';
 };
 
@@ -4754,7 +5472,7 @@ export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
 
 // @public
 export const ContextMenuUpdateAllFields: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4775,7 +5493,28 @@ export const ContextMenuUpdateAllFields: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4783,7 +5522,7 @@ export const ContextMenuUpdateAllFields: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4811,7 +5550,7 @@ export const ContextMenuUpdateAllFields: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4844,7 +5583,7 @@ export const ContextMenuUpdateAllFields: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4852,13 +5591,13 @@ export const ContextMenuUpdateAllFields: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "field.updateAll";
 };
 
 // @public
 export const ContextMenuUpdateField: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -4879,7 +5618,28 @@ export const ContextMenuUpdateField: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        icon: {
+            default: undefined;
+            type: PropType<VNode>;
+        };
+        labelKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        shortcutKey: {
+            default: undefined;
+            type: StringConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4887,7 +5647,7 @@ export const ContextMenuUpdateField: {
         }>;
         labelKey: string;
         shortcutKey: string;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -4915,7 +5675,7 @@ export const ContextMenuUpdateField: {
             default: undefined;
             type: StringConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
         icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4948,7 +5708,7 @@ export const ContextMenuUpdateField: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
     icon: VNode<vue.RendererNode, vue.RendererElement, {
@@ -4956,7 +5716,7 @@ export const ContextMenuUpdateField: {
     }>;
     labelKey: string;
     shortcutKey: string;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxRow: "field.update";
 };
 
@@ -5021,7 +5781,7 @@ export interface DialogPartProps {
 }
 
 // @public @deprecated (undocumented)
-export const DocumentName: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocumentName: vue.DefineComponent<{
     onChange: {
         default: undefined;
         type: PropType<(value: string) => void>;
@@ -5030,9 +5790,9 @@ export const DocumentName: vue.DefineComponent<vue.ExtractPropTypes<{
         default: string;
         type: StringConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     onChange: {
         default: undefined;
         type: PropType<(value: string) => void>;
@@ -5041,17 +5801,17 @@ export const DocumentName: vue.DefineComponent<vue.ExtractPropTypes<{
         default: string;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     onChange: (value: string) => void;
     value: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 export { DocumentOpenFailure }
 
 export { DocumentOpenFailureReason }
 
 // @public (undocumented)
-export const DocumentOutline: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocumentOutline: vue.DefineComponent<{
     headings: {
         required: true;
         type: PropType<readonly OutlineHeading_2[]>;
@@ -5076,9 +5836,9 @@ export const DocumentOutline: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     headings: {
         required: true;
         type: PropType<readonly OutlineHeading_2[]>;
@@ -5103,11 +5863,11 @@ export const DocumentOutline: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     leftOffset: number;
     scrollLeft: number;
     topOffset: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 export { DocumentRefresh }
 
@@ -5146,7 +5906,7 @@ export interface DocxEditorAuthorStyleProps extends RevisionAuthorStyle {
 
 // @public
 export const DocxEditorBookmarkDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         readonly children: PropType<DocxEditorChildren>;
         readonly className: {
             readonly default: undefined;
@@ -5165,12 +5925,31 @@ export const DocxEditorBookmarkDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
-    }> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>>, {
         readonly className: string;
         readonly preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -5196,7 +5975,7 @@ export const DocxEditorBookmarkDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }> | null, {}, {}, {}, {
         readonly className: string;
@@ -5224,12 +6003,12 @@ export const DocxEditorBookmarkDialog: {
         readonly type: BooleanConstructor;
     };
     readonly style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     readonly className: string;
     readonly preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -5253,7 +6032,7 @@ export interface DocxEditorBookmarkDialogProps extends DialogCustomizationProps 
 }
 
 // @public
-export const DocxEditorChartAxes: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartAxes: ObjectPartComponent<vue.DefineComponent<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5278,7 +6057,7 @@ export const DocxEditorChartAxes: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5303,17 +6082,17 @@ export const DocxEditorChartAxes: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly asChild: boolean;
     readonly className: string;
     readonly hidden: boolean;
     readonly icon: DocxEditorChildren;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.axes">;
+}, {}>, "chart.axes">;
 
 // @public
-export const DocxEditorChartCategoryAxisTitle: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartCategoryAxisTitle: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5330,7 +6109,7 @@ export const DocxEditorChartCategoryAxisTitle: ObjectPartComponent<vue.DefineCom
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5347,15 +6126,15 @@ export const DocxEditorChartCategoryAxisTitle: ObjectPartComponent<vue.DefineCom
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.categoryAxisTitle">;
+}, {}>, "chart.categoryAxisTitle">;
 
 // @public
-export const DocxEditorChartData: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartData: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5372,7 +6151,7 @@ export const DocxEditorChartData: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5389,15 +6168,15 @@ export const DocxEditorChartData: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.data">;
+}, {}>, "chart.data">;
 
 // @public
-export const DocxEditorChartDataLabels: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartDataLabels: ObjectPartComponent<vue.DefineComponent<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5422,7 +6201,7 @@ export const DocxEditorChartDataLabels: ObjectPartComponent<vue.DefineComponent<
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5447,17 +6226,17 @@ export const DocxEditorChartDataLabels: ObjectPartComponent<vue.DefineComponent<
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly asChild: boolean;
     readonly className: string;
     readonly hidden: boolean;
     readonly icon: DocxEditorChildren;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.dataLabels">;
+}, {}>, "chart.dataLabels">;
 
 // @public
-export const DocxEditorChartGridlines: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartGridlines: ObjectPartComponent<vue.DefineComponent<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5482,7 +6261,7 @@ export const DocxEditorChartGridlines: ObjectPartComponent<vue.DefineComponent<v
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -5507,17 +6286,17 @@ export const DocxEditorChartGridlines: ObjectPartComponent<vue.DefineComponent<v
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly asChild: boolean;
     readonly className: string;
     readonly hidden: boolean;
     readonly icon: DocxEditorChildren;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.gridlines">;
+}, {}>, "chart.gridlines">;
 
 // @public
-export const DocxEditorChartLegend: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartLegend: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5534,7 +6313,7 @@ export const DocxEditorChartLegend: ObjectPartComponent<vue.DefineComponent<vue.
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5551,27 +6330,27 @@ export const DocxEditorChartLegend: ObjectPartComponent<vue.DefineComponent<vue.
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.legend">;
+}, {}>, "chart.legend">;
 
 // @public
-export const DocxEditorChartPane: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartPane: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorChartPaneProps {
@@ -5579,7 +6358,7 @@ export interface DocxEditorChartPaneProps {
 }
 
 // @public
-export const DocxEditorChartSeriesColors: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartSeriesColors: ObjectPartComponent<vue.DefineComponent<{
     className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5600,7 +6379,7 @@ export const DocxEditorChartSeriesColors: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue.VNodeChild, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue.VNodeChild, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5621,16 +6400,16 @@ export const DocxEditorChartSeriesColors: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     hidden: boolean;
     index: number;
     label: string;
     variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.seriesColor">;
+}, {}>, "chart.seriesColor">;
 
 // @public
-export const DocxEditorChartTitle: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartTitle: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5647,7 +6426,7 @@ export const DocxEditorChartTitle: ObjectPartComponent<vue.DefineComponent<vue.E
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => void | string | number | boolean | vue_jsx_runtime.JSX.Element | vue.VNodeArrayChildren | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => void | string | number | boolean | vue_jsx_runtime.JSX.Element | vue.VNodeArrayChildren | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5664,15 +6443,15 @@ export const DocxEditorChartTitle: ObjectPartComponent<vue.DefineComponent<vue.E
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.title">;
+}, {}>, "chart.title">;
 
 // @public
-export const DocxEditorChartType: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartType: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5689,7 +6468,7 @@ export const DocxEditorChartType: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5706,15 +6485,15 @@ export const DocxEditorChartType: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.type">;
+}, {}>, "chart.type">;
 
 // @public
-export const DocxEditorChartValueAxisTitle: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorChartValueAxisTitle: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5731,7 +6510,7 @@ export const DocxEditorChartValueAxisTitle: ObjectPartComponent<vue.DefineCompon
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -5748,22 +6527,22 @@ export const DocxEditorChartValueAxisTitle: ObjectPartComponent<vue.DefineCompon
         readonly default: undefined;
         readonly type: PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "chart.valueAxisTitle">;
+}, {}>, "chart.valueAxisTitle">;
 
 // @public
 export type DocxEditorChildren = VNode;
 
 // @public (undocumented)
-export const DocxEditorColorByChangeType: vue.DefineComponent<{}, () => null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+export const DocxEditorColorByChangeType: vue.DefineComponent<{}, () => null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public
 export const DocxEditorCompareDocumentsDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: StringConstructor;
         preset: {
@@ -5775,10 +6554,22 @@ export const DocxEditorCompareDocumentsDialog: {
             type: PropType<CompareDocumentsDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: StringConstructor;
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        session: {
+            default: null;
+            type: PropType<CompareDocumentsDialogSession | null>;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         preset: boolean;
         session: CompareDocumentsDialogSession | null;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -5797,7 +6588,7 @@ export const DocxEditorCompareDocumentsDialog: {
             type: PropType<CompareDocumentsDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         preset: boolean;
         session: CompareDocumentsDialogSession | null;
     }>;
@@ -5816,10 +6607,10 @@ export const DocxEditorCompareDocumentsDialog: {
         type: PropType<CompareDocumentsDialogSession | null>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     preset: boolean;
     session: CompareDocumentsDialogSession | null;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -5841,7 +6632,7 @@ export interface DocxEditorCompareDocumentsDialogProps extends DialogCustomizati
 }
 
 // @public (undocumented)
-export const DocxEditorContent: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorContent: vue.DefineComponent<{
     class: {
         default: undefined;
         type: StringConstructor;
@@ -5850,9 +6641,9 @@ export const DocxEditorContent: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     class: {
         default: undefined;
         type: StringConstructor;
@@ -5861,10 +6652,10 @@ export const DocxEditorContent: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     class: string;
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export const DocxEditorContentControl: DocxEditorContentControlNamespace;
@@ -5978,7 +6769,7 @@ export interface DocxEditorContentProps {
 }
 
 // @public (undocumented)
-export const DocxEditorContextMenu: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorContextMenu: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -5999,9 +6790,9 @@ export const DocxEditorContextMenu: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ToolbarTranslate>;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6022,13 +6813,13 @@ export const DocxEditorContextMenu: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ToolbarTranslate>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     disabled: boolean;
     onOpenChange: (open: boolean) => void;
     preset: boolean;
     t: ToolbarTranslate;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface DocxEditorContextMenuNamespace {
@@ -6142,7 +6933,7 @@ export interface DocxEditorContextMenuProps {
 }
 
 // @public
-export const DocxEditorDeleteCellsDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorDeleteCellsDialog: vue.DefineComponent<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     session: {
@@ -6150,7 +6941,7 @@ export const DocxEditorDeleteCellsDialog: vue.DefineComponent<vue.ExtractPropTyp
         type: PropType<DeleteCellsSession>;
     };
     style: PropType<CSSProperties>;
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     session: {
@@ -6158,7 +6949,7 @@ export const DocxEditorDeleteCellsDialog: vue.DefineComponent<vue.ExtractPropTyp
         type: PropType<DeleteCellsSession>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorDeleteCellsDialogProps {
@@ -6171,7 +6962,7 @@ export interface DocxEditorDeleteCellsDialogProps {
 }
 
 // @public (undocumented)
-export const DocxEditorDocumentOutline: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorDocumentOutline: vue.DefineComponent<{
     leftOffset: {
         default: undefined;
         type: NumberConstructor;
@@ -6184,9 +6975,9 @@ export const DocxEditorDocumentOutline: vue.DefineComponent<vue.ExtractPropTypes
         default: number;
         type: NumberConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     leftOffset: {
         default: undefined;
         type: NumberConstructor;
@@ -6199,11 +6990,11 @@ export const DocxEditorDocumentOutline: vue.DefineComponent<vue.ExtractPropTypes
         default: number;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     leftOffset: number;
     onClose: () => void;
     topOffset: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorDocumentOutlineProps {
@@ -6218,10 +7009,10 @@ export interface DocxEditorDocumentOutlineProps {
 // @public
 export const DocxEditorEquation: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public
-export const DocxEditorExportDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorExportDialog: vue.DefineComponent<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     error: {
@@ -6245,7 +7036,7 @@ export const DocxEditorExportDialog: vue.DefineComponent<vue.ExtractPropTypes<{
         type: BooleanConstructor;
     };
     style: PropType<CSSProperties>;
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     error: {
@@ -6269,7 +7060,7 @@ export const DocxEditorExportDialog: vue.DefineComponent<vue.ExtractPropTypes<{
         type: BooleanConstructor;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorExportDialogProps {
@@ -6284,7 +7075,7 @@ export interface DocxEditorExportDialogProps {
 }
 
 // @public
-export const DocxEditorFieldUpdateNotice: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorFieldUpdateNotice: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6297,9 +7088,9 @@ export const DocxEditorFieldUpdateNotice: vue.DefineComponent<vue.ExtractPropTyp
         default: undefined;
         type: PropType<TFunction>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6312,11 +7103,11 @@ export const DocxEditorFieldUpdateNotice: vue.DefineComponent<vue.ExtractPropTyp
         default: undefined;
         type: PropType<TFunction>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
     t: TFunction;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorFieldUpdateNoticeProps {
@@ -6326,7 +7117,7 @@ export interface DocxEditorFieldUpdateNoticeProps {
 }
 
 // @public
-export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorFontNotice: vue.DefineComponent<{
     children: {
         default: undefined;
         type: PropType<DocxEditorFontNoticeProps['children']>;
@@ -6347,9 +7138,9 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<TFunction>;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[] | DocxEditorChildren | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>[] | DocxEditorChildren | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: {
         default: undefined;
         type: PropType<DocxEditorFontNoticeProps['children']>;
@@ -6370,7 +7161,7 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<TFunction>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     children: ((context: DocxEditorFontNoticeContext) => DocxEditorChildren) | undefined;
     className: string;
     fontAccessButton: boolean;
@@ -6378,7 +7169,7 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
     t: TFunction;
 }, SlotsType<{
     default?: (context: DocxEditorFontNoticeContext) => VNode[];
-}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>;
 
 // @public
 export interface DocxEditorFontNoticeContext {
@@ -6403,21 +7194,21 @@ export interface DocxEditorFontNoticeProps {
 }
 
 // @public
-export const DocxEditorHeaderFooterChrome: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorHeaderFooterChrome: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorHeaderFooterChromeProps {
@@ -6426,7 +7217,7 @@ export interface DocxEditorHeaderFooterChromeProps {
 }
 
 // @public (undocumented)
-export const DocxEditorHorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorHorizontalRuler: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6439,7 +7230,7 @@ export const DocxEditorHorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes
         default: undefined;
         type: PropType<'inch' | 'cm'>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6452,11 +7243,11 @@ export const DocxEditorHorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes
         default: undefined;
         type: PropType<'inch' | 'cm'>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
     unit: "cm" | "inch";
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export const DocxEditorHyperLink: DocxEditorHyperLinkNamespace;
@@ -6484,7 +7275,7 @@ export interface DocxEditorHyperLinkNamespace {
 }
 
 // @public
-export const DocxEditorImageAltTextPopup: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorImageAltTextPopup: vue.DefineComponent<{
     anchorRef: PropType<RefObject<HTMLElement | null>>;
     className: StringConstructor;
     id: {
@@ -6511,7 +7302,7 @@ export const DocxEditorImageAltTextPopup: vue.DefineComponent<vue.ExtractPropTyp
         required: true;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     anchorRef: PropType<RefObject<HTMLElement | null>>;
     className: StringConstructor;
     id: {
@@ -6538,7 +7329,7 @@ export const DocxEditorImageAltTextPopup: vue.DefineComponent<vue.ExtractPropTyp
         required: true;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorImageAltTextPopupProps {
@@ -6561,7 +7352,7 @@ export interface DocxEditorImageAltTextPopupProps {
 }
 
 // @public
-export const DocxEditorImageInsertErrorDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorImageInsertErrorDialog: vue.DefineComponent<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     message: {
@@ -6574,7 +7365,7 @@ export const DocxEditorImageInsertErrorDialog: vue.DefineComponent<vue.ExtractPr
     };
     style: PropType<CSSProperties>;
     title: StringConstructor;
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     message: {
@@ -6587,7 +7378,7 @@ export const DocxEditorImageInsertErrorDialog: vue.DefineComponent<vue.ExtractPr
     };
     style: PropType<CSSProperties>;
     title: StringConstructor;
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorImageInsertErrorDialogProps {
@@ -6602,7 +7393,7 @@ export interface DocxEditorImageInsertErrorDialogProps {
 }
 
 // @public
-export const DocxEditorImagePropertiesDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorImagePropertiesDialog: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6619,7 +7410,7 @@ export const DocxEditorImagePropertiesDialog: vue.DefineComponent<vue.ExtractPro
         default: undefined;
         type: PropType<RefObject<HTMLElement | null>>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -6636,10 +7427,10 @@ export const DocxEditorImagePropertiesDialog: vue.DefineComponent<vue.ExtractPro
         default: undefined;
         type: PropType<RefObject<HTMLElement | null>>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     triggerRef: RefObject<HTMLElement | null>;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorImagePropertiesDialogProps {
@@ -6654,7 +7445,7 @@ export interface DocxEditorImagePropertiesDialogProps {
 }
 
 // @public
-export const DocxEditorInvalidTextFormFieldDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorInvalidTextFormFieldDialog: vue.DefineComponent<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     session: {
@@ -6662,7 +7453,7 @@ export const DocxEditorInvalidTextFormFieldDialog: vue.DefineComponent<vue.Extra
         type: PropType<InvalidTextFormFieldSession>;
     };
     style: PropType<CSSProperties>;
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: PropType<DocxEditorChildren>;
     className: StringConstructor;
     session: {
@@ -6670,7 +7461,7 @@ export const DocxEditorInvalidTextFormFieldDialog: vue.DefineComponent<vue.Extra
         type: PropType<InvalidTextFormFieldSession>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorInvalidTextFormFieldDialogProps {
@@ -6710,21 +7501,21 @@ export interface DocxEditorLoadingProps {
 }
 
 // @public (undocumented)
-export const DocxEditorLoadingSpinner: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorLoadingSpinner: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorLoadingSpinnerProps {
@@ -6985,7 +7776,7 @@ export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
 }
 
 // @public
-export const DocxEditorNotePreview: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorNotePreview: vue.DefineComponent<{
     className: StringConstructor;
     scopeId: {
         required: true;
@@ -7003,7 +7794,7 @@ export const DocxEditorNotePreview: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: NumberConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: StringConstructor;
     scopeId: {
         required: true;
@@ -7021,7 +7812,7 @@ export const DocxEditorNotePreview: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorNotePreviewProps {
@@ -7038,7 +7829,7 @@ export interface DocxEditorNotePreviewProps {
 }
 
 // @public
-export const DocxEditorNotePropertiesDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorNotePropertiesDialog: vue.DefineComponent<{
     onApply: {
         required: true;
         type: PropType<(command: EditorCommand) => void>;
@@ -7047,7 +7838,7 @@ export const DocxEditorNotePropertiesDialog: vue.DefineComponent<vue.ExtractProp
         required: true;
         type: PropType<() => void>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     onApply: {
         required: true;
         type: PropType<(command: EditorCommand) => void>;
@@ -7056,7 +7847,7 @@ export const DocxEditorNotePropertiesDialog: vue.DefineComponent<vue.ExtractProp
         required: true;
         type: PropType<() => void>;
     };
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public
 export interface DocxEditorNotePropertiesDialogProps {
@@ -7067,21 +7858,21 @@ export interface DocxEditorNotePropertiesDialogProps {
 }
 
 // @public (undocumented)
-export const DocxEditorNotesChrome: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorNotesChrome: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface DocxEditorNotesChromeProps {
@@ -7090,7 +7881,7 @@ export interface DocxEditorNotesChromeProps {
 }
 
 // @public
-export const DocxEditorNotesContextMenu: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorNotesContextMenu: vue.DefineComponent<{
     className: StringConstructor;
     convertAllDisabledReason: StringConstructor;
     convertAllEnabled: BooleanConstructor;
@@ -7138,7 +7929,7 @@ export const DocxEditorNotesContextMenu: vue.DefineComponent<vue.ExtractPropType
         required: true;
         type: NumberConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: StringConstructor;
     convertAllDisabledReason: StringConstructor;
     convertAllEnabled: BooleanConstructor;
@@ -7186,11 +7977,11 @@ export const DocxEditorNotesContextMenu: vue.DefineComponent<vue.ExtractPropType
         required: true;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     convertAllEnabled: boolean;
     convertEnabled: boolean;
     deleteEnabled: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorNotesContextMenuProps {
@@ -7232,7 +8023,7 @@ export interface DocxEditorNotesContextMenuProps {
 
 // @public
 export const DocxEditorNumberingValueDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         readonly children: PropType<DocxEditorChildren>;
         readonly className: {
             readonly default: undefined;
@@ -7251,12 +8042,31 @@ export const DocxEditorNumberingValueDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
-    }> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>>, {
         readonly className: string;
         readonly preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -7282,7 +8092,7 @@ export const DocxEditorNumberingValueDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }> | null, {}, {}, {}, {
         readonly className: string;
@@ -7310,12 +8120,12 @@ export const DocxEditorNumberingValueDialog: {
         readonly type: BooleanConstructor;
     };
     readonly style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     readonly className: string;
     readonly preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -7340,7 +8150,7 @@ export interface DocxEditorNumberingValueDialogProps extends DialogCustomization
 export const DocxEditorOpenFailure: DocxEditorOpenFailureComponent;
 
 // @public
-export const DocxEditorOpenFailureAction: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorOpenFailureAction: vue.DefineComponent<{
     asChild: {
         default: boolean;
         type: BooleanConstructor;
@@ -7353,7 +8163,7 @@ export const DocxEditorOpenFailureAction: vue.DefineComponent<vue.ExtractPropTyp
         default: string;
         type: PropType<'primary' | 'secondary'>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: boolean;
         type: BooleanConstructor;
@@ -7366,13 +8176,13 @@ export const DocxEditorOpenFailureAction: vue.DefineComponent<vue.ExtractPropTyp
         default: string;
         type: PropType<'primary' | 'secondary'>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     dismiss: boolean;
     variant: "primary" | "secondary";
 }, SlotsType<{
     default?: () => VNode[];
-}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>;
 
 // @public
 export interface DocxEditorOpenFailureActionProps {
@@ -7419,7 +8229,7 @@ export interface DocxEditorOpenFailureProps {
 }
 
 // @public
-export const DocxEditorPageNumber: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorPageNumber: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -7428,9 +8238,9 @@ export const DocxEditorPageNumber: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -7439,10 +8249,10 @@ export const DocxEditorPageNumber: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorPageNumberProps {
@@ -7454,7 +8264,7 @@ export interface DocxEditorPageNumberProps {
 
 // @public
 export const DocxEditorPageNumbersDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         readonly children: PropType<DocxEditorChildren>;
         readonly className: {
             readonly default: undefined;
@@ -7473,12 +8283,31 @@ export const DocxEditorPageNumbersDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
-    }> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>>, {
         readonly className: string;
         readonly preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -7504,7 +8333,7 @@ export const DocxEditorPageNumbersDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }> | null, {}, {}, {}, {
         readonly className: string;
@@ -7532,12 +8361,12 @@ export const DocxEditorPageNumbersDialog: {
         readonly type: BooleanConstructor;
     };
     readonly style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     readonly className: string;
     readonly preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -7559,7 +8388,7 @@ export interface DocxEditorPageNumbersDialogProps extends DialogCustomizationPro
 
 // @public
 export const DocxEditorPageSetupDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: {
             default: undefined;
@@ -7578,10 +8407,29 @@ export const DocxEditorPageSetupDialog: {
             type: BooleanConstructor;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        onClose: {
+            required: true;
+            type: PropType<() => void>;
+        };
+        open: {
+            required: true;
+            type: BooleanConstructor;
+        };
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         className: string;
         preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -7607,7 +8455,7 @@ export const DocxEditorPageSetupDialog: {
             type: BooleanConstructor;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         preset: boolean;
     }>;
@@ -7633,10 +8481,10 @@ export const DocxEditorPageSetupDialog: {
         type: BooleanConstructor;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
     Field: vue.DefineComponent<DialogPartProps & {
         name: "marginBottom" | "marginLeft" | "marginRight" | "marginTop" | "orientation" | "pageSize" | "scope";
     }>;
@@ -7651,7 +8499,7 @@ export interface DocxEditorPageSetupDialogProps extends DialogCustomizationProps
 }
 
 // @public
-export const DocxEditorPaneSections: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorPaneSections: vue.DefineComponent<{
     filter: {
         default: undefined;
         type: PropType<(section: PaneSection) => boolean>;
@@ -7664,7 +8512,7 @@ export const DocxEditorPaneSections: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<readonly PaneSectionId[]>;
     };
-}>, () => vue_jsx_runtime.JSX.Element[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element[], unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     filter: {
         default: undefined;
         type: PropType<(section: PaneSection) => boolean>;
@@ -7677,10 +8525,10 @@ export const DocxEditorPaneSections: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<readonly PaneSectionId[]>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     filter: (section: PaneSection) => boolean;
     sections: readonly PaneSectionId[];
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorPaneSectionsProps<P extends EditorPaneId = EditorPaneId> {
@@ -7691,7 +8539,7 @@ export interface DocxEditorPaneSectionsProps<P extends EditorPaneId = EditorPane
 
 // @public
 export const DocxEditorParagraphDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: {
             default: undefined;
@@ -7710,10 +8558,29 @@ export const DocxEditorParagraphDialog: {
             type: BooleanConstructor;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        onClose: {
+            required: true;
+            type: PropType<() => void>;
+        };
+        open: {
+            required: true;
+            type: BooleanConstructor;
+        };
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         className: string;
         preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -7739,7 +8606,7 @@ export const DocxEditorParagraphDialog: {
             type: BooleanConstructor;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         preset: boolean;
     }>;
@@ -7765,10 +8632,10 @@ export const DocxEditorParagraphDialog: {
         type: BooleanConstructor;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
     Field: vue.DefineComponent<DialogPartProps & {
         name: "alignment" | "contextualSpacing" | "direction" | "indentLeft" | "indentRight" | "keepLines" | "keepNext" | "lineRule" | "lineValue" | "pageBreakBefore" | "spaceAfter" | "spaceBefore" | "special" | "specialBy" | "tabStops" | "widowControl";
     }>;
@@ -7832,7 +8699,7 @@ export interface DocxEditorPopups {
 }
 
 // @public
-export const DocxEditorPrintDialog: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorPrintDialog: vue.DefineComponent<{
     children: PropType<DocxEditorChildren>;
     choosing: {
         default: boolean;
@@ -7872,7 +8739,7 @@ export const DocxEditorPrintDialog: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: PropType<DocxEditorChildren>;
     choosing: {
         default: boolean;
@@ -7912,12 +8779,12 @@ export const DocxEditorPrintDialog: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     choosing: boolean;
     onPrint: () => void;
     onSettingsChange: (change: ChromePrintSettings) => void;
     settings: Required<ChromePrintSettings>;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorPrintDialogProps {
@@ -8014,7 +8881,7 @@ export interface DocxEditorRef {
 export type DocxEditorRefCallback<T> = (node: T | null) => void;
 
 // @public
-export const DocxEditorRefusalNotice: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorRefusalNotice: vue.DefineComponent<{
     children: {
         default: undefined;
         type: PropType<DocxEditorRefusalNoticeProps['children']>;
@@ -8031,9 +8898,9 @@ export const DocxEditorRefusalNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<TFunction>;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[] | DocxEditorChildren | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>[] | DocxEditorChildren | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: {
         default: undefined;
         type: PropType<DocxEditorRefusalNoticeProps['children']>;
@@ -8050,14 +8917,14 @@ export const DocxEditorRefusalNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<TFunction>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     children: ((context: DocxEditorRefusalNoticeContext) => DocxEditorChildren) | undefined;
     className: string;
     style: CSSProperties;
     t: TFunction;
 }, SlotsType<{
     default?: (context: DocxEditorRefusalNoticeContext) => VNode[];
-}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>;
 
 // @public
 export interface DocxEditorRefusalNoticeContext {
@@ -8078,7 +8945,7 @@ export interface DocxEditorRefusalNoticeProps {
 }
 
 // @public
-export const DocxEditorRevisionMarkup: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorRevisionMarkup: vue.DefineComponent<{
     cells: PropType<RevisionMarkupOptions['cells']>;
     changedLines: PropType<RevisionMarkupOptions['changedLines']>;
     deletions: PropType<RevisionMarkupOptions['deletions']>;
@@ -8094,9 +8961,9 @@ export const DocxEditorRevisionMarkup: vue.DefineComponent<vue.ExtractPropTypes<
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
+}, () => null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
     revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true;
-}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     cells: PropType<RevisionMarkupOptions['cells']>;
     changedLines: PropType<RevisionMarkupOptions['changedLines']>;
     deletions: PropType<RevisionMarkupOptions['deletions']>;
@@ -8112,16 +8979,16 @@ export const DocxEditorRevisionMarkup: vue.DefineComponent<vue.ExtractPropTypes<
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{
+}>> & {
     onRevisionMarkupChange?: ((_settings: ResolvedRevisionMarkup) => any) | undefined;
-}>, {
+}, {
     trackFormatting: boolean;
     trackMoves: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export const DocxEditorRevisionMarkupDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: StringConstructor;
         preset: {
@@ -8133,10 +9000,22 @@ export const DocxEditorRevisionMarkupDialog: {
             type: PropType<RevisionMarkupDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: StringConstructor;
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        session: {
+            default: null;
+            type: PropType<RevisionMarkupDialogSession | null>;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         preset: boolean;
         session: RevisionMarkupDialogSession | null;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -8155,7 +9034,7 @@ export const DocxEditorRevisionMarkupDialog: {
             type: PropType<RevisionMarkupDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         preset: boolean;
         session: RevisionMarkupDialogSession | null;
     }>;
@@ -8174,10 +9053,10 @@ export const DocxEditorRevisionMarkupDialog: {
         type: PropType<RevisionMarkupDialogSession | null>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     preset: boolean;
     session: RevisionMarkupDialogSession | null;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
     Field: vue.DefineComponent<DialogPartProps & {
         name: keyof ResolvedRevisionMarkup;
     }>;
@@ -8196,7 +9075,7 @@ export interface DocxEditorRevisionMarkupProps extends RevisionMarkupOptions {
 }
 
 // @public (undocumented)
-export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorRoot: vue.DefineComponent<{
     author: {
         default: undefined;
         type: StringConstructor;
@@ -8285,14 +9164,14 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ZoomMode | 'auto'>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
     change: (_change: DocumentChange) => true;
     fontError: (_error: EditorFontError) => true;
     ready: (_editor: Editor) => true;
     revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true;
-}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     author: {
         default: undefined;
         type: StringConstructor;
@@ -8381,12 +9260,12 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ZoomMode | 'auto'>;
     };
-}>> & Readonly<{
+}>> & {
     onChange?: ((_change: DocumentChange) => any) | undefined;
     onFontError?: ((_error: EditorFontError) => any) | undefined;
     onReady?: ((_editor: Editor) => any) | undefined;
     onRevisionMarkupChange?: ((_settings: ResolvedRevisionMarkup) => any) | undefined;
-}>, {
+}, {
     author: string;
     colorMode: "dark" | "light" | "system";
     contentLockPolicy: ContentLockPolicy;
@@ -8408,7 +9287,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     translate: ((key: string, params?: Record<string, string | number>) => string) | undefined;
     zoom: number;
     zoomMode: "auto" | ZoomMode;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorRootListeners {
@@ -8474,7 +9353,7 @@ export interface DocxEditorRulerProps {
 }
 
 // @public
-export const DocxEditorShapeFill: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapeFill: ObjectPartComponent<vue.DefineComponent<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -8499,7 +9378,7 @@ export const DocxEditorShapeFill: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -8524,17 +9403,17 @@ export const DocxEditorShapeFill: ObjectPartComponent<vue.DefineComponent<vue.Ex
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly asChild: boolean;
     readonly className: string;
     readonly hidden: boolean;
     readonly icon: DocxEditorChildren;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "shape.fill">;
+}, {}>, "shape.fill">;
 
 // @public
-export const DocxEditorShapeFillTransparency: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapeFillTransparency: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8551,7 +9430,7 @@ export const DocxEditorShapeFillTransparency: ObjectPartComponent<vue.DefineComp
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8568,15 +9447,15 @@ export const DocxEditorShapeFillTransparency: ObjectPartComponent<vue.DefineComp
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "shape.fillTransparency">;
+}, {}>, "shape.fillTransparency">;
 
 // @public
-export const DocxEditorShapeOutlineColor: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapeOutlineColor: ObjectPartComponent<vue.DefineComponent<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -8601,7 +9480,7 @@ export const DocxEditorShapeOutlineColor: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly asChild: {
         readonly default: false;
         readonly type: BooleanConstructor;
@@ -8626,17 +9505,17 @@ export const DocxEditorShapeOutlineColor: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly asChild: boolean;
     readonly className: string;
     readonly hidden: boolean;
     readonly icon: DocxEditorChildren;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "shape.outlineColor">;
+}, {}>, "shape.outlineColor">;
 
 // @public
-export const DocxEditorShapeOutlineDash: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapeOutlineDash: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8653,7 +9532,7 @@ export const DocxEditorShapeOutlineDash: ObjectPartComponent<vue.DefineComponent
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8670,15 +9549,15 @@ export const DocxEditorShapeOutlineDash: ObjectPartComponent<vue.DefineComponent
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "shape.outlineDash">;
+}, {}>, "shape.outlineDash">;
 
 // @public
-export const DocxEditorShapeOutlineWidth: ObjectPartComponent<vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapeOutlineWidth: ObjectPartComponent<vue.DefineComponent<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8695,7 +9574,7 @@ export const DocxEditorShapeOutlineWidth: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     readonly className: {
         readonly default: undefined;
         readonly type: StringConstructor;
@@ -8712,27 +9591,27 @@ export const DocxEditorShapeOutlineWidth: ObjectPartComponent<vue.DefineComponen
         readonly default: undefined;
         readonly type: vue.PropType<ObjectControlVariant>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     readonly className: string;
     readonly hidden: boolean;
     readonly label: string;
     readonly variant: ObjectControlVariant;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>, "shape.outlineWidth">;
+}, {}>, "shape.outlineWidth">;
 
 // @public
-export const DocxEditorShapePane: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorShapePane: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorShapePaneProps {
@@ -8743,7 +9622,7 @@ export interface DocxEditorShapePaneProps {
 export const DocxEditorShell: DocxEditorNamespace;
 
 // @public
-export const DocxEditorSidePanel: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorSidePanel: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -8752,7 +9631,7 @@ export const DocxEditorSidePanel: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<() => void>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -8761,10 +9640,10 @@ export const DocxEditorSidePanel: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<() => void>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     onClose: () => void;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorSidePanelProps {
@@ -8775,7 +9654,7 @@ export interface DocxEditorSidePanelProps {
 
 // @public
 export const DocxEditorSplitCellDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         readonly children: PropType<DocxEditorChildren>;
         readonly className: {
             readonly default: undefined;
@@ -8794,12 +9673,31 @@ export const DocxEditorSplitCellDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
-    }> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>>, {
         readonly className: string;
         readonly preset: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -8825,7 +9723,7 @@ export const DocxEditorSplitCellDialog: {
             readonly type: BooleanConstructor;
         };
         readonly style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    }>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
         [key: string]: any;
     }> | null, {}, {}, {}, {
         readonly className: string;
@@ -8853,12 +9751,12 @@ export const DocxEditorSplitCellDialog: {
         readonly type: BooleanConstructor;
     };
     readonly style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}>>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     readonly className: string;
     readonly preset: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -8879,7 +9777,7 @@ export interface DocxEditorSplitCellDialogProps extends DialogCustomizationProps
 }
 
 // @public
-export const DocxEditorTableMenu: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorTableMenu: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -8900,9 +9798,9 @@ export const DocxEditorTableMenu: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ToolbarTranslate>;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}> | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -8923,13 +9821,13 @@ export const DocxEditorTableMenu: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ToolbarTranslate>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     kinds: readonly TableMenuKind[];
     onOpenChange: (open: boolean) => void;
     preset: boolean;
     t: ToolbarTranslate;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface DocxEditorTableMenuNamespace {
@@ -8994,7 +9892,7 @@ export interface DocxEditorTableMenuProps {
 
 // @public
 export const DocxEditorTextFormFieldDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: StringConstructor;
         preset: {
@@ -9006,10 +9904,22 @@ export const DocxEditorTextFormFieldDialog: {
             type: PropType<TextFormFieldDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: StringConstructor;
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        session: {
+            default: null;
+            type: PropType<TextFormFieldDialogSession | null>;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         preset: boolean;
         session: TextFormFieldDialogSession | null;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -9028,7 +9938,7 @@ export const DocxEditorTextFormFieldDialog: {
             type: PropType<TextFormFieldDialogSession | null>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         preset: boolean;
         session: TextFormFieldDialogSession | null;
     }>;
@@ -9047,10 +9957,10 @@ export const DocxEditorTextFormFieldDialog: {
         type: PropType<TextFormFieldDialogSession | null>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     preset: boolean;
     session: TextFormFieldDialogSession | null;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Record<"Apply" | "Body" | "Cancel" | "Error" | "Footer" | "Header" | "Reset" | "Title", vue.DefineComponent<DialogPartProps>> & {
     Field: vue.DefineComponent<DialogPartProps & {
         name: keyof TextFormFieldDialogFields;
     }>;
@@ -9219,7 +10129,7 @@ export interface DocxEditorToolbarSlotProps {
 }
 
 // @public
-export const DocxEditorUnsupportedElement: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorUnsupportedElement: vue.DefineComponent<{
     includePartial: {
         default: boolean;
         type: BooleanConstructor;
@@ -9232,9 +10142,9 @@ export const DocxEditorUnsupportedElement: vue.DefineComponent<vue.ExtractPropTy
         default: undefined;
         type: PropType<UnsupportedElementRule['match']>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>[], unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     includePartial: {
         default: boolean;
         type: BooleanConstructor;
@@ -9247,7 +10157,7 @@ export const DocxEditorUnsupportedElement: vue.DefineComponent<vue.ExtractPropTy
         default: undefined;
         type: PropType<UnsupportedElementRule['match']>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     includePartial: boolean;
     layout: _docx_editor_dev_core_layout.UnsupportedElementLayout | undefined;
     match: ((element: UnsupportedElement) => boolean) | undefined;
@@ -9255,7 +10165,7 @@ export const DocxEditorUnsupportedElement: vue.DefineComponent<vue.ExtractPropTy
     default: (props: {
         element: UnsupportedElement;
     }) => VNodeChild;
-}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>;
 
 // @public
 export interface DocxEditorUnsupportedElementProps extends UnsupportedElementRule {
@@ -9263,7 +10173,7 @@ export interface DocxEditorUnsupportedElementProps extends UnsupportedElementRul
 }
 
 // @public (undocumented)
-export const DocxEditorVerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorVerticalRuler: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -9276,7 +10186,7 @@ export const DocxEditorVerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<'inch' | 'cm'>;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -9289,14 +10199,14 @@ export const DocxEditorVerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<'inch' | 'cm'>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
     unit: "cm" | "inch";
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const DocxEditorViewport: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorViewport: vue.DefineComponent<{
     class: {
         default: undefined;
         type: StringConstructor;
@@ -9309,9 +10219,9 @@ export const DocxEditorViewport: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     class: {
         default: undefined;
         type: StringConstructor;
@@ -9324,11 +10234,11 @@ export const DocxEditorViewport: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     class: string;
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface DocxEditorViewportProps {
@@ -9344,7 +10254,7 @@ export interface DocxEditorViewportProps {
 
 // @public
 export const DocxEditorWatermarkDialog: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
         className: {
             default: undefined;
@@ -9367,11 +10277,34 @@ export const DocxEditorWatermarkDialog: {
             type: PropType<readonly string[]>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        children: PropType<DocxEditorChildren>;
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        onClose: {
+            required: true;
+            type: PropType<() => void>;
+        };
+        open: {
+            required: true;
+            type: BooleanConstructor;
+        };
+        preset: {
+            default: boolean;
+            type: BooleanConstructor;
+        };
+        presets: {
+            default: undefined;
+            type: PropType<readonly string[]>;
+        };
+        style: PropType<CSSProperties>;
+    }>>, {
         className: string;
         preset: boolean;
         presets: readonly string[];
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -9401,7 +10334,7 @@ export const DocxEditorWatermarkDialog: {
             type: PropType<readonly string[]>;
         };
         style: PropType<CSSProperties>;
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         preset: boolean;
         presets: readonly string[];
@@ -9432,11 +10365,11 @@ export const DocxEditorWatermarkDialog: {
         type: PropType<readonly string[]>;
     };
     style: PropType<CSSProperties>;
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     preset: boolean;
     presets: readonly string[];
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     Apply: vue.DefineComponent<DialogPartProps>;
     Body: vue.DefineComponent<DialogPartProps>;
     Cancel: vue.DefineComponent<DialogPartProps>;
@@ -9459,7 +10392,7 @@ export interface DocxEditorWatermarkDialogProps extends DialogCustomizationProps
 }
 
 // @public
-export const DocxEditorWindow: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorWindow: vue.DefineComponent<{
     features: {
         default: undefined;
         type: StringConstructor;
@@ -9484,12 +10417,12 @@ export const DocxEditorWindow: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
     'update:open': (_open: boolean) => true;
     close: () => true;
-}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     features: {
         default: undefined;
         type: StringConstructor;
@@ -9514,16 +10447,16 @@ export const DocxEditorWindow: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{
+}>> & {
     "onUpdate:open"?: ((_open: boolean) => any) | undefined;
     onClose?: (() => any) | undefined;
-}>, {
+}, {
     features: string;
     name: string;
     styles: boolean | ((from: Document, to: Document) => () => void) | undefined;
     title: string;
     url: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface DocxEditorWindowProps {
@@ -9538,7 +10471,7 @@ export interface DocxEditorWindowProps {
 }
 
 // @public
-export const DocxEditorWriteLockNotice: vue.DefineComponent<vue.ExtractPropTypes<{
+export const DocxEditorWriteLockNotice: vue.DefineComponent<{
     children: {
         default: undefined;
         type: PropType<DocxEditorWriteLockNoticeProps['children']>;
@@ -9555,9 +10488,9 @@ export const DocxEditorWriteLockNotice: vue.DefineComponent<vue.ExtractPropTypes
         default: undefined;
         type: PropType<TFunction>;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[] | DocxEditorChildren | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>[] | DocxEditorChildren | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     children: {
         default: undefined;
         type: PropType<DocxEditorWriteLockNoticeProps['children']>;
@@ -9574,14 +10507,14 @@ export const DocxEditorWriteLockNotice: vue.DefineComponent<vue.ExtractPropTypes
         default: undefined;
         type: PropType<TFunction>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     children: ((context: DocxEditorWriteLockNoticeContext) => DocxEditorChildren) | undefined;
     className: string;
     style: CSSProperties;
     t: TFunction;
 }, SlotsType<{
     default?: (context: DocxEditorWriteLockNoticeContext) => VNode[];
-}>, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>;
 
 // @public
 export interface DocxEditorWriteLockNoticeContext {
@@ -9797,7 +10730,7 @@ export { HighlightResult }
 export { HighlightSource }
 
 // @public (undocumented)
-export const HorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
+export const HorizontalRuler: vue.DefineComponent<{
     className: {
         default: string;
         type: StringConstructor;
@@ -9862,7 +10795,7 @@ export const HorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: string;
         type: StringConstructor;
@@ -9927,7 +10860,7 @@ export const HorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     editable: boolean;
     indent: RulerIndent | null;
@@ -9944,7 +10877,7 @@ export const HorizontalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
     tabMarks: RulerTabStop[] | null;
     unit: "cm" | "inch";
     zoom: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface HorizontalRulerProps {
@@ -10032,7 +10965,7 @@ export interface HyperLinkProps extends HyperLinkPartProps {
 }
 
 // @public (undocumented)
-export const ImageAltText: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ImageAltText: vue.DefineComponent<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10045,7 +10978,7 @@ export const ImageAltText: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10058,17 +10991,17 @@ export const ImageAltText: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const ImageInsertProvider: vue.DefineComponent<{}, () => (DocxEditorChildren | null)[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+export const ImageInsertProvider: vue.DefineComponent<{}, () => (DocxEditorChildren | null)[], {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public (undocumented)
-export const ImageInsertTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ImageInsertTrigger: vue.DefineComponent<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10081,7 +11014,7 @@ export const ImageInsertTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10094,14 +11027,14 @@ export const ImageInsertTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
-export const ImagePropertiesTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ImagePropertiesTrigger: vue.DefineComponent<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10114,7 +11047,7 @@ export const ImagePropertiesTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10127,11 +11060,11 @@ export const ImagePropertiesTrigger: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export interface ImagePropertiesTriggerProps {
@@ -10146,7 +11079,7 @@ export interface ImagePropertiesTriggerProps {
 }
 
 // @public (undocumented)
-export const ImageWrap: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ImageWrap: vue.DefineComponent<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10159,7 +11092,7 @@ export const ImageWrap: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     asChild: {
         default: undefined;
         type: BooleanConstructor;
@@ -10172,11 +11105,11 @@ export const ImageWrap: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 export { ImageWrapTarget }
 
@@ -10223,7 +11156,7 @@ export { LoadFontsResult }
 export { LOADING_SNAPSHOT }
 
 // @public (undocumented)
-export const LocaleProvider: vue.DefineComponent<vue.ExtractPropTypes<{
+export const LocaleProvider: vue.DefineComponent<{
     dir: {
         default: undefined;
         type: PropType<'ltr' | 'rtl'>;
@@ -10232,9 +11165,9 @@ export const LocaleProvider: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<Translations>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>[] | undefined, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>[] | undefined, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     dir: {
         default: undefined;
         type: PropType<'ltr' | 'rtl'>;
@@ -10243,10 +11176,10 @@ export const LocaleProvider: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<Translations>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     dir: "ltr" | "rtl";
     i18n: _docx_editor_dev_i18n.PartialLocaleStrings;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface LocaleProviderProps {
@@ -10264,7 +11197,7 @@ export { LocalFontsMode }
 // @public @deprecated (undocumented)
 export const Logo: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 export { MarkedFontResolver }
 
@@ -10330,7 +11263,7 @@ export interface MenuItemProps extends MenuItemBaseProps {
 
 // @public
 export const MenuPageNumbers: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         className: {
             default: undefined;
             type: StringConstructor;
@@ -10339,10 +11272,19 @@ export const MenuPageNumbers: {
             default: undefined;
             type: BooleanConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+    }>>, {
         className: string;
         hidden: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -10358,7 +11300,7 @@ export const MenuPageNumbers: {
             default: undefined;
             type: BooleanConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         className: string;
         hidden: boolean;
     }>;
@@ -10374,10 +11316,10 @@ export const MenuPageNumbers: {
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     className: string;
     hidden: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxSlot: 'insert.pageNumbers';
 };
 
@@ -10483,7 +11425,7 @@ export const NAVIGATION_PANE_MIN_PAGE_ROOM = 320;
 export const NAVIGATION_PANE_WIDTH = 280;
 
 // @public (undocumented)
-export const NavigationClose: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationClose: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10492,7 +11434,7 @@ export const NavigationClose: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10501,13 +11443,13 @@ export const NavigationClose: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const NavigationFind: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationFind: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10516,7 +11458,7 @@ export const NavigationFind: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10525,13 +11467,13 @@ export const NavigationFind: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
-export const NavigationGoTo: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationGoTo: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10540,7 +11482,7 @@ export const NavigationGoTo: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10549,13 +11491,13 @@ export const NavigationGoTo: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const NavigationHeader: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationHeader: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10564,7 +11506,7 @@ export const NavigationHeader: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10573,13 +11515,13 @@ export const NavigationHeader: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const NavigationHeadings: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationHeadings: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10588,7 +11530,7 @@ export const NavigationHeadings: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10597,10 +11539,10 @@ export const NavigationHeadings: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export function navigationPaneOverlays(viewportWidth: number, reservation: number, pageWidthAtFloor?: number): boolean;
@@ -10632,7 +11574,7 @@ export interface NavigationShiftInput {
 }
 
 // @public (undocumented)
-export const NavigationTab: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationTab: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10645,7 +11587,7 @@ export const NavigationTab: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: PropType<NavigationTabValue>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10658,10 +11600,10 @@ export const NavigationTab: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: PropType<NavigationTabValue>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface NavigationTabProps extends NavigationPartProps {
@@ -10670,7 +11612,7 @@ export interface NavigationTabProps extends NavigationPartProps {
 }
 
 // @public (undocumented)
-export const NavigationTabs: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationTabs: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10679,7 +11621,7 @@ export const NavigationTabs: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10688,16 +11630,16 @@ export const NavigationTabs: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export type NavigationTabValue = 'headings' | 'find' | 'goto';
 
 // @public (undocumented)
-export const NavigationTitle: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationTitle: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10706,7 +11648,7 @@ export const NavigationTitle: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10715,13 +11657,13 @@ export const NavigationTitle: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
-export const NavigationToggle: vue.DefineComponent<vue.ExtractPropTypes<{
+export const NavigationToggle: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10730,7 +11672,7 @@ export const NavigationToggle: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10739,10 +11681,10 @@ export const NavigationToggle: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<CSSProperties>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     style: CSSProperties;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export type NormalizedImagePayload = {
@@ -10850,7 +11792,7 @@ export interface OutlineHeadingItem {
 }
 
 // @public (undocumented)
-export const PageIndicator: vue.DefineComponent<vue.ExtractPropTypes<{
+export const PageIndicator: vue.DefineComponent<{
     currentPage: {
         required: true;
         type: NumberConstructor;
@@ -10863,9 +11805,9 @@ export const PageIndicator: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: BooleanConstructor;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     currentPage: {
         required: true;
         type: NumberConstructor;
@@ -10878,7 +11820,7 @@ export const PageIndicator: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>>, {}, {}>;
 
 // @public (undocumented)
 export interface PageIndicatorProps {
@@ -10939,7 +11881,7 @@ export interface PageSetupUpdate {
 }
 
 // @public (undocumented)
-export const PaginatedDocxEditor: vue.DefineComponent<vue.ExtractPropTypes<{
+export const PaginatedDocxEditor: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10968,7 +11910,7 @@ export const PaginatedDocxEditor: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: PropType<Uint8Array>;
     };
-}>, () => VNode, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => VNode, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -10997,14 +11939,14 @@ export const PaginatedDocxEditor: vue.DefineComponent<vue.ExtractPropTypes<{
         required: true;
         type: PropType<Uint8Array>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     documentFontFamily: string;
     measurer: TextMeasurer;
     onError: (reason: string, detail?: string) => void;
     onStateChange: (state: PaginatedSurfaceState) => void;
     scale: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public
 export type PaginatedDocxEditorExpose = PaginatedDocxEditorHandle;
@@ -11060,7 +12002,7 @@ export interface PaginatedDocxEditorProps {
 }
 
 // @public @deprecated (undocumented)
-export const PaginatedDocxEditorShell: vue.DefineComponent<vue.ExtractPropTypes<{
+export const PaginatedDocxEditorShell: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -11105,9 +12047,9 @@ export const PaginatedDocxEditorShell: vue.DefineComponent<vue.ExtractPropTypes<
         required: true;
         type: PropType<Uint8Array>;
     };
-}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
@@ -11152,7 +12094,7 @@ export const PaginatedDocxEditorShell: vue.DefineComponent<vue.ExtractPropTypes<
         required: true;
         type: PropType<Uint8Array>;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     colorMode: "dark" | "light";
     documentFontFamily: string;
@@ -11163,7 +12105,7 @@ export const PaginatedDocxEditorShell: vue.DefineComponent<vue.ExtractPropTypes<
     onStateChange: (state: PaginatedSurfaceState) => void;
     onZoomChange: (zoom: number) => void;
     scale: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface PaginatedDocxEditorShellProps {
@@ -11513,7 +12455,7 @@ export type ShapePartProps = ObjectControlProps;
 // @public
 export const Slot: vue.DefineComponent<{}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public (undocumented)
 export interface SlotProps {
@@ -11668,29 +12610,29 @@ export { textOffsetFromAccepted }
 // @public @deprecated (undocumented)
 export const TitleBar: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public @deprecated (undocumented)
 export const TitleBarRight: vue.DefineComponent<{}, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public @deprecated (undocumented)
-export const Toolbar: vue.DefineComponent<vue.ExtractPropTypes<{
+export const Toolbar: vue.DefineComponent<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface ToolbarActionProps {
@@ -11723,7 +12665,7 @@ export interface ToolbarAlignmentComponent {
 }
 
 // @public @deprecated (undocumented)
-export const ToolbarButton: vue.DefineComponent<vue.ExtractPropTypes<{
+export const ToolbarButton: vue.DefineComponent<{
     active: {
         default: undefined;
         type: BooleanConstructor;
@@ -11744,9 +12686,9 @@ export const ToolbarButton: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>, () => VNode<vue.RendererNode, vue.RendererElement, {
+}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, "click"[], "click", vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}>, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, "click"[], "click", vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     active: {
         default: undefined;
         type: BooleanConstructor;
@@ -11767,15 +12709,15 @@ export const ToolbarButton: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
-}>> & Readonly<{
+}>> & {
     onClick?: ((...args: any[]) => any) | undefined;
-}>, {
+}, {
     active: boolean;
     ariaLabel: string;
     className: string;
     disabled: boolean;
     title: string;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface ToolbarButtonProps {
@@ -11816,11 +12758,11 @@ export interface ToolbarContextValue {
 // @public @deprecated (undocumented)
 export const ToolbarGroup: vue.DefineComponent<{}, () => VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
-}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<{}> & Readonly<{}>, {}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{}>>, {}, {}>;
 
 // @public (undocumented)
 export const ToolbarImageProperties: {
-    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+    new (...args: any[]): vue.CreateComponentPublicInstance<Readonly<vue.ExtractPropTypes<{
         asChild: {
             default: undefined;
             type: BooleanConstructor;
@@ -11833,11 +12775,24 @@ export const ToolbarImageProperties: {
             default: undefined;
             type: BooleanConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & Readonly<vue.ExtractPropTypes<{
+        asChild: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+    }>>, {
         asChild: boolean;
         className: string;
         hidden: boolean;
-    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+    }, true, {}, {}, {
         B: {};
         C: {};
         D: {};
@@ -11857,7 +12812,7 @@ export const ToolbarImageProperties: {
             default: undefined;
             type: BooleanConstructor;
         };
-    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+    }>>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
         asChild: boolean;
         className: string;
         hidden: boolean;
@@ -11878,11 +12833,11 @@ export const ToolbarImageProperties: {
         default: undefined;
         type: BooleanConstructor;
     };
-}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+}>>, () => vue_jsx_runtime.JSX.Element | null, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
     asChild: boolean;
     className: string;
     hidden: boolean;
-}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+}, {}, string, {}> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
     docxSlot: 'image.properties';
 };
 
@@ -12797,7 +13752,7 @@ export interface UseZoomResult {
 export const VERSION: string;
 
 // @public (undocumented)
-export const VerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
+export const VerticalRuler: vue.DefineComponent<{
     className: {
         default: string;
         type: StringConstructor;
@@ -12834,7 +13789,7 @@ export const VerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>, () => vue_jsx_runtime.JSX.Element, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
+}, () => vue_jsx_runtime.JSX.Element, unknown, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps, Readonly<vue.ExtractPropTypes<{
     className: {
         default: string;
         type: StringConstructor;
@@ -12871,7 +13826,7 @@ export const VerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
         default: number;
         type: NumberConstructor;
     };
-}>> & Readonly<{}>, {
+}>>, {
     className: string;
     editable: boolean;
     onBottomMarginChange: (marginTwips: number) => void;
@@ -12881,7 +13836,7 @@ export const VerticalRuler: vue.DefineComponent<vue.ExtractPropTypes<{
     style: CSSProperties;
     unit: "cm" | "inch";
     zoom: number;
-}, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
+}, {}>;
 
 // @public (undocumented)
 export interface VerticalRulerProps {

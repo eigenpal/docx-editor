@@ -4916,7 +4916,7 @@ export interface ProofingBinding {
 
 // @public
 export interface ProofingHost {
-    adoptPendingSelection(): void;
+    adoptPendingSelection(apply?: () => void): void;
     around(event: Event, run: () => void): void;
     deleteSelection(): void;
     holdSelection(hold: boolean): void;
@@ -4924,12 +4924,12 @@ export interface ProofingHost {
     mirrorSelection(claim?: boolean): void;
     readonly pages: HTMLElement;
     paintedText(paragraphId: string, anchor: Node | null, changes?: ProofingSpanChanges): string | null;
-    repaint(): void;
+    repaint(refusal?: 'stale-selection'): void;
     selection(): ProofingSelection;
     setSelection(next: ProofingSelection): void;
     textOf(paragraphId: string): string;
     type(text: string): void;
-    typingPending(): boolean;
+    typingPending(removedRun?: ProofingSelection): boolean;
 }
 
 // @public

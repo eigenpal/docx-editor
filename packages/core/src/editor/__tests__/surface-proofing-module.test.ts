@@ -8,6 +8,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
+import type { LayoutScope } from '../../layout/index.ts';
 import type { ProofingHost, ProofingModuleContribution } from '../../contracts/modules.ts';
 import { resolveEditorModules } from '../../contracts/modules.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
@@ -103,6 +104,40 @@ describe('browser proofing module', () => {
     bind: () => ({ takeNativeFocus: () => false, destroy() {} }),
   };
 
+  test('a custom correction needs a selected word on these pages', () => {
+    const hosts: ProofingHost[] = [];
+    const mounted = mount({
+      proofing: {
+        bind(host) {
+          hosts.push(host);
+          return inert.bind(host);
+        },
+      },
+    });
+    try {
+      const host = hosts[0]!;
+      const paragraphId = mounted.surface.session.paragraphIds()[0]!;
+      mounted.pages.focus();
+      const caret = { paragraphId, offset: 2 };
+      mounted.surface.setSelection({ anchor: caret, head: caret });
+      let applied = 0;
+      const replace = () => {
+        applied++;
+        host.type('receive');
+      };
+      host.adoptPendingSelection(replace);
+      expect(applied).toBe(0);
+      expect(mounted.surface.refusalSince(0)).toBe('the proofing selection changed');
+      selectFromScript(mounted.pages, 2, 7);
+      host.adoptPendingSelection(replace);
+      expect(applied).toBe(1);
+      expect(host.textOf(paragraphId)).toBe('I receive it');
+    } finally {
+      document.getSelection()?.removeAllRanges();
+      mounted.dispose();
+    }
+  });
+
   /**
    * Select the first `length` characters of the word span that starts at `start`, as an
    * extension does just before its fix. A browser queues the `selectionchange`, so the fix
@@ -121,6 +156,39 @@ describe('browser proofing module', () => {
     }
   }
 
+  // The browser may deliver the clipboard event before selectionchange. Use the
+  // selected w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) even without a proofing module.
+  for (const action of ['copy', 'cut', 'paste'] as const) {
+    test(`a queued gesture determines the ${action} target without proofing`, async () => {
+      const { pages, surface, dispose } = mount();
+      try {
+        pages.focus();
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        surface.setSelection({
+          anchor: { paragraphId, offset: 10 },
+          head: { paragraphId, offset: 12 },
+        });
+        await Promise.resolve();
+        const init = { bubbles: true, cancelable: true };
+        pages.dispatchEvent(new Event('selectstart', init));
+        selectFromScript(pages, 2, 7);
+        const key = { copy: 'c', cut: 'x', paste: 'v' }[action];
+        pages.dispatchEvent(new KeyboardEvent('keydown', { ...init, key: 'Meta', metaKey: true }));
+        pages.dispatchEvent(new KeyboardEvent('keydown', { ...init, key, metaKey: true }));
+        const clipboardData = new DataTransfer();
+        if (action === 'paste') clipboardData.setData('text/plain', 'receive');
+        pages.dispatchEvent(new ClipboardEvent(action, { ...init, clipboardData }));
+        surface.flushPendingInput();
+        if (action !== 'paste') expect(clipboardData.getData('text/plain')).toBe('recieve');
+        // Cutting a word between two spaces removes one adjacent space.
+        const text = { copy: 'I recieve it', cut: 'I it', paste: 'I receive it' }[action];
+        expect(surface.session.bodyText()).toBe(text);
+      } finally {
+        dispose();
+      }
+    });
+  }
+
   function typeText(pages: HTMLElement, data: string): void {
     pages.dispatchEvent(
       new InputEvent('beforeinput', {
@@ -131,6 +199,29 @@ describe('browser proofing module', () => {
       })
     );
   }
+
+  // The host and the extension each select a different w:t (CT_Text,
+  // ECMA-376 Part 1 §17.3.3.31) in the same task. WebKit sends beforeinput first.
+  test('an immediate script replacement leaves the previously selected word alone', () => {
+    const mounted = mount({ proofing: inert });
+    try {
+      const paragraphId = mounted.surface.session.paragraphIds()[0]!;
+      mounted.pages.focus();
+      mounted.surface.setSelection({
+        anchor: { paragraphId, offset: 10 },
+        head: { paragraphId, offset: 12 },
+      });
+      selectFromScript(mounted.pages, 2, 7);
+      typeText(mounted.pages, 'receive');
+      mounted.surface.flushPendingInput();
+      expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe('I receive it');
+      mounted.surface.undo();
+      expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe('I recieve it');
+    } finally {
+      document.getSelection()?.removeAllRanges();
+      mounted.dispose();
+    }
+  });
 
   test('with a module, typing takes up a range that an extension selected from script', async () => {
     const mounted = mount({ proofing: inert });
@@ -153,6 +244,40 @@ describe('browser proofing module', () => {
     }
   });
 
+  // A background paint can run after an extension selects the word but before
+  // selectionchange. WebKit then sends a replacement with no target range.
+  for (const enabled of [true, false]) {
+    test(`repaint before a replacement with proofing ${enabled ? 'on' : 'off'}`, () => {
+      const mounted = mount(enabled ? { proofing: inert } : {});
+      try {
+        const paragraphId = mounted.surface.session.paragraphIds()[0]!;
+        mounted.pages.focus();
+        const caret = { paragraphId, offset: 12 };
+        mounted.surface.setSelection({ anchor: caret, head: caret });
+        selectFromScript(mounted.pages, 2, 7);
+        mounted.surface.contentControls.setShowAll(true);
+        expect(document.getSelection()?.toString()).toBe(enabled ? 'recieve' : '');
+        mounted.pages.dispatchEvent(
+          new InputEvent('beforeinput', {
+            inputType: 'insertReplacementText',
+            data: 'receive',
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        mounted.surface.flushPendingInput();
+        expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe(
+          enabled ? 'I receive it' : 'I recieve itreceive'
+        );
+        mounted.surface.undo();
+        expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe('I recieve it');
+      } finally {
+        document.getSelection()?.removeAllRanges();
+        mounted.dispose();
+      }
+    });
+  }
+
   test('without a module, a script range does not move the model selection', async () => {
     const mounted = mount();
     try {
@@ -173,6 +298,44 @@ describe('browser proofing module', () => {
       mounted.dispose();
     }
   });
+
+  for (const firstMirror of [true, false]) {
+    test(`two extension corrections keep separate ranges with an earlier mirror ${firstMirror}`, () => {
+      const { pages, surface, dispose } = mount({ proofing: inert });
+      try {
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        pages.focus();
+        if (firstMirror) {
+          const caret = { paragraphId, offset: 12 };
+          surface.setSelection({ anchor: caret, head: caret });
+        }
+        const replace = (start: number, length: number, data: string) => {
+          selectFromScript(pages, start, length);
+          pages.dispatchEvent(
+            new InputEvent('beforeinput', {
+              inputType: 'insertReplacementText',
+              data,
+              cancelable: true,
+              bubbles: true,
+            })
+          );
+          surface.flushPendingInput();
+        };
+        const text = () => paragraphTextOf(surface.session.part(), paragraphId);
+        replace(2, 7, 'receive');
+        expect(text()).toBe('I receive it');
+        replace(10, 2, 'them');
+        expect(text()).toBe('I receive them');
+        surface.undo();
+        expect(text()).toBe('I receive it');
+        surface.undo();
+        expect(text()).toBe('I recieve it');
+      } finally {
+        document.getSelection()?.removeAllRanges();
+        dispose();
+      }
+    });
+  }
 
   test('with a module, a range the browser parks after a replacement is not taken up', async () => {
     const mounted = mount({ proofing: inert });
@@ -203,6 +366,9 @@ describe('browser proofing module', () => {
       expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe('I recieve IT');
       // The park comes a task later, after the replacement's commit has painted.
       await new Promise((resolve) => setTimeout(resolve, 0));
+      selectFromScript(mounted.pages, 2, 7);
+      mounted.surface.contentControls.setShowAll(true);
+      expect(document.getSelection()?.toString()).toBe('');
       selectFromScript(mounted.pages, 2, 7);
       typeText(mounted.pages, '!');
       mounted.surface.flushPendingInput();
@@ -294,8 +460,29 @@ describe('browser proofing module', () => {
 
   // A collaborator's edit can land while the paint is deferred. The painted offsets are then a
   // revision behind, and a readback would type over the collaborator's text.
-  test('the host reports pending input while a paint is owed', () => {
+  test('a pending layout permits a correction only in an unchanged, selected paragraph', () => {
     let owed = false;
+    let composing = false;
+    let pending: LayoutScope | null = null;
+    const other: LayoutScope = {
+      impact: 'text-local',
+      paragraphIds: new Set(['other']),
+      created: new Set(),
+      deleted: new Set(),
+      dependencyKeys: new Set(),
+      structural: false,
+      revision: 1,
+    };
+    const pages = document.createElement('div');
+    const span = document.createElement('span');
+    span.dataset.paragraphId = 'p';
+    span.textContent = 'receive';
+    pages.append(span);
+    document.body.append(pages);
+    const selection = {
+      anchor: { paragraphId: 'p', offset: 0 },
+      head: { paragraphId: 'p', offset: 7 },
+    };
     let host: ProofingHost | null = null;
     const binding = bindProofingModule(
       {
@@ -305,33 +492,102 @@ describe('browser proofing module', () => {
         },
       },
       {
-        pages: document.createElement('div'),
+        pages,
         sync: {
           mirrorToDom() {},
-          adoptBeforeInput() {},
+          adoptBeforeInput: () => true,
+          refuseProofingRange: () => {},
           holdDomSelection() {},
           isComposing: () => false,
+          composedPending: () => composing,
         },
         surface: { type() {}, deleteSelection() {}, flushPendingInput() {} },
         textOf: () => '',
-        selection: () => mountedSelection,
+        selection: () => selection,
         setSelection() {},
         render() {},
         around: (_event, run) => run(),
-        typingPending: () => false,
-        paintOwed: () => owed,
+        paintStale: () => owed,
+        pendingLayout: () => pending,
       }
     );
     const bound = host as ProofingHost | null;
     if (!bound) throw new Error('not bound');
-    expect(bound.typingPending()).toBe(false);
-    owed = true;
-    expect(bound.typingPending()).toBe(true);
-    binding?.destroy();
+    const dom = document.getSelection()!;
+    try {
+      expect(bound.typingPending()).toBe(false);
+      owed = true;
+      expect(bound.typingPending()).toBe(true);
+      owed = false;
+      pending = other;
+      dom.removeAllRanges();
+      expect(bound.typingPending()).toBe(true);
+      const range = document.createRange();
+      range.selectNodeContents(span.firstChild!);
+      dom.addRange(range);
+      expect(dom.isCollapsed).toBe(false);
+      expect(bound.typingPending()).toBe(true);
+      dom.collapse(document.body, 0);
+      expect(bound.typingPending()).toBe(true);
+      dom.collapse(span, 1);
+      expect(bound.typingPending()).toBe(false);
+      dom.collapse(span.firstChild!, 7);
+      expect(bound.typingPending()).toBe(false);
+      // Firefox can leave the corrected word outside the original w:r (CT_R,
+      // ECMA-376 Part 1 §17.3.2.25). The removed range must match both ends.
+      const loose = document.createTextNode('receive');
+      pages.prepend(loose);
+      dom.collapse(loose, 7);
+      expect(bound.typingPending()).toBe(true);
+      expect(bound.typingPending(selection)).toBe(false);
+      const reversed = { anchor: selection.head, head: selection.anchor };
+      expect(bound.typingPending(reversed)).toBe(true);
+      for (const mismatch of [
+        { anchor: { paragraphId: 'p', offset: 1 } },
+        { head: { paragraphId: 'p', offset: 6 } },
+        { anchor: { paragraphId: 'other', offset: 0 } },
+        { head: { paragraphId: 'other', offset: 7 } },
+      ]) {
+        expect(bound.typingPending({ ...selection, ...mismatch })).toBe(true);
+      }
+      pending = { ...other, paragraphIds: new Set(['p']) };
+      expect(bound.typingPending(selection)).toBe(true);
+      pending = other;
+      dom.collapse(loose, 3);
+      expect(bound.typingPending(selection)).toBe(true);
+      dom.collapse(span.firstChild!, 7);
+      loose.remove();
+      composing = true;
+      expect(bound.typingPending()).toBe(true);
+      composing = false;
+      owed = true;
+      expect(bound.typingPending()).toBe(true);
+      owed = false;
+      for (const change of [
+        { paragraphIds: new Set(['p', 'other']) },
+        { paragraphIds: new Set<string>() },
+        { structural: true },
+        { created: new Set(['other']) },
+        { deleted: new Set(['other']) },
+        { impact: 'paragraph-local' as const },
+        { impact: 'flow-structural' as const },
+        { impact: 'global' as const },
+      ]) {
+        pending = { ...other, ...change };
+        expect(bound.typingPending()).toBe(true);
+      }
+      pending = other;
+      span.dataset.paragraphId = 'different';
+      expect(bound.typingPending()).toBe(true);
+      span.dataset.paragraphId = 'p';
+      selection.head.paragraphId = 'other';
+      expect(bound.typingPending()).toBe(true);
+      selection.head = selection.anchor;
+      expect(bound.typingPending()).toBe(true);
+    } finally {
+      dom.removeAllRanges();
+      pages.remove();
+      binding?.destroy();
+    }
   });
 });
-
-const mountedSelection = {
-  anchor: { paragraphId: 'p', offset: 0 },
-  head: { paragraphId: 'p', offset: 0 },
-};

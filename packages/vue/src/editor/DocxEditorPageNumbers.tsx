@@ -20,10 +20,10 @@ import {
   defineComponent,
   h,
   ref,
-  useId,
   type CSSProperties,
   type PropType,
 } from 'vue';
+import { useStableDocxId } from '../lib/stable-id';
 import {
   createDialogComposition,
   NativeDialog,
@@ -87,7 +87,7 @@ const OpenPageNumbersDialog = defineComponent({
     const initial = pageNumbersDialogDraft(editor.value?.snapshot().pageSetup ?? null);
     const draft = ref<PageNumbersDialogDraft>({ ...initial });
     const refusal = ref<string | null>(null);
-    const id = useId();
+    const id = useStableDocxId('page-numbers');
     const messageId = `${id}-message`;
 
     const command = computed(() => pageNumbersDialogCommand(initial, draft.value));

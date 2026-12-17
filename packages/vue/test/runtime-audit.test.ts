@@ -377,12 +377,16 @@ describe('hydration-safe stable ids', () => {
         return () => h('div', { id, 'data-probe': '' });
       },
     };
-    const ssrHtml = await renderToString(createSSRApp(Probe));
+    const server = createSSRApp(Probe);
+    server.config.idPrefix = 'first';
+    const ssrHtml = await renderToString(server);
     const container = document.createElement('div');
     container.innerHTML = ssrHtml;
     document.body.appendChild(container);
     const ssrId = container.querySelector('[data-probe]')?.id;
+    expect(ssrId).toStartWith('first-');
     const app = createSSRApp(Probe);
+    app.config.idPrefix = 'first';
     app.mount(container);
     await nextTick();
     const clientId = container.querySelector('[data-probe]')?.id;

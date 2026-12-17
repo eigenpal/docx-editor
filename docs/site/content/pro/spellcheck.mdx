@@ -74,6 +74,8 @@ Register the module when the editor is created. The setting applies for the life
 
 To check the setup, click in the pages and type a misspelled word, such as `teh`. The browser underlines it, and the `.docx-pages` element has `spellcheck="true"`.
 
+You can start [Korean input](/docs/2.x/guides/cjk#compose-korean-text) immediately after you click. Spellcheck keeps the caret after the first syllable.
+
 Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks. If an extension writes a fix into the page, the editor repaints the page from the document, so the page always shows the document text.
 
 ## Run language and no-proofing text
@@ -90,7 +92,21 @@ The editor passes each run's proofing settings to the browser:
 
 The editor applies each fix as typed text. Undo reverts the fix in one step, and a tracked change records it in suggesting mode. In a collaboration session, each participant sees suggestions from their own checker. Other participants receive the text change when someone accepts a suggestion.
 
+An extension can correct a selected word while another participant types in a different paragraph. The editor can discard a correction if the text changes or it cannot verify the selection. This check also protects a copy, cut, or paste when an extension selects text. If the editor asks you to select the text again, check the updated text before you retry.
+
 The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click.
+
+### Verify text in a custom proofing module
+
+If your module selects a word before it edits the text, pass the edit to `ProofingHost.adoptPendingSelection()`. For example, call `host.adoptPendingSelection(() => host.type(replacement))`. The host runs your callback immediately for a verified range in one paragraph. If the selection is missing or stale, it reports the refusal without running the callback.
+
+If you call `host.adoptPendingSelection()` and then call `host.type()` separately, move the edit into the callback. Do the same for `host.deleteSelection()`. After a refusal, the host ignores immediate calls to both methods. This protection ends at the next microtask or when you adopt a fresh selection.
+
+The form without a callback cannot verify a later edit. Do not wait for a promise or schedule the edit for a later task. If you need a network result, get it first and recheck the selected text before you apply it.
+
+Inspect the page changes during the `input` event. Call `ProofingHost.typingPending()` before you move the selection. During a pending layout, the host checks the live browser caret. If the method returns `true`, discard the correction and call `repaint('stale-selection')` to report the refusal.
+
+Some browsers put the replacement directly under the editable pages. Check that the caret is at the end of the replacement. Verify the removed run's paragraph, offsets, and text against the document. Pass its range to `typingPending(removedRun)` as a `ProofingSelection` with the smaller offset first. Apply the correction to that range only if the method returns `false`. Discard a replacement outside a paragraph if you cannot verify the range.
 
 ### Build your own context menu
 

@@ -7,6 +7,8 @@
 // applies a fix through each path that real extensions use.
 
 import { expect, test, type Page } from '@playwright/test';
+import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { bodyCompositionFixture } from './empty-line-composition-fixture.ts';
 import type { ProofingApplyStrategy } from '../examples/shared/proofing-extension-simulator.ts';
 
 const PORT = Number.parseInt(process.env.BROWSER_SPELLCHECK_PORT ?? '5273', 10);
@@ -190,4 +192,51 @@ test('a menu suggestion replaces its target range with the caret inside the word
   await expect.poll(() => paragraphWith(page, '2026')).toContain('teh receive now');
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
   await expect.poll(() => paragraphWith(page, '2026')).toContain('teh recieve now');
+});
+
+// ECMA-376 Part 1 §17.3.1.22 w:p (CT_P), §17.3.2.25 w:r (CT_R),
+// and §17.3.3.31 w:t (CT_Text). A browser can remove an entire run.
+// Keep the browser command and the range change in the same event task.
+test('a whole-run correction leaves the previously selected word intact', async ({ page }) => {
+  await open(page);
+  const bytes = bodyCompositionFixture(
+    '<w:p><w:r><w:t>recieve</w:t></w:r></w:p><w:p><w:r><w:t>note</w:t></w:r></w:p>'
+  );
+  await page.evaluate((data) => {
+    window.__DOCX_EDITOR_E2E__!.getEditor()!.load(new Uint8Array(data));
+  }, Array.from(bytes));
+  await pressRun(page, 'recieve');
+  const corrected = await page.evaluate(() => {
+    const editor = window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance;
+    const surface = editor.surface!;
+    const [, paragraphId] = surface.session.paragraphIds();
+    const pages = document.querySelector<HTMLElement>('.docx-pages')!;
+    const word = [...pages.querySelectorAll('span[data-start]')].find(
+      (span) => span.textContent === 'recieve'
+    )!.firstChild!;
+    surface.setSelection({
+      anchor: { paragraphId: paragraphId!, offset: 0 },
+      head: { paragraphId: paragraphId!, offset: 4 },
+    });
+    document.getSelection()!.setBaseAndExtent(word, 0, word, 7);
+    return document.execCommand('insertText', false, 'receive');
+  });
+  expect(corrected).toBe(true);
+  const text = () =>
+    page.evaluate(() =>
+      (window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance)
+        .surface!.session.bodyText()
+        .split('\n')
+    );
+  await expect.poll(text).toEqual(['receive', 'note']);
+  await expect(page.locator(PAGES)).toHaveText('receivenote');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await expect.poll(text).toEqual(['recieve', 'note']);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y');
+  await expect.poll(text).toEqual(['receive', 'note']);
+  await page.evaluate(() => {
+    const editor = window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance;
+    editor.load(editor.surface!.save());
+  });
+  await expect.poll(text).toEqual(['receive', 'note']);
 });

@@ -315,11 +315,8 @@ import {
   surfaceSelectionMarkRects,
   type RangeDeletionPlan,
 } from './surface-selection-ops.ts';
-import {
-  createBeforeInputHandler,
-  createClipboardHandlers,
-  createKeyDownHandler,
-} from './surface-input.ts';
+import { adoptKeySelection, createSurfaceBeforeInput } from './surface-before-input.ts';
+import { createClipboardHandlers, createKeyDownHandler } from './surface-input.ts';
 import { createSurfaceClipboardOps, type SurfaceClipboardDeps } from './surface-clipboard-ops.ts';
 import { createFragmentMove } from './surface-fragment-move.ts';
 import { followedCellSelectionIn } from './surface-cell-selection-follow.ts';
@@ -368,7 +365,7 @@ import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
-import { bindProofingModule } from './surface-proofing-host.ts';
+import { bindProofingModule, layoutBlocksRange } from './surface-proofing-host.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -3514,7 +3511,12 @@ export function mountPaginatedSurface(
     session,
     storyScope,
     pagesLayer,
-    ...(runtimeOptions.proofing ? { adoptsScriptRanges: true } : {}),
+    ...(runtimeOptions.proofing && {
+      adoptsScriptRanges: true,
+      refuseProofingRange: (reason) => refusals.around(null, () => publishRefusal(reason)),
+      proofingRangeStale: (range) =>
+        proofingPaintStale() || layoutBlocksRange(scheduler.pending(), range),
+    }),
     selection: () => selection,
     setSelection: (next) => setSelection(next),
     // The raw take-up, without the mirror or the report `setSelection` performs: the render
@@ -4280,7 +4282,7 @@ export function mountPaginatedSurface(
   let fieldUpdateCaret: SemanticPosition | null | undefined;
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface
-  // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.
+  // object: `insertPlainText` is handed to `createSurfaceBeforeInput` by reference.
   const clipboardDeps: SurfaceClipboardDeps = {
     session,
     textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
@@ -5716,6 +5718,11 @@ export function mountPaginatedSurface(
       }
     },
   };
+  function proofingPaintStale(): boolean {
+    return typeBuffer.pending() || commitPaintOwed || deferredPublishRender !== null;
+  }
+
+  const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const proofing = bindProofingModule(runtimeOptions.proofing, {
     pages: pagesLayer,
     sync: selectionSync,
@@ -5725,8 +5732,8 @@ export function mountPaginatedSurface(
     setSelection: (next) => setSelection(next, false, 'none'),
     render,
     around: (event, run) => refusals.around(event, run),
-    typingPending: () => typeBuffer.pending() || selectionSync.composedPending(),
-    paintOwed: () => commitPaintOwed || deferredPublishRender !== null || !!scheduler.pending(),
+    paintStale: proofingPaintStale,
+    pendingLayout: scheduler.pending,
   });
 
   /**
@@ -5796,11 +5803,11 @@ export function mountPaginatedSurface(
   // — and its `applyingSelection` echo guard is still up (it clears on a microtask) when
   // `onCompositionStart` performs its own mandatory adoption, which would skip it: the #383
   // lane choice would again be made from a selection the user no longer has.
-  const onCompositionStart: typeof selectionSync.onCompositionStart = (...args) => {
+  const onCompositionStart = (): void => {
     inputMethod.repair.stop();
-    selectionSync.adoptBeforeInput();
+    const adopted = selectionSync.adoptBeforeInput('insertCompositionText');
     if (!selectionSync.continuesComposition()) flushToPaint();
-    selectionSync.onCompositionStart(...args);
+    selectionSync.onCompositionStart(!adopted);
   };
 
   // The selection mirror uses this handle to avoid adopting selection mid-drag.
@@ -5908,7 +5915,6 @@ export function mountPaginatedSurface(
     surface,
     () => (partOfNodeId(session, selection.head.paragraphId) ?? session.part()).root
   );
-  const refusals = createRefusalFeedback(container, () => translate, surface, session, options);
   const onKeyDown = (event: KeyboardEvent): void => {
     if (
       tocTabKey(
@@ -5926,11 +5932,15 @@ export function mountPaginatedSurface(
     if (legacyDropdownInteraction?.keydown(event) || inputMethodKey) return;
     // The browser may have moved its caret without delivering the queued `selectionchange`
     // yet. Close that window before a command resolves its TreeDocOp from model selection.
-    if (!event.defaultPrevented) selectionSync.adoptBeforeInput();
+    if (!event.defaultPrevented && !adoptKeySelection(selectionSync, event)) {
+      event.preventDefault();
+      return;
+    }
     if (legacyCheckboxInteraction?.keydown(event) || textFormInteraction?.keydown(event)) return;
     refusals.around(event, () => dispatchKeyDown(event));
   };
-  const { onCopy, onCut, onPaste } = refusals.clipboard(createClipboardHandlers(surface));
+  const clipboard = createClipboardHandlers(surface, selectionSync);
+  const { onCopy, onCut, onPaste } = refusals.clipboard(clipboard);
   const inputMethod = createInputMethodLane({
     pagesLayer,
     selection: () => selection,
@@ -5943,23 +5953,12 @@ export function mountPaginatedSurface(
     timers,
     sync: selectionSync,
   });
-  const dispatchBeforeInput = createBeforeInputHandler(surface, {
-    isComposing: () => selectionSync.isComposing(),
+  const onBeforeInput = createSurfaceBeforeInput(surface, {
+    sync: selectionSync,
+    inputMethod,
     insertPlainText,
-    // The browser parked its own selection over the text a substitution replaced. Rewrite
-    // the DOM selection now for a park that already happened, and flag the queued echo for
-    // one that has not.
-    onBrowserSelectionFixup: () => {
-      selectionSync.mirrorToDom();
-      selectionSync.noteBrowserSelectionFixup();
-    },
-    ...inputMethod.hooks,
+    around: refusals.around,
   });
-  const onBeforeInput = (event: InputEvent): void => {
-    selectionSync.adoptBeforeInput();
-    refusals.around(event, () => dispatchBeforeInput(event));
-    if (!selectionSync.isComposing()) inputMethod.repair.watch(event);
-  };
 
   // One header and footer entry for the pointer and the drawing presses: no scroll, unlike the
   // programmatic entry, because the press is already on screen.

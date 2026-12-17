@@ -27,6 +27,7 @@ import { controlLineBreak, controlWidgetKey, plainTextBreakAt } from './content-
 import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
 import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
+import type { SurfaceSelectionSync } from './surface-selection-sync-types.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
@@ -122,6 +123,21 @@ function isAltAccelerator(event: KeyboardEvent, letter: string): boolean {
   // "no AltGraph" is the honest default for a keystroke that cannot say.
   if (!(event.getModifierState?.('AltGraph') ?? false)) return true;
   return event.key.toLowerCase() === letter;
+}
+
+/** Match keys that can edit a word or its formatting before the next input event.
+ * Tab can insert a character or a row. A row move uses an arrow key. */
+export function keyMayEdit(event: KeyboardEvent): boolean {
+  const key = event.key.toLowerCase();
+  if (isRowMoveChord(event)) return true;
+  if (key === 'delete' || key === 'backspace' || key === 'enter' || key === 'tab' || key === 'f9')
+    return true;
+  if (event.key.length !== 1) return false;
+  if ((!event.metaKey && !event.ctrlKey) || event.altKey) return true;
+  if (key === 'm' || key === '=' || key === '+' || event.code === 'Equal') return true;
+  if (event.shiftKey) return fontSizeStepOf(event) !== null;
+  if (event.metaKey && key === 'r') return false;
+  return !!(FORMATTING[key] || ALIGNMENT[key] || LINE_SPACING[key] || key === 'k');
 }
 
 export function createKeyDownHandler(
@@ -513,7 +529,10 @@ export function createKeyDownHandler(
  * through `readOoxmlPackage`, external HTML through the inert `DOMParser` projection.
  * Nothing from the clipboard ever reaches an HTML sink; see clipboard-paste-router.ts.
  */
-export function createClipboardHandlers(surface: PaginatedSurface): {
+export function createClipboardHandlers(
+  surface: PaginatedSurface,
+  sync?: Pick<SurfaceSelectionSync, 'adoptBeforeInput'>
+): {
   onCopy: (event: ClipboardEvent) => void;
   onCut: (event: ClipboardEvent) => void;
   onPaste: (event: ClipboardEvent) => void;
@@ -544,7 +563,11 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       writeDeferredClipboardHtml(view, flavours.text, flavours.pendingHtml, { afterEvent: true });
   };
 
+  // A clipboard command can precede selectionchange, even without a keydown.
+  // Never copy or cut the prior w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31)
+  // when a user or proofing extension has selected a different word.
   const onCopy = (event: ClipboardEvent): void => {
+    if (sync && !sync.adoptBeforeInput('copy')) return event.preventDefault();
     const flavours = flavoursFor(event);
     if (!flavours) return;
     write(event, flavours);
@@ -557,6 +580,7 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       event.preventDefault();
       return;
     }
+    if (sync && !sync.adoptBeforeInput('deleteByCut')) return event.preventDefault();
     // Across notes the delete is refused, so the cut copies nothing either.
     if (surfaceCrossNoteRefusal(surface)) {
       event.preventDefault();
@@ -591,6 +615,7 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
     const html = event.clipboardData?.getData('text/html') ?? '';
     event.preventDefault();
     if (!text && !html) return;
+    if (sync && !sync.adoptBeforeInput('insertFromPaste')) return;
     surface.pasteRich(text, html.length > 0 ? html : null);
   };
 
@@ -624,7 +649,7 @@ export function createBeforeInputHandler(
      * paint that can be a commit behind the model. The selection mirror re-asserts the model
      * selection and treats the queued echo as the browser's, not the user's.
      */
-    readonly onBrowserSelectionFixup?: () => void;
+    readonly onBrowserSelectionFixup?: (park: boolean) => void;
     /**
      * How a `deleteContentBackward` / `deleteContentForward` event deletes: the steps its
      * target range names at the caret, or a range the browser shows selected. Without it,
@@ -688,8 +713,12 @@ export function createBeforeInputHandler(
       // instead of being silently dropped.
       const replacement = event.data ?? dataTransferText(event);
       if (!replacement) return;
-      applyReplacementText(surface, replacementTarget(event), replacement);
-      hooks.onBrowserSelectionFixup?.();
+      const target = replacementTarget(event);
+      applyReplacementText(surface, target, replacement);
+      // A script can select and replace successive w:t values (CT_Text,
+      // ECMA-376 Part 1 §17.3.3.31). A synthetic event without a target
+      // does not park a native range over the first correction.
+      hooks.onBrowserSelectionFixup?.(event.isTrusted || target !== null);
       return;
     }
     if (event.inputType === 'deleteContentBackward') {

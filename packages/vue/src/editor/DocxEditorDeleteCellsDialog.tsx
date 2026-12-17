@@ -9,11 +9,11 @@ import {
   defineComponent,
   onBeforeUnmount,
   ref,
-  useId,
   watch,
   type CSSProperties,
   type PropType,
 } from 'vue';
+import { useStableDocxId } from '../lib/stable-id';
 import type { DeleteCellsOption, DeleteCellsSession } from '@docx-editor.dev/core/editor';
 import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 import { localizeDisabledReason } from '@docx-editor.dev/i18n';
@@ -54,10 +54,10 @@ export const DocxEditorDeleteCellsDialog = defineComponent({
     const closed = ref(props.session.signal.aborted);
     const refusal = ref<string | null>(null);
     const toDocument = { value: false };
-    const name = useId();
-    const titleId = useId();
-    const errorId = useId();
-    const hintId = useId();
+    const name = useStableDocxId('delete-cells-option');
+    const titleId = useStableDocxId('delete-cells-title');
+    const errorId = useStableDocxId('delete-cells-error');
+    const hintId = useStableDocxId('delete-cells-hint');
     const reasonOf = (option: DeleteCellsOption): string | null => {
       const session = props.session;
       const reason = session.options.includes(option) ? null : session.unavailable[option];

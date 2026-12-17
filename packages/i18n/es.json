@@ -204,7 +204,8 @@
     "editLimit": "Esta edición es demasiado grande o está anidada a demasiada profundidad. Haga una edición más pequeña o edite texto fuera de los vínculos y controles de contenido anidados.",
     "revisionUnsupported": "Esta edición afecta a un cambio con seguimiento que no se puede modificar aquí. Edite fuera de ese cambio.",
     "deletedContentControl": "Este control de contenido está eliminado como cambio sugerido. Escriba junto al control.",
-    "fieldBookmarkMissing": "El editor no encuentra el marcador. El resultado guardado se mantiene sin cambios."
+    "fieldBookmarkMissing": "El editor no encuentra el marcador. El resultado guardado se mantiene sin cambios.",
+    "proofingSelectionChanged": "El editor no pudo verificar la selección. Vuelve a seleccionar el texto e inténtalo de nuevo."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

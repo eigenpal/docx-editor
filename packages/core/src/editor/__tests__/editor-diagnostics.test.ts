@@ -517,6 +517,7 @@ describe('codes and hints', () => {
     expect(diagnosticCodeOfRefusal('the document is open for viewing')).toBe('edit.read-only');
     expect(diagnosticCodeOfRefusal(`a sentence about ${SECRET_TEXT}`)).toBe('edit.refused');
     expect(diagnosticCodeOfRefusal('a sentence', 'notFound')).toBe('edit.stale-target');
+    expect(diagnosticCodeOfRefusal('the proofing selection changed')).toBe('edit.stale-target');
     expect(diagnosticCodeOfRefusal('__proto__')).toBe('edit.refused');
     expect(diagnosticCodeOfRefusal('collaboration-session-not-ready')).toBe(
       'edit.collaboration-not-ready'

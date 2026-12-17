@@ -1376,7 +1376,8 @@
     "editLimit": "Diese Bearbeitung ist zu groß oder zu tief verschachtelt. Nehmen Sie eine kleinere Bearbeitung vor, oder bearbeiten Sie Text außerhalb der verschachtelten Links und Inhaltssteuerelemente.",
     "revisionUnsupported": "Diese Bearbeitung betrifft eine nachverfolgte Änderung, die hier nicht geändert werden kann. Bearbeiten Sie stattdessen Text außerhalb dieser Änderung.",
     "deletedContentControl": "Dieses Inhaltssteuerelement ist als vorgeschlagene Änderung gelöscht. Geben Sie den Text stattdessen neben dem Steuerelement ein.",
-    "fieldBookmarkMissing": "Der Editor kann die Textmarke nicht finden. Das gespeicherte Ergebnis bleibt unverändert."
+    "fieldBookmarkMissing": "Der Editor kann die Textmarke nicht finden. Das gespeicherte Ergebnis bleibt unverändert.",
+    "proofingSelectionChanged": "Der Editor konnte die Auswahl nicht überprüfen. Wählen Sie den Text erneut aus und versuchen Sie es noch einmal."
   },
   "equationPopup": {
     "apply": "Übernehmen",

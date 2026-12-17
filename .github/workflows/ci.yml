@@ -213,6 +213,11 @@ jobs:
       - name: Check comment editing and review card layout in React and Vue
         if: "matrix.check == 'review-tables'"
         run: bunx playwright test --config e2e/editor-smoke.config.ts e2e/comment-edit.interaction.spec.ts e2e/review-card-layout.interaction.spec.ts
+      - name: Check proofing selections in Chromium, Firefox, and WebKit
+        if: "matrix.check == 'review-tables'"
+        run: |
+          bunx playwright install --with-deps firefox webkit
+          bunx playwright test --config e2e/browser-spellcheck.config.ts e2e/browser-spellcheck.interaction.spec.ts
       - name: Check Markdown page layout and review controls
         if: "matrix.check == 'browser'"
         run: "bun run --filter './examples/docx-to-markdown' check:preview"

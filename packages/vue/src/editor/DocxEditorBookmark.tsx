@@ -18,11 +18,11 @@ import {
   defineComponent,
   h,
   ref,
-  useId,
   type CSSProperties,
   type ComputedRef,
   type PropType,
 } from 'vue';
+import { useStableDocxId } from '../lib/stable-id';
 import {
   createDialogComposition,
   NativeDialog,
@@ -109,8 +109,8 @@ const OpenBookmarkDialog = defineComponent({
     const attempted = ref(false);
     // After Go To the dialog has done something, so its dismiss button reads Close.
     const visited = ref(false);
-    const nameId = useId();
-    const messageId = useId();
+    const nameId = useStableDocxId('bookmark-name');
+    const messageId = useStableDocxId('bookmark-message');
 
     const rows = computed(() =>
       bookmarkDialogRows(bookmarks.value, { sortBy: sortBy.value, showHidden: showHidden.value })

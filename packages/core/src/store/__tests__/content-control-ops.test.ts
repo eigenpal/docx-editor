@@ -344,6 +344,7 @@ describe('placeholder and temporary state are transitions, not text', () => {
     expect(result.effect.created).toEqual([]);
     expect(result.effect.deleted).toEqual([]);
     expect(result.effect.impact).toBe('text-local');
+    expect(result.effect.dirty).toEqual([paragraph.id]);
   });
 
   test('typing into the prompt through an ordinary text op replaces it too', () => {

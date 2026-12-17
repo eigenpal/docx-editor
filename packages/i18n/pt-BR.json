@@ -1376,7 +1376,8 @@
     "editLimit": "Esta edição é grande demais ou está aninhada profundamente demais. Faça uma edição menor ou edite o texto fora dos links e controles de conteúdo aninhados.",
     "revisionUnsupported": "Esta edição afeta uma alteração controlada que não pode ser modificada aqui. Em vez disso, edite fora dessa alteração.",
     "deletedContentControl": "Este controle de conteúdo foi excluído como uma alteração sugerida. Em vez disso, digite ao lado do controle.",
-    "fieldBookmarkMissing": "O editor não encontrou o indicador. O resultado salvo permanece inalterado."
+    "fieldBookmarkMissing": "O editor não encontrou o indicador. O resultado salvo permanece inalterado.",
+    "proofingSelectionChanged": "O editor não pôde verificar a seleção. Selecione o texto novamente e tente outra vez."
   },
   "equationPopup": {
     "apply": "Aplicar",

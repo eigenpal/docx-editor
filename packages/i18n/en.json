@@ -9,6 +9,7 @@
   },
   "disabledReason": {
     "selectedCellsChanged": "A collaborator changed the selected cells. Select them again.",
+    "proofingSelectionChanged": "The editor could not verify the selection. Select the text again and retry.",
     "textDragOtherStory": "Drop the text in the same part of the document that it came from.",
     "textDragStale": "The dragged text changed before the drop. Drag it again.",
     "textDragBodyOnly": "You can drag text only in the main document text.",
