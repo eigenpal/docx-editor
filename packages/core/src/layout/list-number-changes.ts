@@ -250,7 +250,7 @@ function shownItem(
   proposed: ResolvedListItem | undefined,
   markup: ResolvedRevisionMarkup | undefined
 ): ResolvedListItem {
-  if (item.picBullet || original?.picBullet || proposed?.picBullet) return item;
+  if (item.picBullet) return item;
   const marks = markRevisionsOf(item);
   const added = viewSide(proposed);
   // A tracked `w:numPr` change on the paragraph itself, not a number that moved. It shows as
@@ -259,7 +259,9 @@ function shownItem(
     ? proposed !== undefined &&
       (original.numId !== proposed.numId || original.ilvl !== proposed.ilvl)
     : proposed !== undefined && !marks?.insertion;
-  if (ownNumberingChanged) return single(item, added);
+  if (ownNumberingChanged) return proposed?.picBullet ? item : single(item, added);
+  // A picture bullet has no number to strike or underline.
+  if (original?.picBullet || proposed?.picBullet) return item;
   const removed = viewSide(original);
   if (removed?.text === added?.text) return single(item, removed);
   // A number that only moved shows as a deletion and an insertion with no author.

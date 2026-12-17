@@ -226,6 +226,37 @@ describe('list numbers that tracked changes move, in All Markup', () => {
     expect(shown(layout(source))).toEqual(['~a.', 'a.', 'b.']);
   });
 
+  test('a paragraph that changes from a picture bullet shows its Proposed number', () => {
+    // The `w:pPrChange` (§17.13.5.29) holds the old `w:numPr`: a list whose level draws a
+    // picture (`w:lvlPicBulletId`, §17.9.9). The paragraph shows its new number plainly.
+    const pictureNumbering = buildNumberingIndex(
+      part(
+        `<w:numbering xmlns:w="${W}" xmlns:v="urn:schemas-microsoft-com:vml"` +
+          ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' +
+          ' xmlns:o="urn:schemas-microsoft-com:office:office">' +
+          '<w:numPicBullet w:numPicBulletId="0"><w:pict><v:shape id="b" type="#_x0000_t75"' +
+          ' style="width:9pt;height:9pt" o:bullet="t"><v:imagedata r:id="rId1"/></v:shape>' +
+          '</w:pict></w:numPicBullet>' +
+          '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>' +
+          '<w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/>' +
+          '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
+          '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/>' +
+          '<w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlPicBulletId w:val="0"/>' +
+          '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
+          '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' +
+          '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>',
+        '/word/numbering.xml'
+      ).root
+    );
+    const wasPicture =
+      `<w:p><w:pPr>${numPr(0)}<w:pPrChange w:id="5" ${STAMP}><w:pPr><w:numPr>` +
+      '<w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr></w:pPrChange></w:pPr>' +
+      '<w:r><w:t>Was a picture</w:t></w:r></w:p>';
+    const source = document(deleted(1, 'Gone'), wasPicture, item('Kept'));
+    const options = { numbering: pictureNumbering };
+    expect(shown(layout(source, options))).toEqual(['~a.', 'a.', 'b.']);
+  });
+
   test('a removed number follows the deletion mark of the revision markup settings', () => {
     const source = document(deleted(1, 'Gone'), item('Kept'));
     const withMark = (mark: 'hidden' | 'caret' | 'pound'): RevisionAuthorFilter => ({
