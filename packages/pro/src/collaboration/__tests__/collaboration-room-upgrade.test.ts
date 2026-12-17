@@ -361,6 +361,8 @@ for (const hook of ['onLoadDocument', 'afterLoadDocument'] as const) {
   });
 }
 
+// Drive the hooks directly: Hocuspocus 4.10 awaits afterUnloadDocument before it rejects a
+// failed load, so a host refusal can no longer overlap the late write with a new claim.
 test.each(['release', 'renewal'] as const)(
   'a late %s cannot change a new hold after the old lease expires',
   async (operation) => {
@@ -375,6 +377,7 @@ test.each(['release', 'renewal'] as const)(
     const extension = collaborationServerExtension({
       serverId: 'server-a',
       holdMs: 1200,
+      backfillExports: false,
       onEvent: (event) => events.push(event),
       storage: {
         ...memory.storage,
@@ -387,40 +390,38 @@ test.each(['release', 'renewal'] as const)(
         },
       },
     });
-    let deny = true;
-    const server = new Hocuspocus({
-      extensions: [extension],
-      quiet: true,
-      async afterLoadDocument() {
-        if (deny) {
-          if (operation === 'renewal') await until(() => pending, 'renewal to start');
-          throw new Error('Rejected by host');
-        }
-      },
-    });
+    const documents: Y.Doc[] = [];
+    const load = () => {
+      const document = new Y.Doc();
+      documents.push(document);
+      return extension.onLoadDocument({ documentName: roomId, document, context: {} });
+    };
+    await extension.onConfigure({ instance: { documents: new Map() } });
+    let unloading: Promise<void> | undefined;
     try {
-      await expect(server.openDirectConnection(roomId)).rejects.toThrow('Rejected by host');
-      deny = false;
+      await load();
+      if (operation === 'renewal') await until(() => pending, 'renewal to start');
+      unloading = extension.afterUnloadDocument({ documentName: roomId });
+      await until(() => pending, `${operation} to start`);
       // Storage would allow a new claim, but the delayed write still carries this server's ID.
-      expect(pending).toBe(true);
       memory.holders.delete(roomId);
-      await expect(server.openDirectConnection(roomId)).rejects.toThrow('room-upgrade-pending');
+      await expect(load()).rejects.toThrow('room-upgrade-pending');
       expect(events).toContainEqual({
         type: 'room-upgrade-deferred',
         roomName: roomId,
         heldBy: 'server-a',
       });
       finishOperation();
+      await unloading;
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const connection = await server.openDirectConnection(roomId);
-      try {
-        expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
-      } finally {
-        await connection.disconnect();
-      }
+      await load();
+      expect(memory.holders.get(roomId)!.until).toBeGreaterThan(Date.now());
     } finally {
       finishOperation();
+      await unloading;
+      await extension.afterUnloadDocument({ documentName: roomId });
       await extension.onDestroy();
+      for (const document of documents) document.destroy();
     }
   }
 );
@@ -483,7 +484,9 @@ test('a queued save from a refused load cannot overwrite a later edit', async ()
     await expect(server.openDirectConnection(id)).rejects.toThrow('Rejected by host');
     expect(memory.holders.has(id)).toBe(false);
     const key = 'onStoreDocument-' + id;
-    expect(server.debouncer.isDebounced(key)).toBe(true);
+    // Hocuspocus 4.10 drops the store of a refused load. An earlier host keeps it queued, and
+    // the extension must refuse it. The hook-level guard is covered by the pending-load tests.
+    const queued = server.debouncer.isDebounced(key);
     const desk = workspace();
     const other = startServer(memory.storage, { serverId: 'two' });
     try {
@@ -499,7 +502,7 @@ test('a queued save from a refused load cannot overwrite a later edit', async ()
     try {
       expect(memory.holders.get(id)?.serverId).toBe('one');
       expect(saved()).toContain('Second');
-      await server.debouncer.executeNow(key);
+      if (queued) await server.debouncer.executeNow(key);
       expect(saved()).toContain('Second');
     } finally {
       await connection.disconnect();

@@ -106,6 +106,10 @@ function isEscapingDirectoryName(name: string): boolean {
  * and never grows it, so an entry whose stream holds more than it declares is truncated (or
  * refused as `inflate-error`), never expanded past its budget. A stored entry is copied at
  * its compressed size, so the larger of its two declared sizes is what counts.
+ *
+ * fflate checks each central-directory header before the filter runs. It refuses an entry
+ * whose compressed data runs past the archive, or a deflated entry that declares more than
+ * 1032 times its compressed size. Those refusals come back as `inflate-error`.
  */
 export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipReadResult {
   // A package is a ZIP archive (ECMA-376 Part 2, 7.3). A compound file (CFB) is not: it is how an

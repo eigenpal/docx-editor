@@ -32,13 +32,13 @@
     "@docx-editor.dev/vue": "workspace:*",
     "prosemirror-commands": "^1.5.2",
     "prosemirror-dropcursor": "^1.8.2",
-    "prosemirror-history": "^1.5.2",
+    "prosemirror-history": "^1.5.3",
     "prosemirror-keymap": "^1.2.2",
     "prosemirror-model": "^1.25.13",
     "prosemirror-state": "^1.4.3",
     "prosemirror-tables": "^1.8.5",
-    "prosemirror-transform": "^1.12.7",
-    "prosemirror-view": "^1.44.0"
+    "prosemirror-transform": "^1.12.8",
+    "prosemirror-view": "^1.44.2"
   },
   "peerDependencies": {
     "vue": "^3.3.0"
@@ -47,7 +47,7 @@
     "@nuxt/module-builder": "^1.0.4",
     "@nuxt/schema": "^4.7.1",
     "nuxt": "^4.7.1",
-    "vue": "^3.5.46",
+    "vue": "^3.5.47",
     "typescript7": "npm:typescript@^7.0.2"
   },
   "keywords": [

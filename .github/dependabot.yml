@@ -22,6 +22,11 @@
 # `tailwindcss` stays on 3: the core dist stylesheet and most examples use a v3
 # config, and v4 needs a config migration, not a version bump.
 #
+# `@embedpdf/*` stays on 2 in the docx-to-pdf example. Version 3 is a rewrite:
+# it drops `models`, `engines`, and `pdfium`, and the 2.x plugins pin
+# `@embedpdf/core` 2.x as a peer. A one-package major bump breaks the viewer;
+# move the whole family together as a viewer migration.
+#
 # Dependabot v2 rejects YAML aliases (dependabot-core#1582), so the cooldown
 # and group blocks are spelled out per entry.
 version: 2
@@ -65,6 +70,8 @@ updates:
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
       - dependency-name: 'tailwindcss'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@embedpdf/*'
         update-types: ['version-update:semver-major']
 
   # Collaboration release fixtures are immutable: scripts/collaboration

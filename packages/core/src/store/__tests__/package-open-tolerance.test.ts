@@ -130,8 +130,9 @@ describe('compression-ratio guard', () => {
   });
 
   test('refuses a declared size beyond the total budget before inflating', () => {
+    // A stored entry passes fflate's header checks, so the declared size reaches the budget.
     const bytes = patchCentralSize(
-      build({ 'word/media/a.bin': new Uint8Array(64) }),
+      build({ 'word/media/a.bin': new Uint8Array(64) }, 0),
       'word/media/a.bin',
       'uncompressed',
       0xfffffff0
@@ -141,6 +142,17 @@ describe('compression-ratio guard', () => {
       reason: 'too-large',
       limit: 'zip.maxTotalBytes',
     });
+  });
+
+  test('refuses a deflated entry that declares more than deflate can produce', () => {
+    // fflate refuses this header before the filter runs, so nothing is inflated.
+    const bytes = patchCentralSize(
+      build({ 'word/media/a.bin': new Uint8Array(64) }),
+      'word/media/a.bin',
+      'uncompressed',
+      0xfffffff0
+    );
+    expect(readOoxmlPackage(bytes)).toMatchObject({ ok: false, reason: 'inflate-error' });
   });
 
   test('keeps the total budget at N and N+1', () => {

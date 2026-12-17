@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Inline drawing validation counted wrap children in a variable that it never read. A ZIP entry that declared an impossible deflated size reached the total-size budget. Hocuspocus 4.9 skipped afterUnloadDocument when a later load hook failed.",
+  "after": "Inline drawing validation no longer keeps the unused count. fflate 0.8.4 refuses an impossible deflated size before the budget check, as inflate-error. Hocuspocus 4.10 calls afterUnloadDocument and cancels the pending store when a later load hook fails; the extension handles both host versions.",
+  "reason": "Only an unused local variable and the refusal reason for a malformed archive change. Validation results for valid packages, shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/package-open-tolerance.test.ts",
+    "packages/core/src/store/__tests__/drawing-anchor-sizerel.test.ts",
+    "packages/core/src/store/__tests__/drawing-package-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-insert.test.ts",
+    "packages/pro/src/collaboration/__tests__/collaboration-room-upgrade.test.ts"
+  ],
+  "changeset": "dependency-updates-2026-12-17",
+  "migration": null
+}

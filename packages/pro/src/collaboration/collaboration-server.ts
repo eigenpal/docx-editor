@@ -326,8 +326,8 @@ export function collaborationServerExtension(
     return releaseHold(name);
   };
 
-  // The host skips afterUnloadDocument if a later load hook fails. Observe the
-  // full load here, but only wait in the save path. The load awaits our hook.
+  // Hocuspocus before 4.10 skips afterUnloadDocument if a later load hook fails. Observe
+  // the full load here, but only wait in the save path. The load awaits our hook.
   const trackLoadResult = (name: string, document: Y.Doc): void => {
     const loading = instance?.loadingDocuments?.get(name);
     if (!loading) return;

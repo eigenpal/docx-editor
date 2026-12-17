@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "@docx-editor.dev/fonts": "~2.45.1",
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
