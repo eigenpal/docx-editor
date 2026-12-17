@@ -280,6 +280,25 @@ describe('listNumberingValue', () => {
     });
   });
 
+  test('keeps the format of a number that a tracked deletion moves', () => {
+    // A deleted paragraph mark (`w:del`, CT_TrackChange, ECMA-376 Part 1 §17.13.5.15) makes
+    // the next item show `3.2.` in All Markup. The preview still draws the list's format.
+    const stamp = 'w:author="Reviewer" w:date="2026-12-16T10:00:00Z"';
+    const deleted =
+      '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' +
+      `<w:rPr><w:del w:id="1" ${stamp}/></w:rPr></w:pPr>` +
+      `<w:del w:id="2" ${stamp}><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>`;
+    const editor = mount(docx(item('a', '1') + deleted + item('c', '1')));
+    editor.surface!.setRevisionDisplayMode('all-markup');
+    expect(markers(editor)).toEqual(['1.', '2.', '3.2.']);
+    caretIn(editor, 2);
+    expect(editor.query({ type: 'listNumberingValue' })).toMatchObject({
+      value: 3,
+      numFmt: 'decimal',
+      markerSuffix: '.',
+    });
+  });
+
   test('counts a continued sub-level from the earlier list', () => {
     const editor = mount(
       docx(item('a', '1') + item('a1', '1', 1) + item('gap') + item('b1', '2', 1))

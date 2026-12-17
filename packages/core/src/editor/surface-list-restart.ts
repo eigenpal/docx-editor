@@ -564,7 +564,20 @@ function restartsLevel(restartAfter: number | null, higher: number): boolean {
 function drawsMarker(format: ListMarkerFormat, marker: ListMarkerRecord): boolean {
   if (marker.ordinal === undefined) return false;
   const own = formatNumFmt(format.numFmt, marker.ordinal);
-  return own !== '' && format.markerPrefix + own + format.markerSuffix === marker.text;
+  if (own === '') return false;
+  // In All Markup, a number that tracked changes move draws the Original and Proposed numbers
+  // (`ListMarkerRecord.change`), not the counted one. The format draws the marker when it
+  // draws one of those sides.
+  if (marker.change) {
+    return [marker.change.removed, marker.change.added].some(
+      (side) =>
+        side !== undefined &&
+        side.length > format.markerPrefix.length + format.markerSuffix.length &&
+        side.startsWith(format.markerPrefix) &&
+        side.endsWith(format.markerSuffix)
+    );
+  }
+  return format.markerPrefix + own + format.markerSuffix === marker.text;
 }
 
 /** The format of a marker that draws no number of its own. */
