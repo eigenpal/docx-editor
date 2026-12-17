@@ -1,10 +1,11 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "Inline drawing validation counted wrap children in a variable that it never read.",
-  "after": "Inline drawing validation no longer keeps the unused count. It refuses wrap children as anchor-only, as before.",
-  "reason": "Only an unused local variable goes away. Validation results, shared nodes, operations, and package serialization remain unchanged.",
+  "before": "Inline drawing validation counted wrap children in a variable that it never read. A ZIP entry that declared an impossible deflated size reached the total-size budget.",
+  "after": "Inline drawing validation no longer keeps the unused count. fflate 0.8.4 refuses an impossible deflated size before the budget check, as inflate-error.",
+  "reason": "Only an unused local variable and the refusal reason for a malformed archive change. Validation results for valid packages, shared nodes, operations, and package serialization remain unchanged.",
   "tests": [
+    "packages/core/src/store/__tests__/package-open-tolerance.test.ts",
     "packages/core/src/store/__tests__/drawing-anchor-sizerel.test.ts",
     "packages/core/src/store/__tests__/drawing-package-edit.test.ts",
     "packages/pro/src/collaboration/__tests__/document-image-insert.test.ts"
