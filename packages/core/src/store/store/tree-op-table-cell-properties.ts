@@ -1,4 +1,4 @@
-import { createSubtreeAggregateMemo } from '../package/subtree-memo-policy.ts';
+import { buildRowGridSlots } from './tree-op-table-vmerge.ts';
 import { createTableReadCache } from './table-read-cache.ts';
 // Selected-cell border and fill TreeDocOps (table-editing task 6).
 //
@@ -22,13 +22,11 @@ import {
   type OoxmlNode,
   type OoxmlPart,
   type OoxmlTableCellNode,
-  type OoxmlTableRowNode,
 } from '../package/ooxml-tree.ts';
 import {
   DEFAULT_TABLE_TOPOLOGY_LIMITS,
   MAX_TABLE_BORDER_SIZE_EIGHTHS,
   MAX_TABLE_CELL_SELECTION_COUNT,
-  MAX_TABLE_COLUMNS,
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
   resolveTableTopologyLimits,
   type TableTopologyLimits,
@@ -218,53 +216,6 @@ function countWmlChildren(container: OoxmlElement, localName: string): number {
     if (isWmlElement(child, localName)) count += 1;
   }
   return count;
-}
-
-function readGridSpan(cellProperties: OoxmlElement | undefined): number {
-  const raw = cellProperties && wmlChildNamed(cellProperties, 'gridSpan');
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 1;
-  const span = Number(value);
-  return Number.isInteger(span) && span > 1 ? Math.min(span, MAX_TABLE_COLUMNS) : 1;
-}
-
-function readGridSkip(rowProperties: OoxmlElement | undefined, localName: string): number {
-  const raw = rowProperties && wmlChildNamed(rowProperties, localName);
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 0;
-  const count = Number(value);
-  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_TABLE_COLUMNS) : 0;
-}
-
-function readVMergeKind(cellProperties: OoxmlElement | undefined): 'none' | 'restart' | 'continue' {
-  const vMerge = cellProperties && wmlChildNamed(cellProperties, 'vMerge');
-  if (!vMerge) return 'none';
-  return wmlAttributeValue(vMerge, 'val') === 'restart' ? 'restart' : 'continue';
-}
-
-// w:gridBefore (CT_DecimalNumber, ECMA-376 Part 1 §17.4.15),
-// w:gridSpan (CT_DecimalNumber, §17.4.17) and w:vMerge (CT_VMerge,
-// §17.4.84) describe one row. Its table position and merge owners do not.
-type GridSlot = { startCol: number; span: number; vMergeKind: 'none' | 'restart' | 'continue' };
-const rowSlots = createSubtreeAggregateMemo<readonly GridSlot[]>();
-
-function buildRowGridSlots(row: OoxmlTableRowNode): readonly GridSlot[] {
-  const known = rowSlots.get(row);
-  if (known) return known;
-  const trPr = wmlChildNamed(row, 'trPr');
-  const gridBefore = readGridSkip(trPr, 'gridBefore');
-  let cursor = gridBefore;
-  const slots: GridSlot[] = [];
-  for (const child of row.children) {
-    if (child.kind !== 'tableCell') continue;
-    const tcPr = wmlChildNamed(child, 'tcPr');
-    const startCol = Math.min(cursor, MAX_TABLE_COLUMNS);
-    const span = Math.min(readGridSpan(tcPr), Math.max(0, MAX_TABLE_COLUMNS - startCol));
-    slots.push({ startCol, span, vMergeKind: readVMergeKind(tcPr) });
-    cursor = startCol + span;
-  }
-  rowSlots.set(row, slots, slots.length);
-  return slots;
 }
 
 export interface PlacedCellIndex {

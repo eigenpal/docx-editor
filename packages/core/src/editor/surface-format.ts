@@ -796,18 +796,18 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // the armed format standing, and the next characters typed came out in exactly the
       // formatting the user had just asked to be rid of.
       deps.setPendingFormats(null);
+      const range = orderedRange();
       const layout = currentLayout.value;
       const order = deps.paragraphOrder();
       const cells = deps.selectedCells?.();
       const paragraphIds =
         cells && cells.length > 0
           ? [...paragraphsInCells(layout, cells)]
-          : paragraphsInRange(order, orderedRange());
+          : paragraphsInRange(order, range);
       if (paragraphIds.length === 0) return;
       const rectangular = cells !== undefined && cells.length > 0;
       // A caret inside a word clears the word's character formatting, as a format there
       // formats the whole word.
-      const range = orderedRange();
       const { from, to } = (!rectangular && caretWordAt(range.from, range.to)) || range;
       const part = storyPart();
       const ops: TreeDocOp[] = [];

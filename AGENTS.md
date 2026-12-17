@@ -24,6 +24,10 @@ Write all replies in ASD-STE100 Simplified Technical English.
 
 In user-facing text, always use the name `EigenPal Pro License`. Do not rename the legal license files or `LicenseRef-EigenPal-Pro-Evaluation-1.0` metadata.
 
+## Performance
+
+Make every change as efficient as possible. Keep every user action under 200 ms from input to visible result.
+
 ## Public API compatibility
 
 All public document automation APIs keep the Office.js shape: member names, signatures, enum values, return types, and `load()` / `context.sync()` behavior. Server agents set `document.changeTrackingMode`, then create redlines with standard edits such as `range.insertText(text, 'Replace')` and `range.delete()`.

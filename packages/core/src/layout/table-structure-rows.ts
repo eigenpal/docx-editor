@@ -1,3 +1,4 @@
+import { TABLE_CELLS_PER_STEP, type LayoutSteps } from './layout-steps.ts';
 // The per-row passes of a table structure read (`semantic-table.ts`): each row's grid plan and
 // its resolved cells.
 //
@@ -420,18 +421,25 @@ function placeKey(context: TableRowContext, rowIndex: number): string {
  * Resolve every row of a table: the rows a read before resolved alike come back by identity.
  * Then mark the heads of vertical merges, which the row below decides.
  */
-export function resolveTableRows(
+export function* resolveTableRows(
   input: TableRowContext,
   rowPlans: readonly TableRowPlan[],
   rowConditionsFor: (rowIndex: number) => readonly string[],
   styleFormattingFor: StyleFormattingFor,
   owner?: object
-): SemanticTableRow[] {
+): LayoutSteps<SemanticTableRow[]> {
   const context = sharedContext(input, owner);
   const resolved: ResolvedRow[] = [];
   let mergedAbove: readonly number[] = [];
+  let cells = 0;
+  if (rowPlans.length >= 256) yield;
   for (let rowIndex = 0; rowIndex < rowPlans.length; rowIndex += 1) {
     const plan = rowPlans[rowIndex]!;
+    if (cells >= TABLE_CELLS_PER_STEP) {
+      cells = 0;
+      yield;
+    }
+    cells += plan.cells.length;
     const place = placeKey(input, rowIndex);
     const aboveKey = mergedAbove.join(',');
     const memos = reuse ? resolvedRows.get(plan.node) : undefined;

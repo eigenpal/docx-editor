@@ -233,6 +233,31 @@ describe('pages', () => {
     expect(layout.pages.length).toBeGreaterThan(3);
   });
 
+  test('a hit past ordinary text on the first page leaves later fragments unread', () => {
+    let reads = 0;
+    const first = layout.pages[0]!;
+    const pages = layout.pages.map((page) =>
+      page === first
+        ? page
+        : {
+            ...page,
+            get fragments() {
+              reads++;
+              return page.fragments;
+            },
+          }
+    );
+    const found = hitTestSheet(
+      { ...layout, pages },
+      {
+        x: first.contentBox.x + first.contentBox.width,
+        y: first.contentBox.y + 5,
+      }
+    );
+    expect(found?.position).toEqual({ paragraphId: P0, offset: 1 });
+    expect(reads).toBe(0);
+  });
+
   test('the gutter between two sheets belongs to the sheet ABOVE it', () => {
     // The nearest text to a point in that gap is the last line of the page above.
     const first = layout.pages[0]!;
@@ -307,6 +332,25 @@ describe('tables', () => {
   test('a click past the last column still names the last column', () => {
     const found = hit(layout, 9999, table.rows[0]!.box.y + 5)!;
     expect(found.cell!.gridColumn).toBe(1);
+  });
+
+  test('a hit in an ordinary cell reads its row number without inspecting later pages', () => {
+    const multi = lay(grid + p('later').repeat(200));
+    expect(multi.pages.length).toBeGreaterThan(1);
+    const pages = multi.pages.map((page, i) =>
+      i === 0
+        ? page
+        : {
+            ...page,
+            get fragments(): never {
+              throw new Error('read a later page');
+            },
+          }
+    );
+    const row = table.rows[1]!;
+    expect(hit({ ...multi, pages }, row.cells[1]!.box.x + 5, row.box.y + 5)?.cell?.rowIndex).toBe(
+      1
+    );
   });
 
   test('a row ordinal counts the table, not the page', () => {

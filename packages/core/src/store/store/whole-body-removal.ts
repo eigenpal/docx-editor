@@ -1,0 +1,325 @@
+// Select All followed by Backspace can remove many thousands of paragraphs.
+// Keep the ordinary ops for command and peer checks. For a plain body,
+// only the last paragraph needs an individual text edit.
+import {
+  isCanonicalPrimitiveCaptureActive,
+  runWithoutJournalCapture,
+} from '../package/canonical-primitive-capture.ts';
+import { contentControlsIn } from '../package/content-control-nodes.ts';
+import { readDocumentProtection } from '../package/document-protection.ts';
+import { currentFieldResultsMode } from '../package/field-result-mode.ts';
+import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
+import { mintStates } from '../package/ooxml-index-storage.ts';
+import {
+  WML_NAMESPACE_URI,
+  type OoxmlBodyNode,
+  type OoxmlElement,
+  type OoxmlNode,
+  type OoxmlParagraphNode,
+  type OoxmlPart,
+  type OoxmlTableNode,
+} from '../package/ooxml-tree.ts';
+import {
+  BOOKMARK,
+  DESCENDANT_ID,
+  FIELD,
+  paragraphContentFlags,
+} from '../package/paragraph-content-flags.ts';
+import { paragraphsRemovableWhole } from './range-paragraph-removal.ts';
+import { createRecentRootCache } from './recent-root-cache.ts';
+import { enclosedBookmarkDeletionsByIndex } from './tree-op-bookmarks.ts';
+import { TEXT_DEPS } from './tree-op-nodes.ts';
+import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
+import { applyTreeOp } from './tree-ops.ts';
+import type { TransactionContext } from './tree-store.ts';
+
+interface Position {
+  readonly paragraphId: string;
+  readonly offset: number;
+}
+interface BodyRemoval {
+  readonly ops: readonly TreeDocOp[];
+  readonly end: Position;
+  readonly collapseTo: Position;
+  readonly first: OoxmlParagraphNode;
+  readonly remaining: OoxmlPart;
+  readonly deleted: readonly string[];
+  readonly dirty: readonly string[];
+}
+
+// w:document (CT_Document, ECMA-376 Part 1 §17.2.3) has one w:body
+// (CT_Body, §17.2.2). Keep its final w:sectPr (CT_SectPr, §17.6.17).
+// The first and last blocks must be direct w:p elements (CT_P, §17.3.1.22).
+function endpoints(part: OoxmlPart) {
+  const root = part.root;
+  if (root.kind !== 'document') return null;
+  const body = root.children.find((node) => node.kind === 'body');
+  if (!body) return null;
+  const first = body.children[0];
+  const end = body.children.at(-1);
+  const section = end?.localName === 'sectPr' && end.namespaceUri === WML_NAMESPACE_URI;
+  const at = body.children.length - (section ? 2 : 1);
+  const last = body.children[at];
+  if (at < 1 || first?.kind !== 'paragraph' || last?.kind !== 'paragraph') return null;
+  return { body, first, last, at };
+}
+
+// While opening, the last line may have no layout yet. Only use the
+// canonical offset for literal w:t (CT_Text, §17.3.3.31) without hidden
+// runs (w:vanish, CT_OnOff, §17.3.2.41) or inline objects.
+function plainEnd(last: OoxmlParagraphNode): number | null {
+  if (paragraphContentFlags(last) !== 0 || !plainParagraph(last, false)) return null;
+  for (const child of last.children) {
+    if (child.kind === 'paragraphProperties') continue;
+    if (child.kind !== 'run') return null;
+    for (const item of child.children) {
+      if (item.localName === 't') continue;
+      if (
+        item.kind !== 'runProperties' ||
+        item.children.some((prop) => prop.localName === 'vanish')
+      )
+        return null;
+    }
+  }
+  return paragraphOffsetIndex(last).length;
+}
+
+// A fully selected w:tbl (CT_Tbl, §17.4.37) leaves with every w:tr
+// (CT_Row, §17.4.78) and w:tc (CT_Tc, §17.4.65). Only plain cells qualify.
+// An omitted continuation still contributes its paragraph id to the effect.
+function tableParagraphs(table: OoxmlTableNode, deleted: string[]): boolean {
+  const before = deleted.length;
+  for (const row of table.children) {
+    if (row.kind === 'tableProperties' || row.kind === 'tableGrid') continue;
+    if (row.kind !== 'tableRow') return false;
+    for (const cell of row.children) {
+      if (cell.localName === 'trPr' && cell.namespaceUri === WML_NAMESPACE_URI) continue;
+      if (cell.kind !== 'tableCell') return false;
+      for (const p of cell.children) {
+        if (p.localName === 'tcPr' && p.namespaceUri === WML_NAMESPACE_URI) continue;
+        if (p.kind !== 'paragraph' || paragraphContentFlags(p) !== 0) return false;
+        if (!plainParagraph(p, false)) return false;
+        deleted.push(p.id);
+      }
+    }
+  }
+  return deleted.length > before;
+}
+
+// Exclude notes, controls, drawings, revision wrappers, section boundaries,
+// and any operation with side effects outside this part. The ordinary field
+// check below also requires complete, editable w:fldChar (CT_FldChar,
+// §17.16.18) sequences including w:instrText (CT_Text, §17.16.23).
+function plainParagraph(p: OoxmlParagraphNode, allowFields: boolean): boolean {
+  for (const child of p.children) {
+    if (child.kind === 'paragraphProperties') {
+      if (
+        child.children.some((prop) => prop.localName === 'sectPr' || prop.localName === 'pPrChange')
+      )
+        return false;
+    } else if (child.kind === 'run') {
+      for (const item of child.children) {
+        if (item.namespaceUri !== WML_NAMESPACE_URI) return false;
+        switch (item.localName) {
+          case 'rPr':
+          case 't':
+          case 'tab':
+          case 'br':
+          case 'cr':
+          case 'softHyphen':
+          case 'noBreakHyphen':
+          case 'lastRenderedPageBreak':
+            break;
+          case 'fldChar':
+          case 'instrText':
+            if (!allowFields) return false;
+            break;
+          default:
+            return false;
+        }
+      }
+    } else if (child.kind !== 'bookmarkStart' && child.kind !== 'bookmarkEnd') return false;
+  }
+  return true;
+}
+
+const byMode = {
+  editable: createRecentRootCache<BodyRemoval | null>(2),
+  atomic: createRecentRootCache<BodyRemoval | null>(2),
+};
+
+function plan(
+  part: OoxmlPart,
+  edges: NonNullable<ReturnType<typeof endpoints>>
+): BodyRemoval | null {
+  const { body, first, last, at } = edges;
+  if (cachedUniqueNode(part.root, first.id) !== first) return null;
+  // Keep the lock and binding checks for every w:sdt (CT_SdtBlock,
+  // ECMA-376 Part 1 §17.5.2.29), even inside a table property wrapper.
+  if (contentControlsIn(part.root).length) return null;
+  const length = plainEnd(last);
+  if (length === null) return null;
+  const blocks: TreeDocOp[] = [];
+  const deleted: string[] = [];
+  const positions = new Map<string, number>();
+  const paragraphs: OoxmlElement[] = [];
+  const markers = new Set<string>();
+  const children: readonly OoxmlNode[] = body.children;
+  for (let i = 0; i < at; i++) {
+    const node = children[i]!;
+    if (node.kind === 'bookmarkStart' || node.kind === 'bookmarkEnd') {
+      markers.add(node.id);
+      continue;
+    }
+    deleted.push(node.id);
+    if (node.kind === 'table') {
+      if (!tableParagraphs(node, deleted)) return null;
+    } else if (node.kind === 'paragraph') {
+      const flags = paragraphContentFlags(node);
+      if (flags & ~(FIELD | BOOKMARK | DESCENDANT_ID) || !plainParagraph(node, true)) return null;
+      positions.set(node.id, i);
+      if (flags & (BOOKMARK | DESCENDANT_ID)) {
+        const children = node.children.filter((child) => {
+          if (child.kind !== 'bookmarkStart' && child.kind !== 'bookmarkEnd') return true;
+          markers.add(child.id);
+          return false;
+        });
+        paragraphs.push({ ...node, children });
+      } else paragraphs.push(node);
+    } else return null;
+    blocks.push(Object.freeze({ op: 'deleteBlock', blockId: node.id }));
+  }
+  if (!paragraphsRemovableWhole(paragraphs)) return null;
+  // Remove only complete, enclosed pairs. A w:bookmarkEnd (CT_MarkupRange,
+  // §17.13.6.1) can follow a paragraph whose w:bookmarkStart (CT_Bookmark,
+  // §17.13.6.2) is inside it. Check the same endpoint rule as a short range.
+  const collapseTo = Object.freeze({ paragraphId: last.id, offset: 0 });
+  const end = length ? Object.freeze({ paragraphId: last.id, offset: length }) : collapseTo;
+  positions.set(last.id, at);
+  const bookmarks = markers.size
+    ? enclosedBookmarkDeletionsByIndex(part, { paragraphId: first.id, offset: 0 }, end, positions)
+    : [];
+  const dirty = new Set<string>();
+  for (const op of bookmarks) {
+    if (!op.pair) return null;
+    for (const id of [op.pair.startNodeId, op.pair.endNodeId]) {
+      if (!markers.delete(id)) return null;
+      const parent = parentNodeOf(part, id);
+      if (parent?.kind === 'paragraph') dirty.add(parent.id);
+    }
+    Object.freeze(op.pair);
+    Object.freeze(op);
+  }
+  if (markers.size) return null;
+  // The final w:p keeps its mark and w:pPr (CT_PPr, §17.3.1.26).
+  const kept = Object.freeze({ ...body, children: Object.freeze(body.children.slice(at)) });
+  let remaining = withBody(part, body, kept);
+  if (length) {
+    const clear = Object.freeze({
+      op: 'deleteText',
+      paragraphId: last.id,
+      start: 0,
+      end: length,
+    } as const);
+    const result = runWithoutJournalCapture(() =>
+      applyTreeOp(remaining, clear, { deferValidation: true })
+    );
+    if (!result.ok) return null;
+    remaining = result.part;
+    blocks.push(clear);
+    dirty.add(last.id);
+  }
+  return {
+    ops: Object.freeze([...bookmarks, ...blocks]),
+    first,
+    end,
+    collapseTo,
+    remaining,
+    deleted,
+    dirty: [...dirty],
+  };
+}
+
+function withBody(part: OoxmlPart, body: OoxmlBodyNode, kept: OoxmlBodyNode): OoxmlPart {
+  const children = Object.freeze(part.root.children.map((node) => (node === body ? kept : node)));
+  const root = Object.freeze({ ...part.root, children }) as OoxmlElement;
+  // A toolbar preview can index the retained paragraph before the edit commits.
+  const mint = mintStates.get(part.root);
+  if (mint) mintStates.set(root, mint);
+  return Object.freeze({ ...part, root });
+}
+
+export function wholeBodyRemoval(
+  part: OoxmlPart,
+  selection?: { anchor: Position; head: Position }
+): BodyRemoval | null {
+  if (selection && selection.anchor.paragraphId === selection.head.paragraphId) return null;
+  const edges = endpoints(part);
+  if (!edges) return null;
+  let end: Position | undefined;
+  if (selection) {
+    const forward = selection.anchor.paragraphId === edges.first.id;
+    const start = forward ? selection.anchor : selection.head;
+    end = forward ? selection.head : selection.anchor;
+    if (
+      start.paragraphId !== edges.first.id ||
+      start.offset !== 0 ||
+      end.paragraphId !== edges.last.id
+    )
+      return null;
+  }
+  const cache = byMode[currentFieldResultsMode()];
+  let result = cache.get(part.root);
+  if (result === undefined) {
+    findNode(part, edges.first.id);
+    result = plan(part, edges);
+    cache.set(part.root, result);
+  }
+  if (end && end.offset !== result?.end.offset) return null;
+  return result;
+}
+
+// A local transaction can apply this exact sequence of validated operations
+// in one step. A collaboration journal must still see each primitive. Enforced
+// w:documentProtection (CT_DocProtect, §17.15.1.29) uses all normal gates.
+export function preparedBodyRemoval(
+  part: OoxmlPart,
+  settings: OoxmlPart | null | undefined,
+  ops: readonly TreeDocOp[]
+): TreeOpResult | null {
+  const known = byMode[currentFieldResultsMode()].get(part.root);
+  if (
+    !known ||
+    known.ops.length !== ops.length ||
+    !ops.every((op, i) => known.ops[i] === op) ||
+    isCanonicalPrimitiveCaptureActive() ||
+    readDocumentProtection(settings?.root).enforced
+  )
+    return null;
+  const { remaining, collapseTo, dirty, deleted } = known;
+  return {
+    ok: true,
+    part: remaining,
+    effect: {
+      dirty,
+      deleted,
+      created: [],
+      dependencyKeys: TEXT_DEPS,
+      impact: 'flow-structural',
+      caret: collapseTo,
+    },
+  };
+}
+
+const removal = Symbol('whole body removal');
+type Batch = { [removal]?: (ops: readonly TreeDocOp[]) => boolean };
+export function bodyRemovalHandler(apply: NonNullable<Batch[typeof removal]>): Batch {
+  return { [removal]: apply };
+}
+
+export function tryBodyRemoval(ctx: TransactionContext, ops: readonly TreeDocOp[]): boolean {
+  if (ops.length < 2 || (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock'))
+    return false;
+  return (ctx as TransactionContext & Batch)[removal]?.(ops) ?? false;
+}

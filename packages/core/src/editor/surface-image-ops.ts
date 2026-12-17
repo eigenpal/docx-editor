@@ -8,8 +8,14 @@ import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { carryIndexToHistoryRoot } from '../store/package/ooxml-edit.ts';
-import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
+import { paragraphIndexIn } from '../layout/document-order.ts';
+import { storyParagraphOrder } from './surface-scope.ts';
+import {
+  plainRangeAcceptsPicture,
+  scopedInsertImageRefusal,
+} from '../store/store/insert-image-scope.ts';
 import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
+import { wholeBodyRemoval } from '../store/store/whole-body-removal.ts';
 import {
   insertImageRefusal,
   type InsertImageInput,
@@ -293,6 +299,32 @@ export function createImageOps(deps: {
       const author = deps.author();
       if (tracked && !author) return TRACKED_AUTHOR_REFUSAL;
       const { replaceSelection, ...point } = probe;
+      // With the entire plain body selected, a replacement leaves the
+      // w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) in an empty
+      // paragraph. Probe that paragraph without replaying the full edit.
+      if (
+        replaceSelection &&
+        !tracked &&
+        !deps.actorId() &&
+        deps.selection &&
+        deps.storyScope().kind === 'body'
+      ) {
+        const range = deps.selection();
+        const part = deps.session.part();
+        const whole = wholeBodyRemoval(part, range);
+        if (whole) return scopedInsertImageRefusal(whole.remaining, whole.collapseTo);
+        if (range.anchor.paragraphId !== range.head.paragraphId) {
+          const order = storyParagraphOrder(deps.session, { kind: 'body' });
+          const a = paragraphIndexIn(order, range.anchor.paragraphId);
+          const b = paragraphIndexIn(order, range.head.paragraphId);
+          // Keep the small local preview for short drags. A longer range
+          // can amortize the one-time check of the immutable body.
+          if (a >= 0 && b >= 0 && Math.abs(a - b) >= 32) {
+            const [from, to] = a < b ? [range.anchor, range.head] : [range.head, range.anchor];
+            if (plainRangeAcceptsPicture(part, from, to)) return null;
+          }
+        }
+      }
       const replacement = replaceSelection
         ? (deps.selectionReplacement?.(DRY_RUN_DATE) ?? null)
         : null;

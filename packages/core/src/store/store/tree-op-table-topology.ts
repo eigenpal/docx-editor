@@ -16,16 +16,11 @@ import {
 } from '../package/ooxml-tree.ts';
 import {
   DEFAULT_TABLE_TOPOLOGY_LIMITS,
-  MAX_TABLE_COLUMNS,
   resolveTableTopologyLimits,
   type TableTopologyLimits,
 } from './table-constraints.ts';
-import {
-  isWmlElement,
-  isWmlGridCol,
-  wmlAttributeValue,
-  wmlChildNamed,
-} from './tree-op-table-shared.ts';
+import { isWmlElement, isWmlGridCol, wmlChildNamed } from './tree-op-table-shared.ts';
+import { rowGrid } from './tree-op-table-vmerge.ts';
 import { cachedUniqueNode } from '../package/ooxml-edit.ts';
 import { healedTableView } from './tree-op-table-heal.ts';
 
@@ -56,27 +51,6 @@ function hasDuplicateWmlProperty(container: OoxmlElement, localName: string): bo
     seen = true;
   }
   return false;
-}
-
-function readGridSpan(cellProperties: OoxmlElement | undefined): number {
-  const raw = cellProperties && wmlChildNamed(cellProperties, 'gridSpan');
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 1;
-  const span = Number(value);
-  return Number.isInteger(span) && span > 1 ? Math.min(span, MAX_TABLE_COLUMNS) : 1;
-}
-
-function cellHasVMerge(cellProperties: OoxmlElement | undefined): boolean {
-  return cellProperties !== undefined && wmlChildNamed(cellProperties, 'vMerge') !== undefined;
-}
-
-function cellHasHMerge(cellProperties: OoxmlElement | undefined): boolean {
-  return cellProperties !== undefined && wmlChildNamed(cellProperties, 'hMerge') !== undefined;
-}
-
-function cellHasMerge(cell: OoxmlTableCellNode): boolean {
-  const tcPr = wmlChildNamed(cell, 'tcPr');
-  return readGridSpan(tcPr) > 1 || cellHasVMerge(tcPr) || cellHasHMerge(tcPr);
 }
 
 function countWmlGridColumns(grid: OoxmlTableGridNode): number {
@@ -315,7 +289,7 @@ function readTableTopology(
       cells.push(cellChild);
     }
     const entry = { row: child, cells };
-    const merged = cells.some(cellHasMerge);
+    const merged = rowGrid(child).hasMerge;
     checkedRows.set(child, { entry, hasMerge: merged }, cells.length);
     if (merged) hasMerge = true;
     rows.push(entry);

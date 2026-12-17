@@ -2,6 +2,7 @@ import { normalizeCollaborationTextPackage } from '../collaboration/document-por
 import { isHeaderFooterLifecycleOp } from '../store/package/hf-lifecycle.ts';
 import { isNoteLifecycleOp } from '../store/package/note-lifecycle.ts';
 import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import { tryBodyRemoval } from '../store/store/whole-body-removal.ts';
 import type { TreePackageStore, StoryScope } from '../store/store/tree-package-store.ts';
 import type { SelectionMark } from '../store/store/tree-store.ts';
 import type { TreeApplyOptions, TreeApplyResult } from './tree-session.ts';
@@ -127,7 +128,14 @@ export function commitSessionTreeOps(
       if (selectionBefore !== undefined) ctx.selectionBefore(selectionBefore);
       if (selectionAfter !== undefined) ctx.selectionAfter(selectionAfter);
       for (const edit of options.packageEdits ?? []) ctx.applyPackage(edit);
-      for (const op of ops) ctx.apply(op);
+      if (
+        scope.kind !== 'body' ||
+        partOps.length ||
+        options.packageEdits?.length ||
+        !tryBodyRemoval(ctx, ops)
+      ) {
+        for (const op of ops) ctx.apply(op);
+      }
       for (const group of partOps) {
         for (const op of group.ops) ctx.applyTo(group.partName, op);
       }

@@ -173,7 +173,8 @@ interface HitContext {
 }
 
 function bottomToTopHit(layout: SemanticLayout, hit: SemanticHit | null): SemanticHit | null {
-  return hit ? { ...hit, caret: verticalCellCaretInLayout(layout, hit.caret) } : null;
+  // Only a cell hit needs w:textDirection (CT_TextDirection, ECMA-376 Part 1 §17.4.72).
+  return hit?.cell ? { ...hit, caret: verticalCellCaretInLayout(layout, hit.caret) } : hit;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -181,23 +182,19 @@ function bottomToTopHit(layout: SemanticLayout, hit: SemanticHit | null): Semant
 // ---------------------------------------------------------------------------------------
 
 /**
- * The page a sheet-space y belongs to.
- *
- * The gutter between page *i* and page *i+1* resolves to page *i*, because the nearest text
- * to a point in that gap is the last line of the page above it. That falls out of searching
- * for the last page whose top is at or above the point, with no special case: the gutter is
- * inside `[top(i), top(i+1))` by construction. A point above the first page clamps to it, and
- * a point past the last page clamps to that.
+ * A gutter belongs to the page above it. Clamp points outside the document
+ * to the first or last page. Search page tops directly to avoid indexing
+ * every w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) on the first pointer move.
  */
 export function pageAtY(layout: SemanticLayout, sheetY: number): number {
-  const tops = hitIndex(layout).pageTops;
-  if (tops.length === 0) return -1;
+  const pages = layout.pages;
+  if (pages.length === 0) return -1;
   let low = 0;
-  let high = tops.length - 1;
+  let high = pages.length - 1;
   let found = 0;
   while (low <= high) {
     const mid = (low + high) >> 1;
-    if (tops[mid]! <= sheetY) {
+    if (pages[mid]!.box.y <= sheetY) {
       found = mid;
       low = mid + 1;
     } else {
@@ -357,9 +354,7 @@ function turnedInlineHit(
     },
     pageIndex: context.pageIndex,
     lineId: line.id,
-    cell: found.cell
-      ? addressOf(context.layout, found.cell.table, found.cell.row, found.cell.cell)
-      : null,
+    cell: found.cell ? addressOf(found.cell.table, found.cell.row, found.cell.cell) : null,
     onGlyphs: true,
     // The control that holds the shape, read at the middle of its advance on its own line,
     // not one under a neighbouring line it paints over.
@@ -959,12 +954,15 @@ function endOfLine(merged: LineRecord, rightEdge: number, context: HitContext): 
  */
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number {
   const end = line.range.end;
-  if (end > line.range.start && characterAt(line, end - 1) === PAGE_BREAK_CHAR) return end - 1;
-  if (hitIndex(layout).lastLineIdOfParagraph.get(line.range.paragraphId) === line.id) {
-    return end;
-  }
-  if (end > line.range.start && characterAt(line, end - 1) === '\n') return end - 1;
-  return end;
+  // Only a trailing line break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1)
+  // needs the paragraph's last line. Ordinary hits stay local to the page.
+  if (end <= line.range.start) return end;
+  const last = characterAt(line, end - 1);
+  if (last === PAGE_BREAK_CHAR) return end - 1;
+  if (last !== '\n') return end;
+  return hitIndex(layout).lastLineIdOfParagraph.get(line.range.paragraphId) === line.id
+    ? end
+    : end - 1;
 }
 
 /** The character at a model offset, or null when the span's text is not a 1:1 projection. */
@@ -1357,7 +1355,6 @@ function bandSelect<T>(
 }
 
 function addressOf(
-  layout: SemanticLayout,
   table: TableFragmentRecord,
   row: TableRowFragmentRecord,
   cell: TableCellFragmentRecord
@@ -1366,7 +1363,9 @@ function addressOf(
     tableId: table.tableId,
     rowId: row.id,
     cellId: cell.id,
-    rowIndex: hitIndex(layout).rowIndexById.get(row.id) ?? 0,
+    // Layout already numbers each w:tr (CT_Row, ECMA-376 Part 1 §17.4.78)
+    // once, including rows that split or repeat on later pages.
+    rowIndex: row.rowIndex,
     gridColumn: cell.gridColumn,
     gridSpan: cell.gridSpan,
   };
@@ -1422,7 +1421,7 @@ function resolveTable(
   rest.sort((left, right) => left.score - right.score);
 
   for (const { row: cellRow, cell } of [...candidates, ...rest.map((item) => item.entry)]) {
-    const address = addressOf(context.layout, table, cellRow, cell);
+    const address = addressOf(table, cellRow, cell);
     // Recursing with the SAME point is what makes cell padding work with no rule of its own:
     // the padding is outside every block box, so the nearest-block rule picks the block beside
     // it and the line clamp finishes the job — bottom padding lands at the end of the last

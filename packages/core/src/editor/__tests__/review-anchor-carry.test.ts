@@ -11,7 +11,7 @@ import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
 import { reviewPosition } from '../../layout/review-support.ts';
 import { paragraphFragmentsOf } from '../../layout/semantic-records.ts';
-import { createAnchorIndex } from '../docx-editor-anchors.ts';
+import { createAnchorIndex, selectionReviewAnchor } from '../docx-editor-anchors.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -63,6 +63,9 @@ test('the anchors after a keystroke equal the ones built from scratch', () => {
       const fresh = createAnchorIndex()(layout);
       expect([...carried.entries()].sort()).toEqual([...fresh.entries()].sort());
       const splitId = ids[40]!;
+      const selected = selectionReviewAnchor(layout, splitId, () => {
+        throw new Error('A split body paragraph should not need the complete review index.');
+      });
       const fragments = layout.pages.flatMap((page) =>
         paragraphFragmentsOf(page)
           .filter((f) => f.paragraphId === splitId)
@@ -75,6 +78,7 @@ test('the anchors after a keystroke equal the ones built from scratch', () => {
         const expected = { pageIndex: page.index, y: page.contentBox.y + line.box.y };
         expect(reviewPosition(carried.get(splitId)!, splitId, offset)).toEqual(expected);
         expect(reviewPosition(fresh.get(splitId)!, splitId, offset)).toEqual(expected);
+        expect(reviewPosition(selected!, splitId, offset)).toEqual(expected);
       }
       const anchor = { paragraphId: splitId, offset: line.range.start };
       const head = { paragraphId: splitId, offset: line.range.end };

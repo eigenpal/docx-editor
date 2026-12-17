@@ -5,7 +5,9 @@
 // A row inserted at that boundary repeats `w:vMerge` for exactly those cells, so the
 // covering cell grows by one row instead of the chain being severed.
 
+import { createSubtreeAggregateMemo } from '../package/subtree-memo-policy.ts';
 import {
+  WML_NAMESPACE_URI,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlTableRowNode,
@@ -24,54 +26,82 @@ export interface GridCellSlot {
 
 const NO_CONTINUATIONS: ReadonlySet<number> = new Set<number>();
 
-function readGridSpan(cellProperties: OoxmlElement | undefined): number {
-  const raw = cellProperties && wmlChildNamed(cellProperties, 'gridSpan');
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 1;
-  const span = Number(value);
-  return Number.isInteger(span) && span > 1 ? Math.min(span, MAX_TABLE_COLUMNS) : 1;
+function gridCount(property: OoxmlElement | undefined, fallback: number): number {
+  const value = property && wmlAttributeValue(property, 'val');
+  if (!value || !/^\d{1,7}$/.test(value)) return fallback;
+  return Math.min(Math.max(fallback, Number(value)), MAX_TABLE_COLUMNS);
 }
 
-function readGridSkip(rowProperties: OoxmlElement | undefined, localName: string): number {
-  const raw = rowProperties && wmlChildNamed(rowProperties, localName);
-  const value = raw && wmlAttributeValue(raw, 'val');
-  if (!value || !/^\d{1,7}$/.test(value)) return 0;
-  const count = Number(value);
-  return Number.isInteger(count) && count > 0 ? Math.min(count, MAX_TABLE_COLUMNS) : 0;
+function mergeKind(vMerge: OoxmlElement): VerticalMergeKind {
+  return wmlAttributeValue(vMerge, 'val') === 'restart' ? 'restart' : 'continue';
 }
 
 export function readVMergeKind(cellProperties: OoxmlElement | undefined): VerticalMergeKind {
   const vMerge = cellProperties && wmlChildNamed(cellProperties, 'vMerge');
-  if (!vMerge) return 'none';
-  return wmlAttributeValue(vMerge, 'val') === 'restart' ? 'restart' : 'continue';
+  return vMerge ? mergeKind(vMerge) : 'none';
 }
 
-/** Grid intervals the row's direct `w:tc` children occupy, in cell order. */
+interface RowGrid {
+  readonly slots: readonly GridCellSlot[];
+  readonly hasMerge: boolean;
+  readonly hasLegacyHorizontalMerge: boolean;
+}
+
+// The toolbar checks cell formatting, insertion and splitting on the same
+// selection. Share one read of each immutable w:tr (CT_Row, ECMA-376 Part 1
+// §17.4.78). Its grid slots do not depend on the preceding rows.
+const rowGrids = createSubtreeAggregateMemo<RowGrid>();
+
+export function rowGrid(row: OoxmlTableRowNode): RowGrid {
+  const known = rowGrids.get(row);
+  if (known) return known;
+  const grid = readRowGrid(row);
+  rowGrids.set(row, grid, grid.slots.length);
+  return grid;
+}
+
+/** Grid intervals the row's direct w:tc children occupy, in cell order. */
 export function buildRowGridSlots(row: OoxmlTableRowNode): readonly GridCellSlot[] {
-  return buildCellGridSlots(
-    row,
-    row.children.filter((child) => child.kind === 'tableCell')
-  );
+  return rowGrid(row).slots;
 }
 
-/** Grid intervals `cells` occupy, in order, after the row's `w:gridBefore`. */
+/** A caller-supplied cell list may differ from the row's direct children. */
 export function buildCellGridSlots(
   row: OoxmlTableRowNode,
   cells: readonly OoxmlNode[]
 ): readonly GridCellSlot[] {
+  return readRowGrid(row, cells).slots;
+}
+
+// w:gridBefore (CT_DecimalNumber, §17.4.15), w:gridSpan (CT_DecimalNumber,
+// §17.4.17) and w:vMerge (CT_VMerge, §17.4.84). As in wmlChildNamed,
+// the first property with the correct namespace wins.
+function readRowGrid(row: OoxmlTableRowNode, cells?: readonly OoxmlNode[]): RowGrid {
   const trPr = wmlChildNamed(row, 'trPr');
-  const gridBefore = readGridSkip(trPr, 'gridBefore');
-  let cursor = gridBefore;
+  let cursor = gridCount(trPr && wmlChildNamed(trPr, 'gridBefore'), 0);
   const slots: GridCellSlot[] = [];
-  for (const child of cells) {
-    if (child.kind === 'textValue') continue;
+  let hasMerge = false;
+  let hasLegacyHorizontalMerge = false;
+  for (const child of cells ?? row.children) {
+    if (child.kind === 'textValue' || (!cells && child.kind !== 'tableCell')) continue;
     const tcPr = wmlChildNamed(child, 'tcPr');
-    const startCol = Math.min(cursor, MAX_TABLE_COLUMNS);
-    const span = Math.min(readGridSpan(tcPr), MAX_TABLE_COLUMNS - startCol);
-    slots.push({ startCol, span, vMergeKind: readVMergeKind(tcPr) });
-    cursor = startCol + span;
+    let width: number | undefined;
+    let vMergeKind: VerticalMergeKind = 'none';
+    if (tcPr) {
+      for (const prop of tcPr.children) {
+        if (prop.kind === 'textValue' || prop.namespaceUri !== WML_NAMESPACE_URI) continue;
+        if (prop.localName === 'gridSpan') width ??= gridCount(prop, 1);
+        else if (prop.localName === 'vMerge' && vMergeKind === 'none') vMergeKind = mergeKind(prop);
+        else if (prop.localName === 'hMerge') hasLegacyHorizontalMerge = true;
+      }
+    }
+    const declared = width ?? 1;
+    if (declared > 1 || vMergeKind !== 'none') hasMerge = true;
+    const span = Math.min(declared, MAX_TABLE_COLUMNS - cursor);
+    slots.push({ startCol: cursor, span, vMergeKind });
+    cursor += span;
   }
-  return slots;
+  return { slots, hasMerge: hasMerge || hasLegacyHorizontalMerge, hasLegacyHorizontalMerge };
 }
 
 /**

@@ -159,6 +159,54 @@ function byOp(plan: ReturnType<typeof planRangeDeletion>, op: string) {
 }
 
 describe('planRangeDeletion with typed content controls', () => {
+  test('a range above and then inside a table skips unrelated tables and controls', () => {
+    const first = paragraph('head');
+    const middle = paragraph('middle');
+    const last = paragraph('tail');
+    const touched = control([paragraph('covered')]);
+    const partial = paragraph('partial');
+    const nearby = table([row([cell([touched]), cell([partial])])]);
+    const rows = [row([cell([control([paragraph('cell')])])])];
+    const distant = table(rows);
+    let visits = 0;
+    Object.defineProperty(distant, 'children', {
+      get() {
+        visits++;
+        return rows;
+      },
+    });
+    const root = document(body([first, middle, last, nearby, distant]));
+    const part = partOf(root);
+    const layout = layoutFor(root);
+    const preview = (offset: number, end = last) =>
+      planRangeDeletion(
+        layout,
+        part,
+        { paragraphId: first.id, offset: 1 },
+        { paragraphId: end.id, offset },
+        undefined,
+        undefined,
+        false,
+        undefined,
+        false,
+        true
+      );
+    preview(1);
+    visits = 0;
+    for (const end of [2, 3, 4]) {
+      const plan = preview(end);
+      expect(byOp(plan, 'joinParagraphs')).toHaveLength(2);
+      expect(byOp(plan, 'removeContentControl')).toHaveLength(0);
+    }
+    expect(visits).toBe(0);
+    const intoTable = preview(2, partial);
+    expect(byOp(intoTable, 'deleteBlock')).toHaveLength(0);
+    expect(byOp(intoTable, 'removeContentControl')).toEqual([
+      { op: 'removeContentControl', controlId: touched.id },
+    ]);
+    expect(visits).toBe(0);
+  });
+
   test('fully covered block control is unwrapped and joins across it', () => {
     const head = paragraph('head');
     const inner = paragraph('inner');

@@ -12,6 +12,7 @@ import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts'
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 import { leadingControlRefusesWholeStrike } from './tracked-leading-control.ts';
 import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
+import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import {
   lockedBlockControlsHeldWhole,
   lockedBlocksUnwrappedFirst,
@@ -28,9 +29,14 @@ import {
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { fieldResultSpeller } from '../layout/field-copy-text.ts';
-import { cellSelectionText, type CellSelection } from '../layout/semantic-cell-selection.ts';
+import {
+  cellSelectionForRange,
+  cellSelectionText,
+  type CellSelection,
+} from '../layout/semantic-cell-selection.ts';
 import {
   controlsHoldingRange,
+  coveredBlockPaths,
   coveredParagraphIdsIn,
   fullyCoveredBlocksIn,
   isContentControlContent,
@@ -136,6 +142,18 @@ export function selectionMarkOf(
   return { paragraphId: selection.head.paragraphId, start, end };
 }
 
+// A direct w:body child (CT_Body, ECMA-376 Part 1 §17.2.2) cannot be
+// inside w:tc (CT_Tc, §17.4.65). Skip the cell index for ordinary drags.
+export function surfaceCellSelection(
+  session: TreeDocxSessionView,
+  layout: SemanticLayout,
+  range: SemanticSelection
+): CellSelection | null {
+  if (range.anchor.paragraphId === range.head.paragraphId) return null;
+  if (parentNodeOf(session.part(), range.anchor.paragraphId)?.kind === 'body') return null;
+  return cellSelectionForRange(layout, range);
+}
+
 /**
  * The selection in DOCUMENT order, whichever way the user dragged it.
  *
@@ -153,7 +171,8 @@ export function orderedRangeOf(
     return anchor.offset <= head.offset ? { from: anchor, to: head } : { from: head, to: anchor };
   }
   const effectiveOrder = order ?? documentOrder(layout);
-  return effectiveOrder.indexOf(anchor.paragraphId) <= effectiveOrder.indexOf(head.paragraphId)
+  return paragraphIndexIn(effectiveOrder, anchor.paragraphId) <=
+    paragraphIndexIn(effectiveOrder, head.paragraphId)
     ? { from: anchor, to: head }
     : { from: head, to: anchor };
 }
@@ -449,7 +468,7 @@ export function planRangeDeletion(
       ? lockedBlockControlsHeldWhole(
           part,
           new Set([from.paragraphId]),
-          new Set(order ?? documentOrder(layout))
+          indexPositions(order ?? documentOrder(layout))
         )
       : null;
     if (!held || held.size === 0) {
@@ -458,8 +477,8 @@ export function planRangeDeletion(
   }
 
   const effectiveOrder = order ?? documentOrder(layout);
-  const firstIndex = effectiveOrder.indexOf(from.paragraphId);
-  const lastIndex = effectiveOrder.indexOf(to.paragraphId);
+  const firstIndex = paragraphIndexIn(effectiveOrder, from.paragraphId);
+  const lastIndex = paragraphIndexIn(effectiveOrder, to.paragraphId);
   if (firstIndex === -1 || lastIndex === -1) return { ops: [], collapseTo: from };
 
   // FULLY covered: the range holds the whole paragraph, mark to mark. The endpoints qualify
@@ -502,15 +521,16 @@ export function planRangeDeletion(
   }
 
   // `deleteBlock` has no tracked form, so a tracked range strikes the cell text instead.
-  const knownIds = new Set(effectiveOrder);
+  const knownIds = indexPositions(effectiveOrder);
+  const paths = coveredBlockPaths(part, covered);
   const removableTables = tracked
     ? new Map<string, readonly string[]>()
-    : removableTablesIn(part, covered, knownIds);
+    : removableTablesIn(part, covered, knownIds, paths.tables);
   // A covered `contentLocked` block control goes whole, as a table does: its paragraphs get
   // no text deletion, which the lock refuses, and no join (`ST_Lock`, ECMA-376 §17.18.49).
   const lockedBlocks =
     removal && !tracked
-      ? lockedBlockControlsHeldWhole(part, covered, knownIds)
+      ? lockedBlockControlsHeldWhole(part, covered, knownIds, paths.controls)
       : new Map<string, readonly string[]>();
   // Controls that fill a cell or an unlocked wrapper go as wrappers first, then their text as
   // the container's own text.
@@ -527,7 +547,8 @@ export function planRangeDeletion(
     covered,
     removableTables,
     knownIds,
-    new Set(holders.map((node) => node.id))
+    new Set(holders.map((node) => node.id)),
+    paths.controls
   );
 
   // The SURVIVOR hosts the caret and everything joined into it, so it cannot be a paragraph

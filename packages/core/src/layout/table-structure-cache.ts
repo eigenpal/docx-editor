@@ -61,8 +61,8 @@ function createStructureCache() {
   return function cachedTableStructure(
     table: OoxmlNode,
     context: Context,
-    read: () => SemanticTableStructure | null
-  ): SemanticTableStructure | null {
+    read?: () => SemanticTableStructure | null
+  ): SemanticTableStructure | null | undefined {
     const owner =
       table.kind === 'table' ? table.children.find((n) => n.localName === 'tblPr') : undefined;
     const entries = owner ? undefined : (roots.get(table) ?? []);
@@ -114,7 +114,9 @@ function createStructureCache() {
         }),
       };
     }
-    structure ??= read();
+    // A stepped read can pause or stop. Only publish a complete structure, including null.
+    structure ??= read?.();
+    if (structure === undefined) return;
     const memo = { ...context, table, structure };
     if (owner) rememberLatest(owner, memo);
     else if (entries) {

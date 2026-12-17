@@ -69,7 +69,9 @@ export interface OpeningFontScan {
    * to `session`: a surface still opening while the next document prepares must not read its
    * blocks into, or end, the scan of that next document.
    */
-  hooksFor(session: TreeDocxSessionView): Pick<OpeningFontScan, 'ahead' | 'waiting' | 'done'>;
+  hooksFor(
+    session: TreeDocxSessionView
+  ): Pick<OpeningFontScan, 'ahead' | 'waiting' | 'done'> & { restart(): void };
 }
 
 /** A wait for fonts: it settles with the resolution, or when the opening's bound runs out. */
@@ -183,6 +185,11 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
     hooksFor(session) {
       const mine = () => owner === session;
       return {
+        // Undo can restore a w:body (CT_Body, ECMA-376 §17.2.2) that was
+        // still opening. Resume discovery with the same bounded first read.
+        restart: () => {
+          if (mine()) scan.begin(session);
+        },
         ahead: (next, timeUp, force) => !mine() || scan.ahead(next, timeUp, force),
         waiting: () => (mine() ? scan.waiting() : null),
         done: () => void (mine() && scan.done()),

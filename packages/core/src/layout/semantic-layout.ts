@@ -97,7 +97,7 @@ import {
   withLayoutDisplayMode,
 } from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
-import { type TableAnchorFrames } from './semantic-table.ts';
+import { prepareLargeTableStructures, type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
 import { paragraphOrderForWrap } from './paragraph-document-order.ts';
 import * as tableWrap from './table-float-exclusion.ts';
@@ -912,16 +912,8 @@ function* layoutBlocksPass(
     });
     return entry;
   };
-  // SECTION PREPASS MEMO. Everything derived below is a pure function of the block list
-  // plus the inputs the memo compares, and on a typing pass in a many-section document
-  // every section but the edited one has an IDENTICAL block list — while rebuilding these
-  // arrays anyway made the prepass, not placement, the floor cost of a keystroke.
-  // `drawingLayoutEpoch` stands in for the per-block drawing tokens (the epoch moves
-  // whenever any drawing projection or resource in the part does); a caller that threads
-  // per-paragraph drawing tokens WITHOUT an epoch keeps the recompute path (null), because
-  // the memo could not see a token move. The inline-drawing context joins the epoch
-  // exactly as it joins every per-block token, so a session that toggles the context
-  // between passes is never served the other context's keys.
+  // Reuse the prepass when all blocks and resource epochs match. Per-paragraph drawing
+  // tokens without an epoch force a fresh pass. Inline drawings also depend on context.
   const drawingEpoch =
     (options.drawingTokenForParagraph !== undefined || options.drawingLayoutToken !== undefined) &&
     options.drawingLayoutEpoch === undefined
@@ -949,8 +941,7 @@ function* layoutBlocksPass(
     refToken: refFields?.valuesToken ?? '',
   };
   const prepassNonListInputsValid = sectionPrepassInputsMatch(prepassMemo, prepassInputs);
-  // Numbering reaches a table only through list tokens its rebuilt key and each cached cell
-  // prove: a list toggle adds a definition and leaves other tables' rows and widths valid.
+  // A list toggle leaves other tables valid. Their keys and cached cells check list tokens.
   const numberingBefore = prepassMemo?.numberingIndex;
   const autofitInputsEqual =
     prepassNonListInputsValid ||
@@ -961,10 +952,18 @@ function* layoutBlocksPass(
     (prepassMemo.bodies === bodies ||
       (prepassMemo.bodies.length === bodies.length &&
         prepassMemo.bodies.every((block, index) => block === bodies[index])));
+  if (!prepassValid)
+    yield* prepareLargeTableStructures(
+      bodies,
+      contentWidth,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      options.compatibilityMode
+    );
   const prepass: SectionPrepass = prepassValid ? prepassMemo : buildSectionPrepass();
   function buildSectionPrepass(): SectionPrepass {
-    // Frame admission can vary during wrap probes without moving resource epochs.
-    // Keep those passes on the full preparation path.
+    // Frame admission can change during wrap probes without moving resource epochs.
     const unframed = columns.count === 1 && !options.disabledParagraphFrameIds;
     const reusable = prepassInputsValid && unframed ? prepassMemo : null;
     // Only the list map moved: a paragraph keeps its entry while its own list item is the same.

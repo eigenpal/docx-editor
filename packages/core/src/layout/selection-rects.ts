@@ -28,7 +28,7 @@ import type {
   SemanticLayout,
   TextMeasurer,
 } from './semantic-records.ts';
-import { documentOrderIndex } from './document-order.ts';
+import { documentOrderIndex, indexPositions } from './document-order.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { orderPositions } from './semantic-interaction.ts';
 import type { SemanticPosition, SemanticSelection, SelectionRect } from './semantic-interaction.ts';
@@ -139,8 +139,6 @@ function layoutTerminals(layout: SemanticLayout): ReadonlyMap<string, ParagraphT
   return terminals;
 }
 
-const orderIndexCache = new WeakMap<readonly string[], ReadonlyMap<string, number>>();
-
 /** Per page, the last spans asked for: one per order index (layout order, story order). */
 const pageSpans = new WeakMap<
   PageRecord,
@@ -217,7 +215,7 @@ export function rangeMayShowOnPages(
  * Walking every line of a long document for a one-word selection cost tens of milliseconds per
  * selection change. An end neither order can place keeps every page.
  */
-function pagesHoldingRange(
+export function pagesHoldingRange(
   layout: SemanticLayout,
   from: SemanticPosition,
   to: SemanticPosition,
@@ -237,20 +235,13 @@ function pagesHoldingRange(
     return layout.pages;
   return layout.pages.filter((page) => {
     const layoutSpan = pageOrderSpan(page, layoutIndex);
-    const orderSpan = pageOrderSpan(page, orderIndex);
+    // Body selections share the same w:p index (CT_P, ECMA-376 Part 1 §17.3.1.22).
+    const orderSpan = orderIndex === layoutIndex ? layoutSpan : pageOrderSpan(page, orderIndex);
     return (
       (layoutSpan[1] >= fromLayout && layoutSpan[0] <= toLayout) ||
       (orderSpan[1] >= fromOrder && orderSpan[0] <= toOrder)
     );
   });
-}
-
-function indexesOf(order: readonly string[]): ReadonlyMap<string, number> {
-  const cached = orderIndexCache.get(order);
-  if (cached) return cached;
-  const index = new Map(order.map((paragraphId, at) => [paragraphId, at]));
-  orderIndexCache.set(order, index);
-  return index;
 }
 
 /** A compact block for a selected paragraph mark, in layout points. */
@@ -275,13 +266,25 @@ function rangeRects(
     return [];
   const ordered = orderPositions(selection, order);
   if (!ordered) return [];
-  const orderIndex = indexesOf(order);
+  const orderIndex = indexPositions(order);
   const fromIndex = orderIndex.get(ordered.from.paragraphId);
   const toIndex = orderIndex.get(ordered.to.paragraphId);
   const pages = pagesHoldingRange(layout, ordered.from, ordered.to, orderIndex);
-  // A paragraph's terminal line can lie on a page outside `onPages`, so the terminals come
-  // from every page the range holds. Only the rectangles are limited to `onPages`.
-  const terminals = pages === layout.pages ? layoutTerminals(layout) : paragraphTerminals(pages);
+  // A split w:p (CT_P, ECMA-376 Part 1 §17.3.1.22) may end off screen.
+  // Keep every page that can share a paragraph with a painted page, even
+  // for Select All. Distant paragraphs need no line or mark geometry.
+  let candidates = pages;
+  if (onPages && onPages.size < 32 && onPages.size < pages.length) {
+    const visible = pages
+      .filter((page) => onPages.has(page.index))
+      .map((page) => pageOrderSpan(page, orderIndex));
+    candidates = pages.filter((page) => {
+      const [low, high] = pageOrderSpan(page, orderIndex);
+      return visible.some(([first, last]) => low <= last && high >= first);
+    });
+  }
+  const terminals =
+    candidates === layout.pages ? layoutTerminals(layout) : paragraphTerminals(candidates);
   const rects: SelectionRect[] = [];
   for (const page of pages) {
     if (onPages && !onPages.has(page.index)) continue;
@@ -647,7 +650,7 @@ export function presenceRangeRects(
     if (pair) ordered.push({ key: range.key, from: pair.from, to: pair.to });
   }
   if (ordered.length === 0) return found;
-  const orderIndex = indexesOf(order);
+  const orderIndex = indexPositions(order);
   const take = (
     blocks: readonly BlockFragmentRecord[],
     pageIndex: number,

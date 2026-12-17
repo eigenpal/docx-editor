@@ -73,16 +73,23 @@ export function progressiveOpenWait(surface: object): Promise<void> | null {
 // consecutive edits a chance to paint before that work. A single key, a reveal,
 // and synchronous reads of the full document must never wait for a typing pause.
 const TYPING_BURST_MS = 300;
-const TYPING_PAINT_MS = 70;
+const INPUT_PAINT_MS = 70;
 
-export function openingTypingWait(timers: Pick<HostTimers, 'setTimeout'>, now: () => number) {
+export function openingInputWait(timers: Pick<HostTimers, 'setTimeout'>, now: () => number) {
   let last = -Infinity;
   let resume = -Infinity;
   return {
     typed(): void {
       const at = now();
-      if (at - last < TYPING_BURST_MS) resume = at + TYPING_PAINT_MS;
+      if (at - last < TYPING_BURST_MS) resume = at + INPUT_PAINT_MS;
       last = at;
+    },
+    // Give each extension of a selection in w:body (CT_Body, ECMA-376 Part 1
+    // §17.2.2) time to paint. Resume near the end of the published pages
+    // so a continuous auto-scroll can reach the rest of the document.
+    dragged(pageIndex: number | undefined, pageCount: number): void {
+      resume =
+        pageIndex !== undefined && pageIndex + 2 < pageCount ? now() + INPUT_PAINT_MS : -Infinity;
     },
     wait(): Promise<void> | null {
       if (resume === -Infinity) return null;
@@ -193,8 +200,8 @@ export interface OpeningSlicesHost {
   fontsAhead?(next: unknown, timeUp: () => boolean, force: boolean): boolean;
   /** Settles when a step that waits for fonts can go on; null when none waits. */
   fontsWaiting?(): Promise<void> | null;
-  /** Give a burst of edits priority over building all later pages in an unbounded host. */
-  typingWait?(): Promise<void> | null;
+  /** Give typing and selection updates time to paint before laying out more pages. */
+  inputWait?(): Promise<void> | null;
   /** The opening ended, by its last prefix or by a full layout. */
   fontsDone?(): void;
   /** Whether an edit's pass is still finishing the prefix; the next step waits for it. */
@@ -370,7 +377,7 @@ export function startOpeningSlices(
     const fonts = host.fontsWaiting?.();
     if (fonts) return fonts;
     if (pendingReveals.has(surface)) return null;
-    return host.typingWait?.() ?? feedback;
+    return host.inputWait?.() ?? feedback;
   });
   registerProgressiveOpen(surface, (budgetMs, force) => {
     const done = step(budgetMs, force);

@@ -103,7 +103,7 @@ export function* paginateTableInFlowSteps(
     shiftAnchor,
     publishFragment,
   } = flow;
-  const read = readFlowTable(table, flow);
+  const read = yield* readFlowTable(table, flow);
   if (!read) return { outOfFlow: false };
   const { structure, pinnedBreak, outOfFlow, textFlow, cellDeps } = read;
   // A restart opens an in-flow table at a page top (`table-page-restart.ts`).

@@ -133,6 +133,16 @@ Timings in that comment are informational: shared runners are noisy, so the job 
 
 On `main`, the same workflow runs once each night instead of on every merge. It compares `main` with `main` 24 hours earlier, adds twelve engine rounds, and keeps the reports in the `edit-bench-report` artifact. A night without merges skips the run.
 
+### Selection and deletion benchmark
+
+Run this Chromium test on an idle machine with Playwright installed.
+
+```bash
+bunx playwright test --config e2e/selection-bench.config.ts
+```
+
+The test generates a document with 48,000 table cells and 128 bookmarks in memory. It checks that dragging extends the selection and releasing the mouse stops scrolling. It also checks that Backspace clears the document and Undo restores the original content and formatting. The test requires frame gaps during dragging and keyboard feedback times below 200 ms.
+
 ### Whole-document formatting benchmark
 
 Select All, Bold, Undo, and Redo through trusted keyboard input in the real React adapter, on a long document:

@@ -30,7 +30,7 @@ import {
 import { patchTcPrChild, removeTcPrChild } from './tree-op-table-properties.ts';
 import { isWmlElement, wmlAttributeValue, wmlChildNamed } from './tree-op-table-shared.ts';
 import { readEditableTableTopology, type EditableTableTopology } from './tree-op-table-topology.ts';
-import { rowHidesCellInWrapper, subtreeHolds } from './tree-op-table-vmerge.ts';
+import { rowGrid, rowHidesCellInWrapper, subtreeHolds } from './tree-op-table-vmerge.ts';
 import { freshWmlElement, mapTopologyRejection } from './tree-op-tables.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
 
@@ -58,16 +58,6 @@ export interface MergeableTable {
 
 const REVISION_TCPR = ['cellIns', 'cellDel', 'cellMerge', 'tcPrChange'];
 const REVISION_TRPR = ['ins', 'del', 'trPrChange'];
-
-function hasLegacyHorizontalMerge(topology: EditableTableTopology): boolean {
-  for (const entry of topology.rows) {
-    for (const cell of entry.cells) {
-      const tcPr = wmlChildNamed(cell, 'tcPr');
-      if (tcPr && wmlChildNamed(tcPr, 'hMerge')) return true;
-    }
-  }
-  return false;
-}
 
 function hidesStructure(topology: EditableTableTopology): boolean {
   for (const child of topology.table.children) {
@@ -119,7 +109,8 @@ function readMergeableTopology(
 ): MergeableTableResult {
   if (topology.rows.length === 0) return { ok: false, reason: 'tree-invariant' };
   if (hidesStructure(topology)) return { ok: false, reason: 'row-hides-cell' };
-  if (hasLegacyHorizontalMerge(topology)) return { ok: false, reason: 'table-has-merge' };
+  if (topology.rows.some(({ row }) => rowGrid(row).hasLegacyHorizontalMerge))
+    return { ok: false, reason: 'table-has-merge' };
   const built = buildPlacedCellIndex(topology, resolved);
   // A continuation with no merge above it is the same broken chain as below.
   if (!built.ok) {

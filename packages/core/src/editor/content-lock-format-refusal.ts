@@ -19,7 +19,8 @@ import { enclosingContentControls } from '../store/store/tree-op-content-control
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { paragraphsInCells } from '../layout/semantic-cell-selection.ts';
-import { partOfNodeId, storyScopeOfNodeId } from './surface-scope.ts';
+import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
+import { partOfNodeId, storyScopeOfNodeId, storyParagraphOrder } from './surface-scope.ts';
 import { heldByControl, LOCKED_CONTENT_BREAK_REFUSAL } from './surface-section-breaks.ts';
 import { DATA_BOUND_REASON } from './command-protection.ts';
 import { lockedBlockControlsHeldWhole } from './locked-block-control-removal.ts';
@@ -78,6 +79,30 @@ interface SelectedSpan {
 
 const WHOLE = Number.MAX_SAFE_INTEGER;
 
+// Each toolbar command checks the same immutable w:p order (CT_P,
+// ECMA-376 Part 1 §17.3.1.22). Remember only the interval whose ids
+// we proved name the same part. Check control facts on the live part.
+const samePartSpans = new WeakMap<
+  readonly string[],
+  { first: number; last: number; prefix: string }
+>();
+
+function withinPart(
+  order: readonly string[],
+  first: number,
+  last: number,
+  prefix: string
+): boolean {
+  const known = samePartSpans.get(order);
+  let next = first + 1;
+  if (known?.prefix === prefix && known.first <= first) next = Math.max(next, known.last + 1);
+  if (next > last) return true;
+  while (next <= last && order[next]!.startsWith(prefix)) next++;
+  if (next <= last) return false;
+  samePartSpans.set(order, { first, last, prefix });
+  return true;
+}
+
 /** The paragraphs a format write reaches, with the same coverage rule the writer uses. */
 export function selectedSpans(
   surface: PaginatedSurface,
@@ -109,9 +134,9 @@ export function selectedSpans(
     ];
   }
   const scope = storyScopeOfNodeId(surface.session, anchor.paragraphId, { kind: 'body' });
-  const order = surface.session.paragraphIdsIn(scope);
-  const a = order.indexOf(anchor.paragraphId);
-  const b = order.indexOf(head.paragraphId);
+  const order = storyParagraphOrder(surface.session, scope);
+  const a = paragraphIndexIn(order, anchor.paragraphId);
+  const b = paragraphIndexIn(order, head.paragraphId);
   if (a === -1 || b === -1) {
     return [
       { paragraphId: anchor.paragraphId, start: 0, end: WHOLE },
@@ -129,9 +154,7 @@ export function selectedSpans(
     const part = hash > 0 ? partOfNodeId(surface.session, from.paragraphId) : null;
     if (part && !storyControlFacts(part)[required]) {
       const prefix = from.paragraphId.slice(0, hash + 1);
-      let i = first + 1;
-      while (i <= last && order[i]!.startsWith(prefix)) i++;
-      if (i > last) return [];
+      if (withinPart(order, first, last, prefix)) return [];
     }
   }
   const spans = order.slice(first, last + 1).map((paragraphId, index, all) => ({
@@ -392,7 +415,7 @@ function paragraphsOfLockedBlocksHeld(
   );
   if (covered.size === 0) return NONE;
   const scope = storyScopeOfNodeId(surface.session, first.paragraphId, { kind: 'body' });
-  const known = new Set(surface.session.paragraphIdsIn(scope));
+  const known = indexPositions(storyParagraphOrder(surface.session, scope));
   const held = lockedBlockControlsHeldWhole(part, covered, known);
   return new Set([...held.values()].flat());
 }

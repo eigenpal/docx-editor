@@ -26,6 +26,7 @@ import {
   storeRefusal,
 } from '../image-byte-command-gates.ts';
 import { findNode, nodeIndexTestRecorder } from '../../store/package/ooxml-edit.ts';
+import { listBookmarks, serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { insertImageDryRunCount } from '../../store/store/tree-package-images.ts';
 import {
   COMPOSING_REASON,
@@ -61,6 +62,110 @@ const caretAt = (editor: DocxEditorInstance, offset: number) => {
 };
 
 describe('the dry run is cached', () => {
+  for (const end of ['after the table', 'in the table']) {
+    test(`a long picture replacement ending ${end} agrees with the edit in either direction`, async () => {
+      const paragraph = (label: string) => `<w:p><w:r><w:t>${label}</w:t></w:r></w:p>`;
+      const row = `<w:tr><w:tc>${paragraph('Cell')}</w:tc></w:tr>`;
+      const table =
+        '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' + row.repeat(60) + '</w:tbl>';
+      const paragraphs =
+        paragraph('Start') + paragraph('Middle').repeat(40) + table + paragraph('End') + '<w:p/>';
+      const editor = open(docx([], { paragraphs }));
+      try {
+        const surface = editor.surface!;
+        const before = serializeOoxmlPart(surface.session.part());
+        const ids = surface.session.paragraphIds();
+        const anchor = { paragraphId: ids[1]!, offset: 2 };
+        const head = { paragraphId: ids.at(end === 'in the table' ? -7 : -2)!, offset: 1 };
+        for (const range of [
+          { anchor, head },
+          { anchor: head, head: anchor },
+        ]) {
+          surface.setSelection(range);
+          const recorder = nodeIndexTestRecorder();
+          const visits = recorder.completeVisits;
+          expect(editor.canExecuteImageCommand(insert).ok).toBe(true);
+          expect(recorder.completeVisits - visits).toBeLessThan(100);
+          expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+          expect(await editor.executeImageCommand(insert)).toMatchObject({ ok: true });
+          const xml = serializeOoxmlPart(surface.session.part());
+          expect(xml).toContain('title="NEW"');
+          expect(xml).not.toContain('Middle');
+          expect(xml).toContain('>St<');
+          expect(xml).toContain(end === 'in the table' ? '>ell<' : '>nd<');
+          surface.undo();
+          expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+        }
+      } finally {
+        editor.destroy();
+      }
+    });
+  }
+
+  test('the whole-body picture check agrees with the edit and preserves the original for undo', async () => {
+    const paragraphs =
+      '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Replace</w:t></w:r></w:p>' +
+      '<w:bookmarkEnd w:id="1"/><w:p><w:r><w:t>this</w:t></w:r></w:p><w:p/>';
+    const editor = open(docx([], { paragraphs }));
+    try {
+      const surface = editor.surface!;
+      const before = serializeOoxmlPart(surface.session.part());
+      surface.selectAll();
+      expect(editor.canExecuteImageCommand(insert).ok).toBe(true);
+      expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+      expect(await editor.executeImageCommand(insert)).toMatchObject({ ok: true });
+      const xml = serializeOoxmlPart(surface.session.part());
+      expect(xml).toContain('title="NEW"');
+      expect(xml).not.toContain('bookmark');
+      expect(xml).not.toContain('Replace');
+      expect(xml).not.toContain('this');
+      surface.undo();
+      expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+    } finally {
+      editor.destroy();
+    }
+  });
+  test('Select All, the picture command check, and Backspace preserve one undo step', () => {
+    // w:bookmarkStart / w:bookmarkEnd (CT_Bookmark / CT_MarkupRange,
+    // ECMA-376 Part 1 §§17.13.6.2, 17.13.6.1) surround text after a large
+    // w:tbl (CT_Tbl, §17.4.37). Each marker removal creates a new root.
+    const row = '<w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr>';
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' + row.repeat(120) + '</w:tbl>';
+    const bookmarks = Array.from(
+      { length: 32 },
+      (_, id) =>
+        `<w:p><w:bookmarkStart w:id="${id}" w:name="Item${id}"/><w:r><w:t>Item</w:t></w:r><w:bookmarkEnd w:id="${id}"/></w:p>`
+    ).join('');
+    const editor = open(docx([], { paragraphs: table + bookmarks }));
+    try {
+      const surface = editor.surface!;
+      const part = surface.session.part();
+      const before = serializeOoxmlPart(part);
+      const cellId = surface.session.paragraphIds()[1]!;
+      const cell = findNode(part, cellId);
+      expect(listBookmarks(part)).toHaveLength(32);
+      const recorder = nodeIndexTestRecorder();
+      const visits = recorder.completeVisits;
+      surface.selectAll();
+      expect(editor.canExecuteImageCommand(insert).ok).toBe(true);
+      expect(findNode(part, cellId)).toBe(cell);
+      expect(recorder.completeVisits - visits).toBeLessThan(120);
+      surface.deleteBackward();
+      expect(surface.session.bodyText()).toBe('');
+      expect(surface.session.paragraphIds()).toHaveLength(1);
+      expect(findNode(surface.session.part(), cellId)).toBeNull();
+      expect(listBookmarks(surface.session.part())).toHaveLength(0);
+      expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      expect(serializeOoxmlPart(surface.session.part())).toBe(before);
+      expect(findNode(surface.session.part(), cellId)).toBe(cell);
+      expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+      expect(surface.session.bodyText()).toBe('');
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('repeated state reads on an unchanged document run one dry run', () => {
     const editor = open(docx([]));
     try {

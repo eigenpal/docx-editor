@@ -1,3 +1,4 @@
+import { drainLayoutSteps, TABLE_CELLS_PER_STEP, type LayoutSteps } from './layout-steps.ts';
 import { memoizedNestedNeed, type NestedTableNeed } from './nested-table-need-memo.ts';
 import { cachedAutofitCellWidths, widenedCellInsets } from './table-autofit-cell-cache.ts';
 import { rowForWidenedMeasurement } from './legacy-table-side-rules.ts';
@@ -620,6 +621,19 @@ export function autofitColumnMinimumsPt(
    */
   widenedKeepsFirstLine = true
 ): number[] {
+  return drainLayoutSteps(
+    autofitColumnMinimumSteps(structure, context, view, ifWidened, content, widenedKeepsFirstLine)
+  );
+}
+
+function* autofitColumnMinimumSteps(
+  structure: SemanticTableStructure,
+  context: TableAutofitContext,
+  view: AutofitView,
+  ifWidened?: number[],
+  content?: AutofitColumnContent,
+  widenedKeepsFirstLine = true
+): LayoutSteps<number[]> {
   const columnCount = structure.columnWidthsPt.length;
   // -1 marks a column no single-column cell measured; a measured empty column may be 0.
   const minimums = new Array<number>(columnCount).fill(-1);
@@ -636,7 +650,15 @@ export function autofitColumnMinimumsPt(
     if (content)
       content.insets[column] = Math.max(content.insets[column] ?? 0, insets.left + insets.right);
   };
+  // w:tblLayout (CT_TblLayoutType, §17.4.52) and w:tcW (CT_TblWidth, §17.4.71).
+  // Keep the column minima across pauses. No column can be sized until the last row.
+  let cells = 0;
   for (const row of structure.rows) {
+    if (cells >= TABLE_CELLS_PER_STEP) {
+      cells = 0;
+      yield;
+    }
+    cells += row.cells.length;
     const widenedRow =
       structure.outerRuleOffsetPt !== undefined && !structure.legacyContentAlignment
         ? rowForWidenedMeasurement(row, columnCount, content !== undefined)
@@ -772,6 +794,15 @@ export function autofitColumnWidthsPt(
   context: TableAutofitContext,
   view: AutofitView
 ): readonly number[] {
+  return drainLayoutSteps(autofitColumnWidthsSteps(structure, contentWidthPt, context, view));
+}
+
+export function* autofitColumnWidthsSteps(
+  structure: SemanticTableStructure,
+  contentWidthPt: number,
+  context: TableAutofitContext,
+  view: AutofitView
+): LayoutSteps<readonly number[]> {
   const owner = autofitReuseScope(context) ?? context;
   let byStructure = passWidths.get(owner);
   if (!byStructure) passWidths.set(owner, (byStructure = new WeakMap()));
@@ -781,24 +812,30 @@ export function autofitColumnWidthsPt(
     ? fixedNestedWidths(structure, contentWidthPt, () =>
         fixedTableCellMinimums(structure, context, view)
       )
-    : columnFit.fitWithinSharedGrid(structure, context.compatibilityMode, (table) =>
+    : yield* columnFit.fitWithinSharedGrid(structure, context.compatibilityMode, (table) =>
         fitAutofitColumns(table, contentWidthPt, context, view)
       );
   byStructure.set(structure, { contentWidthPt, widths });
   return widths;
 }
 
-function fitAutofitColumns(
+function* fitAutofitColumns(
   structure: SemanticTableStructure,
   contentWidthPt: number,
   context: TableAutofitContext,
   view: AutofitView
-): readonly number[] {
+): LayoutSteps<readonly number[]> {
   // Whether the table widens is decided in its current geometry. Widening rebuilds every cell
   // and can change its insets, so a widened table sizes every column for that geometry.
   const ifWidened: number[] = [];
   const content = emptyColumnContent();
-  const minimumsNow = autofitColumnMinimumsPt(structure, context, view, ifWidened, content);
+  const minimumsNow = yield* autofitColumnMinimumSteps(
+    structure,
+    context,
+    view,
+    ifWidened,
+    content
+  );
   // Deleted content widens a column too: take the larger need of the two readings.
   const markup = columnFit.markupForGrid(structure, view.markupStructure);
   if (markup) {

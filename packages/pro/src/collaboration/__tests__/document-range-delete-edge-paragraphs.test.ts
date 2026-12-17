@@ -61,8 +61,8 @@ const alignments = (editor: Editor) =>
     ),
   ].map((match) => match[1]);
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(body = BODY) {
+  const pair = await harness.pair(zipDocument(body));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -167,5 +167,49 @@ test('the kept paragraphs survive a reconnect, and both peers type into them', a
   bob.surface!.type('B');
   converge();
   expect(text(bob)).toBe('Hello A\nBbar\nEnd');
+  await reopenMatches(bob);
+});
+
+test('a complete deletion keeps the empty final mark and includes peer edits on undo', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(BODY + '<w:p/>');
+  pair.pause();
+  alice.surface!.selectAll();
+  alice.surface!.deleteBackward();
+  expect(text(alice)).toBe('');
+  select(bob, 1, 3);
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(text(bob)).toBe('');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe('Hello world\nMid!\nFoo bar\nEnd\n');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe('');
+  await reopenMatches(bob);
+});
+
+test('whole-body deletion publishes each bookmark and table removal to a peer', async () => {
+  const marker = '<w:bookmarkStart w:id="3" w:name="target"/>';
+  const before = '<w:p>' + marker + '<w:r><w:t>Start</w:t></w:r></w:p><w:bookmarkEnd w:id="3"/>';
+  const grid =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+    '<w:tr><w:tc>' +
+    p('Cell', 'left') +
+    '</w:tc></w:tr></w:tbl>';
+  const { alice, bob, converge } = await peers(before + grid + '<w:p/>');
+  const xml = () => serializeOoxmlPart(bob.surface!.session.part());
+  alice.surface!.selectAll();
+  alice.surface!.deleteBackward();
+  converge();
+  expect(text(bob)).toBe('');
+  expect(xml()).not.toContain('bookmark');
+  expect(xml()).not.toContain('<w:tbl');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(xml()).toContain('bookmarkStart');
+  expect(text(bob)).toContain('Cell');
   await reopenMatches(bob);
 });

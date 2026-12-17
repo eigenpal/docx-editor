@@ -291,6 +291,10 @@ test('text edits reuse marker inputs and paragraph formatting refreshes marker f
   ).toBe(true);
   expect(inputs()).not.toEqual(before);
   expect(resolverGlyphFontFamilies(session)).toContain('Wingdings');
+  session.undo();
+  expect(resolverGlyphFontFamilies(session)).not.toContain('Wingdings');
+  session.redo();
+  expect(resolverGlyphFontFamilies(session)).toContain('Wingdings');
 });
 
 test('a new paragraph without properties can introduce default-style marker fonts', () => {

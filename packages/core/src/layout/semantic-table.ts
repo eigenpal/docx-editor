@@ -1,3 +1,4 @@
+import { drainLayoutSteps, type LayoutSteps } from './layout-steps.ts';
 import { withLegacyInnerRules } from './legacy-table-border-insets.ts';
 import { cachedTableStructure } from './table-structure-cache.ts';
 import {
@@ -101,7 +102,7 @@ import {
   wmlChildNamed as childNamed,
 } from '../store/store/tree-op-table-shared.ts';
 import {
-  autofitColumnWidthsPt,
+  autofitColumnWidthsSteps,
   narrowNestedReader,
   type TableAutofitContext,
 } from './table-autofit-widths.ts';
@@ -432,29 +433,56 @@ export function readTableStructure(
   /** The table is a top-level table of a text box story. */
   textBox = false
 ): SemanticTableStructure | null {
-  const own = cachedTableStructure(
-    table,
-    {
+  return drainLayoutSteps(
+    readTableStructureSteps(
+      table,
       contentWidthPt,
       depth,
       styleCascade,
       displayMode,
       authorFilter,
       compatibilityMode,
-      textBox,
-    },
-    () =>
-      readTableStructureUncached(
-        table,
+      autofit,
+      textBox
+    )
+  );
+}
+
+export function* readTableStructureSteps(
+  table: OoxmlNode,
+  contentWidthPt: number,
+  depth: number,
+  styleCascade?: StyleCascadeTable,
+  displayMode: RevisionDisplayMode = 'all-markup',
+  authorFilter?: RevisionAuthorFilter,
+  compatibilityMode?: number,
+  autofit?: TableAutofitContext,
+  textBox = false
+): LayoutSteps<SemanticTableStructure | null> {
+  const own =
+    cachedTableStructure(
+      table,
+      {
         contentWidthPt,
         depth,
         styleCascade,
         displayMode,
         authorFilter,
         compatibilityMode,
-        textBox
-      )
-  );
+        textBox,
+      },
+      () =>
+        readTableStructureUncached(
+          table,
+          contentWidthPt,
+          depth,
+          styleCascade,
+          displayMode,
+          authorFilter,
+          compatibilityMode,
+          textBox
+        )
+    ) ?? null;
   // A later table of a stack of floating tables takes the frame indent of the first one
   // (`table-float-frame.ts`). The first table's structure is read on each call, not kept
   // with this table's, so an edit of the first table shows here.
@@ -496,7 +524,7 @@ export function readTableStructure(
           textBox
         );
   // Most tables already hold their content: they come back as the shared base structure.
-  const widths = autofitColumnWidthsPt(base, contentWidthPt, autofit, {
+  const widths = yield* autofitColumnWidthsSteps(base, contentWidthPt, autofit, {
     styleCascade,
     displayMode,
     authorFilter,
@@ -553,20 +581,59 @@ function readTableStructureUncached(
   for (const node of flattenContentControls(source.children))
     if (node.kind === 'tableRow') rows += 1;
   return withTableRowReuseFor(rows, () =>
-    readTableRows(
-      source,
-      contentWidthPt,
-      depth,
-      styleCascade,
-      displayMode,
-      authorFilter,
-      compatibilityMode,
-      textBox
+    drainLayoutSteps(
+      readTableRows(
+        source,
+        contentWidthPt,
+        depth,
+        styleCascade,
+        displayMode,
+        authorFilter,
+        compatibilityMode,
+        textBox
+      )
     )
   );
 }
 
-function readTableRows(
+// The anchor prepass reads w:tbl (CT_Tbl, §17.4.37) before pagination. Let input run
+// between groups of w:tr (CT_Row, §17.4.78) even when one table spans hundreds of pages.
+export function* prepareLargeTableStructures(
+  bodies: readonly OoxmlElement[],
+  contentWidthPt: number,
+  styleCascade: StyleCascadeTable | undefined,
+  displayMode: RevisionDisplayMode,
+  authorFilter?: RevisionAuthorFilter,
+  compatibilityMode?: number
+): LayoutSteps<void> {
+  for (const table of bodies) {
+    if (table.kind !== 'table' || table.children.length < 256) continue;
+    const context = {
+      contentWidthPt,
+      depth: 0,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      compatibilityMode,
+      textBox: false,
+    };
+    if (cachedTableStructure(table, context) !== undefined) continue;
+    yield;
+    const structure = yield* readTableRows(
+      table,
+      contentWidthPt,
+      0,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      compatibilityMode
+    );
+    cachedTableStructure(table, context, () => structure);
+    yield;
+  }
+}
+
+function* readTableRows(
   source: OoxmlNode,
   contentWidthPt: number,
   depth: number,
@@ -575,7 +642,7 @@ function readTableRows(
   authorFilter?: RevisionAuthorFilter,
   compatibilityMode?: number,
   textBox = false
-): SemanticTableStructure | null {
+): LayoutSteps<SemanticTableStructure | null> {
   if (depth >= MAX_TABLE_NESTING) return null;
   if (source.kind !== 'table') return null;
   const {
@@ -623,7 +690,7 @@ function readTableRows(
 
   // A continuation only continues a cell with `w:vMerge` in the row above (17.4.84). Below
   // an unmerged cell, or in the first row, it starts its own merge and paints its own content.
-  const resolvedRows = resolveTableRows(
+  const resolvedRows = yield* resolveTableRows(
     {
       tableStyle,
       look,
@@ -644,6 +711,7 @@ function readTableRows(
   );
   // A merge from a `w:tblHeader` row (17.4.49) extends the header group through its last row.
   // A merged cell ends in the last row of its merge and takes that row's bottom margin.
+  if (plans.length >= 256) yield;
   const rows = withMergedCellBottomMargins(withMergedHeaderRows(resolvedRows));
 
   const style = readStyleTableProperties(tableStyle.tablePropertyNodes, {

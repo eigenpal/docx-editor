@@ -10,6 +10,51 @@ import {
 } from '@docx-editor.dev/core/store';
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 
+type KnownParagraphs = Pick<ReadonlySet<string>, 'has'>;
+
+// A removable w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) or w:sdt
+// (CT_SdtBlock, §17.5.2.29) must contain a covered w:p (CT_P, §17.3.1.22).
+// Follow those paths in document order. Even a drag into a table should
+// leave every unrelated table and its cells untouched.
+export function coveredBlockPaths(part: OoxmlPart, covered: ReadonlySet<string>) {
+  const paths = new Set<OoxmlNode>();
+  let tables = false;
+  let controls = false;
+  for (const id of covered) {
+    for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id)) {
+      if (paths.has(node)) break;
+      paths.add(node);
+      if (node.kind === 'table') tables = true;
+      if (node.kind === 'contentControl') controls = true;
+    }
+  }
+  return { tables: tables ? paths : null, controls: controls ? paths : null };
+}
+
+// A continuation cell (w:vMerge, CT_VMerge, ECMA-376 Part 1 §17.4.84)
+// can have a paragraph the layout omits. Keep its id when removing the
+// block, but stop at the first selectable paragraph outside the range.
+export function coveredBlockParagraphs(
+  node: OoxmlNode,
+  covered: ReadonlySet<string>,
+  knownIds: KnownParagraphs
+): string[] | null {
+  const ids: string[] = [];
+  let selectable = false;
+  const visit = (child: OoxmlNode): boolean => {
+    if (child.kind === 'textValue') return true;
+    if (child.kind === 'paragraph') {
+      if (knownIds.has(child.id)) {
+        if (!covered.has(child.id)) return false;
+        selectable = true;
+      }
+      ids.push(child.id);
+    }
+    return child.children.every(visit);
+  };
+  return visit(node) && selectable ? ids : null;
+}
+
 /** Every paragraph id inside a subtree, in document order. */
 export function paragraphIdsUnder(node: OoxmlNode): string[] {
   const ids: string[] = [];
@@ -46,18 +91,16 @@ export function isContentControlContent(node: OoxmlNode): boolean {
 export function removableTablesIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
-  knownIds: ReadonlySet<string>
+  knownIds: KnownParagraphs,
+  paths: ReadonlySet<OoxmlNode> | null
 ): Map<string, readonly string[]> {
   const removable = new Map<string, readonly string[]>();
+  if (!paths) return removable;
   const walk = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
+    if (node.kind === 'textValue' || !paths.has(node)) return;
     if (node.kind === 'table') {
-      const paragraphs = paragraphIdsUnder(node);
-      // Judged on the paragraphs the reader can select, as `fullyCoveredBlocksIn` is: the
-      // layout leaves out the paragraph of a cell that a vertical merge continues
-      // (`w:vMerge`, ECMA-376 Part 1, 17.4.84), so the range never covers it.
-      const known = paragraphs.filter((id) => knownIds.has(id));
-      if (known.length > 0 && known.every((id) => covered.has(id))) {
+      const paragraphs = coveredBlockParagraphs(node, covered, knownIds);
+      if (paragraphs) {
         removable.set(node.id, paragraphs);
         return;
       }
@@ -87,30 +130,24 @@ export function removableContentControlsIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
   removableTables: ReadonlyMap<string, readonly string[]>,
-  knownIds: ReadonlySet<string>,
-  kept: ReadonlySet<string>
+  knownIds: KnownParagraphs,
+  kept: ReadonlySet<string>,
+  paths: ReadonlySet<OoxmlNode> | null
 ): Set<string> {
   const removable = new Set<string>();
-  const walk = (node: OoxmlNode, underRemovableTable: boolean): void => {
-    if (node.kind === 'textValue') return;
-    // A removable table, or a locked control that goes whole: what is inside goes with it.
-    if (removableTables.has(node.id)) {
-      for (const child of node.children) walk(child, true);
-      return;
+  if (!paths) return removable;
+  const walk = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue' || !paths.has(node) || removableTables.has(node.id)) return;
+    if (
+      isContentControl(node) &&
+      !kept.has(node.id) &&
+      coveredBlockParagraphs(node, covered, knownIds)
+    ) {
+      removable.add(node.id);
     }
-    if (isContentControl(node)) {
-      // Judged on the selectable paragraphs, as `removableTablesIn` judges a table.
-      const known = paragraphIdsUnder(node).filter((id) => knownIds.has(id));
-      const whole = known.length > 0 && known.every((id) => covered.has(id));
-      if (!underRemovableTable && whole && !kept.has(node.id)) {
-        removable.add(node.id);
-      }
-      for (const child of node.children) walk(child, underRemovableTable);
-      return;
-    }
-    for (const child of node.children) walk(child, underRemovableTable);
+    for (const child of node.children) walk(child);
   };
-  walk(part.root, false);
+  walk(part.root);
   return removable;
 }
 

@@ -430,7 +430,7 @@ function stealSpinePatchedIndex(
   for (const ancestor of rebuiltAncestors) index.nodes.set(ancestor.id, ancestor);
   const parentId = rebuiltAncestors[0]!.id;
   if (replacement) diffPatch(index, replaced, replacement, parentId);
-  else removeIndexedSubtree(index, replaced, parentId);
+  else dropUniqueSubtree(index, replaced);
   partIndexes.set(newRoot, index);
   mintStates.set(newRoot, index.mintState);
 }
@@ -458,8 +458,19 @@ export function carryIndexToHistoryRoot(oldRoot: OoxmlElement, restoredRoot: Oox
   // Package replacement can introduce a separately parsed tree with the same structural ids.
   // Such a tree keeps its own allocation reservations and lookup storage.
   if (!lineage || lineage !== mintStates.get(restoredRoot)) return;
-  if (discardLargeIndexForSmallRestore(oldRoot, restoredRoot)) return;
+  if (partIndexes.has(restoredRoot) || discardLargeIndexForSmallRestore(oldRoot, restoredRoot))
+    return;
   stealPatchedIndex(oldRoot, restoredRoot);
+}
+
+// A single removal on a unique-id spine cannot move any descendant.
+// Drop a whole w:tbl (CT_Tbl, ECMA-376 Part 1 §17.4.37) without
+// resolving each cell's parent. General diffs still check for moves.
+function dropUniqueSubtree(index: PartIndex, node: OoxmlNode): void {
+  index.nodes.delete(node.id);
+  if (index.parents.size) index.parents.delete(node.id);
+  if (node.kind === 'textValue') return;
+  for (const child of node.children) dropUniqueSubtree(index, child);
 }
 
 function removeIndexedSubtree(

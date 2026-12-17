@@ -12,6 +12,9 @@ import { withFieldDate } from './field-date.ts';
 /** Body rows a table paginator places between two pause points. */
 export const TABLE_ROWS_PER_STEP = 8;
 
+/** Cell budget between rows while resolving styles or measuring column widths. */
+export const TABLE_CELLS_PER_STEP = 512;
+
 /**
  * The pages a body pass has completed so far, reported between blocks. `finalize` turns a page
  * list into a publishable layout (page fields, list labels) without touching the session, for

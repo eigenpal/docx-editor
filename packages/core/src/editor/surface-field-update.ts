@@ -32,6 +32,7 @@
 // returns it. The caret does not move into another story. It moves only from the rows of a
 // table of contents that the update rebuilds, to the first new row.
 
+import { paragraphIndexIn } from '../layout/document-order.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
 import type { SelectionMark, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
@@ -53,7 +54,7 @@ import { readWithoutDirtyFields } from '../store/package/ooxml-read-metadata.ts'
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts';
 import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
-import { readStoryPart } from './surface-scope.ts';
+import { readStoryPart, storyParagraphOrder } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -193,7 +194,7 @@ function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'f
 }
 
 /** The reference and sequence fields of the paragraphs a selection covers. */
-function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
+function fieldsInRange(deps: FieldUpdateDeps, firstOnly = false): FieldsInRange {
   const scope = deps.storyScope();
   const part = readStoryPart(deps.session, scope);
   if (!part) return NO_FIELDS;
@@ -205,17 +206,18 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
       ? [start.paragraphId]
       : (textboxStoryParagraphIds(part, start.paragraphId) ??
         (scope.kind === 'body'
-          ? deps.session.paragraphIds()
+          ? storyParagraphOrder(deps.session, scope)
           : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id))));
-  const from = ids.indexOf(start.paragraphId);
-  const to = ids.indexOf(end.paragraphId);
+  const from = paragraphIndexIn(ids, start.paragraphId);
+  const to = paragraphIndexIn(ids, end.paragraphId);
   if (from < 0 || to < from) return NO_FIELDS;
   const found = new Map<string, Set<string>>();
   let body: boolean | undefined;
   let locked = 0;
   let unsupported = 0;
   let live = 0;
-  for (const paragraphId of ids.slice(from, to + 1)) {
+  for (let i = from; i <= to; i++) {
+    const paragraphId = ids[i]!;
     if (scope.kind === 'body' && inBodyToc(part, paragraphId)) continue;
     for (const field of fieldsInParagraph(part, paragraphId)) {
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
@@ -244,6 +246,9 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
         set.add(field.fieldNodeId);
       }
     }
+    // The toolbar only needs to know whether a field occurs in the selection
+    // (w:fldChar, CT_FldChar, ECMA-376 §17.16.18). An update still reads all fields.
+    if (firstOnly && (found.size || locked || unsupported || live)) break;
   }
   return { fields: found, locked, unsupported, live };
 }
@@ -542,7 +547,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   }
 
   function fieldUpdateState(): FieldUpdateState {
-    const inRange = fieldsInRange(deps);
+    const inRange = fieldsInRange(deps, true);
     const at =
       inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0 || inRange.live > 0;
     const asks = !deps.notice.handled && requestedOnOpen();

@@ -27,6 +27,7 @@ import {
   removeControlNode,
 } from '../store/store/tree-op-content-controls.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { indexPositions, paragraphIndexIn } from '../layout/document-order.ts';
 import { lockedBlockControlsHeldWhole } from './locked-block-control-removal.ts';
 
 /**
@@ -72,8 +73,8 @@ export function lockedControlsReplacedWhole(
   order: readonly string[],
   textOf: (paragraphId: string) => string
 ): string[] {
-  const first = order.indexOf(from.paragraphId);
-  const last = order.indexOf(to.paragraphId);
+  const first = paragraphIndexIn(order, from.paragraphId);
+  const last = paragraphIndexIn(order, to.paragraphId);
   if (first === -1 || last < first) return [];
   if (first === last && from.offset >= to.offset) return [];
   const held: string[] = [];
@@ -91,7 +92,7 @@ export function lockedControlsReplacedWhole(
   // A whole block w:sdt (CT_SdtBlock, ECMA-376 Part 1 §17.5.2.29) must
   // cover at least one known paragraph. Inline controls were checked above.
   if (covered.size > 0)
-    held.push(...lockedBlockControlsHeldWhole(part, covered, new Set(order)).keys());
+    held.push(...lockedBlockControlsHeldWhole(part, covered, indexPositions(order)).keys());
   return held;
 }
 
