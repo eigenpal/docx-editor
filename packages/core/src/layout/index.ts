@@ -208,6 +208,7 @@ export {
   type TextMeasurer,
   type TextOutline,
 } from './semantic-records.ts';
+export type { ListMarkerChangeRecord, ListMarkerPieceRecord } from './list-view-number.ts';
 export type {
   SemanticArtifactRootStoryKind,
   SemanticArtifactStoryKind,

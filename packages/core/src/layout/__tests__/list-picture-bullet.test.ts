@@ -285,6 +285,25 @@ describe('picture bullet markers in layout', () => {
     expect(marker.text).toBe('•');
   });
 
+  test('an image marker in the second column sits in its marker box', () => {
+    const body = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:br w:type="column"/></w:r></w:p>` +
+        '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
+        '<w:r><w:t>Item</w:t></w:r></w:p>' +
+        '<w:sectPr><w:cols w:num="2" w:space="400"/></w:sectPr></w:body></w:document>',
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!body.ok) throw new Error(body.reason);
+    const layout = layoutSemanticDocument(body.part, 1, {
+      measurer,
+      numberingIndex: buildNumberingIndex(numberingPart(declared).root),
+      inlineDrawingLayout: drawingContext(PENDING),
+    });
+    const marker = paragraphFragmentsOf(layout.pages[0]!).find((block) => block.marker)!.marker!;
+    expect(marker.box.x).toBeGreaterThan(100);
+    expect(marker.picture!.box.x).toBeCloseTo(marker.box.x, 6);
+  });
+
   test('the marker font size the level authors drives the drawn size', () => {
     // Authored 9pt at a level `w:sz` of 24 half-points (12pt): 9 * (12 - 2) / 6 = 15pt.
     const layout = layoutOf(

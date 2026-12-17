@@ -50,7 +50,13 @@ import { cellDiagonalCommands } from './table-cell-diagonals.ts';
 import { FAITHFUL_RULES, rule, strokeRule } from './border-rule.ts';
 import { TextWriter } from './text.ts';
 import { comments, destinations, linkAnnotation } from './annotations.ts';
-import { markerLogicalText, markerMarkBox, markerRevisions } from './marker-markup.ts';
+import {
+  markerLogicalText,
+  markerMarkBox,
+  markerPiece,
+  markerRevisions,
+  markerSideRevisions,
+} from './marker-markup.ts';
 import { cellLabelGap } from './paragraph-grid-origin.ts';
 import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
@@ -657,8 +663,9 @@ export async function paint(
           if (picture) out.push(picture);
           else
             // A right-to-left marker comes as visual pieces, one per direction run. A marker that
-            // mixes scripts comes as one piece per script, each shaped with its own script.
-            for (const [index, piece] of (marker.pieces ?? [marker]).entries()) {
+            // mixes scripts comes as one piece per script, each shaped with its own script. A
+            // changed number comes as one or more pieces per side.
+            for (const [index, piece] of (marker.pieces ?? [markerPiece(marker)]).entries()) {
               const glyphs = text.paint(
                 {
                   ...visit,
@@ -668,9 +675,18 @@ export async function paint(
                     style: piece.style,
                     box: piece.box,
                     link: undefined,
-                    revisions: markerRevisions(visit),
+                    // A changed number strikes one side and underlines the other.
+                    revisions: piece.change
+                      ? markerSideRevisions(visit, piece.change)
+                      : markerRevisions(visit),
                   },
-                  absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
+                  // The piece before the gap: the whole number, or a changed number's last.
+                  absoluteBox: markerMarkBox(
+                    visit,
+                    piece.box,
+                    !marker.pieces ||
+                      (piece.change !== undefined && index === marker.pieces.length - 1)
+                  ),
                 },
                 page,
                 true

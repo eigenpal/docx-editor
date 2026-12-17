@@ -16,7 +16,12 @@ import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
 import { lineGapOf } from './shaped-line-metrics.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { markerScriptWidth } from './list-marker-script.ts';
-import { markerComplexStyle, rtlMarkerRuns } from './list-marker-complex-face.ts';
+import {
+  markerComplexStyle,
+  rememberMarkerComplexStyle,
+  rtlMarkerRuns,
+} from './list-marker-complex-face.ts';
+import { changeSideStyle, listNumberChangeOf } from './list-view-number-state.ts';
 
 /** The marker as it paints: `w:caps` draws it in capitals, so it measures in capitals too. */
 export function listMarkerDisplayText(item: ResolvedListItem): string {
@@ -53,6 +58,18 @@ function markerExtents(text: string, style: ResolvedRunStyle, measurer: TextMeas
 /** The line ascent and painted depth of visible w:lvlText (CT_LevelText, ECMA-376 Part 1 §17.9.11). */
 export function listMarkerExtents(item: ResolvedListItem, measurer: TextMeasurer) {
   if (item.markerText.length === 0 || item.markerStyle.hidden) return { ascent: 0, descent: 0 };
+  const sides = changeSideItems(item);
+  if (sides) {
+    // Each number of a changed marker stands in its own face, which revision markup can set.
+    let ascent = 0;
+    let descent = 0;
+    for (const side of sides) {
+      const box = listMarkerExtents(side, measurer);
+      ascent = Math.max(ascent, box.ascent);
+      descent = Math.max(descent, box.descent);
+    }
+    return { ascent, descent };
+  }
   const runs = complexFaceRuns(item);
   if (!runs) return markerExtents(listMarkerDisplayText(item), item.markerStyle, measurer);
   // The tallest ascent and deepest descent can belong to different runs.
@@ -73,10 +90,51 @@ export function listMarkerExtents(item: ResolvedListItem, measurer: TextMeasurer
  */
 export function listMarkerCenter(item: ResolvedListItem, measurer: TextMeasurer) {
   if (item.markerText.length === 0 || item.markerStyle.hidden || complexFaceRuns(item)) return;
+  // w:textAlignment (CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39) centers
+  // the marker as one unit. Either revision face can set the top or bottom.
+  const sides = changeSideItems(item);
+  if (!sides) {
+    const { ascent, descent } = markerBand(item, measurer);
+    return (ascent - descent) / 2;
+  }
+  let ascent = 0;
+  let descent = 0;
+  for (const side of sides) {
+    const band = markerBand(side, measurer);
+    ascent = Math.max(ascent, band.ascent);
+    descent = Math.max(descent, band.descent);
+  }
+  return (ascent - descent) / 2;
+}
+
+function markerBand(item: ResolvedListItem, measurer: TextMeasurer) {
   const box = lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item));
   // The face's line gap sits above its ascent and is not part of the band that centers.
   const gap = Math.min(lineGapOf(measurer.lineMetrics(item.markerStyle)), box.baseline);
-  return (box.baseline - gap - (box.height - box.baseline)) / 2;
+  return { ascent: box.baseline - gap, descent: box.height - box.baseline };
+}
+
+/**
+ * For a number that tracked changes move, each of its numbers as a marker of its own, in the
+ * face revision markup draws it in. Undefined for a marker that shows one number.
+ */
+function changeSideItems(item: ResolvedListItem): ResolvedListItem[] | undefined {
+  const change = listNumberChangeOf(item);
+  if (!change) return undefined;
+  const complex = markerComplexStyle(item);
+  const sides: ResolvedListItem[] = [];
+  for (const key of ['removed', 'added'] as const) {
+    const text = change[key];
+    if (text === undefined) continue;
+    const side = {
+      ...item,
+      markerText: text,
+      markerStyle: changeSideStyle(item, key, item.markerStyle),
+    };
+    rememberMarkerComplexStyle(side, complex && changeSideStyle(item, key, complex));
+    sides.push(side);
+  }
+  return sides;
 }
 
 /** The direction runs of a marker with a complex-script face, or undefined without one. */
@@ -99,6 +157,10 @@ export function listMarkerEffectRoom(item: ResolvedListItem): number {
  */
 export function listMarkerWidth(item: ResolvedListItem, measurer: TextMeasurer): number {
   if (item.picBullet) return item.picBullet.width;
+  // A number that tracked changes move measures each side as a marker of its own, as it is
+  // placed and painted, so the sides fill the marker box exactly.
+  const sides = changeSideItems(item);
+  if (sides) return sides.reduce((width, side) => width + listMarkerWidth(side, measurer), 0);
   // A marker with a complex-script face measures each face's run, as it paints.
   const runs = complexFaceRuns(item);
   if (runs) {

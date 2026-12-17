@@ -7,6 +7,13 @@ import { markerMeasureToken } from './list-marker-measure-key.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
 import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
+import {
+  rememberViewNumber,
+  viewNumberOf,
+  viewNumberText,
+  type ViewNumber,
+  type ViewNumberSide,
+} from './list-view-number-state.ts';
 import { runStylesEqual } from './run-style.ts';
 import {
   cascadeParagraphFormatting,
@@ -29,6 +36,12 @@ const markerSources = new WeakMap<ResolvedListItem, MarkerSource>();
 /** Record the numbering level run properties and raw marker text of a resolved item. */
 export function withListMarkerSource(item: ResolvedListItem, source: MarkerSource): void {
   markerSources.set(item, source);
+}
+
+/** Give `to`, an item derived from `from`, what `from`'s marker was built from. */
+export function carryListMarkerSource(from: ResolvedListItem, to: ResolvedListItem): void {
+  const source = markerSources.get(from);
+  if (source) markerSources.set(to, source);
 }
 
 /** The same counter snapshot supplies the cell marker and any reference to its number. */
@@ -83,10 +96,16 @@ export function cellListItem(
     return item;
   }
   const complex = markerComplexStyleFor(item.numFmt, markerStyle, cascaded.paragraphProperties);
-  const markerText =
-    markerStyle.languageLatin === item.markerStyle.languageLatin
+  const language = markerStyle.languageLatin;
+  const sameLanguage = language === item.markerStyle.languageLatin;
+  // A number the revision views give says each of its view numbers in the cell's language.
+  const view = viewNumberOf(item);
+  const cellView = view && !sameLanguage ? localizedViewNumber(view, language) : view;
+  const markerText = cellView
+    ? viewNumberText(cellView)
+    : sameLanguage
       ? item.markerText
-      : (ordinalMarkerText(source.number, markerStyle.languageLatin) ?? item.markerText);
+      : (ordinalMarkerText(source.number, language) ?? item.markerText);
   const result = {
     ...item,
     markerStyle,
@@ -99,8 +118,31 @@ export function cellListItem(
     ]),
   };
   withListMarkerSource(result, source);
+  if (cellView) rememberViewNumber(result, cellView);
   rememberMarkerComplexStyle(result, complex);
   if (!byStyle) cellItems.set(item, (byStyle = new WeakMap()));
   byStyle.set(cellStyle, result);
   return result;
+}
+
+/** `view` with each number it counted said in `language`, or `view` itself when none changes. */
+function localizedViewNumber(view: ViewNumber, language: string | undefined): ViewNumber {
+  const removed = localizedSide(view.removed, language);
+  const added = localizedSide(view.added, language);
+  return removed === view.removed && added === view.added
+    ? view
+    : {
+        change: view.change,
+        ...(removed ? { removed } : {}),
+        ...(added ? { added } : {}),
+      };
+}
+
+function localizedSide(
+  side: ViewNumberSide | undefined,
+  language: string | undefined
+): ViewNumberSide | undefined {
+  if (!side?.source || side.replaced) return side;
+  const text = ordinalMarkerText(side.source, language);
+  return text === null || text === side.text ? side : { ...side, text };
 }

@@ -237,6 +237,7 @@ export function countedListItemsOf(
       numFmt: item.numFmt,
       ...(item.ordinal !== undefined ? { ordinal: item.ordinal } : {}),
       ...(source ? { counters: source.expandCounters } : {}),
+      markerText: item.markerText,
     });
   }
   countedListItemsByMap.set(items, counted);

@@ -5,7 +5,7 @@
 // other row by identity, so the aggregate reuses each unchanged row's framed segment. The
 // result is the same string the flat paragraph walk produces.
 
-import { listLayoutToken } from './list-marker-reuse.ts';
+import { tableListItemToken } from './list-marker-reuse.ts';
 import { blockHasNumberedParagraphs, type ResolvedListItem } from './list-resolve.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
@@ -266,10 +266,7 @@ export function listTokenForTableBlock(
   if (cached !== undefined) return cached;
   const token = aggregateParagraphTokensForTableBlock(
     table,
-    (paragraph) => {
-      const item = listItems.get(paragraph.id);
-      return item ? listLayoutToken(item) : '';
-    },
+    (paragraph) => tableListItemToken(listItems.get(paragraph.id)),
     { rows: rowListTokens, scope: listItems, epoch: '' }
   );
   if (token.length <= MAX_MEMOIZED_TOKEN_LENGTH) {

@@ -3,7 +3,7 @@ import { autofitReuseScope } from './autofit-context-reuse.ts';
 import { verifiedAutofitScope } from './autofit-verified-scope.ts';
 import type { AutofitView, TableAutofitContext } from './table-autofit-widths.ts';
 import type { SemanticTableCell } from './semantic-table.ts';
-import { listItemToken } from './list-marker-reuse.ts';
+import { tableListItemToken } from './list-marker-reuse.ts';
 
 export interface AutofitCellWidths {
   readonly least: number;
@@ -38,7 +38,7 @@ function cellParagraphTokens(cell: SemanticTableCell, context: TableAutofitConte
   for (const block of cell.blocks) {
     token += tokenOf
       ? `${tokenOf(block)}\0`
-      : `${listItemToken(context.listItems?.get(block.id))}\0`;
+      : `${tableListItemToken(context.listItems?.get(block.id))}\0`;
   }
   return token;
 }
