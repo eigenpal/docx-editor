@@ -51,6 +51,25 @@ function list(rtl = false) {
   );
 }
 
+/** A kept item, then a deleted item long enough to run onto a second page. */
+function spanning() {
+  const pPr = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+  const long = 'deleted words '.repeat(200);
+  const body =
+    `<w:p><w:pPr>${pPr}</w:pPr><w:r><w:t>Kept</w:t></w:r></w:p>` +
+    `<w:p><w:pPr>${pPr}<w:rPr><w:del w:id="1" ${STAMP}/></w:rPr></w:pPr>` +
+    `<w:del w:id="2" ${STAMP}><w:r><w:delText>${long}</w:delText></w:r></w:del></w:p>`;
+  return layoutSemanticDocument(
+    part(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, '/word/document.xml'),
+    1,
+    {
+      measurer: createFixedMeasurer(6, 14),
+      numberingIndex,
+      geometry: { width: 400, height: 300, margin: { top: 0, right: 0, bottom: 0, left: 0 } },
+    }
+  );
+}
+
 function markers(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('.docx-list-marker')];
 }
@@ -83,6 +102,18 @@ describe('a changed list number in paint', () => {
     expect(own!.style.color).toBe('var(--doc-review-author-0)');
     // The numbers are furniture: a review card or a balloon never anchors on them.
     expect(root.querySelectorAll('.docx-list-marker [data-revision-id]')).toHaveLength(0);
+  });
+
+  test('a deleted item that spans pages strikes its number in the author color', () => {
+    // The marker is on the first page and the mark's revisions belong to the last fragment.
+    const laid = spanning();
+    expect(laid.pages.length).toBeGreaterThan(1);
+    const root = document.createElement('div');
+    paintSemanticLayout(root, laid, { scale: 1 });
+    const [own] = sides(markers(root)[1]!);
+    expect(own!.textContent).toBe('b.');
+    expect(own!.style.textDecorationLine).toBe('line-through');
+    expect(own!.style.color).toBe('var(--doc-review-author-0)');
   });
 
   test('colored by kind, a number that only moved takes the kind colors', () => {

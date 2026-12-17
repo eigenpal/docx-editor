@@ -58,7 +58,10 @@ export function paintListMarkerChange(
     element.dir = direction;
     element.dataset.docxMarkerChange = side;
     setFurnitureText(element, text, textAsAttribute);
-    paintSide(element, side, listMarkerSideRevision(side, fragment.markRevisions), ctx);
+    // The marker carries the mark's revisions: a paragraph that spans pages holds them on its
+    // last fragment, and its marker on the first.
+    const revisions = fragment.marker!.markRevisions ?? fragment.markRevisions;
+    paintSide(element, side, listMarkerSideRevision(side, revisions), ctx);
     host.append(element);
   }
 }

@@ -2438,7 +2438,8 @@ function* layoutBlocksPass(
             pending[0],
             regionX + listMarkerAlignShift(fragmentFirstAlignOffset, alignment, rtl),
             rtl ? indent.left + available + indent.right : undefined,
-            options.inlineDrawingLayout?.pictureBulletResource
+            options.inlineDrawingLayout?.pictureBulletResource,
+            showsMarkup ? markRevisions : undefined
           )
         : undefined;
       if (!frame && fragmentIndex === 0) {

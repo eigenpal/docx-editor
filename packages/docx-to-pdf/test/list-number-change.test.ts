@@ -103,3 +103,27 @@ test('a configured revision color applies to a number that only moved', async ()
   const added = stream.slice(stream.indexOf('/ActualText <FEFF0062002e>'));
   expect(drawn(added, '0061002e0020> >> BDC').slice(0, 2)).toEqual(['0 0 1', '0 0 1 rule']);
 });
+
+test('a deleted item that spans pages strikes its number in the author color', async () => {
+  // The marker is on the first page, and the mark's revisions belong to the last fragment.
+  const spanning = docx(
+    `<w:p><w:pPr>${NUM_PR}</w:pPr><w:r><w:t>Kept</w:t></w:r></w:p>` +
+      `<w:p><w:pPr>${NUM_PR}<w:rPr><w:del w:id="1" ${STAMP}/></w:rPr></w:pPr>` +
+      `<w:del w:id="2" ${STAMP}><w:r><w:delText>${'deleted words '.repeat(700)}</w:delText>` +
+      '</w:r></w:del></w:p>',
+    {
+      'word/_rels/document.xml.rels':
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
+      'word/numbering.xml':
+        `<w:numbering xmlns:w="${W}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` +
+        '<w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/>' +
+        '<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
+        '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>',
+    }
+  );
+  const result = await exportPdf(spanning, { useSystemFonts: false });
+  expect(result.pageCount).toBeGreaterThan(1);
+  const stream = await commands(result.bytes);
+  const author = '0.443137 0.376471 0.909804';
+  expect(drawn(stream, '0062002e0020> >> BDC').slice(0, 2)).toEqual([author, `${author} rule`]);
+});

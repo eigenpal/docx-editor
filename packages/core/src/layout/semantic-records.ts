@@ -658,6 +658,12 @@ export interface ListMarkerRecord {
   /** In All Markup, the numbers tracked changes move this marker between; `text` holds both. */
   readonly change?: ListMarkerChangeRecord;
   /**
+   * The tracked revisions of the paragraph mark, on the marker of a changed number in All
+   * Markup. The fragment's own `markRevisions` sit on the paragraph's LAST fragment, and a
+   * paragraph that spans pages holds its marker on the first. @internal
+   */
+  readonly markRevisions?: readonly RevisionAttribution[];
+  /**
    * `text` in VISUAL order, each piece with its face and box: the direction runs of a
    * right-to-left marker, the scripts of a mixed one, or the two sides of a changed one.
    */

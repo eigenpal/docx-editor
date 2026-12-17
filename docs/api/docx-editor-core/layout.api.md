@@ -2528,6 +2528,8 @@ export interface ListMarkerRecord {
     readonly box: LayoutBox;
     readonly change?: ListMarkerChangeRecord;
     readonly level: number;
+    // @internal
+    readonly markRevisions?: readonly RevisionAttribution[];
     readonly numFmt: string;
     readonly numId: string;
     readonly ordinal?: number;

@@ -200,6 +200,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     picture: 'layout-only',
     // A Markdown list item has no struck number; the list writes its own.
     change: 'explicitly-omitted',
+    markRevisions: 'layout-only',
     pieces: 'layout-only',
   } satisfies Record<keyof ListMarkerRecord, MarkdownFieldPolicy>,
   table: {

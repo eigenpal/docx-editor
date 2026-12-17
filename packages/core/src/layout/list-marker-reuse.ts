@@ -112,7 +112,10 @@ function relabeledMarker(
   ) {
     return marker;
   }
-  const { ordinal: _ordinal, pieces: _pieces, change: _change, ...rest } = marker;
+  const { ordinal: _ordinal, pieces: _pieces, change: _change, ...kept } = marker;
+  // The mark's revisions ride only on a changed marker.
+  const { markRevisions: _markRevisions, ...unchanged } = kept;
+  const rest = change ? kept : unchanged;
   // Right-to-left pieces resolve at base level 1. Every other marker can still mix scripts.
   const nextPieces = change
     ? // The marker keeps its face, which a table style can set (17.7.6), so the pieces do too.

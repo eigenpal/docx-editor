@@ -33,7 +33,9 @@ export function markerLogicalText(text: string, family: string | null, gap: bool
  * mark's insertion or deletion; a formatting change to the mark leaves it unmarked.
  */
 export function markerRevisions(visit: SemanticSpanVisit) {
-  const revisions = visit.paragraph.markRevisions?.filter(({ kind }) => kind !== 'format');
+  // A changed marker carries the mark's revisions, which a split paragraph's last fragment holds.
+  const mark = visit.paragraph.marker?.markRevisions ?? visit.paragraph.markRevisions;
+  const revisions = mark?.filter(({ kind }) => kind !== 'format');
   return revisions?.length ? revisions : undefined;
 }
 
@@ -55,7 +57,10 @@ export function isMovedNumberRevision(revision: object): boolean {
  */
 export function markerSideRevisions(visit: SemanticSpanVisit, side: keyof ListMarkerChangeRecord) {
   const removed = side === 'removed';
-  const own = visit.paragraph.markRevisions?.find(({ kind }) =>
+  // A paragraph that spans pages holds its marker on its first fragment and its mark's
+  // revisions on its last, so the changed marker carries them.
+  const markRevisions = visit.paragraph.marker?.markRevisions ?? visit.paragraph.markRevisions;
+  const own = markRevisions?.find(({ kind }) =>
     removed ? kind === 'delete' || kind === 'moveFrom' : kind === 'insert' || kind === 'moveTo'
   );
   return [own ?? MOVED_NUMBER[side]];

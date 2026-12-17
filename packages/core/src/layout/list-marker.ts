@@ -21,6 +21,7 @@ import { markerComplexStyle, rememberMarkerComplexStyle } from './list-marker-co
 import { carryViewNumber } from './list-view-number-state.ts';
 import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { changedMarkerPieces, listNumberChangeOf } from './list-view-number.ts';
+import type { RevisionAttribution } from './revision-projection.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -212,6 +213,7 @@ export function listMarkerAlignShift(
  * Build a marker record for the first fragment of a list paragraph.
  *
  * `originX` shifts cell-relative markers into page/content space (0 for body).
+ * `markRevisions` are the paragraph mark's shown revisions, in All Markup.
  * Returns undefined when the marker is empty, vanished, or has no geometry.
  */
 export function publishListMarker(
@@ -220,7 +222,8 @@ export function publishListMarker(
   firstLine: (LineMarkerDrop & { readonly box: LayoutBox; readonly baseline: number }) | undefined,
   originX = 0,
   rtlExtent?: number,
-  resolvePictureBullet?: ListPictureBulletResolver
+  resolvePictureBullet?: ListPictureBulletResolver,
+  markRevisions?: readonly RevisionAttribution[]
 ): ListMarkerRecord | undefined {
   if (!item || !firstLine) return undefined;
   if (!item.markerText && !item.picBullet) return undefined;
@@ -282,6 +285,8 @@ export function publishListMarker(
     ...(item.ordinal === undefined ? {} : { ordinal: item.ordinal }),
     ...picture,
     ...(change ? { change } : {}),
+    // A changed number shows the mark's own revision, which the last fragment holds.
+    ...(change && markRevisions?.length ? { markRevisions } : {}),
     ...(pieces ? { pieces } : {}),
   };
 }
