@@ -289,6 +289,7 @@ Set `fieldUpdateNotice={false}` to hide the notice, or compose `DocxEditor.Field
 - Locked fields, revision markup, nested or unsafe results, and protected content controls keep their saved result.
 - View mode and read-only sessions keep the saved results.
 - `REF` updates only when its saved result at open matches the computed value or is empty. Otherwise the saved result stays.
+- `PAGEREF` follows a bookmark when its saved result matches the original page number or is empty. If you edit before a bookmark appears, the editor checks its original page with the first complete layout’s fonts.
 
 ## Legacy text form fields
 
@@ -351,6 +352,8 @@ Click an entry and select **Update** on the table label. For an empty table, hov
 
 - Select **Update page numbers only** after moving content between pages. This keeps the saved entries and their formatting.
 - Select **Update entire table** after adding, removing, or renaming headings. This rebuilds entries from the source text and applies the paragraph style for each level.
+
+If the table grows or shrinks, the same update recalculates page numbers for the headings that move. This includes headings outside the visible pages.
 
 The menu omits the first option when the field requires a full update or has no page numbers. Viewing mode hides the buttons. Suggesting mode disables both buttons. Use `editor.can({ type: 'refreshToc', mode: 'entire' })` to check availability in custom controls.
 

@@ -121,6 +121,7 @@ import { litReviewKeys } from './review-replacement-pairs.ts';
 import { bodyBlockCountOf, bodyBlockLimitAfter, bodyBlocksOf } from '../layout/body-block-limit.ts';
 import { replaceStoryMeasurer } from '../layout/story-measurer.ts';
 import { createSessionBreakCache } from '../layout/layout-cache.ts';
+import { forgetOpeningPageRefs } from '../layout/field-pageref-opening.ts';
 import { snapshotLayoutSession, snapshotBodyPrefix } from '../layout/layout-session-snapshot.ts';
 import { furnitureLaterSteps } from './surface-furniture-later.ts';
 import {
@@ -4080,7 +4081,14 @@ export function mountPaginatedSurface(
   const { refreshToc } = createTocRefresh({
     session,
     beginSelectionHistory: () => documentSelectionHistory.begin(),
-    layout: () => surface.layout(),
+    // Each TOC pass (ECMA-376 Part 1 §17.16.5.68, w:instrText, CT_Text,
+    // §17.16.23) can move headings beyond the viewport. Finish those pages
+    // before writing their numbers to w:t (CT_Text, §17.3.3.31).
+    layout: () => {
+      flushPendingInputAndLayout();
+      deferredLayout.finish();
+      return currentLayout;
+    },
     completeOpen: () => completeProgressiveOpen(surface),
     target: targetToc,
     canRefresh: canRefreshToc,
@@ -5639,6 +5647,7 @@ export function mountPaginatedSurface(
       proofing?.destroy();
       formatPainter.dropWaitingPaint();
       stopOpening();
+      forgetOpeningPageRefs(layoutSession);
       openingBlockLimit = null; // So cancelling a deferred pass clears the pending marker.
       deferredLayout.cancel();
       canonicalLayout.cancel();
@@ -6184,7 +6193,7 @@ export function mountPaginatedSurface(
   };
   registerUsedFontFaces(surface, faceUsage.faces);
   registerKeptLayout(surface, {
-    settle: () => (finishOpeningPass(), deferredLayout.finish()),
+    settle: () => (finishOpeningPass('replace'), deferredLayout.finish()),
     adopt(repaint) {
       furnitureSource = createCurrentFurnitureSource(revisionFilter());
       if (!repaint || destroyed) return;

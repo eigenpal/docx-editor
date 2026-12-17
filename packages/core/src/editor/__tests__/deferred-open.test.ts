@@ -12,11 +12,19 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
-import { zipSync, unzipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate';
 import { createDocxEditor } from '../docx-editor.ts';
 import { createDocumentRefresh } from '../document-refresh.ts';
 import { continueOpeningLayout, moveOpeningLayout } from '../docx-editor-opening-layout.ts';
-import { progressiveOpenPending, registerProgressiveOpen } from '../surface-progressive-open.ts';
+import {
+  completeProgressiveOpen,
+  continueProgressiveOpen,
+  progressiveOpenPending,
+  registerProgressiveOpen,
+} from '../surface-progressive-open.ts';
+import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { laidOutFontFacesOf, updateSurfaceMeasurement } from '../surface-measurement.ts';
+import { createFixedMeasurer } from '../../layout/fixed-measurer.ts';
 import { trackedDocx } from './paginated-surface-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -252,6 +260,87 @@ describe('deferred open of a large document', () => {
       expect(firstPages).toBeGreaterThan(0);
       expect(editor.snapshot().page.total).toBeGreaterThan(firstPages);
       expect(container.textContent).toContain('Edited Paragraph 0.');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('a font update drops an unfinished opening pass before measuring more text', () => {
+    const scroller = document.createElement('div');
+    scroller.className = 'docx-editor__scroll-container';
+    const container = document.createElement('div');
+    scroller.append(container);
+    let calls = 0;
+    const fallback = createFixedMeasurer();
+    const mounted = mountPaginatedSurface(container, mediumText, {
+      progressiveOpen: true,
+      producer: 'fallback',
+      measurer: {
+        ...fallback,
+        measure: (...args: Parameters<typeof fallback.measure>) => {
+          calls += 1;
+          return fallback.measure(...args);
+        },
+      },
+    } as Parameters<typeof mountPaginatedSurface>[2]);
+    if (!mounted.ok) throw new Error(mounted.reason);
+    const { surface } = mounted;
+    try {
+      expect(continueProgressiveOpen(surface, 0)).toBe(false);
+      const paused = calls;
+      laidOutFontFacesOf(surface);
+      expect(calls).toBe(paused);
+      updateSurfaceMeasurement(surface, {
+        measurer: createFixedMeasurer(7, 17),
+        producer: 'active',
+      });
+      completeProgressiveOpen(surface);
+      expect(calls).toBe(paused);
+      expect(surface.layout().pages.length).toBeGreaterThan(2);
+      expect(progressiveOpenPending(surface)).toBe(false);
+    } finally {
+      surface.destroy();
+    }
+  });
+
+  test('saving an early page break updates a reference to a later bookmark', async () => {
+    // The w:br (CT_Br, §17.3.3.1) ends the cover. The opening prefix stops
+    // before w:bookmarkStart (CT_Bookmark, §17.13.6.2) on the second page.
+    const bytes = docx(
+      p('Cover') +
+        '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+        '<w:r><w:instrText> PAGEREF target </w:instrText></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2</w:t></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+        p('Body').repeat(20) +
+        '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Target</w:t></w:r>' +
+        '<w:bookmarkEnd w:id="1"/></w:p>' +
+        `<!--${compressibleText(256 * 1024)}-->`
+    );
+    const container = document.createElement('div');
+    const editor = createDocxEditor({ container, document: bytes, fonts: [] });
+    try {
+      let saving: ReturnType<typeof editor.save> | undefined;
+      let edited = false;
+      let stillOpening = false;
+      const edit = () => {
+        if (edited || editor.snapshot().isOpening || !editor.surface) return;
+        if (!progressiveOpenPending(editor.surface)) return;
+        edited = true;
+        const paragraphId = editor.surface.session.paragraphIds()[0]!;
+        const at = { paragraphId, offset: 5 };
+        editor.surface.setSelection({ anchor: at, head: at });
+        editor.exec({ type: 'insertBreak', kind: 'page' });
+        stillOpening = progressiveOpenPending(editor.surface);
+        saving = editor.save();
+      };
+      editor.on('change', edit);
+      editor.on('selectionChange', edit);
+      await until(() => !!saving);
+      const saved = unzipSync(new Uint8Array(await saving!));
+      expect(stillOpening).toBe(true);
+      expect(strFromU8(saved['word/document.xml']!)).toContain('<w:t>3</w:t>');
     } finally {
       editor.destroy();
     }
