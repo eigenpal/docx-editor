@@ -176,9 +176,9 @@ process.once('SIGTERM', () => {
 
 ```mermaid
 flowchart TD
-  call["pool.exportPdf()"] -->|"pool closed"| disposed["ExportResourceError: disposed"]
-  call -->|"more than maxQueue documents wait"| full["PdfPoolQueueFullError"]
-  call --> queue["Queue"]
+  request["pool.exportPdf()"] -->|"pool closed"| disposed["ExportResourceError: disposed"]
+  request -->|"more than maxQueue documents wait"| full["PdfPoolQueueFullError"]
+  request --> queue["Queue"]
   queue -->|"waits longer than maxQueueWaitMs"| waited["ExportResourceError: timedOut"]
   queue -->|"signal aborts or close"| aborted["ExportResourceError: aborted"]
   queue -->|"a worker is free"| worker["Worker converts the document"]
