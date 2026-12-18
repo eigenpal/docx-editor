@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
+import { availablePort, stopServer } from '../../../scripts/consumer-server.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -325,7 +326,7 @@ export async function POST(request) {
       );
   }
   async function checkRoute(cwd, args, documents) {
-    const port = 3800 + Math.floor(Math.random() * 100);
+    const port = await availablePort();
     const server = spawn(process.execPath, args, {
       cwd,
       env: { ...nextEnv, PORT: String(port), HOSTNAME: '127.0.0.1' },
@@ -362,7 +363,7 @@ export async function POST(request) {
         assert.deepEqual(JSON.parse(text), { direct: 1, pooled: 1 });
       }
     } finally {
-      server.kill();
+      await stopServer(server);
     }
   }
 

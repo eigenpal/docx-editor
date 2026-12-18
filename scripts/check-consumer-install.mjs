@@ -18,6 +18,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { availablePort, stopServer } from './consumer-server.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const tempRoot = mkdtempSync(path.join(tmpdir(), 'docx-editor-consumers-'));
@@ -181,13 +182,17 @@ function assertNoConverters(appDir) {
 // Serves the built Next.js app and asks for the page that renders the editor. The server
 // must answer 200 with the page's own markup; a crash in server rendering answers 500.
 async function assertNextPageRenders(appDir, env) {
-  const port = 3900 + Math.floor(Math.random() * 100);
+  const port = await availablePort();
   const nextBin = path.join(appDir, 'node_modules/next/dist/bin/next');
-  const server = spawn(process.execPath, [nextBin, 'start', '--port', String(port)], {
-    cwd: appDir,
-    env: { ...process.env, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const server = spawn(
+    process.execPath,
+    [nextBin, 'start', '--hostname', '127.0.0.1', '--port', String(port)],
+    {
+      cwd: appDir,
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
   let log = '';
   server.stdout.on('data', (chunk) => (log += chunk));
   server.stderr.on('data', (chunk) => (log += chunk));
@@ -210,7 +215,8 @@ async function assertNextPageRenders(appDir, env) {
         if (
           !direct.ok ||
           !shell.includes('data-control="contentControl.inspector"') ||
-          !shell.includes('data-ruler="20"') ||
+          !/data-ruler="\d+"/.test(shell) ||
+          !/data-version="[^"]+"/.test(shell) ||
           !shell.includes('docx-toolbar__') ||
           !shell.includes('docx-editor__loading')
         ) {
@@ -228,7 +234,7 @@ async function assertNextPageRenders(appDir, env) {
     process.stderr.write(log);
     throw lastError ?? new Error('next start exited before it served the page');
   } finally {
-    server.kill();
+    await stopServer(server);
   }
 }
 
@@ -626,22 +632,6 @@ const bad: ChartProps = { className: 42 };
   // editor. Build with both bundlers Next.js ships, without the optional addon installed,
   // then serve the page, because a bundle can build and still fail when the server renders it.
   mkdirSync(path.join(nextAppDir, 'app/direct'), { recursive: true });
-  // An editor on the first screen needs no loader or bundler settings. This page
-  // imports the component and reads constants on the server. A shared chunk
-  // with a client context would fail during page collection in Turbopack.
-  writeFileSync(
-    path.join(nextAppDir, 'app/direct/page.tsx'),
-    `import { CONTENT_CONTROL_SLOTS, DocxEditor, RULER_WIDTH, VERSION } from '@docx-editor.dev/react';
-
-export default function Page() {
-  return (
-    <main data-control={CONTENT_CONTROL_SLOTS.inspector} data-ruler={RULER_WIDTH} data-version={VERSION}>
-      <DocxEditor document="blank" fonts={[]} />
-    </main>
-  );
-}
-`
-  );
   writeFileSync(
     path.join(nextAppDir, 'package.json'),
     JSON.stringify(
@@ -753,6 +743,39 @@ export default function Page() {
     { cwd: nextAppDir }
   );
   assertNoConverters(nextAppDir);
+  // Import the packed adapter's data constants by name on the server. A shared
+  // chunk with a client context fails during page collection in Turbopack.
+  // OBJECT_SLOT_PARTS maps slots to React components, not data.
+  const constants = JSON.parse(
+    run(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import * as editor from '@docx-editor.dev/react';
+         console.log(JSON.stringify(Object.keys(editor).filter(
+           key => /^[A-Z][A-Z_0-9]*$/.test(key) && key !== 'OBJECT_SLOT_PARTS'
+         )));`,
+      ],
+      { cwd: nextAppDir, capture: true }
+    )
+  ).join(', ');
+  writeFileSync(
+    path.join(nextAppDir, 'app/direct/page.tsx'),
+    `import { DocxEditor, ${constants} } from '@docx-editor.dev/react';
+
+export default function Page() {
+  const values = { ${constants} };
+  if (Object.values(values).some(value => value === undefined)) throw new Error('Missing editor constant');
+  return (
+    <main data-control={CONTENT_CONTROL_SLOTS.inspector} data-ruler={RULER_WIDTH} data-version={VERSION}>
+      <DocxEditor document="blank" fonts={[]} />
+    </main>
+  );
+}
+`
+  );
+
   const nextEnv = { NEXT_TELEMETRY_DISABLED: '1' };
   run('npm', ['run', 'build:webpack'], { cwd: nextAppDir, env: nextEnv });
   // Turbopack is the default bundler; build it last so `next start` serves its output.

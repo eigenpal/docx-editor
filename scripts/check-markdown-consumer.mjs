@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { realpathSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createServer } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { availablePort, stopServer } from './consumer-server.mjs';
 
 const consumer = realpathSync(path.resolve(process.argv[2]));
 const root = path.resolve(import.meta.dirname, '..');
@@ -147,13 +147,6 @@ export async function POST(request) {
   return Response.json(result);
 }`
 );
-async function availablePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
 for (const [bundler, external] of [
   ['--webpack', true],
   ['--turbopack', true],
@@ -223,10 +216,7 @@ for (const [bundler, external] of [
       console.log('Markdown bundled Webpack: font failures are reported in the result');
     }
   } finally {
-    if (server && server.exitCode === null) {
-      server.kill('SIGTERM');
-      await new Promise((resolve) => server.once('exit', resolve));
-    }
+    if (server) await stopServer(server);
     rmSync(isolated, { recursive: true, force: true });
   }
 }
