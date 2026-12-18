@@ -7,6 +7,7 @@ import { allParagraphs } from '../binding/story-paragraphs.ts';
 import { interiorPreviewPart, planInteriorDeletion } from './surface-body-interior.ts';
 import { wordDeletionTarget, type WordDeletionCommand } from './surface-word-deletion.ts';
 import { trailingPart } from './surface-format-preview.ts';
+import { formattedWindow, type EditWindow } from './surface-format-window.ts';
 import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
@@ -45,6 +46,7 @@ export interface Preview {
   readonly keepTail: boolean;
   readonly tailStart?: string;
   readonly shortenedTable?: boolean;
+  readonly window?: EditWindow;
 }
 
 export interface Input extends Preview {
@@ -479,14 +481,41 @@ export function previewInput(
   const partial = context.jobs.at(-1)?.plan.bounds ? context : undefined;
   const command = action?.command;
   const deleting = command === 'cut' || command?.startsWith('delete') === true;
+  function localEdit(
+    part: OoxmlPart,
+    window: EditWindow,
+    caret: SemanticSelection,
+    layout: SemanticLayout
+  ) {
+    if (command === 'paste' || (command && !command.startsWith('delete'))) return null;
+    if (caret.anchor.paragraphId !== window.id || caret.head.paragraphId !== window.id) return null;
+    const changed = editAt({ part, caret, keepTail: true }, text, command, undefined, layout);
+    if (!changed || changed.caret.head.paragraphId !== window.id) return null;
+    // At a paragraph boundary a deletion may join paragraphs. A window
+    // only represents an edit within one w:p (CT_P, §17.3.1.22).
+    if (allParagraphs(changed.part).length !== allParagraphs(part).length) return null;
+    return { ...changed, window };
+  }
   if (previous) {
+    if (previous.window)
+      return localEdit(previous.part, previous.window, previous.caret, previous.layout);
     const full = !partial && !previous.keepTail && !previous.tailStart && !previous.shortenedTable;
     if (
       command === 'paste' ||
       command === 'cut' ||
       (full && previous.caret.anchor.paragraphId !== previous.caret.head.paragraphId)
     ) {
-      if (!full && (!previous.keepTail || partial || previous.shortenedTable)) return null;
+      if (!full) {
+        const { anchor, head } = previous.caret;
+        if (
+          !previous.keepTail ||
+          partial ||
+          previous.shortenedTable ||
+          anchor.paragraphId !== head.paragraphId ||
+          paragraphTextOf(previous.part, head.paragraphId) === null
+        )
+          return null;
+      }
       const plan = replacementRange(previous, deleting);
       if (!plan) return null;
       const next = replaceRange(previous.resources ?? pkg, previous.part, plan, text, action);
@@ -505,6 +534,32 @@ export function previewInput(
   }
   if (!selectionsEqual(job.range, range)) {
     const { head, anchor } = range;
+    const leading = job.prefixIds.includes(head.paragraphId);
+    if (!leading && anchor.paragraphId === head.paragraphId && command !== 'paste') {
+      if (anchor.offset === head.offset) {
+        const suffix =
+          trailingPart(job.prefix, head.paragraphId) ??
+          formattedTail(pkg, context, head.paragraphId);
+        if (suffix) {
+          const next = editAt(
+            placed(suffix, head, false),
+            text,
+            command,
+            undefined,
+            context.layout
+          );
+          return next && { ...next, tailStart: head.paragraphId };
+        }
+      }
+      const local = formattedWindow(
+        pkg,
+        context.part,
+        context.layout,
+        context.jobs,
+        head.paragraphId
+      );
+      return local ? localEdit(local.part, local.window, range, context.layout) : null;
+    }
     if (
       command === 'paste' ||
       anchor.paragraphId !== head.paragraphId ||
@@ -520,13 +575,7 @@ export function previewInput(
       const next = replaceRange(pkg, job.prefix, plan, text, action);
       return next && { ...next, keepTail: true };
     }
-    if (job.prefixIds.includes(head.paragraphId))
-      return editAt(placed(job.prefix, head, true), text, command, undefined, context.layout);
-    const suffix =
-      trailingPart(job.prefix, head.paragraphId) ?? formattedTail(pkg, context, head.paragraphId);
-    if (!suffix) return null;
-    const next = editAt(placed(suffix, head, false), text, command, undefined, context.layout);
-    return next && { ...next, tailStart: head.paragraphId };
+    return editAt(placed(job.prefix, head, true), text, command, undefined, context.layout);
   }
   const removal = previewRemoval(pkg, job, deleting, partial);
   if (!removal) return null;

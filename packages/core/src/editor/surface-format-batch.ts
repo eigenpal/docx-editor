@@ -12,11 +12,14 @@ import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import {
   joinPreviewPages,
   leadingParagraphCount,
+  leadingPart,
   previewRunPages,
   trailingPart,
   withTrailingParagraphs,
 } from './surface-format-preview.ts';
 import { firstTablePages } from './surface-body-interior.ts';
+import { placeWindow } from './surface-format-window.ts';
+import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import { createFormatCaptures, flushCapturedFormat } from './format-capture.ts';
 import { sameParts } from './surface-stable-positions.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
@@ -45,7 +48,7 @@ import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import type { LayoutScope } from '../layout/layout-scheduler.ts';
 import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import type { SemanticSelection, SemanticPosition } from '../layout/semantic-interaction.ts';
-import type { OoxmlPart, OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
   currentFieldResultsMode,
   withFieldResultsMode,
@@ -115,39 +118,6 @@ export function asFormatGesture<T>(surface: object, press: () => T): T {
   } finally {
     gesture = prior;
   }
-}
-
-// A long w:body (CT_Body, §17.2.2) with a single ending w:sectPr
-// (CT_SectPr, §17.6.17) can lay out its leading paragraphs independently.
-// Keep the real margins, styles, and page size. Do not cut into a table.
-function leadingPart(part: OoxmlPart, ids: readonly string[], count: number) {
-  const body = part.root.children.find((n) => n.kind === 'body');
-  if (body?.kind !== 'body') return null;
-  let end = 0;
-  let past = 0;
-  const blocks: readonly OoxmlNode[] = body.children;
-  // A body-level bookmark boundary does not interrupt the paragraph order.
-  // w:bookmarkStart / w:bookmarkEnd (CT_Bookmark / CT_MarkupRange,
-  // ECMA-376 Part 1 §§17.13.6.2 and 17.13.6.1).
-  for (const child of blocks) {
-    if (end === count) break;
-    if (child.kind === 'paragraph' && child.id === ids[end]) end++;
-    else if (child.kind !== 'bookmarkStart' && child.kind !== 'bookmarkEnd') break;
-    past++;
-  }
-  if (!end) return null;
-  const children = body.children.slice(0, past);
-  const section = body.children.at(-1);
-  const last = body.children.at(section?.localName === 'sectPr' ? -2 : -1);
-  if (last?.kind !== 'paragraph') return null;
-  if (end < ids.length) children.push(last);
-  if (section?.localName === 'sectPr') children.push(section);
-  const leading = { ...body, children };
-  const root = {
-    ...part.root,
-    children: part.root.children.map((n) => (n === body ? leading : n)),
-  } as OoxmlElement;
-  return { part: { ...part, root }, end, touchesLast: last.id === ids.at(-1) };
 }
 
 const SLICE_MS = 9;
@@ -263,6 +233,7 @@ export function createFormatBatch(host: Host) {
     redoInputs.length = undone.length = 0;
   }
   let replayTail: string | undefined;
+  let localInput: Input | undefined;
   function replay(step: Input, next?: Input) {
     // Change listeners may move the selection after each publication.
     // Restore the accepted target and bind the next edit to the real w:p
@@ -276,9 +247,10 @@ export function createFormatBatch(host: Host) {
     }
     if (step.restoreTyping) host.typing(step.restoreTyping);
     replayTail = step.tailStart;
+    localInput = step.window ? step : undefined;
     // The following press can arrive before pagination has produced the
     // preceding split's layout. Undo must move to that exact suffix.
-    if (replayTail) remember(session.currentPackage(), host.layout());
+    if (replayTail || localInput) remember(session.currentPackage(), host.layout());
     try {
       if (step.action) step.action.replay();
       else host.replace(step.text);
@@ -299,6 +271,7 @@ export function createFormatBatch(host: Host) {
       }
     } finally {
       replayTail = undefined;
+      localInput = undefined;
     }
   }
   interface Prefix {
@@ -344,6 +317,16 @@ export function createFormatBatch(host: Host) {
     if (interim && interim.part === session.part()) {
       visiblePrefix = { pages: interim.display.pages, ids: interim.ids, marks: interim.marks };
       return interim.display;
+    }
+    if (localInput?.window && !scope.structural && scope.paragraphIds.size === 1) {
+      const { id } = localInput.window;
+      const text = paragraphTextOf(session.part(), id);
+      if (
+        text !== null &&
+        scope.paragraphIds.has(id) &&
+        text === paragraphTextOf(localInput.part, id)
+      )
+        return localInput.layout;
     }
     if (replayTail) {
       // A split creates new live ids. Refresh the same suffix with those
@@ -770,11 +753,13 @@ export function createFormatBatch(host: Host) {
       ? firstTablePages(next.part, host.preview, true)?.layout
       : host.preview(next.part);
     if (!page) return false;
-    const layout = next.tailStart
-      ? withTrailingParagraphs(display(job), page, next.tailStart)
-      : next.keepTail
-        ? withLeadingPages(page.pages.slice(0, Math.max(1, page.pages.length - 1)))
-        : page;
+    const layout = next.window
+      ? placeWindow(display(job), page, next.window)
+      : next.tailStart
+        ? withTrailingParagraphs(display(job), page, next.tailStart)
+        : next.keepTail
+          ? withLeadingPages(page.pages.slice(0, Math.max(1, page.pages.length - 1)))
+          : page;
     if (!layout) return false;
     if (!merge && input) earlierInput.push(input);
     input = {

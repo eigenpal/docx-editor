@@ -194,6 +194,61 @@ test('typing over a word selected after Bold updates the first page before publi
   expect(surface.session.bodyText().split('\n')[0]).toBe('alpha New gamma');
 });
 
+test('a later page accepts typing and deletes while Bold is still applying', () => {
+  const press = selectWordAfterBold(6, 10, 2048);
+  surface.enqueueType('New');
+  press(() => surface.deleteBackward());
+  surface.enqueueType('xt');
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  const lines = () => surface.session.bodyText().split('\n').slice(2047, 2050);
+  expect(lines()).toEqual(['alpha beta gamma', 'alpha Next gamma', 'alpha beta gamma']);
+  expect(surface.state().selection.head).toEqual({
+    paragraphId: surface.session.paragraphIds()[2048]!,
+    offset: 10,
+  });
+  surface.undo();
+  expect(lines()[1]).toBe('alpha Ne gamma');
+  surface.redo();
+  expect(lines()[1]).toBe('alpha Next gamma');
+});
+
+for (const fixed of [true, false]) {
+  test(`editing one cell while Bold is still applying preserves its neighbors (fixed widths: ${fixed})`, () => {
+    // w:tblLayout (CT_TblLayoutType, §17.4.52). When auto-fit changes
+    // a column width, the other cells need the complete table layout.
+    const layout = fixed
+      ? '<w:tblPr><w:tblW w:w="3400" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>'
+      : '';
+    const row =
+      '<w:tr><w:tc>' + paragraph('cell') + '</w:tc><w:tc>' + paragraph('peer') + '</w:tc></w:tr>';
+    const press = open(
+      paragraph('start').repeat(4050) +
+        '<w:tbl>' +
+        layout +
+        '<w:tblGrid><w:gridCol w:w="1700"/><w:gridCol w:w="1700"/></w:tblGrid>' +
+        row.repeat(32) +
+        '</w:tbl>' +
+        paragraph('last')
+    );
+    const paragraphId = surface.session.paragraphIds()[4080]!;
+    press(() => surface.toggleRunProperty('b'));
+    const at = { paragraphId, offset: 2 };
+    surface.setSelection({ anchor: at, head: at });
+    surface.enqueueType('XY');
+    press(() => surface.deleteBackward());
+    if (fixed) expect(surface.session.packageRevision()).toBe(0);
+    result();
+    const cells = () => surface.session.bodyText().split('\n').slice(4079, 4083);
+    expect(cells()).toEqual(['peer', 'ceXll', 'peer', 'cell']);
+    expect(surface.state().selection.head).toEqual({ paragraphId, offset: 3 });
+    surface.undo();
+    expect(cells()[1]).toBe('ceXYll');
+    surface.redo();
+    expect(cells()[1]).toBe('ceXll');
+  });
+}
+
 test('Backspace on a smaller range after Bold removes only that range', () => {
   const press = selectWordAfterBold(6, 11);
   press(() => surface.deleteBackward());

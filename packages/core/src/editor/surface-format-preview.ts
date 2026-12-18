@@ -1,7 +1,7 @@
 import { carryPageParagraphNames, pageNamedParagraphs } from '../layout/story-fragments.ts';
 import { reindexAndRestackPages } from '../layout/page-restacking.ts';
 import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
-import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { resolveLayoutRunStyle, type ThemeFonts } from '../layout/run-style.ts';
 import { indexPositions } from '../layout/document-order.ts';
 import { isSplittableSpan, splitSpanParts } from '../layout/span-parts.ts';
@@ -21,23 +21,62 @@ export function leadingParagraphCount(layout: SemanticLayout) {
   return page ? Math.min(128, Math.max(32, 2 * pageNamedParagraphs(page).size + 1)) : 32;
 }
 
+// A long w:body (CT_Body, §17.2.2) with a single ending w:sectPr
+// (CT_SectPr, §17.6.17) can lay out its leading paragraphs independently.
+// Keep the real margins, styles, and page size. Do not cut into a table.
+export function leadingPart(part: OoxmlPart, ids: readonly string[], count: number) {
+  const body = part.root.children.find((n) => n.kind === 'body');
+  if (body?.kind !== 'body') return null;
+  let end = 0;
+  let past = 0;
+  const blocks: readonly OoxmlNode[] = body.children;
+  // A body-level bookmark boundary does not interrupt the paragraph order.
+  // w:bookmarkStart / w:bookmarkEnd (CT_Bookmark / CT_MarkupRange,
+  // ECMA-376 Part 1 §§17.13.6.2 and 17.13.6.1).
+  for (const child of blocks) {
+    if (end === count) break;
+    if (child.kind === 'paragraph' && child.id === ids[end]) end++;
+    else if (child.kind !== 'bookmarkStart' && child.kind !== 'bookmarkEnd') break;
+    past++;
+  }
+  if (!end) return null;
+  const children = body.children.slice(0, past);
+  const section = body.children.at(-1);
+  const last = body.children.at(section?.localName === 'sectPr' ? -2 : -1);
+  if (last?.kind !== 'paragraph') return null;
+  if (end < ids.length) children.push(last);
+  if (section?.localName === 'sectPr') children.push(section);
+  const leading = { ...body, children };
+  const root = {
+    ...part.root,
+    children: part.root.children.map((n) => (n === body ? leading : n)),
+  } as OoxmlElement;
+  return { part: { ...part, root }, end, touchesLast: last.id === ids.at(-1) };
+}
+
 // A page number is not a text position. Font or indent changes can
 // move hundreds of paragraphs across a page boundary. Join the new and
 // old layouts only after the same complete body w:p (CT_P, §17.3.1.22).
 // Never split a paragraph between different revisions.
-export function joinPreviewPages(layout: SemanticLayout, leading: SemanticLayout['pages']) {
+export function joinPreviewPages(
+  layout: SemanticLayout,
+  leading: SemanticLayout['pages'],
+  start = 0
+) {
   for (let pageIndex = leading.length - 1; pageIndex >= 0; pageIndex--) {
     const page = leading[pageIndex]!;
     for (let i = page.fragments.length - 1; i >= 0; i--) {
       const end = page.fragments[i]!;
       if (end.kind !== 'paragraph' || !end.paragraphEnd) continue;
-      for (let j = 0; j < layout.pages.length; j++) {
+      for (let j = start; j < layout.pages.length; j++) {
         const old = layout.pages[j]!;
         const at = old.fragments.findIndex(
           (f) => f.kind === 'paragraph' && f.paragraphEnd && f.paragraphId === end.paragraphId
         );
         if (at < 0) continue;
-        const pages = leading.slice(0, pageIndex);
+        const pages = start
+          ? [...layout.pages.slice(0, start), ...leading.slice(0, pageIndex)]
+          : leading.slice(0, pageIndex);
         pages.push(
           i === page.fragments.length - 1
             ? page
