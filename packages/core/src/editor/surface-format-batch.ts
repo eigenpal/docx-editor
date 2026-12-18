@@ -148,7 +148,6 @@ function* warmDocument(part: OoxmlPart, host: Host) {
   const { session } = host;
   // The toolbar and the review pane read these immutable subtrees
   // synchronously on publication. Spread their first reads too.
-
   wholeBodyRemoval(part);
   yield;
   const pkg = session.currentPackage();
@@ -947,8 +946,11 @@ export function createFormatBatch(host: Host) {
         return false;
       }
       if (direction === 'undo' && jobs.length) {
-        if (captures.requested(input ?? jobs.at(-1)!)) {
+        const job = jobs.at(-1)!;
+        const restore = !input && !sameSelection(job);
+        if (captures.requested(input ?? job)) {
           pendingUndo = {};
+          if (restore) publish(() => host.select(job.range));
           refresh();
           return true;
         }
@@ -960,6 +962,7 @@ export function createFormatBatch(host: Host) {
         } else {
           undone.push(jobs.pop()!);
           if (!jobs.length) scheduled = undefined;
+          if (restore) host.select(job.range);
         }
       } else if (direction === 'redo' && canRedo()) {
         revision = session.packageRevision();

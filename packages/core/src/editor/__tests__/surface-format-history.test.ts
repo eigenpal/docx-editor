@@ -203,6 +203,26 @@ test('a repeated alignment press keeps the earlier command pending and adds no u
   expect(serializeOoxmlPart(session.part())).not.toContain('<w:jc');
 });
 
+for (const save of [false, true]) {
+  test(`Undo restores the range after moving away from a pending format (save ${save})`, async () => {
+    const { surface, session, key, type } = open();
+    const range = surface.state().selection;
+    surface.navigate('documentStart');
+    surface.navigate('right');
+    expect(surface.state().selection.head.offset).toBe(1);
+    const bytes = save && editor.save();
+    key('z');
+    expect(session.packageRevision()).toBe(0);
+    expect(surface.state().selection).toEqual(range);
+    type('X');
+    surface.flushPendingInput();
+    if (bytes) expect((await bytes).byteLength).toBeGreaterThan(0);
+    expect(session.bodyText()).toBe('X');
+    surface.undo();
+    expect(surface.state().selection).toEqual(range);
+  });
+}
+
 test('Save and Undo after a caret toggle keep the preceding replacement intact', async () => {
   const { surface, session, key, type } = open();
   type('ABC');
