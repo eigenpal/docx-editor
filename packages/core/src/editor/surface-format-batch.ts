@@ -1,3 +1,4 @@
+import { documentOrder, indexPositions } from '../layout/document-order.ts';
 import type { ListKind } from './surface-list-switch.ts';
 import { insertBreak } from './content-control-keys.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
@@ -38,8 +39,8 @@ import type { StyleCascadeTable } from '../layout/style-cascade.ts';
 import { glyphFontWarmCalls, prepareNumberingFonts } from './resolver-glyph-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import type { LayoutScope } from '../layout/layout-scheduler.ts';
-import type { SemanticLayout } from '../layout/semantic-records.ts';
-import type { SemanticSelection } from '../layout/semantic-interaction.ts';
+import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
+import type { SemanticSelection, SemanticPosition } from '../layout/semantic-interaction.ts';
 import type { OoxmlPart, OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import {
   currentFieldResultsMode,
@@ -55,6 +56,13 @@ import { queueTask } from './sliced-steps.ts';
 
 export interface RangeFormat {
   readonly ids: readonly string[];
+  /** When set, ids covers the entire story, including the unselected ends. */
+  readonly bounds?: {
+    readonly firstIndex: number;
+    readonly lastIndex: number;
+    readonly from: SemanticPosition;
+    readonly to: SemanticPosition;
+  };
   readonly numbering?: boolean;
   listResult?(): ListKind | null;
   readonly clearsFormatting?: boolean;
@@ -67,6 +75,7 @@ export interface RangeFormat {
 interface Host {
   readonly session: TreeDocxSessionView;
   now(): number;
+  measurer(): TextMeasurer;
   surface(): HTMLElement;
   eligible(): boolean;
   visible(): ReadonlySet<number> | undefined;
@@ -372,7 +381,10 @@ export function createFormatBatch(host: Host) {
       job.pages,
       host.visible(),
       job.properties,
-      session.documentThemeFonts()
+      session.documentThemeFonts(),
+      job.plan.bounds
+        ? { ...job.plan.bounds, ids: job.plan.ids, measurer: host.measurer() }
+        : undefined
     );
     shown = { job, layout, result };
     return result;
@@ -559,7 +571,8 @@ export function createFormatBatch(host: Host) {
     return anchor.offset < head.offset ? { from: anchor, to: head } : { from: head, to: anchor };
   }
 
-  function start(plan: RangeFormat): boolean {
+  function start(request: RangeFormat): boolean {
+    let plan = request;
     const active = jobs.at(-1);
     if (
       plan.ids.length === 1 &&
@@ -601,7 +614,40 @@ export function createFormatBatch(host: Host) {
     const before = session.part();
     const range = host.selection();
     const prior = jobs.at(-1);
-    if (prior ? !sameSelection(prior) : !wholeBodyRemoval(before, range)) return false;
+    if (prior && !sameSelection(prior)) return false;
+    if (!wholeBodyRemoval(before, range)) {
+      const body = wholeBodyRemoval(before);
+      if (!body || host.opening()) return false;
+      const ids = documentOrder(host.layout());
+      if (ids[0] !== body.first.id || ids.at(-1) !== body.end.paragraphId) return false;
+      const { anchor, head } = range;
+      const [from, to] = request.ids[0] === anchor.paragraphId ? [anchor, head] : [head, anchor];
+      const firstIndex = indexPositions(ids).get(from.paragraphId);
+      const lastIndex = indexPositions(ids).get(to.paragraphId);
+      // The list planner can join a neighboring list outside the selection.
+      // Use its normal synchronous path when either neighbor exists.
+      if (
+        firstIndex === undefined ||
+        lastIndex === undefined ||
+        firstIndex >= lastIndex ||
+        request.ids.length !== lastIndex - firstIndex + 1 ||
+        (request.listResult && request.ids.length !== ids.length) ||
+        !request.ids.every((id, i) => id === ids[firstIndex + i])
+      )
+        return false;
+      // The first pages and the short replacement preview use body order.
+      // The original planner always receives a slice of the selected ids.
+      plan = {
+        ...request,
+        ids,
+        bounds: { firstIndex, lastIndex, from, to },
+        ops(begin, limit, part) {
+          const start = Math.max(begin, firstIndex);
+          const end = Math.min(limit, lastIndex + 1);
+          return start < end ? request.ops(start - firstIndex, end - firstIndex, part) : [];
+        },
+      };
+    }
     const leading = leadingPart(
       prior?.prefix ?? before,
       plan.ids,
@@ -615,7 +661,7 @@ export function createFormatBatch(host: Host) {
     // A previous command may have changed the indent of every paragraph.
     // Even when the first slice is a no-op, use that command as the base
     // for the remaining paragraphs. Never fall back to the old revision.
-    if (!first.length && (!prior || plan.listResult)) return false;
+    if (!first.length && ((!prior && !plan.bounds) || plan.listResult)) return false;
     const short = createBodyFormatDraft(session.currentPackage(), leading.part);
     if (first.length && !short.apply(first)) return false;
     const prefix = short.part();
@@ -655,7 +701,15 @@ export function createFormatBatch(host: Host) {
     if (merge) text = input!.text + text;
     const before = host.selection();
     const previous = merge ? earlierInput.at(-1) : input;
-    const next = previewInput(session.currentPackage(), job, before, previous, text, action);
+    const next = previewInput(
+      session.currentPackage(),
+      job,
+      before,
+      previous,
+      text,
+      action,
+      job.plan.bounds ? { part: session.part(), layout: host.layout(), jobs } : undefined
+    );
     if (!next) return false;
     const page = host.preview(next.part);
     const layout = next.tailStart
@@ -781,7 +835,7 @@ export function createFormatBatch(host: Host) {
       if (input || pendingUndo || !job || gesture !== host.surface() || driving) return null;
       if (!sameSelection(job)) return format === 'run' ? localRange(job) : null;
       const { anchor, head } = job.range;
-      return anchor.paragraphId === job.plan.ids[0]
+      return anchor.paragraphId === (job.plan.bounds?.from.paragraphId ?? job.plan.ids[0])
         ? { from: anchor, to: head }
         : { from: head, to: anchor };
     },

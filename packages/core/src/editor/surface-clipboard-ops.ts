@@ -1,7 +1,6 @@
-import { bodyCopyText } from '../layout/field-copy-text.ts';
+import { copyTextReader } from './surface-copy-text.ts';
 import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
-import { equationPlainText } from './surface-equations.ts';
 import {
   CHART_CLIPBOARD_REASON,
   fragmentRefusalOf,
@@ -44,7 +43,6 @@ import type { DrawingPasteTarget } from './drawing-paste-target.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { HistoryGroup, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import {
-  cellSelectionText,
   paragraphsInCells,
   type CellSelection,
   type SemanticLayout,
@@ -66,15 +64,9 @@ import {
   PARAGRAPH_BREAK_IN_TEXT,
   plainTextFromHtml,
 } from './clipboard-plain-text.ts';
-import {
-  paragraphTextMarkingOptionalHyphens,
-  withoutOptionalHyphens,
-} from '../layout/optional-hyphen-copy-text.ts';
-import { fieldResultSpeller, REMOVED_COPY_UNIT, copiedText } from '../layout/field-copy-text.ts';
-import { paragraphMarkDeleted } from '../layout/revision-visibility.ts';
 import { refreshedCellSelection } from '../layout/semantic-cell-selection.ts';
 import type { OoxmlPart } from '@docx-editor.dev/core/store';
-import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
+import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { FragmentPasteEnd } from '../store/store/tree-package-fragment.ts';
 import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
@@ -96,26 +88,12 @@ import { asPasteOfCut, isWordPaste, pastedCutOf } from './clipboard-cut-link.ts'
 import {
   collapsedAt,
   fragmentCoverageOf,
-  selectedTextIn,
   type RangeDeletionPlan,
 } from './surface-selection-ops.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 
 /** A history mark: one paragraph and an offset range within it. */
 type HistoryMark = { paragraphId: string; start: number; end: number };
-
-/** What this lane borrows from the mount closure. Mutable state arrives as a getter. */
-
-/** Whether the paragraph's own mark is a pending deletion: plain text joins it to the next. */
-function markDeletedIn(part: OoxmlPart, paragraphId: string): boolean {
-  const paragraph = findNode(part, paragraphId);
-  if (!paragraph || !paragraphMarkDeleted(paragraph)) return false;
-  // Only a paragraph that follows in the same container takes the joined text. A deleted
-  // mark before a table or at the end of a cell joins nothing, so the break stays.
-  const siblings = parentNodeOf(part, paragraphId)?.children ?? [];
-  const next = siblings[siblings.findIndex((child) => child.id === paragraphId) + 1];
-  return next?.kind === 'paragraph';
-}
 
 export interface SurfaceClipboardDeps {
   /** The selection grown over the prompts it holds part of, or null when it holds none. */
@@ -539,20 +517,9 @@ export function createSurfaceClipboardOps(
         return { text: '', html: null, reason: chart ? 'chart-content' : 'unsupported-content' };
       }
     }
-    // Plain text is the proposed text: deleted words and deleted paragraph marks stay out, as
-    // the HTML flavour already leaves them out. The Original view shows the text before the
-    // changes, so it copies what it shows.
-    const proposed = deps.revisionDisplayMode?.() !== 'original';
-    const baseText = copiedText(paragraphTextMarkingOptionalHyphens, !proposed);
-    // An optional hyphen element is a hint for line breaking, not a character of the text, so
-    // plain text leaves it out. A literal U+00AD in run text is text and stays. The HTML
-    // flavour keeps both.
-    const plainCopyText = (text: string): string =>
-      withoutOptionalHyphens(text).replaceAll(REMOVED_COPY_UNIT, '');
-    // Plain text spells each computed field with its painted result, not its one model unit.
-    const fields = fieldResultSpeller(deps.layout(), baseText);
+    const reader = copyTextReader(deps.layout(), deps.revisionDisplayMode?.() !== 'original');
     if (rectangle) {
-      const text = plainCopyText(cellSelectionText(deps.layout(), rectangle, fields.spelledText));
+      const text = reader.cells(rectangle);
       // In the main story the cells travel as a table of their own, with the table, row, and
       // cell properties, as a copied row does. Other stories copy grid text and a plain table.
       const bodyPart = copyScope.kind === 'body' ? session.part() : null;
@@ -571,23 +538,14 @@ export function createSurfaceClipboardOps(
     }
     const { from, to } = range;
     const textPart = session.part();
-    // Plain text spells each equation in its linear form instead of U+FFFC.
-    const text = plainCopyText(
-      selectedTextIn(
-        deps.layout(),
-        from,
-        to,
-        order,
-        (id, offset) =>
-          fields.resultAt(id, offset) ??
-          (textPart ? equationPlainText(textPart, id, offset) : null),
-        copyScope.kind === 'body' &&
-          selected.length >= DEFERRED_COPY_PARAGRAPHS &&
-          selected.length * 2 >= order.length
-          ? bodyCopyText(deps.layout(), fields.markedText)
-          : fields.markedText,
-        proposed && textPart ? (id) => markDeletedIn(textPart, id) : undefined
-      )
+    const text = reader.range(
+      textPart,
+      from,
+      to,
+      order,
+      copyScope.kind === 'body' &&
+        selected.length >= DEFERRED_COPY_PARAGRAPHS &&
+        selected.length * 2 >= order.length
     );
     const collapsed = from.paragraphId === to.paragraphId && from.offset === to.offset;
     if (collapsed || copyScope.kind !== 'body') return { text, html: null };

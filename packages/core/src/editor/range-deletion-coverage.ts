@@ -214,7 +214,7 @@ export function coveredParagraphIdsIn(
 export function fullyCoveredBlocksIn(
   part: OoxmlPart,
   covered: ReadonlySet<string>,
-  knownIds: KnownParagraphs
+  knownIds: Pick<ReadonlySet<string>, 'has' | 'size' | 'keys'>
 ): string[] {
   if (!covered.size) return [];
   // A short selection reaches only ancestors of its covered paragraphs.
@@ -224,6 +224,18 @@ export function fullyCoveredBlocksIn(
   if (paths && !parents) return [];
   // If the entire selectable story is covered, one visible paragraph
   // proves coverage. Do not visit the remaining cells of a large table.
+  // The same proof holds when the few omitted paragraphs are direct
+  // children of w:body (CT_Body, §17.2.2), outside every table and SDT.
+  let allNested = covered === knownIds;
+  if (!allNested && knownIds.size - covered.size < 128) {
+    allNested = true;
+    for (const id of knownIds.keys()) {
+      if (!covered.has(id) && parentNodeOf(part, id)?.kind !== 'body') {
+        allNested = false;
+        break;
+      }
+    }
+  }
   const reaches = (node: OoxmlNode): boolean =>
     node.kind !== 'textValue' &&
     ((node.kind === 'paragraph' && covered.has(node.id)) || node.children.some(reaches));
@@ -232,7 +244,7 @@ export function fullyCoveredBlocksIn(
     if (node.kind === 'textValue' || (parents && !parents.has(node))) return;
     if (
       (node.kind === 'table' || isContentControl(node)) &&
-      (covered === knownIds ? reaches(node) : coveredBlockParagraphs(node, covered, knownIds))
+      (allNested ? reaches(node) : coveredBlockParagraphs(node, covered, knownIds))
     ) {
       out.push(node.id);
       return;

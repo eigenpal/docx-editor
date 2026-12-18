@@ -772,3 +772,179 @@ test('a moved surface never joins a save from a different session in the old con
     second.surface.destroy();
   }
 }, 20_000);
+
+const longRange = docx(
+  '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Start</w:t></w:r></w:p>' +
+    body.replace('<w:sectPr/>', '') +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    '<w:p><w:r><w:t>Last</w:t></w:r></w:p><w:sectPr/>'
+);
+function selectMiddle(start = 1, end = 2) {
+  const ids = surface.session.paragraphIds();
+  const anchor = { paragraphId: ids[0]!, offset: start };
+  const head = { paragraphId: ids.at(-1)!, offset: end };
+  surface.setSelection({ anchor, head });
+  return { anchor, head };
+}
+
+test('removing a large range keeps both partial paragraphs and restores the original selection', () => {
+  open(longRange);
+  const original = surface.session.part();
+  const range = selectMiddle();
+  surface.deleteSelection();
+  expect(surface.session.bodyText()).toBe('S\nst');
+  expect(xml()).not.toContain('<w:tbl>');
+  expect(surface.state().selection.head).toMatchObject(range.anchor);
+  surface.undo();
+  expect(surface.session.part() === original).toBe(true);
+  expect(surface.state().selection).toMatchObject(range);
+  surface.redo();
+  expect(surface.session.bodyText()).toBe('S\nst');
+}, 20_000);
+
+test('typing over a large range takes the first selected run properties and preserves the suffix', () => {
+  open(longRange);
+  const original = surface.session.part();
+  selectMiddle(0);
+  surface.type('Z');
+  expect(surface.session.bodyText()).toBe('Zst');
+  expect(xml()).toContain('<w:b/></w:rPr><w:t>Z</w:t></w:r><w:r><w:t>st</w:t>');
+  surface.undo();
+  expect(surface.session.part() === original).toBe(true);
+}, 20_000);
+
+test('a large cut pasted at its exact landing restores the table and both edges', async () => {
+  open(longRange);
+  const original = surface.session.part();
+  const { head } = selectMiddle();
+  const copy = documentCopy();
+  expect(copy.text).toStartWith('tart\n');
+  expect(copy.text).toEndWith('Cell\nLa');
+  surface.deleteSelection({ cut: true });
+  const html = await copy.pendingHtml;
+  expect(html).toContain('<table');
+  rememberEditorCopy(window, { text: copy.text, html: html! }, copy.pendingHtml!);
+  expect(surface.pasteRich(copy.text, html!)).toBe(true);
+  expect(surface.session.part() === original).toBe(true);
+  expect(surface.state().selection.head).toMatchObject(head);
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('S\nst');
+}, 20_000);
+
+test('a copy of a partial range cannot replace a different selection by restoring the original part', async () => {
+  open(longRange);
+  const original = surface.session.part();
+  selectMiddle();
+  const copy = documentCopy();
+  rememberEditorCopy(window, copy);
+  surface.selectAll();
+  surface.deleteSelection();
+  expect(surface.session.bodyText()).toBe('');
+  expect(surface.pasteRich(copy.text, null)).toBe(true);
+  expect(surface.session.bodyText() === copy.text).toBe(true);
+  expect(surface.session.part() === original).toBe(false);
+  await copy.pendingHtml;
+}, 20_000);
+
+test('a backward range clips both ends of a run edit before and after the edit publishes', () => {
+  open(longRange);
+  const { anchor, head } = selectMiddle();
+  surface.setSelection({ anchor: head, head: anchor });
+  key('i');
+  expect(revision()).toBe(0);
+  const spans = () =>
+    [...container.querySelectorAll<HTMLElement>('[data-paragraph-id][data-start]')].filter(
+      (s) => s.dataset.paragraphId === anchor.paragraphId
+    );
+  expect(
+    spans()
+      .filter((s) => s.style.fontStyle === 'italic')
+      .map((s) => s.textContent)
+      .join('')
+  ).toBe('tart');
+  key('u');
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  const actual = xml();
+  expect(actual).toContain('<w:t>S</w:t>');
+  expect(actual).toContain('<w:t>st</w:t>');
+  surface.undo();
+  surface.undo();
+  surface.toggleRunProperty('i');
+  surface.toggleRunProperty('u', { val: 'single' });
+  expect(xml() === actual).toBe(true);
+}, 20_000);
+
+test('typing after a large partial format keeps both unselected ends and separate history', () => {
+  open(longRange);
+  const original = surface.session.part();
+  selectMiddle();
+  key('i');
+  surface.enqueueType('N');
+  surface.enqueueType('ew');
+  expect(revision()).toBe(0);
+  expect(container.querySelector('.docx-pages')?.textContent?.trim()).toBe('SNewst');
+  surface.flushPendingInput();
+  expect(surface.session.bodyText()).toBe('SNewst');
+  const actual = xml();
+  surface.undo();
+  expect(xml()).toContain('<w:tbl>');
+  surface.undo();
+  expect(surface.session.part() === original).toBe(true);
+  surface.toggleRunProperty('i');
+  surface.type('New');
+  expect(xml() === actual).toBe(true);
+}, 20_000);
+
+test('a long selection inside the story leaves the first and last paragraphs unchanged', () => {
+  open(longRange);
+  const ids = surface.session.paragraphIds();
+  const range = {
+    anchor: { paragraphId: ids[1]!, offset: 2 },
+    head: { paragraphId: ids.at(-3)!, offset: 3 },
+  };
+  surface.setSelection(range);
+  key('i');
+  key('e');
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  const actual = xml();
+  surface.undo();
+  surface.undo();
+  surface.setSelection(range);
+  surface.toggleRunProperty('i');
+  surface.setParagraphProperty('jc', { val: 'center' }, { physicalAlignment: true });
+  expect(xml() === actual).toBe(true);
+}, 20_000);
+
+test('Copy after a partial format retains the selection and only the formats present at Copy', async () => {
+  open(longRange);
+  selectMiddle();
+  key('i');
+  const copy = documentCopy();
+  expect(copy.text).toStartWith('tart\n');
+  expect(copy.text).toEndWith('Cell\nLa');
+  expect(copy.sourceParagraphIds).toBeUndefined();
+  key('u');
+  expect(revision()).toBe(0);
+  surface.flushPendingInput();
+  const html = await copy.pendingHtml;
+  expect(html?.includes('<table')).toBe(true);
+  expect(/font-style:\s*italic|<i>|<em>/.test(html!)).toBe(true);
+  expect(/text-decoration[^>]*underline|<u>/.test(html!)).toBe(false);
+  expect(xml()).toContain('<w:u ');
+}, 20_000);
+
+test('a later edit invalidates the large partial Cut before its content is pasted', async () => {
+  open(longRange);
+  selectMiddle();
+  const copy = documentCopy();
+  rememberEditorCopy(window, copy);
+  surface.deleteSelection({ cut: true });
+  surface.type('Z');
+  expect(surface.session.bodyText()).toBe('SZ\nst');
+  surface.pasteRich(copy.text, '');
+  expect(surface.session.bodyText()).toContain('SZtart');
+  expect(xml()).not.toContain('<w:tbl>');
+  await copy.pendingHtml;
+}, 20_000);

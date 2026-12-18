@@ -5,6 +5,9 @@
 // painted result instead: the text marks each such unit with U+FFFC, and the selection's
 // atom speller replaces the mark with the result after the text is sliced by model offsets.
 
+import { paragraphMarkDeleted } from './revision-visibility.ts';
+import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { fragmentParagraphs, lineSegmentFor } from './line-segments.ts';
 import { paragraphDeletedRanges, paragraphLinesFor } from './paragraph-lines.ts';
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
@@ -188,4 +191,15 @@ export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): P
     }
   }
   return (source, id) => values.get(id) ?? fallback(source, id);
+}
+
+/** Whether the paragraph's own mark is a pending deletion: plain text joins it to the next. */
+export function markDeletedIn(part: OoxmlPart, paragraphId: string): boolean {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || !paragraphMarkDeleted(paragraph)) return false;
+  // Only a paragraph that follows in the same container takes the joined text. A deleted
+  // mark before a table or at the end of a cell joins nothing, so the break stays.
+  const siblings = parentNodeOf(part, paragraphId)?.children ?? [];
+  const next = siblings[siblings.findIndex((child) => child.id === paragraphId) + 1];
+  return next?.kind === 'paragraph';
 }

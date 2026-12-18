@@ -1,3 +1,4 @@
+import { interiorOpCount } from './whole-body-removal.ts';
 import { startsPreparedFormat } from './prepared-body-format.ts';
 import type { TransactionContext } from './tree-store.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
@@ -20,9 +21,11 @@ export function tryBodyRemoval(ctx: TransactionContext, ops: readonly TreeDocOp[
   if (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock') return false;
   // Validate the exact removal prefix. The same transaction still checks
   // every insert, split and format operation against the retained paragraph.
-  const next = ops.findIndex(
-    (op) => op.op !== 'deleteBookmark' && op.op !== 'deleteBlock' && op.op !== 'deleteText'
-  );
+  const next =
+    interiorOpCount(ops) ||
+    ops.findIndex(
+      (op) => op.op !== 'deleteBookmark' && op.op !== 'deleteBlock' && op.op !== 'deleteText'
+    );
   const prefix = next < 0 ? ops : ops.slice(0, next);
   if (!(ctx as TransactionContext & Batch)[batch]?.(prefix)) return false;
   for (let i = prefix.length; i < ops.length; i++) ctx.apply(ops[i]!);

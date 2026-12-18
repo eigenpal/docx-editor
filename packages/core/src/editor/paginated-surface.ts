@@ -1267,10 +1267,10 @@ export function mountPaginatedSurface(
     options.onChange?.(currentState());
   }
 
-  /** Timers on the pages' own window: an opener's timers are throttled while it is hidden. */
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
+    measurer: () => measurer,
     now,
     styleCascade,
     surface: () => container,
@@ -4433,7 +4433,6 @@ export function mountPaginatedSurface(
     options.onChange?.(currentState());
   }
 
-  /** The removal of a ranged selection, by Delete or, with `cut`, by a cut. */
   function rangeRemoval(cut: boolean): { ops: readonly TreeDocOp[]; collapseTo: SemanticPosition } {
     // A complete plain body has no controls. Cut removes it like Delete.
     const whole = !cellSelection && bodySelection.remove(false, cut);
@@ -5401,6 +5400,7 @@ export function mountPaginatedSurface(
       commit(
         () => {
           const result = applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo));
+          if (result.committed) bodySelection.confirmRemoval(plan.ops);
           removed = result.committed;
           return result;
         },

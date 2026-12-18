@@ -28,8 +28,8 @@ import {
 import { paragraphsRemovableWhole } from './range-paragraph-removal.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
 import { enclosedBookmarkDeletionsByIndex } from './tree-op-bookmarks.ts';
-import { TEXT_DEPS } from './tree-op-nodes.ts';
-import { paragraphOffsetIndex } from './tree-op-segments.ts';
+import { clearedRunChildren, TEXT_DEPS } from './tree-op-nodes.ts';
+import { paragraphOffsetIndex, segmentsOf } from './tree-op-segments.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 import { applyTreeOp } from './tree-ops.ts';
 
@@ -342,7 +342,12 @@ export function preparedBodyRemoval(
 ): TreeOpResult | null {
   const base = byMode[currentFieldResultsMode()].get(part.root);
   if (!base) return null;
-  const known = [base, replacements.get(base)].find(
+  const interior = ops[0] && interiors.get(ops[0]);
+  const middle =
+    interior?.root === part.root && interior.mode === currentFieldResultsMode()
+      ? interior
+      : undefined;
+  const known = [base, replacements.get(base), middle].find(
     (plan) => plan?.ops.length === ops.length && ops.every((op, i) => plan.ops[i] === op)
   );
   if (
@@ -364,4 +369,115 @@ export function preparedBodyRemoval(
       caret: collapseTo,
     },
   };
+}
+
+// A selection can leave text on a few pages at either end. Delete the
+// untouched interiors of w:tbl (CT_Tbl, §17.4.37) and w:p (CT_P,
+// §17.3.1.22) as blocks. Use ordinary editing for both edges and for
+// paragraphs with fields or bookmarks that can survive a join.
+interface Interior {
+  readonly root: OoxmlElement;
+  readonly mode: ReturnType<typeof currentFieldResultsMode>;
+  readonly ops: readonly TreeDocOp[];
+  readonly remaining: OoxmlPart;
+  readonly deleted: readonly string[];
+  readonly dirty: readonly string[];
+  readonly collapseTo: Position;
+}
+const interiors = new WeakMap<TreeDocOp, Interior>();
+
+/** Number of leading block deletions that leave both endpoints untouched. */
+export function interiorOpCount(ops: readonly TreeDocOp[]): number {
+  const first = ops[0];
+  const plan = first?.op === 'deleteBlock' ? interiors.get(first) : undefined;
+  return plan && plan.ops.every((op, i) => op === ops[i]) ? plan.ops.length : 0;
+}
+
+export function removeBodyInterior(
+  part: OoxmlPart,
+  from: Position,
+  to: Position,
+  visibleLength: (id: string) => number
+) {
+  const edges = endpoints(part);
+  if (!edges || isCanonicalPrimitiveCaptureActive()) return null;
+  const { body } = edges;
+  const blocks: readonly OoxmlNode[] = body.children;
+  const first = blocks.findIndex((child) => child.id === from.paragraphId);
+  const last = blocks.findIndex((child) => child.id === to.paragraphId);
+  if (
+    first < 0 ||
+    last <= first + 1 ||
+    blocks[first]?.kind !== 'paragraph' ||
+    blocks[last]?.kind !== 'paragraph'
+  )
+    return null;
+  const whole = wholeBodyRemoval(part);
+  if (!whole) return null;
+  // A bookmark between blocks is a join boundary. Retain the first
+  // paragraph after it, even when the selection empties that paragraph.
+  const ops: TreeDocOp[] = [];
+  const order: string[] = [];
+  const children: (typeof body.children)[number][] = [];
+  let keepNext = true;
+  let nextParagraph: string | undefined;
+  for (let i = 0; i < body.children.length; i++) {
+    const node = body.children[i]!;
+    const inside = i > first && i < last;
+    if (node.kind === 'table') {
+      // The short order below is only a direct paragraph order.
+      if (!inside) return null;
+    } else if (node.kind === 'paragraph') {
+      const keep = !inside || keepNext || !clearsOnJoin(part, node, visibleLength);
+      keepNext = i === first;
+      if (keep) {
+        order.push(node.id);
+        children.push(node);
+        nextParagraph ??= node.id;
+        continue;
+      }
+    } else {
+      keepNext = true;
+      children.push(node);
+      continue;
+    }
+    nextParagraph = undefined;
+    ops.push(Object.freeze({ op: 'deleteBlock', blockId: node.id }));
+  }
+  if (!ops.length || !nextParagraph || order.length > 1024) return null;
+  const kept = new Set(order);
+  const deleted = whole.deleted.filter((id) => !kept.has(id));
+  // Keep the original edge rule for two paragraphs with a selection
+  // between them, even if the only intermediate block was a table.
+  if (deleted.length < 4096 || order.indexOf(to.paragraphId) - order.indexOf(from.paragraphId) < 2)
+    return null;
+  const remaining = withBody(
+    part,
+    body,
+    Object.freeze({ ...body, children: Object.freeze(children) })
+  );
+  const result: Interior = {
+    root: part.root,
+    mode: currentFieldResultsMode(),
+    ops: Object.freeze(ops),
+    deleted,
+    remaining,
+    dirty: [],
+    collapseTo: { paragraphId: nextParagraph, offset: 0 },
+  };
+  interiors.set(ops[0]!, result);
+  return { ops: result.ops, remaining, order };
+}
+
+function clearsOnJoin(
+  part: OoxmlPart,
+  p: OoxmlParagraphNode,
+  visibleLength: (id: string) => number
+) {
+  if (p.children.every((node) => node.kind === 'paragraphProperties')) return true;
+  if (paragraphContentFlags(p) !== 0) return false;
+  const end = visibleLength(p.id);
+  // Only fold a normal full deleteText whose surviving children are
+  // w:pPr (CT_PPr, §17.3.1.26). A join drops only those properties.
+  return end > 0 && clearedRunChildren(part, p, segmentsOf(p), end) !== null;
 }

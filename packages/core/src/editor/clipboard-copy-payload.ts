@@ -148,6 +148,14 @@ export function cellBlockCoverage(
   };
 }
 
+export function linkedParagraphIds(coverage: FragmentCoverage) {
+  // Link complete paragraphs (w:p, CT_P, §17.3.1.22). A range can also end at
+  // offset zero of the next paragraph without taking any of that paragraph.
+  return coverage.startOffset === 0 && (coverage.lastMarkCovered || coverage.endOffset === 0)
+    ? coverage.paragraphIds
+    : undefined;
+}
+
 /** Assemble the clipboard flavours for the current selection. */
 export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
   if (input.cellRectangle) return { text: input.text, html: gridHtmlOf(input.text) };
@@ -176,13 +184,7 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
     const fragment = { bytes: full.bytes, lastMarkCovered: full.lastMarkCovered };
     return { text: input.text, html: null, fragment };
   }
-  // Link complete paragraphs (w:p, CT_P, §17.3.1.22). A range can also end at
-  // offset zero of the next paragraph without taking any of that paragraph.
-  const sourceParagraphIds =
-    input.coverage.startOffset === 0 &&
-    (input.coverage.lastMarkCovered || input.coverage.endOffset === 0)
-      ? input.coverage.paragraphIds
-      : undefined;
+  const sourceParagraphIds = linkedParagraphIds(input.coverage);
   if (later) {
     const mode = currentFieldResultsMode();
     const pendingHtml = (async () => {

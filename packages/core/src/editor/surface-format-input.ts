@@ -1,3 +1,8 @@
+import { createBodyFormatDraft } from '../store/store/body-format-draft.ts';
+import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
+import { indexPositions } from '../layout/document-order.ts';
+import type { RangeFormat } from './surface-format-batch.ts';
+import { planInteriorDeletion } from './surface-body-interior.ts';
 import { trailingPart } from './surface-format-preview.ts';
 import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
@@ -177,11 +182,65 @@ function editAt(previous: Preview, text: string, command?: InputCommand): Previe
   );
 }
 
-function replaceText(
-  source: OoxmlPart,
-  plan: NonNullable<ReturnType<typeof wholeBodyReplacement>>,
-  lines: string[]
-): Preview | null {
+type Replacement = Pick<
+  NonNullable<ReturnType<typeof wholeBodyReplacement>>,
+  'ops' | 'remaining' | 'collapseTo' | 'end'
+>;
+
+interface PartialSelection {
+  part: OoxmlPart;
+  layout: SemanticLayout;
+  jobs: readonly { plan: RangeFormat }[];
+}
+
+function previewRemoval(
+  pkg: OoxmlPackage,
+  job: Prefix,
+  deleting: boolean,
+  partial?: PartialSelection
+) {
+  if (!partial) {
+    const source = bookends(job);
+    if (!source) return null;
+    const plan = (deleting ? wholeBodyRemoval : wholeBodyReplacement)(source, job.range);
+    return plan && { source, plan };
+  }
+  const last = partial.jobs.at(-1)?.plan;
+  if (!last?.bounds) return null;
+  const { from, to } = last.bounds;
+  const index = indexPositions(last.ids);
+  const edges = planInteriorDeletion(partial.part, partial.layout, from, to, index, !deleting);
+  if (!edges) return null;
+  // A join keeps the first w:pPr (CT_PPr, §17.3.1.26). Interior
+  // paragraphs that lose both text and mark need no preview style.
+  // Both boundaries still determine the replacement's w:rPr.
+  const surviving = new Set(edges.order);
+  for (const op of edges.ops) {
+    if (op.op === 'deleteBlock') surviving.delete(op.blockId);
+    if (op.op === 'joinParagraphs') surviving.delete(op.secondId);
+  }
+  surviving.add(from.paragraphId);
+  surviving.add(to.paragraphId);
+  const draft = createBodyFormatDraft(pkg, edges.source);
+  for (const { plan } of partial.jobs) {
+    const ops: TreeDocOp[] = [];
+    for (const id of surviving) {
+      const at = index.get(id);
+      if (at === undefined || plan.ids[at] !== id) return null;
+      for (const op of plan.ops(at, at + 1, draft.part())) ops.push(op);
+    }
+    if (ops.length && !draft.apply(ops)) return null;
+  }
+  const source = draft.part();
+  const result = previewRangeDeletion(source, edges.ops);
+  if (result.refusal) return null;
+  return {
+    source,
+    plan: { remaining: result.part, collapseTo: edges.collapseTo, end: to, ops: edges.ops },
+  };
+}
+
+function replaceText(source: OoxmlPart, plan: Replacement, lines: string[]): Preview | null {
   const from = plan.collapseTo;
   const text = lines.join('');
   let result = plan.remaining;
@@ -213,8 +272,9 @@ function replaceText(
     if (!edited.ok) return null;
     const body = edited.part.root.children.find((n) => n.kind === 'body');
     if (body?.kind !== 'body') return null;
-    const last = body.children.at(body.children.at(-1)?.localName === 'sectPr' ? -2 : -1);
-    if (last?.kind !== 'paragraph') return null;
+    const start = body.children.findIndex((p) => p.id === from.paragraphId);
+    const last = body.children[start + lines.length - 1];
+    if (start < 0 || last?.kind !== 'paragraph') return null;
     return placed(edited.part, { paragraphId: last.id, offset: lines.at(-1)!.length }, false);
   }
   return placed(result, { ...from, offset: from.offset + text.length }, false);
@@ -223,7 +283,7 @@ function replaceText(
 function pastePreview(
   pkg: OoxmlPackage,
   source: OoxmlPart,
-  plan: NonNullable<ReturnType<typeof wholeBodyReplacement>>,
+  plan: Replacement,
   action: Extract<FollowUp, { command: 'paste' }>
 ): Preview | null {
   // A full clipboard export or a large external import belongs to the
@@ -264,7 +324,8 @@ export function previewInput(
   range: SemanticSelection,
   previous: Input | undefined,
   text: string,
-  action?: FollowUp
+  action?: FollowUp,
+  partial?: PartialSelection
 ): Preview | null {
   if (action?.command === 'format') {
     // Apply the same w:rPr (CT_RPr, §17.3.2.28) edits to the preview
@@ -300,11 +361,10 @@ export function previewInput(
     const next = editAt(placed(suffix, head, false), text, command);
     return next && { ...next, tailStart: head.paragraphId };
   }
-  const source = bookends(job);
-  if (!source) return null;
   const deleting = command === 'cut' || command === 'deleteBackward' || command === 'deleteForward';
-  const plan = (deleting ? wholeBodyRemoval : wholeBodyReplacement)(source, job.range);
-  if (!plan) return null;
+  const removal = previewRemoval(pkg, job, deleting, partial);
+  if (!removal) return null;
+  const { source, plan } = removal;
   const cleared = placed(plan.remaining, plan.collapseTo, false);
   if (deleting) return cleared;
   if (action?.command === 'paste') return pastePreview(pkg, source, plan, action);

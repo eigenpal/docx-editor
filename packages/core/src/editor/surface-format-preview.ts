@@ -3,7 +3,15 @@ import { reindexAndRestackPages } from '../layout/page-restacking.ts';
 import { translateParagraphFragment } from '../layout/paragraph-frame.ts';
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { resolveLayoutRunStyle, type ThemeFonts } from '../layout/run-style.ts';
-import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
+import { indexPositions } from '../layout/document-order.ts';
+import { isSplittableSpan, splitSpanParts } from '../layout/span-parts.ts';
+import type { RangeFormat } from './surface-format-batch.ts';
+import type {
+  BlockFragmentRecord,
+  SemanticLayout,
+  TextMeasurer,
+  StyleSpanRecord,
+} from '../layout/semantic-records.ts';
 import { mergedProperties } from '../store/store/direct-properties.ts';
 import type { SurfaceProperty } from './surface-formatting.ts';
 
@@ -56,7 +64,12 @@ export function joinPreviewPages(layout: SemanticLayout, leading: SemanticLayout
   return { pages: layout.pages.slice(), completed: 0 };
 }
 
-// The first pages have real line breaks. Elsewhere a full-document run edit
+type PreviewRange = NonNullable<RangeFormat['bounds']> & {
+  readonly ids: readonly string[];
+  readonly measurer: TextMeasurer;
+};
+
+// The first pages have real line breaks. Elsewhere a long run edit
 // can show its w:rPr (CT_RPr, ECMA-376 Part 1 §17.3.2.28) on the visible
 // w:r (CT_R, §17.3.2.25) while the line breaker catches up. Keep all source
 // offsets and boxes. Each new layout replaces these short-lived records.
@@ -65,7 +78,8 @@ export function previewRunPages(
   leading: SemanticLayout['pages'],
   visible: ReadonlySet<number> | undefined,
   properties: readonly SurfaceProperty[],
-  themeFonts: ThemeFonts
+  themeFonts: ThemeFonts,
+  range?: PreviewRange
 ): SemanticLayout {
   const { pages, completed } = joinPreviewPages(layout, leading);
   if (properties.length && visible) {
@@ -74,7 +88,7 @@ export function previewRunPages(
       if (!page || index < completed) continue;
       pages[index] = {
         ...page,
-        fragments: restyle(page.fragments, properties, themeFonts),
+        fragments: restyle(page.fragments, properties, themeFonts, range),
       };
     }
   }
@@ -84,7 +98,8 @@ export function previewRunPages(
 function restyle(
   blocks: readonly BlockFragmentRecord[],
   properties: readonly SurfaceProperty[],
-  themeFonts: ThemeFonts
+  themeFonts: ThemeFonts,
+  range?: PreviewRange
 ): BlockFragmentRecord[] {
   return blocks.map((block) => {
     if (block.kind === 'table')
@@ -94,18 +109,45 @@ function restyle(
           ...row,
           cells: row.cells.map((cell) => ({
             ...cell,
-            blocks: restyle(cell.blocks, properties, themeFonts),
+            blocks: restyle(cell.blocks, properties, themeFonts, range),
           })),
         })),
       };
+    const apply = (span: StyleSpanRecord) => {
+      const props = mergedProperties(span.props, properties);
+      return { ...span, props, style: resolveLayoutRunStyle(props, themeFonts) };
+    };
+    const position = range && indexPositions(range.ids).get(block.paragraphId);
+    if (
+      range &&
+      (position === undefined || position < range.firstIndex || position > range.lastIndex)
+    )
+      return block;
+    const start = range && position === range.firstIndex ? range.from.offset : 0;
+    const end = range && position === range.lastIndex ? range.to.offset : Infinity;
     return {
       ...block,
       lines: block.lines.map((line) => ({
         ...line,
-        spans: line.spans.map((span) => {
-          const props = mergedProperties(span.props, properties);
-          return { ...span, props, style: resolveLayoutRunStyle(props, themeFonts) };
-        }),
+        spans:
+          !range || (start === 0 && end === Infinity)
+            ? line.spans.map(apply)
+            : line.spans.flatMap((span) => {
+                const a = span.range.start;
+                const b = span.range.end;
+                if (start >= b || end <= a) return [span];
+                if (start <= a && end >= b) return [apply(span)];
+                // A partial w:t (CT_Text, §17.3.3.31) keeps the original
+                // advances on both sides. Never guess inside a projection.
+                if (!isSplittableSpan(span)) return [span];
+                const cuts = [a, Math.max(a, start), Math.min(b, end), b];
+                const parts = cuts
+                  .slice(1)
+                  .flatMap((hi, i) => (hi > cuts[i]! ? [{ from: cuts[i]! - a, to: hi - a }] : []));
+                return splitSpanParts(span, parts, range.measurer).map((part) =>
+                  part.range.start >= start && part.range.end <= end ? apply(part) : part
+                );
+              }),
       })),
     };
   });

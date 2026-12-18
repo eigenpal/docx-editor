@@ -1,6 +1,6 @@
 // Select All addresses the whole w:body (CT_Body, ECMA-376 Part 1 §17.2.2).
 // The native range can only cover pages that have been published and built.
-import { documentOrder } from '../layout/document-order.ts';
+import { documentOrder, indexPositions } from '../layout/document-order.ts';
 import type { createFormatBatch } from './surface-format-batch.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import {
@@ -11,9 +11,15 @@ import {
 import { cellSelectionRects, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { selectionRectsOnPages } from '../layout/selection-rects.ts';
+import { copyTextReader } from './surface-copy-text.ts';
+import { planInteriorDeletion } from './surface-body-interior.ts';
 import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { canDeferFragmentPreparation } from '../store/store/clipboard-object-policy.ts';
+import { hostWindowOf } from './host-realm.ts';
+import {
+  canDeferFragmentPreparation,
+  clipboardPolicySteps,
+} from '../store/store/clipboard-object-policy.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
@@ -23,12 +29,20 @@ import { readDocumentProtection } from '../store/package/document-protection.ts'
 import type { CopyFlavours, CopyFlavourInput } from './clipboard-copy-payload.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { matchesLocalCut } from './clipboard-cut-link.ts';
-import { buildCopyFlavours, DEFERRED_COPY_PARAGRAPHS } from './clipboard-copy-payload.ts';
+import {
+  buildCopyFlavours,
+  linkedParagraphIds,
+  DEFERRED_COPY_PARAGRAPHS,
+} from './clipboard-copy-payload.ts';
 import { captureAfterFormat } from './format-capture.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
-import { surfaceSelectionMarkRects } from './surface-selection-ops.ts';
+import {
+  fragmentCoverageOf,
+  type RangeDeletionPlan,
+  surfaceSelectionMarkRects,
+} from './surface-selection-ops.ts';
 
 interface BodySelectionHost {
   session: TreeDocxSessionView;
@@ -50,7 +64,13 @@ interface BodyCheckpoint {
   revision: number;
   body: object;
   after?: object;
-  cut?: { part: OoxmlPart; end: SemanticSelection['head']; copy?: object };
+  cut?: {
+    part: OoxmlPart;
+    end: SemanticSelection['head'];
+    at?: SemanticSelection['head'];
+    copy?: object;
+  };
+  confirm?: { first: TreeDocOp; source: NonNullable<BodyCheckpoint['cut']> };
   limit: number | null;
   restore?(): void;
 }
@@ -148,16 +168,32 @@ export function createBodySelection(host: BodySelectionHost) {
   // Pasting a complete local copy over its unchanged source already has
   // the exact w:body (CT_Body, §17.2.2), including all tables. Avoid the
   // lossy plain fallback when the external fragment would exceed the limit.
-  let copied: { revision: number; identity: object } | undefined;
+  let copied:
+    | {
+        revision: number;
+        identity: object;
+        partial?: { range: SemanticSelection; end: SemanticSelection['head']; linked: boolean };
+      }
+    | undefined;
   function rememberCopy(copy: CopyFlavours): CopyFlavours {
     if (
       copy.pendingHtml &&
       !host.shared &&
       host.directBody() &&
-      !readDocumentProtection(session.settingsRoot()).enforced &&
-      wholeBodyRemoval(session.part(), host.selection())
+      !readDocumentProtection(session.settingsRoot()).enforced
     ) {
-      copied = { revision: session.packageRevision(), identity: nameBodyCopy(copy) };
+      const range = host.selection();
+      const whole = wholeBodyRemoval(session.part(), range);
+      const near = whole ? null : interiorRange();
+      if (whole || (near && wholeBodyRemoval(session.part()))) {
+        copied = {
+          revision: session.packageRevision(),
+          identity: nameBodyCopy(copy),
+          partial: near
+            ? { range, end: near.to, linked: !!copy.sourceParagraphIds?.length }
+            : undefined,
+        };
+      }
     }
     return copy;
   }
@@ -169,21 +205,42 @@ export function createBodySelection(host: BodySelectionHost) {
       !matchesBodyCopy(host.owner, copied.identity, text, html)
     )
       return false;
-    const source = wholeBodyRemoval(session.part(), host.selection());
-    if (!source) return false;
-    host.select({ anchor: source.end, head: source.end });
+    if (copied.partial && !selectionsEqual(copied.partial.range, host.selection())) return false;
+    const end = copied.partial?.end ?? wholeBodyRemoval(session.part(), host.selection())?.end;
+    if (!end) return false;
+    host.select({ anchor: end, head: end });
     return true;
   }
 
   // Property edits keep the text and all coverage offsets. The browser
   // needs the plain flavour now. Its HTML must carry the new properties.
   function formattedCopy(layout: LayoutSession, deferHtml: () => Promise<void>) {
-    const source = wholeCopy(layout);
+    let source = wholeCopy(layout);
+    const near = source ? null : interiorRange();
+    const range = host.selection();
+    if (near && host.directBody() && canDeferFragmentPreparation(session.part().root)) {
+      const { from, to, ids } = near;
+      const body = host.layout();
+      const part = session.part();
+      // The short edit lane excludes revisions and locked content. Use
+      // the same w:t (CT_Text, §17.3.3.31) offsets as a settled Copy.
+      source = {
+        pkg: session.currentPackage(),
+        text: copyTextReader(body, true).range(part, from, to, ids, true),
+        cellRectangle: false,
+        coverage: fragmentCoverageOf(body, part, from, to, ids),
+      };
+    }
     if (!source?.coverage) return null;
+    const sourceParagraphIds = linkedParagraphIds(source.coverage);
     // Record the source at the captured revision, before a later command
     // can publish. The rich clipboard promise may resolve much later.
     const captured = captureAfterFormat(session, () => {
-      copied = { revision: session.packageRevision(), identity };
+      copied = {
+        revision: session.packageRevision(),
+        identity,
+        partial: near ? { range, end: near.to, linked: !!sourceParagraphIds?.length } : undefined,
+      };
       return session.currentPackage();
     });
     if (!captured) return null;
@@ -197,7 +254,7 @@ export function createBodySelection(host: BodySelectionHost) {
       text: source.text,
       html: null,
       pendingHtml,
-      sourceParagraphIds: source.coverage.paragraphIds,
+      sourceParagraphIds,
     };
     const identity = nameBodyCopy(copy);
     return copy;
@@ -227,14 +284,82 @@ export function createBodySelection(host: BodySelectionHost) {
       };
   }
 
-  function remove(replace = false, cut = false): ReturnType<typeof wholeBodyRemoval> {
+  function interiorRange() {
+    const { anchor, head } = host.selection();
+    if (anchor.paragraphId === head.paragraphId || host.limit() !== null) return null;
+    const ids = host.order();
+    if (ids.length < 4096) return null;
+    const index = indexPositions(ids);
+    const a = index.get(anchor.paragraphId),
+      b = index.get(head.paragraphId);
+    if (
+      a === undefined ||
+      b === undefined ||
+      Math.abs(a - b) < 4096 ||
+      ids.length - Math.abs(a - b) > 1024
+    )
+      return null;
+    const [from, to] = a < b ? [anchor, head] : [head, anchor];
+    return { from, to, index, ids };
+  }
+
+  function partialRemoval(replace: boolean, cut: boolean): RangeDeletionPlan | null {
+    const range = interiorRange();
+    if (!range || readDocumentProtection(session.settingsRoot()).enforced) return null;
+    const { from, to, index } = range;
+    const part = session.part();
+    const layout = host.layout();
+    const edges = planInteriorDeletion(part, layout, from, to, index, replace);
+    if (!edges) return null;
+    const restore = host.snapshot();
+    const revision = session.packageRevision();
+    const local =
+      !replace &&
+      copied?.revision === revision &&
+      copied.partial &&
+      selectionsEqual(copied.partial.range, host.selection())
+        ? copied
+        : undefined;
+    if (restore || local) {
+      saved = { revision, body: part.root, limit: null, restore: restore ?? undefined };
+      if (local)
+        saved.confirm = {
+          first: edges.prefix[0]!,
+          source: {
+            part,
+            end: to,
+            at: edges.collapseTo,
+            copy: cut && local.partial?.linked ? undefined : local.identity,
+          },
+        };
+    }
+    return { ops: [...edges.prefix, ...edges.ops], collapseTo: edges.collapseTo };
+  }
+
+  // A plan can be refused, or only inspected. Never associate that
+  // clipboard with a subsequent, unrelated edit.
+  function confirmRemoval(ops: readonly TreeDocOp[]) {
+    if (
+      !saved?.confirm ||
+      saved.confirm.first !== ops[0] ||
+      session.packageRevision() !== saved.revision + 1
+    )
+      return;
+    saved.after = session.part().root;
+    saved.cut = saved.confirm.source;
+    saved.confirm = undefined;
+  }
+
+  function remove(replace = false, cut = false): RangeDeletionPlan | null {
     if (!host.directBody() || (replace && host.shared)) return null;
     const plan = replace ? wholeBodyReplacement : wholeBodyRemoval;
     const whole = plan(session.part(), host.selection());
-    if (!whole || host.shared) return whole;
+    if (host.shared) return whole;
+    if (!whole) return partialRemoval(replace, cut);
     const restore = host.snapshot();
     const revision = session.packageRevision();
-    const copy = !cut && copied?.revision === revision ? copied.identity : undefined;
+    const copy =
+      !cut && copied?.revision === revision && !copied.partial ? copied.identity : undefined;
     const source = !replace && (cut || copy) && whole.deleted.length >= DEFERRED_COPY_PARAGRAPHS;
     if (restore || source)
       saved = {
@@ -259,6 +384,8 @@ export function createBodySelection(host: BodySelectionHost) {
       host.shared ||
       session.packageRevision() !== saved.revision + 1 ||
       session.part().root !== saved.after ||
+      (saved.cut.at &&
+        !selectionsEqual(host.selection(), { anchor: saved.cut.at, head: saved.cut.at })) ||
       !(saved.cut.copy
         ? matchesBodyCopy(host.owner, saved.cut.copy, text, html)
         : matchesLocalCut(session, host.owner, text, html))
@@ -297,6 +424,39 @@ export function createBodySelection(host: BodySelectionHost) {
     return true;
   }
 
+  // Large selections are often followed by Copy or Cut. Use idle
+  // time after selection paint to check the immutable source for
+  // objects that cannot be copied. Do not retain obsolete revisions.
+  const warmed = new WeakSet<OoxmlPart>();
+  function warmClipboard(layout: SemanticLayout) {
+    const { anchor, head } = host.selection();
+    if (
+      anchor.paragraphId === head.paragraphId ||
+      layout.pages.length < 8 ||
+      host.limit() !== null ||
+      warmed.has(session.part())
+    )
+      return;
+    const ids = host.order();
+    if (ids.length < 4096) return;
+    const index = indexPositions(ids);
+    if (Math.abs((index.get(anchor.paragraphId) ?? 0) - (index.get(head.paragraphId) ?? 0)) < 4096)
+      return;
+    const win = hostWindowOf(host.owner);
+    if (!win.requestIdleCallback) return;
+    const part = session.part();
+    warmed.add(part);
+    const scan = clipboardPolicySteps(part.root);
+    const run = (time: IdleDeadline) => {
+      if (!host.owner.isConnected || part !== session.part()) return;
+      do {
+        if (scan.next().done) return;
+      } while (time.timeRemaining() > 3);
+      win.requestIdleCallback(run);
+    };
+    win.requestIdleCallback(run);
+  }
+
   // Only materialized pages need rectangles. A scroll repaints those that enter the viewport.
   function overlay(
     layout: SemanticLayout,
@@ -311,6 +471,7 @@ export function createBodySelection(host: BodySelectionHost) {
       );
     if (retained)
       return selectionRectsOnPages(host.layout(), retained, host.order(), measurer, pages);
+    warmClipboard(layout);
     return surfaceSelectionMarkRects(
       host.layout(),
       paintedSelection(),
@@ -330,6 +491,7 @@ export function createBodySelection(host: BodySelectionHost) {
     selectAll,
     remove,
     cutSource,
+    confirmRemoval,
     // Full-body Cut uses model endpoints. Copy the very same paragraphs
     // while changed page breaks are still propagating through the body.
     openingCopy: (layout: LayoutSession, updating: boolean) =>

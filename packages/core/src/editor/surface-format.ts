@@ -393,11 +393,12 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     };
     const publish = (ops: readonly TreeDocOp[]) => commit(() => applyOps(ops, selectionMark()));
     if (
-      firstIndex === 0 &&
-      lastIndex === order.length - 1 &&
       deps.stage?.({
-        ids: order,
-        ops: build,
+        ids:
+          firstIndex === 0 && lastIndex === order.length - 1
+            ? order
+            : order.slice(firstIndex, lastIndex + 1),
+        ops: (begin, limit, source) => build(firstIndex + begin, firstIndex + limit, source),
         commit: publish,
         properties: typeof incoming === 'function' ? undefined : incoming,
       })
@@ -658,9 +659,14 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       });
     if (
       !rectangle &&
-      firstIndex === 0 &&
-      lastIndex === order.length - 1 &&
-      deps.stage?.({ ids: order, ops: build, commit: publish })
+      deps.stage?.({
+        ids:
+          firstIndex === 0 && lastIndex === order.length - 1
+            ? order
+            : order.slice(firstIndex, lastIndex + 1),
+        ops: (begin, limit, source) => build(firstIndex + begin, firstIndex + limit, source),
+        commit: publish,
+      })
     )
       return;
     const ops = build(firstIndex, lastIndex + 1);

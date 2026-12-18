@@ -4,7 +4,13 @@ import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { createNodeIdAllocator, findNode, nodeIndexTestRecorder } from '../package/ooxml-edit.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
 import { tryBodyRemoval } from '../store/prepared-body-ops.ts';
-import { wholeBodyRemoval, wholeBodyReplacement } from '../store/whole-body-removal.ts';
+import {
+  interiorOpCount,
+  preparedBodyRemoval,
+  removeBodyInterior,
+  wholeBodyRemoval,
+  wholeBodyReplacement,
+} from '../store/whole-body-removal.ts';
 
 function part(xml: string, name = '/word/document.xml'): OoxmlPart {
   const result = readOoxmlPart(xml, { name, contentType: 'application/xml' });
@@ -216,4 +222,33 @@ describe('whole body removal', () => {
       )
     ).toBeNull();
   });
+});
+
+test('the large-range shortcut requires every original block deletion in order and the original source', () => {
+  const block = `<w:p>${text}</w:p>`;
+  const source = documentPart(block.repeat(4100), block);
+  const whole = planOf(source);
+  const middle = removeBodyInterior(
+    source,
+    { paragraphId: whole.first.id, offset: 2 },
+    { ...whole.end, offset: 3 },
+    () => 7
+  );
+  if (!middle) throw new Error('Expected interior plan');
+  expect(interiorOpCount(middle.ops)).toBe(middle.ops.length);
+  const changed = [...middle.ops];
+  changed[1] = { ...changed[1]! };
+  expect(interiorOpCount(changed)).toBe(0);
+  expect(preparedBodyRemoval(source, null, changed)).toBeNull();
+  expect(preparedBodyRemoval(source, null, middle.ops.slice(0, -1))).toBeNull();
+  expect(preparedBodyRemoval(middle.remaining, null, middle.ops)).toBeNull();
+  expect(preparedBodyRemoval(source, null, middle.ops)?.ok).toBe(true);
+  const store = new TreeDocumentStore(source);
+  const invalid = store.transact((tx) => {
+    expect(tryBodyRemoval(tx, [...middle.ops, { op: 'deleteBlock', blockId: 'absent' }])).toBe(
+      true
+    );
+  });
+  expect(invalid.ok).toBe(false);
+  expect(store.part === source).toBe(true);
 });
