@@ -57,7 +57,7 @@ test('whole-document format commands read each content control a bounded number 
   const ids = surface.session.paragraphIds();
   const paragraphs = ids.length;
   const last = ids[paragraphs - 1]!;
-  const whole = {
+  const whole: ReturnType<typeof editor.getSelectionRange> = {
     anchor: { blockId: ids[0]!, offset: 0 },
     head: { blockId: last, offset: editor.getParagraphText(last)!.text.length },
     scope: { kind: 'body' },
