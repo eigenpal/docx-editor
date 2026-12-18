@@ -43,9 +43,9 @@ const runners: Record<string, string[]> = {
     '--config',
     'e2e/selection-bench.config.ts',
     '-g',
-    'edit a long document',
+    'check generated drag coverage',
   ],
-  typing: ['run', 'bench:edit:browser', '-g', 'rapid input backlog'],
+  typing: ['run', 'bench:edit:browser', '-g', 'check generated ordered typing coverage'],
 };
 const empty: Manifest = { cases: {}, exclusions: {}, reviews: {} };
 const editor = 'packages/core/src/editor/';
@@ -93,7 +93,9 @@ export function compare(
         available.has(route) &&
         (!current.cases[id]?.routes.includes(route) ||
           (results.has(scenario.runner) && !results.has(current.cases[id]!.runner)) ||
-          scenario.checks?.some((check) => !current.cases[id]?.checks?.includes(check)))
+          (scenario.checks ?? [id]).some(
+            (check) => !(current.cases[id]?.checks ?? [id]).includes(check)
+          ))
       )
         errors.push('Lost coverage: ' + id + ' ' + route);
     }
@@ -106,6 +108,35 @@ export function compare(
       errors.push('New gap: ' + route);
   }
   return { errors, gaps, verified: [...verified] };
+}
+
+// A removed registration can retire its check. Removing a manifest entry
+// alone must not erase a live caller or handler from the comparison.
+export function lostRegistrations(
+  prior: Manifest,
+  current: Manifest,
+  previous: Handlers,
+  next: Handlers,
+  source: (path: string) => string
+) {
+  const errors: string[] = [];
+  const callers = (manifest: Manifest) =>
+    new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
+  const retained = callers(current);
+  for (const label of callers(prior)) {
+    if (retained.has(label)) continue;
+    const path = label.split(':', 1)[0]!;
+    if (sites(path, source(path)).consumers.some((site) => path + ':' + site.kind === label))
+      errors.push('Lost caller: ' + label);
+  }
+  for (const [name, symbols] of Object.entries(previous)) {
+    const removed = symbols.filter((symbol) => !next[name]?.includes(symbol));
+    if (!removed.length) continue;
+    const inputs = sites(name, source(editor + name), removed).inputs;
+    for (const symbol of removed)
+      if (inputs.has(symbol)) errors.push('Lost input handler: ' + name + ':' + symbol);
+  }
+  return errors;
 }
 
 function procedural(root: string, entries: Handlers) {
@@ -246,11 +277,27 @@ function inspect(
   return { errors, warnings };
 }
 
+export function validateArgs(args: string[]) {
+  if (args.length === 1 && args[0] === '--work') return;
+  const coverage = args.includes('--coverage');
+  const valid = new Set(
+    coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base']
+  );
+  const seen = new Set<string>();
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i]!;
+    if (!valid.has(flag) || seen.has(flag))
+      throw new Error('Invalid or repeated action flag: ' + flag);
+    seen.add(flag);
+    if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
+      throw new Error('--base requires a Git revision');
+  }
+  if (!coverage && !seen.has('--consumers'))
+    throw new Error('Use bun run bench:actions --coverage, --work, or --consumers');
+}
+
 function main(args: string[]) {
-  if (!args.includes('--coverage') && !args.includes('--consumers') && !args.includes('--work'))
-    throw new Error(
-      'Use bun run bench:actions --work, --consumers, or --coverage [--base origin/main] [--list] [--browser]'
-    );
+  validateArgs(args);
   const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
   try {
     if (args.includes('--work')) {
@@ -282,7 +329,12 @@ function main(args: string[]) {
     if (prior) {
       const head = [...inventory(), ...procedural('.', handlers)];
       const report = compare(prior.routes, head, prior.manifest, cases, results);
-      errors.push(...report.errors);
+      errors.push(
+        ...report.errors,
+        ...lostRegistrations(prior.manifest, cases, prior.handlers, handlers, (path) =>
+          existsSync(path) ? file(path) : ''
+        )
+      );
       process.stdout.write(
         report.verified.length +
           ' verified, ' +

@@ -70,6 +70,7 @@ function monitor(pages: readonly unknown[], display: readonly string[], model: r
     const sources = new Set<string>();
     let problem = '';
     let other = 0;
+    let sampledPage: number | undefined;
     const owner = pageOwner(label) ?? 'editor.selection';
     function site() {
       return new Error().stack?.match(/packages\/core\/src\/[\w./-]+\.ts:\d+/)?.[0] ?? label;
@@ -77,7 +78,9 @@ function monitor(pages: readonly unknown[], display: readonly string[], model: r
     active = (key, i) => {
       if (key === 'pages' && i !== last) {
         other++;
-        if (i === 0 && hits[i]! < 6) sources.add(site());
+        // A partial scan can start anywhere. Sample one page to bound stack collection.
+        sampledPage ??= i;
+        if (i === sampledPage && hits[i]! < 6) sources.add(site());
       }
       const value = key === 'pages' ? (hits[i] = hits[i]! + 1) : ++ids[key];
       const limit =
@@ -160,6 +163,10 @@ function checkSelection(
       { local: 1, perOtherPage: 1, displayIds: size, modelIds: size },
       () => [Array.from(pages), Array.from(order), Array.from(model)]
     );
+    if (pageCount > 2) {
+      const partial = watch.measure('partial scan', { perOtherPage: 1 }, () => pages[1]);
+      expect(partial.sources).toHaveLength(1);
+    }
     expect(control.hits).toEqual(Array<number>(pageCount).fill(1));
     expect(control.ids).toEqual({ displayIds: size, modelIds: size });
     expect(() => watch.measure('extra display walk', {}, () => order.indexOf(ids[n]!))).toThrow(
