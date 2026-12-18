@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A move above wrapped text could transfer the drawing to the last paragraph. Moving down could pull the drawing above its drop point. A concurrent delete could leave a copy.",
+  "after": "Moving between text boxes keeps the anchor. Paragraph-relative drawings that wrap text also keep their anchor on moves to later paragraphs. Other moves use the target paragraph origin when an existing picture displaces its text.",
+  "reason": "The editor uses the existing position operation on the same drawing. Clients already read this operation. The shared document schema and room format stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/drawing-reanchor.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-drawing-reanchor.test.ts",
+    "e2e/editor-drawings.spec.ts"
+  ],
+  "changeset": "floating-drawing-gap",
+  "migration": null
+}

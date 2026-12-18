@@ -30,24 +30,40 @@ async function visibleLines(page: Page) {
 }
 
 const scrollTop = (page: Page) =>
-  page.locator(SCROLLER).first().evaluate((element) => element.scrollTop);
+  page
+    .locator(SCROLLER)
+    .first()
+    .evaluate((element) => element.scrollTop);
 
 /** Put a caret on page 1, scroll away from it, and move focus to a control outside the editor. */
 async function leaveCaretBehind(page: Page, port: number) {
   await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
   await page.waitForSelector(PAINTED_PAGE);
+  // Progressive opening can show only three pages. WebKit clamps a scroll to
+  // 3000 until the editor lays out enough pages for that position.
+  await expect
+    .poll(() =>
+      page
+        .locator(SCROLLER)
+        .first()
+        .evaluate((element) => element.scrollHeight - element.clientHeight)
+    )
+    .toBeGreaterThanOrEqual(3000);
   const [first] = await visibleLines(page);
   expect(first).toBeDefined();
   await page.mouse.click(first!.x, first!.y);
   await expect(page.locator('.docx-pages').first()).toBeFocused();
 
-  await page.locator(SCROLLER).first().evaluate((element) => {
-    element.scrollTop = 3000;
-    // Record each position, so a jump away and back is also a failure.
-    const seen: number[] = [];
-    (window as unknown as { scrollPositions: number[] }).scrollPositions = seen;
-    element.addEventListener('scroll', () => seen.push(element.scrollTop));
-  });
+  await page
+    .locator(SCROLLER)
+    .first()
+    .evaluate((element) => {
+      element.scrollTop = 3000;
+      // Record each position, so a jump away and back is also a failure.
+      const seen: number[] = [];
+      (window as unknown as { scrollPositions: number[] }).scrollPositions = seen;
+      element.addEventListener('scroll', () => seen.push(element.scrollTop));
+    });
   await page.waitForTimeout(500);
   await page.evaluate(() => {
     const outside = document.createElement('button');

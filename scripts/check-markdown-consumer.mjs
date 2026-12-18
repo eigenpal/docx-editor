@@ -2,12 +2,20 @@
 // Run after installing the packed packages in a consumer project. Exercise real server
 // bundles outside that project's node_modules tree, including fonts and pagination.
 import assert from 'node:assert/strict';
-import { realpathSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  readFileSync,
+  realpathSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createServer } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { availablePort, stopServer } from './consumer-server.mjs';
 
 const consumer = realpathSync(path.resolve(process.argv[2]));
 const root = path.resolve(import.meta.dirname, '..');
@@ -130,7 +138,8 @@ writeFileSync(
 );
 writeFileSync(
   path.join(nextApp, 'app/layout.js'),
-  'export default function Layout({children}) { return <html><body>{children}</body></html>; }'
+  `import '@docx-editor.dev/core/styles/editor.css';
+  export default function Layout({children}) { return <html><body>{children}</body></html>; }`
 );
 writeFileSync(
   path.join(nextApp, 'app/page.js'),
@@ -147,13 +156,25 @@ export async function POST(request) {
   return Response.json(result);
 }`
 );
-async function availablePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const port = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
+// An app that also displays the editor needs its CSS bundled. Turbopack
+// warns when the guide makes the whole core package external.
+function nextConfig(file) {
+  const match = readFileSync(file, 'utf8')
+    .replaceAll('\r\n', '\n')
+    .match(/```js\n(\/\/ next\.config\.mjs\n[\s\S]*?)```/);
+  assert.ok(match, 'Missing Next.js configuration in ' + file);
+  return match[1];
 }
+const guide = nextConfig(
+  path.join(consumer, 'node_modules/@docx-editor.dev/docx-to-markdown/docs/integrations.md')
+);
+assert.equal(
+  guide,
+  nextConfig(path.join(root, 'docs/site/content/export/markdown/integrations.mdx'))
+);
+assert.ok(!guide.includes('@docx-editor.dev/core'), 'Keep the editor stylesheet in the bundle');
+writeFileSync(path.join(nextApp, 'converter.mjs'), guide);
+
 for (const [bundler, external] of [
   ['--webpack', true],
   ['--turbopack', true],
@@ -161,9 +182,10 @@ for (const [bundler, external] of [
 ]) {
   writeFileSync(
     path.join(nextApp, 'next.config.mjs'),
-    `export default {
+    `import converter from './converter.mjs';
+export default {
+  ...${external ? 'converter' : '{}'},
   output: 'standalone', outputFileTracingRoot: ${JSON.stringify(consumer)},
-  serverExternalPackages: ${JSON.stringify(external ? ['@docx-editor.dev/docx-to-markdown', '@docx-editor.dev/core', '@docx-editor.dev/fonts'] : [])},
 };`
   );
 
@@ -215,7 +237,7 @@ for (const [bundler, external] of [
         result.warnings.some(
           (warning) =>
             warning.code === 'font-origin-failed' &&
-            warning.message.includes('serverExternalPackages')
+            warning.message.includes('@docx-editor.dev/docx-to-markdown to serverExternalPackages')
         ),
         'Missing fonts must explain the deployment fix'
       );
@@ -223,10 +245,7 @@ for (const [bundler, external] of [
       console.log('Markdown bundled Webpack: font failures are reported in the result');
     }
   } finally {
-    if (server && server.exitCode === null) {
-      server.kill('SIGTERM');
-      await new Promise((resolve) => server.once('exit', resolve));
-    }
+    if (server) await stopServer(server);
     rmSync(isolated, { recursive: true, force: true });
   }
 }

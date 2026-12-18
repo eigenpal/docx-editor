@@ -120,7 +120,7 @@ Deploy the upgrade protocol to clients and servers while they still use the same
 
 A drain waits up to 2,000 ms by default. Automatic shutdown continues after a timeout. To control the deadline, set `drainOnStop: false` and call `await extension.drain({ timeoutMs: 10000 })` before shutdown. Stop new connections first. Keep the previous format if a participant cannot confirm the drain. Check the final save before you switch.
 
-From format `1.6.6.2`, `rooms-drained.unsupported` counts room connections without the drain protocol. All three counts apply per room connection. One tab connected to three rooms counts three times. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
+On servers running `2.46.0` or later, `rooms-drained.unsupported` counts room connections without the drain protocol. All three counts apply per room connection. One tab connected to three rooms counts three times. The server omits this field when the count is zero. The `2.45.x` bridge does not report it. Check your participant records even when all requested clients answer.
 
 A drain cannot protect disconnected clients or guarantee storage after a crash. Keep the editor open so users can save a local copy before reloading.
 
@@ -130,7 +130,11 @@ For implementations with room holds and listing, use the [storage check](https:/
 
 The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
 
-The SQLite example supports one previous format per recovery run. It waits up to 90 seconds for reconnects. The parent stops the recovery server after 120 seconds. If the database has several pending formats, restore each with its matching build before you continue.
+The SQLite example supports one previous format per recovery run. If the database has several pending formats, restore each with its matching build before you continue.
+
+Recovery runs in the previous installation. To use the longer drain, update its `server/recover-rooms.ts` before deployment. The script supports the `2.45.0` and `2.45.1` bridges. Keep the bridge SDK and its room format. Updating only the replacement leaves the original drain behavior in place.
+
+The example waits up to 90 seconds for reconnects. It allows 10 seconds for replies and retries once if replies are missing. A different connection count, an unsupported client, or another incomplete drain stops recovery. The parent stops the recovery server after 120 seconds.
 
 If a participant is missing, keep the room on its previous format. Route the original tab back to that build and retry recovery with the same database. Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
 
@@ -140,11 +144,11 @@ Most releases keep the collaboration format, and you deploy them as any other re
 
 ### Upgrade with the bridge
 
-The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. For format `1.5.5.1`, the bridge starts with `2.45.0`. Tabs on `2.44.0` and earlier cannot confirm a drain. Ask users to save unsent edits and reload those tabs before the format change.
+The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. For format `1.5.5.1`, use the `2.45.1` bridge. The bridge first shipped in `2.45.0`. Tabs on `2.44.0` and earlier cannot confirm a drain. Ask users to save unsent edits and reload those tabs before the format change.
 
 1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep an independent backup and a current export for each room. For inactive rooms, run [the export job](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once) with the bridge. Check for failures before continuing.
 2. Route each room to one owner. Stop new connections to the retiring server and request a drain.
-3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. Equal counts in `rooms-drained` cover only connections that support the protocol.
+3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. On the `2.45.x` bridge, a reconnecting tab can answer before the server receives its edits. Check the saved content even when the counts match.
 4. Let the replacement server load and verify each room on first access. Monitor `room-upgraded` and `room-upgrade-refused`.
 5. If a participant is missing after a crash, keep that room on the earlier format. Recover pending edits before retrying. Never clear the ownership record to force a migration.
 
@@ -202,7 +206,7 @@ export function onEvent(event: CollaborationServerEvent): void {
 | Event `type` | Meaning | Action |
 | --- | --- | --- |
 | `room-upgraded` | The server upgraded a stored room. | Inspect `hidden`. If `backup` is `not-configured`, verify your independent backup. The value `completed` means the adapter finished `backUp`. |
-| `rooms-drained` | The server requested confirmation before shutdown. | Check `unsupported` and compare `answered` with `asked`. Keep the previous build available for missing or incompatible clients. |
+| `rooms-drained` | The server requested confirmation before shutdown. | Compare `answered` with `asked`. Check `unsupported` on servers running `2.46.0` or later. On the `2.45.x` bridge, verify participation separately. |
 | `room-upgrade-deferred` | Another server holds the room, or a lock operation is pending. | Check `heldBy`. For this server, check pending renewals and releases. For another server, check routing and wait for release. |
 | `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
 | `room-export-backfilled` | The server created a missing or outdated export. | No action required. |

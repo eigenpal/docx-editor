@@ -347,7 +347,11 @@ export async function paint(
       if (artifact.kind === 'comment') addAuthor(artifact.author);
     }
   }
+  // Fontkit 3 only exports ES modules. Node.js 20.16 and 22.3 need import() in CommonJS.
+  // Load it once per paint pass, before the synchronous glyph and subset work.
+  const { create: openFont } = await import('fontkit');
   const text = new TextWriter(
+    openFont,
     doc,
     session,
     work,

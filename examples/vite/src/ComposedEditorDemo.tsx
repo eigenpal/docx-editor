@@ -12,7 +12,7 @@ import { demoExporters } from '../../shared/menu-exporters';
 // The library chrome's styling comes from the CORE stylesheet (`docx-toolbar` and
 // `docx-menubar` families); this demo styles only its own header.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DocxEditor,
   LocaleProvider,
@@ -685,15 +685,42 @@ function RulerRow() {
 // Regional settings (dates, measurement unit) follow the interface language.
 const DEMO_LOCALE = demoLocale();
 
-export function ComposedEditorDemo({
-  fixtureUrl,
-  bytes,
-  loadError,
-}: {
+interface DemoProps {
   fixtureUrl: string;
   bytes: Uint8Array | undefined;
   loadError: Error | null;
-}) {
+}
+
+type DemoRoom = Pick<
+  ReturnType<typeof useWebrtcCollaboration>,
+  'document' | 'modules' | 'session' | 'pending' | 'connect' | 'leave'
+>;
+
+export function ComposedEditorDemo(props: DemoProps) {
+  // `unsyncedChanges` changes on each edit and acknowledgment. These controls
+  // only need the room, its lifecycle, and the document. Keep their props stable.
+  const { document, modules, session, pending, connect, leave } = useWebrtcCollaboration({
+    modules: PRO_MODULES,
+  });
+  return (
+    <DemoSurface
+      {...props}
+      document={document}
+      modules={modules}
+      session={session}
+      pending={pending}
+      connect={connect}
+      leave={leave}
+    />
+  );
+}
+
+const DemoSurface = memo(function DemoSurface({
+  fixtureUrl,
+  bytes,
+  loadError,
+  ...collaboration
+}: DemoProps & DemoRoom) {
   const showAdapterSwitcher =
     Boolean(import.meta.env.DEV) || import.meta.env.VITE_ENABLE_FRAMEWORK_SWITCHER === 'true';
   const [colorMode, setColorMode] = useState<'light' | 'dark'>('light');
@@ -720,7 +747,6 @@ export function ComposedEditorDemo({
     setPanelTab(tab);
     setPanelOpen(true);
   }, []);
-  const collaboration = useWebrtcCollaboration({ modules: PRO_MODULES });
   // The citation details card, owned HERE so both openers share it: a click on the chip
   // (`CustomNodeChrome.onNodeClick`) and the context menu's Edit row (`onEditNode`).
   const [citationCard, setCitationCard] = useState<CitationCard | null>(null);
@@ -949,4 +975,4 @@ export function ComposedEditorDemo({
       </div>
     </LocaleProvider>
   );
-}
+});

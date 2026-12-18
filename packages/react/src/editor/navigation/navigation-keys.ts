@@ -138,7 +138,7 @@ export function ownsShortcutTarget(
  * on Headings the current heading, else the first heading, else the filter field.
  */
 export function paneEntryTarget(pane: Element | null, tab: NavigationTab): HTMLElement | null {
-  const panel = pane?.querySelector<HTMLElement>(`#docx-nav-panel-${tab}`);
+  const panel = pane?.querySelector<HTMLElement>(`[data-docx-nav-panel="${tab}"]`);
   if (!panel) return null;
   if (tab === 'headings') {
     const heading =
@@ -154,7 +154,7 @@ export function paneEntryTarget(pane: Element | null, tab: NavigationTab): HTMLE
  * the query field. Null until the Replace field is on screen.
  */
 export function replaceEntryTarget(pane: Element | null): HTMLElement | null {
-  const panel = pane?.querySelector('#docx-nav-panel-find');
+  const panel = pane?.querySelector('[data-docx-nav-panel="find"]');
   const query = panel?.querySelector<HTMLInputElement>('.docx-nav__search-input');
   const field = panel?.querySelector<HTMLElement>('.docx-nav__replace-input');
   if (!query || !field) return null;
@@ -174,9 +174,8 @@ export function focusPaneEntry(element: HTMLElement): void {
  */
 function focusIntoPane(pane: Element): void {
   const selected = pane.querySelector('[role="tab"][aria-selected="true"]');
-  const id = selected?.id ?? '';
-  const tab: NavigationTab =
-    id === 'docx-nav-tab-find' ? 'find' : id === 'docx-nav-tab-goto' ? 'goto' : 'headings';
+  const active = selected?.getAttribute('data-docx-nav-tab');
+  const tab: NavigationTab = active === 'find' || active === 'goto' ? active : 'headings';
   const target = paneEntryTarget(pane, tab);
   if (target) {
     focusPaneEntry(target);

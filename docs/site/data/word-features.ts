@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. For emoji, configure emojiFonts() in the editor and call prepareEmojiFonts() at server startup for PDF export. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
+      'The editor supports parenthesized font labels, intermediate weights, and proportional resizing, and shows font warnings below the workspace. While you type, the editor groups incoming fonts for one layout. Export waits for fonts and preserves checkbox widths, synthesized bold advances, and recorded selection metrics when available.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -656,7 +656,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters let you drag floating images, move and resize them with the keyboard, and choose from nine wrap modes. Paragraphs keep their spacing below header drawings, and square wrapping respects text distances, quarter turns, and cell margins. Pictures with offsets from cell margins can increase row height and move with their anchors to another page.',
+      'Both React and Vue support nine wrap modes, dragging, keyboard movement, and resizing. Paragraph-relative images that wrap text keep their anchors when you move them down or into gaps between paragraphs. Cell margins can affect picture placement and row height.',
   },
   {
     id: 'images.bmp-webp',
@@ -1337,7 +1337,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
+      'Yjs synchronizes supported edits, cursors, and selections with separate undo history. Hocuspocus pauses editing during planned upgrades, and a shared session disables the default file picker. Concurrent typing follows moved tables, rows, and paragraphs, but moving text between paragraphs can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',

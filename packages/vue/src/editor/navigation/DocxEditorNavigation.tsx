@@ -35,6 +35,7 @@ import {
   NavigationToggle,
 } from './parts';
 import { useChromeDir } from '../../i18n';
+import { useStableDocxId } from '../../lib/stable-id';
 
 /** Props for `DocxEditor.Navigation`. @public */
 export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
@@ -115,6 +116,7 @@ const DocxEditorNavigationImpl = defineComponent({
       ...(props.onOpenChange ? { onOpenChange: props.onOpenChange } : {}),
       ...(props.onTabChange ? { onTabChange: props.onTabChange } : {}),
     });
+    const paneId = useStableDocxId('nav');
     const pane = useNavigationPane(paneOptions);
     const outline = useDocumentOutline();
     const search = useDocumentSearch(() => ({
@@ -128,6 +130,7 @@ const DocxEditorNavigationImpl = defineComponent({
       () => props.goToShortcut
     );
     const value = computed(() => ({
+      paneId,
       pane,
       outline,
       search,

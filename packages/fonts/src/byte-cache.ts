@@ -137,6 +137,7 @@ export async function fetchFontFile(
   cjk = false,
   low = false
 ): Promise<Uint8Array> {
+  if (signal?.aborted) throw signal.reason ?? new Error('Font loading was aborted');
   // The digest is the identity. A URL is only where the bytes come from.
   const key = file.hash;
   const byteCache = cacheFor(fetcher, cjk);
@@ -276,9 +277,6 @@ function joinPendingFetch(
     state.pinned = true;
     return work;
   }
-  if (signal.aborted) {
-    return Promise.reject(signal.reason ?? new Error('Font loading was aborted'));
-  }
   state.waiters += 1;
   let counted = true;
   const leave = (abandoning: boolean): void => {
@@ -289,40 +287,59 @@ function joinPendingFetch(
       state.controller.abort(signal.reason ?? new Error('Font loading was aborted'));
     }
   };
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const abort = (): void => {
-      reject(signal.reason ?? new Error('Font loading was aborted'));
-      leave(true);
-    };
-    signal.addEventListener('abort', abort, { once: true });
-    work.then(
-      (value) => {
-        signal.removeEventListener('abort', abort);
-        leave(false);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', abort);
-        leave(false);
-        reject(error);
-      }
-    );
-  });
+  return raceWithAbort(work, signal, leave);
 }
 
-function raceWithAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+// A document can request dozens of faces at once. Share the listener for its signal,
+// while keeping a separate cancellation callback for every caller of each shared fetch.
+const batches = new WeakMap<AbortSignal, { waiters: Set<() => void>; cancel: () => void }>();
+
+function onFontAbort(signal: AbortSignal, abort: () => void): () => void {
+  let batch = batches.get(signal);
+  if (!batch) {
+    const waiters = new Set<() => void>();
+    const cancel = (): void => {
+      batches.delete(signal);
+      for (const waiter of waiters) waiter();
+      waiters.clear();
+    };
+    batch = { waiters, cancel };
+    batches.set(signal, batch);
+    signal.addEventListener('abort', cancel, { once: true });
+  }
+  batch.waiters.add(abort);
+  return () => {
+    if (!batch.waiters.delete(abort) || batch.waiters.size) return;
+    signal.removeEventListener('abort', batch.cancel);
+    batches.delete(signal);
+  };
+}
+
+function raceWithAbort<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+  leave?: (abandoning: boolean) => void
+): Promise<T> {
   if (!signal) return work;
-  if (signal.aborted) return Promise.reject(signal.reason ?? new Error('Font loading was aborted'));
+  // A custom fetcher may have cancelled the request synchronously.
+  if (signal.aborted) {
+    leave?.(true);
+    return Promise.reject(signal.reason ?? new Error('Font loading was aborted'));
+  }
   return new Promise<T>((resolve, reject) => {
-    const abort = (): void => reject(signal.reason ?? new Error('Font loading was aborted'));
-    signal.addEventListener('abort', abort, { once: true });
+    const stop = onFontAbort(signal, () => {
+      reject(signal.reason ?? new Error('Font loading was aborted'));
+      leave?.(true);
+    });
     work.then(
       (value) => {
-        signal.removeEventListener('abort', abort);
+        stop();
+        leave?.(false);
         resolve(value);
       },
       (error: unknown) => {
-        signal.removeEventListener('abort', abort);
+        stop();
+        leave?.(false);
         reject(error);
       }
     );

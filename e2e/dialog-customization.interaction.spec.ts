@@ -3,7 +3,7 @@ for (const [adapter, port] of [
   ['React', 5273],
   ['Vue', 5274],
 ] as const) {
-  test(`${adapter}: custom dialogs inherit their own theme and restore menu focus`, async ({
+  test(`${adapter}: custom dialogs inherit their theme and restore focus after Save and Escape`, async ({
     page,
   }) => {
     await page.goto(`http://localhost:${port}/?dialogs=1`);
@@ -32,10 +32,19 @@ for (const [adapter, port] of [
         .toBe(true);
       await save.click();
       await expect(dialog).toHaveCount(0);
-      await expect(file).toBeFocused();
+      await expect(editor.locator('.docx-pages')).toBeFocused();
       await file.click();
       await editor.getByRole('menuitem', { name: /Page setup/i }).click();
       await expect(dialog.getByLabel('Top', { exact: true })).toHaveValue('0.5');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(editor.locator('.docx-pages')).toBeFocused();
+
+      // A pointer keeps the caret in the document. A keyboard opener has focus.
+      await file.focus();
+      await page.keyboard.press('Enter');
+      await editor.getByRole('menuitem', { name: /Page setup/i }).click();
+      await expect(dialog).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(file).toBeFocused();
@@ -106,7 +115,7 @@ test('Vue: template text slots preserve Paragraph action labels and commands', a
   const format = editor.locator('[data-menu="format"] > [role="menuitem"]');
   const open = async () => {
     await format.click();
-    await editor.getByRole('menuitem', { name: /Line spacing options/ }).click();
+    await editor.getByRole('menuitem', { name: 'Paragraph…', exact: true }).click();
   };
   await open();
   const dialog = page.locator('dialog[data-docx-dialog="paragraph"]');
@@ -115,8 +124,19 @@ test('Vue: template text slots preserve Paragraph action labels and commands', a
   await dialog.locator('[data-docx-field="spaceAfter"] input').fill('12');
   await dialog.getByRole('button', { name: 'Save settings', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(format).toBeFocused();
+  await expect(editor.locator('.docx-pages')).toBeFocused();
   await open();
   await expect(dialog.locator('[data-docx-field="spaceAfter"] input')).toHaveValue('12');
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(editor.locator('.docx-pages')).toBeFocused();
+
+  // A pointer keeps the caret in the document. A keyboard opener has focus.
+  await format.focus();
+  await page.keyboard.press('Enter');
+  await editor.getByRole('menuitem', { name: 'Paragraph…', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(format).toBeFocused();
 });

@@ -42,7 +42,8 @@
     "index",
     "managers/ErrorManager",
     "managers/Subscribable",
-    "managers/types"
+    "managers/types",
+    "server-values"
   ],
   "vueOnlyComponents": ["editor/images/index"],
   "signatureDivergence": {

@@ -1,9 +1,21 @@
 import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { CollaborationFailure } from '@docx-editor.dev/core/collaboration';
 import { RoomJoinError, usePendingEditWarning } from './RoomRecovery';
+
+test('the shared room controls resolve the React adapter without TypeScript aliases', () => {
+  // The shared directory sits outside each Vite application's node_modules lookup path.
+  // Node resolves the package exports even before the workspace builds the entry files.
+  const resolved = execFileSync(
+    'node',
+    ['--input-type=module', '-e', "console.log(import.meta.resolve('@docx-editor.dev/react'))"],
+    { cwd: import.meta.dir, encoding: 'utf8' }
+  );
+  expect(resolved).toContain('/react/');
+});
 
 test('a join offers the correct recovery action without exposing credentials', () => {
   const host = document.createElement('div');

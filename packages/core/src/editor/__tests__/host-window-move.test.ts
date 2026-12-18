@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { editorHostDocument, editorHostWindow, hostTimers } from '../host-realm.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { createLateFontArrival } from '../late-font-arrival.ts';
 import { createOpenScheduler } from '../docx-editor-open-scheduler.ts';
 
 const p = (text: string): string => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
@@ -260,6 +261,26 @@ describe('pages a host moved without telling the editor', () => {
 });
 
 describe('work pending in a window that closes', () => {
+  test('background font work follows a moved editor when its old window closes', async () => {
+    const view = popout();
+    let owner: Node = slotIn(view.document);
+    let scheduled = 0;
+    view.setTimeout = (() => ++scheduled) as unknown as typeof view.setTimeout;
+    const fonts = createLateFontArrival({
+      node: () => owner,
+      deliver: () => {},
+      changed: () => {},
+      report: () => {},
+    });
+    const resume = fonts.yieldForInput();
+    expect(scheduled).toBe(1);
+    owner = slotIn(document);
+    view.dispatchEvent(new view.Event('pagehide'));
+    await resume;
+    await fonts.yieldForInput();
+    expect(scheduled).toBe(1);
+  });
+
   test('timers and frames move to a live window instead of being lost', async () => {
     const view = popout();
     const node = slotIn(view.document);

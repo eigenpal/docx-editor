@@ -81,7 +81,7 @@ function MatchedName({ name, query }: { name: string; query: string }): ReactNod
  * @public
  */
 export function NavigationGoTo({ className, style }: NavigationPartProps): ReactElement {
-  const { pane, intents, t } = useNavigationContext('GoTo');
+  const { paneId, pane, intents, t } = useNavigationContext('GoTo');
   const editor = useDocxEditor();
   const hidden = pane.tab !== 'goto';
   // The document's bookmarks are read only while this tab is on screen.
@@ -182,8 +182,9 @@ export function NavigationGoTo({ className, style }: NavigationPartProps): React
       className={cx('docx-nav__panel docx-nav__panel--goto', className)}
       style={style}
       role="tabpanel"
-      id="docx-nav-panel-goto"
-      aria-labelledby="docx-nav-tab-goto"
+      data-docx-nav-panel="goto"
+      id={`${paneId}-panel-goto`}
+      aria-labelledby={`${paneId}-tab-goto`}
       hidden={hidden}
     >
       <div className="docx-nav__searchbox">

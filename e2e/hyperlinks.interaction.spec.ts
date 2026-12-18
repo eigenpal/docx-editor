@@ -45,14 +45,18 @@ async function scrollToParagraph(page: Page, needle: string): Promise<Locator> {
   const scroller = page.locator(SCROLLER).first();
   for (let i = 0; i < 60; i++) {
     const fragment = page.locator('.docx-paragraph-fragment').filter({ hasText: needle }).first();
-    if ((await fragment.count()) > 0) {
-      await fragment.scrollIntoViewIfNeeded();
-      // `scrollIntoViewIfNeeded` is a PROGRAMMATIC scroll, and a programmatic scroll can
-      // leave the engine's page virtualization a step behind — the fragment is painted but
-      // the pages either side of it may not be, and the next repaint replaces the very node
-      // this locator resolved. Settle first, so a click lands on a node that will still be
-      // there when it arrives.
+    // Layout can replace a painted paragraph between a count and Playwright's
+    // scroll action. Find and scroll the live node in one browser task.
+    const found = await fragment.evaluateAll(([node]) => {
+      if (!node?.isConnected) return false;
+      node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      return true;
+    });
+    if (found) {
+      // The scroll can materialize adjacent pages. Resolve the locator again
+      // after that repaint before reading the paragraph or clicking a link.
       await settle(page);
+      await expect(fragment).toBeInViewport();
       return fragment;
     }
     await scroller.evaluate((el) => (el.scrollTop += el.clientHeight * 0.9));

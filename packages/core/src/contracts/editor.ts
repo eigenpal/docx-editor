@@ -1264,7 +1264,11 @@ export interface EditorCommands
     action: 'rotateCW' | 'rotateCCW' | 'flipH' | 'flipV';
   };
 
-  /** Anchor position of the selected floating image, from the position dialog. */
+  /**
+   * Anchor position of the selected floating image, from the position dialog.
+   * A paragraph-relative drawing that wraps text keeps its anchor on a move to a later
+   * paragraph. A move into an earlier paragraph can change the anchor.
+   */
   setImagePosition: {
     drawingNodeId?: string;
     expectedPackageRevision?: number;

@@ -11,6 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * is not what layout said. Everything here is in points from the page's top-left corner,
  * with `unitsOf` for the 0.24pt device grid that painted output uses.
  */
+import { create } from 'fontkit';
 import { PDFDocument } from 'pdf-lib';
 import { forEachSemanticSpan } from '@docx-editor.dev/core/layout';
 import { baselineShiftPtOf, styleForFontSlot } from '@docx-editor.dev/core/layout';
@@ -76,7 +77,7 @@ export async function collectLines(
       if (face === undefined) {
         try {
           const admitted = opened.session.admittedFontFace(identity.request);
-          face = admitted ? new EmbeddedFace(doc, admitted, faces.size + 1) : null;
+          face = admitted ? new EmbeddedFace(create, doc, admitted, faces.size + 1) : null;
         } catch {
           face = null;
         }

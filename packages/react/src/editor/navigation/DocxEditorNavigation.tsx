@@ -54,6 +54,11 @@ import {
 } from './parts';
 import { useChromeScopeClassName } from '../color-mode-context';
 import { useChromeDir } from '../../i18n';
+import { useStableDocxId } from '../../lib/stable-id';
+
+// React 18 drops boolean values for inert. The HTML spelling inert="inert"
+// works with both React 18 string attributes and React 19 boolean attributes.
+const closedPaneAttributes: Record<string, string> = { inert: 'inert' };
 
 /** Props for `DocxEditor.Navigation`. @public */
 export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
@@ -118,6 +123,7 @@ export function DocxEditorNavigation(props: DocxEditorNavigationProps): ReactEle
     ...paneOptions
   } = props;
 
+  const paneId = useStableDocxId('nav');
   const pane = useNavigationPane(paneOptions);
   const outline = useDocumentOutline();
   // Matches are marked only while the Find tab is on screen.
@@ -141,6 +147,7 @@ export function DocxEditorNavigation(props: DocxEditorNavigationProps): ReactEle
   const focus = useNavigationFocus(pane, findShortcut, goToShortcut);
   const value = useMemo(
     () => ({
+      paneId,
       pane,
       outline,
       search,
@@ -152,6 +159,7 @@ export function DocxEditorNavigation(props: DocxEditorNavigationProps): ReactEle
       setReplaceOpen: focus.setReplaceOpen,
     }),
     [
+      paneId,
       pane,
       outline,
       search,
@@ -210,7 +218,7 @@ export function DocxEditorNavigation(props: DocxEditorNavigationProps): ReactEle
           aria-label={value.t('navigation.ariaLabel')}
           // Closed but mounted: `inert` removes it from tab order and hit testing without
           // unmounting, so the query and scroll position survive a close/reopen.
-          inert={!pane.open}
+          {...(pane.open ? undefined : closedPaneAttributes)}
         >
           {children ?? (
             <>

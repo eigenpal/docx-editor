@@ -212,9 +212,8 @@ import { createEditorFallbackFonts } from './shared-fallback-fonts.ts';
 import {
   createLateFontArrival,
   answerFontRequest,
-  lateFacesInstalled,
   whenEditsPause,
-  type LateFontDelivery,
+  type LateFontBatch,
 } from './late-font-arrival.ts';
 import { initializeHarfBuzz } from '../layout/harfbuzz-shaper.ts';
 import { availableFontFamilies, configuredDefaultFontFamily } from './font-catalog.ts';
@@ -515,7 +514,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         defaultFamily,
       };
     },
-    async (request, late?: LateFontDelivery) => {
+    async (request, late?: LateFontBatch) => {
       const target = preparedFontSession ? { session: preparedFontSession } : surface;
       lateFonts.settle(late); // quietly; every install exit announces below, refused or thrown
       try {
@@ -544,6 +543,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     changed: () => (bump(), emitSelectionChange()),
     report: (cause) => reportFontError(toEditorFontError(cause)),
     editedAt: () => localEditAt(surface),
+    node: () => container,
   });
   const fontHold = createFontPickHold({
     dynamic: () => typeof configuredFonts === 'function',
@@ -1131,13 +1131,11 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     seq: number,
     mounted: { readonly session: preparedOpen.FontSession },
     asked: LiveFontRequest,
-    delivery?: LateFontDelivery
+    late?: LateFontBatch
   ): Promise<void> {
     const lifetime = fontLifetime.capture();
     const current = () => !destroyed && seq === loadSeq && lifetime.current();
-    // Every font error of this load goes through here: a large open resolves once per opening
-    // slice that finds a new face, so a drop, a refusal, a failed origin, a measurement error,
-    // or a throw recurs with each answer. The host hears each one once per load.
+    // Multiple opening slices can report the same font failure. Report it once per load.
     const reportOnce = (error: EditorFontError) =>
       reportFontOnce(`${seq}\u0001${lifetime.generation}`, error, (first) =>
         reportFontError(first, seq, lifetime.generation)
@@ -1149,17 +1147,12 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return true;
     };
     const configured = configuredFonts;
-    const preparing = !delivery && preparedFontSession === mounted.session;
+    const preparing = !late && preparedFontSession === mounted.session;
     const embedded = mounted.session.embeddedFonts();
     if (!configured && embedded.length === 0 && localFonts.sources().length === 0) return;
-    const late = delivery?.full;
-    if (late && lateFacesInstalled(late, resolvedFontConfiguration)) {
-      // The next batch can contain new faces even when this batch adds none.
-      const { now, later } = splitDeferredAnswer(late);
-      if (later) lateFonts.track(later, now, lifetime.generation, current, delivery?.step);
-      return;
-    }
-    if (!late && !resolvedFontConfiguration) initializeHarfBuzz().catch(() => {});
+    const installed = resolvedFontConfiguration;
+    if (lateFonts.skipInstalled(late, installed, lifetime.generation, current)) return;
+    if (!late && !installed) initializeHarfBuzz().catch(() => {});
     fontsResolving = true;
     bump();
     try {
@@ -1179,17 +1172,25 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         : documentFonts.fallbacks;
       const onOriginFailure = ({ cause }: { cause: unknown }) =>
         reportOnce(toEditorFontError(cause));
-      const installed = resolvedFontConfiguration;
-      const answer = await answerFontRequest(configured, installed, late, request, onOriginFailure);
+      const answer = await answerFontRequest(
+        configured,
+        installed,
+        late,
+        request,
+        onOriginFailure,
+        (later, now, step) => {
+          if (current()) lateFonts.track(later, now, lifetime.generation, current, step);
+        },
+        lateFonts.yieldForInput
+      );
       const { now: raw, later } = answer ? splitDeferredAnswer(answer) : { now: answer };
       const hostExplicit: FontConfigurationBase | undefined =
         typeof configured === 'function' || late ? normalizeFontResolverResult(raw) : raw;
-      // Awaiting handed control back: this load may have been superseded (or the editor
-      // destroyed) while the resolver ran; installing its answer would overwrite newer fonts.
+      // A newer load or destruction while awaiting the resolver invalidates this answer.
       if (stale()) return;
       const failedFaces = failedFontFaces(raw, reportOnce); // repeats drop in `reportFontError`
       resolvedFontConfiguration = raw;
-      if (later) lateFonts.track(later, raw, lifetime.generation, current, delivery?.step);
+      if (later) lateFonts.track(later, raw, lifetime.generation, current);
       if (
         embedded.length + localFonts.sources().length === 0 &&
         (!hostExplicit || (raw?.supportedFamilies?.length && !normalizeFontResolverResult(raw)))
@@ -1343,7 +1344,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const { admitted, registration } = await paintFonts.registerDocumentFontFaces(
         fonts,
         shaping.fonts,
-        container?.ownerDocument
+        container?.ownerDocument,
+        late ? lateFonts.yieldForInput : undefined
       );
       if (!current()) {
         registration.dispose();

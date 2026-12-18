@@ -137,7 +137,7 @@ test('glyph copies past the short loca limit keep every outline', async () => {
     request: { family: 'Noto Sans Arabic', weight: 400, style: 'normal' },
   } as unknown as ExportAdmittedFontFace;
   const before = bytes.slice();
-  const face = new EmbeddedFace(doc, admitted, 1);
+  const face = new EmbeddedFace(create, doc, admitted, 1);
   const glyphOfCode = new Map<string, number>();
   for (let glyph = 1; glyph < original.numGlyphs; glyph++)
     for (const text of ['a', 'b']) glyphOfCode.set(face.encode(glyph, text), glyph);
@@ -172,6 +172,7 @@ test('glyph copies past the short loca limit keep every outline', async () => {
 test('a full TrueType face can reuse an outline without reusing its text or width entry', async () => {
   const doc = await PDFDocument.create();
   const face = new EmbeddedFace(
+    create,
     doc,
     {
       bytes,
@@ -212,6 +213,7 @@ test('a full TrueType face can reuse an outline without reusing its text or widt
 test('a CFF subset gives a shared outline a charstring for each text', async () => {
   const doc = await PDFDocument.create();
   const face = new EmbeddedFace(
+    create,
     doc,
     {
       bytes: new Uint8Array(readFileSync(new URL('./fixtures/CJK.subset.otf', import.meta.url))),

@@ -34,7 +34,7 @@ function docx(body: string): Uint8Array {
 
 const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const SOURCE = docx(p('Supplier pays Supplier.') + p('The Supplier signs.'));
-const FIND_QUERY = '#docx-nav-panel-find .docx-nav__search-input';
+const FIND_QUERY = '[data-docx-nav-panel="find"] .docx-nav__search-input';
 
 const mounted: MountedEditor[] = [];
 afterEach(() => {

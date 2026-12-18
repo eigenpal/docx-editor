@@ -55,11 +55,22 @@ async function caretAtEndOf(page: Page, text: string): Promise<void> {
   // Focus the surface on the run, then place the caret exactly: a click on a bidi edge is
   // ambiguous between the two runs that meet there.
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await run.evaluate((element) => {
-    const node = element.firstChild!;
-    const end = node.textContent!.length;
-    element.ownerDocument.getSelection()!.setBaseAndExtent(node, end, node, end);
-  });
+  // The focus click can repaint the run between locator resolution and evaluation.
+  // A selection on a detached node leaves the caret at the middle of the run.
+  await expect
+    .poll(() =>
+      run.evaluate((element) => {
+        if (!element.isConnected) return false;
+        const node = element.firstChild!;
+        const end = node.textContent!.length;
+        const selection = element.ownerDocument.getSelection()!;
+        selection.setBaseAndExtent(node, end, node, end);
+        return (
+          selection.isCollapsed && selection.focusNode === node && selection.focusOffset === end
+        );
+      })
+    )
+    .toBe(true);
 }
 
 async function compose(client: CDPSession, steps: readonly string[]): Promise<void> {

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { performance as nodePerformance } from 'node:perf_hooks';
+import { joinRoom } from './collaboration-review-helpers';
 
 const PORT = Number.parseInt(process.env.COLLAB_E2E_PORT ?? '5331', 10);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -79,15 +80,6 @@ async function createRoom(page: Page, name: string): Promise<string> {
   await connected.getByRole('button', { name: 'Done' }).click();
   await expect(connected).toHaveCount(0);
   return invite;
-}
-
-async function joinRoom(page: Page, invite: string, name: string): Promise<void> {
-  await waitForEditor(page, invite);
-  const dialog = page.getByRole('dialog', { name: /Collaborate on this document/i });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Display name').fill(name);
-  await dialog.getByRole('button', { name: 'Join room' }).click();
-  await expect(dialog).toHaveCount(0, { timeout: 45_000 });
 }
 
 async function expectParticipantCount(page: Page, count: number): Promise<void> {
@@ -184,10 +176,21 @@ async function installProbe(page: Page): Promise<void> {
     const heapStart = memoryOf();
     const begin = (event: Event): void => {
       if (!event.isTrusted) return;
+      // A modifier alone is not a bold toggle. Count each edit through one event
+      // so a keydown plus its beforeinput cannot supply two latency samples.
+      if (event.type === 'keydown') {
+        const key = event as KeyboardEvent;
+        if (
+          key.key !== 'Backspace' &&
+          !(key.key.toLowerCase() === 'b' && (key.metaKey || key.ctrlKey))
+        )
+          return;
+      } else if ((event as InputEvent).inputType !== 'insertText') return;
       const start = performance.now();
       started.set(event, start);
       if (event.type === 'keydown') keydowns += 1;
       else beforeInputs += 1;
+      // This estimates time to the next frame callback. The browser paints after it.
       requestAnimationFrame(() => presentationMs.push(performance.now() - start));
     };
     const end = (event: Event): void => {
@@ -226,13 +229,21 @@ async function installProbe(page: Page): Promise<void> {
   });
 }
 
+// At exactly 30 Hz a burst on a 60 Hz display keeps hitting the same part of
+// each frame. Sample eight different offsets, then reverse them. This preserves
+// the duration of each group of 16 events and the average rate of 30 Hz.
+function dispatchOffset(index: number, interval: number): number {
+  const phase = index % 16;
+  return index * interval + (Math.min(phase, 15 - phase) * interval) / 16;
+}
+
 async function dispatchChars(page: Page, count: number, char = 'x'): Promise<void> {
   const client = await page.context().newCDPSession(page);
   const intervalMs = 1_000 / BURST_HZ;
   const started = nodePerformance.now();
   const pending: Promise<unknown>[] = [];
   for (let index = 0; index < count; index += 1) {
-    const waitMs = started + index * intervalMs - nodePerformance.now();
+    const waitMs = started + dispatchOffset(index, intervalMs) - nodePerformance.now();
     if (waitMs > 0) await delay(waitMs);
     pending.push(
       client.send('Input.dispatchKeyEvent', {
@@ -253,7 +264,7 @@ async function dispatchBackspace(page: Page, count: number): Promise<void> {
   const started = nodePerformance.now();
   const pending: Promise<unknown>[] = [];
   for (let index = 0; index < count; index += 1) {
-    const waitMs = started + index * intervalMs - nodePerformance.now();
+    const waitMs = started + dispatchOffset(index, intervalMs) - nodePerformance.now();
     if (waitMs > 0) await delay(waitMs);
     pending.push(
       client.send('Input.dispatchKeyEvent', {
@@ -289,6 +300,7 @@ async function collectRow(
   const probe = await page.evaluate(() => window.__COLLAB_PERF__!.stop());
   const processed =
     gesture.includes('backspace') || gesture.includes('bold') ? probe.keydowns : probe.beforeInputs;
+  expect(probe.presentationMs, gesture).toHaveLength(processed);
   return {
     gesture,
     requested,

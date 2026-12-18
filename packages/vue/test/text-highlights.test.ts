@@ -162,7 +162,7 @@ describe('useDocumentSearch highlights', () => {
       h(DocxEditorNavigation, { open: open.value, tab: tab.value }),
     ]);
     const input = container.querySelector<HTMLInputElement>(
-      '#docx-nav-panel-find .docx-nav__search-input'
+      '[data-docx-nav-panel="find"] .docx-nav__search-input'
     )!;
     input.value = 'Supplier';
     input.dispatchEvent(new Event('input'));
@@ -193,7 +193,7 @@ describe('shared search session', () => {
     search.find('Supplier');
     await flush();
     const input = container.querySelector<HTMLInputElement>(
-      '#docx-nav-panel-find .docx-nav__search-input'
+      '[data-docx-nav-panel="find"] .docx-nav__search-input'
     )!;
     expect(input.value).toBe('Supplier');
     expect(indexes(marks(container, SEARCH_HIGHLIGHT_SET))).toEqual([0, 1, 2]);
@@ -201,7 +201,9 @@ describe('shared search session', () => {
     await flush();
     expect(activeIndexes(marks(container, SEARCH_HIGHLIGHT_SET))).toEqual([2]);
     container
-      .querySelector<HTMLButtonElement>('#docx-nav-panel-find button[aria-label="Next result"]')!
+      .querySelector<HTMLButtonElement>(
+        '[data-docx-nav-panel="find"] button[aria-label="Next result"]'
+      )!
       .click();
     await flush();
     expect(search.getState().activeIndex).toBe(0);

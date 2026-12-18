@@ -86,12 +86,13 @@ function mount(
 
 const q = (root: ParentNode, selector: string) => root.querySelector(selector) as HTMLElement;
 const nameBox = (root: ParentNode) =>
-  q(root, '#docx-nav-panel-goto input[role="combobox"]') as HTMLInputElement;
+  q(root, '[data-docx-nav-panel="goto"] input[role="combobox"]') as HTMLInputElement;
 const rowNames = (root: ParentNode) =>
-  [...root.querySelectorAll('#docx-nav-panel-goto [role="option"] .docx-nav__result-text')].map(
-    (node) => node.textContent
-  );
-const message = (root: ParentNode) => q(root, '#docx-nav-panel-goto [role="status"]').textContent;
+  [
+    ...root.querySelectorAll('[data-docx-nav-panel="goto"] [role="option"] .docx-nav__result-text'),
+  ].map((node) => node.textContent);
+const message = (root: ParentNode) =>
+  q(root, '[data-docx-nav-panel="goto"] [role="status"]').textContent;
 
 function ctrlG(target: Element) {
   const event = new KeyboardEvent('keydown', {
@@ -133,11 +134,13 @@ describe('Go to bookmark in the navigation pane', () => {
     pages.focus();
     expect(ctrlG(pages).defaultPrevented).toBe(true);
     expect(q(container, '.docx-nav').getAttribute('data-open')).toBe('true');
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('aria-selected')).toBe('true');
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('title')).toBe(
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('aria-selected')).toBe('true');
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('title')).toBe(
       'Go to a bookmark (Ctrl+G)'
     );
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('aria-keyshortcuts')).toBe('Control+G');
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('aria-keyshortcuts')).toBe(
+      'Control+G'
+    );
     expect(document.activeElement).toBe(nameBox(container));
   });
 
@@ -172,13 +175,13 @@ describe('Go to bookmark in the navigation pane', () => {
     expect(ctrlG(q(container, '.docx-pages')).defaultPrevented).toBe(false);
     expect(ctrlG(q(container, '.docx-editor__scroll-container')).defaultPrevented).toBe(false);
     expect(q(container, '.docx-nav').getAttribute('data-open')).toBe('false');
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('title')).toBeNull();
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('title')).toBeNull();
     // Opened closed, the tab reads the bookmarks once it is on screen.
     await act(async () => {
       expect(editor().exec({ type: 'openGoTo' })).toEqual({ ok: true, changed: false });
     });
     await settle();
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('aria-selected')).toBe('true');
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(nameBox(container));
     expect(rowNames(container)).toEqual(['Intro', 'Section2', 'Section10']);
   });
@@ -188,7 +191,7 @@ describe('Go to bookmark in the navigation pane', () => {
     await settle();
     expect(rowNames(container)).toEqual(['Intro', 'Section2', 'Section10']);
     await act(async () => {
-      fireEvent.click(q(container, '#docx-nav-panel-goto input[type="checkbox"]'));
+      fireEvent.click(q(container, '[data-docx-nav-panel="goto"] input[type="checkbox"]'));
     });
     expect(rowNames(container)).toEqual(['_Toc1', 'Intro', 'Section2', 'Section10']);
     expect(editor().query({ type: 'bookmarks' })).toHaveLength(4);
@@ -357,7 +360,7 @@ describe('Go to bookmark in the navigation pane', () => {
     expect(ctrlG(q(container, '.docx-nav')).defaultPrevented).toBe(false);
     expect(ctrlG(q(container, '.docx-editor__scroll-container')).defaultPrevented).toBe(false);
     expect(opened).toBe(0);
-    expect(q(container, '#docx-nav-tab-goto').getAttribute('aria-selected')).toBe('false');
+    expect(q(container, '[data-docx-nav-tab="goto"]').getAttribute('aria-selected')).toBe('false');
   });
 
   test('a document without bookmarks explains how to add one', async () => {

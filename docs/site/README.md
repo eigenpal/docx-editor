@@ -28,9 +28,19 @@ category: 'Getting started' # Badge text and llms.txt group.
 
 ## Available MDX components
 
-The site provides these components without imports. The sync validates component names against this allowlist:
+The website provides MDX components without imports. The sync checks each name against `ALLOWED_MDX_COMPONENTS` in the website repository's `scripts/sync-2x-api-docs.mjs`.
 
-`FrameworkTabs`, `Framework`, `DemoPlayground`, `ReadOnlyDemo`, `ModeToggleDemo`, `ToolbarCustomDemo`, `DocumentRefreshDemo`, `DocumentNavigationDemo`, `AuthorDemo`, `UIControlsDemo`, `AgentChatDemo`, `CompareDocumentsDemo`, `ToolbarLayoutDiagram`, `DualRenderingDiagram`, `DataFlowDiagram`, `PluginHostDiagram`, `PluginLifecycleDiagram`, `PackageStats`, `FeatureMatrix`, `FeatureSummary`, `FeatureBadge`, plus the Fumadocs defaults (`Callout`, `Cards`/`Card`, `Tabs`, `Steps`, …).
+The following list shows common components by task.
+
+- Use `FrameworkTabs` and `Framework` for paired examples.
+- Use `CustomizationDemo`, `ReactEditorDemo`, or `VueEditorDemo` to show the editor.
+- Use `ReactCompositionDemo`, `ReactHooksDemo`, `VueCompositionDemo`, or `VueComposablesDemo` to show adapter APIs.
+- Use `ExportGuideDemo`, `DocxToMarkdownDemo`, or `DocxToPdfDemo` for exports.
+- Use `RevisionMarkupDemo` or `CompareDocumentsDemo` for document review.
+- Use `FeatureMatrix`, `FeatureSummary`, and `FeatureBadge` for feature support.
+- Use `Callout`, `Cards`, `Card`, `Tabs`, and `Steps` for Fumadocs content.
+
+Before you use another component, check the website's list and component registration.
 
 ### Framework switch
 

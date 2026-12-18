@@ -108,7 +108,7 @@ Wrap resolvers such as `packagedFonts()` in `useFonts` to keep one identity. For
 | `onReady` | `editor: Editor` | Receives the editor instance even if the editor refuses the file. Check `editor.snapshot().openFailure` before document operations. |
 | `onChange` | `change: DocumentChange` | Runs after mutations with revision and identity changes. It does not receive bytes. |
 | `onSave` | none | Replaces the packaged **File > Save** action. Read bytes through the ref. |
-| `onOpen` | none | Replaces the packaged **File > Open** action. |
+| `onOpen` | none | Replaces the packaged **File > Open** action. During collaboration, only your handler can open a file from this menu. |
 | `onTitleChange` | `title: string` | Enables title editing and receives each new title. |
 | `onFontError` | `error: EditorFontError` | Reports typed font-resolution failures. |
 | `onRevisionMarkupChange` | `settings: ResolvedRevisionMarkup` | Receives revision markup settings proposed by the API or the markup dialog. Store them in `revisionMarkup` to accept them. |

@@ -507,6 +507,12 @@ const hit = useHighlightAt<GlossaryRange>('glossary');
 
 Without an adapter, call `editor.getHighlightsAt(clientX, clientY)` from a `pointermove` handler.
 
+## Use several navigation panes on one page
+
+Editors in one React root or Vue app link each navigation tab to its own panel. A closed pane keeps your search text and excludes its controls from keyboard navigation.
+
+For separate [React roots](/docs/2.x/react), give each root a distinct `identifierPrefix`. For separate [Vue 3.5 apps](/docs/2.x/vue), set a distinct `app.config.idPrefix` per app. In Vue 3.3 and 3.4, use one app.
+
 ## Configure navigation shortcuts
 
 Set shortcut and highlight props on the packaged `navigation` prop or a composed pane.

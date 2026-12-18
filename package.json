@@ -213,7 +213,8 @@
     "typescript7": "npm:typescript@^7.0.2",
     "vite": "^8.4.1",
     "vue": "^3.5.47",
-    "vue-declaration-runtime": "npm:@vue/runtime-dom@3.3.13"
+    "vue-declaration-runtime": "npm:@vue/runtime-dom@3.3.13",
+    "yjs": "^13.6.33"
   },
   "keywords": [
     "docx",
@@ -262,6 +263,7 @@
     "@docx-editor.dev/fonts-cjk": "workspace:*",
     "@docx-editor.dev/hyphenation-patterns": "workspace:*",
     "@docx-editor.dev/pro": "workspace:*",
+    "@docx-editor.dev/react": "workspace:*",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",
     "prosemirror-keymap": "^1.2.3"

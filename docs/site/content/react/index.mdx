@@ -36,6 +36,8 @@ export default function App() {
 
 `<DocxEditor>` renders the title bar, menu, toolbar, navigation pane, hyperlink popover, context menu, and editable document.
 
+If you render several editors in separate React roots, give each root a distinct `identifierPrefix`. For server rendering, use the same prefix on the server and client for each root.
+
 <ReactEditorDemo />
 
 ## Choose an API

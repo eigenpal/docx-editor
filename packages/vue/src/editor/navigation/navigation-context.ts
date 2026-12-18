@@ -4,6 +4,7 @@ import type { UseDocumentOutlineResult } from './useDocumentOutline';
 import type { UseDocumentSearchResult } from './useDocumentSearch';
 
 export interface NavigationContextValue {
+  readonly paneId: string;
   readonly pane: UseNavigationPaneResult;
   readonly outline: UseDocumentOutlineResult;
   readonly search: UseDocumentSearchResult;
@@ -61,6 +62,9 @@ export function useLiveNavigationContext(part: string): NavigationContextValue {
   }
   const current = () => unref(value) as NavigationContextValue;
   return {
+    get paneId() {
+      return current().paneId;
+    },
     get pane() {
       return current().pane;
     },

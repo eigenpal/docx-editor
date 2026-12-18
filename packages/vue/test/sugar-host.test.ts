@@ -410,9 +410,9 @@ describe('DocxEditorNavigation composition', () => {
     await view.flush();
     expect(view.container.querySelector('.docx-nav')).not.toBeNull();
     expect(view.container.querySelector('.docx-nav')?.getAttribute('data-open')).toBe('false');
-    expect(view.container.querySelector('#docx-nav-tab-find')?.getAttribute('aria-selected')).toBe(
-      'true'
-    );
+    expect(
+      view.container.querySelector('[data-docx-nav-tab="find"]')?.getAttribute('aria-selected')
+    ).toBe('true');
     (view.container.querySelector('.docx-nav__toggle') as HTMLButtonElement).click();
     expect(seen).toEqual([true]);
     expect(view.container.querySelector('.docx-nav')?.getAttribute('data-open')).toBe('false');

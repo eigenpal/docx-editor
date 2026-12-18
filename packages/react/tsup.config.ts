@@ -5,6 +5,9 @@ export default defineConfig(
   withDeclarations(import.meta.url, {
     entry: {
       index: 'src/index.ts',
+      // Give plain values their own chunks. Next.js must not evaluate React
+      // contexts when a Server Component reads a constant from the package.
+      'server-values': 'src/server-values.ts',
       // The parent route can fetch the file while the editor module loads.
       'document-source': 'src/editor/useDocxSource.ts',
       // Keep the standalone Toolbar and its Radix pickers in a separate module.

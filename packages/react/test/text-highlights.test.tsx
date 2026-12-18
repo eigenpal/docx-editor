@@ -178,7 +178,7 @@ describe('useDocumentSearch highlights', () => {
 describe('DocxEditor.Navigation highlights', () => {
   async function typeQuery(container: HTMLElement, query: string) {
     const input = container.querySelector<HTMLInputElement>(
-      '#docx-nav-panel-find .docx-nav__search-input'
+      '[data-docx-nav-panel="find"] .docx-nav__search-input'
     )!;
     await act(async () => {
       fireEvent.change(input, { target: { value: query } });
@@ -228,7 +228,7 @@ describe('DocxEditor.Navigation highlights', () => {
       search.find('Supplier');
     });
     const input = view.container.querySelector<HTMLInputElement>(
-      '#docx-nav-panel-find .docx-nav__search-input'
+      '[data-docx-nav-panel="find"] .docx-nav__search-input'
     )!;
     expect(input.value).toBe('Supplier');
     expect(indexes(marks(view.container, SEARCH_HIGHLIGHT_SET))).toEqual([0, 1, 2]);
@@ -238,7 +238,7 @@ describe('DocxEditor.Navigation highlights', () => {
     });
     expect(activeIndexes(marks(view.container, SEARCH_HIGHLIGHT_SET))).toEqual([2]);
     const next = view.container.querySelector<HTMLButtonElement>(
-      '#docx-nav-panel-find button[aria-label="Next result"]'
+      '[data-docx-nav-panel="find"] button[aria-label="Next result"]'
     );
     expect(next).not.toBeNull();
     await act(async () => {
@@ -258,7 +258,7 @@ describe('DocxEditor.Navigation highlights', () => {
     );
     await act(async () => wait(0));
     const input = view.container.querySelector<HTMLInputElement>(
-      '#docx-nav-panel-find .docx-nav__search-input'
+      '[data-docx-nav-panel="find"] .docx-nav__search-input'
     )!;
     input.focus();
     // Enter runs a query that is still waiting for its debounce.

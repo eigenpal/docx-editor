@@ -6,11 +6,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Exercise packed artifacts outside workspace aliases. Build PDF, Pro, and Markdown first.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
+import { availablePort, stopServer } from '../../../scripts/consumer-server.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -22,6 +23,16 @@ function run(command, args, cwd = consumer) {
   if (result.error || result.status !== 0)
     throw new Error(`${command} failed: ${result.error ?? result.stderr}\n${result.stdout}`);
   return result.stdout;
+}
+function runConsumer(script) {
+  // Keep the CommonJS entry usable on the minimum Node.js versions. Recent Node.js
+  // versions can hide a require() of an ES module by loading it synchronously.
+  const flags =
+    script.endsWith('.cjs') &&
+    process.allowedNodeEnvironmentFlags.has('--no-experimental-require-module')
+      ? ['--no-experimental-require-module']
+      : [];
+  process.stdout.write(run('node', [...flags, script]));
 }
 try {
   mkdirSync(packs);
@@ -85,6 +96,13 @@ try {
     ...tarballs,
     '@types/node@22',
   ]);
+  // Keep the guard even on runtimes without --no-experimental-require-module.
+  const cjs = path.join(consumer, 'node_modules/@docx-editor.dev/docx-to-pdf/dist/index.cjs');
+  assert.doesNotMatch(
+    readFileSync(cjs, 'utf8'),
+    /\brequire\(\s*['"]fontkit['"]\s*\)/,
+    'Node.js 20.16 and 22.3 cannot load the ES module fontkit through require()'
+  );
   const files = {
     '[Content_Types].xml':
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>',
@@ -184,7 +202,7 @@ void main().catch((error: unknown) => { console.error(error); process.exitCode =
       '-p',
       `tsconfig.${extension}.json`,
     ]);
-    process.stdout.write(run('node', [`out/convert.${extension === 'mts' ? 'mjs' : 'cjs'}`]));
+    runConsumer(`out/convert.${extension === 'mts' ? 'mjs' : 'cjs'}`);
   }
   // CJK text, from both module systems: without the optional font package, then with it.
   const cjk = (installed) => `
@@ -239,7 +257,7 @@ async function main(pdf) {
       path.join(consumer, 'cjk.mjs'),
       `import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n${cjk(installed)}await main(await import('@docx-editor.dev/docx-to-pdf'));\nconsole.log('Packed PDF CJK (esm, installed: ${installed}) passed');`
     );
-    for (const script of ['cjk.cjs', 'cjk.mjs']) process.stdout.write(run('node', [script]));
+    for (const script of ['cjk.cjs', 'cjk.mjs']) runConsumer(script);
   }
   // A Next.js route set up as docs/integrations.md says: the converter external, built by
   // Turbopack (the default) and webpack, then served, with one conversion direct and one through
@@ -265,18 +283,22 @@ async function main(pdf) {
     ],
     app
   );
-  writeFileSync(
-    path.join(app, 'next.config.mjs'),
-    `export default {
-  serverExternalPackages: [
-    '@docx-editor.dev/docx-to-pdf',
-    '@docx-editor.dev/core',
-    '@docx-editor.dev/fonts',
-    '@docx-editor.dev/fonts-cjk',
-  ],
-};
-`
+  // Exercise the configurations that consumers copy from the packed guide.
+  const configs = (file) =>
+    [
+      ...readFileSync(file, 'utf8')
+        .replaceAll('\r\n', '\n')
+        .matchAll(/```js\n(\/\/ next\.config\.mjs\n[\s\S]*?)```/g),
+    ].map((match) => match[1]);
+  const guide = configs(
+    path.join(app, 'node_modules/@docx-editor.dev/docx-to-pdf/docs/integrations.md')
   );
+  assert.equal(guide.length, 2);
+  assert.deepEqual(
+    guide,
+    configs(path.join(root, 'docs/site/content/export/pdf/integrations.mdx'))
+  );
+  writeFileSync(path.join(app, 'next.config.mjs'), guide[0]);
   writeFileSync(
     path.join(app, 'app/layout.js'),
     'export default function Layout({ children }) {\n  return <html lang="en"><body>{children}</body></html>;\n}\n'
@@ -287,19 +309,18 @@ async function main(pdf) {
   );
   writeFileSync(
     path.join(app, 'app/api/convert/route.js'),
-    `import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { createPdfExportPool, exportPdf } from '@docx-editor.dev/docx-to-pdf';
+    `import { createPdfExportPool, exportPdf } from '@docx-editor.dev/docx-to-pdf';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const source = await readFile(path.join(process.cwd(), 'document.docx'));
-  const direct = await exportPdf(source, { useSystemFonts: false });
+export async function POST(request) {
+  const source = new Uint8Array(await request.arrayBuffer());
+  const options = { useSystemFonts: false, fidelityPolicy: 'strict' };
+  const direct = await exportPdf(source, options);
   const pool = createPdfExportPool({ workers: 1 });
   try {
-    const pooled = await pool.exportPdf(source, { useSystemFonts: false });
+    const pooled = await pool.exportPdf(source, options);
     return Response.json({ direct: direct.pageCount, pooled: pooled.pageCount });
   } finally {
     await pool.close();
@@ -307,13 +328,9 @@ export async function GET() {
 }
 `
   );
-  writeFileSync(
-    path.join(app, 'document.docx'),
-    readFileSync(path.join(consumer, 'document.docx'))
-  );
   const nextEnv = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' };
   const nextBin = path.join(app, 'node_modules/next/dist/bin/next');
-  for (const args of [['build', '--webpack'], ['build']]) {
+  function buildNext(...args) {
     const built = spawnSync(process.execPath, [nextBin, ...args], {
       cwd: app,
       env: nextEnv,
@@ -325,34 +342,73 @@ export async function GET() {
         `next ${args.join(' ')} failed: ${built.error ?? ''}\n${built.stdout}\n${built.stderr}`
       );
   }
-  // Turbopack built last, so `next start` serves its output.
-  const port = 3800 + Math.floor(Math.random() * 100);
-  const server = spawn(process.execPath, [nextBin, 'start', '--port', String(port)], {
-    cwd: app,
-    env: nextEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  server.stdout.on('data', (chunk) => (log += chunk));
-  server.stderr.on('data', (chunk) => (log += chunk));
-  try {
-    let body;
-    for (const deadline = Date.now() + 90_000; Date.now() < deadline && server.exitCode === null;) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/api/convert`);
-        body = { status: response.status, text: await response.text() };
-        break;
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+  async function checkRoute(cwd, args, documents) {
+    const port = await availablePort();
+    const server = spawn(process.execPath, args, {
+      cwd,
+      env: { ...nextEnv, PORT: String(port), HOSTNAME: '127.0.0.1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    server.stdout.on('data', (chunk) => (log += chunk));
+    server.stderr.on('data', (chunk) => (log += chunk));
+    try {
+      const url = `http://127.0.0.1:${port}/api/convert`;
+      const deadline = Date.now() + 90_000;
+      while (true) {
+        try {
+          // Wait for the server without retrying a failed conversion.
+          await fetch(`http://127.0.0.1:${port}/`, {
+            method: 'HEAD',
+            signal: AbortSignal.timeout(5000),
+          });
+          break;
+        } catch (error) {
+          if (server.exitCode !== null || Date.now() >= deadline)
+            throw new Error(`Next.js server never answered\n${log}`, { cause: error });
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
       }
+      for (const file of documents) {
+        const response = await fetch(url, {
+          method: 'POST',
+          body: readFileSync(path.join(consumer, file)),
+          signal: AbortSignal.timeout(60_000),
+        });
+        const text = await response.text();
+        assert.equal(response.status, 200, `${file}: ${text}\n${log}`);
+        assert.deepEqual(JSON.parse(text), { direct: 1, pooled: 1 });
+      }
+    } finally {
+      await stopServer(server);
     }
-    assert.ok(body, `next start never answered\n${log}`);
-    assert.equal(body.status, 200, `${body.text}\n${log}`);
-    assert.deepEqual(JSON.parse(body.text), { direct: 1, pooled: 1 });
-  } finally {
-    server.kill();
   }
-  console.log('Packed PDF Next.js consumer (Turbopack and webpack, direct and pool) passed');
+
+  buildNext('build', '--webpack');
+  buildNext('build');
+  await checkRoute(app, [nextBin, 'start', '--hostname', '127.0.0.1'], ['document.docx']);
+
+  // Keep the deployed server outside the app. Otherwise Node can find a missing
+  // optional font package in the development installation above .next/standalone.
+  run(
+    'npm',
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      path.join(packs, cjkPacked.filename),
+    ],
+    app
+  );
+  writeFileSync(path.join(app, 'next.config.mjs'), guide[1]);
+  buildNext('build');
+  const deployed = path.join(temporary, 'deployed');
+  renameSync(path.join(app, '.next/standalone'), deployed);
+  await checkRoute(deployed, ['server.js'], ['document.docx', 'cjk.docx']);
+  console.log(
+    'Packed PDF Next.js consumer (Turbopack and webpack, direct and pool, standalone CJK) passed'
+  );
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

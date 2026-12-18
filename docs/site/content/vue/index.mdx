@@ -56,6 +56,7 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 - The adapter and `@docx-editor.dev/pro/vue` require one shared copy each of Vue and `@docx-editor.dev/core`.
 - If you mount multiple editors, use one Vue app. With separate Vue 3.5 apps, set a distinct `app.config.idPrefix` for each app.
 - For server rendering, create the editor controls in the same order on the server and client. If asynchronous components change that order, mount the editor on the client to keep the control IDs consistent.
+- The editor opens the document after Vue hydrates the server markup. After `ready`, check `editor.snapshot().openFailure` before you work with the document.
 - With Vue 3.3, use TypeScript's `bundler` module resolution. Vue 3.3 uses extensionless imports in its declarations.
 - Load the stylesheet before you mount an editor, and give the editor's parent a measured height.
 - Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).

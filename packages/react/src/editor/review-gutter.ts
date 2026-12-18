@@ -45,7 +45,6 @@ import { flushSync } from 'react-dom';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import {
   hostWindowOf,
-  REVIEW_MARKERS_GUTTER_PX,
   hostDirectionOf,
   observeHostDirection,
   reviewPaneEntitledZoom,
@@ -59,11 +58,8 @@ import {
   useNavigationViewportElement,
 } from './navigation/navigation-layout';
 
-/** Full reservation: the 300px card column plus its 16px gutter off the page edge. */
-export const REVIEW_PANE_GUTTER = 316;
-
-/** The marker strip: anchors and the add-comment button, no cards. */
-export const REVIEW_MARKERS_GUTTER = REVIEW_MARKERS_GUTTER_PX;
+import { REVIEW_MARKERS_GUTTER, REVIEW_PANE_GUTTER } from '../server-values';
+export { REVIEW_MARKERS_GUTTER, REVIEW_PANE_GUTTER } from '../server-values';
 
 /**
  * Breathing room the page keeps on EACH side for the full column to count as affordable.

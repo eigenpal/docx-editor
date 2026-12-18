@@ -271,7 +271,7 @@ const packagedExportFonts = defineFontResolver(async (request) => {
       (failure) =>
         new Error(
           `Unable to load bundled font ${failure.file}: ${failure.diagnostic}. ` +
-            'In Next.js, add the converter, core, and fonts packages to serverExternalPackages.'
+            'In Next.js, add @docx-editor.dev/docx-to-markdown to serverExternalPackages.'
         )
     ),
   };

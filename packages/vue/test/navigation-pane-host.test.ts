@@ -186,16 +186,18 @@ describe('Ctrl/Cmd+F', () => {
     expect(event.defaultPrevented).toBe(true);
     await flush();
     expect(q(view.container, '.docx-nav').getAttribute('data-open')).toBe('true');
-    expect(q(view.container, '#docx-nav-tab-find').getAttribute('aria-selected')).toBe('true');
+    expect(q(view.container, '[data-docx-nav-tab="find"]').getAttribute('aria-selected')).toBe(
+      'true'
+    );
     expect(document.activeElement).toBe(
-      q(view.container, '#docx-nav-panel-find .docx-nav__search-input')
+      q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input')
     );
   });
 
   test('refocuses the query of a pane already open on Find', async () => {
     const view = mountPane({ defaultOpen: true, defaultTab: 'find' });
     await flush();
-    const input = q(view.container, '#docx-nav-panel-find .docx-nav__search-input');
+    const input = q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input');
     const scroller = q(view.container, '.docx-editor__scroll-container');
     scroller.focus();
     expect(document.activeElement).toBe(scroller);
@@ -278,7 +280,7 @@ describe('Ctrl/Cmd+F', () => {
     await flush();
     expect(seen).toEqual(['tab:find', 'open:true']);
     expect(document.activeElement).toBe(
-      q(view.container, '#docx-nav-panel-find .docx-nav__search-input')
+      q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input')
     );
   });
 
@@ -313,7 +315,7 @@ describe('Ctrl/Cmd+F', () => {
     await ctrlF(q(view.container, '.docx-editor__scroll-container'));
     await flush();
     expect(nav.getAttribute('data-open')).toBe('true');
-    q(view.container, '#docx-nav-panel-find .docx-nav__search-input').dispatchEvent(
+    q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     );
     await flush();
@@ -396,7 +398,7 @@ describe('focus', () => {
     await flush();
     q(view.container, '.docx-nav__toggle').click();
     await flush();
-    const first = q(view.container, '#docx-nav-panel-headings .docx-nav__heading');
+    const first = q(view.container, '[data-docx-nav-panel="headings"] .docx-nav__heading');
     expect(first.textContent).toBe('First');
     // Heading text is isolated, so a left-to-right heading reads in order in a right-to-left pane.
     expect(first.querySelector('bdi')?.textContent).toBe('First');
@@ -414,7 +416,7 @@ describe('focus', () => {
     scroller.focus();
     await ctrlF(scroller);
     await flush();
-    const input = q(view.container, '#docx-nav-panel-find .docx-nav__search-input');
+    const input = q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input');
     expect(document.activeElement).toBe(input);
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
@@ -465,7 +467,7 @@ describe('focus return without scrolling', () => {
     expect(document.activeElement).toBe(pages);
     await ctrlF(pages);
     await flush();
-    const input = q(view.container, '#docx-nav-panel-find .docx-nav__search-input');
+    const input = q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input');
     expect(document.activeElement).toBe(input);
 
     // Every focus call from here on, with its options. The pages layer is the whole
@@ -629,7 +631,7 @@ describe('language', () => {
       'Navigation öffnen'
     );
     // Keys the Root resolver leaves unresolved still come from the catalogue.
-    expect(q(view.container, '#docx-nav-tab-find').textContent).toBe('Find');
+    expect(q(view.container, '[data-docx-nav-tab="find"]').textContent).toBe('Find');
   });
 
   test('the pane’s own t still wins', async () => {
@@ -682,7 +684,7 @@ describe('an open toolbar popup and Ctrl/Cmd+F', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     await ctrlF(scroller);
     await flush();
-    const input = q(view.container, '#docx-nav-panel-find .docx-nav__search-input');
+    const input = q(view.container, '[data-docx-nav-panel="find"] .docx-nav__search-input');
     expect(document.activeElement).toBe(input);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     input.dispatchEvent(
@@ -702,7 +704,7 @@ describe('focus when the pane covers the page', () => {
     find.className = 'docx-nav__search-input';
     // The headings panel with no headings yet: its filter field is the entry.
     const panel = document.createElement('div');
-    panel.id = 'docx-nav-panel-headings';
+    panel.dataset.docxNavPanel = 'headings';
     panel.append(find);
     pane.append(panel);
     const rail = document.createElement('div');
@@ -749,12 +751,12 @@ describe('the focus target when the pane covers the page', () => {
     for (const value of ['headings', 'find']) {
       const button = document.createElement('button');
       button.setAttribute('role', 'tab');
-      button.id = `docx-nav-tab-${value}`;
+      button.dataset.docxNavTab = value;
       button.setAttribute('aria-selected', String(value === tab));
       pane.append(button);
     }
     const headings = document.createElement('div');
-    headings.id = 'docx-nav-panel-headings';
+    headings.dataset.docxNavPanel = 'headings';
     headings.hidden = tab !== 'headings';
     const first = document.createElement('button');
     first.className = 'docx-nav__heading';
@@ -762,7 +764,7 @@ describe('the focus target when the pane covers the page', () => {
     current.className = 'docx-nav__heading docx-nav__heading--current';
     headings.append(first, current);
     const find = document.createElement('div');
-    find.id = 'docx-nav-panel-find';
+    find.dataset.docxNavPanel = 'find';
     find.hidden = tab !== 'find';
     const input = document.createElement('input');
     input.className = 'docx-nav__search-input';

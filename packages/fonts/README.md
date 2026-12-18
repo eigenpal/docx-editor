@@ -152,6 +152,8 @@ const fonts = packagedFonts({
 
 `defaultFonts()` and `loadDefaultFonts()` accept the same `fetcher` option. `createPackagedFileFetch` reads any directory in `trustedRoot`, so the same helper reads your own font files. For the editor and PDF conversion with the same fonts, see [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
 
+Reuse the same `fetcher` to share verified font bytes in memory. Canceling one request leaves downloads active when another document needs the same file.
+
 For a single-file executable, copy the contents of the fonts package's `assets/` directory into a dedicated directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before starting the process:
 
 ```bash

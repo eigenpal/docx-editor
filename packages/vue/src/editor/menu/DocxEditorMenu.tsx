@@ -186,6 +186,7 @@ function anyMenuIdOfChild(child: unknown, includeHidden = false): string | null 
 }
 
 const selectOpening = (snapshot: EditorSnapshot): boolean => snapshot.isOpening === true;
+const inRoom = (snapshot: EditorSnapshot): boolean => snapshot.collaborationStatus !== 'inactive';
 
 const DocxEditorMenuRoot = defineComponent({
   name: 'DocxEditorMenu',
@@ -219,6 +220,7 @@ const DocxEditorMenuRoot = defineComponent({
     const openMenu = ref<MenuId | null>(null);
     // The previous document stays mounted while the next one opens; no menu acts on it.
     const opening = useEditorState(selectOpening);
+    const roomActive = useEditorState(inRoom);
     watch(opening, (now) => {
       if (now) openMenu.value = null;
     });
@@ -321,8 +323,11 @@ const DocxEditorMenuRoot = defineComponent({
       else pageNumbersDialogOpen.value = true;
     };
 
+    // The room owns the document. Only the host can leave it to open another file.
     const resolvedOpen = computed(() =>
-      editorRef.value ? (props.openHandler ?? props.onOpen ?? packagedOpen) : undefined
+      editorRef.value
+        ? (props.openHandler ?? props.onOpen ?? (roomActive.value ? undefined : packagedOpen))
+        : undefined
     );
     const resolvedSave = computed(() =>
       editorRef.value ? (props.saveHandler ?? props.onSave ?? packagedSave) : undefined
@@ -395,9 +400,10 @@ const DocxEditorMenuRoot = defineComponent({
           } else if (key === 's' && saveFn) {
             event.preventDefault();
             saveFn();
-          } else if (key === 'o' && openFn) {
+          } else if (key === 'o' && (openFn || roomActive.value)) {
+            // Do not let the browser navigate away from a shared document.
             event.preventDefault();
-            openFn();
+            openFn?.();
           }
         };
         // The bar's document, and the editor's when the pages live in another window.
@@ -473,12 +479,18 @@ const DocxEditorMenuRoot = defineComponent({
       const file = input.files?.[0];
       input.value = '';
       const editor = editorRef.value;
-      if (!file || !editor) return;
-      openedName.value = file.name;
-      props.onOpenFile?.(file);
+      if (!file || !editor || inRoom(editor.snapshot())) return;
+      const current = () =>
+        editorRef.value === editor && fileInputRef.value === input && !inRoom(editor.snapshot());
       void file
         .arrayBuffer()
-        .then((buffer) => editor.load(new Uint8Array(buffer)))
+        .then((buffer) => {
+          // The host can join a room or unmount this picker during the read.
+          if (!current()) return;
+          openedName.value = file.name;
+          props.onOpenFile?.(file);
+          if (current()) editor.load(new Uint8Array(buffer));
+        })
         .catch((error: unknown) => {
           console.error('[docx-editor] could not open the file', error);
         });

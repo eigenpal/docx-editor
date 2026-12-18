@@ -46,16 +46,12 @@ Map these fields to your pipeline's document schema. For Python applications, us
 
 ## Next.js
 
-Keep the packages external so Node.js can load their bundled font and WebAssembly files. This configuration works with both Webpack and Turbopack.
+Keep the converter external so Node.js can load its fonts and WebAssembly files. Leave `@docx-editor.dev/core` out of this list so Turbopack can bundle the editor stylesheet.
 
 ```js
 // next.config.mjs
 export default {
-  serverExternalPackages: [
-    '@docx-editor.dev/docx-to-markdown',
-    '@docx-editor.dev/core',
-    '@docx-editor.dev/fonts',
-  ],
+  serverExternalPackages: ['@docx-editor.dev/docx-to-markdown'],
 };
 ```
 

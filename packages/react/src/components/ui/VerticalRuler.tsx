@@ -15,6 +15,8 @@ import { twipsToPixels, pixelsToTwips, formatPx } from '../../lib/units';
 import { useChromeDir, useTranslation } from '../../i18n';
 import { hostDocumentOf } from '@docx-editor.dev/core/editor';
 import { useRulerLengthText } from './ruler-length';
+import { RULER_WIDTH } from '../../server-values';
+export { RULER_WIDTH } from '../../server-values';
 
 // ============================================================================
 // TYPES
@@ -53,9 +55,6 @@ const TWIPS_PER_INCH = 1440;
 const TWIPS_PER_CM = 567;
 
 // Ruler styling
-// Exported so the outline toggle/panel can inset past the vertical ruler
-// (it overlays the editor's inline-start edge) instead of rendering on top of it.
-export const RULER_WIDTH = 20;
 const RULER_TEXT_COLOR = 'var(--doc-text-muted)';
 const RULER_TICK_COLOR = 'var(--doc-text-subtle)';
 const MARKER_COLOR = 'var(--doc-primary)';

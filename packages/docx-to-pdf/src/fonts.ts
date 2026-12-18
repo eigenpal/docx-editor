@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { createHash } from 'node:crypto';
-import { create as openFont, type FontkitFont } from 'fontkit';
+import type { FontkitFont } from 'fontkit';
 import { PDFDocument, PDFName, PDFString, type PDFRef } from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
 import {
@@ -13,7 +13,7 @@ import {
   standInCheckboxMetrics,
   substituteGlyphBox,
 } from '@docx-editor.dev/core/layout';
-import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
+import { fontEmbeddingDecision, type OpenFont } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
 import { outlineFace } from './color-glyphs.ts';
 import { instanceWeight, staticFontInstance } from './variable-font-instance.ts';
@@ -142,12 +142,13 @@ export class EmbeddedFace {
   private readonly rows: { gid: number; text: string; width: number }[] = [];
   private readonly declaredWidths = new Map<string, number>();
   constructor(
+    openFont: OpenFont,
     readonly doc: PDFDocument,
     admitted: ExportAdmittedFontFace,
     index: number,
     substitution = admitted.substitution
   ) {
-    const gate = fontEmbeddingDecision(admitted);
+    const gate = fontEmbeddingDecision(openFont, admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
     // The admitted w:rFonts bytes (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) live
     // through finish(). Fontkit reads the view and copies composite glyphs
