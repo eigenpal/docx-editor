@@ -32,11 +32,13 @@ Run `bun run bench:actions --consumers` to check changed queries and selection s
 
 Run `bun run bench:actions --coverage --list` to see uncovered routes. CI runs the same check without the list. It runs the read and formatting tests. Add `--browser` to run the generated drag and ordered typing cases in Chromium. Each run starts with empty evidence. Skipped browser cases remain unverified.
 
+Use `bun run bench:actions --consumers --list` for all matching sites in core, React, and Vue. It includes untracked files. It reports sites without a matching action check, including dynamic calls. Other tests may still cover these sites. The commit hook checks only changed sites.
+
 The [probe](./action-routes.ts) reads commands, toolbar slots, menus, and the public API report. It dispatches generated keys for macOS and Windows in editable and read-only body contexts. Table and form contexts need separate cases. A toolbar state check cannot verify a toolbar click.
 
 1. Add your scenario to [action-cases.json](./action-cases.json). Specify the runner, generated fixture, expected result, limits, and exact routes.
 2. Check the result and work in the runner. Call `checked` after the assertions. A failed process invalidates its evidence.
-3. For an adapter caller, call `observeCaller` from the test spy and list the source path and query in `callers`.
+3. Call `observeCaller(kind)` from the adapter test spy. Use `observeCaller(kind, source)` for a specific core source path. List the source path and query or subscription in `callers`.
 4. Update [action-handlers.json](./action-handlers.json) for input changes. For unchanged routes, add the reported file key and reason to `reviews`.
 
 New gaps, stale cases, and lost checks fail CI. Use `exclusions` for routes with a reviewed reason. Existing gaps stay visible. A new query in another panel needs its own test. Dynamic calls and unmatched sites produce advisories. A source location alone cannot establish excess work.

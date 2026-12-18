@@ -40,6 +40,17 @@ function queryType(value?: ts.Expression) {
   }
 }
 
+// The browser Permissions API has its own query(). Do not suppress
+// queries on arbitrary receivers, including an editor passed as a parameter.
+function browserPermissions(receiver: ts.Expression) {
+  const node = expression(receiver)!;
+  if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'permissions') return false;
+  const host = expression(node.expression)!;
+  return ts.isIdentifier(host)
+    ? host.text === 'navigator'
+    : ts.isPropertyAccessExpression(host) && host.name.text === 'navigator';
+}
+
 // Compare calls, not file names or query names. Moving a call to a different
 // component, adding a second copy, or changing an inline handler needs evidence.
 export function sites(path: string, text: string, handlers: string[] = []) {
@@ -123,11 +134,15 @@ export function sites(path: string, text: string, handlers: string[] = []) {
         // Follow local named callbacks even in a newly added input module.
         if (listener && ts.isIdentifier(listener)) registered.add(listener);
       }
-      const query =
-        name === 'query' && (ts.isPropertyAccessExpression(fn) || ts.isElementAccessExpression(fn));
+      const member = ts.isPropertyAccessExpression(fn) || ts.isElementAccessExpression(fn);
+      const query = name === 'query' && member && !browserPermissions(fn.expression);
       const selector = name === 'useEditorState';
+      // Bare on(value) is a common OOXML flag reader. A subscription
+      // supplies a callback or spreads an argument tuple.
       const subscription =
-        (name === 'on' || name === 'useEditorEvent') && (!event || event === 'selectionChange');
+        (name === 'useEditorEvent' ||
+          (name === 'on' && (member || handler || (arg && ts.isSpreadElement(arg))))) &&
+        (!event || event === 'selectionChange');
       if (query || subscription || selector) {
         const label = query ? queryType(arg) : selector ? name : event;
         consumers.push({
@@ -187,4 +202,17 @@ export function exercised(path: string, site: Site, evidence: Set<string>) {
   for (let n = site.line; n <= site.end; ++n)
     if (evidence.has(path + ':' + n + ':' + site.kind)) return true;
   return false;
+}
+
+// A changed site and the full inventory need the same evidence.
+// An untested caller cannot borrow another caller's result for the same query.
+export function unverifiedConsumers(
+  path: string,
+  consumers: readonly Site[],
+  expected: ReadonlySet<string>,
+  evidence: Set<string>
+) {
+  return consumers.filter(
+    (site) => !expected.has(path + ':' + site.kind) || !exercised(path, site, evidence)
+  );
 }

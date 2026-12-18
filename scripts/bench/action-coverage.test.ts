@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import { compare } from './action-coverage.ts';
+import { callerSite } from './action-evidence.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
-import { changedSites, exercised } from './action-sites.ts';
+import { changedSites, exercised, unverifiedConsumers } from './action-sites.ts';
 
 const route = 'query:bookmarks';
 const scenario = {
@@ -196,4 +197,42 @@ test('a React callback wrapper cannot hide a change to the named selector or eve
     'subscribe:selectionChange',
   ]);
   expect(changes.inputs).toEqual(['callback:refresh']);
+});
+
+test('the consumer list requires a declared caller and a matching observation in this run', () => {
+  const panel = [
+    'const enabled = on(flag);',
+    "win.navigator.permissions?.query({name:'local-fonts'});",
+    "navigator.permissions.query({name:'clipboard-read'});",
+    "editor.query({type:'bookmarks'});",
+    "other.query({type:'bookmarks'});",
+    'editor.on(...events);',
+    'on(event, refresh);',
+    'editor.query(options);',
+  ].join('\n');
+  const path = 'packages/vue/src/editor/panel.ts';
+  const { consumers } = changedSites(path, '', panel);
+  expect(consumers.map((site) => site.line)).toEqual([4, 5, 6, 7, 8]);
+  const evidence = new Set([path + ':4:' + route, path + ':7:subscribe:dynamic']);
+  const declared = new Set([path + ':' + route, path + ':subscribe:dynamic']);
+  expect(unverifiedConsumers(path, consumers, new Set(), evidence)).toHaveLength(5);
+  expect(unverifiedConsumers(path, consumers, declared, new Set())).toHaveLength(5);
+  expect(unverifiedConsumers(path, consumers, declared, evidence).map((s) => s.line)).toEqual([
+    5, 6, 7, 8,
+  ]);
+});
+
+test('core consumer evidence skips the public facade and never falls back to another source', () => {
+  const core = 'packages/core/src/editor/object-chrome-slots.ts';
+  const adapter = 'packages/react/src/editor/panel.tsx';
+  const stack = [
+    'Error: private payload',
+    'at facade (/private/packages/core/src/editor/docx-editor.ts:40:1)',
+    'at read (/private/' + core + ':77:8)',
+    'at Panel (/private/' + adapter + ':15:3)',
+  ].join('\n');
+  expect(callerSite(stack)).toBe(adapter + ':15');
+  expect(callerSite(stack, core)).toBe(core + ':77');
+  expect(callerSite(stack, 'packages/core/src/editor/missing.ts')).toBeUndefined();
+  expect(callerSite(undefined, core)).toBeUndefined();
 });
