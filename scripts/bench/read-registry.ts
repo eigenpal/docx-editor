@@ -26,6 +26,15 @@ export const reads = {
     actionCounters: ['indexBuilds', 'indexVisits'],
     test: 'store/__tests__/ooxml-edit-index.test.ts',
   },
+  'store.paragraphs': {
+    question: 'Which paragraph nodes belong to this story root?',
+    owner: 'store/package/story-blocks.ts#storyParagraphs',
+    inputs: 'The immutable story root',
+    lifetime: 'Each call walks the story. Find retains recent lists by root.',
+    work: 'Story walks and paragraphs returned, separate from visits to the cached list',
+    actionCounters: ['storyWalks', 'walkedParagraphs'],
+    test: 'binding/__tests__/document-search.test.ts',
+  },
   'store.order': {
     question: 'Which paragraphs belong to the main story of this part in model order?',
     owner: 'store/store/tree-op-blocks.ts#paragraphIdsInDocumentOrder',
@@ -99,10 +108,11 @@ export const reads = {
   },
   'binding.search': {
     question: 'Which visible text matches the query?',
-    owner: 'binding/document-search.ts#collectTextMatches',
+    owner: 'binding/document-search.ts#collectTextMatchesForQueries',
     inputs: 'Stories, paragraph nodes, field mode, query and search options',
     lifetime: 'Per paragraph and field mode for text. Each search walks the requested stories.',
-    work: 'Paragraphs consulted, projections built and matches returned',
+    work: 'Session requests, result builds and paragraph visits, including text box discovery',
+    actionCounters: ['searchCalls', 'searchBuilds', 'searchVisits'],
     test: 'binding/__tests__/document-search.test.ts',
   },
   'editor.order': {
@@ -112,7 +122,7 @@ export const reads = {
     inputs: 'Session and story scope. Use indexPositions on the returned order for positions.',
     lifetime: 'Recent body roots share order. Other stories enumerate on each call.',
     work: 'Paragraph IDs copied by the session, even when paragraph nodes are cached',
-    actionCounters: ['paragraphIds', 'paragraphIdsIn'],
+    actionCounters: ['paragraphIds', 'paragraphIdsIn', 'orderBuilds'],
     test: 'editor/__tests__/paginated-surface.test.ts',
   },
   'editor.bookmarks': {

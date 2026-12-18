@@ -93,7 +93,7 @@
     "check:core-css-compiled": "node scripts/check-core-css-compiled.mjs",
     "check:package-artifacts": "node scripts/check-package-artifacts.mjs && node scripts/check-core-css-compiled.mjs && node scripts/hyphenation/check-pattern-package.mjs",
     "check:package-size": "node scripts/check-package-size.mjs",
-    "check:reads": "bun test ./scripts/bench/action-work.test.ts ./packages/react/test/bookmark-dialog.test.tsx ./packages/vue/test/bookmark-dialog.test.ts -t 'read limits'",
+    "check:reads": "bun test ./scripts/bench/action-attribution.test.ts ./scripts/bench/action-work.test.ts ./packages/react/test/bookmark-dialog.test.tsx ./packages/vue/test/bookmark-dialog.test.ts -t 'read limits'",
     "check:shipped-shaper": "node scripts/check-shipped-shaper.mjs",
     "check:adapter-mirror": "node scripts/check-adapter-mirror.mjs",
     "check:nuxt-auto-imports": "node scripts/check-nuxt-auto-imports.mjs",
