@@ -76,6 +76,14 @@ test('a selected complex field copies its whole result', () => {
   expect(editor.surface!.selectedText()).toBe('On January 2, 2020 ok');
 });
 
+test('a document-wide text query includes the complete field between plain paragraphs', () => {
+  const plain = '<w:p><w:r><w:t>abc</w:t></w:r></w:p>'.repeat(2048);
+  const editor = mount(plain + complexDate + plain);
+  editor.surface!.selectAll();
+  const text = 'abc\n'.repeat(2048) + 'On January 2, 2020 ok' + '\nabc'.repeat(2048);
+  expect(editor.surface!.selectedText()).toBe(text);
+});
+
 test('a range that stops before the field copies none of it', () => {
   const editor = mount(complexDate);
   const paragraphId = paragraphIdAt(editor, 0);

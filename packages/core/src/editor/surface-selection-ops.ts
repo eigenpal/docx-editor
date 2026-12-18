@@ -28,7 +28,7 @@ import {
 } from './locked-control-replacement.ts';
 import { mergedPredecessorsOf } from '../layout/line-segments.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
-import { fieldResultSpeller } from '../layout/field-copy-text.ts';
+import { bodyCopyText, fieldResultSpeller } from '../layout/field-copy-text.ts';
 import {
   cellSelectionForRange,
   cellSelectionText,
@@ -261,7 +261,12 @@ export function rangePlainText(
   order: readonly string[]
 ): string {
   const fields = fieldResultSpeller(layout, paragraphTextFromLayout);
-  return selectedTextIn(layout, from, to, order, fields.resultAt, fields.markedText);
+  const large =
+    order.length >= 4096 &&
+    paragraphIndexIn(order, to.paragraphId) - paragraphIndexIn(order, from.paragraphId) >=
+      order.length / 2;
+  const text = large ? bodyCopyText(layout, fields.markedText) : fields.markedText;
+  return selectedTextIn(layout, from, to, order, fields.resultAt, text);
 }
 
 /** The plain text of a cell rectangle, as a grid, with each field as its painted result. */

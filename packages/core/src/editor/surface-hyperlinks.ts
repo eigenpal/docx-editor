@@ -16,6 +16,7 @@ import {
   withHyphenGlyphs,
 } from '../store/package/hyphen-text.ts';
 import { relationshipTargetIn, storyParagraphs, storyRootsOf } from '@docx-editor.dev/core/store';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import {
   hardBreakText,
@@ -203,8 +204,11 @@ export function hyperlinksInParagraph(
   return found;
 }
 
-/** A node by id, without importing the store's private walk. */
+/** Resolve the w:hyperlink host (CT_Hyperlink, §17.16.22) without scanning
+ * all preceding tables. Retain the first match for unindexed or ambiguous ids. */
 function findNode(part: OoxmlPart, nodeId: string): OoxmlNode | null {
+  const known = cachedUniqueNode(part.root, nodeId);
+  if (known !== undefined) return known;
   const walk = (node: OoxmlNode): OoxmlNode | null => {
     if (node.kind === 'textValue') return node.id === nodeId ? node : null;
     if (node.id === nodeId) return node;
