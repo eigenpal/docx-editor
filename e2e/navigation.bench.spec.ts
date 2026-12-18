@@ -33,24 +33,26 @@ async function response(page: Page, action: 'jump' | 'type') {
         return false;
       const id = selection.head.paragraphId;
       if (editor.benchmarkParagraphModelText(id) !== '\f' + expected) return false;
-      for (const fragment of document.querySelectorAll<HTMLElement>('.docx-paragraph-fragment')) {
+      const selector = '[data-paragraph-id="' + CSS.escape(id) + '"][data-start]';
+      let text = '';
+      for (const span of document.querySelectorAll<HTMLElement>(selector)) {
+        if (!span.textContent || Number(span.dataset.start) !== text.length + 1) continue;
+        const box = span.getBoundingClientRect();
+        const clip = span.closest('.docx-editor__scroll-container')?.getBoundingClientRect();
         if (
-          !fragment.textContent?.includes(expected) ||
-          !fragment.querySelector('[data-paragraph-id="' + CSS.escape(id) + '"]')
+          !clip ||
+          !box.width ||
+          !box.height ||
+          box.bottom <= Math.max(0, clip.top) ||
+          box.top >= Math.min(innerHeight, clip.bottom) ||
+          box.right <= Math.max(0, clip.left) ||
+          box.left >= Math.min(innerWidth, clip.right) ||
+          !span.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
         )
-          continue;
-        const box = fragment.getBoundingClientRect();
-        if (
-          box.height &&
-          box.bottom > 0 &&
-          box.top < innerHeight &&
-          box.right > 0 &&
-          box.left < innerWidth &&
-          fragment.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-        )
-          return true;
+          return false;
+        text += span.textContent;
       }
-      return false;
+      return text === expected;
     }
     function start(event: Event) {
       if (!event.isTrusted) return;

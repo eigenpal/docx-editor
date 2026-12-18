@@ -75,11 +75,12 @@ test('complete maps and point reads match the original walks with leading, conse
 
 test('split cells and repeated table headers do not add destinations', () => {
   // ECMA-376 Part 1: w:tbl (CT_Tbl, §17.4.37), w:tblHeader (CT_OnOff, §17.4.49).
+  // w:tblPr (CT_TblPr, §17.4.59), w:tblGrid (CT_TblGrid, §17.4.48), w:gridCol (CT_TblGridCol, §17.4.16).
   const cell = (runs: string) => '<w:tc>' + paragraph(runs) + '</w:tc>';
   const header = '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + cell(text).repeat(2) + '</w:tr>';
   const row = '<w:tr>' + cell('<w:t>' + 'wrapped '.repeat(50) + '</w:t>') + cell(text) + '</w:tr>';
   const pages = layout(
-    '<w:tbl><w:tblGrid><w:gridCol w:w="1700"/><w:gridCol w:w="1700"/></w:tblGrid>' +
+    '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1700"/><w:gridCol w:w="1700"/></w:tblGrid>' +
       header +
       row.repeat(6) +
       '</w:tbl>' +
@@ -240,4 +241,46 @@ test('an empty request for start pages does not visit the layout', () => {
     },
   }));
   expect(paragraphStartPages(pages, new Set()).size).toBe(0);
+});
+
+test('read limits: repeating a known start does not advance after completed IDs expire', () => {
+  const raw = layout(paragraph(br + text).repeat(4));
+  const reader = createLeadingBreakReader(4);
+  let visits = 0;
+  const pages = raw.map((page) => ({
+    ...page,
+    get fragments() {
+      visits++;
+      return page.fragments;
+    },
+  }));
+  const at = { paragraphId: paragraphFragmentsOf(raw[2]!)[0]!.paragraphId, offset: 0 };
+  expect(reader.point(pages, at).offset).toBe(1);
+  expect(visits).toBe(3);
+  expect(reader.point(pages, at).offset).toBe(1);
+  expect(visits).toBe(3);
+  expect(reader.retentionFallbacks).toBe(0);
+});
+
+test('read limits: export visits each page once per batch after cursor overflow', () => {
+  const raw = layout(paragraph(br + text).repeat(12));
+  const reference = fullBreakReference(raw);
+  const reader = createLeadingBreakReader(2);
+  const visits = raw.map(() => 0);
+  const pages = raw.map((page, i) => ({
+    ...page,
+    get fragments() {
+      visits[i]!++;
+      return page.fragments;
+    },
+  }));
+  const points = [...reference.starts.keys()].map((paragraphId) => ({ paragraphId, offset: 0 }));
+  expect(points).toHaveLength(12);
+  for (const pass of [1, 2]) {
+    const resolve = reader.batch(pages);
+    for (const at of [...points, ...points.slice().reverse()])
+      expect(resolve(at)).toEqual(reference.point(at));
+    expect(visits).toEqual(raw.map(() => pass));
+    expect(reader.retentionFallbacks).toBe(1);
+  }
 });

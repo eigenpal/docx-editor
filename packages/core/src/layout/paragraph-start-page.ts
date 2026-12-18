@@ -73,7 +73,13 @@ function weight(state: Cursor) {
 // own text appears later, its text start takes precedence over that target.
 function advance(state: Cursor, pages: Pages, limit: number, requested?: string) {
   const { starts, targets, pending, continuing, completed } = state;
-  if (requested !== undefined && (completed.has(requested) || continuing.has(requested))) return;
+  // A known text start stays final even when we forget completed IDs.
+  // A target in another cell can still be provisional.
+  if (
+    requested !== undefined &&
+    (starts.has(requested) || completed.has(requested) || continuing.has(requested))
+  )
+    return;
   while (state.next < pages.length) {
     const page = pages[state.next++]!;
     const remember = requested !== undefined && state.next < pages.length;
@@ -128,9 +134,9 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
   const recent = createRecentRootCache<Cursor | null>(4);
   const published = new WeakMap<Pages, WeakRefOf<Starts>>();
   let fallbacks = 0;
-  function read(pages: Pages, requested?: string) {
+  function read(pages: Pages, requested?: string, held?: Cursor) {
     const cached = recent.get(pages);
-    const state = cached ?? cursor();
+    const state = held ?? cached ?? cursor();
     if (state.next < pages.length) advance(state, pages, maxEntries, requested);
     if (cached === null) return state;
     if (weight(state) > maxEntries) {
@@ -147,15 +153,25 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
     published.set(pages, weakRefOf(starts));
     return starts;
   }
-  function point(pages: Pages, position: Point): Point {
+  function resolve({ starts, targets }: Cursor, position: Point): Point {
     const { paragraphId, offset } = position;
-    const { starts, targets } = read(pages, paragraphId);
     const start = starts.get(paragraphId);
     if (start) return offset < start.offset ? { paragraphId, offset: start.offset } : position;
     return targets.get(paragraphId) ?? position;
   }
   return {
-    point,
+    point(pages: Pages, position: Point) {
+      return resolve(read(pages, position.paragraphId), position);
+    },
+    // An export may need thousands of destinations. Keep its walk alive for
+    // that batch alone, even when it outgrows the shared retention budget.
+    batch(pages: Pages) {
+      let held: Cursor | undefined;
+      return (position: Point) => {
+        held = read(pages, position.paragraphId, held);
+        return resolve(held, position);
+      };
+    },
     all,
     get retentionFallbacks() {
       return fallbacks;
@@ -164,6 +180,9 @@ export function createLeadingBreakReader(maxEntries = 10_000) {
 }
 
 const reader = createLeadingBreakReader();
+
+/** Resolve positions during a single synchronous export. @internal */
+export const leadingBreakBatch = reader.batch;
 
 /** Count only cursor overflows. Ordinary lookups perform no diagnostic writes. @internal */
 export function leadingBreakFallbacks(): number {
