@@ -3,8 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { create as createFontkitFont, type FontkitCollection, type FontkitFont } from 'fontkit';
+import type { FontkitCollection, FontkitFont } from 'fontkit';
 import type { ExportAdmittedFontFace as PdfAdmittedFont } from '@docx-editor.dev/core/export';
+
+export type OpenFont = typeof import('fontkit').create;
 
 /** Maximum SFNT tables inspected in one face directory. @internal */
 export const MAX_SFNT_TABLES = 4096;
@@ -162,12 +164,13 @@ function collectionFaceOffset(
 }
 
 function collectionFaceSelector(
+  openFont: OpenFont,
   bytes: Uint8Array,
   faceIndex: number
 ): { readonly selector: string } | { readonly reason: string } {
   let opened: FontkitFont | FontkitCollection;
   try {
-    opened = createFontkitFont(Buffer.from(bytes));
+    opened = openFont(Buffer.from(bytes));
   } catch {
     return { reason: 'The admitted font collection could not be opened' };
   }
@@ -196,7 +199,7 @@ function collectionFaceSelector(
   }
   let selected: FontkitFont | null;
   try {
-    selected = createFontkitFont(Buffer.from(bytes), selector);
+    selected = openFont(Buffer.from(bytes), selector);
   } catch {
     return { reason: 'The selected collection face PostScript name did not resolve' };
   }
@@ -207,7 +210,10 @@ function collectionFaceSelector(
 }
 
 /** Decides whether this writer may embed an admitted face, including TTC/OTC selection. @internal */
-export function fontEmbeddingDecision(font: PdfAdmittedFont): FontEmbeddingDecision {
+export function fontEmbeddingDecision(
+  openFont: OpenFont,
+  font: PdfAdmittedFont
+): FontEmbeddingDecision {
   const { bytes, faceIndex } = font;
   if (!isFontCollection(bytes)) {
     if (faceIndex !== 0) {
@@ -222,20 +228,21 @@ export function fontEmbeddingDecision(font: PdfAdmittedFont): FontEmbeddingDecis
   const permission = sfntEmbeddingPermission(bytes, located.offset);
   if (permission.kind === 'refuse') return permission;
 
-  const selected = collectionFaceSelector(bytes, faceIndex);
+  const selected = collectionFaceSelector(openFont, bytes, faceIndex);
   if ('reason' in selected) return refuse(selected.reason);
   return embed(selected.selector);
 }
 
 function openSelectedFace(
+  openFont: OpenFont,
   font: PdfAdmittedFont,
   collectionSelector: string | null
 ): FontkitFont | 'unreadable' {
   try {
     const opened =
       collectionSelector === null
-        ? createFontkitFont(Buffer.from(font.bytes))
-        : createFontkitFont(Buffer.from(font.bytes), collectionSelector);
+        ? openFont(Buffer.from(font.bytes))
+        : openFont(Buffer.from(font.bytes), collectionSelector);
     return isFontkitFont(opened) ? opened : 'unreadable';
   } catch {
     return 'unreadable';
@@ -244,13 +251,14 @@ function openSelectedFace(
 
 /** Opens the selected admitted face for cmap coverage checks. @internal */
 export function embeddedFaceCmap(
+  openFont: OpenFont,
   font: PdfAdmittedFont,
   collectionSelector: string | null,
   cache: EmbeddedCmapCache
 ): FontkitFont | 'unreadable' {
   const cached = cache.get(font.identity);
   if (cached) return cached;
-  const cmap = openSelectedFace(font, collectionSelector);
+  const cmap = openSelectedFace(openFont, font, collectionSelector);
   cache.set(font.identity, cmap);
   return cmap;
 }

@@ -40,6 +40,7 @@ import { tabLeaderOperators, type RepeatedGlyph } from './tab-leader.ts';
 import { frameGridInset, paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { RtlTextSequence, rightToLeftOnly, visualLigatureText } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
+import type { OpenFont } from './pdf-font-embedding.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
 
 export { paintedBaselineFromTop, snapToGrid } from './baseline-grid.ts';
@@ -82,6 +83,7 @@ export class TextWriter {
   private readonly refused = new Map<string, string>();
   private readonly variableFaces = new Set<string>();
   constructor(
+    private readonly openFont: OpenFont,
     readonly doc: PDFDocument,
     readonly session: FontBackedExportCapabilities,
     readonly work: Work,
@@ -975,7 +977,13 @@ export class TextWriter {
         const admitted = this.session.admittedFontFace(font.request);
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
-        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, font.substitution);
+        face = new EmbeddedFace(
+          this.openFont,
+          this.doc,
+          admitted,
+          this.faces.size + 1,
+          font.substitution
+        );
         if (face.variable) this.variableFaces.add(font.identity);
         this.faces.set(face.variable ? instanceKey : key, face);
       }

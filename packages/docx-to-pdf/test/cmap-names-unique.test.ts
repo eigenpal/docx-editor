@@ -32,7 +32,7 @@ async function exportFaces(
   const work = new Work(new AbortController().signal);
   const subsetTags = new Set<string>();
   for (const [index, count] of glyphCounts.entries()) {
-    const face = new EmbeddedFace(doc, admitted, faceIndex(index));
+    const face = new EmbeddedFace(create, doc, admitted, faceIndex(index));
     for (let glyph = 1; glyph <= count; glyph++) face.encode(glyph, 'a');
     await face.finish(work, subsetTags);
     const font = doc.context.lookup(face.ref, PDFDict);

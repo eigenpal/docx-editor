@@ -3,7 +3,6 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { create as openFont } from 'fontkit';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { URL as NodeURL } from 'node:url';
@@ -567,7 +566,10 @@ export function installedFontResolver(
             try {
               const file = await fontFiles.read(join(root, filename), signal);
               // A collection is opened once per file to find the face by its name.
-              const faceIndex = filename.toLowerCase().endsWith('.ttc')
+              const openFont = filename.toLowerCase().endsWith('.ttc')
+                ? (await import('fontkit')).create
+                : undefined;
+              const faceIndex = openFont
                 ? derivedOnce(file, `face:${family}:${faceBold}:${faceItalic}`, () => {
                     const collection = openFont(Buffer.from(file.bytes));
                     return 'fonts' in collection

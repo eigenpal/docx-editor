@@ -4,6 +4,8 @@ Import conversion functions, error classes, font helpers, and result types from 
 
 ## Convert a document
 
+Use ES modules or CommonJS on the supported Node.js versions. Both formats support direct conversion and worker pools.
+
 `exportPdf(source, options?)` returns `Promise<PdfExportResult>`. Pass DOCX bytes as a `Uint8Array` or Node.js `Buffer`. Read files before conversion; the function does not accept paths, URLs, streams, or live editor views. The function preserves the source and releases its document session after success or failure.
 
 Use Node.js 20.16.0 or later in the 20.x release line, or Node.js 22.3.0 or later. The converter needs WebAssembly and access to its packaged font files. Browser and Edge runtimes are not supported.

@@ -8,6 +8,8 @@ Import functions, error classes, font helpers, and types from `@docx-editor.dev/
 
 ## Convert a document
 
+Use ES modules or CommonJS on the supported Node.js versions. Both formats support direct conversion and worker pools.
+
 `exportPdf(source, options?)` returns `Promise<PdfExportResult>`. The following example converts bytes and handles expected refusals; `docxBytes` and `savePdf` belong to your application:
 
 ```ts

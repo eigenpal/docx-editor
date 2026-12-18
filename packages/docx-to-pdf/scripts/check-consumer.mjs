@@ -24,6 +24,16 @@ function run(command, args, cwd = consumer) {
     throw new Error(`${command} failed: ${result.error ?? result.stderr}\n${result.stdout}`);
   return result.stdout;
 }
+function runConsumer(script) {
+  // Keep the CommonJS entry usable on the minimum Node.js versions. Recent Node.js
+  // versions can hide a require() of an ES module by loading it synchronously.
+  const flags =
+    script.endsWith('.cjs') &&
+    process.allowedNodeEnvironmentFlags.has('--no-experimental-require-module')
+      ? ['--no-experimental-require-module']
+      : [];
+  process.stdout.write(run('node', [...flags, script]));
+}
 try {
   mkdirSync(packs);
   mkdirSync(consumer);
@@ -86,6 +96,13 @@ try {
     ...tarballs,
     '@types/node@22',
   ]);
+  // Keep the guard even on runtimes without --no-experimental-require-module.
+  const cjs = path.join(consumer, 'node_modules/@docx-editor.dev/docx-to-pdf/dist/index.cjs');
+  assert.doesNotMatch(
+    readFileSync(cjs, 'utf8'),
+    /\brequire\(\s*['"]fontkit['"]\s*\)/,
+    'Node.js 20.16 and 22.3 cannot load the ES module fontkit through require()'
+  );
   const files = {
     '[Content_Types].xml':
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>',
@@ -185,7 +202,7 @@ void main().catch((error: unknown) => { console.error(error); process.exitCode =
       '-p',
       `tsconfig.${extension}.json`,
     ]);
-    process.stdout.write(run('node', [`out/convert.${extension === 'mts' ? 'mjs' : 'cjs'}`]));
+    runConsumer(`out/convert.${extension === 'mts' ? 'mjs' : 'cjs'}`);
   }
   // CJK text, from both module systems: without the optional font package, then with it.
   const cjk = (installed) => `
@@ -240,7 +257,7 @@ async function main(pdf) {
       path.join(consumer, 'cjk.mjs'),
       `import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n${cjk(installed)}await main(await import('@docx-editor.dev/docx-to-pdf'));\nconsole.log('Packed PDF CJK (esm, installed: ${installed}) passed');`
     );
-    for (const script of ['cjk.cjs', 'cjk.mjs']) process.stdout.write(run('node', [script]));
+    for (const script of ['cjk.cjs', 'cjk.mjs']) runConsumer(script);
   }
   // A Next.js route set up as docs/integrations.md says: the converter external, built by
   // Turbopack (the default) and webpack, then served, with one conversion direct and one through
