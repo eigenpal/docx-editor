@@ -35,6 +35,14 @@ Add optional packages as your app needs them:
 | `@docx-editor.dev/pro` | Tracked changes, comments, custom nodes, and [browser spellcheck](/docs/2.x/pro/spellcheck) | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
 | `@docx-editor.dev/editor-api` | Edit documents on a server or in an open editor with a supported subset of Office.js. Install with `@docx-editor.dev/core`. | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
 
+## Upgrade to 2.46
+
+Update the editor packages in each installation together. Keep the adapter, `@docx-editor.dev/core`, and `@docx-editor.dev/pro` on the same minor version.
+
+**Version 2.46 uses collaboration format `1.6.6.2`.** [Check the room format](/docs/2.x/pro/collaboration-versions#check-an-upgrade-before-deployment) before you deploy. For automatic migration from `1.5.5.1`, deploy the `2.45.1` bridge to clients, servers, and workers first. Verify the last edits and backups before you [upgrade rooms to 1.6.6.2](/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). Ordinary DOCX files need no migration.
+
+For standalone Next.js deployments with `@docx-editor.dev/fonts-cjk`, [include the font package in the PDF route](/docs/2.x/export/pdf/integrations#deploy-with-nextjs).
+
 ## Upgrade from 2.44
 
 - The base font package excludes the color and monochrome emoji fonts. To keep emoji coverage, [load the fonts in the editor](/docs/2.x/guides/fonts#load-emoji-fonts-on-demand) and [prepare them for PDF export](/docs/2.x/export/pdf/fonts#save-emoji-fonts-for-pdf-export). Include the separate emoji notices when you distribute these fonts.
