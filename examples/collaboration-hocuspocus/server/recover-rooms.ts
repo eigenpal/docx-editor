@@ -54,7 +54,7 @@ export async function finishRecovery(
       await delay(100);
     }
     // A missing participant can keep the reconnect window open until the deadline.
-    // Allow a late sync to finish. Two attempts leave 10 s for shutdown under the
+    // Allow a late sync to finish. Two attempts leave 10 s for startup and shutdown under the
     // parent's 120 s limit. Never accept a smaller set after a lost connection.
     const drain = () => extension.drain({ timeoutMs: 10_000 });
     const first = await drain();
@@ -62,9 +62,15 @@ export async function finishRecovery(
     if (result.unsupported || result.asked !== first.asked || result.answered !== result.asked)
       throw new Error('Incomplete recovery drain');
     commit = rooms.prepareRecovery(result.asked);
-  } finally {
+  } catch (error) {
     // Flush accepted edits even if the room must stay on the previous format.
-    await server.destroy();
+    try {
+      await server.destroy();
+    } catch (shutdownError) {
+      throw new AggregateError([error, shutdownError], 'Room recovery and shutdown failed');
+    }
+    throw error;
   }
+  await server.destroy();
   commit();
 }

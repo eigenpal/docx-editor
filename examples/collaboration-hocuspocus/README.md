@@ -145,7 +145,7 @@ The first command uses temporary SQLite storage. The second loads your test modu
 Use this optional example for a replacement deployment on one host. It requires Node.js 22.18 or later and a persistent local disk. Do not share SQLite over a network filesystem.
 
 1. Set `COLLAB_SQLITE_PATH` to the same absolute database path in both installations. Create the parent directory first. The database starts empty. It does not import rooms from the file example.
-2. Deploy the bridge server and client before changing formats. Use this example’s [recovery script](server/recover-rooms.ts) in the bridge installation. Keep the bridge SDK, room format, and other dependencies in place.
+2. Deploy the bridge server and client before changing formats. Use this example’s [recovery script](server/recover-rooms.ts) with the `2.45.0` or `2.45.1` bridge. Keep the bridge SDK, room format, and other dependencies in place.
 3. Stop the previous server. On the replacement, set `COLLAB_PREVIOUS_SERVER` to the absolute path of the previous `server/server.ts`. Use a trusted, read-only installation. The previous server inherits the port, credentials, and process environment.
 4. Start the replacement. Route reconnects to the same address during recovery. Allow more than 120 seconds for startup.
 

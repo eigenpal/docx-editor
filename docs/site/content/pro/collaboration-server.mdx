@@ -132,7 +132,7 @@ The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examp
 
 The SQLite example supports one previous format per recovery run. If the database has several pending formats, restore each with its matching build before you continue.
 
-Recovery runs in the previous installation. To use the longer drain, update its `server/recover-rooms.ts` before deployment. Keep the bridge SDK and its room format. Updating only the replacement leaves the original drain behavior in place.
+Recovery runs in the previous installation. To use the longer drain, update its `server/recover-rooms.ts` before deployment. The script supports the `2.45.0` and `2.45.1` bridges. Keep the bridge SDK and its room format. Updating only the replacement leaves the original drain behavior in place.
 
 The example waits up to 90 seconds for reconnects. It allows 10 seconds for replies and retries once if replies are missing. A different connection count, an unsupported client, or another incomplete drain stops recovery. The parent stops the recovery server after 120 seconds.
 
