@@ -1272,6 +1272,7 @@ export function mountPaginatedSurface(
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
+    notifyAfter: hostNotifications,
     measurer: () => measurer,
     now,
     styleCascade,

@@ -1,0 +1,226 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, expect, test } from 'bun:test';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { createDocxEditor } from '../docx-editor.ts';
+import { docx, paragraph } from './paginated-surface-fixtures.ts';
+
+const source = docx(
+  Array.from({ length: 4096 }, (_, index) => paragraph('Line' + index)).join('') + '<w:sectPr/>'
+);
+let editor: ReturnType<typeof createDocxEditor>;
+let scroller: HTMLElement;
+
+function open() {
+  scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
+  const container = document.createElement('div');
+  scroller.append(container);
+  document.body.append(scroller);
+  editor = createDocxEditor({ container, document: source, fonts: [] });
+  editor.exec({ type: 'setEditingMode', mode: 'edit' });
+  const surface = editor.surface!;
+  surface.flushPendingInput();
+  const key = (key: string) => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      ctrlKey: key.length === 1,
+      bubbles: true,
+      cancelable: true,
+    });
+    container.querySelector('.docx-pages')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  };
+  const type = (data: string) => {
+    const event = new InputEvent('beforeinput', {
+      data,
+      inputType: 'insertText',
+      bubbles: true,
+      cancelable: true,
+    });
+    container.querySelector('.docx-pages')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  };
+  key('a');
+  key('b');
+  expect(surface.session.packageRevision()).toBe(0);
+  return { surface, session: surface.session, key, type };
+}
+
+afterEach(() => {
+  editor.destroy();
+  scroller.remove();
+});
+
+for (const settle of [false, true]) {
+  test('Redo of Backspace ignores Select All after Undo, prior input published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('Backspace');
+    key('z');
+    key('a');
+    if (settle) surface.flushPendingInput();
+    key('y');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('AB');
+    surface.undo();
+    expect(session.bodyText()).toBe('ABC');
+    surface.redo();
+    expect(session.bodyText()).toBe('AB');
+  });
+
+  test('two Redos retain the original split after a move, prior input published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('Enter');
+    type('DEF');
+    key('z');
+    key('z');
+    key('ArrowLeft');
+    if (settle) surface.flushPendingInput();
+    key('y');
+    key('y');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('ABC\nDEF');
+  });
+
+  test('Redo restores the caret at the split, later navigation published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('Enter');
+    type('DEF');
+    key('z');
+    key('ArrowLeft');
+    key('z');
+    key('y');
+    if (settle) surface.flushPendingInput();
+    type('N');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('ABC\nN');
+  });
+
+  test('Redo preserves the move before a later edit, split published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('Enter');
+    key('ArrowLeft');
+    type('N');
+    key('z');
+    key('z');
+    key('y');
+    key('ArrowLeft');
+    key('ArrowLeft');
+    if (settle) surface.flushPendingInput();
+    key('y');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('ABCN\n');
+  });
+}
+
+test('the next word toggle reads the caret after the queued replacement and move', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('ArrowLeft');
+  key('b');
+  type('Z');
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABZC');
+  expect(serializeOoxmlPart(session.part())).toContain('<w:b w:val="0"/>');
+});
+
+for (const revision of [1, 2]) {
+  test(
+    'a change listener at revision ' + revision + ' cannot redirect earlier typing',
+    async () => {
+      const { surface, session, key, type } = open();
+      let called = false;
+      editor.on('change', () => {
+        if (called || session.packageRevision() !== revision) return;
+        called = true;
+        editor.exec({ type: 'selectAll' });
+      });
+      key('ArrowLeft');
+      type('Z');
+      key('Enter');
+      type('more');
+      const saved = editor.save();
+      surface.flushPendingInput();
+      expect(called).toBe(true);
+      const reopened = createDocxEditor({ document: await saved, fonts: [] });
+      const target = document.createElement('div');
+      scroller.append(target);
+      try {
+        reopened.attach(target);
+        reopened.exec({ type: 'setEditingMode', mode: 'edit' });
+        const result = reopened.surface!.session;
+        expect(result.paragraphIds()).toHaveLength(4097);
+        expect(result.bodyText().startsWith('Z\nmoreLine0\nLine1')).toBe(true);
+        expect(result.bodyText().endsWith('Line4095')).toBe(true);
+      } finally {
+        reopened.destroy();
+      }
+    }
+  );
+}
+
+for (const command of ['insertText', 'undo'] as const) {
+  test(
+    'an editor change listener can ' + command + ' only after earlier typing and Save',
+    async () => {
+      const { surface, session, key, type } = open();
+      let called = false;
+      editor.on('change', () => {
+        if (called) return;
+        called = true;
+        const result =
+          command === 'insertText'
+            ? editor.exec({ type: 'insertText', text: '!' })
+            : editor.exec({ type: 'undo' });
+        expect(result).toMatchObject({ ok: true, changed: true });
+      });
+      type('ABC');
+      key('Enter');
+      type('DEF');
+      const saved = editor.save();
+      surface.flushPendingInput();
+      expect(called).toBe(true);
+      expect(session.bodyText()).toBe(command === 'insertText' ? 'ABC\nDEF!' : 'ABC\n');
+      const target = document.createElement('div');
+      scroller.append(target);
+      const reopened = createDocxEditor({ container: target, document: await saved, fonts: [] });
+      try {
+        reopened.exec({ type: 'setEditingMode', mode: 'edit' });
+        expect(reopened.surface!.session.bodyText()).toBe('ABC\nDEF');
+      } finally {
+        reopened.destroy();
+      }
+    }
+  );
+}
+
+test('Redo keeps moves made before a split and drops only the moves after Undo', () => {
+  const { surface, session, key, type } = open();
+  type('ABCD');
+  key('ArrowLeft');
+  key('Enter');
+  key('z');
+  key('ArrowLeft');
+  key('y');
+  type('X');
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABC\nXD');
+});
+
+test('typing after Undo uses the new selection and cancels the queued Redo', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('Backspace');
+  key('z');
+  key('a');
+  type('next');
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('next');
+  expect(surface.state().canRedo).toBe(false);
+});

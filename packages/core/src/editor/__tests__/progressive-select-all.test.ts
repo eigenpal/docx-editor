@@ -188,3 +188,34 @@ test('copy shows nonbreaking and optional hyphens consistently during and after 
   completeProgressiveOpen(surface);
   expect(surface.copyFlavours().text).toBe(early.text);
 });
+
+test('copy while opening joins paragraphs with a deleted paragraph mark', () => {
+  open(
+    'Last',
+    '<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"/></w:rPr></w:pPr>' +
+      '<w:r><w:t>Joined</w:t></w:r></w:p><w:p><w:r><w:t>Words</w:t></w:r></w:p>'
+  );
+  const early = surface.copyFlavours();
+  completeProgressiveOpen(surface);
+  surface.selectAll();
+  const late = surface.copyFlavours();
+  expect(late.text).toEndWith('JoinedWords\nLast');
+  expect(early.text).toBe(late.text);
+});
+
+test('copy while opening omits an optional hyphen beside a REF field', () => {
+  open(
+    'Last',
+    '<w:p><w:bookmarkStart w:id="1" w:name="target"/><w:r><w:t>Source</w:t></w:r>' +
+      '<w:bookmarkEnd w:id="1"/></w:p><w:p><w:r><w:t>A</w:t><w:softHyphen/><w:t>B</w:t></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> REF target </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Source</w:t></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+  );
+  const early = surface.copyFlavours();
+  completeProgressiveOpen(surface);
+  surface.selectAll();
+  const late = surface.copyFlavours();
+  expect(late.text).toEndWith('Source\nABSource\nLast');
+  expect(early.text).toBe(late.text);
+});

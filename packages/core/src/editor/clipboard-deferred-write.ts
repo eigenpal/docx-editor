@@ -187,7 +187,11 @@ function plainHtmlOf(text: string): string {
  * Put `text` on the clipboard of `view` at once, for a copy command whose HTML comes later.
  * The window remembers it when it lands; a refused write forgets the previous copy.
  */
-export function writeClipboardPlainFirst(view: Window, text: string): void {
+export function writeClipboardPlainFirst(
+  view: Window,
+  flavours: Pick<CopyFlavours, 'text' | 'html'>
+): void {
+  const { text } = flavours;
   const clipboard = view.navigator?.clipboard;
   if (!clipboard?.writeText) {
     forgetEditorCopy(view);
@@ -199,8 +203,10 @@ export function writeClipboardPlainFirst(view: Window, text: string): void {
       () => {
         // Remember the text only while its copy is still pending: a newer action, or the
         // write of both flavours, owns the clipboard otherwise.
+        // The pending copy has no HTML. Preserve its window-local identity
+        // for an immediate native Paste, as on a copy or cut event.
         if (copy && pendingCopies.get(view) === copy)
-          rememberEditorCopy(view, { text, html: null });
+          rememberEditorCopy(view, flavours.html ? { text, html: null } : flavours);
       },
       () => forgetEditorCopy(view)
     );

@@ -123,7 +123,7 @@ export function writeClipboardFlavours(
   view?: Window
 ): void {
   if (flavours.pendingHtml && view) {
-    writeClipboardPlainFirst(view, flavours.text);
+    writeClipboardPlainFirst(view, flavours);
     writeDeferredClipboardHtml(view, flavours.text, flavours.pendingHtml, { textWhenNoHtml: true });
     return;
   }

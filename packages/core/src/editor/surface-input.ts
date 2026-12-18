@@ -747,9 +747,10 @@ export function createBeforeInputHandler(
       // lanes. A drop's `text/html` is read for its visible text and nothing else.
       const dropped = dataTransferText(event);
       // A quoted paste is a paste: with a drawing selected it goes where every paste goes.
-      if (dropped && event.inputType === 'insertFromPasteAsQuotation')
+      if (dropped && event.inputType === 'insertFromPasteAsQuotation') {
+        surface.armForcePlainPaste();
         surface.pasteRich(dropped, null);
-      else if (dropped) hooks.insertPlainText(dropped);
+      } else if (dropped) hooks.insertPlainText(dropped);
       return;
     }
     if (event.inputType === 'insertParagraph') {

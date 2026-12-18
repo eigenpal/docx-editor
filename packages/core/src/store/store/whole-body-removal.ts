@@ -496,8 +496,14 @@ function* clearedCells(
   return cleared;
 }
 
-export function removeBodyInterior(...args: Parameters<typeof removeBodyInteriorSteps>) {
-  const steps = removeBodyInteriorSteps(...args);
+export function removeBodyInterior(
+  part: OoxmlPart,
+  from: Position,
+  to: Position,
+  visibleLength: (id: string) => number,
+  visible?: ReadonlyMap<string, number>
+) {
+  const steps = removeBodyInteriorSteps(part, from, to, visibleLength, visible);
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;

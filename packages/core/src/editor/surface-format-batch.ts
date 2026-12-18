@@ -85,6 +85,7 @@ interface Host {
   styleCascade(): StyleCascadeTable | undefined;
   selection(): SemanticSelection;
   select(next: SemanticSelection): void;
+  notifyAfter(run: () => void): void;
   layout(): SemanticLayout;
   preview(part: OoxmlPart): SemanticLayout;
   paint(follow?: boolean): void;
@@ -227,7 +228,6 @@ export function createFormatBatch(host: Host) {
   }
   const earlierInput: Input[] = [];
   const redoInputs: Input[] = [];
-  let redoSelection: SemanticSelection | undefined;
   // Save and Copy own the revision at the instant they were pressed.
   // Show Undo immediately, but run the history step after those readers
   // have captured their package. Later saves then see the undo result.
@@ -247,19 +247,42 @@ export function createFormatBatch(host: Host) {
   // pending format may publish before redo. Follow its resulting package.
   let redoBase: OoxmlPackage | undefined;
   function clearRedo() {
-    redoBase = redoSelection = undefined;
+    redoBase = undefined;
     redoInputs.length = undone.length = 0;
   }
   let replayTail: string | undefined;
-  function replay(pending: Input) {
-    replayTail = pending.tailStart;
+  function replay(step: Input, next?: Input) {
+    // Change listeners may move the selection after each publication.
+    // Restore the accepted target and bind the next edit to the real w:p
+    // (CT_P, §17.3.1.22) before listeners can change it again.
+    const target = step.target ?? step.before;
+    if (!selectionsEqual(target, host.selection())) host.select(target);
+    if (!selectionsEqual(target, host.selection())) {
+      cancel();
+      host.stale();
+      return;
+    }
+    replayTail = step.tailStart;
     // The following press can arrive before pagination has produced the
     // preceding split's layout. Undo must move to that exact suffix.
     if (replayTail) remember(session.currentPackage(), host.layout());
     try {
-      if (pending.action) pending.action.replay();
-      else host.replace(pending.text);
-      for (const move of pending.moves) move();
+      if (step.action) step.action.replay();
+      else host.replace(step.text);
+      // A later Redo needs its original target even if the user moved
+      // elsewhere after Undo. Resolve it against the real split ids.
+      const original = next?.previous?.moves;
+      if (next && original && !original.every((move, i) => move === step.moves[i])) {
+        const after = host.selection();
+        for (const move of original) move();
+        next.target = host.selection();
+        host.select(after);
+      }
+      const boundary = original?.length ?? step.moves.length;
+      for (let i = 0; i <= step.moves.length; i++) {
+        if (next && !next.target && i === boundary) next.target = host.selection();
+        step.moves[i]?.();
+      }
     } finally {
       replayTail = undefined;
     }
@@ -506,20 +529,41 @@ export function createFormatBatch(host: Host) {
     captures.follow(pendingUndo ?? input);
     setBusy(pending());
     const before = session.packageRevision();
-    deliver(() => replay(step));
+    deliver(() => replay(step, earlierInput[0] ?? input ?? redoInputs.at(-1)));
     finishCapture(step, session.packageRevision() !== before);
     revision = session.packageRevision();
-    if (!input && redoInputs.length) {
-      // A split or a paste mints real ids only in the live part.
-      redoSelection = host.selection();
-      redoBase = session.currentPackage();
-    }
+    if (!input && redoInputs.length) redoBase = session.currentPackage();
+  }
+
+  // A listener can issue a synchronous command. Deliver notifications
+  // only after the step has recorded its revision, captured earlier saves
+  // and released the guard. The command can then flush the remaining
+  // input in order, even while the outer scheduler still has time left.
+  function advance(deadline: number) {
+    const job = jobs[0];
+    if (!job) return withFieldResultsMode(inputMode, replayNext);
+    const work = (job.work ??= prepare(job));
+    withFieldResultsMode(job.mode, () => {
+      do {
+        if (work.next().done) return;
+      } while (host.now() < deadline);
+    });
+  }
+
+  function publish(action: () => void) {
+    host.notifyAfter(() => {
+      driving = true;
+      try {
+        action();
+      } finally {
+        driving = false;
+      }
+    });
   }
 
   function drive(deadline: number) {
     if (driving || !pending()) return;
     scheduled = undefined;
-    driving = true;
     try {
       do {
         if (session.packageRevision() !== revision) {
@@ -528,17 +572,17 @@ export function createFormatBatch(host: Host) {
           host.paint();
           return;
         }
-        const job = jobs[0];
-        if (!job) {
-          withFieldResultsMode(inputMode, replayNext);
-          continue;
+        let completed = false;
+        const error = errorOf(() =>
+          publish(() => {
+            advance(deadline);
+            completed = true;
+          })
+        );
+        if (error) {
+          if (!completed) throw error.value;
+          hold(error);
         }
-        const work = (job.work ??= prepare(job));
-        withFieldResultsMode(job.mode, () => {
-          do {
-            if (work.next().done) return;
-          } while (host.now() < deadline);
-        });
       } while (pending() && host.now() < deadline);
       schedule();
     } catch (error) {
@@ -546,7 +590,6 @@ export function createFormatBatch(host: Host) {
       host.paint();
       throw error;
     } finally {
-      driving = false;
       if (!pending() && held) {
         const first = held;
         held = undefined;
@@ -726,6 +769,8 @@ export function createFormatBatch(host: Host) {
       ...next,
       moves: [],
       before,
+      after: next.caret,
+      previous: previous ? { caret: previous.caret, moves: previous.moves.slice() } : undefined,
       text,
       action,
       layout,
@@ -871,7 +916,8 @@ export function createFormatBatch(host: Host) {
         }
         redoBase = session.currentPackage();
         if (input) {
-          redoInputs.push(input);
+          // Redo restores the result of the edit, without later movement.
+          redoInputs.push({ ...input, caret: input.after, moves: [] });
           input = earlierInput.pop();
         } else {
           undone.push(jobs.pop()!);
@@ -885,21 +931,22 @@ export function createFormatBatch(host: Host) {
           jobs.push(job);
         } else {
           const pending = redoInputs.pop()!;
-          host.select(redoSelection ?? pending.before);
           if (!jobs.length) {
-            driving = true;
-            try {
-              replay(pending);
-              if (redoInputs.length) {
-                redoSelection = host.selection();
-                redoBase = session.currentPackage();
-              } else clearRedo();
-            } finally {
-              driving = false;
-            }
+            publish(() => {
+              replay(pending, redoInputs.at(-1));
+              if (redoInputs.length) redoBase = session.currentPackage();
+              else clearRedo();
+            });
             return true;
           }
-          if (input) earlierInput.push(input);
+          host.select(pending.before);
+          if (input) {
+            if (pending.previous) {
+              input.moves = pending.previous.moves.slice();
+              input.caret = pending.previous.caret;
+            }
+            earlierInput.push(input);
+          }
           input = pending;
         }
         if (!undone.length && !redoInputs.length) clearRedo();

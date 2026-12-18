@@ -771,6 +771,9 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     toggleRunProperty(localName, attributes) {
       const refused = refuseRunFormat();
       if (refused) return refused;
+      // Resolving a run range can commit pending typing and caret moves.
+      // Read the w:rPr (CT_RPr, §17.3.2.28) at that resulting selection.
+      const { from, to } = orderedRange('run');
       const cells = deps.selectedCells?.();
       // The VALUE this press means, for a property whose on-state is one member of an
       // enumeration rather than a boolean: `w:vertAlign` carries superscript AND subscript,
@@ -779,7 +782,6 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // The document answers from the same selection the toolbar reads, so a press after a
       // note reference toggles the face typing takes there, not the reference's face.
       const read = formattingSelection(selectionNow.value);
-      const { from, to } = orderedRange('run');
       // Inside a word the press formats the whole word, but the caret answers for its state,
       // as the toolbar shows it: in a partly bold word, a press after a bold letter turns bold
       // off for the whole word, and a press after a plain letter turns it on.

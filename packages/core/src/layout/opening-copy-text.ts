@@ -17,11 +17,22 @@ import { storyBlocks } from './story-roots.ts';
 
 // w:vanish (CT_OnOff, §17.3.2.41) may come from a style or from a run.
 // w:specVanish (CT_OnOff, §17.3.2.36) can hide a paragraph mark.
-function hidden(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    (node.localName === 'vanish' || node.localName === 'specVanish' || node.children.some(hidden))
-  );
+// A revised paragraph mark can join lines in the selected review view.
+// w:del, w:ins, w:moveFrom, w:moveTo (CT_TrackChange, §§17.13.5.15,
+// 17.13.5.20, 17.13.5.21, 17.13.5.26) need the settled projection.
+function needsProjection(node: OoxmlNode): boolean {
+  if (node.kind === 'textValue') return false;
+  switch (node.localName) {
+    case 'vanish':
+    case 'specVanish':
+    case 'del':
+    case 'ins':
+    case 'moveFrom':
+    case 'moveTo':
+      return true;
+    default:
+      return node.children.some(needsProjection);
+  }
 }
 
 // Only plain REF (§17.16.5.51) is independent of page placement. Join
@@ -33,6 +44,10 @@ function plainReferences(paragraph: OoxmlElement): boolean {
   for (const run of paragraph.children) {
     if (run.kind !== 'run') continue;
     for (const child of run.children) {
+      // Field display pieces include optional hyphens as U+00AD. The
+      // complete reader distinguishes w:softHyphen (CT_Empty, §17.3.3.29)
+      // from a literal character in w:t (CT_Text, §17.3.3.31).
+      if (child.localName === 'softHyphen') return false;
       if (child.kind === 'instrText') {
         if (code === null || result) return false;
         code += instrTextValue(child);
@@ -58,7 +73,7 @@ export function openingCopyText(
   styles: OoxmlPart | undefined,
   session: LayoutSession
 ) {
-  if (styles && hidden(styles.root)) return null;
+  if (styles && needsProjection(styles.root)) return null;
   const blocks = storyBlocks(part);
   // A continuation w:tc (CT_Tc, §17.4.65) under w:vMerge (CT_VMerge,
   // §17.4.84) contributes no paragraphs to the displayed story.
@@ -70,13 +85,12 @@ export function openingCopyText(
     let text = '';
     let field = false;
     for (const run of paragraph.children) {
-      if (run.kind === 'paragraphProperties' && hidden(run)) return null;
+      if (run.kind === 'paragraphProperties' && needsProjection(run)) return null;
       if (run.kind !== 'run') continue;
       for (const child of run.children) {
         if (child.kind === 'runProperties') {
-          if (hidden(child)) return null;
+          if (needsProjection(child)) return null;
         } else if (child.kind === 'fldChar' || child.kind === 'instrText') field = true;
-        // Omit w:softHyphen (CT_Empty, §17.3.3.29) from the plain flavour.
         // Copy the display text for w:noBreakHyphen and w:softHyphen
         // (CT_Empty, ECMA-376 Part 1 §§17.3.3.18, 17.3.3.29).
         else text += visibleHyphenText(child) ?? modelTextOfRunChild(child);

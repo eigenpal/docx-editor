@@ -46,6 +46,12 @@ function docx(paragraphs: number): Uint8Array {
   });
 }
 
+function longTableDocument() {
+  const paragraph = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
+  const table = '<w:tbl><w:tr><w:tc>' + paragraph + '</w:tc></w:tr></w:tbl>';
+  return docxOf(paragraph.repeat(DEFERRED_COPY_PARAGRAPHS) + table + '<w:p/><w:sectPr/>');
+}
+
 /** A cut's HTML without the id that links it to its paste (`clipboard-cut-link.ts`). */
 const withoutCutId = (html: string): string => html.replace(/ ?data-docx-cut="[^"]*" ?/, ' ');
 
@@ -168,12 +174,7 @@ describe('a large copy', () => {
   // the platform has only received the immediate plain flavour.
   function copyTable(cut = false) {
     surface.destroy();
-    const paragraph = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
-    const table = '<w:tbl><w:tr><w:tc>' + paragraph + '</w:tc></w:tr></w:tbl>';
-    const opened = mountPaginatedSurface(
-      container,
-      docxOf(paragraph.repeat(DEFERRED_COPY_PARAGRAPHS) + table + '<w:p/><w:sectPr/>')
-    );
+    const opened = mountPaginatedSurface(container, longTableDocument());
     if (!opened.ok) throw new Error(opened.reason);
     surface = opened.surface;
     surface.selectAll();
@@ -354,9 +355,9 @@ describe('the copy command over a large selection', () => {
   let editor: ReturnType<typeof createDocxEditor>;
   let host: HTMLElement;
   let stub: ReturnType<typeof stubClipboard>;
-  const open = (refuse = false): void => {
+  const open = (refuse = false, documentBytes = docx(DEFERRED_COPY_PARAGRAPHS + 50)): void => {
     stub = stubClipboard({ refuse });
-    editor = createDocxEditor({ document: docx(DEFERRED_COPY_PARAGRAPHS + 50) });
+    editor = createDocxEditor({ document: documentBytes });
     host = document.createElement('div');
     document.body.append(host);
     editor.attach(host);
@@ -367,6 +368,42 @@ describe('the copy command over a large selection', () => {
     host.remove();
     stub.restore();
   });
+
+  for (const action of ['copy', 'cut'] as const) {
+    for (const type of ['pasteWithoutFormatting', 'paste'] as const) {
+      test(`text-only ${type} after a ${action} event ignores pending rich data`, async () => {
+        open(false, longTableDocument());
+        const surface = editor.surface!;
+        const { event, data } = copyEvent(host);
+        Object.defineProperty(event, 'type', { value: action });
+        const handlers = createClipboardHandlers(surface);
+        if (action === 'cut') handlers.onCut(event);
+        else handlers.onCopy(event);
+        const text = data.get('text/plain')!;
+        expect(text).toContain('Line');
+        expect(editor.exec({ type, text })).toMatchObject({ ok: true, changed: true });
+        expect(surface.session.bodyText()).toContain('Line');
+        const body = surface.session.part().root.children.find((c) => c.kind === 'body');
+        expect(body?.children.some((c) => c.kind === 'table')).toBe(false);
+        await nextTask();
+        await stub.written[0]?.result;
+      });
+    }
+
+    test(`a paste event after the ${action} command keeps the local table before HTML is ready`, async () => {
+      open(false, longTableDocument());
+      const surface = editor.surface!;
+      const before = surface.session.part();
+      expect(editor.exec({ type: action }).ok).toBe(true);
+      await Promise.resolve();
+      const text = stub.plain[0]!;
+      expect(text).toContain('Line');
+      expect(rememberedEditorCopy(host)).toEqual({ text, html: null });
+      expect(surface.pasteRich(text, null)).toBe(true);
+      expect(surface.session.part()).toBe(before);
+      await stub.written[0]?.result;
+    });
+  }
 
   test('writes plain text at once and both flavours when the HTML is built', async () => {
     open();

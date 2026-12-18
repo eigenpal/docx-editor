@@ -39,9 +39,19 @@ interface Preview {
 }
 
 export interface Input extends Preview {
+  /** Live selection before the first edit. Later edits can have provisional ids. */
   readonly before: SemanticSelection;
+  /** Caret immediately after the edit, before any navigation. */
+  readonly after: SemanticSelection;
+  /** Cursor on the preceding preview when this edit was accepted. */
+  readonly previous?: {
+    readonly caret: SemanticSelection;
+    readonly moves: readonly (() => void)[];
+  };
+  /** Real selection after that preview lands, including ids created by a split. */
+  target?: SemanticSelection;
   caret: SemanticSelection;
-  readonly moves: (() => void)[];
+  moves: (() => void)[];
   readonly text: string;
   readonly action?: FollowUp;
   readonly layout: SemanticLayout;
