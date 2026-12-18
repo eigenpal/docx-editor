@@ -35,19 +35,36 @@ export async function recoverBeforeListen(rooms: Rooms, entry: string, args: str
 }
 
 export async function finishRecovery(
-  rooms: Rooms,
-  extension: { drain(): Promise<{ asked: number; answered: number; unsupported?: number }> },
+  rooms: Pick<Rooms, 'allReconnected' | 'prepareRecovery'>,
+  extension: {
+    drain(options?: { timeoutMs?: number }): Promise<{
+      asked: number;
+      answered: number;
+      unsupported?: number;
+    }>;
+  },
   server: { destroy(): Promise<unknown> },
   timeoutMs = 90_000
 ) {
-  const deadline = Date.now() + timeoutMs;
-  while (!rooms.allReconnected()) {
-    if (Date.now() >= deadline) break;
-    await delay(100);
+  let commit: () => void;
+  try {
+    const deadline = Date.now() + timeoutMs;
+    while (!rooms.allReconnected()) {
+      if (Date.now() >= deadline) break;
+      await delay(100);
+    }
+    // A missing participant can keep the reconnect window open until the deadline.
+    // Allow a late sync to finish. Two attempts leave 10 s for shutdown under the
+    // parent's 120 s limit. Never accept a smaller set after a lost connection.
+    const drain = () => extension.drain({ timeoutMs: 10_000 });
+    const first = await drain();
+    const result = !first.unsupported && first.answered < first.asked ? await drain() : first;
+    if (result.unsupported || result.asked !== first.asked || result.answered !== result.asked)
+      throw new Error('Incomplete recovery drain');
+    commit = rooms.prepareRecovery(result.asked);
+  } finally {
+    // Flush accepted edits even if the room must stay on the previous format.
+    await server.destroy();
   }
-  const { asked, answered, unsupported } = await extension.drain();
-  if (unsupported || asked !== answered) throw new Error('Incomplete recovery drain');
-  const commit = rooms.prepareRecovery(asked);
-  await server.destroy();
   commit();
 }

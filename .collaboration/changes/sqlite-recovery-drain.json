@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The SQLite recovery server waited two seconds for replies. An incomplete drain could stop recovery before the server flushed pending edits.",
+  "after": "Recovery allows ten seconds for replies and retries once. It stops the server before it confirms recovery, even when the drain fails.",
+  "reason": "The recovery server uses the existing drain protocol and room format. It refuses incomplete replies, unsupported participants, and changed connection counts. It still checks participant records and stored exports.",
+  "tests": [
+    "scripts/collaboration/sqlite-recovery.test.ts"
+  ],
+  "changeset": "sqlite-recovery-drain",
+  "migration": null
+}

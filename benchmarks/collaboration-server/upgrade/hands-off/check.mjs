@@ -180,7 +180,10 @@ function start(directory, script, args, label) {
             waiters.splice(waiters.indexOf(check), 1);
             reject(
               new Error(
-                `${label}: exited with ${exitCode} before ${what}\n${JSON.stringify(lines.at(-1))}\n${errors.slice(-800)}`
+                `${label}: exited with ${exitCode} before ${what}\n${lines
+                  .slice(-8)
+                  .map((line) => JSON.stringify(line))
+                  .join('\n')}\n${errors.slice(-4000)}`
               )
             );
           }

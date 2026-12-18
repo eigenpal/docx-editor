@@ -101,14 +101,17 @@ test('a missing peer, failed drain or missing durable state blocks a format chan
       await expect(recoverBeforeListen(b, 'relative.ts')).rejects.toThrow('installation');
       expect(await b.storage.hold!('r', hold('b', 'later'), null)).toBe(false);
       await c.storage.hold!('r', hold('c'), null);
+      let attempts = 0;
       const drain = {
         async drain() {
+          attempts += 1;
           return { asked: 1, answered: 0 };
         },
       };
+      let stops = 0;
       const server = {
         async destroy() {
-          throw new Error('Unexpected destroy');
+          stops += 1;
         },
       };
       await finishRecovery(
@@ -145,11 +148,15 @@ test('a missing peer, failed drain or missing durable state blocks a format chan
       await expect(finishRecovery(c, drain, server, 0)).rejects.toThrow(
         'Incomplete recovery drain'
       );
+      expect(attempts).toBe(2);
+      expect(stops).toBe(1);
+      expect(b.pendingRooms()).toBe(1);
       await expect(
         finishRecovery(
           c,
           {
             async drain() {
+              attempts += 1;
               return { asked: 1, answered: 1, unsupported: 1 };
             },
           },
@@ -157,6 +164,8 @@ test('a missing peer, failed drain or missing durable state blocks a format chan
           0
         )
       ).rejects.toThrow('Incomplete recovery drain');
+      expect(attempts).toBe(3);
+      expect(stops).toBe(2);
       c.prepareRecovery(1)();
       expect(b.pendingRooms()).toBe(1);
       await c.storage.hold!('r', null, 'c');

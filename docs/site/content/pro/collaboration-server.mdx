@@ -130,7 +130,11 @@ For implementations with room holds and listing, use the [storage check](https:/
 
 The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
 
-The SQLite example supports one previous format per recovery run. It waits up to 90 seconds for reconnects. The parent stops the recovery server after 120 seconds. If the database has several pending formats, restore each with its matching build before you continue.
+The SQLite example supports one previous format per recovery run. If the database has several pending formats, restore each with its matching build before you continue.
+
+Recovery runs in the previous installation. To use the longer drain, update its `server/recover-rooms.ts` before deployment. Keep the bridge SDK and its room format. Updating only the replacement leaves the original drain behavior in place.
+
+The example waits up to 90 seconds for reconnects. It allows 10 seconds for replies and retries once if replies are missing. A different connection count, an unsupported client, or another incomplete drain stops recovery. The parent stops the recovery server after 120 seconds.
 
 If a participant is missing, keep the room on its previous format. Route the original tab back to that build and retry recovery with the same database. Verify the participant records, final save, and export before switching. An expired lock does not prove that the edits arrived. If the tab cannot reconnect, save its local DOCX and reconcile it with the stored copy before migration. Never replay updates into a different room generation.
 
