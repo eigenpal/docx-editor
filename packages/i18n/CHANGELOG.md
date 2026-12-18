@@ -1,5 +1,11 @@
 # @docx-editor.dev/i18n
 
+## 2.46.0
+
+### Patch Changes
+
+- 61caf83: The editor asks you to select the text again if it cannot verify a correction, copy, cut, paste, or replacement.
+
 ## 2.45.1
 
 No changes in this release.

@@ -1,5 +1,15 @@
 # @docx-editor.dev/vue
 
+## 2.46.0
+
+### Patch Changes
+
+- 6d1d63c: Editors in one React root or Vue app link each navigation tab to its own panel. Closed navigation panes also exclude their controls from keyboard navigation in React 18.
+- 6d1d63c: React and Vue disable the default File > Open action and its shortcut during collaboration. You can still supply your own Open action to leave the room and switch documents.
+- 6d1d63c: The Vue editor now uses the server-rendered controls until hydration finishes. This prevents mismatches when you open a blank or saved document.
+- 61caf83: The adapter loads on Vue 3.3 and 3.4 and uses Vue 3.3 component types for strict `bundler` checks. Keep component creation order consistent during hydration and set a distinct `app.config.idPrefix` per Vue 3.5 app.
+- Updated dependencies: @docx-editor.dev/core@2.46.0, @docx-editor.dev/i18n@2.46.0
+
 ## 2.45.1
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.46.0
+
+### Patch Changes
+
+- 6d1d63c: For [standalone Next.js deployments](https://www.docx-editor.dev/docs/2.x/export/pdf/integrations#deploy-with-nextjs), include the entire optional `@docx-editor.dev/fonts-cjk` package. Otherwise, PDF export can omit Chinese, Japanese, and Korean characters or fail in strict mode.
+- 6d1d63c: CommonJS applications can load the PDF converter on Node.js 20.16 and 22.3 without an `ERR_REQUIRE_ESM` error.
+- Updated dependencies: @docx-editor.dev/core@2.46.0, @docx-editor.dev/fonts-cjk@2.46.0, @docx-editor.dev/fonts@2.46.0, @docx-editor.dev/pro@2.46.0
+
 ## 2.45.1
 
 ### Patch Changes

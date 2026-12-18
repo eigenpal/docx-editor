@@ -1,5 +1,42 @@
 # @docx-editor.dev/core
 
+## 2.46.0
+
+### Minor Changes
+
+- 1d33566: Update page numbers to keep individual formatting, or rebuild the table of contents from its level styles. Customize all levels together or change a single level.
+- 99869a3: PDF export keeps curved shape outlines smooth at high zoom. Vector shape points now expose optional cubic Bézier controls. Fixes #2891
+- 61caf83: A proofing correction can proceed during a text edit in another paragraph. Move custom corrections into the synchronous `adoptPendingSelection(apply)` callback and check removed runs with `typingPending(range)`.
+- 3b079b9: All Markup shows both numbers when tracked edits renumber list items. List marker records expose the old and new numbers in `change`. Fixes #2920
+
+### Patch Changes
+
+- b878311: Keep text clear of floating tables and correct empty cell widths, first-row border alignment, and section breaks. Show embedded pictures in drawing canvases and correct picture sizes, text alignment, line spacing, and list numbers in exported PDFs.
+- 653e4a4: Increase the contrast of paragraph marks, break marks, and tracked formatting underlines in dark mode. Fixes #2896
+- f9fdf4a: Update `fflate` to 0.8.4. If ZIP headers specify impossible compression sizes, opening the file returns `inflate-error` instead of `too-large`.
+- 84d9aa1: You can edit the first pages of long documents sooner in JavaScript, React, and Vue. Next.js App Router pages can import `DocxEditor` directly.
+- 8823653: The editor opens long documents and displays paragraph breaks faster. It updates offscreen page numbers in the background when the page count changes.
+- ed1089e: PDF export reuses glyph positions and text encoding for repeated words. Layout skips unnecessary checks for plain text.
+- f2ae7aa: Selection, auto-scroll, formatting, and clipboard actions respond faster in long documents with tables and bookmarks. Select All followed by Backspace clears these documents without freezing the editor.
+- 6d1d63c: Paragraph-relative pictures and charts that wrap text keep their anchors when you move them to later paragraphs. Moving them within gaps above wrapped text also preserves their position and respects concurrent deletions.
+- 1cb7668: Press F9 to update references, chapter captions, nested calculations, table totals, conditions, document properties, variables, counts, and dates. Running headers follow headings, and position labels use the field language.
+- 6d1d63c: The editor groups background fonts that arrive while you type. This reduces repeated pauses when you edit a document during startup.
+- 0678a5f: In a collaboration room, a new comment no longer takes the id of a comment that your session saw before it was deleted, so undo or an offline participant cannot bring back a second comment with the same id. A session can still take the id of a comment that it never saw: one deleted before the session opened, or one added and deleted while the session was offline or waiting for updates, and received in one sync.
+- 38600f3: Text you type after a footnote or endnote number keeps the note text formatting, even after you delete the space. Fixes #2894
+- 3b079b9: The numbering value dialog keeps its preview format for a list number that tracked changes move in All Markup.
+- 3c49cdc: Selected pictures ignore input method composition without showing temporary text or moving. Fixes #2912
+- d2e497e: You can resize inline embedded objects with supported VML previews in editing mode. The editor keeps the original preview and object data. Fixes #2900
+- 08ad226: Review cards follow their text as pages load and stay accessible when many comments share a page. Drafts preserve unsent replies and track the selected words when a collaborator edits repeated text. Fixes #2887
+- 67fa4e0: Keep composed text in the correct paragraph when you type at the start of a line with a tab leader. Fixes #2895
+- eca1a97: You can drag table dividers immediately, including between merged cells and beside nested tables. The resize guide appears after 300 ms or as soon as you start dragging.
+- 77cfff8: Update `emf-converter` to `5.0.14` and `prosemirror-view` to `^1.44.3`. The React adapter uses `@radix-ui/react-select` `^2.4.3`.
+- 09a024d: Clarify source comments without changing editor behavior.
+- b026cf4: A cell that continues a vertical merge no longer widens columns with established widths. The editor keeps the cell width when it cannot verify the merge or determine each column width.
+- 93d8f8c: Visible inserted and deleted rows can continue a vertical merge. A row that the review view omits ends the merge.
+- 76221f0: Keep text that you commit with an input method in Safari and macOS WKWebView. Fixes #2904
+- 149da7a: Keep text that you compose in an empty paragraph or over a whole paragraph in WebKit. Fixes #2905
+- Updated dependencies: @docx-editor.dev/i18n@2.46.0
+
 ## 2.45.1
 
 ### Patch Changes
