@@ -1,0 +1,152 @@
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, expect, test } from 'bun:test';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { asFormatGesture } from '../surface-format-batch.ts';
+import { progressiveOpenPending } from '../surface-progressive-open.ts';
+import { move, pointer, release, stubRect } from './surface-pointer-harness.ts';
+import { docx, paragraph } from './paginated-surface-fixtures.ts';
+
+let surface: PaginatedSurface;
+let scroller: HTMLElement;
+function open(body: string | Uint8Array, progressiveOpen = false) {
+  scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  Object.defineProperty(scroller, 'clientHeight', { value: 900 });
+  const container = document.createElement('div');
+  scroller.append(container);
+  document.body.append(scroller);
+  const loaded = mountPaginatedSurface(
+    container,
+    typeof body === 'string' ? docx(body + '<w:sectPr/>') : body,
+    {
+      scale: 1,
+      progressiveOpen,
+    } as Parameters<typeof mountPaginatedSurface>[2]
+  );
+  if (!loaded.ok) throw new Error(loaded.reason);
+  surface = loaded.surface;
+  surface.selectAll();
+  expect(progressiveOpenPending(surface)).toBe(progressiveOpen);
+  return (press: () => void) => asFormatGesture(container, press);
+}
+function result() {
+  surface.flushPendingInput();
+  return serializeOoxmlPart(surface.session.part());
+}
+afterEach(() => {
+  surface.destroy();
+  scroller.remove();
+});
+
+const rtl = '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>abc</w:t></w:r></w:p>';
+test('physical alignment reads paragraph direction after the queued direct override is removed', () => {
+  const gesture = open(rtl.repeat(4096));
+  gesture(() => surface.setParagraphProperties([{ localName: 'bidi', paragraphDirection: 'ltr' }]));
+  gesture(() =>
+    surface.setParagraphProperties([
+      { localName: 'jc', attributes: { val: 'right' }, physicalAlignment: true },
+    ])
+  );
+  expect(surface.session.packageRevision()).toBe(0);
+  const xml = result();
+  expect(xml).not.toContain('<w:bidi');
+  expect(xml.match(/<w:jc w:val="right"/g)).toHaveLength(4096);
+  surface.undo();
+  expect(result()).not.toContain('<w:jc');
+});
+test('opposite direction commands reach every paragraph, including unpainted pages', () => {
+  const gesture = open(rtl.repeat(4096));
+  for (const paragraphDirection of ['ltr', 'rtl'] as const) {
+    gesture(() => surface.setParagraphProperties([{ localName: 'bidi', paragraphDirection }]));
+  }
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(result().match(/<w:bidi\b/g)).toHaveLength(4096);
+});
+const run = (property: string) =>
+  '<w:p><w:r><w:rPr>' + property + '</w:rPr><w:t>abc</w:t></w:r></w:p>';
+test('an all-bold opening page cannot turn Bold off for a mixed document', () => {
+  const gesture = open(run('<w:b/>').repeat(100) + paragraph('x').repeat(3996), true);
+  gesture(() => surface.toggleRunProperty('b'));
+  const xml = result();
+  expect(xml).not.toContain('<w:b w:val="0"');
+  expect(xml.match(/<w:b\/>/g)).toHaveLength(8192);
+});
+test('when the whole document is bold an early toggle still turns it off', () => {
+  const gesture = open(run('<w:b/>').repeat(4096), true);
+  gesture(() => surface.toggleRunProperty('b'));
+  expect(result().match(/<w:b w:val="0"/g)).toHaveLength(8192);
+});
+test('a size step during opening keeps distinct sizes on later pages', () => {
+  const gesture = open(
+    run('<w:sz w:val="22"/>').repeat(100) + run('<w:sz w:val="48"/>').repeat(3996),
+    true
+  );
+  gesture(() => surface.stepFontSize('increase'));
+  const xml = result();
+  expect(xml).toContain('<w:sz w:val="24"');
+  expect(xml).toContain('<w:sz w:val="52"');
+});
+
+test('an early press turns an existing list off across every page', () => {
+  const first = open(paragraph('x').repeat(4096));
+  first(() => surface.toggleList('bullet'));
+  const listed = surface.save();
+  surface.destroy();
+  scroller.remove();
+  const press = open(listed, true);
+  press(() => surface.toggleList('bullet'));
+  const xml = result();
+  expect(xml.match(/<w:numId w:val="(?!0")/g) ?? []).toHaveLength(0);
+});
+
+function pressSecondLine() {
+  open(paragraph('x').repeat(4096));
+  const pages = scroller.querySelector<HTMLElement>('.docx-pages')!;
+  stubRect(pages, { left: 100, top: 50 });
+  const press = (key: string) =>
+    pages.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        ctrlKey: key.length === 1,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  press('b');
+  surface.enqueueType('ABC');
+  press('Enter');
+  surface.enqueueType('DEF');
+  expect(surface.session.packageRevision()).toBe(0);
+  pages.dispatchEvent(pointer('pointerdown', 32, 45));
+}
+
+test('a pointer press in a queued split resolves the live paragraph when typing continues', () => {
+  pressSecondLine();
+  release(32, 45);
+  expect(surface.session.packageRevision()).toBe(0);
+  surface.enqueueType('Z');
+  result();
+  expect(surface.session.bodyText()).toBe('ABC\nDEFZ');
+  expect(surface.state().lastRejection).toBeFalsy();
+  surface.undo();
+  expect(surface.session.bodyText()).toBe('ABC\nDEF');
+  surface.redo();
+  expect(surface.session.bodyText()).toBe('ABC\nDEFZ');
+});
+test('a drag keeps its anchor if a queued split finishes during the gesture', () => {
+  pressSecondLine();
+  surface.flushPendingInput();
+  move(0, 45);
+  release(0, 45);
+  const last = surface.session.paragraphIds().at(-1)!;
+  expect(surface.state().selection).toEqual({
+    anchor: { paragraphId: last, offset: 3 },
+    head: { paragraphId: last, offset: 0 },
+  });
+  surface.enqueueType('Z');
+  result();
+  expect(surface.session.bodyText()).toBe('ABC\nZ');
+});

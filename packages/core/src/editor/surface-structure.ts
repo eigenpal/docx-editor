@@ -423,7 +423,9 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
   // §17.3.1.19) and w:ind (CT_Ind, §17.3.1.12) from this slice instead.
   function indentInput(id: string, refresh: boolean) {
     if (refresh) {
-      const p = findNode(storyPart(), id);
+      // The first slice must choose the list for the entire selection.
+      // Resolve w:numPr (CT_NumPr, §17.3.1.19) outside that slice too.
+      const p = findNode(storyPart(), id) ?? (preparing && findNode(session.part(), id));
       if (p?.kind === 'paragraph') {
         const { numPr, paragraphProperties } = paragraphListPrelude(p, deps.styleCascade());
         const kind = numPr && deps.listLevelKindOf(numPr.numId, numPr.ilvl);

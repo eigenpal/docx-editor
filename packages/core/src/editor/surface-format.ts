@@ -57,7 +57,7 @@ import type {
 import { paragraphsInCells, type SourceRange } from '@docx-editor.dev/core/layout';
 import { tocHoldsSpan } from './surface-toc-ranges.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { directionalParagraphEntry } from './paragraph-direction-writes.ts';
+import { createDirectionReader, directionalParagraphEntry } from './paragraph-direction-writes.ts';
 
 /** What the composition root lends this lane. */
 export interface SurfaceFormatDeps {
@@ -103,6 +103,8 @@ export interface SurfaceFormatDeps {
     nextSelection?: () => SemanticSelection | null,
     options?: { readonly keepCellSelection?: boolean }
   ): string | null;
+  openingSelection?(): boolean;
+  settleSelectionLayout?(): void;
   orderedRange(format?: 'run'): { from: SemanticPosition; to: SemanticPosition };
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   textOf(paragraphId: string): string;
@@ -609,7 +611,11 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     // publishes: the op replaces the properties it names and drops the ones it does not,
     // so its base has to be the paragraph's own `w:pPr` — see `directParagraphProperties`.
     const part = storyPart();
-    const build = (begin: number, limit: number, source = part) =>
+    const directional = entries.some(
+      (entry) => entry.physicalAlignment || entry.paragraphDirection
+    );
+    let readDirection: ReturnType<typeof createDirectionReader> | undefined;
+    const build = (begin: number, limit: number, source = part, staged = false) =>
       order
         .slice(begin, limit)
         .filter((paragraphId) => deps.paragraphMarkVisible(paragraphId))
@@ -618,7 +624,14 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           // same element twice ends with the last word and every entry sees the ones before it.
           const original = directParagraphProperties(source, paragraphId);
           let properties = original;
-          const cascaded = paragraphPropertiesOf(currentLayout.value, paragraphId);
+          const cascaded = !directional
+            ? []
+            : staged
+              ? (readDirection ??= createDirectionReader(session, displayMode(), authorFilter()))(
+                  source,
+                  paragraphId
+                )
+              : paragraphPropertiesOf(currentLayout.value, paragraphId);
           // A paragraph every entry leaves as it is gets no op, so a direction press over
           // text already in that direction is not an undo step.
           let wrote = false;
@@ -664,7 +677,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
           firstIndex === 0 && lastIndex === order.length - 1
             ? order
             : order.slice(firstIndex, lastIndex + 1),
-        ops: (begin, limit, source) => build(firstIndex + begin, firstIndex + limit, source),
+        ops: (begin, limit, source) => build(firstIndex + begin, firstIndex + limit, source, true),
         commit: publish,
       })
     )
@@ -749,7 +762,9 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     stepFontSize(direction) {
       // One agreed size steps as one value through the ordinary write, which already knows
       // the caret's word, an empty paragraph's mark, and the armed format at a bare caret.
-      const agreed = readFormatting().fontSizeHalfPoints;
+      // An opening page cannot establish one w:sz (CT_HpsMeasure,
+      // §17.3.2.38) for later runs. Resolve each size in its own slice.
+      const agreed = deps.openingSelection?.() ? null : readFormatting().fontSizeHalfPoints;
       if (agreed !== null) {
         const next = steppedFontSizeHalfPoints(agreed, direction);
         return next === agreed
@@ -786,22 +801,32 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // as the toolbar shows it: in a partly bold word, a press after a bold letter turns bold
       // off for the whole word, and a press after a plain letter turns it on.
       const word = cells && cells.length > 0 ? null : caretWordAt(from, to);
-      const cleared = deps.clearedLayout?.();
-      const documentActive = read.caretSpan
-        ? isRunPropertyActive(
-            cleared ?? currentLayout.value,
-            read.selection,
-            localName,
-            cells,
-            value,
-            cleared ? documentOrder(cleared) : deps.paragraphOrder(),
-            readOnlySpan()
-          )
-        : pendingPropertyState(read.markFace ?? null, localName, value) === true;
+      const readActive = () => {
+        const cleared = deps.clearedLayout?.();
+        return read.caretSpan
+          ? isRunPropertyActive(
+              cleared ?? currentLayout.value,
+              read.selection,
+              localName,
+              cells,
+              value,
+              cleared ? documentOrder(cleared) : deps.paragraphOrder(),
+              readOnlySpan()
+            )
+          : pendingPropertyState(read.markFace ?? null, localName, value) === true;
+      };
       // A pending entry answers for the toggle state ahead of the document — pressing Bold
       // twice at a caret must cancel, not double-arm.
-      const active =
-        pendingPropertyState(deps.pendingFormats(), localName, value) ?? documentActive;
+      let active = pendingPropertyState(deps.pendingFormats(), localName, value);
+      if (active == null) {
+        const visible = readActive();
+        // One inactive span proves a mixed selection. An all-active or empty
+        // prefix cannot decide the toggle for the unopened paragraphs.
+        if (visible !== false && deps.openingSelection?.()) {
+          deps.settleSelectionLayout?.();
+          active = readActive() ?? false;
+        } else active = visible ?? false;
+      }
       // Toggling OFF sends an explicit off value rather than dropping the element: the
       // property may be inherited from a style, and removing the local override would let the
       // inherited value come back. Two of these are closed enumerations, not booleans, and
@@ -823,7 +848,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
         // rather than arming an explicit override: Bold pressed twice must leave nothing
         // pending, or typing would split the run to write a redundant `b val="0"`.
         const pending = deps.pendingFormats() ?? [];
-        if (!active === documentActive) {
+        if (!active === (readActive() ?? false)) {
           const kept = pending.filter((property) => property.localName !== localName);
           deps.setPendingFormats(kept.length > 0 ? kept : null);
         } else {

@@ -371,6 +371,7 @@ import { createPendingFormatOps } from './surface-pending-format-ops.ts';
 import { paintsOffset, replacementOps } from './surface-replacement-order.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
+import { pointerOnReplacement } from './surface-format-pointer.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
 import {
   crossNoteWriteRefusal,
@@ -1341,6 +1342,8 @@ export function mountPaginatedSurface(
     paragraphMarkVisible,
     paragraphWriteProtected: (paragraphId) => tocProtectsParagraph(session.part(), paragraphId),
     commit: (run, nextSelection, options) => commit(run, nextSelection, options),
+    openingSelection: bodySelection.pending,
+    settleSelectionLayout,
     orderedRange: (format) => formatBatch.range(format) ?? hiddenMarks.shownRange(orderedRange()),
     selectionMark: () => selectionMark(),
     textOf: (paragraphId) =>
@@ -6033,28 +6036,27 @@ export function mountPaginatedSurface(
       // portrait ones is painted at an x its record does not carry. Without this the
       // transform reads every point on such a page shifted by that offset.
       pageOffsetX: (pageIndex) => materializedExtent?.pageOffsetX.get(pageIndex) ?? 0,
-      // A press needs the offsets after any buffered typing. Flush without
-      // scrolling to the typing caret, which would move the page under the
-      // pointer. Clear the pending follow too, in case paint runs later
-      // between the two presses of a double click.
-      layout: () => {
-        caretFollowPending = false;
-        caretView.without(flushLayout);
-        return formatBatch.preview()?.layout ?? editingLayout();
-      },
+      ...pointerOnReplacement(formatBatch, session, () => pointer, {
+        layout: () => {
+          caretFollowPending = false;
+          caretView.without(() => {
+            formatBatch.beforePointerHit();
+            flushLayout();
+          });
+          return formatBatch.preview()?.layout ?? editingLayout();
+        },
+        selection: () => hiddenMarks.shownSelection(selection),
+        setSelection: (next, caret) => {
+          if (openingBlockLimit !== null && !caretPositionOf(next))
+            openingInput?.dragged(caret?.pageIndex, currentLayout.pages.length);
+          clearPromptBoundary();
+          setSelection(next, false, 'none', caret);
+        },
+      }),
       pageLayout: () => formatBatch.preview()?.layout ?? currentLayout,
       enterTextbox: (drawingNodeId) => textboxEditing?.enterDrawing(drawingNodeId) ?? false,
       leaveTextbox: () => textboxEditing?.exit(),
       measurer: () => measurer,
-      selection: () => hiddenMarks.shownSelection(selection),
-      // `none`: a press lands where the reader LOOKS, and moving the paper under a double
-      // click sent its second press elsewhere — a blank footer band never opened.
-      setSelection: (next, caret) => {
-        if (openingBlockLimit !== null && !caretPositionOf(next))
-          openingInput?.dragged(caret?.pageIndex, currentLayout.pages.length);
-        clearPromptBoundary();
-        setSelection(next, false, 'none', caret);
-      },
       cellSelection: () => cellSelection,
       setCellSelection: (next) => setCellSelection(next),
       // No browser scroll (see `focusPagesLayerInPlace`): the caret is positioned from layout.

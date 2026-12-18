@@ -233,6 +233,7 @@ export interface PointerController {
   dragging(): boolean;
   /** End a gesture in progress where it stands: the surface is moving to another window. */
   cancelGesture(): void;
+  rebind(map: (position: SemanticPosition) => SemanticPosition): void;
   destroy(): void;
 }
 
@@ -243,7 +244,7 @@ interface Gesture {
   caret?: CaretGeometry;
   readonly granularity: Granularity;
   /** What the press itself selected — a caret, a word, or a paragraph. */
-  readonly anchorRange: PositionRange;
+  anchorRange: PositionRange;
   /** The cell the press landed in, or null outside a table. */
   readonly anchorCell: TableCellAddress | null;
   /** Set once the drag leaves the cell it started in, and never unset before the release. */
@@ -1065,6 +1066,14 @@ export function createPointerController(
     behindDrawingAt: (x, y) => behindDrawingAt(host, x, y),
     dragging: () => gesture !== null || host.selectionDragActive?.() === true,
     cancelGesture: endGesture,
+    rebind(map) {
+      // A split can reach the live document between press and release.
+      if (!gesture) return;
+      const { anchorRange, pressed } = gesture;
+      gesture.anchorRange = { from: map(anchorRange.from), to: map(anchorRange.to) };
+      if (pressed && pressed !== 'final')
+        gesture.pressed = { anchor: map(pressed.anchor), head: map(pressed.head) };
+    },
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);

@@ -858,16 +858,21 @@ export function createFormatBatch(host: Host) {
     canCopy: () => !pendingUndo && !input && jobs.length > 0 && sameSelection(jobs.at(-1)!),
     selected: () => input?.before,
     pageCount: () => displayedInput()?.layout.pages.length,
+    // A hit on an incomplete replacement needs the live paragraphs first.
+    beforePointerHit() {
+      if (pendingUndo || (input && !this.formattingInput(false))) flush();
+    },
     moveInput(
       move: (layout: SemanticLayout, caret: SemanticSelection) => SemanticSelection | null,
-      replay: () => void
+      replay: () => void,
+      follow = true
     ) {
       if (!input || pendingUndo || driving || session.packageRevision() !== revision) return false;
       const next = move(input.layout, input.caret);
       if (!next) return false;
       input.caret = next;
       input.moves.push(replay);
-      host.paint(true);
+      host.paint(follow);
       return true;
     },
     canMove: () =>
@@ -890,7 +895,7 @@ export function createFormatBatch(host: Host) {
     properties,
     clearedLayout,
     list,
-    reflowing: () => pending() || !!visiblePrefix,
+    reflowing: () => pending() || !!visiblePrefix || selectingDuringOpen(),
     // Pending whole-body properties overlay the published formatting
     // answer. Only a smaller, moved selection needs the preview spans.
     localLayout() {

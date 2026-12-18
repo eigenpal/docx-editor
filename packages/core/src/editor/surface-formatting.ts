@@ -480,7 +480,7 @@ export function isRunPropertyActive(
   /** Reading order of the ACTIVE story. See {@link selectionSpans}. */
   paragraphOrder?: readonly string[],
   readOnly?: ReadOnlySpan
-): boolean {
+): boolean | undefined {
   const body = !cells?.length ? bodyFormatting(layout, selection, paragraphOrder) : null;
   const spans = selectionSpans(layout, selection, cells, paragraphOrder, readOnly, body?.spans);
   // A collapsed caret in an empty paragraph has no text span. Read its mark face,
@@ -493,7 +493,7 @@ export function isRunPropertyActive(
       ? emptyParagraphStyleOf(layout, selection.head.paragraphId)
       : undefined;
   const styles = spans.length > 0 ? spans.map((span) => span.style) : empty ? [empty] : [];
-  if (styles.length === 0) return false;
+  if (styles.length === 0) return undefined;
   const flagOf = (style: ResolvedRunStyle): boolean => {
     switch (localName) {
       case 'b':
