@@ -302,7 +302,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   // A new editor detaches the old input ref even if React reuses the DOM element.
   // A read started by the previous editor must never rename or load the next document.
-  const fileInputRef = useMemo(() => createRef<HTMLInputElement>(), [editor]);
+  const fileInputRef = useMemo(() => (editor ? createRef<HTMLInputElement>() : null), [editor]);
 
   // A pointer press anywhere outside the bar closes it, and Escape does too — the two
   // ways every menu bar closes. Bound only while something is open.
@@ -327,7 +327,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
     if (id !== null) setActiveMenu(id);
   }, []);
 
-  const packagedOpen = useCallback(() => fileInputRef.current?.click(), [fileInputRef]);
+  const packagedOpen = useCallback(() => fileInputRef?.current?.click(), [fileInputRef]);
 
   const packagedSave = useCallback(() => {
     if (!editor) return;
@@ -742,7 +742,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
           // Cleared so choosing the SAME file twice fires a change event again.
           input.value = '';
           if (!file || !editor || inRoom(editor.snapshot())) return;
-          const current = () => fileInputRef.current === input && !inRoom(editor.snapshot());
+          const current = () => fileInputRef?.current === input && !inRoom(editor.snapshot());
           // A read or a parse can fail — a revoked file handle, or the package guards
           // refusing a zip bomb. Reporting it beats a silent no-op that leaves the previous
           // document painted and the user believing the new one opened.
