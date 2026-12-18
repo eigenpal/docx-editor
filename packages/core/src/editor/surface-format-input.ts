@@ -27,7 +27,9 @@ import { selectionsEqual } from './dom-selection.ts';
 import { replacementFormatOps } from './surface-replacement-format.ts';
 import type { PendingFormat } from './caret-format-state.ts';
 import { armedTypingOp } from './surface-pending-format-ops.ts';
+import type { createTypedDirectionOps } from './surface-typed-direction.ts';
 
+export type TypedDirectionOps = ReturnType<typeof createTypedDirectionOps>;
 export type BreakCommand = 'splitParagraph' | 'insertLineBreak' | 'insertPageBreak';
 export type InputCommand =
   BreakCommand | WordDeletionCommand | 'cut' | 'deleteBackward' | 'deleteForward';
@@ -80,6 +82,23 @@ export interface Input extends Preview {
 }
 export function caretOnly(input: Input) {
   return input.action?.command === 'style' && input.action.caretOnly;
+}
+
+export function recordInput(
+  next: Preview,
+  previous: Input | undefined,
+  merged: Input | undefined,
+  state: Pick<Input, 'before' | 'text' | 'action' | 'layout'>
+): Input {
+  return {
+    ...next,
+    ...state,
+    searchPositions: merged?.searchPositions,
+    resources: next.resources ?? previous?.resources,
+    moves: [],
+    after: next.caret,
+    previous: previous ? { caret: previous.caret, moves: previous.moves.slice() } : undefined,
+  };
 }
 
 export function undoInput(step: Input, previous: Input | undefined, clear: () => void): Input {
@@ -163,6 +182,7 @@ function joinAtEdge(previous: Preview, back: boolean): Preview | null {
 }
 
 function editAt(
+  direction: TypedDirectionOps,
   previous: Preview,
   text: string,
   command?: InputCommand,
@@ -177,6 +197,11 @@ function editAt(
   const anchor = previous.caret.anchor;
   if (anchor.paragraphId !== at.paragraphId) return null;
   if (anchor.offset !== at.offset) {
+    if (!command && layout) {
+      const plan = replacementRange({ part, caret: previous.caret, layout }, false);
+      const typed = plan && replaceText(part, plan, [text], direction);
+      return typed && { ...typed, keepTail };
+    }
     const start = Math.min(anchor.offset, at.offset);
     const clipped = applyTreeOp(part, {
       op: 'deleteText',
@@ -186,7 +211,7 @@ function editAt(
     });
     if (!clipped.ok) return null;
     const collapsed = placed(clipped.part, { ...at, offset: start }, keepTail);
-    return command?.startsWith('delete') ? collapsed : editAt(collapsed, text, command);
+    return command?.startsWith('delete') ? collapsed : editAt(direction, collapsed, text, command);
   }
   let op: TreeDocOp;
   switch (command) {
@@ -197,7 +222,7 @@ function editAt(
       const back = command === 'deleteWordBackward';
       const target = wordDeletionTarget(layout, at, current, back);
       if (target === at.offset)
-        return editAt(previous, text, back ? 'deleteBackward' : 'deleteForward');
+        return editAt(direction, previous, text, back ? 'deleteBackward' : 'deleteForward');
       op = {
         op: 'deleteText',
         paragraphId: at.paragraphId,
@@ -235,13 +260,17 @@ function editAt(
   const edited = applyTreeOp(part, op);
   if (!edited.ok) return null;
   let result = edited.part;
-  if (!command && typing) {
-    const styled = applyTreeOp(
-      result,
-      armedTypingOp(typing.armed, at.paragraphId, at.offset, text.length, typing.complexScript)
-    );
-    if (!styled.ok) return null;
-    result = styled.part;
+  if (!command) {
+    // Both the preview and the clipboard need the committed w:rtl and w:cs
+    // properties (CT_OnOff, ECMA-376 Part 1 §17.3.2.30 and §17.3.2.7).
+    const armed = typing
+      ? [armedTypingOp(typing.armed, at.paragraphId, at.offset, text.length, typing.complexScript)]
+      : [];
+    for (const format of direction(at, at.offset + text.length, text, armed, part)) {
+      const styled = applyTreeOp(result, format);
+      if (!styled.ok) return null;
+      result = styled.part;
+    }
   }
   const { caret, split } = edited.effect;
   const offset =
@@ -268,6 +297,7 @@ type Replacement = Pick<
 >;
 
 interface SelectionContext {
+  direction: TypedDirectionOps;
   part: OoxmlPart;
   layout: SemanticLayout;
   jobs: readonly { plan: RangeFormat }[];
@@ -322,24 +352,30 @@ function previewRemoval(
   };
 }
 
-function replaceText(source: OoxmlPart, plan: Replacement, lines: string[]): Preview | null {
+function replaceText(
+  source: OoxmlPart,
+  plan: Replacement,
+  lines: string[],
+  direction?: TypedDirectionOps
+): Preview | null {
   const from = plan.collapseTo;
   const text = lines.join('');
   let result = plan.remaining;
   if (text) {
     const insert = typedInsertText(from, text, undefined);
-    const ops = [
-      insert,
-      ...replacementFormatOps({
-        part: source,
-        from,
-        to: plan.end,
-        ops: [...plan.ops, insert],
-        landing: from,
-        length: text.length,
-      }),
-    ];
-    for (const op of ops) {
+    const format = replacementFormatOps({
+      part: source,
+      from,
+      to: plan.end,
+      ops: [...plan.ops, insert],
+      landing: from,
+      length: text.length,
+    });
+    // Plain paste keeps the copied script. Only typing infers a new direction.
+    const ops = direction
+      ? direction(from, from.offset + text.length, text, format, source)
+      : format;
+    for (const op of [insert, ...ops]) {
       const applied = applyTreeOp(result, op);
       if (!applied.ok) return null;
       result = applied.part;
@@ -438,17 +474,18 @@ function replacementRange(
 }
 
 function replaceRange(
+  direction: TypedDirectionOps,
   pkg: OoxmlPackage,
   source: OoxmlPart,
   plan: Replacement,
   text: string,
   action: Exclude<FollowUp, { command: 'format' | 'style' }> | undefined
 ): Preview | null {
-  if (!action) return text ? replaceText(source, plan, [text]) : null;
+  if (!action) return text ? replaceText(source, plan, [text], direction) : null;
   if (action.command === 'paste') return pastePreview(pkg, source, plan, action);
   const cleared = placed(plan.remaining, plan.collapseTo, false);
   if (action.command === 'cut' || action.command.startsWith('delete')) return cleared;
-  return editAt(cleared, text, action.command);
+  return editAt(direction, cleared, text, action.command);
 }
 
 // A move left from an empty final paragraph can reach the paragraph
@@ -493,6 +530,7 @@ export function previewInput(
     return { part, caret: range, keepTail: true };
   }
   const partial = context.jobs.at(-1)?.plan.bounds ? context : undefined;
+  const { direction } = context;
   const command = action?.command;
   const deleting = command === 'cut' || command?.startsWith('delete') === true;
   function localEdit(
@@ -503,7 +541,14 @@ export function previewInput(
   ) {
     if (command === 'paste' || (command && !command.startsWith('delete'))) return null;
     if (caret.anchor.paragraphId !== window.id || caret.head.paragraphId !== window.id) return null;
-    const changed = editAt({ part, caret, keepTail: true }, text, command, undefined, layout);
+    const changed = editAt(
+      direction,
+      { part, caret, keepTail: true },
+      text,
+      command,
+      undefined,
+      layout
+    );
     if (!changed || changed.caret.head.paragraphId !== window.id) return null;
     // At a paragraph boundary a deletion may join paragraphs. A window
     // only represents an edit within one w:p (CT_P, §17.3.1.22).
@@ -532,10 +577,18 @@ export function previewInput(
       }
       const plan = replacementRange(previous, deleting, action?.word);
       if (!plan) return null;
-      const next = replaceRange(previous.resources ?? pkg, previous.part, plan, text, action);
+      const next = replaceRange(
+        direction,
+        previous.resources ?? pkg,
+        previous.part,
+        plan,
+        text,
+        action
+      );
       return next && { ...next, keepTail: previous.keepTail };
     }
     const next = editAt(
+      direction,
       previous,
       text,
       command,
@@ -556,6 +609,7 @@ export function previewInput(
           formattedTail(pkg, context, head.paragraphId);
         if (suffix) {
           const next = editAt(
+            direction,
             placed(suffix, head, false),
             text,
             command,
@@ -587,14 +641,21 @@ export function previewInput(
         action?.word
       );
       if (!plan) return null;
-      const next = replaceRange(pkg, job.prefix, plan, text, action);
+      const next = replaceRange(direction, pkg, job.prefix, plan, text, action);
       return next && { ...next, keepTail: true };
     }
-    return editAt(placed(job.prefix, head, true), text, command, undefined, context.layout);
+    return editAt(
+      direction,
+      placed(job.prefix, head, true),
+      text,
+      command,
+      undefined,
+      context.layout
+    );
   }
   const removal = previewRemoval(pkg, job, deleting, partial);
   if (!removal) return null;
   const { source, plan, shortenedTable } = removal;
-  const next = replaceRange(pkg, source, plan, text, action);
+  const next = replaceRange(direction, pkg, source, plan, text, action);
   return next && shortenedTable ? { ...next, shortenedTable } : next;
 }

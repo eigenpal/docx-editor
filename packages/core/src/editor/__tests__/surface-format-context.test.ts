@@ -8,6 +8,8 @@ import { asFormatGesture } from '../surface-format-batch.ts';
 import { progressiveOpenPending } from '../surface-progressive-open.ts';
 import { move, pointer, release, stubRect } from './surface-pointer-harness.ts';
 import { docx, paragraph } from './paginated-surface-fixtures.ts';
+import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
+import { readZip } from '../../store/package/zip.ts';
 
 let surface: PaginatedSurface;
 let scroller: HTMLElement;
@@ -170,6 +172,56 @@ function replaceBody() {
   surface.enqueueType('ABC');
   expect(surface.session.packageRevision()).toBe(0);
 }
+
+function copiedBody() {
+  surface.selectAll();
+  const fragment = fragmentFromHtml(clipboardEvent('copy').getData('text/html'));
+  if (!fragment) throw new Error('Missing clipboard fragment');
+  const zip = readZip(fragment.bytes);
+  if (!zip.ok) throw new Error(zip.reason);
+  return new TextDecoder().decode(zip.entries.get('/word/document.xml')).split('<w:body>')[1]!;
+}
+
+test('a copy of typed right-to-left text includes the same direction before publication', () => {
+  const press = open(paragraph('x').repeat(4096));
+  press(() => surface.toggleRunProperty('b'));
+  surface.enqueueType('שלום');
+  const early = copiedBody();
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(early).toContain('<w:rtl');
+  expect(early).toBe(copiedBody());
+});
+
+test('Latin letters leave a right-to-left run in the preview and the saved paragraph', () => {
+  const press = open(paragraph('x').repeat(4096));
+  press(() => surface.toggleRunProperty('b'));
+  surface.enqueueType('שלום');
+  surface.navigate('lineEnd');
+  surface.enqueueType('abc');
+  const early = copiedBody();
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(early).toContain('<w:rtl');
+  expect(early).toContain('abc');
+  expect(early).toBe(copiedBody());
+});
+
+test('typing over an italic selection keeps its formatting on the clipboard', () => {
+  const press = open(paragraph('x').repeat(4096));
+  press(() => surface.toggleRunProperty('b'));
+  surface.enqueueType('ABC');
+  surface.navigate('left');
+  surface.navigate('left', true);
+  press(() => surface.toggleRunProperty('i'));
+  surface.enqueueType('X');
+  expect(surface.formatting().italic).toBe(true);
+  const early = copiedBody();
+  expect(surface.session.packageRevision()).toBe(0);
+  result();
+  expect(surface.session.bodyText()).toBe('AXC');
+  expect(early).toBe(copiedBody());
+});
 
 test('Shift+End includes the paragraph mark before extending a cut into a queued split', () => {
   splitReplacement();

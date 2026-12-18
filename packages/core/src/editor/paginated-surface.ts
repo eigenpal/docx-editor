@@ -1264,8 +1264,7 @@ export function mountPaginatedSurface(
       );
     }
     typingHistory.end();
-    // Not document state, but observable state: the toolbar's Bold must light up NOW,
-    // and the snapshot cache invalidates on this report.
+    // Report the armed format immediately so the toolbar refreshes its snapshot.
     caret.update();
     options.onChange?.(currentState());
   }
@@ -1273,6 +1272,7 @@ export function mountPaginatedSurface(
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
+    typedDirectionOps,
     typing: (properties) => setPendingFormats(properties, false),
     notifyAfter: hostNotifications,
     measurer: () => measurer,

@@ -26,6 +26,8 @@ import { sameParts } from './surface-stable-positions.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
   previewInput,
+  recordInput,
+  type TypedDirectionOps,
   caretOnly,
   undoInput,
   type Input,
@@ -82,6 +84,7 @@ export interface RangeFormat {
 
 interface Host {
   readonly session: TreeDocxSessionView;
+  readonly typedDirectionOps: TypedDirectionOps;
   now(): number;
   measurer(): TextMeasurer;
   surface(): HTMLElement;
@@ -746,6 +749,7 @@ export function createFormatBatch(host: Host) {
     const before = host.selection();
     const previous = merge ? earlierInput.at(-1) : input;
     const next = previewInput(session.currentPackage(), job, before, previous, text, action, {
+      direction: host.typedDirectionOps,
       part: session.part(),
       layout: host.layout(),
       jobs,
@@ -764,18 +768,12 @@ export function createFormatBatch(host: Host) {
           : page;
     if (!layout) return false;
     if (!merge && input) earlierInput.push(input);
-    input = {
-      ...next,
-      searchPositions: merge ? input?.searchPositions : undefined,
-      resources: next.resources ?? previous?.resources,
-      moves: [],
+    input = recordInput(next, previous, merge ? input : undefined, {
       before,
-      after: next.caret,
-      previous: previous ? { caret: previous.caret, moves: previous.moves.slice() } : undefined,
       text,
       action,
       layout,
-    };
+    });
     clearRedo();
     refresh(true);
     return true;

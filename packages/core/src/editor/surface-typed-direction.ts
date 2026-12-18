@@ -7,6 +7,7 @@ import { runDirectionFormattingContext } from '../layout/complex-script-formatti
 import type { RevisionAuthorFilter, RevisionDisplayMode } from '../layout/revision-projection.ts';
 import type { OoxmlProperty, TreeDocOp } from '../store/store/tree-op-types.ts';
 import { complexScriptAt } from '../store/store/direct-properties.ts';
+import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { authoredRunPropertiesAt } from './surface-formatting.ts';
 import { RIGHT_TO_LEFT_LETTER } from '../layout/rtl-letter.ts';
@@ -53,7 +54,8 @@ export function createTypedDirectionOps(
     target: { readonly paragraphId: string; readonly offset: number },
     landing: number,
     text: string,
-    formatOps: readonly TreeDocOp[]
+    formatOps: readonly TreeDocOp[],
+    preview?: OoxmlPart
   ): TreeDocOp[] => {
     const { paragraphId, offset: caretOffset } = target;
     const landingStart = landing - text.length;
@@ -61,7 +63,7 @@ export function createTypedDirectionOps(
     if (direction === null) return [...formatOps];
     const mode = displayMode();
     const filter = authorFilter();
-    const part = partOfNodeId(session, paragraphId) ?? session.part();
+    const part = preview ?? partOfNodeId(session, paragraphId) ?? session.part();
     const rtl = complexScriptAt(
       part,
       paragraphId,
