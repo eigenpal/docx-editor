@@ -21,6 +21,8 @@ import { sameParts } from './surface-stable-positions.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
   previewInput,
+  caretOnly,
+  undoInput,
   type Input,
   type InputCommand,
   type BreakCommand,
@@ -85,6 +87,7 @@ interface Host {
   styleCascade(): StyleCascadeTable | undefined;
   selection(): SemanticSelection;
   select(next: SemanticSelection): void;
+  typing(properties: readonly SurfaceProperty[] | null): void;
   notifyAfter(run: () => void): void;
   layout(): SemanticLayout;
   preview(part: OoxmlPart): SemanticLayout;
@@ -262,6 +265,7 @@ export function createFormatBatch(host: Host) {
       host.stale();
       return;
     }
+    if (step.restoreTyping) host.typing(step.restoreTyping);
     replayTail = step.tailStart;
     // The following press can arrive before pagination has produced the
     // preceding split's layout. Undo must move to that exact suffix.
@@ -308,6 +312,8 @@ export function createFormatBatch(host: Host) {
       : undefined;
   }
   function properties() {
+    const edit = displayedInput();
+    if (edit && !driving) return edit.moves.length ? null : (edit.typing?.armed.properties ?? null);
     const job = displayedJob();
     if (job) return sameSelection(job) ? job.properties : null;
     const marks = visiblePrefix?.marks;
@@ -530,7 +536,7 @@ export function createFormatBatch(host: Host) {
     setBusy(pending());
     const before = session.packageRevision();
     deliver(() => replay(step, earlierInput[0] ?? input ?? redoInputs.at(-1)));
-    finishCapture(step, session.packageRevision() !== before);
+    finishCapture(step, session.packageRevision() !== before || caretOnly(step));
     revision = session.packageRevision();
     if (!input && redoInputs.length) redoBase = session.currentPackage();
   }
@@ -788,6 +794,23 @@ export function createFormatBatch(host: Host) {
   return {
     start,
     replace,
+    formattingInput(write: boolean) {
+      if (driving || revision !== session.packageRevision()) return;
+      if (write && (pendingUndo || gesture !== host.surface() || !host.eligible())) return;
+      const edit = displayedInput();
+      const job = displayedJob();
+      // Only a complete replacement supplies every paragraph needed
+      // for a formatting read, including the inherited paragraph mark.
+      if (
+        job &&
+        !job.plan.bounds &&
+        edit &&
+        !edit.keepTail &&
+        !edit.tailStart &&
+        !edit.shortenedTable
+      )
+        return edit;
+    },
     breakInput(surface: PaginatedSurface, command: BreakCommand, fromKey = false) {
       if (!pending() || driving) return false;
       if (fromKey && command === 'splitParagraph') {
@@ -916,9 +939,9 @@ export function createFormatBatch(host: Host) {
         }
         redoBase = session.currentPackage();
         if (input) {
-          // Redo restores the result of the edit, without later movement.
-          redoInputs.push({ ...input, caret: input.after, moves: [] });
-          input = earlierInput.pop();
+          const previous = earlierInput.pop();
+          redoInputs.push(undoInput(input, previous, () => host.typing(null)));
+          input = previous;
         } else {
           undone.push(jobs.pop()!);
           if (!jobs.length) scheduled = undefined;
@@ -940,6 +963,7 @@ export function createFormatBatch(host: Host) {
             return true;
           }
           host.select(pending.before);
+          pending.restoreTyping = undefined;
           if (input) {
             if (pending.previous) {
               input.moves = pending.previous.moves.slice();

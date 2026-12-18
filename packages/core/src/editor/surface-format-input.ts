@@ -20,18 +20,22 @@ import { insertableText, paragraphSplitOffsets } from './clipboard-plain-text.ts
 import { typedInsertText } from './content-control-prompt-landing.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { replacementFormatOps } from './surface-replacement-format.ts';
+import type { PendingFormat } from './caret-format-state.ts';
+import { armedTypingOp } from './surface-pending-format-ops.ts';
 
 export type BreakCommand = 'splitParagraph' | 'insertLineBreak' | 'insertPageBreak';
 export type InputCommand = BreakCommand | 'cut' | 'deleteBackward' | 'deleteForward';
 export type FollowUp = { replay(): void } & (
   | { readonly command: InputCommand }
   | { readonly command: 'format'; ops(part: OoxmlPart): readonly TreeDocOp[] }
+  | { readonly command: 'style'; readonly edited: Preview; readonly caretOnly: boolean }
   | { readonly command: 'paste'; readonly text: string; readonly html: string | null }
 );
 
-interface Preview {
+export interface Preview {
   readonly part: OoxmlPart;
   readonly caret: SemanticSelection;
+  readonly typing?: { armed: NonNullable<PendingFormat>; complexScript: boolean };
   /** A caret edit on the first screen keeps all the unedited pages. */
   readonly keepTail: boolean;
   readonly tailStart?: string;
@@ -50,12 +54,31 @@ export interface Input extends Preview {
   };
   /** Real selection after that preview lands, including ids created by a split. */
   target?: SemanticSelection;
+  /** Restore the style consumed by a Redo after its earlier input was published. */
+  restoreTyping?: NonNullable<PendingFormat>['properties'];
   caret: SemanticSelection;
   moves: (() => void)[];
   readonly text: string;
   readonly action?: FollowUp;
   readonly layout: SemanticLayout;
 }
+export function caretOnly(input: Input) {
+  return input.action?.command === 'style' && input.action.caretOnly;
+}
+
+export function undoInput(step: Input, previous: Input | undefined, clear: () => void): Input {
+  // Undo of an insertion does not arm its consumed style again. Redo
+  // must still write the characters with their original w:rPr (CT_RPr,
+  // ECMA-376 Part 1 §17.3.2.28), even after the preceding edit publishes.
+  const armed = previous?.typing?.armed;
+  const redo = { ...step, caret: step.after, moves: [] };
+  if (previous && armed && !previous.moves.length && !caretOnly(step)) {
+    redo.restoreTyping = armed.properties;
+    previous.moves.push(clear);
+  }
+  return redo;
+}
+
 interface Prefix {
   readonly range: SemanticSelection;
   readonly prefix: OoxmlPart;
@@ -123,7 +146,12 @@ function joinAtEdge(previous: Preview, back: boolean): Preview | null {
   return joined.ok ? placed(joined.part, { paragraphId: first.id, offset }, keepTail) : null;
 }
 
-function editAt(previous: Preview, text: string, command?: InputCommand): Preview | null {
+function editAt(
+  previous: Preview,
+  text: string,
+  command?: InputCommand,
+  typing?: Preview['typing']
+): Preview | null {
   const {
     part,
     keepTail,
@@ -175,6 +203,15 @@ function editAt(previous: Preview, text: string, command?: InputCommand): Previe
   }
   const edited = applyTreeOp(part, op);
   if (!edited.ok) return null;
+  let result = edited.part;
+  if (!command && typing) {
+    const styled = applyTreeOp(
+      result,
+      armedTypingOp(typing.armed, at.paragraphId, at.offset, text.length, typing.complexScript)
+    );
+    if (!styled.ok) return null;
+    result = styled.part;
+  }
   const { caret, split } = edited.effect;
   const offset =
     op.op === 'deleteText'
@@ -185,7 +222,7 @@ function editAt(previous: Preview, text: string, command?: InputCommand): Previe
           ? at.offset + text.length
           : 0;
   return placed(
-    edited.part,
+    result,
     {
       paragraphId: caret?.paragraphId ?? split?.tail ?? at.paragraphId,
       offset: caret?.offset ?? offset,
@@ -341,6 +378,7 @@ export function previewInput(
   action?: FollowUp,
   partial?: PartialSelection
 ): Preview | null {
+  if (action?.command === 'style') return action.edited;
   if (action?.command === 'format') {
     // Apply the same w:rPr (CT_RPr, §17.3.2.28) edits to the preview
     // and rebuild the ops on the committed part when replaying.
@@ -357,7 +395,12 @@ export function previewInput(
   const command = action?.command;
   if (previous) {
     if (command === 'paste') return null;
-    const next = editAt(previous, text, command);
+    const next = editAt(
+      previous,
+      text,
+      command,
+      previous.moves.length ? undefined : previous.typing
+    );
     return (
       next && { ...next, tailStart: previous.tailStart, shortenedTable: previous.shortenedTable }
     );

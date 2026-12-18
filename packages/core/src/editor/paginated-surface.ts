@@ -364,7 +364,7 @@ import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
 import { bindProofingModule, layoutBlocksRange } from './surface-proofing-host.ts';
 import { asFormatGesture, createFormatBatch, type BreakCommand } from './surface-format-batch.ts';
-import { createSurfaceFormat } from './surface-format.ts';
+import { createInteractiveFormat } from './surface-format-replacement.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
@@ -1272,6 +1272,7 @@ export function mountPaginatedSurface(
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
+    typing: (properties) => setPendingFormats(properties, false),
     notifyAfter: hostNotifications,
     measurer: () => measurer,
     now,
@@ -1309,7 +1310,7 @@ export function mountPaginatedSurface(
     },
   });
 
-  const format = createSurfaceFormat({
+  const format = createInteractiveFormat(formatBatch, {
     stage: formatBatch.start,
     clearedLayout: formatBatch.clearedLayout,
     runFormatRefusal: () => {

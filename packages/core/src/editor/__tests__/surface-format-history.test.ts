@@ -124,10 +124,114 @@ test('the next word toggle reads the caret after the queued replacement and move
   type('ABC');
   key('ArrowLeft');
   key('b');
+  expect(session.packageRevision()).toBe(0);
+  expect(surface.formatting().bold).toBe(false);
   type('Z');
   surface.flushPendingInput();
   expect(session.bodyText()).toBe('ABZC');
   expect(serializeOoxmlPart(session.part())).toContain('<w:b w:val="0"/>');
+});
+
+test('a toggle at the end of replacement text styles the next keys without waiting for pagination', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('i');
+  expect(session.packageRevision()).toBe(0);
+  expect(surface.formatting().italic).toBe(true);
+  type('D');
+  type('E');
+  expect(surface.formatting().italic).toBe(true);
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABCDE');
+  expect(surface.formatting().italic).toBe(true);
+  expect(serializeOoxmlPart(session.part())).toContain('<w:i/>');
+});
+
+test('a second toggle at the replacement caret disarms the first one', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('i');
+  key('i');
+  expect(surface.formatting().italic).toBe(false);
+  type('D');
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABCD');
+  expect(serializeOoxmlPart(session.part())).not.toContain('<w:i');
+});
+
+for (const settle of [false, true]) {
+  test('Undo of styled typing does not rearm the style, published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('i');
+    expect(surface.formatting().italic).toBe(true);
+    type('D');
+    key('z');
+    expect(surface.formatting().italic).toBe(false);
+    if (settle) surface.flushPendingInput();
+    type('E');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('ABCE');
+    expect(serializeOoxmlPart(session.part())).not.toContain('<w:i/>');
+  });
+
+  test('Redo of styled typing keeps its original style, published ' + settle, () => {
+    const { surface, session, key, type } = open();
+    type('ABC');
+    key('i');
+    type('D');
+    key('z');
+    if (settle) surface.flushPendingInput();
+    key('y');
+    surface.flushPendingInput();
+    expect(session.bodyText()).toBe('ABCD');
+    expect(serializeOoxmlPart(session.part())).toMatch(/<w:i\/>.*?<w:t>D<\/w:t>/);
+  });
+}
+
+test('a repeated alignment press keeps the earlier command pending and adds no undo step', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('e');
+  key('e');
+  expect(session.packageRevision()).toBe(0);
+  key('z');
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABC');
+  expect(serializeOoxmlPart(session.part())).not.toContain('<w:jc');
+});
+
+test('Save and Undo after a caret toggle keep the preceding replacement intact', async () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('i');
+  const saved = editor.save();
+  key('z');
+  expect(session.packageRevision()).toBe(0);
+  expect(surface.formatting().italic).toBe(false);
+  surface.flushPendingInput();
+  expect((await saved).byteLength).toBeGreaterThan(0);
+  expect(session.bodyText()).toBe('ABC');
+  expect(surface.formatting().italic).toBe(false);
+  surface.redo();
+  expect(surface.formatting().italic).toBe(true);
+});
+
+test('a partial formatting selection in the replacement survives Undo and Redo', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  surface.navigate('left', true);
+  key('i');
+  expect(session.packageRevision()).toBe(0);
+  expect(surface.formatting().italic).toBe(true);
+  key('z');
+  expect(surface.formatting().italic).toBe(false);
+  key('y');
+  surface.flushPendingInput();
+  expect(session.bodyText()).toBe('ABC');
+  expect(serializeOoxmlPart(session.part())).toMatch(/<w:i\/>.*?<w:t>C<\/w:t>/);
 });
 
 for (const revision of [1, 2]) {
