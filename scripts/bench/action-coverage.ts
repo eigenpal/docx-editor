@@ -42,9 +42,9 @@ const runners: Record<string, string[]> = {
     '--config',
     'e2e/selection-bench.config.ts',
     '-g',
-    'edit a long document',
+    'check generated drag coverage',
   ],
-  typing: ['run', 'bench:edit:browser', '-g', 'rapid input backlog'],
+  typing: ['run', 'bench:edit:browser', '-g', 'check generated ordered typing coverage'],
 };
 const empty: Manifest = { cases: {}, exclusions: {}, reviews: {} };
 const editor = 'packages/core/src/editor/';
