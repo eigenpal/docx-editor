@@ -8,6 +8,7 @@
 // a live one, is worse than a slower keystroke.
 
 import {
+  holdsStructuralChange,
   registerRevisionSiteNodeIds,
   revisionSiteNodeIdsOf,
   reviewItemKey,
@@ -21,6 +22,7 @@ import { carryBodyRevisionItems } from '../store/store/review-reads.ts';
 import { commentMarkersOfParagraph } from '../store/store/comment-reads.ts';
 import { paragraphNestsParagraphs } from '../store/store/review-paragraph-order.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
+import { joinsTable } from '../store/store/review-table-boundaries.ts';
 import {
   findNode,
   parentNodeOf,
@@ -342,7 +344,7 @@ export function revisionAnchoredOutsideParagraph(
   paragraphId: string
 ): boolean {
   return (
-    item.revisionKind === 'structural' &&
+    holdsStructuralChange(item) &&
     item.ranges.some(
       (range) => range.start.paragraphId === paragraphId || range.end.paragraphId === paragraphId
     )
@@ -445,14 +447,34 @@ const isBlockChild = (node: OoxmlNode): boolean =>
   node.kind === 'table' ||
   (node.kind === 'generic' && (node.localName === 'sdt' || node.localName === 'customXml'));
 
-/** Whether the paragraph a formatting change in `paragraphId` continues from holds a mark revision. */
+/**
+ * Whether an edit in `paragraphId` can join a decision before it: the paragraph a formatting
+ * change continues from holds a mark revision, or the paragraph follows a table with a tracked
+ * row (w:trPr/w:ins or w:del, CT_TrackChange, ECMA-376 Part 1 §§17.13.5.17, 17.13.5.12). A whole
+ * tracked table joins the edit that starts the next paragraph (`review-table-boundaries.ts`).
+ */
 export function previousHoldsMarkRevision(part: OoxmlPart, paragraphId: string): boolean {
+  if (followsTrackedTable(part, paragraphId)) return true;
   const previous = formattingPredecessor(part, paragraphId);
   return (
     previous !== undefined &&
     previous.kind !== 'textValue' &&
     collectRevisionSites({ ...part, root: previous }).some((site) => site.paragraphMark)
   );
+}
+
+// Only a change the paragraph starts with, by the table rows' author and direction, joins the
+// table (`joinsTable`). Typing after it, or after untracked content, keeps the fast path.
+function followsTrackedTable(part: OoxmlPart, paragraphId: string): boolean {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return true;
+  const owner = parentNodeOf(part, paragraphId);
+  if (!owner) return false;
+  const previous = previousContent(
+    owner.children,
+    owner.children.findIndex((child) => child.id === paragraphId)
+  );
+  return previous?.kind === 'table' && joinsTable(previous, paragraph);
 }
 
 /** Carry a queue only when its decisions and membership cannot change. */

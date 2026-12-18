@@ -1015,7 +1015,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Accept or reject individual changes or filtered groups through the interface or API with the EigenPal Pro License. Hidden authors and unsupported changes remain pending. Opening and saving existing changes requires no review module.',
+      'Accept or reject each change or filtered groups through the interface or API with the EigenPal Pro License. A pasted table and its text are one change. Hidden authors and unsupported changes remain pending.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {
