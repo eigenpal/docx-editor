@@ -209,6 +209,8 @@ async function assertNextPageRenders(appDir, env) {
         const shell = await direct.text();
         if (
           !direct.ok ||
+          !shell.includes('data-control="contentControl.inspector"') ||
+          !shell.includes('data-ruler="20"') ||
           !shell.includes('docx-toolbar__') ||
           !shell.includes('docx-editor__loading')
         ) {
@@ -625,13 +627,18 @@ const bad: ChartProps = { className: 42 };
   // then serve the page, because a bundle can build and still fail when the server renders it.
   mkdirSync(path.join(nextAppDir, 'app/direct'), { recursive: true });
   // An editor on the first screen needs no loader or bundler settings. This page
-  // imports the package directly, so a missing client boundary fails the build.
+  // imports the component and reads constants on the server. A shared chunk
+  // with a client context would fail during page collection in Turbopack.
   writeFileSync(
     path.join(nextAppDir, 'app/direct/page.tsx'),
-    `import { DocxEditor } from '@docx-editor.dev/react';
+    `import { CONTENT_CONTROL_SLOTS, DocxEditor, RULER_WIDTH, VERSION } from '@docx-editor.dev/react';
 
 export default function Page() {
-  return <DocxEditor document="blank" fonts={[]} />;
+  return (
+    <main data-control={CONTENT_CONTROL_SLOTS.inspector} data-ruler={RULER_WIDTH} data-version={VERSION}>
+      <DocxEditor document="blank" fonts={[]} />
+    </main>
+  );
 }
 `
   );

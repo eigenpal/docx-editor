@@ -374,6 +374,8 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 
 For rooms on `docx-collaboration:1.5.5.1`, deploy the `2.45.1` bridge to servers, workers, and clients before switching formats. Refresh tabs that still use `2.44.0` or earlier after users save their pending edits. Those tabs cannot confirm a drain or show the directional reload prompt. [Check each deployed build](#check-an-upgrade-before-deployment). The intermediate formats below describe included fixes. Do not install them as separate steps.
 
+After a reconnect, a `2.45.1` tab can confirm a drain before the server receives its last edits. Verify each participant’s edits and the final save before you switch.
+
 With the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge), the server can reseed a room from its verified export on first access. Check the export and preserve a backup before switching. If the server refuses the upgrade, stop and investigate. Use the [offline migration procedure](#upgrade-saved-rooms) for rooms that cannot upgrade on load.
 
 Format `docx-collaboration:1.6.6.2` includes every rule of format `docx-collaboration:1.6.6.1`, which no stable release has on its own. It also changes how participants read tracked deletions (`w:del`) in shared text.
@@ -412,7 +414,7 @@ The shared schema version increases to 6, because the format stores records unde
 
 No stable release has format `docx-collaboration:1.5.6.1`. Its rules are part of format `docx-collaboration:1.6.6.2`, so follow the [Format 1.6.6.2 steps](#upgrade-rooms-to-format-1662).
 
-Format `docx-collaboration:1.6.6.1` keeps text order when participants split a paragraph at the same time, and that paragraph came from an earlier concurrent split. It also shows each tracked paragraph break on the paragraph that ends at that break, so rejecting the breaks of one participant keeps the breaks of the others. An insert of several lines made at the same time as a split keeps its line order. Format `docx-collaboration:1.5.5.1` participants can show these paragraphs in a different order.
+Format `docx-collaboration:1.5.6.1` keeps text order when participants split a paragraph at the same time, and that paragraph came from an earlier concurrent split. It also shows each tracked paragraph break on the paragraph that ends at that break, so rejecting the breaks of one participant keeps the breaks of the others. An insert of several lines made at the same time as a split keeps its line order. Format `docx-collaboration:1.5.5.1` participants can show these paragraphs in a different order.
 
 ### Replace the experimental text collaboration API
 

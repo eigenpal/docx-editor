@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Ignore the width of a cell that continues a vertical merge in a table with inserted or deleted rows. A row that the review view leaves out ends the merge.
+Visible inserted and deleted rows can continue a vertical merge. A row that the review view omits ends the merge.

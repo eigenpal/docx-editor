@@ -28,17 +28,7 @@ import { useEditorState, useMirroredState } from './useEditorState';
  */
 export type ContentControlLock = 'unlocked' | 'sdtLocked' | 'contentLocked' | 'sdtContentLocked';
 
-/** Chrome slots for the content-control group (design S14). @public */
-export const CONTENT_CONTROL_SLOTS = {
-  showAll: 'contentControl.showAll',
-  formFill: 'contentControl.formFill',
-  inspector: 'contentControl.inspector',
-  remove: 'contentControl.remove',
-} as const;
-
-/** @public */
-export type ContentControlSlotId =
-  (typeof CONTENT_CONTROL_SLOTS)[keyof typeof CONTENT_CONTROL_SLOTS];
+export { CONTENT_CONTROL_SLOTS, type ContentControlSlotId } from '../server-values';
 
 /**
  * Live inspector model for the control at the caret.

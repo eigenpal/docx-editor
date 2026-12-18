@@ -3,6 +3,7 @@ import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import { MaterialSymbol } from './ui/Icons';
 import { useTranslation } from '../i18n';
 import { hostWindowOf } from '@docx-editor.dev/core/editor';
+import { OUTLINE_LEFT_OFFSET, OUTLINE_TOP_PADDING, OUTLINE_WIDTH } from '../server-values';
 
 /**
  * One heading of the engine's outline (`Editor.getOutline()`): text, level,
@@ -10,26 +11,12 @@ import { hostWindowOf } from '@docx-editor.dev/core/editor';
  */
 export type OutlineHeading = ReturnType<Editor['getOutline']>[number];
 
-// Outline panel geometry (px). Only the *_RESERVED_SPACE values leak out —
-// the editor uses them to size the layout so the centered page never sits
-// under the panel or the toggle button. The anchor matches the collapsed
-// toggle's left offset so the back arrow lands where the toggle was (the
-// panel reads as the toggle expanding in place).
-export const OUTLINE_LEFT_OFFSET = 12;
-const OUTLINE_WIDTH = 240;
-const OUTLINE_PAGE_GAP = 16;
-// Matches PagedEditor's VIEWPORT_PADDING_TOP so the panel header lines up
-// with the page's top edge.
-const OUTLINE_TOP_PADDING = 24;
-export const OUTLINE_RESERVED_SPACE = OUTLINE_LEFT_OFFSET + OUTLINE_WIDTH + OUTLINE_PAGE_GAP;
-
-// Toggle-button geometry (when the panel is collapsed): button anchor + disc
-// box (36px) + gap before the page. The anchor sits in the left gutter roughly
-// under the title-bar logo (Google-Docs placement), not pushed toward the page.
-export const OUTLINE_BUTTON_LEFT_OFFSET = 12;
-const OUTLINE_BUTTON_BOX = 36;
-export const OUTLINE_BUTTON_RESERVED_SPACE =
-  OUTLINE_BUTTON_LEFT_OFFSET + OUTLINE_BUTTON_BOX + OUTLINE_PAGE_GAP;
+export {
+  OUTLINE_LEFT_OFFSET,
+  OUTLINE_RESERVED_SPACE,
+  OUTLINE_BUTTON_LEFT_OFFSET,
+  OUTLINE_BUTTON_RESERVED_SPACE,
+} from '../server-values';
 
 interface DocumentOutlineProps {
   headings: readonly OutlineHeading[];
