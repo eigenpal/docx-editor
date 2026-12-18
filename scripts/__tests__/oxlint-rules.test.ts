@@ -166,6 +166,17 @@ const SELECTION_READS = [
   'function panel() { const rows = () => editor.getDocumentFonts(); return rows(); }',
   'useEditorState(() => editor.getPageGeometry());',
   "editor.on('selectionChange', () => editor['getComments']());",
+  'function inspectRows() { return editor.getParagraphs(); }',
+  'const selectRows = useCallback(inspectRows, [editor]);',
+  'useEditorState(selectRows);',
+  'const inspectPages = () => editor.getPageGeometry();',
+  'const update = React.useCallback(inspectPages, [editor]);',
+  "useEditorEvent('selectionChange', update);",
+  'function inspectOutline() { return editor.getOutline(); }',
+  'useEditorState(useCallback(inspectOutline, [editor]));',
+  'function unused() { return editor.getReviewItems(); }',
+  'const button = useCallback(unused, [editor]); onClick(button);',
+  'const cycle = useCallback(cycle, [editor]);',
 ].join('\n');
 
 const FILES: Record<string, string> = {
@@ -375,7 +386,7 @@ test('every banned shape is reported where the configuration applies it, and now
       ),
       ...['core/src/editor/consumer.ts', 'react/src/consumer.tsx', 'vue/src/consumer.ts'].flatMap(
         (file) =>
-          [1, 2, 3, 6, 16, 17, 18, 19, 21, 22, 33, 34].map(
+          [1, 2, 3, 6, 16, 17, 18, 19, 21, 22, 33, 34, 35, 38, 41].map(
             (line) => `packages/${file}:${line} docx(review-selection-read)`
           )
       ),

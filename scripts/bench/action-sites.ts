@@ -160,12 +160,21 @@ export function sites(path: string, text: string, handlers: string[] = []) {
   }
   const registered = new Set<ts.Identifier>();
   visit(file, '');
-  for (const identifier of registered) {
+  // A stored useCallback can refer to a separately declared function.
+  // Stop after that binding so cycles cannot trigger an unbounded walk.
+  function callbackNodes(identifier: ts.Identifier) {
     const source = resolve(identifier);
-    if (source) input('callback:' + identifier.text, source);
+    if (!source) return [];
+    const ref = ts.isVariableDeclaration(source)
+      ? callbackReference(source.initializer)
+      : undefined;
+    const wrapped = ref && ts.isIdentifier(ref) ? resolve(ref) : undefined;
+    return wrapped && wrapped !== source ? [source, wrapped] : [source];
   }
+  for (const identifier of registered)
+    for (const source of callbackNodes(identifier)) input('callback:' + identifier.text, source);
   for (const [site, identifier] of listeners)
-    site.source += resolve(identifier)?.getText(file) ?? '';
+    for (const source of callbackNodes(identifier)) site.source += source.getText(file);
   // A line-only stack cannot disambiguate two identical calls on one line.
   for (const site of consumers) {
     if (

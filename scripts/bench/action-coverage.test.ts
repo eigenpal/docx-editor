@@ -291,3 +291,25 @@ test('reject flags that silently skip requested coverage', () => {
   expect(() => validateArgs(['--consumers', '--list', '--base', 'HEAD'])).toThrow();
   validateArgs(['--coverage', '--browser', '--list']);
 });
+
+test('stored callback wrappers keep their local function as an input', () => {
+  const panel = [
+    "import {useCallback as stable} from 'react';",
+    'function read(){return []}',
+    'const select = stable(read,[editor]);',
+    'const listen = React.useCallback(read,[editor]);',
+    'useEditorState(select);',
+    "useEditorEvent('selectionChange', listen);",
+    "host.onWindow('scroll', listen);",
+  ].join('\n');
+  const changes = changedSites(
+    'panels.tsx',
+    panel,
+    panel.replace('return []', 'return editor.getParagraphs()')
+  );
+  expect(changes.consumers.map((site) => site.kind)).toEqual([
+    'selector:useEditorState',
+    'subscribe:selectionChange',
+  ]);
+  expect(changes.inputs).toEqual(['callback:listen']);
+});

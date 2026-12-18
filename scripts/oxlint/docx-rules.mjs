@@ -142,16 +142,18 @@ function selectionListener(ref) {
 
 const reviewSelectionRead = {
   create(context) {
-    function subscribed(fn, followHelper = true) {
+    function stableCallback(fn) {
       // React often gives a selector a stable identity before subscribing it.
       const wrapper = fn.parent;
-      if (
+      return (
         wrapper.type === 'CallExpression' &&
         wrapper.arguments[0] === fn &&
         (wrapper.callee.name === 'useCallback' ||
           (wrapper.callee.object?.name === 'React' && memberName(wrapper.callee) === 'useCallback'))
-      )
-        fn = wrapper;
+      );
+    }
+    function subscribed(fn, followHelper = true, followWrapper = true) {
+      if (stableCallback(fn)) fn = fn.parent;
       if (selectionListener(fn)) return true;
       // Follow one local callback binding, including a hoisted declaration.
       const decl = fn.type === 'FunctionDeclaration' ? fn : fn.parent;
@@ -163,6 +165,9 @@ const reviewSelectionRead = {
         .find((variable) => variable.identifiers.includes(decl.id));
       return binding?.references.some(({ identifier }) => {
         if (selectionListener(identifier)) return true;
+        // A named function can supply a stored or inline useCallback.
+        if (followWrapper && stableCallback(identifier))
+          return subscribed(identifier, followHelper, false);
         // A direct helper call belongs to the enclosing function. Stop at
         // nested callbacks and after one hop, even for recursive functions.
         const call = identifier.parent;
