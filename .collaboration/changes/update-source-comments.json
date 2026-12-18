@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Source comments describe the existing behavior.",
+  "after": "The comments clarify the same behavior.",
+  "reason": "Only comments change. Shared operations and stored data stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/toc-label-tab-peers.test.ts"
+  ],
+  "changeset": "update-source-comments",
+  "migration": null
+}

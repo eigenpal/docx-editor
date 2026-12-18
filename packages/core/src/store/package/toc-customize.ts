@@ -129,8 +129,7 @@ function patchStyle(
                 readTwipsMeasure(attributeOf(child, 'pos')) === position
             );
       if (previousPosition && oldPosition !== nextPosition) {
-        // Moving an inherited page stop must cancel its old position, or
-        // the first tab still lands there after saving in Word.
+        // Clear the inherited tab stop so the first tab uses the new position.
         const oldIndex = at(oldPosition);
         if (previous?.inheritedAtStop) {
           const clear = propertyElement(

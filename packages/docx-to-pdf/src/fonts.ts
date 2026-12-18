@@ -377,9 +377,9 @@ export class EmbeddedFace {
         Subtype: cff ? 'CIDFontType0' : 'CIDFontType2',
         BaseFont: base,
         // Registry and Ordering are PDF byte strings, `(Adobe)` and `(Identity)`, not text
-        // strings. `PDFHexString.fromText` writes UTF-16BE behind a BOM, and a consumer that
-        // compares these as bytes, which Acrobat and PDF/A checkers do, cannot match the
-        // CIDFont to its CMap and drops it.
+        // strings. `PDFHexString.fromText` adds a BOM and uses UTF-16BE.
+        // Readers that compare bytes then fail to match the CIDFont to its CMap.
+        // They discard the font.
         CIDSystemInfo: cidSystemInfo,
         FontDescriptor: descriptor,
         DW: 0,
