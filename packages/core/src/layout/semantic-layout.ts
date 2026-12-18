@@ -955,7 +955,7 @@ function* layoutBlocksPass(
       authorFilter,
       options.compatibilityMode
     );
-  const prepass = prepassValid ? prepassMemo : yield* buildSectionPrepass();
+  const prepass: SectionPrepass = prepassValid ? prepassMemo : yield* buildSectionPrepass();
   function* buildSectionPrepass(): LayoutSteps<SectionPrepass> {
     // Frame admission can change during wrap probes without moving resource epochs.
     const unframed = columns.count === 1 && !options.disabledParagraphFrameIds;
