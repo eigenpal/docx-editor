@@ -17,7 +17,6 @@ import {
 const PORT = process.env.COLLAB_E2E_PORT ?? '5341';
 const ORIGIN = `http://localhost:${PORT}`;
 const CONNECT = /^Connect$/;
-const OUT_OF_SYNC_SHORT = 'Out of sync';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SAMPLE = join(HERE, '../examples/vite/public/sample.docx');
 const SMALL = join(HERE, 'fixtures/editable-sample.docx');
@@ -59,7 +58,9 @@ async function joinRoomFromInvite(page: Page, name: string): Promise<number> {
   const started = Date.now();
   await dialog.getByRole('button', { name: 'Join room' }).click();
   await expect(dialog).toHaveCount(0, { timeout: 120_000 });
-  return Date.now() - started;
+  const elapsed = Date.now() - started;
+  await closeJoinedRoom(page);
+  return elapsed;
 }
 
 async function joinRoomByPaste(page: Page, invite: string, name: string): Promise<void> {
@@ -71,6 +72,7 @@ async function joinRoomByPaste(page: Page, invite: string, name: string): Promis
   await dialog.getByLabel(/^Full room link/).fill(invite);
   await dialog.getByRole('button', { name: 'Join room' }).click();
   await expect(dialog).toHaveCount(0, { timeout: 45_000 });
+  await closeJoinedRoom(page);
 }
 
 async function expectParticipantCount(page: Page, count: number, timeout = 20_000): Promise<void> {
@@ -129,29 +131,42 @@ function collaborationTrigger(page: Page): Locator {
 }
 
 async function roomClaimsConnection(page: Page): Promise<boolean> {
-  const label = ((await collaborationTrigger(page).textContent()) ?? '').trim();
-  return /^\d+\s+online$/.test(label);
+  return page.getByRole('button', { name: /^\d+ online$/ }).isVisible();
 }
 
 async function openFileMenu(page: Page): Promise<void> {
   await page.getByRole('menubar').getByRole('menuitem', { name: 'File' }).click();
 }
 
-/**
- * A connected room still advertises a live session while two peers paint
- * different documents. That is the failure this spec exists to catch.
- */
-async function expectNoSilentDivergence(left: Page, right: Page): Promise<void> {
-  const leftConnected = await roomClaimsConnection(left);
-  const rightConnected = await roomClaimsConnection(right);
-  if (leftConnected && rightConnected) {
-    await expectSameDocument(left, right);
+async function expectOpenBlocked(page: Page): Promise<void> {
+  await openFileMenu(page);
+  await expect(page.getByRole('menuitem', { name: /^Open\b/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  let pickers = 0;
+  const opened = () => {
+    pickers++;
+  };
+  page.on('filechooser', opened);
+  try {
+    await page.locator('.docx-pages').first().focus();
+    await page.keyboard.press('ControlOrMeta+o');
+    await expectParticipantCount(page, 2);
+    expect(pickers).toBe(0);
+  } finally {
+    page.off('filechooser', opened);
   }
+}
+
+async function closeJoinedRoom(page: Page): Promise<void> {
+  const connected = page.getByRole('dialog', { name: 'Collaboration room' });
+  await expect(connected.getByText('Connected', { exact: true })).toBeVisible({ timeout: 45_000 });
+  await connected.getByRole('button', { name: 'Done' }).click();
+  await expect(connected).toHaveCount(0);
 }
 
 test.describe.configure({ mode: 'serial' });
 
-test('Open DOCX, New, join-with-own-file, and concurrent Open stay honest', async ({
+test('a connected room disables Open, New, and the file picker shortcut for both peers', async ({
   browser,
   page: creator,
 }) => {
@@ -170,21 +185,10 @@ test('Open DOCX, New, join-with-own-file, and concurrent Open stay honest', asyn
     await expect(remote.page.getByRole('button', { name: 'Open DOCX' })).toBeDisabled();
     await expect(remote.page.getByRole('button', { name: 'New' })).toBeDisabled();
 
-    await openFileMenu(creator);
-    const fileOpen = creator.getByRole('menuitem', { name: /^Open$/ });
-    await expect(fileOpen).toBeVisible();
-    const openBlocked =
-      (await fileOpen.getAttribute('aria-disabled')) === 'true' || (await fileOpen.isDisabled());
-    if (!openBlocked) {
-      // The packaged File › Open still calls editor.load() while the room lives.
-      // Either the new file must reach both peers, or the room must stop claiming
-      // they are editing the same document.
-      const menuInput = creator.locator('[data-testid="docx-menubar"] ~ input[type="file"]');
-      await menuInput.setInputFiles(OTHER);
-      await expect.poll(async () => firstBodyText(creator), { timeout: 20_000 }).not.toBe(before);
-    }
-    await creator.keyboard.press('Escape');
-    await expectNoSilentDivergence(creator, remote.page);
+    await expectOpenBlocked(creator);
+    await expectOpenBlocked(remote.page);
+    await expectSameDocument(creator, remote.page);
+    expect(await firstBodyText(creator)).toBe(before);
   } finally {
     await disposePeer(remote);
   }
@@ -225,14 +229,15 @@ test('both peers cannot keep different files after concurrent Open', async ({
     await expectParticipantCount(creator, 2);
     await expectParticipantCount(remote.page, 2);
 
-    const creatorInput = creator.locator('.demo-chrome input[type="file"]');
-    const remoteInput = remote.page.locator('.demo-chrome input[type="file"]');
-    await Promise.all([
-      creatorInput.setInputFiles(SMALL).catch(() => undefined),
-      remoteInput.setInputFiles(OTHER).catch(() => undefined),
-    ]);
+    const before = await pageFingerprint(creator);
+    const creatorInput = creator.locator('.demo-chrome > input[type="file"][accept*=".docx"]');
+    const remoteInput = remote.page.locator('.demo-chrome > input[type="file"][accept*=".docx"]');
+    await Promise.all([creatorInput.setInputFiles(SMALL), remoteInput.setInputFiles(OTHER)]);
     await creator.waitForTimeout(2_000);
-    await expectNoSilentDivergence(creator, remote.page);
+    await expectParticipantCount(creator, 2);
+    await expectParticipantCount(remote.page, 2);
+    await expectSameDocument(creator, remote.page);
+    expect(await pageFingerprint(creator)).toBe(before);
   } finally {
     await disposePeer(remote);
   }
@@ -250,12 +255,19 @@ test('join time grows with duplicated sample.docx until it fails', async ({
   for (const copies of copiesList) {
     const document = duplicateDocxBody(SAMPLE, copies);
     const shared = measureSharedState(document.bytes);
+    expect(shared.ok, shared.error).toBe(true);
+    expect(shared.nodes).toBeGreaterThan(0);
+    expect(shared.updateBytes).toBeGreaterThan(0);
     const result = await timeJoin(browser, creator, document);
     rows.push(
       `${copies}\t${document.fileBytes}\t${shared.updateBytes ?? ''}\t${shared.nodes ?? ''}\t${result.joinMs}\t${result.paintMs}\t${result.result}`
     );
     // eslint-disable-next-line no-console
     console.log(`[documentload] ${rows[rows.length - 1]}`);
+    // A documented capacity limit can stop this probe. Never accept a silent split
+    // or a broken join on the unmodified sample as a measurement.
+    expect(result.result).not.toBe('silently-diverge');
+    if (copies === 1) expect(result.result).toBe('ok');
     if (result.result !== 'ok') break;
   }
 
@@ -272,7 +284,7 @@ async function timeJoin(
 ): Promise<{ readonly joinMs: number; readonly paintMs: number; readonly result: string }> {
   await waitForEditor(creator, `${ORIGIN}/?fixture=editable-sample.docx`);
   await expect(creator.getByRole('button', { name: 'Open DOCX' })).toBeEnabled({ timeout: 30_000 });
-  await creator.locator('.demo-chrome input[type="file"]').setInputFiles({
+  await creator.locator('.demo-chrome > input[type="file"][accept*=".docx"]').setInputFiles({
     name: `size-${document.copies}x.docx`,
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     buffer: Buffer.from(document.bytes),
@@ -303,8 +315,16 @@ async function timeJoin(
     await dialog.getByRole('button', { name: 'Join room' }).click();
     try {
       await expect(dialog).toHaveCount(0, { timeout: 120_000 });
+      await closeJoinedRoom(joiner);
     } catch {
-      const trigger = ((await collaborationTrigger(joiner).textContent()) ?? '').trim();
+      const trigger = await collaborationTrigger(joiner)
+        .first()
+        .evaluate(
+          (button) => button.getAttribute('aria-label') || button.textContent?.trim(),
+          undefined,
+          { timeout: 1000 }
+        )
+        .catch(() => undefined);
       return {
         joinMs: Date.now() - joinStarted,
         paintMs: -1,

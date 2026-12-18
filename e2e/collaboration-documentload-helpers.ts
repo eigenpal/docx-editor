@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,9 @@ export function duplicateDocxBody(sourcePath: string, copies: number): Duplicate
     throw new Error('copies must be a positive integer');
   }
   const unzipped = unzipSync(readFileSync(sourcePath));
-  const partName = Object.keys(unzipped).find((name) => name.replace(/\\/g, '/') === 'word/document.xml');
+  const partName = Object.keys(unzipped).find(
+    (name) => name.replace(/\\/g, '/') === 'word/document.xml'
+  );
   if (!partName) throw new Error(`${sourcePath} has no word/document.xml`);
   const xml = strFromU8(unzipped[partName]!);
   const open = xml.match(BODY_OPEN);
@@ -58,9 +60,10 @@ export interface SharedStateSize {
 
 /** Encode the document the way a join does, so the table reports shared-state size. */
 export function measureSharedState(bytes: Uint8Array): SharedStateSize {
-  const file = join(tmpdir(), `collab-size-${process.pid}-${Date.now()}.docx`);
-  writeFileSync(file, bytes);
+  const directory = mkdtempSync(join(tmpdir(), 'collab-size-'));
+  const file = join(directory, 'sample.docx');
   try {
+    writeFileSync(file, bytes);
     const stdout = execFileSync(
       'bun',
       [join(HERE, 'collaboration-documentload-measure.ts'), file],
@@ -69,5 +72,7 @@ export function measureSharedState(bytes: Uint8Array): SharedStateSize {
     return JSON.parse(stdout) as SharedStateSize;
   } catch (cause) {
     return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }

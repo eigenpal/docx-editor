@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { performance as nodePerformance } from 'node:perf_hooks';
+import { joinRoom } from './collaboration-review-helpers';
 
 const PORT = Number.parseInt(process.env.COLLAB_E2E_PORT ?? '5331', 10);
 const ORIGIN = `http://localhost:${PORT}`;
@@ -79,15 +80,6 @@ async function createRoom(page: Page, name: string): Promise<string> {
   await connected.getByRole('button', { name: 'Done' }).click();
   await expect(connected).toHaveCount(0);
   return invite;
-}
-
-async function joinRoom(page: Page, invite: string, name: string): Promise<void> {
-  await waitForEditor(page, invite);
-  const dialog = page.getByRole('dialog', { name: /Collaborate on this document/i });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Display name').fill(name);
-  await dialog.getByRole('button', { name: 'Join room' }).click();
-  await expect(dialog).toHaveCount(0, { timeout: 45_000 });
 }
 
 async function expectParticipantCount(page: Page, count: number): Promise<void> {
