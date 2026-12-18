@@ -188,7 +188,20 @@ export function createOpeningFontScan(host: OpeningFontScanHost): OpeningFontSca
         // Undo can restore a w:body (CT_Body, ECMA-376 §17.2.2) that was
         // still opening. Resume discovery with the same bounded first read.
         restart: () => {
-          if (mine()) scan.begin(session);
+          if (!mine()) return;
+          scan.begin(session);
+          // Deleting into a long w:tbl (CT_Tbl, §17.4.37) can move it to
+          // the first screen. Its fonts were already requested. Start the
+          // rescan before this table so ahead() can yield between rows.
+          const blocks = bodyBlocksOf(session);
+          const end = limit ?? blocks.length;
+          for (let i = 0; i < end; i++) {
+            const block = blocks[i]!;
+            if (block.kind === 'table' && block.children.length >= 256) {
+              limit = scanned = queuedTo = i;
+              break;
+            }
+          }
         },
         ahead: (next, timeUp, force) => !mine() || scan.ahead(next, timeUp, force),
         waiting: () => (mine() ? scan.waiting() : null),

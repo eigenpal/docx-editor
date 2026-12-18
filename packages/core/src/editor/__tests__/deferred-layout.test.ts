@@ -12,6 +12,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import type { BlockFragmentRecord } from '../../layout/semantic-records.ts';
+import { docx as makeDocx } from './paginated-surface-fixtures.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { createDeferredLayout, setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
@@ -157,6 +158,45 @@ describe('pages after the screen finish in the background', () => {
     restore = setDeferredLayoutForTest(1, 0);
   });
   afterEach(() => restore());
+
+  test('a table can show its first completed pages before its last row', async () => {
+    const row = (i: number) =>
+      `<w:tr><w:tc><w:p><w:r><w:t>Item ${i}</w:t></w:r></w:p></w:tc></w:tr>`;
+    const content =
+      '<w:p><w:r><w:t>First</w:t></w:r></w:p>' +
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+      Array.from({ length: 600 }, (_, i) => row(i)).join('') +
+      '</w:tbl><w:p><w:r><w:t>Last</w:t></w:r></w:p><w:sectPr/>';
+    const { surface, container, dispose } = mount(makeDocx(content));
+    try {
+      expect(surface.layout().pages.length).toBeGreaterThan(10);
+      splitFirst(surface, 2);
+      expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
+      const pages = (view: PaginatedSurface) =>
+        view
+          .layout()
+          .pages.map((page) =>
+            page.fragments.map((f) =>
+              f.kind === 'table'
+                ? f.rows.length
+                : f.lines.map((l) => l.spans.map((s) => s.text).join('')).join('')
+            )
+          );
+      const cold = mount(surface.session.save());
+      try {
+        const expected = pages(cold.surface);
+        expect(pages(surface)[0]).toEqual(expected[0]);
+        await settled(surface, linesOf(cold.surface));
+        expect(pages(surface)).toEqual(expected);
+        surface.undo();
+        expect(surface.session.bodyText().startsWith('First\nItem 0')).toBe(true);
+      } finally {
+        cold.dispose();
+      }
+    } finally {
+      dispose();
+    }
+  }, 15000);
 
   test('an edit that moves every later page ends on the cold layout', async () => {
     const { surface, dispose } = mount(docx());

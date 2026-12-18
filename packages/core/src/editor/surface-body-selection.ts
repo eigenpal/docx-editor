@@ -11,8 +11,9 @@ import {
 import { cellSelectionRects, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { selectionRectsOnPages } from '../layout/selection-rects.ts';
+import { bodyCopyTextSteps } from '../layout/field-copy-text.ts';
 import { copyTextReader } from './surface-copy-text.ts';
-import { planInteriorDeletion } from './surface-body-interior.ts';
+import { firstTablePages, planInteriorDeletion, prepareInterior } from './surface-body-interior.ts';
 import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { hostWindowOf } from './host-realm.ts';
@@ -20,6 +21,11 @@ import {
   canDeferFragmentPreparation,
   clipboardPolicySteps,
 } from '../store/store/clipboard-object-policy.ts';
+import {
+  currentFieldResultsMode,
+  withFieldResultsMode,
+} from '../store/package/field-result-mode.ts';
+import { cachedUniqueNode } from '../store/package/ooxml-edit.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
@@ -57,13 +63,17 @@ interface BodySelectionHost {
   limit(): number | null;
   complete(): void;
   snapshot(): (() => void) | null;
-  resume(limit: number): void;
+  resume(limit: number | null): void;
+  visible(pin: boolean): ReadonlySet<number> | undefined;
+  preview?(part: OoxmlPart): SemanticLayout;
 }
 
 interface BodyCheckpoint {
   revision: number;
   body: object;
   after?: object;
+  landing?: string;
+  previewed?: boolean;
   cut?: {
     part: OoxmlPart;
     end: SemanticSelection['head'];
@@ -292,24 +302,21 @@ export function createBodySelection(host: BodySelectionHost) {
     const index = indexPositions(ids);
     const a = index.get(anchor.paragraphId),
       b = index.get(head.paragraphId);
-    if (
-      a === undefined ||
-      b === undefined ||
-      Math.abs(a - b) < 4096 ||
-      ids.length - Math.abs(a - b) > 1024
-    )
-      return null;
+    if (a === undefined || b === undefined || Math.abs(a - b) < 4096) return null;
     const [from, to] = a < b ? [anchor, head] : [head, anchor];
     return { from, to, index, ids };
   }
 
+  let prepared: ReturnType<typeof prepareInterior> | undefined;
   function partialRemoval(replace: boolean, cut: boolean): RangeDeletionPlan | null {
     const range = interiorRange();
     if (!range || readDocumentProtection(session.settingsRoot()).enforced) return null;
     const { from, to, index } = range;
     const part = session.part();
     const layout = host.layout();
-    const edges = planInteriorDeletion(part, layout, from, to, index, replace);
+    const plan = prepared;
+    prepared = undefined;
+    const edges = planInteriorDeletion(part, layout, from, to, index, replace, plan);
     if (!edges) return null;
     const restore = host.snapshot();
     const revision = session.packageRevision();
@@ -321,7 +328,13 @@ export function createBodySelection(host: BodySelectionHost) {
         ? copied
         : undefined;
     if (restore || local) {
-      saved = { revision, body: part.root, limit: null, restore: restore ?? undefined };
+      saved = {
+        revision,
+        body: part.root,
+        landing: edges.collapseTo.paragraphId,
+        limit: null,
+        restore: restore ?? undefined,
+      };
       if (local)
         saved.confirm = {
           first: edges.prefix[0]!,
@@ -397,6 +410,7 @@ export function createBodySelection(host: BodySelectionHost) {
   // Keep one set of pagination checkpoints for this exact undo/redo pair.
   // Normal layout still checks keys, fonts and page geometry before reuse.
   function beforeLayout(revision: number) {
+    prepared = undefined;
     if (!saved) return;
     const root = session.part().root;
     if (revision === saved.revision && root === saved.body) return;
@@ -409,7 +423,8 @@ export function createBodySelection(host: BodySelectionHost) {
     if (revision === saved.revision + 2 && root === saved.body) {
       saved.restore?.();
       saved.revision = revision;
-      if (saved.limit !== null) host.resume(saved.limit);
+      if (saved.previewed || saved.limit !== null) host.resume(saved.limit);
+      saved.previewed = false;
     } else saved = undefined;
   }
 
@@ -424,34 +439,78 @@ export function createBodySelection(host: BodySelectionHost) {
     return true;
   }
 
-  // Large selections are often followed by Copy or Cut. Use idle
-  // time after selection paint to check the immutable source for
-  // objects that cannot be copied. Do not retain obsolete revisions.
-  const warmed = new WeakSet<OoxmlPart>();
-  function warmClipboard(layout: SemanticLayout) {
-    const { anchor, head } = host.selection();
-    if (
-      anchor.paragraphId === head.paragraphId ||
-      layout.pages.length < 8 ||
-      host.limit() !== null ||
-      warmed.has(session.part())
-    )
-      return;
-    const ids = host.order();
-    if (ids.length < 4096) return;
-    const index = indexPositions(ids);
-    if (Math.abs((index.get(anchor.paragraphId) ?? 0) - (index.get(head.paragraphId) ?? 0)) < 4096)
+  // Large selections and toolbar availability share one proof of the
+  // original body's structure. Check it once in idle time after opening.
+  // Never start a cold index or repeat the scan on every typed character.
+  let checkedOpening = false;
+  function checkOpening(layout: SemanticLayout) {
+    if (checkedOpening || layout.pages.length < 64 || host.shared || host.limit() !== null) return;
+    checkedOpening = true;
+    const part = session.part();
+    const mode = currentFieldResultsMode();
+    hostWindowOf(host.owner).requestIdleCallback?.(() => {
+      if (
+        host.owner.isConnected &&
+        part === session.part() &&
+        host.directBody() &&
+        cachedUniqueNode(part.root, part.root.id) &&
+        withFieldResultsMode(mode, () => wholeBodyRemoval(part))
+      )
+        warmClipboard(part, host.layout());
+    });
+  }
+
+  // Check eligibility once per immutable root. The visible text belongs
+  // to the layout, so a change of fields or revision view gets a new pass.
+  const warmed = new WeakSet<SemanticLayout>();
+  function warmClipboard(part: OoxmlPart, layout: SemanticLayout) {
+    const win = hostWindowOf(host.owner);
+    if (!win.requestIdleCallback || warmed.has(layout)) return;
+    warmed.add(layout);
+    const scan = clipboardPolicySteps(part.root);
+    const text = bodyCopyTextSteps(layout);
+    const run = (time: IdleDeadline) => {
+      if (!host.owner.isConnected || part !== session.part() || layout !== host.layout()) return;
+      do {
+        if (scan.next().done && text.next().done) return;
+      } while (time.timeRemaining() > 5);
+      win.requestIdleCallback(run);
+    };
+    win.requestIdleCallback(run);
+  }
+
+  // Prepare the interior of a partial selection only after it stops moving.
+  let warming: SemanticSelection | undefined;
+  function warmSelection(layout: SemanticLayout) {
+    const selection = host.selection();
+    if (warming && selectionsEqual(warming, selection) && layout === prepared?.layout) return;
+    prepared = undefined;
+    if (layout.pages.length < 8 || selection.anchor.paragraphId === selection.head.paragraphId)
       return;
     const win = hostWindowOf(host.owner);
     if (!win.requestIdleCallback) return;
+    const range = interiorRange();
+    if (!range) return;
+    const { from, to, index, ids } = range;
     const part = session.part();
-    warmed.add(part);
-    const scan = clipboardPolicySteps(part.root);
+    warmClipboard(part, layout);
+    const partial = from.offset || from.paragraphId !== ids[0] || to.paragraphId !== ids.at(-1);
+    if (!partial || host.shared || !host.directBody()) return;
+    const plan = prepareInterior(part, layout, from, to, index);
+    warming = selection;
+    prepared = plan;
     const run = (time: IdleDeadline) => {
-      if (!host.owner.isConnected || part !== session.part()) return;
+      if (
+        !host.owner.isConnected ||
+        part !== session.part() ||
+        plan !== prepared ||
+        !selectionsEqual(host.selection(), selection) ||
+        host.layout() !== layout
+      )
+        return;
       do {
-        if (scan.next().done) return;
-      } while (time.timeRemaining() > 3);
+        if (plan.advance()) return;
+      } while (time.timeRemaining() > 5);
       win.requestIdleCallback(run);
     };
     win.requestIdleCallback(run);
@@ -471,7 +530,8 @@ export function createBodySelection(host: BodySelectionHost) {
       );
     if (retained)
       return selectionRectsOnPages(host.layout(), retained, host.order(), measurer, pages);
-    warmClipboard(layout);
+    checkOpening(layout);
+    warmSelection(layout);
     return surfaceSelectionMarkRects(
       host.layout(),
       paintedSelection(),
@@ -484,6 +544,46 @@ export function createBodySelection(host: BodySelectionHost) {
   function settleSelectionLayout() {
     if (pending()) host.complete();
   }
+  // The old viewport can be hundreds of pages past the caret after
+  // deleting a long forward selection. Lay out its landing page first.
+  function pageAfterRemoval() {
+    if (
+      !saved?.landing ||
+      saved.after !== session.part().root ||
+      session.packageRevision() !== saved.revision + 1
+    )
+      return;
+    const { anchor, head } = host.selection();
+    if (
+      head.paragraphId !== saved.landing ||
+      anchor.paragraphId !== head.paragraphId ||
+      anchor.offset !== head.offset
+    )
+      return;
+    const caret = caretAt(host.layout(), head);
+    return caret ? caret.pageIndex + 1 : undefined;
+  }
+
+  let firstPages: SemanticLayout['pages'] | undefined;
+  function firstScreen(local: boolean) {
+    if (!host.preview) return;
+    // A keystroke can replace the next opening pass before it publishes.
+    // Keep measuring just the visible rows while the caret stays here.
+    const typing = local && host.limit() !== null && host.layout().pages === firstPages;
+    firstPages = undefined;
+    if (!typing && (!saved?.landing || saved.previewed || pageAfterRemoval() !== 1)) return;
+    const prefix = firstTablePages(session.part(), host.preview);
+    if (!prefix || !caretAt(prefix.layout, host.selection().head)) return;
+    // Use the same incomplete-layout contract as a progressive open.
+    // Select All and other model reads must still see the entire body.
+    firstPages = prefix.layout.pages;
+    if (!typing && saved) {
+      saved.previewed = true;
+      host.resume(prefix.limit);
+    }
+    return prefix.layout;
+  }
+
   return {
     pending,
     order,
@@ -500,6 +600,13 @@ export function createBodySelection(host: BodySelectionHost) {
     rememberCopy,
     sameCopy,
     beforeLayout,
+    pageAfterView() {
+      const landing = pageAfterRemoval();
+      if (landing !== undefined) return landing;
+      const visible = host.visible(!pending());
+      return visible && visible.size > 0 ? Math.max(...visible) + 1 : undefined;
+    },
+    firstScreen,
     beforeFormat,
     pagesBuilt,
     overlay,

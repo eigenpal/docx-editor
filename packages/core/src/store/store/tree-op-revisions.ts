@@ -1,3 +1,4 @@
+import { subtreeSitesCache } from './revision-subtree-cache.ts';
 import { DESCENDANT_ID, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { revisionSiteRefusal, type RevisionSiteRefusal } from './revision-site-refusal.ts';
 import { lockedRowMoveSites, withMovedRowGroups } from './revision-table-moved-rows.ts';
@@ -163,9 +164,6 @@ export interface RevisionSite {
    */
   readonly nesting: number;
 }
-
-/** Revision sites of one paragraph or table subtree, memoized on the immutable node. */
-const subtreeSitesCache = new WeakMap<OoxmlNode, readonly RevisionSite[]>();
 
 /**
  * Every revision-bearing element in the part, with the classification that decides whether it

@@ -280,13 +280,16 @@ export function paragraphFormattingEntry(
 }
 
 // A toolbar read and the command that follows it share the same
-// fragments. Keep only the most recent full selection per page set.
+// fragments. Keep only the most recent long selection per page set.
 // Check exclusions on every read. They belong to the editing context.
-const fullSelections = new WeakMap<
+const longSelections = new WeakMap<
   readonly PageRecord[],
   {
+    first: number;
+    last: number;
     start: number;
     end: number;
+    order: readonly string[];
     fragments: ParagraphFragmentRecord[];
     spans: StyleSpanRecord[];
     inTable: boolean;
@@ -313,16 +316,17 @@ export function bodyFormatting(
   const first = Math.min(a, b),
     last = Math.max(a, b);
   const all = first === 0 && last === order.length - 1;
+  const known = longSelections.get(layout.pages);
+  if (
+    known &&
+    known.first === first &&
+    known.last === last &&
+    known.start === from.offset &&
+    known.end === to.offset
+  )
+    return readOnly && known.order.some(readOnly) ? null : known;
   const selected = all ? order : order.slice(first, last + 1);
   if (readOnly && selected.some(readOnly)) return null;
-  const known = all && fullSelections.get(layout.pages);
-  if (known && known.start === from.offset && known.end === to.offset)
-    return {
-      fragments: known.fragments,
-      spans: known.spans,
-      inTable: known.inTable,
-      order: selected,
-    };
   const fragments: ParagraphFragmentRecord[] = [];
   const spans: StyleSpanRecord[] = [];
   let inTable = false;
@@ -370,13 +374,16 @@ export function bodyFormatting(
   const pages = all ? layout.pages : pagesHoldingRange(layout, from, to, index);
   for (const page of pages) eachParagraphFragment([page.fragments], visit);
   if (found !== selected.length) return null;
-  if (all)
-    fullSelections.set(layout.pages, {
-      start: from.offset,
-      end: to.offset,
-      fragments,
-      spans,
-      inTable,
-    });
-  return { fragments, spans, inTable, order: selected };
+  const result = {
+    first,
+    last,
+    start: from.offset,
+    end: to.offset,
+    order: selected,
+    fragments,
+    spans,
+    inTable,
+  };
+  longSelections.set(layout.pages, result);
+  return result;
 }

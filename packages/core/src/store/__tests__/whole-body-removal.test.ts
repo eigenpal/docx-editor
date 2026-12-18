@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { createNodeIdAllocator, findNode, nodeIndexTestRecorder } from '../package/ooxml-edit.ts';
+import { applyTreeOp } from '../store/tree-ops.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
 import { tryBodyRemoval } from '../store/prepared-body-ops.ts';
 import {
@@ -251,4 +252,21 @@ test('the large-range shortcut requires every original block deletion in order a
   });
   expect(invalid.ok).toBe(false);
   expect(store.part === source).toBe(true);
+});
+
+test('clearing text on both sides of saved page breaks preserves their original runs and properties', () => {
+  const marked =
+    '<w:r><w:rPr><w:i/></w:rPr><w:t>abc</w:t><w:lastRenderedPageBreak/><w:t>def</w:t></w:r>';
+  const before = documentPart(`<w:p><w:pPr/>${text}${marked}${marked}${text}</w:p>`);
+  const first = planOf(before).first;
+  const op = { op: 'deleteText', paragraphId: first.id, start: 0, end: 26 } as const;
+  const expected = applyTreeOp(before, op);
+  const actual = applyTreeOp(before, op, { deferValidation: true });
+  if (!actual.ok || !expected.ok) throw new Error('Expected to clear the text');
+  expect(actual.part.root).toEqual(expected.part.root);
+  expect(serializeOoxmlPart(actual.part)).toContain(
+    '<w:p><w:pPr/>' +
+      '<w:r><w:rPr><w:i/></w:rPr><w:lastRenderedPageBreak/></w:r>'.repeat(2) +
+      '</w:p>'
+  );
 });

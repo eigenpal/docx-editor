@@ -381,8 +381,17 @@ function selectionSpans(
   // `everyStoryOrder`, not `documentOrder`. The fallback is only reached by a caller that
   // named no story, and the body's order is wrong for every caret outside it — which is the
   // exact defect the parameter above exists to prevent, left standing in its own fallback.
-  const editable = readOnly ? all.filter((span) => !readOnly(span.range)) : all;
-  const spans = editable.length > 0 ? editable : all;
+  // Most selections have no protected spans. Copy the prefix only if
+  // a generated field or a zero-width span actually needs exclusion.
+  let editable: StyleSpanRecord[] | undefined;
+  if (readOnly) {
+    for (let i = 0; i < all.length; i++) {
+      const span = all[i]!;
+      if (readOnly(span.range)) editable ??= all.slice(0, i);
+      else editable?.push(span);
+    }
+  }
+  const spans = editable?.length ? editable : all;
   // A single w:r (CT_R, §17.3.2.25) may have many word spans. The
   // first and the agreement across all formatting values are unchanged
   // if adjacent spans have the same direct w:rPr (CT_RPr, §17.3.2.28),

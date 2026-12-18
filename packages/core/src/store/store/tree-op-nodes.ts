@@ -803,7 +803,8 @@ export function clearedRunChildren(
   part: OoxmlPart,
   paragraph: OoxmlParagraphNode,
   segments: readonly Segment[],
-  end: number
+  end: number,
+  keepPageBreaks = false
 ): readonly OoxmlNode[] | null {
   if (
     segments.at(-1)?.end !== end ||
@@ -811,11 +812,27 @@ export function clearedRunChildren(
     cachedUniqueNode(part.root, paragraph.id) !== paragraph
   )
     return null;
+  const props =
+    paragraph.children[0]?.kind === 'paragraphProperties' ? paragraph.children[0] : null;
+  const kept: OoxmlNode[] = props ? [props] : [];
   let next = 0;
-  function clearedRun(run: OoxmlNode): boolean {
+  function clearedRun(run: OoxmlNode, direct: boolean): boolean {
     if (run.kind !== 'run') return false;
+    let marker = false;
     for (const child of run.children) {
       if (child.kind === 'runProperties') continue;
+      // w:lastRenderedPageBreak (CT_Empty, §17.3.3.13) consumes no
+      // text. A text deletion keeps its w:r and w:rPr (CT_RPr,
+      // §17.3.2.28). A caller that needs an empty paragraph must decline.
+      if (
+        direct &&
+        keepPageBreaks &&
+        child.localName === 'lastRenderedPageBreak' &&
+        child.namespaceUri === WML_NAMESPACE_URI
+      ) {
+        marker = true;
+        continue;
+      }
       const segment = segments[next++];
       if (!segment || segment.removeNodeIds || segment.start === segment.end) return false;
       // w:t and w:delText (CT_Text, §17.3.3.31, §17.3.3.7) own a single
@@ -827,15 +844,19 @@ export function clearedRunChildren(
         return false;
       }
     }
+    if (marker) {
+      const remaining = run.children.filter(
+        (child) => child.kind === 'runProperties' || child.localName === 'lastRenderedPageBreak'
+      );
+      kept.push(Object.freeze({ ...run, children: Object.freeze(remaining) }));
+    }
     return true;
   }
-  const props =
-    paragraph.children[0]?.kind === 'paragraphProperties' ? paragraph.children[0] : null;
   for (const node of paragraph.children) {
     if (node === props) continue;
     if (node.kind === 'revisionInsert' || node.kind === 'revisionDelete') {
-      if (!node.children.every(clearedRun)) return null;
-    } else if (!clearedRun(node)) return null;
+      if (!node.children.every((child) => clearedRun(child, false))) return null;
+    } else if (!clearedRun(node, true)) return null;
   }
-  return next === segments.length ? (props ? [props] : []) : null;
+  return next === segments.length ? kept : null;
 }

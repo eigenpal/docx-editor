@@ -8,6 +8,11 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
+import {
+  NESTED_PARAGRAPH,
+  paragraphContentFlags,
+} from '../store/package/paragraph-content-flags.ts';
+import { knownPlainTableParagraphs } from '../store/store/whole-body-removal.ts';
 import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 
 type KnownParagraphs = Pick<ReadonlySet<string>, 'has'>;
@@ -49,6 +54,7 @@ export function coveredBlockParagraphs(
         selectable = true;
       }
       ids.push(child.id);
+      if (!(paragraphContentFlags(child) & NESTED_PARAGRAPH)) return true;
     }
     return child.children.every(visit);
   };
@@ -60,7 +66,10 @@ export function paragraphIdsUnder(node: OoxmlNode): string[] {
   const ids: string[] = [];
   const walk = (current: OoxmlNode): void => {
     if (current.kind === 'textValue') return;
-    if (current.kind === 'paragraph') ids.push(current.id);
+    if (current.kind === 'paragraph') {
+      ids.push(current.id);
+      if (!(paragraphContentFlags(current) & NESTED_PARAGRAPH)) return;
+    }
     for (const child of current.children) walk(child);
   };
   walk(node);
@@ -242,6 +251,23 @@ export function fullyCoveredBlocksIn(
   const out: string[] = [];
   const walk = (node: OoxmlNode): void => {
     if (node.kind === 'textValue' || (parents && !parents.has(node))) return;
+    // Without another w:p, no block below this paragraph can be covered.
+    if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & NESTED_PARAGRAPH)) return;
+    if (!allNested && node.kind === 'table') {
+      const ids = knownPlainTableParagraphs(node);
+      if (ids) {
+        // There are no nested blocks. A w:vMerge continuation may be
+        // absent from the layout. Require at least one selectable cell.
+        let visible = false;
+        for (const id of ids) {
+          if (!knownIds.has(id)) continue;
+          if (!covered.has(id)) return;
+          visible = true;
+        }
+        if (visible) out.push(node.id);
+        return;
+      }
+    }
     if (
       (node.kind === 'table' || isContentControl(node)) &&
       (allNested ? reaches(node) : coveredBlockParagraphs(node, covered, knownIds))

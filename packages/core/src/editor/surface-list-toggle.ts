@@ -120,7 +120,6 @@ export function toggleListOverTarget(
       ids: touched,
       ops: build,
       commit,
-      numbering: true,
       listResult: () => (target === 'off' ? null : kind),
     })
   )

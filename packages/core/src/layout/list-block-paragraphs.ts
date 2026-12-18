@@ -2,7 +2,8 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { StyleCascadeTable } from './style-cascade.ts';
 import { paragraphListPrelude } from './list-paragraph-prelude.ts';
 import { listNumFieldsOf } from './field-listnum-scan.ts';
-import { forEachNumberingRow, walkStoryParagraphs } from './story-paragraph-walk.ts';
+import { TABLE_CELLS_PER_STEP, drainLayoutSteps } from './layout-steps.ts';
+import { tableParagraphRows, walkStoryParagraphs } from './story-paragraph-walk.ts';
 
 /** Numbered paragraphs of one top-level block, memoized per (immutable block, cascade). */
 interface NumberedBlockMemo {
@@ -37,19 +38,32 @@ function numberedBlockMemo(
   // row and cascade, not for every cell on every keystroke.
   const memo =
     block.kind === 'table'
-      ? tableMemo(block, styleCascade)
+      ? drainLayoutSteps(tableMemo(block, styleCascade))
       : classify(walkStoryParagraphs([block], 8, true), styleCascade);
   numberedBlockMemos.set(block, memo);
   return memo;
 }
 
-function tableMemo(
+export function* warmNumberedBlock(
+  block: OoxmlElement,
+  styleCascade: StyleCascadeTable | undefined
+) {
+  const cached = numberedBlockMemos.get(block);
+  if (cached && cached.styleCascade === styleCascade) return;
+  if (block.kind === 'table') {
+    const memo = yield* tableMemo(block, styleCascade);
+    numberedBlockMemos.set(block, memo);
+  } else numberedBlockMemo(block, styleCascade);
+}
+
+function* tableMemo(
   table: OoxmlElement,
   styleCascade: StyleCascadeTable | undefined
-): NumberedBlockMemo {
+): Generator<void, NumberedBlockMemo> {
   const numbered: OoxmlElement[] = [];
   const walked: OoxmlElement[] = [];
-  forEachNumberingRow(table, (paragraphs) => {
+  let work = 0;
+  for (const paragraphs of tableParagraphRows(table)) {
     let row = numberedRows.get(paragraphs);
     if (!row || row.styleCascade !== styleCascade) {
       row = classify(paragraphs, styleCascade);
@@ -57,7 +71,12 @@ function tableMemo(
     }
     for (const paragraph of row.numbered) numbered.push(paragraph);
     for (const paragraph of row.walked) walked.push(paragraph);
-  });
+    work += Math.max(1, paragraphs.length);
+    if (work >= TABLE_CELLS_PER_STEP) {
+      work = 0;
+      yield;
+    }
+  }
   return { styleCascade, numbered, walked };
 }
 

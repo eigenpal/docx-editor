@@ -18,11 +18,12 @@ export function tryPreparedBodyOps(ctx: TransactionContext, ops: readonly TreeDo
 }
 
 export function tryBodyRemoval(ctx: TransactionContext, ops: readonly TreeDocOp[]): boolean {
-  if (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock') return false;
+  const interior = interiorOpCount(ops);
+  if (!interior && ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock') return false;
   // Validate the exact removal prefix. The same transaction still checks
   // every insert, split and format operation against the retained paragraph.
   const next =
-    interiorOpCount(ops) ||
+    interior ||
     ops.findIndex(
       (op) => op.op !== 'deleteBookmark' && op.op !== 'deleteBlock' && op.op !== 'deleteText'
     );

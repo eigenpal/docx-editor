@@ -497,8 +497,7 @@ export function createSurfaceStructure(deps: SurfaceStructureDeps): StructureMet
     };
     const publish = (ops: readonly TreeDocOp[]) =>
       commitOverTarget(() => applyOps(ops, selectionMark()));
-    if (!rectangleCells() && stage({ ids: touched, ops: build, commit: publish, numbering: true }))
-      return true;
+    if (!rectangleCells() && stage({ ids: touched, ops: build, commit: publish })) return true;
     const ops = build(0, touched.length);
     return ops.length > 0 && publish(ops);
   }

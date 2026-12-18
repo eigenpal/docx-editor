@@ -5,11 +5,12 @@ import {
   isCanonicalPrimitiveCaptureActive,
   runWithoutJournalCapture,
 } from '../package/canonical-primitive-capture.ts';
+import { retainUnmarkedTable } from '../package/bookmark-list.ts';
 import { contentControlsIn } from '../package/content-control-nodes.ts';
 import { readDocumentProtection } from '../package/document-protection.ts';
 import { currentFieldResultsMode } from '../package/field-result-mode.ts';
 import { cachedUniqueNode, findNode, parentNodeOf } from '../package/ooxml-edit.ts';
-import { mintStates } from '../package/ooxml-index-storage.ts';
+import { mintStates, indexRetainedBlocks } from '../package/ooxml-index-storage.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlBodyNode,
@@ -26,6 +27,7 @@ import {
   paragraphContentFlags,
 } from '../package/paragraph-content-flags.ts';
 import { paragraphsRemovableWhole } from './range-paragraph-removal.ts';
+import { retainNegativeRevisionChecks } from './revision-subtree-cache.ts';
 import { createRecentRootCache } from './recent-root-cache.ts';
 import { enclosedBookmarkDeletionsByIndex } from './tree-op-bookmarks.ts';
 import { clearedRunChildren, TEXT_DEPS } from './tree-op-nodes.ts';
@@ -84,10 +86,23 @@ function plainEnd(last: OoxmlParagraphNode): number | null {
   return paragraphOffsetIndex(last).length;
 }
 
+// Keep only the proof for an immutable, flat table. Clipboard coverage
+// can then test visible paragraphs without walking every run or allocating
+// a second array. Other tables still need the recursive walk.
+const flatTables = new WeakMap<OoxmlTableNode, readonly string[]>();
+export function knownPlainTableParagraphs(table: OoxmlTableNode) {
+  return flatTables.get(table);
+}
+
 // A fully selected w:tbl (CT_Tbl, §17.4.37) leaves with every w:tr
 // (CT_Row, §17.4.78) and w:tc (CT_Tc, §17.4.65). Only plain cells qualify.
 // An omitted continuation still contributes its paragraph id to the effect.
 function tableParagraphs(table: OoxmlTableNode, deleted: string[]): boolean {
+  const known = flatTables.get(table);
+  if (known) {
+    for (const id of known) deleted.push(id);
+    return true;
+  }
   const before = deleted.length;
   for (const row of table.children) {
     if (row.kind === 'tableProperties' || row.kind === 'tableGrid') continue;
@@ -103,7 +118,9 @@ function tableParagraphs(table: OoxmlTableNode, deleted: string[]): boolean {
       }
     }
   }
-  return deleted.length > before;
+  if (deleted.length === before) return false;
+  flatTables.set(table, deleted.slice(before));
+  return true;
 }
 
 // Exclude notes, controls, drawings, revision wrappers, section boundaries,
@@ -365,7 +382,7 @@ export function preparedBodyRemoval(
       deleted,
       created: [],
       dependencyKeys: TEXT_DEPS,
-      impact: 'flow-structural',
+      impact: deleted.length ? 'flow-structural' : 'text-local',
       caret: collapseTo,
     },
   };
@@ -386,54 +403,150 @@ interface Interior {
 }
 const interiors = new WeakMap<TreeDocOp, Interior>();
 
-/** Number of leading block deletions that leave both endpoints untouched. */
+/** Number of leading deletions that leave both endpoints untouched. */
 export function interiorOpCount(ops: readonly TreeDocOp[]): number {
   const first = ops[0];
-  const plan = first?.op === 'deleteBlock' ? interiors.get(first) : undefined;
+  const plan = first ? interiors.get(first) : undefined;
   return plan && plan.ops.every((op, i) => op === ops[i]) ? plan.ops.length : 0;
 }
 
-export function removeBodyInterior(
+// The whole-body proof admits only direct paragraphs or one level of
+// w:tbl/w:tr/w:tc (CT_Tbl/CT_Row/CT_Tc, §§17.4.37, 17.4.78, 17.4.65).
+function directBlock(part: OoxmlPart, id: string) {
+  const parent = parentNodeOf(part, id);
+  if (parent?.kind === 'body') return id;
+  if (parent?.kind !== 'tableCell') return;
+  const row = parentNodeOf(part, parent.id);
+  if (row?.kind !== 'tableRow') return;
+  const table = parentNodeOf(part, row.id);
+  return table?.kind === 'table' ? table.id : undefined;
+}
+
+// In a partially covered w:tbl (CT_Tbl, §17.4.37), a one-paragraph
+// w:tc (CT_Tc, §17.4.65) keeps the paragraph and its mark. Batch only
+// the exact full-run deleteText case from the ordinary text applier.
+// An unselected visible paragraph proves the table itself stays.
+function* clearedCells(
+  part: OoxmlPart,
+  table: OoxmlTableNode,
+  visible: ReadonlyMap<string, number>,
+  first: number,
+  last: number,
+  length: (id: string) => number,
+  ops: TreeDocOp[],
+  dirty: Set<string>
+) {
+  const ids = flatTables.get(table);
+  // Check both ends first. One of them is usually outside the range.
+  if (!ids) return table;
+  const outside = (id: string) => {
+    const at = visible.get(id);
+    return at !== undefined && (at < first || at > last);
+  };
+  if (!outside(ids.at(-1)!) && !ids.some(outside)) return table;
+  let visited = 0;
+  let changed = false;
+  type Child = (typeof table.children)[number];
+  const clearRow = (row: Child): Child => {
+    if (row.kind !== 'tableRow') return row;
+    let edited = false;
+    const cells = row.children.map((cell) => {
+      if (cell.kind !== 'tableCell') return cell;
+      const p = cell.children.at(-1);
+      if (
+        p?.kind !== 'paragraph' ||
+        cell.children.length !== (cell.children[0]?.localName === 'tcPr' ? 2 : 1)
+      )
+        return cell;
+      const at = visible.get(p.id);
+      // Keep a neighbor so the edge planner sees the intervening paragraph.
+      if (at === undefined || at <= first + 1 || at >= last) return cell;
+      const end = length(p.id);
+      const kept = end > 0 && clearedRunChildren(part, p, segmentsOf(p), end);
+      if (!kept) return cell;
+      const props = p.children[0];
+      const contents = props?.kind === 'paragraphProperties' ? [props] : [];
+      const cleared = Object.freeze({ ...p, children: Object.freeze(contents) });
+      dirty.add(p.id);
+      ops.push(Object.freeze({ op: 'deleteText', paragraphId: p.id, start: 0, end }));
+      edited = true;
+      return Object.freeze({
+        ...cell,
+        children: Object.freeze([...cell.children.slice(0, -1), cleared]),
+      });
+    });
+    if (!edited) return row;
+    changed = true;
+    const cleared = Object.freeze({ ...row, children: Object.freeze(cells) });
+    // The final edge edit can replace the table again. The other
+    // cleared rows retain their identity through that edit.
+    retainNegativeRevisionChecks(row, cleared);
+    return cleared;
+  };
+  const rows: Child[] = [];
+  for (const row of table.children) {
+    if (++visited % 32 === 0) yield;
+    rows.push(clearRow(row));
+  }
+  if (!changed) return table;
+  const cleared = Object.freeze({ ...table, children: Object.freeze(rows) });
+  retainUnmarkedTable(table, cleared, dirty);
+  retainNegativeRevisionChecks(table, cleared);
+  flatTables.set(cleared, ids);
+  return cleared;
+}
+
+export function removeBodyInterior(...args: Parameters<typeof removeBodyInteriorSteps>) {
+  const steps = removeBodyInteriorSteps(...args);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+// Only build the immutable plan here. The live transaction still checks
+// the source root, field mode, and every operation before applying it.
+export function* removeBodyInteriorSteps(
   part: OoxmlPart,
   from: Position,
   to: Position,
-  visibleLength: (id: string) => number
+  visibleLength: (id: string) => number,
+  visible?: ReadonlyMap<string, number>
 ) {
   const edges = endpoints(part);
   if (!edges || isCanonicalPrimitiveCaptureActive()) return null;
   const { body } = edges;
   const blocks: readonly OoxmlNode[] = body.children;
-  const first = blocks.findIndex((child) => child.id === from.paragraphId);
-  const last = blocks.findIndex((child) => child.id === to.paragraphId);
-  if (
-    first < 0 ||
-    last <= first + 1 ||
-    blocks[first]?.kind !== 'paragraph' ||
-    blocks[last]?.kind !== 'paragraph'
-  )
-    return null;
-  const whole = wholeBodyRemoval(part);
-  if (!whole) return null;
+  const start = directBlock(part, from.paragraphId);
+  const end = directBlock(part, to.paragraphId);
+  const first = blocks.findIndex((child) => child.id === start);
+  const last = blocks.findIndex((child) => child.id === end);
+  // Text inside a single table can be a rectangle of selected cells.
+  if (first < 0 || last <= first) return null;
+  if (!wholeBodyRemoval(part)) return null;
   // A bookmark between blocks is a join boundary. Retain the first
   // paragraph after it, even when the selection empties that paragraph.
   const ops: TreeDocOp[] = [];
-  const order: string[] = [];
+  const deleted: string[] = [];
   const children: (typeof body.children)[number][] = [];
   let keepNext = true;
-  let nextParagraph: string | undefined;
+  let tablesRemain = false;
   for (let i = 0; i < body.children.length; i++) {
+    if (i && i % 128 === 0) yield;
     const node = body.children[i]!;
     const inside = i > first && i < last;
     if (node.kind === 'table') {
-      // The short order below is only a direct paragraph order.
-      if (!inside) return null;
+      if (!inside) {
+        tablesRemain = true;
+        keepNext = true;
+        children.push(node);
+        continue;
+      }
     } else if (node.kind === 'paragraph') {
       const keep = !inside || keepNext || !clearsOnJoin(part, node, visibleLength);
       keepNext = i === first;
       if (keep) {
-        order.push(node.id);
         children.push(node);
-        nextParagraph ??= node.id;
         continue;
       }
     } else {
@@ -441,29 +554,47 @@ export function removeBodyInterior(
       children.push(node);
       continue;
     }
-    nextParagraph = undefined;
+    deleted.push(node.id);
+    // Retain every cell paragraph in the effect, even when the layout
+    // skips a continuation. The proof above has checked all tables.
+    if (node.kind === 'table') {
+      const ids = flatTables.get(node);
+      if (!ids) return null;
+      for (const id of ids) deleted.push(id);
+    }
     ops.push(Object.freeze({ op: 'deleteBlock', blockId: node.id }));
   }
-  if (!ops.length || !nextParagraph || order.length > 1024) return null;
-  const kept = new Set(order);
-  const deleted = whole.deleted.filter((id) => !kept.has(id));
+  if (tablesRemain && !visible) return null;
+  const dirty = new Set<string>();
+  const lo = visible?.get(from.paragraphId),
+    hi = visible?.get(to.paragraphId);
+  if (tablesRemain && visible && lo !== undefined && hi !== undefined) {
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i]!;
+      if (node.kind === 'table' && (node.id === start || node.id === end)) {
+        children[i] = yield* clearedCells(part, node, visible, lo, hi, visibleLength, ops, dirty);
+      }
+    }
+  }
+  if (deleted.length + dirty.size < 4096) return null;
+  const gone = new Set(deleted);
+  const order = visible
+    ? [...visible.keys()].filter((id) => !gone.has(id) && !dirty.has(id))
+    : children.filter((n) => n.kind === 'paragraph').map((n) => n.id);
   // Keep the original edge rule for two paragraphs with a selection
   // between them, even if the only intermediate block was a table.
-  if (deleted.length < 4096 || order.indexOf(to.paragraphId) - order.indexOf(from.paragraphId) < 2)
-    return null;
-  const remaining = withBody(
-    part,
-    body,
-    Object.freeze({ ...body, children: Object.freeze(children) })
-  );
+  if (order.indexOf(to.paragraphId) - order.indexOf(from.paragraphId) < 2) return null;
+  const kept = Object.freeze({ ...body, children: Object.freeze(children) });
+  const remaining = withBody(part, body, kept);
+  if (tablesRemain) indexRetainedBlocks(part.root, remaining.root, kept);
   const result: Interior = {
     root: part.root,
     mode: currentFieldResultsMode(),
     ops: Object.freeze(ops),
     deleted,
     remaining,
-    dirty: [],
-    collapseTo: { paragraphId: nextParagraph, offset: 0 },
+    dirty: [...dirty],
+    collapseTo: { paragraphId: to.paragraphId, offset: 0 },
   };
   interiors.set(ops[0]!, result);
   return { ops: result.ops, remaining, order };

@@ -239,6 +239,7 @@ import { furnitureForSection, layoutMultiSectionDocumentSteps } from './multi-se
 import { hostedStoryFlowDeps, layoutTextboxStory } from './textbox-story-layout.ts';
 import { inlineDrawingFlow } from './inline-textbox-flow.ts';
 import { convergeExclusionLayout } from './exclusion-layout-steps.ts';
+import { withTablePageProgress } from './interim-layout.ts';
 import { withAlignedProgress, withInterimLayout, withRelabeledProgress } from './interim-layout.ts';
 import { layoutWithFurnitureRetry } from './furniture-retry-layout.ts';
 import {
@@ -1765,7 +1766,8 @@ function* layoutBlocksPass(
           ? undefined
           : { lineCounter, breakKeys: keyBase + collectingCellBreakKeys.keys().length },
     };
-    const result = yield* paginateTableInFlowSteps(table, flow);
+    const steps = paginateTableInFlowSteps(table, flow);
+    const result = yield* withTablePageProgress(steps, session && !positioned ? pages : undefined);
     cursorY = result.outOfFlow ? savedCursorY : (carry.close() ?? flow.cursorY);
     return result;
   }

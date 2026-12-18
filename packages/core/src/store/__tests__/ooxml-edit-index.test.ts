@@ -7,6 +7,7 @@
 // randomized op sequences through the real op layer and, after every single op, compares
 // the index-backed reads against a hand-walk of the tree.
 
+import { indexRetainedBlocks, partIndexes } from '../package/ooxml-index-storage.ts';
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '../package/ooxml-tree.ts';
 import {
@@ -395,4 +396,70 @@ describe('node index built in steps', () => {
     expect(step(() => true)).toBe(true);
     expect(recorder.completeBuilds).toBe(1);
   });
+});
+
+test('the retained body index follows edits without restoring any discarded descendant', () => {
+  const part = load(['First', 'Discard', 'Many', 'Selected', 'Blocks', 'Six', 'End'], true);
+  const old = part.root.children.find((n) => n.kind === 'body');
+  if (old?.kind !== 'body') throw new Error('Missing body');
+  const removed = old.children.slice(1, 5);
+  const body = { ...old, children: [old.children[0]!, ...old.children.slice(5)] };
+  const root = {
+    ...part.root,
+    children: part.root.children.map((n) => (n === old ? body : n)),
+  } as typeof part.root;
+  expectIndexMatchesTree(part, 'before');
+  indexRetainedBlocks(part.root, root, body);
+  expect(partIndexes.get(root)?.sparse).toBe(true);
+  let current = { ...part, root };
+  const random = mulberry32(57);
+  const gone = [...walk(part).nodes.keys()].filter((id) =>
+    removed.some((p) => id === p.id || id.startsWith(p.id + '.'))
+  );
+  for (let i = 0; i < 120; i++) {
+    const op = randomOp(current, random);
+    if (!op) continue;
+    const applied = applyTreeOp(current, op, { deferValidation: true });
+    if (!applied.ok) continue;
+    current = applied.part;
+    expectIndexMatchesTree(current, `retained step ${i} ${op.op}`);
+    for (const id of gone) expect(findNode(current, id)).toBeNull();
+  }
+  expectIndexMatchesTree(part, 'unchanged source');
+});
+
+test('the retained index checks moved and newly allocated ids against their surviving parent', () => {
+  let part = load(['First', 'Second', 'Third', 'Last'], true);
+  // One split survives. The second split and its new runs are discarded.
+  for (const i of [1, 0]) {
+    const split = applyTreeOp(part, {
+      op: 'splitParagraph',
+      paragraphId: paragraphIdsOf(part)[i]!,
+      offset: 2,
+    });
+    if (!split.ok) throw new Error('Expected split');
+    part = split.part;
+  }
+  expectIndexMatchesTree(part, 'two splits');
+  const old = part.root.children.find((n) => n.kind === 'body');
+  if (old?.kind !== 'body') throw new Error('Missing body');
+  const body = { ...old, children: [...old.children.slice(0, 2), ...old.children.slice(4)] };
+  const root = {
+    ...part.root,
+    children: part.root.children.map((n) => (n === old ? body : n)),
+  } as typeof part.root;
+  expect(partIndexes.get(part.root)!.parents.size).toBeGreaterThan(0);
+  indexRetainedBlocks(part.root, root, body);
+  expect(partIndexes.get(root)?.sparse).toBe(true);
+  const retained = { ...part, root };
+  const truth = walk(retained);
+  for (const id of walk(part).nodes.keys()) {
+    if (!truth.nodes.has(id)) {
+      expect(findNode(retained, id)).toBeNull();
+      expect(parentNodeOf(retained, id)).toBeNull();
+      expect(partIndexes.get(root)?.parents.has(id)).toBe(false);
+    }
+  }
+  expectIndexMatchesTree(retained, 'retained split');
+  expectIndexMatchesTree(part, 'both original splits');
 });

@@ -84,6 +84,18 @@ interface TableEdges {
 }
 const unmarkedTables = new WeakMap<OoxmlNode, TableEdges>();
 
+// Clearing text keeps every paragraph id and cannot introduce a marker.
+// The first edge always has offset zero. The last edge uses the text
+// length, so rescan if the edit reached the final paragraph.
+export function retainUnmarkedTable(
+  before: OoxmlNode,
+  after: OoxmlNode,
+  cleared: ReadonlySet<string>
+): void {
+  const edges = unmarkedTables.get(before);
+  if (edges && !cleared.has(edges.last.id)) unmarkedTables.set(after, edges);
+}
+
 interface OpenStart {
   readonly name: string;
   readonly nodeId: string;

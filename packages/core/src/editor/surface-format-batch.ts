@@ -15,6 +15,7 @@ import {
   trailingPart,
   withTrailingParagraphs,
 } from './surface-format-preview.ts';
+import { firstTablePages } from './surface-body-interior.ts';
 import { createFormatCaptures, flushCapturedFormat } from './format-capture.ts';
 import { sameParts } from './surface-stable-positions.ts';
 import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
@@ -34,7 +35,7 @@ import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import { hasRevisionSite } from '../store/store/tree-op-revisions.ts';
 import { walkStoryParagraphs } from '../layout/story-paragraph-walk.ts';
 import { storyBlocks } from '../layout/story-roots.ts';
-import { numberedParagraphsOfBlock } from '../layout/list-block-paragraphs.ts';
+import { warmNumberedBlock } from '../layout/list-block-paragraphs.ts';
 import type { StyleCascadeTable } from '../layout/style-cascade.ts';
 import { glyphFontWarmCalls, prepareNumberingFonts } from './resolver-glyph-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
@@ -63,7 +64,6 @@ export interface RangeFormat {
     readonly from: SemanticPosition;
     readonly to: SemanticPosition;
   };
-  readonly numbering?: boolean;
   listResult?(): ListKind | null;
   readonly clearsFormatting?: boolean;
   readonly properties?: SurfaceProperty | readonly SurfaceProperty[];
@@ -87,7 +87,7 @@ interface Host {
   select(next: SemanticSelection): void;
   layout(): SemanticLayout;
   preview(part: OoxmlPart): SemanticLayout;
-  paint(): void;
+  paint(follow?: boolean): void;
   replace(text: string): void;
   undo(): void;
   stale(): void;
@@ -164,7 +164,7 @@ interface Job extends AppliedMarks {
   work?: Generator<void, void>;
 }
 
-function* warmDocument(part: OoxmlPart, host: Host, numbering?: boolean) {
+function* warmDocument(part: OoxmlPart, host: Host) {
   const { session } = host;
   // The toolbar and the review pane read these immutable subtrees
   // synchronously on publication. Spread their first reads too.
@@ -185,10 +185,10 @@ function* warmDocument(part: OoxmlPart, host: Host, numbering?: boolean) {
     warm();
     yield;
   }
-  if (numbering) yield* prepareNumberingFonts(session, part);
+  yield* prepareNumberingFonts(session, part);
   const styles = host.styleCascade();
   for (const block of blocks) {
-    numberedParagraphsOfBlock(block, styles);
+    yield* warmNumberedBlock(block, styles);
     yield;
   }
 }
@@ -422,14 +422,14 @@ export function createFormatBatch(host: Host) {
     queueTask(run, hostWindowOf(host.surface()));
   }
 
-  function refresh() {
+  function refresh(follow = false) {
     captures.follow(pendingUndo ?? input ?? jobs.at(-1));
     setBusy(pending());
     schedule();
     // Refreshing the preview between two publications may also run the
     // change listener. Its failure cannot invalidate the remaining edits.
-    if (!driving) return host.paint();
-    const error = errorOf(host.paint);
+    if (!driving) return host.paint(follow);
+    const error = errorOf(() => host.paint(follow));
     if (error) hold(error);
   }
 
@@ -461,7 +461,7 @@ export function createFormatBatch(host: Host) {
       }
       yield;
     }
-    if (changed && ok) yield* warmDocument(draft.part(), host, plan.numbering);
+    if (changed && ok) yield* warmDocument(draft.part(), host);
     jobs.shift();
     captures.follow(pendingUndo ?? input ?? jobs.at(-1));
     setBusy(pending());
@@ -711,7 +711,10 @@ export function createFormatBatch(host: Host) {
       job.plan.bounds ? { part: session.part(), layout: host.layout(), jobs } : undefined
     );
     if (!next) return false;
-    const page = host.preview(next.part);
+    const page = next.shortenedTable
+      ? firstTablePages(next.part, host.preview, true)?.layout
+      : host.preview(next.part);
+    if (!page) return false;
     const layout = next.tailStart
       ? withTrailingParagraphs(display(job), page, next.tailStart)
       : next.keepTail
@@ -728,7 +731,7 @@ export function createFormatBatch(host: Host) {
       layout,
     };
     clearRedo();
-    refresh();
+    refresh(true);
     return true;
   }
   function flush() {
@@ -796,7 +799,7 @@ export function createFormatBatch(host: Host) {
       if (!next) return false;
       input.caret = next;
       input.moves.push(replay);
-      host.paint();
+      host.paint(true);
       return true;
     },
     canMove: () =>

@@ -102,31 +102,23 @@ function pushStoryParagraphs(
       continue;
     }
     if (block.kind !== 'table' || maxTableDepth <= 0) continue;
-    forEachRow(block, maxTableDepth, skipMergedCells, (paragraphs) => {
+    for (const paragraphs of tableParagraphRows(block, maxTableDepth, skipMergedCells)) {
       for (const paragraph of paragraphs) out.push(paragraph);
-    });
+    }
   }
 }
 
 // A w:vMerge continuation (CT_VMerge, ECMA-376 Part 1 §17.4.84) depends
 // on the row above. Share the projected paragraph list, never the row alone.
-export function forEachNumberingRow(
+export function* tableParagraphRows(
   table: OoxmlElement,
-  visit: (paragraphs: readonly OoxmlElement[]) => void
-) {
-  forEachRow(table, STORY_TABLE_DEPTH, true, visit);
-}
-
-function forEachRow(
-  table: OoxmlElement,
-  remaining: number,
-  skipMergedCells: boolean,
-  visit: (paragraphs: readonly OoxmlElement[]) => void
+  remaining = STORY_TABLE_DEPTH,
+  skipMergedCells = true
 ) {
   let mergedAbove = NO_COLUMNS;
   for (const row of flattenContentControls(table.children)) {
     if (row.kind !== 'tableRow') continue;
-    visit(paragraphsForRow(row, remaining, mergedAbove, skipMergedCells));
+    yield paragraphsForRow(row, remaining, mergedAbove, skipMergedCells);
     mergedAbove = skipMergedCells ? rowMergePlan(row).merged : NO_COLUMNS;
   }
 }

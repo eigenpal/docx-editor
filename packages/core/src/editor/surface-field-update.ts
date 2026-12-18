@@ -56,7 +56,7 @@ import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts'
 import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import { readStoryPart, storyParagraphOrder } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
-import { findNode } from '../store/package/ooxml-edit.ts';
+import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { readOnOffChild } from '../store/package/ooxml-shared.ts';
 import { detectBodyTocs, inBodyToc, type DetectedToc } from '../store/package/toc-detect.ts';
@@ -568,6 +568,8 @@ function textboxParagraphIds(part: OoxmlPart): readonly string[] {
 
 /** The paragraph ids of the text-box story that holds `paragraphId`, or null. */
 function textboxStoryParagraphIds(part: OoxmlPart, paragraphId: string): string[] | null {
+  // A direct w:body child (CT_Body, §17.2.2) needs no text-box scan.
+  if (parentNodeOf(part, paragraphId)?.kind === 'body') return null;
   for (const box of textboxStoriesInPart(part)) {
     const ids = storyParagraphs(box.root).map(({ id }) => id);
     if (ids.includes(paragraphId)) return ids;

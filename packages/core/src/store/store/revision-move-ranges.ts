@@ -1,3 +1,4 @@
+import { containsRangeCache } from './revision-subtree-cache.ts';
 import { MOVE_START, paragraphContentFlags } from '../package/paragraph-content-flags.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import { keepsSubtreeMemo } from '../package/subtree-memo-policy.ts';
@@ -18,8 +19,6 @@ export interface OrdinaryMoveRange {
   orphanDestination?: boolean;
 }
 const cache = new WeakMap<OoxmlNode, readonly OrdinaryMoveRange[]>();
-/** Entries only for nodes `keepsSubtreeMemo` admits; leaf-only nodes answer from children. */
-const containsRangeCache = new WeakMap<OoxmlNode, boolean>();
 function containsRange(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return false;
   if (node.kind === 'paragraph' && !(paragraphContentFlags(node) & MOVE_START)) return false;

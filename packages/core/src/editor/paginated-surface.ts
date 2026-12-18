@@ -951,9 +951,16 @@ export function mountPaginatedSurface(
       finishOpeningPass('replace');
       return snapshotBodyPrefix(layoutSession);
     },
+    visible: (pin) => visiblePages(pin && !stablePositions.stableAt()),
+    preview: runtimeOptions.progressiveOpen ? previewBody : undefined,
     resume: (limit) => {
       const restart = openingBlockLimit === null;
       openingBlockLimit = limit;
+      if (limit === null) {
+        stopOpening();
+        runtimeOptions.openingFonts?.done();
+        return;
+      }
       runtimeOptions.openingFonts?.restart?.();
       if (!restart) return;
       beginOpening();
@@ -1184,12 +1191,7 @@ export function mountPaginatedSurface(
   const deferredLayout = createDeferredLayout({
     now,
     view: () => hostWindowOf(pagesLayer),
-    pageAfterView: () => {
-      // A format-only change moves no offset, so the selection's ends may stay on previous pages.
-      // During opening, Select All mirrors its end on the last published page. It can move too.
-      const visible = visiblePages(!bodySelection.pending() && !stablePositions.stableAt());
-      return visible && visible.size > 0 ? Math.max(...visible) + 1 : undefined;
-    },
+    pageAfterView: bodySelection.pageAfterView,
     current: () => currentLayout,
     partial: () => openingBlockLimit !== null,
     stablePositions: stablePositions.stableAt,
@@ -1293,21 +1295,13 @@ export function mountPaginatedSurface(
     selectedWhileOpening: bodySelection.pending,
     opening: () => openingBlockLimit !== null,
     completeOpening: () => completeProgressiveOpen(surface),
-    preview: (body) =>
-      drainLayoutSteps(
-        layoutDocumentSteps(session.packageRevision(), undefined, {
-          body,
-          layoutSession: createLayoutSession(),
-          furnitureSource,
-          live: true,
-          authorFilter: revisionFilter(),
-        })
-      ),
+    preview: previewBody,
     busy: updatePendingLayout,
     replace: (text) => surface.type(text),
     undo: () => stepHistory('undo'),
     stale: () => publishRefusal(STALE_CARET_REFUSAL),
-    paint() {
+    paint(follow) {
+      if (follow) caretFollowPending = true;
       selectionSync.noteModelMoved();
       render(false);
       options.onChange?.(currentState());
@@ -1603,6 +1597,18 @@ export function mountPaginatedSurface(
   pagesLayer.addEventListener('pointerleave', onTocPointerLeave);
   const controlHover = createContentControlHover(pagesLayer);
   const column: { x: number | null } = { x: null };
+  function previewBody(body: OoxmlPart) {
+    return drainLayoutSteps(
+      layoutDocumentSteps(session.packageRevision(), undefined, {
+        body,
+        layoutSession: createLayoutSession(),
+        furnitureSource,
+        live: true,
+        authorFilter: revisionFilter(),
+      })
+    );
+  }
+
   function layoutDocument(
     revision: number,
     scope?: LayoutScope,
@@ -1896,10 +1902,7 @@ export function mountPaginatedSurface(
     selectionsEqual,
   });
 
-  /**
-   * Whether some pages do not show the current revision yet: a scheduled pass, a background
-   * pass for the pages after the screen, or an opening that has not reached the end.
-   */
+  /** Some pages still show an earlier revision, or the document is still opening. */
   function layoutPending(): boolean {
     return (
       formatBatch.pending() ||
@@ -1910,49 +1913,39 @@ export function mountPaginatedSurface(
   }
 
   const scheduler = createLayoutScheduler({
-    // The DOCUMENT's geometry, exactly as the first paint uses. Omitting it meant the first
-    // paint honoured A4 and the first committed edit silently repaginated onto Letter — every
-    // layout after the first comes through here rather than through `layoutOnce`.
+    // Use the same page geometry as the initial layout, including custom paper sizes.
     run: (scope: LayoutScope) => {
       const began = now();
       finishOpeningPass('replace');
       deferredLayout.abandon();
       bodySelection.beforeLayout(scope.revision);
+      const initial = formatBatch.interim(scope);
+      const first =
+        !initial && bodySelection.firstScreen(!scope.structural && scope.impact === 'text-local');
       // An edit during an opening lays out the prefix so far; the opening slices go on after it.
       const steps = furnitureLaterSteps(
         layoutDocumentSteps(scope.revision, scope, undefined, openingBlockLimit ?? undefined),
         visiblePages()
       );
-      const layout = deferredLayout.run(
-        steps,
-        scope.revision,
-        timedLayout(scope),
-        formatBatch.interim(scope),
-        scope.paragraphIds.size
-      );
-      openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
+      const layout =
+        first ||
+        deferredLayout.run(
+          steps,
+          scope.revision,
+          timedLayout(scope),
+          initial,
+          scope.paragraphIds.size
+        );
+      if (!first) openingBlockLimit = bodyBlockLimitAfter(layoutSession, openingBlockLimit);
       lastLayoutMs = now() - began;
+      if (first && timedLayout(scope)) options.onTiming?.('layout', lastLayoutMs);
       return layout;
     },
     currentRevision: () => session.packageRevision(),
-    // THE BACKSTOP, not the normal route. Every edit this surface makes still lays out
-    // synchronously inside `commit`, because the next edit has to read current geometry —
-    // and `flush` cancels whatever this armed, so the ordinary keystroke pays one timer
-    // arm and one cancel, never a second pass.
-    //
-    // What it buys is the two cases that reach the scheduler without a synchronous flush
-    // behind them. A commit from OUTSIDE this surface (undo, or another editor sharing the
-    // store) only ever reached the screen through `publish`, and with nothing armed it
-    // simply never got there: the model moved and the painted pages kept the old revision
-    // for good. And when `flush` abandons a pass — stale, or cancelled mid-flight — it
-    // carries the scope forward and re-arms, which was a no-op, so the surface sat on a
-    // stale paint until some unrelated call happened to flush. That second one is how the
-    // header caret bug stayed invisible: a paint one revision behind is exactly what makes
-    // the post-edit caret unwritable.
-    //
-    // A timer rather than an animation frame, like the rest of this file: rAF does not fire
-    // in a background tab, and a document that stops repainting when the tab is hidden is
-    // the same stale-paint failure by another route.
+    // A normal commit flushes synchronously and cancels this timer.
+    // External edits and abandoned passes still need a paint, even in a
+    // hidden tab where animation frames stop. Otherwise the caret and
+    // the painted header can remain one revision behind the document.
     schedule: (run) => {
       const handle = timers.setTimeout(fieldScope.wrap(run), 0);
       return () => timers.clearTimeout(handle);
@@ -3932,18 +3925,19 @@ export function mountPaginatedSurface(
     const pinned = activatedReviewItem();
     if (pinned) return resolveReviewThread(pinned);
     if (!selection) return null;
-    // An empty queue still builds the order index. NOT gated: the index's `partFor` reads are
-    // what durably open the note stores on first render, and skipping them moved paraId
-    // minting into the first note edit — where undo can no longer unwind it to opening bytes
-    // (`story-parity-scope-transitions.test.ts`). The retention above makes the build a
-    // once-per-structural-change cost rather than a per-keystroke one, which is the part that
-    // was worth having.
+    const items = visibleReviewItems();
+    if (!items.length) {
+      // Open the note stores before their first edit, so undo restores
+      // their original paragraph ids. No paragraph order is needed yet.
+      reviewOrder.prepareStories();
+      return null;
+    }
     // The covering items, innermost first, minus the one the reader dismissed. Returning
     // null for a dismissed innermost item hid every item under it too: dismissing a comment
     // that wraps a revision meant the revision could never become active either.
     // A range selection activates only what it shares characters with (see the helper).
     const covering = reviewItemsAtSelection(
-      visibleReviewItems(),
+      items,
       selection.anchor,
       selection.head,
       reviewOrderIndex()

@@ -10,6 +10,7 @@ import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { fragmentParagraphs, lineSegmentFor } from './line-segments.ts';
 import { paragraphDeletedRanges, paragraphLinesFor } from './paragraph-lines.ts';
+import { drainLayoutSteps } from './layout-steps.ts';
 import { paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 
@@ -140,6 +141,8 @@ export function fieldResultSpeller(
   };
 }
 
+const textByLayout = new WeakMap<SemanticLayout, ReadonlyMap<string, string | null>>();
+
 /**
  * Ordinary w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in a large body
  * selection. Read the fragments once, without building paragraph, field and
@@ -147,9 +150,20 @@ export function fieldResultSpeller(
  * mixed lines, hidden text, repeats, and w:fldChar (CT_FldChar, §17.16.18).
  */
 export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): ParagraphText {
+  const values = textByLayout.get(layout) ?? drainLayoutSteps(bodyCopyTextSteps(layout));
+  return (source, id) => values.get(id) ?? fallback(source, id);
+}
+
+// Schedule this in small idle slices for a large selection. Keep the
+// fallback reader local to each copy, including its revision view.
+export function* bodyCopyTextSteps(layout: SemanticLayout) {
+  const prior = textByLayout.get(layout);
+  if (prior) return prior;
   const values = new Map<string, string | null>();
+  let count = 0;
   for (const page of layout.pages) {
     for (const fragment of paragraphFragmentsOfBlocks(page.fragments)) {
+      if (++count % 1024 === 0) yield;
       const ids = fragmentParagraphs(fragment);
       const id = fragment.paragraphId;
       if (ids.length !== 1 || ids[0] !== id) {
@@ -190,7 +204,8 @@ export function bodyCopyText(layout: SemanticLayout, fallback: ParagraphText): P
       values.set(id, text);
     }
   }
-  return (source, id) => values.get(id) ?? fallback(source, id);
+  textByLayout.set(layout, values);
+  return values;
 }
 
 /** Whether the paragraph's own mark is a pending deletion: plain text joins it to the next. */

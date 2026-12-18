@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { paragraphFormattingEntry } from '../surface-formatting-index.ts';
+import { documentOrder } from '../../layout/document-order.ts';
+import { bodyFormatting, paragraphFormattingEntry } from '../surface-formatting-index.ts';
 import { lay, load, para } from '../../layout/__tests__/table-row-keep-fixtures.ts';
 import type { ParagraphFragmentRecord, SemanticLayout } from '../../layout/semantic-records.ts';
 
@@ -89,4 +90,20 @@ test('an empty-style query can continue across pages without replacing opening p
   const result = paragraphFormattingEntry(source, 'shared', true);
   expect(result?.emptyStyle).toBe(emptyStyle);
   expect(result?.fragment).toBe(first);
+});
+
+test('long text selections reuse only the same endpoints and recheck protection', () => {
+  const view = layout(Array.from({ length: 64 }, (_, i) => paragraph('p' + i)));
+  const order = documentOrder(view);
+  const anchor = { paragraphId: 'p1', offset: 1 };
+  const head = { paragraphId: 'p50', offset: 2 };
+  const forward = bodyFormatting(view, { anchor, head }, order);
+  expect(forward?.order).toEqual(order.slice(1, 51));
+  expect(bodyFormatting(view, { anchor: head, head: anchor }, order)).toBe(forward);
+  expect(bodyFormatting(view, { anchor, head }, order, (id) => id === 'p27')).toBeNull();
+  const shorter = bodyFormatting(view, { anchor, head: { ...head, offset: 0 } }, order);
+  expect(shorter?.spans.length).toBeLessThan(forward!.spans.length);
+  const later = bodyFormatting(view, { anchor: { ...anchor, paragraphId: 'p2' }, head }, order);
+  expect(later?.order).toEqual(order.slice(2, 51));
+  expect(later?.fragments[0]?.paragraphId).toBe('p2');
 });

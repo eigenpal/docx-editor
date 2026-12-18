@@ -2,7 +2,8 @@ import { createBodyFormatDraft } from '../store/store/body-format-draft.ts';
 import { previewRangeDeletion } from '../store/store/range-deletion-preview.ts';
 import { indexPositions } from '../layout/document-order.ts';
 import type { RangeFormat } from './surface-format-batch.ts';
-import { planInteriorDeletion } from './surface-body-interior.ts';
+import { storyParagraphs } from '../store/package/story-blocks.ts';
+import { interiorPreviewPart, planInteriorDeletion } from './surface-body-interior.ts';
 import { trailingPart } from './surface-format-preview.ts';
 import { openTreeSessionViewFromPackage } from '../binding/tree-session.ts';
 import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
@@ -34,6 +35,7 @@ interface Preview {
   /** A caret edit on the first screen keeps all the unedited pages. */
   readonly keepTail: boolean;
   readonly tailStart?: string;
+  readonly shortenedTable?: boolean;
 }
 
 export interface Input extends Preview {
@@ -203,7 +205,7 @@ function previewRemoval(
     const source = bookends(job);
     if (!source) return null;
     const plan = (deleting ? wholeBodyRemoval : wholeBodyReplacement)(source, job.range);
-    return plan && { source, plan };
+    return plan && { source, plan, shortenedTable: false };
   }
   const last = partial.jobs.at(-1)?.plan;
   if (!last?.bounds) return null;
@@ -214,14 +216,15 @@ function previewRemoval(
   // A join keeps the first w:pPr (CT_PPr, §17.3.1.26). Interior
   // paragraphs that lose both text and mark need no preview style.
   // Both boundaries still determine the replacement's w:rPr.
-  const surviving = new Set(edges.order);
+  const short = interiorPreviewPart(edges.source, to, edges.ops);
+  const surviving = new Set(short ? storyParagraphs(short.root).map((p) => p.id) : edges.order);
   for (const op of edges.ops) {
     if (op.op === 'deleteBlock') surviving.delete(op.blockId);
     if (op.op === 'joinParagraphs') surviving.delete(op.secondId);
   }
   surviving.add(from.paragraphId);
   surviving.add(to.paragraphId);
-  const draft = createBodyFormatDraft(pkg, edges.source);
+  const draft = createBodyFormatDraft(pkg, short ?? edges.source);
   for (const { plan } of partial.jobs) {
     const ops: TreeDocOp[] = [];
     for (const id of surviving) {
@@ -236,6 +239,7 @@ function previewRemoval(
   if (result.refusal) return null;
   return {
     source,
+    shortenedTable: !!short,
     plan: { remaining: result.part, collapseTo: edges.collapseTo, end: to, ops: edges.ops },
   };
 }
@@ -344,7 +348,9 @@ export function previewInput(
   if (previous) {
     if (command === 'paste') return null;
     const next = editAt(previous, text, command);
-    return next && previous.tailStart ? { ...next, tailStart: previous.tailStart } : next;
+    return (
+      next && { ...next, tailStart: previous.tailStart, shortenedTable: previous.shortenedTable }
+    );
   }
   if (!selectionsEqual(job.range, range)) {
     const { head, anchor } = range;
@@ -364,10 +370,16 @@ export function previewInput(
   const deleting = command === 'cut' || command === 'deleteBackward' || command === 'deleteForward';
   const removal = previewRemoval(pkg, job, deleting, partial);
   if (!removal) return null;
-  const { source, plan } = removal;
+  const { source, plan, shortenedTable } = removal;
   const cleared = placed(plan.remaining, plan.collapseTo, false);
-  if (deleting) return cleared;
-  if (action?.command === 'paste') return pastePreview(pkg, source, plan, action);
-  if (action) return editAt(cleared, text, action.command);
-  return text ? replaceText(source, plan, [text]) : null;
+  const next = deleting
+    ? cleared
+    : action?.command === 'paste'
+      ? pastePreview(pkg, source, plan, action)
+      : action
+        ? editAt(cleared, text, action.command)
+        : text
+          ? replaceText(source, plan, [text])
+          : null;
+  return next && shortenedTable ? { ...next, shortenedTable } : next;
 }

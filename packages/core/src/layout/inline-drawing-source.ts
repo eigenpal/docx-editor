@@ -393,8 +393,12 @@ function createPartDrawingContextSlot(options: {
     source: OoxmlPart,
     sourcePkg: OoxmlPackage,
     atoms: ReadonlyMap<string, OoxmlNode> | null
-  ) =>
-    markTurnedFloats(
+  ) => {
+    // The complete atom walk already checked for w:drawing (CT_Drawing,
+    // §17.3.3.9), alternate content and legacy objects. A bounded walk
+    // returns null, never evidence that there are no projections.
+    if (atoms?.size === 0) return new Map<string, DrawingProjection>();
+    return markTurnedFloats(
       unwrapZeroHeightObjects(
         indexInlineDrawingProjectionsInPart(
           source,
@@ -406,6 +410,7 @@ function createPartDrawingContextSlot(options: {
       atoms,
       turnedFloats
     );
+  };
   const atomProjections = layoutProjections(part, pkg, atomIdentities);
   rememberMarkedFloats(part, atomProjections);
   /** A compatible next part lays out with this slot's marked projections too. */

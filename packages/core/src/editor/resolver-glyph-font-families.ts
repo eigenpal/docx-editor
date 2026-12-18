@@ -300,8 +300,9 @@ export function declaredFontFamilies(
 
 const preparedNumbering = new WeakMap<OoxmlElement, NumberingFonts>();
 
-// A w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) edit can change the
-// marker face of every paragraph. Resolve those counters once in slices.
+// Both w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) and the paragraph
+// mark's w:rPr (CT_RPr, §17.3.2.28) can change the marker face. Resolve
+// the counters in slices before the font reader needs them on screen.
 export function* prepareNumberingFonts(
   session: TreeDocxSessionView,
   part: import('../store/package/ooxml-tree.ts').OoxmlPart

@@ -1,5 +1,6 @@
 import {
   changedChildren,
+  sparseNode,
   discardLargeIndexForSmallRestore,
   partIndexes,
   mintStates,
@@ -167,6 +168,7 @@ const LEAF_SCAN_WIDTH = 16;
 function indexedNode(index: PartIndex, id: string): OoxmlNode | undefined {
   const stored = index.nodes.get(id);
   if (stored !== undefined) return stored;
+  if (index.sparse) return sparseNode(index, id);
   const parentId = derivedParentId(id);
   const parent = parentId === undefined ? undefined : index.nodes.get(parentId);
   if (!parent || parent.kind === 'textValue') return undefined;
@@ -669,10 +671,11 @@ function knownIdsIfCapturing(
   kept?: ReadonlySet<OoxmlNode>
 ): Set<string> | undefined {
   if (!isCanonicalPrimitiveCaptureActive()) return undefined;
-  const preEdit = nodeIndexFor(part.root).nodes;
+  const preEdit = nodeIndexFor(part.root);
   const known = new Set<string>();
   const walk = (node: OoxmlNode): void => {
-    if (preEdit.has(node.id)) known.add(node.id);
+    if (preEdit.sparse ? indexedNode(preEdit, node.id) : preEdit.nodes.has(node.id))
+      known.add(node.id);
     if (node.kind === 'textValue') return;
     for (const child of node.children) walk(child);
   };

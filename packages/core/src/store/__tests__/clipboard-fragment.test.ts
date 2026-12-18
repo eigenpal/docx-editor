@@ -6,6 +6,7 @@
 // and maps every remapped identifier namespace (numbering, notes, bookmarks, rels,
 // `wp:docPr`, SDT ids) by order of first appearance, so fresh target ids compare equal.
 
+import { partialTableBlocks } from '../store/clipboard-fragment-tables.ts';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
@@ -281,6 +282,27 @@ describe('clipboard fragment extract', () => {
     expect(documentXml).toContain('Name');
     expect(documentXml).not.toContain('Ada');
     expect(documentXml).not.toContain('w:sdt');
+  });
+
+  test('a range ending inside a row visits its table a bounded number of times', () => {
+    const cell = '<w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>';
+    const row = `<w:tr>${cell}${cell}</w:tr>`;
+    const pkg = buildPackage(`<w:tbl>${row.repeat(120)}</w:tbl><w:p/>`);
+    const table = bodyOf(pkg.parts.get(pkg.mainDocumentPart)!).children[0]!;
+    if (table.kind !== 'table') throw new Error('Missing table');
+    const ids = paragraphIdsUnder(table).slice(0, -1);
+    let visits = 0;
+    const counted = {
+      ...table,
+      get children() {
+        visits++;
+        return table.children;
+      },
+    };
+    const out: OoxmlNode[] = [];
+    partialTableBlocks(counted, { inRange: new Set(ids), covered: new Set(ids) }, out);
+    expect(out.map((n) => n.id)).toEqual(ids);
+    expect(visits).toBeLessThan(10);
   });
 
   test('row-aligned partial coverage restarts a vertical merge', () => {
