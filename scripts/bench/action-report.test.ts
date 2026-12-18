@@ -91,6 +91,24 @@ test('the report includes approved actions, counters and relative caller paths o
   }
 });
 
+test('generated documents stay separate when the result and paragraph count agree', () => {
+  const header = workRows('cold Find stories', 16, 1, []);
+  const rows = workRows('cold Find rows', 16, 1, []);
+  expect(header).toHaveLength(4);
+  expect(header.map((row) => [row.read, row.counter, row.limit])).toEqual([
+    ['binding.search', 'builds', 1],
+    ['binding.search', 'visits', 16],
+    ['store.node', 'builds', 0],
+    ['store.node', 'visits', 0],
+  ]);
+  expect(workRows('warm Find stories', 16, 1, []).every((row) => row.limit === 0)).toBe(true);
+  expect(workChanges({ ...report, rows: header }, { ...report, rows })).toEqual({
+    changes: [],
+    unavailable: 4,
+  });
+  expect(workRows('cold Find private input', 16, 1, [])).toEqual([]);
+});
+
 test('work mode cannot suppress requested coverage', () => {
   validateArgs(['--work']);
   expect(() => validateArgs(['--coverage', '--work'])).toThrow();
