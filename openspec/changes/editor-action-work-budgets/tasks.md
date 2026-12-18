@@ -5,6 +5,7 @@ Start after the read catalog and warning tools. Use a short stack for sections 1
 - [x] Observe session reads before mount. Test selection, toolbar slots, subscriber removal, and bookmark commands at two sizes.
 - [x] Check closed and open dialogs in React and Vue. Run the same tests locally, in the commit hook, and in CI.
 - [x] Inject extra reads and check the reported caller, owner, and limit. Verify watch mode.
+- [x] Warn on direct list reads in selection listeners. Test a new panel before any scenario mounts it.
 
 ## 1. Coverage PR
 

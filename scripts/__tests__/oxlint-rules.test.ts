@@ -103,7 +103,60 @@ const BODY_ORDER = [
   'export const otherOrder = (ids.slice(1) as string[]).includes(id);',
 ].join('\n');
 
+// Generate consumers from the public declarations independently of the lint
+// rule. A new list query must get the same warning as the existing lists.
+function listQueryCalls() {
+  const report = readFileSync(
+    join(root, 'docs/api/docx-editor-core/contracts-editor.api.md'),
+    'utf8'
+  );
+  const declarations = report.split('```ts\n')[1]?.split('```')[0];
+  if (!declarations) throw new Error('Missing editor API declarations');
+  const source = ts.createSourceFile('editor.d.ts', declarations, ts.ScriptTarget.Latest);
+  const calls: string[] = [];
+  for (const def of source.statements) {
+    if (!ts.isInterfaceDeclaration(def) || !def.name.text.endsWith('QueryResults')) continue;
+    for (const member of def.members) {
+      if (!ts.isPropertySignature(member) || !member.type || !ts.isIdentifier(member.name))
+        continue;
+      const type = ts.isTypeOperatorNode(member.type) ? member.type.type : member.type;
+      if (ts.isArrayTypeNode(type))
+        calls.push(
+          `editor.on('selectionChange', () => editor.query({type: '${member.name.text}'}));`
+        );
+    }
+  }
+  if (!calls.length) throw new Error('Missing editor list queries in the API report');
+  return calls;
+}
+
+const LIST_QUERIES = listQueryCalls();
+const SELECTION_READS = [
+  "editor.on('selectionChange', () => editor.query({type: 'bookmarks'}));",
+  "useEditorEvent('selectionChange', function () { return session.paragraphIdsIn(scope); });",
+  "const sync = () => editor?.query({type: 'paragraphs'});",
+  "editor.on('selectionChange', sync);",
+  "editor.on('selectionChange', refresh);",
+  'function refresh() { surface.bookmarkEditing.list(); }',
+  "editor.on('selectionChange', () => editor.query({type: 'selection'}));",
+  "editor.on('change', () => editor.query({type: 'bookmarks'}));",
+  "editor.on('selectionChange', () => onClick(() => session.paragraphIds()));",
+  "editor.on('selectionChange', () => menu.list());",
+  'function unrelated() { const sync = () => session.storyParts(); return sync; }',
+  "editor.on('selectionChange', () => editor.query(opts));",
+  "editor.on('selectionChange', () => service[query]({type: 'bookmarks'}));",
+  "editor[on]('selectionChange', () => session.paragraphIds());",
+  "editor.on('selectionChange', () => editor.query({[type]: 'bookmarks'}));",
+  "editor.on('selectionChange', () => session.paragraphIds());",
+  "editor['on']('selectionChange', () => session['storyParts']());",
+].join('\n');
+
 const FILES: Record<string, string> = {
+  'packages/core/src/editor/lists.ts': LIST_QUERIES.join('\n'),
+  'packages/core/src/editor/consumer.ts': SELECTION_READS,
+  'packages/react/src/consumer.tsx': SELECTION_READS,
+  'packages/vue/src/consumer.ts': SELECTION_READS,
+  'packages/vue/src/__tests__/consumer.test.ts': SELECTION_READS,
   'packages/core/src/editor/order.ts': BODY_ORDER,
   'packages/core/src/layout/__tests__/order.test.ts': BODY_ORDER,
   'packages/core/src/editor/unrelated.ts': BODY_ORDER.replace(
@@ -231,7 +284,9 @@ function reports(): string[] {
     }[];
   };
   for (const diagnostic of diagnostics) {
-    if (diagnostic.code === 'docx(prefer-document-order-index)')
+    if (
+      ['docx(prefer-document-order-index)', 'docx(review-selection-read)'].includes(diagnostic.code)
+    )
       expect(diagnostic.severity).toBe('warning');
   }
   // oxlint reports a restricted import again where the binding is re-exported; compare
@@ -298,6 +353,13 @@ test('every banned shape is reported where the configuration applies it, and now
   const store = 'packages/core/src/store/sample.ts';
   expect(reports()).toEqual(
     [
+      ...LIST_QUERIES.map(
+        (_, i) => `packages/core/src/editor/lists.ts:${i + 1} docx(review-selection-read)`
+      ),
+      ...['core/src/editor/consumer.ts', 'react/src/consumer.tsx', 'vue/src/consumer.ts'].flatMap(
+        (file) =>
+          [1, 2, 3, 6, 16, 17].map((line) => `packages/${file}:${line} docx(review-selection-read)`)
+      ),
       ...[4, 5, 6, 13, 18, 19, 21, 22].map(
         (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`
       ),

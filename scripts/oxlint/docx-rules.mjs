@@ -109,6 +109,84 @@ const RAW_COMPATIBILITY_MODE_SELECTORS = [
   "SwitchStatement[discriminant.property.name='compatibilityMode']",
 ];
 
+function memberName(node) {
+  if (node.type !== 'MemberExpression') return;
+  return node.computed ? node.property.value : node.property.name;
+}
+
+// Flag a direct list request even if the new subscriber is absent from the action
+// tests. This is a review prompt. Only a measured limit can reject the extra work.
+const listQueries = new Set([
+  'bookmarks',
+  'comments',
+  'contentControls',
+  'embeddedObjects',
+  'findText',
+  'paragraphs',
+  'revisions',
+  'trackedChanges',
+]);
+
+function selectionListener(ref) {
+  const call = ref.parent;
+  return (
+    call.type === 'CallExpression' &&
+    call.arguments[1] === ref &&
+    call.arguments[0]?.value === 'selectionChange' &&
+    (memberName(call.callee) === 'on' || call.callee.name === 'useEditorEvent')
+  );
+}
+
+const reviewSelectionRead = {
+  create(context) {
+    function subscribed(fn) {
+      if (selectionListener(fn)) return true;
+      // Follow one local callback binding, including a hoisted declaration.
+      const decl = fn.type === 'FunctionDeclaration' ? fn : fn.parent;
+      if (decl !== fn && (decl.type !== 'VariableDeclarator' || decl.parent.kind !== 'const'))
+        return false;
+      if (decl.id?.type !== 'Identifier') return false;
+      const binding = context.sourceCode
+        .getDeclaredVariables(decl)
+        .find((variable) => variable.identifiers.includes(decl.id));
+      return binding?.references.some((ref) => selectionListener(ref.identifier));
+    }
+
+    const methods = '/^(query|paragraphIds|paragraphIdsIn|storyParts|list)$/';
+    return {
+      [`CallExpression:matches([callee.property.name=${methods}], [callee.property.value=${methods}])`](
+        node
+      ) {
+        let read = memberName(node.callee);
+        if (!read) return;
+        if (read === 'query') {
+          const type = node.arguments[0]?.properties?.find(
+            (p) => (!p.computed && p.key?.name === 'type') || p.key?.value === 'type'
+          );
+          read = type?.value?.value;
+          if (!listQueries.has(read)) return;
+        } else if (read === 'list') {
+          if (memberName(node.callee.object) !== 'bookmarkEditing') return;
+          read = 'bookmarks';
+        }
+        // A nested callback can run later, outside the selection handler.
+        const fn = context.sourceCode
+          .getAncestors(node)
+          .findLast((ancestor) =>
+            ['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(
+              ancestor.type
+            )
+          );
+        if (fn && subscribed(fn))
+          context.report({
+            node: node.callee.property,
+            message: `Selection changes can request the ${read} list. Check whether the view needs it. Cover the active and inactive view in bun run check:reads.`,
+          });
+      },
+    };
+  },
+};
+
 // Only documentOrder builds an index unconditionally. Other story orders and slices can
 // be small or mutable. Follow the actual import binding and one const, never a name match.
 const preferDocumentOrderIndex = {
@@ -123,11 +201,6 @@ const preferDocumentOrderIndex = {
       )
         value = value.parent;
       return value;
-    }
-
-    function memberName(node) {
-      if (node.type !== 'MemberExpression') return;
-      return node.computed ? node.property.value : node.property.name;
     }
 
     function check(value) {
@@ -281,6 +354,8 @@ export default {
     'vue-function-slots': vueFunctionSlots,
 
     'prefer-document-order-index': preferDocumentOrderIndex,
+
+    'review-selection-read': reviewSelectionRead,
 
     'no-cross-realm-instanceof': selectorRule([
       {

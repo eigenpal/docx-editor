@@ -19,6 +19,12 @@ Separate name and duplicate lookup from list projection. Reuse [storyParagraphOr
 
 The [quick check](../../../scripts/bench/action-work.test.ts) varies unrelated paragraphs with one bookmark. It observes session methods before the surface copies them. The first range reads body order twice, once for range ordering and once for bookmark membership. Sharing body order in a local experiment removed the second copy and all warm copies. Go To still requested two lists. Allow one cold order build. Lower warm copy and name lookup list limits to zero during migration.
 
+## Early warnings
+
+The [lint rule](../../../scripts/oxlint/docx-rules.mjs) warns about direct list reads in `on('selectionChange', …)` and `useEditorEvent('selectionChange', …)`. It follows inline handlers and one local callback binding. The [rule tests](../../../scripts/__tests__/oxlint-rules.test.ts) generate cases from array results in the public API report. A warning asks for an active and inactive test. A measured excess fails the action check.
+
+Selectors, helper chains, and dynamic queries need separate coverage. A clean lint result gives no evidence about their cost.
+
 ## Coverage
 
 Add `bun run bench:actions --coverage`. Discover routes independently of benchmark scenarios. Key each route by action, input source, and binding. A shortcut and a toolbar button can invoke the same command.

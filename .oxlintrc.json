@@ -101,6 +101,15 @@
       "files": ["packages/core/src/**/__tests__/**", "packages/core/src/**/*.test.ts"],
       "rules": { "docx/prefer-document-order-index": "off" }
     },
+    // A selection subscriber can request a document list even before a test mounts it.
+    {
+      "files": ["packages/{core,react,vue}/src/**/*.{ts,tsx,vue}"],
+      "rules": { "docx/review-selection-read": "warn" }
+    },
+    {
+      "files": ["packages/*/src/**/__tests__/**", "packages/*/src/**/*.test.{ts,tsx}"],
+      "rules": { "docx/review-selection-read": "off" }
+    },
 
     // Library code branches on the compatibility mode only through the named rules in
     // packages/core/src/layout/compatibility/, never by comparing mode numbers. The module itself

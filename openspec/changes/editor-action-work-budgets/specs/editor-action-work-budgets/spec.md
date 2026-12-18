@@ -4,6 +4,12 @@
 
 `bun run check:reads` SHALL exercise common inputs without a browser. Local checks and CI SHALL enforce the same deterministic limits. Known costs above the target SHALL remain visible in the local report.
 
+#### Scenario: An agent adds a selection listener before a test mounts it
+
+- **WHEN** an inline or locally declared selection listener directly requests a known document list
+- **THEN** lint and the commit hook warn at the call site and recommend a work check
+- **AND** the warning alone cannot fail the commit or establish a regression
+
 #### Scenario: An inactive consumer requests a list
 
 - **WHEN** selection changes with no bookmark consumer

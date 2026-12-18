@@ -1,9 +1,9 @@
 {
   "*.{ts,tsx}": [
-    "prettier --write",
+    "prettier --write --log-level warn",
     "oxlint --fix --no-error-on-unmatched-pattern --report-unused-disable-directives-severity=warn"
   ],
   "*.{js,jsx,json,md,css}": [
-    "prettier --write"
+    "prettier --write --log-level warn"
   ]
 }
