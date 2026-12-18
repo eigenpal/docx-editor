@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { workReport } from './action-report.ts';
 import { inventory } from './action-routes.ts';
 import { changedSites, exercised, sites } from './action-sites.ts';
 import cases from './action-cases.json';
@@ -163,17 +164,18 @@ function baseline(base: string, dir: string) {
   };
 }
 
-function runCases(dir: string, names: string[]) {
+function runCases(dir: string, names: string[], collectWork = false) {
   const results = new Map<string, Results>();
   const callers = new Set<string>();
   for (const name of names) {
     const output = join(dir, name);
     mkdirSync(output);
     execFileSync(process.execPath, runners[name]!, {
-      stdio: ['ignore', name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
+      stdio: ['ignore', collectWork || name === 'typing' ? 'pipe' : 'inherit', 'inherit'],
       env: {
         ...process.env,
         ACTION_EVIDENCE_DIR: output,
+        ACTION_WORK: collectWork ? '1' : '0',
         EDIT_BROWSER_BENCH_BURST_SCENARIO: 'editing-ordered-type',
       },
     });
@@ -245,12 +247,28 @@ function inspect(
 }
 
 function main(args: string[]) {
-  if (!args.includes('--coverage') && !args.includes('--consumers'))
+  if (!args.includes('--coverage') && !args.includes('--consumers') && !args.includes('--work'))
     throw new Error(
-      'Use bun run bench:actions --coverage [--base origin/main] [--list] [--browser]'
+      'Use bun run bench:actions --work, --consumers, or --coverage [--base origin/main] [--list] [--browser]'
     );
   const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
   try {
+    if (args.includes('--work')) {
+      const { results } = runCases(dir, ['reads'], true);
+      const executed = results.get('reads')!;
+      for (const [id, scenario] of Object.entries<Scenario>(cases.cases)) {
+        if (scenario.runner !== 'reads') continue;
+        for (const check of scenario.checks ?? [id])
+          if (!scenario.routes.every((route) => executed.get(check)?.has(route)))
+            throw new Error('Missing action check: ' + check);
+      }
+      const rows = file(join(dir, 'reads', 'work'))
+        .trim()
+        .split('\n')
+        .flatMap((line) => JSON.parse(line));
+      process.stdout.write(JSON.stringify(workReport(rows)) + '\n');
+      return;
+    }
     const index = args.indexOf('--base');
     const base = git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
     const quick = args.includes('--consumers');
