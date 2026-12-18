@@ -27,7 +27,7 @@ import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import {
   previewInput,
   recordInput,
-  type TypedDirectionOps,
+  type InputFormat,
   caretOnly,
   undoInput,
   type Input,
@@ -84,7 +84,7 @@ export interface RangeFormat {
 
 interface Host {
   readonly session: TreeDocxSessionView;
-  readonly typedDirectionOps: TypedDirectionOps;
+  readonly inputFormat: InputFormat;
   now(): number;
   measurer(): TextMeasurer;
   surface(): HTMLElement;
@@ -748,7 +748,7 @@ export function createFormatBatch(host: Host) {
     const before = host.selection();
     const previous = merge ? earlierInput.at(-1) : input;
     const next = previewInput(session.currentPackage(), job, before, previous, text, action, {
-      direction: host.typedDirectionOps,
+      format: host.inputFormat,
       part: session.part(),
       layout: host.layout(),
       jobs,

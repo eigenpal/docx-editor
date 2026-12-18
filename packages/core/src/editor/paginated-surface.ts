@@ -327,7 +327,7 @@ import {
   stepRoom,
   mapSelectionAcrossText,
 } from './surface-remote-caret.ts';
-import { createNextStyleWrites } from './surface-next-style.ts';
+import { createNextStyleWrites, createSplitFaceReader } from './surface-next-style.ts';
 import {
   createFurnitureSource,
   createSurfaceStyleDeps,
@@ -369,7 +369,6 @@ import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
 import { paintsOffset, replacementOps } from './surface-replacement-order.ts';
-import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { pointerOnReplacement, registerReplacementPositions } from './surface-format-positions.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -794,37 +793,6 @@ export function mountPaginatedSurface(
     return armedAtCaret()?.properties ?? null;
   }
 
-  /**
-   * The caret run's face for a split at `position` (Enter, a page break), and its mark write on
-   * an END split: an empty tail has no run to inherit from, and stored marks vanish on a click
-   * away. Authored properties only: a heading's inherited size must not reach the next style.
-   */
-  function splitFace(position: SemanticPosition) {
-    const { paragraphId, offset } = position;
-    const armed = armedAtCaret() ?? {
-      properties: authoredRunPropertiesAt(
-        partOfNodeId(session, paragraphId) ?? session.part(),
-        paragraphId,
-        offset,
-        revisionDisplayMode(),
-        revisionFilter()
-      ),
-      base: [],
-    };
-    const markProperties = mergedRunWrite(
-      armed.base,
-      armed.properties,
-      complexScriptAtCaret(paragraphId, offset)
-    );
-    const ends = splitEndsTheParagraph(position);
-    const markOps: TreeDocOp[] =
-      ends && editingMode === 'edit' && markProperties.length > 0
-        ? [{ op: 'setParagraphMarkProperties', paragraphId, properties: markProperties }]
-        : [];
-    // An END split starts the style's `w:next` follower (§17.7.4.10): no heading after a heading.
-    const tailStyleId = ends ? nextStyle.followerStyleId(paragraphId) : undefined;
-    return { armed, markProperties, markOps, tailStyleId };
-  }
   /** The full armed state — properties AND captured base — anchored at the current caret. */
   function armedAtCaret(): ArmedFormat | null {
     return armedFormatAt(pendingFormats, selection);
@@ -1088,6 +1056,16 @@ export function mountPaginatedSurface(
     revisionFilter
   );
   const typedDirectionOps = createTypedDirectionOps(session, revisionDisplayMode, revisionFilter);
+  const splitFace = createSplitFaceReader({
+    partOf: (id) => partOfNodeId(session, id) ?? session.part(),
+    editing: () => editingMode === 'edit',
+    armedAtCaret,
+    ends: (position) => splitEndsTheParagraph(position),
+    complexScript: complexScriptAtCaret,
+    displayMode: revisionDisplayMode,
+    authorFilter: revisionFilter,
+    nextStyle,
+  });
   const paragraphMarkVisible = (paragraphId: string): boolean => {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
     return revisionParagraphMarkVisible(part, paragraphId, revisionDisplayMode(), revisionFilter());
@@ -1272,7 +1250,7 @@ export function mountPaginatedSurface(
   const timers = hostTimers(() => pagesLayer);
   const formatBatch = createFormatBatch({
     session,
-    typedDirectionOps,
+    inputFormat: { direction: typedDirectionOps, splitFace, complexScript: complexScriptAtCaret },
     typing: (properties) => setPendingFormats(properties, false),
     notifyAfter: hostNotifications,
     measurer: () => measurer,

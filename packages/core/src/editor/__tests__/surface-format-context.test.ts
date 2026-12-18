@@ -207,6 +207,32 @@ test('Latin letters leave a right-to-left run in the preview and the saved parag
   expect(early).toBe(copiedBody());
 });
 
+for (const command of ['Enter', 'Ctrl+Enter', 'Shift+Enter', 'Backspace', 'Delete']) {
+  test(`the clipboard keeps the armed face after a pending ${command}`, () => {
+    const press = open(paragraph('x').repeat(4096));
+    press(() => surface.toggleRunProperty('b'));
+    surface.enqueueType('AC');
+    if (command === 'Delete') surface.navigate('left');
+    press(() => surface.toggleRunProperty('i'));
+    const pages = scroller.querySelector('.docx-pages')!;
+    pages.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: command.split('+').at(-1)!,
+        ctrlKey: command.startsWith('Ctrl+'),
+        shiftKey: command.startsWith('Shift+'),
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    surface.enqueueType('B');
+    const early = copiedBody();
+    expect(surface.session.packageRevision()).toBe(0);
+    result();
+    expect(early).toContain('<w:i');
+    expect(early).toBe(copiedBody());
+  });
+}
+
 test('typing over an italic selection keeps its formatting on the clipboard', () => {
   const press = open(paragraph('x').repeat(4096));
   press(() => surface.toggleRunProperty('b'));
