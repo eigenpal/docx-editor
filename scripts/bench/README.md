@@ -2,6 +2,36 @@
 
 Measures each stage of the one pipeline — bytes → parse → identity → store → layout → edit/relayout → save — on a long document, so stage-level regressions show up as numbers instead of anecdotes.
 
+## Document reads
+
+Find an existing reader before adding a traversal or cache. Run these commands from the repository root.
+
+```bash
+bun run bench:reads --list
+bun run bench:reads
+bun run bench:reads --large --profile --runs 5 --json
+bun test ./scripts/bench/read-bench.test.ts
+```
+
+The [registry](./read-registry.ts) identifies owners, inputs, lifetimes, tests, and measured counters. Use `--list --json` for tools. Entries without counters describe existing readers outside this experiment.
+
+`bun run lint` warns when a linear search bypasses the index on `documentOrder`. Use `paragraphIndexIn` for positions or `indexPositions(order).has(id)` for membership.
+
+The benchmark generates separate documents for the current functions and the [experimental readers](./read-spike.ts). It checks both against the expected answers after opening, editing, Undo, and Redo. Use `--runs` for 1 to 25 pairs. The first implementation alternates between pairs.
+
+- `toc` measures the first removal step for fully covered tables of contents. Check plans, complete index builds, and node visits.
+- `front`, `chain`, `repeat`, and `tail` measure navigation in that order. `maxReadsPerPage` counts visits to the most frequently read page. Fragment counts include all fragments on each page read.
+- `retentionFallbacks` counts navigation cursors discarded after they exceed the experimental storage limit.
+- `--profile` adds elapsed milliseconds per read. Setup, editing, layout, and paint fall outside these timings.
+
+The benchmark groups [warnings](./read-warnings.ts) by severity, reader, variant, counter, and limit. Check the peak and affected steps. Use the read ID with `--list` to find the owner and test. JSON includes a `warnings` array.
+
+An `advisory` identifies work above the experimental target. A `regression` exceeds an enforced limit and fails the command and [CI test](./read-bench.test.ts). Missing or invalid counters also fail both checks.
+
+Start with the caller. For example, `toc.indexVisits` counts work in `store.node` during `editor.toc` planning. Inspect repeated planning before adding a node cache.
+
+Use the [design](../../openspec/changes/incremental-document-reads/design.md) and [delivery plan](../../openspec/changes/incremental-document-reads/roadmap.md) for migrations. Run `bun run bench:edit:browser` separately to check visible interaction latency.
+
 ## Client startup
 
 Install Playwright Chromium and run `bun run build:packages`. Run the benchmark from the repository root.

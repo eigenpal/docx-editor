@@ -76,7 +76,40 @@ const PRELUDE = [
   'declare function f(...a: number[]): void;',
 ].join('\n');
 
+const BODY_ORDER = [
+  "import { documentOrder as body } from '../layout/document-order.ts';",
+  "import { documentOrder } from '@docx-editor.dev/core/layout';",
+  'const ids = body(layout);',
+  'export const a = ids.indexOf(id);',
+  'export const b = () => ids.includes(id);',
+  'export const c = documentOrder(layout).indexOf(id);',
+  'export const offset = ids.indexOf(id, 1);',
+  'export const sliced = ids.slice(1).includes(id);',
+  'export const local = (ids: string[]) => ids.indexOf(id);',
+  'export const other = (body: Function) => body(layout).includes(id);',
+  'export const indexed = indexPositions(ids).has(id);',
+  "import * as layoutAPI from '../layout/index.js';",
+  "export const member = layoutAPI.documentOrder(layout)['indexOf'](id);",
+  'export const dynamic = ids[method](id);',
+  'export const unrelated = layoutAPI.everyStoryOrder(layout).includes(id);',
+  'export const sameName = (layoutAPI: object) => layoutAPI.documentOrder(layout).includes(id);',
+  'export const spread = ids.indexOf(...args);',
+  'export const nonNull = ids!.indexOf(id);',
+  'export const asserted = (body(layout) as readonly string[]).includes(id);',
+  'const checked = body(layout) satisfies readonly string[];',
+  'export const match = checked.indexOf(id);',
+  'export const cast = (<readonly string[]>layoutAPI!.documentOrder!(layout)).includes!(id);',
+  'export const shifted = checked!.indexOf(id, 1);',
+  'export const otherOrder = (ids.slice(1) as string[]).includes(id);',
+].join('\n');
+
 const FILES: Record<string, string> = {
+  'packages/core/src/editor/order.ts': BODY_ORDER,
+  'packages/core/src/layout/__tests__/order.test.ts': BODY_ORDER,
+  'packages/core/src/editor/unrelated.ts': BODY_ORDER.replace(
+    /from '[^']+';/g,
+    "from './other.ts';"
+  ),
   // An engine lane: every sink, every spread except the grandfathered ones.
   'packages/core/src/store/sample.ts': `${PRELUDE}\n${SINKS}\n${ALLOWED}\n${SPREADS}\n`,
   // Tests in the engine are exempt from the sink, keyframes, and spread rules.
@@ -190,8 +223,17 @@ function reports(): string[] {
   // load, an invalid config) is the real failure, so report it rather than a diff.
   if (result.stderr.trim()) throw new Error(`oxlint failed:\n${result.stderr}`);
   const { diagnostics } = JSON.parse(result.stdout) as {
-    diagnostics: { code: string; filename: string; labels: { span: { line: number } }[] }[];
+    diagnostics: {
+      code: string;
+      severity: string;
+      filename: string;
+      labels: { span: { line: number } }[];
+    }[];
   };
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.code === 'docx(prefer-document-order-index)')
+      expect(diagnostic.severity).toBe('warning');
+  }
   // oxlint reports a restricted import again where the binding is re-exported; compare
   // unique findings.
   const found = diagnostics
@@ -256,6 +298,9 @@ test('every banned shape is reported where the configuration applies it, and now
   const store = 'packages/core/src/store/sample.ts';
   expect(reports()).toEqual(
     [
+      ...[4, 5, 6, 13, 18, 19, 21, 22].map(
+        (line) => `packages/core/src/editor/order.ts:${line} docx(prefer-document-order-index)`
+      ),
       'packages/core/src/layout/long.ts:1001 eslint(max-lines)',
       ...realmLines('packages/core/src/editor/realm-sample.ts'),
       ...realmLines('packages/vue/src/realm-sample.ts'),

@@ -11,6 +11,7 @@
 //
 // oxlint runs JavaScript plugins in alpha, outside semver. `scripts/__tests__/oxlint-rules.test.ts`
 // lints a fixture of every banned shape, so a version that stops running these rules fails CI.
+import { dirname, resolve } from 'node:path';
 
 /** Report every node a selector matches. */
 function selectorRule(selectors) {
@@ -108,6 +109,84 @@ const RAW_COMPATIBILITY_MODE_SELECTORS = [
   "SwitchStatement[discriminant.property.name='compatibilityMode']",
 ];
 
+// Only documentOrder builds an index unconditionally. Other story orders and slices can
+// be small or mutable. Follow the actual import binding and one const, never a name match.
+const preferDocumentOrderIndex = {
+  create(context) {
+    // Type assertions preserve the binding and the array identity.
+    function throughTypes(value) {
+      while (
+        value.parent.type === 'TSNonNullExpression' ||
+        value.parent.type === 'TSAsExpression' ||
+        value.parent.type === 'TSTypeAssertion' ||
+        value.parent.type === 'TSSatisfiesExpression'
+      )
+        value = value.parent;
+      return value;
+    }
+
+    function memberName(node) {
+      if (node.type !== 'MemberExpression') return;
+      return node.computed ? node.property.value : node.property.name;
+    }
+
+    function check(value) {
+      const member = value.parent;
+      const method = memberName(member);
+      if (member.object !== value || (method !== 'indexOf' && method !== 'includes')) return;
+      const methodRef = throughTypes(member);
+      const call = methodRef.parent;
+      if (call.type !== 'CallExpression' || call.callee !== methodRef) return;
+      // An explicit start offset changes the question.
+      if (call.arguments.length !== 1 || call.arguments[0].type === 'SpreadElement') return;
+      const lookup =
+        method === 'indexOf' ? 'paragraphIndexIn(order, id)' : 'indexPositions(order).has(id)';
+      context.report({
+        node: member.property,
+        message: `This scans documentOrder. Reuse its existing index with ${lookup} from layout/document-order.ts.`,
+      });
+    }
+
+    function inspectImport(node) {
+      const namespace = node.type === 'ImportNamespaceSpecifier';
+      if (!namespace && (node.imported.name ?? node.imported.value) !== 'documentOrder') return;
+      const source = node.parent.source.value;
+      if (source !== '@docx-editor.dev/core/layout') {
+        if (!source.startsWith('.')) return;
+        const path = resolve(dirname(context.filename), source).replaceAll('\\', '/');
+        if (
+          !/\/core\/src\/layout(?:\/(document-order|semantic-interaction|index)(?:\.[jt]s)?)?$/.test(
+            path
+          )
+        )
+          return;
+      }
+      const [binding] = context.sourceCode.getDeclaredVariables(node);
+      for (const { identifier } of binding.references) {
+        const ref = throughTypes(identifier);
+        if (namespace && (ref.parent.object !== ref || memberName(ref.parent) !== 'documentOrder'))
+          continue;
+        const fn = namespace ? throughTypes(ref.parent) : ref;
+        const call = fn.parent;
+        if (call.type !== 'CallExpression' || call.callee !== fn) continue;
+        const result = throughTypes(call);
+        check(result);
+        const decl = result.parent;
+        if (
+          decl.type !== 'VariableDeclarator' ||
+          decl.parent.kind !== 'const' ||
+          decl.id.type !== 'Identifier'
+        )
+          continue;
+        const [order] = context.sourceCode.getDeclaredVariables(decl);
+        for (const use of order.references) if (use.isRead()) check(throughTypes(use.identifier));
+      }
+    }
+
+    return { ImportSpecifier: inspectImport, ImportNamespaceSpecifier: inspectImport };
+  },
+};
+
 // Vue chrome passes children to its own components as FUNCTION slots. A JSX child list on a
 // component tag reaches Vue as a non-function default slot: Vue normalizes it once and hands
 // the same vnodes to every later render. When the component mounts those children again, and a
@@ -200,6 +279,8 @@ export default {
     ]),
 
     'vue-function-slots': vueFunctionSlots,
+
+    'prefer-document-order-index': preferDocumentOrderIndex,
 
     'no-cross-realm-instanceof': selectorRule([
       {
