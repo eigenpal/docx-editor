@@ -75,3 +75,21 @@ export function typingInDropdown(layout: SemanticLayout, selection: SemanticSele
       : range.start <= from && to <= range.end;
   });
 }
+
+// Enter splits a w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), except where a
+// control takes a w:br instead (CT_Br, §17.3.3.1). A page break never does.
+export function insertBreak(
+  surface: PaginatedSurface,
+  command: import('./surface-format-batch.ts').BreakCommand,
+  fromKey = false
+) {
+  const inControl =
+    command === 'insertPageBreak' ? null : plainTextBreakAt(surface, command === 'insertLineBreak');
+  if (inControl === 'lineBreak') controlLineBreak(surface);
+  else if (inControl === 'none') {
+    // A single-line plain text control takes no break.
+  } else if (command === 'insertPageBreak') surface.insertPageBreak();
+  else if (command === 'insertLineBreak') surface.insertLineBreak();
+  // Enter on an empty list item ends the list rather than making another empty one.
+  else if (!fromKey || !surface.exitListOnEmptyItem()) surface.splitParagraph();
+}

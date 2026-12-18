@@ -16,10 +16,13 @@ import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
 import { openingCopyText } from '../layout/opening-copy-text.ts';
 import type { LayoutSession } from '../layout/layout-session.ts';
 import { fullyCoveredBlocksIn } from './range-deletion-coverage.ts';
-import type { CopyFlavourInput } from './clipboard-copy-payload.ts';
+import { nameBodyCopy, matchesBodyCopy } from './clipboard-editor-copy.ts';
+import { readDocumentProtection } from '../store/package/document-protection.ts';
+import type { CopyFlavours, CopyFlavourInput } from './clipboard-copy-payload.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { matchesLocalCut } from './clipboard-cut-link.ts';
-import { DEFERRED_COPY_PARAGRAPHS } from './clipboard-copy-payload.ts';
+import { buildCopyFlavours, DEFERRED_COPY_PARAGRAPHS } from './clipboard-copy-payload.ts';
+import { captureAfterFormat } from './format-capture.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import type { HistoryMark } from './surface-history-reveal.ts';
 import { storyParagraphOrder } from './surface-scope.ts';
@@ -45,9 +48,9 @@ interface BodyCheckpoint {
   revision: number;
   body: object;
   after?: object;
-  cut?: { part: OoxmlPart; end: SemanticSelection['head'] };
+  cut?: { part: OoxmlPart; end: SemanticSelection['head']; copy?: object };
   limit: number | null;
-  restore(): void;
+  restore?(): void;
 }
 
 export function createBodySelection(host: BodySelectionHost) {
@@ -99,8 +102,8 @@ export function createBodySelection(host: BodySelectionHost) {
       });
   }
 
-  function openingCopy(layout: LayoutSession): CopyFlavourInput | null {
-    if (!pending() || !host.directBody()) return null;
+  function wholeCopy(layout: LayoutSession): CopyFlavourInput | null {
+    if (!host.directBody()) return null;
     const part = session.part();
     const whole = wholeBodyRemoval(part, host.selection());
     if (!whole || !canDeferFragmentPreparation(part.root)) return null;
@@ -123,6 +126,68 @@ export function createBodySelection(host: BodySelectionHost) {
         fullyCoveredBlockIds: fullyCoveredBlocksIn(part, covered, covered),
       },
     };
+  }
+
+  // Pasting a complete local copy over its unchanged source already has
+  // the exact w:body (CT_Body, §17.2.2), including all tables. Avoid the
+  // lossy plain fallback when the external fragment would exceed the limit.
+  let copied: { revision: number; identity: object } | undefined;
+  function rememberCopy(copy: CopyFlavours): CopyFlavours {
+    if (
+      copy.pendingHtml &&
+      !host.shared &&
+      host.directBody() &&
+      !readDocumentProtection(session.settingsRoot()).enforced &&
+      wholeBodyRemoval(session.part(), host.selection())
+    ) {
+      copied = { revision: session.packageRevision(), identity: nameBodyCopy(copy) };
+    }
+    return copy;
+  }
+  function sameCopy(text: string, html: string | null) {
+    if (
+      !copied ||
+      copied.revision !== session.packageRevision() ||
+      !host.directBody() ||
+      !matchesBodyCopy(host.owner, copied.identity, text, html)
+    )
+      return false;
+    const source = wholeBodyRemoval(session.part(), host.selection());
+    if (!source) return false;
+    host.select({ anchor: source.end, head: source.end });
+    return true;
+  }
+
+  // Property edits keep the text and all coverage offsets. The browser
+  // needs the plain flavour now. Its HTML must carry the new properties.
+  function formattedCopy(
+    layout: LayoutSession,
+    container: HTMLElement,
+    deferHtml: () => Promise<void>
+  ) {
+    const source = wholeCopy(layout);
+    if (!source?.coverage) return null;
+    // Record the source at the captured revision, before a later command
+    // can publish. The rich clipboard promise may resolve much later.
+    const captured = captureAfterFormat(container, () => {
+      copied = { revision: session.packageRevision(), identity };
+      return session.currentPackage();
+    });
+    if (!captured) return null;
+    const pendingHtml = captured
+      .then((pkg) => {
+        const rich = buildCopyFlavours({ ...source, pkg, deferHtml });
+        return rich.pendingHtml ?? rich.html;
+      })
+      .catch(() => null);
+    const copy = {
+      text: source.text,
+      html: null,
+      pendingHtml,
+      sourceParagraphIds: source.coverage.paragraphIds,
+    };
+    const identity = nameBodyCopy(copy);
+    return copy;
   }
 
   // One long selection can rewrite most of the body. Preserve the same
@@ -155,16 +220,17 @@ export function createBodySelection(host: BodySelectionHost) {
     const whole = plan(session.part(), host.selection());
     if (!whole || host.shared) return whole;
     const restore = host.snapshot();
-    if (restore)
+    const revision = session.packageRevision();
+    const copy = !cut && copied?.revision === revision ? copied.identity : undefined;
+    const source = !replace && (cut || copy) && whole.deleted.length >= DEFERRED_COPY_PARAGRAPHS;
+    if (restore || source)
       saved = {
-        revision: session.packageRevision(),
+        revision,
         body: session.part().root,
         after: replace ? undefined : whole.remaining.root,
-        ...(cut && whole.deleted.length >= DEFERRED_COPY_PARAGRAPHS
-          ? { cut: { part: session.part(), end: whole.end } }
-          : {}),
-        limit: host.limit(),
-        restore,
+        ...(source ? { cut: { part: session.part(), end: whole.end, copy } } : {}),
+        limit: restore ? host.limit() : null,
+        ...(restore ? { restore } : {}),
       };
     return whole;
   }
@@ -180,7 +246,9 @@ export function createBodySelection(host: BodySelectionHost) {
       host.shared ||
       session.packageRevision() !== saved.revision + 1 ||
       session.part().root !== saved.after ||
-      !matchesLocalCut(session, host.owner, text, html)
+      !(saved.cut.copy
+        ? matchesBodyCopy(host.owner, saved.cut.copy, text, html)
+        : matchesLocalCut(session, host.owner, text, html))
     )
       return null;
     return saved.cut;
@@ -199,7 +267,7 @@ export function createBodySelection(host: BodySelectionHost) {
       if (root === saved.after) return;
     }
     if (revision === saved.revision + 2 && root === saved.body) {
-      saved.restore();
+      saved.restore?.();
       saved.revision = revision;
       if (saved.limit !== null) host.resume(saved.limit);
     } else saved = undefined;
@@ -249,7 +317,10 @@ export function createBodySelection(host: BodySelectionHost) {
     selectAll,
     remove,
     cutSource,
-    openingCopy,
+    openingCopy: (layout: LayoutSession) => (pending() ? wholeCopy(layout) : null),
+    formattedCopy,
+    rememberCopy,
+    sameCopy,
     beforeLayout,
     beforeFormat,
     pagesBuilt,

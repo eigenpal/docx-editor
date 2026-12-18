@@ -23,7 +23,8 @@ import {
 import { hostWindowOf, isDomNode } from './host-realm.ts';
 import { positionFromDomPoint, selectionsEqual, spanSearchRoots } from './dom-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
-import { controlLineBreak, controlWidgetKey, plainTextBreakAt } from './content-control-keys.ts';
+import type { BreakCommand } from './surface-format-batch.ts';
+import { insertBreak, controlWidgetKey } from './content-control-keys.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
 import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
@@ -143,6 +144,7 @@ export function keyMayEdit(event: KeyboardEvent): boolean {
 export function createKeyDownHandler(
   surface: PaginatedSurface,
   hooks: {
+    readonly pendingBreak?: (command: BreakCommand) => boolean;
     /**
      * Ctrl/Cmd+K — Insert Hyperlink. The keymap does not know what a link dialog
      * looks like, so it reports the request and the host's chrome answers it; a host with
@@ -397,19 +399,12 @@ export function createKeyDownHandler(
       return;
     }
     if (event.key === 'Enter') {
-      // Three different breaks on one key:
-      //   Enter        end the paragraph and start a new one
-      //   Shift+Enter  a line break INSIDE the paragraph (`w:br`)
-      //   Ctrl+Enter   a hard page break (`w:br w:type="page"`)
-      // A plain text control takes a line break, or nothing (`plain-text-control-enter.ts`).
-      const inControl = accel ? null : plainTextBreakAt(surface, event.shiftKey);
-      if (inControl === 'lineBreak') controlLineBreak(surface);
-      else if (inControl === 'none') {
-        // A single-line plain text control takes no break.
-      } else if (accel) surface.insertPageBreak();
-      else if (event.shiftKey) surface.insertLineBreak();
-      // Enter on an empty list item ends the list rather than making another empty one.
-      else if (!surface.exitListOnEmptyItem()) surface.splitParagraph();
+      const command = accel
+        ? 'insertPageBreak'
+        : event.shiftKey
+          ? 'insertLineBreak'
+          : 'splitParagraph';
+      if (!hooks.pendingBreak?.(command)) insertBreak(surface, command, true);
       event.preventDefault();
       return;
     }
@@ -531,7 +526,8 @@ export function createKeyDownHandler(
  */
 export function createClipboardHandlers(
   surface: PaginatedSurface,
-  sync?: Pick<SurfaceSelectionSync, 'adoptBeforeInput'>
+  sync?: Pick<SurfaceSelectionSync, 'adoptBeforeInput'>,
+  pendingCut?: (remove: () => boolean) => boolean
 ): {
   onCopy: (event: ClipboardEvent) => void;
   onCut: (event: ClipboardEvent) => void;
@@ -607,7 +603,8 @@ export function createClipboardHandlers(
       return;
     }
     write(event, cut.flavours);
-    cut.remove(() => surface.deleteSelection({ cut: true }));
+    const remove = () => cut.remove(() => surface.deleteSelection({ cut: true }));
+    if (!pendingCut?.(remove)) remove();
   };
 
   const onPaste = (event: ClipboardEvent): void => {
@@ -641,6 +638,7 @@ function dataTransferText(event: InputEvent): string | null {
 export function createBeforeInputHandler(
   surface: PaginatedSurface,
   hooks: {
+    readonly pendingBreak?: (command: BreakCommand) => boolean;
     readonly isComposing: () => boolean;
     readonly insertPlainText: (text: string) => void;
     /**
@@ -740,9 +738,7 @@ export function createBeforeInputHandler(
       return;
     }
     if (event.inputType === 'insertLineBreak') {
-      const inControl = plainTextBreakAt(surface, true);
-      if (inControl === 'lineBreak') controlLineBreak(surface);
-      else if (inControl === null) surface.insertLineBreak();
+      if (!hooks.pendingBreak?.('insertLineBreak')) insertBreak(surface, 'insertLineBreak');
       return;
     }
     if (event.inputType === 'insertFromDrop' || event.inputType === 'insertFromPasteAsQuotation') {
@@ -757,9 +753,7 @@ export function createBeforeInputHandler(
       return;
     }
     if (event.inputType === 'insertParagraph') {
-      const inControl = plainTextBreakAt(surface, false);
-      if (inControl === 'lineBreak') controlLineBreak(surface);
-      else if (inControl === null) surface.splitParagraph();
+      if (!hooks.pendingBreak?.('splitParagraph')) insertBreak(surface, 'splitParagraph');
     }
   };
 }

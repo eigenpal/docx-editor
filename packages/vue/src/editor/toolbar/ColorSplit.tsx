@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import { computed, defineComponent, ref, watch, type PropType, type VNode } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
@@ -399,7 +400,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
         const cmd = commandForSlotValue(slot, value);
         if (!cmd) return;
         if (editor.can(cmd).ok) {
-          editor.exec(cmd);
+          withToolbarInput(editor, () => editor.exec(cmd));
           if (value !== clear.value) lastValue.value = value;
         }
       };

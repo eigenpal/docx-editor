@@ -206,6 +206,8 @@ export interface OpeningSlicesHost {
   fontsDone?(): void;
   /** Whether an edit's pass is still finishing the prefix; the next step waits for it. */
   busy(): boolean;
+  /** Another input has its own pending paint after the opening. */
+  inputPendingPaint?(): boolean;
   /** Finish that pass now, for a step that may not wait. */
   finishBusy(): void;
   /**
@@ -370,7 +372,8 @@ export function startOpeningSlices(
     for (const type of inputs) target.removeEventListener(type, dropReveal, true);
     for (const remove of removals) remove();
     container().removeAttribute('data-docx-opening-preview');
-    if (!host.busy()) container().removeAttribute('data-docx-layout-pending');
+    if (!host.busy() && !host.inputPendingPaint?.())
+      container().removeAttribute('data-docx-layout-pending');
     indicator.remove();
   };
   waits.set(surface, () => {

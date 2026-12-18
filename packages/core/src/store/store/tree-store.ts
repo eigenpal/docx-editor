@@ -1,3 +1,4 @@
+import { preparedBodyFormat } from './prepared-body-format.ts';
 import { stylesPartOf } from '../package/ooxml-indexes.ts';
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
@@ -17,13 +18,7 @@ import { applyProtectedTextFormEdit } from './tree-op-field-results.ts';
 // a working part; nothing is visible until `transact` returns, so a rejected op mid-batch
 // leaves revision, tree, indexes and subscribers exactly as they were.
 //
-// HISTORY IS SCOPED BY INTENT, NOT BY A TIMER (design D10). A wall-clock coalescing window
-// is the approach D10 rejects: it cannot reliably group an IME composition, whose
-// transactions span an unbounded interval, and it just as easily merges across a projection
-// reconciliation that should not be an entry at all. Here the caller states the scope — a
-// transaction is one entry, a composition is one entry however many transactions it
-// contains, and a projection-origin commit is none.
-//
+// A command or composition groups the ops for one user gesture.
 // Entries retain package snapshots and share unchanged tree nodes. History restores the
 // package reference and transfers its node index instead of rebuilding complete lookup maps.
 
@@ -60,7 +55,8 @@ import {
   TRACKED_WRAPPER_OPS,
 } from './tree-store-revision-counter.ts';
 import { applyTreeOp } from './tree-ops.ts';
-import { bodyRemovalHandler, preparedBodyRemoval } from './whole-body-removal.ts';
+import { bodyBatchHandler } from './prepared-body-ops.ts';
+import { preparedBodyRemoval } from './whole-body-removal.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import type { ImpactClass, TreeDocOp, TreeOpRejection } from './tree-op-types.ts';
 
@@ -577,8 +573,11 @@ export class TreeDocumentStore {
         return false;
       }
       const settings = this.settingsPartOverride?.() ?? settingsPartOf(working);
-      const removal = batch && preparedBodyRemoval(target, settings, batch);
-      if (batch && !removal) return false;
+      const prepared =
+        batch &&
+        (preparedBodyFormat(target, settings, batch) ??
+          preparedBodyRemoval(target, settings, batch));
+      if (batch && !prepared) return false;
       op = retainFormControl(target, settings, op);
       // Forms protection needs the package settings, unavailable to the per-part applier.
       const protection =
@@ -629,7 +628,7 @@ export class TreeDocumentStore {
         ...(trackedRevisionIds ? { trackedRevisionIds } : {}),
       };
       const result =
-        removal ??
+        prepared ??
         applySplitTrackedOp(partName, op, target, () =>
           formField
             ? applyProtectedTextFormEdit(target, op, formField, editOptions)
@@ -674,7 +673,7 @@ export class TreeDocumentStore {
     openTransactions.set(this, () => working.parts.get(this.storyPartName) ?? this.part);
     try {
       build({
-        ...bodyRemovalHandler(
+        ...bodyBatchHandler(
           (ops) => !applied && !options.actorId && applyToPart(this.storyPartName, ops[0]!, ops)
         ),
         apply: (op) => applyToPart(this.storyPartName, op),

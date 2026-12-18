@@ -14,6 +14,7 @@ import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
 import { collectDocumentFonts } from '../binding/document-catalog.ts';
 import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import {
+  numberingFontSteps,
   symbolFieldFontFamilies,
   usedNumberingFontFamilies,
 } from '../layout/synthesized-font-families.ts';
@@ -297,6 +298,31 @@ export function declaredFontFamilies(
   return collectDocumentFonts(roots, session.documentThemeFonts());
 }
 
+const preparedNumbering = new WeakMap<OoxmlElement, NumberingFonts>();
+
+// A w:numPr (CT_NumPr, ECMA-376 §17.3.1.19) edit can change the
+// marker face of every paragraph. Resolve those counters once in slices.
+export function* prepareNumberingFonts(
+  session: TreeDocxSessionView,
+  part: import('../store/package/ooxml-tree.ts').OoxmlPart
+) {
+  const roots = session
+    .storyParts()
+    .map((story) => (story.name === part.name ? part.root : story.root));
+  const numberingRoot = session.numberingRoot();
+  const stylesRoot = session.stylesRoot();
+  const theme = session.documentThemeFonts();
+  const numberingInputs = numberingFontInputs(roots);
+  const numberingFamilies = yield* numberingFontSteps(roots, numberingRoot, stylesRoot, theme);
+  preparedNumbering.set(part.root, {
+    numberingInputs,
+    numberingRoot,
+    stylesRoot,
+    theme,
+    numberingFamilies,
+  });
+}
+
 const prefixCache = new WeakMap<
   TreeDocxSessionView,
   {
@@ -345,7 +371,14 @@ export function resolverGlyphFontFamilies(
     entry.theme === theme &&
     entry.numberingInputs.length === numberingInputs.length &&
     entry.numberingInputs.every((input, index) => input === numberingInputs[index]);
-  const numbering = (matches(current) ? current : matches(previous) ? previous : null) ?? {
+  const prepared = preparedNumbering.get(session.part().root);
+  const numbering = (matches(current)
+    ? current
+    : matches(previous)
+      ? previous
+      : matches(prepared)
+        ? prepared
+        : null) ?? {
     numberingInputs,
     stylesRoot,
     numberingRoot,

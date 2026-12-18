@@ -153,6 +153,7 @@ export function mixedListSelection(
     const marker = deps.markerOf(paragraphId);
     if (marker === null) plain = true;
     else if (!deps.headingLevel(marker.numId, marker.level)) item = true;
+    if (plain && item) break;
   }
   if (!plain || !item) return null;
   return deps.markerOf(touched[0] ?? '') === null ? 'plain-first' : 'item-first';

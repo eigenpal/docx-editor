@@ -18,6 +18,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import {
   contentControlPropertiesOf,
+  contentControlsIn,
   type OoxmlElement,
   type OoxmlNode,
   type OoxmlPart,
@@ -578,6 +579,10 @@ export function recognizeCustomNodes(
     }
     byIdentity.set(identity, definition);
   }
+  // Every inline node needs a w:sdt (CT_SdtRun, ECMA-376 Part 1 §17.5.2.31).
+  // Reuse the store's empty control list after a text edit. It still matters
+  // to check for duplicate definitions when there are no controls.
+  if (part.root.kind !== 'contentControl' && contentControlsIn(part.root).length === 0) return [];
   const found: RecognizedCustomNode[] = [];
   const walk = (node: OoxmlNode, depth: number): void => {
     if (node.kind === 'textValue' || depth > 64) return;

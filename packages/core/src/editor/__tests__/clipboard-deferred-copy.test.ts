@@ -166,7 +166,7 @@ describe('a large copy', () => {
   // Cut the entire w:body (CT_Body, §17.2.2), including a w:tbl
   // (CT_Tbl, §17.4.37). The paste must restore the table even when
   // the platform has only received the immediate plain flavour.
-  function cutTable() {
+  function copyTable(cut = false) {
     surface.destroy();
     const paragraph = '<w:p><w:r><w:t>Line</w:t></w:r></w:p>';
     const table = '<w:tbl><w:tr><w:tc>' + paragraph + '</w:tc></w:tr></w:tbl>';
@@ -179,11 +179,67 @@ describe('a large copy', () => {
     surface.selectAll();
     const before = surface.session.part();
     const { event, data } = copyEvent(container);
-    Object.defineProperty(event, 'type', { value: 'cut' });
-    createClipboardHandlers(surface).onCut(event);
-    expect(surface.session.bodyText()).toBe('');
+    if (cut) {
+      Object.defineProperty(event, 'type', { value: 'cut' });
+      createClipboardHandlers(surface).onCut(event);
+      expect(surface.session.bodyText()).toBe('');
+    } else {
+      createClipboardHandlers(surface).onCopy(event);
+    }
     return { before, text: data.get('text/plain')! };
   }
+
+  const cutTable = () => copyTable(true);
+
+  for (const ready of [false, true]) {
+    test(
+      'a local copy pasted over the source keeps the table, rich data ready ' + ready,
+      async () => {
+        const { before, text } = copyTable();
+        let html = null;
+        if (ready) {
+          await nextTask();
+          html = (await stub.written[0]!.result)['text/html']!;
+          await settle();
+        }
+        expect(surface.pasteRich(text, html)).toBe(true);
+        expect(surface.session.part()).toBe(before);
+        const selection = surface.state().selection;
+        expect(selection.anchor).toEqual(selection.head);
+        expect(selection.head.paragraphId).toBe(surface.session.paragraphIds().at(-1));
+        surface.selectAll();
+        surface.deleteBackward();
+        expect(surface.session.bodyText()).toBe('');
+        expect(surface.pasteRich(text, html)).toBe(true);
+        expect(surface.session.part()).toBe(before);
+        await nextTask();
+        await stub.written[0]?.result;
+      }
+    );
+  }
+
+  test('a plain paste of the same words does not restore the source', async () => {
+    const { before, text } = copyTable();
+    surface.armForcePlainPaste();
+    surface.pasteRich(text, null);
+    expect(surface.session.part().root).not.toBe(before.root);
+    expect(
+      surface.session
+        .part()
+        .root.children.some((c) => c.kind === 'body' && c.children.some((b) => b.kind === 'table'))
+    ).toBe(false);
+    await nextTask();
+    await stub.written[0]?.result;
+  });
+
+  test('another copy in the window invalidates a local copy of the same words', async () => {
+    const { before, text } = copyTable();
+    document.dispatchEvent(new Event('copy'));
+    surface.pasteRich(text, null);
+    expect(surface.session.part().root).not.toBe(before.root);
+    await nextTask();
+    await stub.written[0]?.result;
+  });
 
   for (const ready of [false, true]) {
     test('paste restores a local whole cut, with HTML ready: ' + ready, async () => {

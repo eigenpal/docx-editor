@@ -166,7 +166,7 @@ function startWrite(
     void clipboard.write([item]).then(
       () => {
         settled();
-        if (!copy.cancelled) rememberEditorCopy(view, { text, html: built });
+        if (!copy.cancelled) rememberEditorCopy(view, { text, html: built }, html);
       },
       () => settled()
     );

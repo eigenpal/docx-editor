@@ -214,7 +214,7 @@ import {
   type PageRecord,
   type SemanticLayout,
 } from './semantic-records.ts';
-import { withResolvedListItems, withResolvedListItemsForSession } from './list-resolve.ts';
+import { withResolvedListItems, sessionListItemSteps } from './list-resolve.ts';
 import { withTrackedListNumbers } from './list-number-changes.ts';
 import { listItemToken, markerFlowToken, relabelListMarkers } from './list-marker-reuse.ts';
 import { limitBodyBlocks } from './body-block-limit.ts';
@@ -311,12 +311,14 @@ function* layoutInModeSteps(
   // Clearing w:showingPlcHdr (CT_OnOff, §17.5.2.39) updates that boundary. Only
   // the changed content needs new line breaks. TOC visibility has its own flow keys.
   const controlToken = contentControlContextToken(part);
+  if (blocks.length >= 512) yield;
   const projection = documentProjectionOptions(part, options, displayMode);
   // Full-body list resolve so counters continue across sections and table cells.
   const drawingOptions = withDrawingSourceOrder(projection, part);
+  if (blocks.length >= 512) yield;
   const optionsWithLists = withTrackedListNumbers(
     options.session
-      ? withResolvedListItemsForSession(drawingOptions, allBlocks, options.session)
+      ? yield* sessionListItemSteps(drawingOptions, allBlocks, options.session)
       : withResolvedListItems(drawingOptions, allBlocks),
     drawingOptions,
     { part, displayMode, authorFilter, blocks: allBlocks, session: options.session }
@@ -330,6 +332,7 @@ function* layoutInModeSteps(
   // per-section properties — the pairing `attachNotesToLayout` numbers the note areas with,
   // so field and area agree by construction.
   // Over the whole body, so a field before an opening's cut keeps its later target's value.
+  if (blocks.length >= 512) yield;
   const refFields = resolveBodyRefFields(
     part,
     allBlocks,
@@ -912,21 +915,11 @@ function* layoutBlocksPass(
     });
     return entry;
   };
-  // Reuse the prepass when all blocks and resource epochs match. Per-paragraph drawing
-  // tokens without an epoch force a fresh pass. Inline drawings also depend on context.
-  const drawingEpoch =
-    (options.drawingTokenForParagraph !== undefined || options.drawingLayoutToken !== undefined) &&
-    options.drawingLayoutEpoch === undefined
-      ? null
-      : withDrawingContext(options.drawingLayoutEpoch ?? '', hasInlineDrawingContext);
-  const projectionEpoch =
-    options.projectionTokenForParagraph !== undefined && options.projectionEpoch === undefined
-      ? null
-      : (options.projectionEpoch ?? '');
-  // A bare section mark's shading depends on the next section's break (`marksPageBreak`).
-  const framePolicy =
-    sectionPrep.framePolicy(columns.count, options.disabledParagraphFrameIds) +
-    `|${options.paragraphLineUnitPt ?? '-'}|${options.sectionMarkCollapses === true ? 'c' : 'p'}`;
+  const { framePolicy, drawingEpoch, projectionEpoch } = sectionPrep.prepassEpochs(
+    options,
+    columns.count,
+    hasInlineDrawingContext
+  );
   const prepassMemo = session?.prepass as SectionPrepass | null | undefined;
   const prepassInputs = {
     keyScope,
@@ -961,8 +954,8 @@ function* layoutBlocksPass(
       authorFilter,
       options.compatibilityMode
     );
-  const prepass: SectionPrepass = prepassValid ? prepassMemo : buildSectionPrepass();
-  function buildSectionPrepass(): SectionPrepass {
+  const prepass = prepassValid ? prepassMemo : yield* buildSectionPrepass();
+  function* buildSectionPrepass(): LayoutSteps<SectionPrepass> {
     // Frame admission can change during wrap probes without moving resource epochs.
     const unframed = columns.count === 1 && !options.disabledParagraphFrameIds;
     const reusable = prepassInputsValid && unframed ? prepassMemo : null;
@@ -970,7 +963,7 @@ function* layoutBlocksPass(
     const listMoved = !reusable && prepassNonListInputsValid && unframed ? prepassMemo : null;
     const orderSource = reusable ?? (autofitInputsEqual ? prepassMemo : null);
     const prepared = resolveListAutoSpacing(
-      sectionPrep.prepareSectionBlocks(
+      yield* sectionPrep.prepareSectionBlockSteps(
         bodies,
         reusable ?? listMoved,
         (block) => prepareBlock(block, contentWidth),
@@ -983,6 +976,7 @@ function* layoutBlocksPass(
       options.paragraphLineUnitPt,
       styleCascade
     );
+    if (prepared.length >= 512) yield;
     const keys = prepared.map((entry) => entry.key);
     const positioned = tableWrap.anchorFlow(
       prepared,
@@ -1001,6 +995,7 @@ function* layoutBlocksPass(
       options.compatibilityMode
     );
     // The flow keys and what they read: keep flags, marker texts, and the interned keys.
+    if (prepared.length >= 512) yield;
     const flowFolds = sectionFlowKeys({
       prepared,
       keys,
@@ -1032,6 +1027,7 @@ function* layoutBlocksPass(
   if (session && drawingEpoch !== null && projectionEpoch !== null && !prepassValid) {
     session.prepass = prepass;
   }
+  if (!prepassValid && bodies.length >= 512) yield;
   const { prepared, keys, keepsNext, terminalTextTables } = prepass;
   const paragraphDocumentOrder = paragraphOrderForWrap(
     prepass.paragraphDocumentOrder,

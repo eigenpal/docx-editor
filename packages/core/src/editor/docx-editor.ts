@@ -9,6 +9,7 @@ import { withCompareOutcome } from './compare-documents-state.ts';
 import * as replacing from './replace-document-command.ts';
 import { queryEditorDocument, watermarkOf } from './docx-editor-query.ts';
 import { createTocTabRefresh } from './docx-editor-toc-tab.ts';
+import { finishFormatBeforeCommand } from './surface-format-batch.ts';
 import { writeBlockRefusal } from './refresh-write-guard.ts';
 import { createWriteLockRead, editableNow } from './write-lock.ts';
 import { startEditorNotices } from './editor-refusal-notices.ts';
@@ -1977,6 +1978,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A command inside the yield window addresses the just-loaded document: mount now.
       // (`can` does NOT flush — chrome polls it per render; a read must not defeat the yield.)
       openScheduler.flush();
+      finishFormatBeforeCommand(container);
       const reviewDialog = reviewDialogs.exec(command);
       if (reviewDialog) return reviewDialog;
       const dialog = views.dialog(command, true);

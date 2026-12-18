@@ -168,6 +168,7 @@ export {
   runTableChromeCommand,
   runTableCommand,
   runToolbarCommand,
+  withToolbarInput,
   tableChromeToolbarState,
   tableCommandToolbarState,
   toolbarCommandState,

@@ -3,11 +3,8 @@ import { readOoxmlPart, WML_NAMESPACE_URI, type OoxmlPart } from '../package/oox
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import { createNodeIdAllocator, findNode, nodeIndexTestRecorder } from '../package/ooxml-edit.ts';
 import { TreeDocumentStore } from '../store/tree-store.ts';
-import {
-  tryBodyRemoval,
-  wholeBodyRemoval,
-  wholeBodyReplacement,
-} from '../store/whole-body-removal.ts';
+import { tryBodyRemoval } from '../store/prepared-body-ops.ts';
+import { wholeBodyRemoval, wholeBodyReplacement } from '../store/whole-body-removal.ts';
 
 function part(xml: string, name = '/word/document.xml'): OoxmlPart {
   const result = readOoxmlPart(xml, { name, contentType: 'application/xml' });

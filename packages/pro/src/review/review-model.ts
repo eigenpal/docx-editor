@@ -167,7 +167,6 @@ export function collectReviewItems(input: ReviewModelInput): ReviewItem[] {
     parts.push(part);
   }
   const custom: ReviewCustomItem[] = [];
-  const order = new Map<string, number>();
   for (const part of parts) {
     // The payloads the ENGINE resolved, for EVERY part. They are keyed by control node id and
     // an id is part-qualified, so one map can serve every story without collision — which is
@@ -182,13 +181,15 @@ export function collectReviewItems(input: ReviewModelInput): ReviewItem[] {
         input.reportCustomNodeDiagnostic as ((d: CustomNodeDiagnostic) => void) | undefined
       )
     );
+  }
+  if (custom.length === 0) return base;
+  const order = new Map<string, number>();
+  for (const part of parts) {
     const offset = order.size;
     for (const [id, position] of paragraphOrderOfPart(part)) {
       if (!order.has(id)) order.set(id, offset + position);
     }
   }
-  if (custom.length === 0) return base;
-
   const items: ReviewItem[] = [...base, ...custom];
   return items.sort((a, b) => reviewItemPositionRank(a, order) - reviewItemPositionRank(b, order));
 }

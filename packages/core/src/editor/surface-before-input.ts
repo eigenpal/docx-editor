@@ -7,6 +7,7 @@ import type { SurfaceSelectionSync } from './surface-selection-sync-types.ts';
 export function createSurfaceBeforeInput(
   surface: PaginatedSurface,
   deps: {
+    pendingBreak?: (command: import('./surface-format-batch.ts').BreakCommand) => boolean;
     sync: SurfaceSelectionSync;
     inputMethod: ReturnType<typeof createInputMethodLane>;
     insertPlainText(text: string): void;
@@ -15,6 +16,7 @@ export function createSurfaceBeforeInput(
 ): (event: InputEvent) => void {
   const { sync, inputMethod } = deps;
   const dispatch = createBeforeInputHandler(surface, {
+    pendingBreak: deps.pendingBreak,
     isComposing: () => sync.isComposing(),
     insertPlainText: deps.insertPlainText,
     // Restore the selection after a browser substitution and ignore its queued echo.

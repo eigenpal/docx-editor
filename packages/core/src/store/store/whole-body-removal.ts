@@ -32,7 +32,6 @@ import { TEXT_DEPS } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 import type { TreeDocOp, TreeOpResult } from './tree-op-types.ts';
 import { applyTreeOp } from './tree-ops.ts';
-import type { TransactionContext } from './tree-store.ts';
 
 interface Position {
   readonly paragraphId: string;
@@ -365,23 +364,4 @@ export function preparedBodyRemoval(
       caret: collapseTo,
     },
   };
-}
-
-const removal = Symbol('whole body removal');
-type Batch = { [removal]?: (ops: readonly TreeDocOp[]) => boolean };
-export function bodyRemovalHandler(apply: NonNullable<Batch[typeof removal]>): Batch {
-  return { [removal]: apply };
-}
-
-export function tryBodyRemoval(ctx: TransactionContext, ops: readonly TreeDocOp[]): boolean {
-  if (ops[0]?.op !== 'deleteBookmark' && ops[0]?.op !== 'deleteBlock') return false;
-  // Validate the exact removal prefix. The same transaction still checks
-  // every insert, split and format operation against the retained paragraph.
-  const next = ops.findIndex(
-    (op) => op.op !== 'deleteBookmark' && op.op !== 'deleteBlock' && op.op !== 'deleteText'
-  );
-  const prefix = next < 0 ? ops : ops.slice(0, next);
-  if (!(ctx as TransactionContext & Batch)[removal]?.(prefix)) return false;
-  for (let i = prefix.length; i < ops.length; i++) ctx.apply(ops[i]!);
-  return true;
 }

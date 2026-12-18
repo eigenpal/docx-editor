@@ -70,7 +70,13 @@ export interface DeferredLayout {
    * Lay out `steps` for `revision`: the finished layout, or an interim one. A pass with
    * `timed: false` reports no time through `passTimed`.
    */
-  run(steps: LayoutSteps<SemanticLayout>, revision: number, timed?: boolean): SemanticLayout;
+  run(
+    steps: LayoutSteps<SemanticLayout>,
+    revision: number,
+    timed?: boolean,
+    initial?: SemanticLayout,
+    changedParagraphs?: number
+  ): SemanticLayout;
   /** Finish a deferred pass now. Its layout is published only if still current. */
   finish(): void;
   /**
@@ -120,11 +126,11 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
     spent: number;
     readonly timed: boolean;
     /** False when the pass advances state in place: it is finished, never put back. */
-    readonly restorable: boolean;
+    restorable: boolean;
     /** Asks a pass that is not restorable to end early; see {@link LayoutProgress.wrapUp}. */
     wrapUp: (() => void) | undefined;
     /** Only the pass's answer is left to finish; see {@link LayoutProgress.settled}. */
-    readonly settled: boolean;
+    settled: boolean;
   };
   let paused: Paused | null = null;
   /** Time of dropped passes, owed to the next pass. */
@@ -149,7 +155,11 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
     const deadline = began + BACKGROUND_SLICE_MS;
     for (;;) {
       const next = pass.steps.next();
-      if (!next.done && next.value?.wrapUp) pass.wrapUp = next.value.wrapUp;
+      if (!next.done && next.value) {
+        if (next.value.wrapUp) pass.wrapUp = next.value.wrapUp;
+        if (next.value.restorable === false) pass.restorable = false;
+        if (next.value.settled) pass.settled = true;
+      }
       if (next.done) {
         setPaused(null);
         settle(next.value, pass.revision);
@@ -172,14 +182,34 @@ export function createDeferredLayout(host: DeferredLayoutHost): DeferredLayout {
   };
 
   return {
-    run(steps, revision, timed = true) {
+    run(steps, revision, timed = true, initial, changedParagraphs = 0) {
       const restore = host.snapshot();
       const began = host.now();
       // Only the report takes the replaced passes' time; the budget below starts now, so
       // measuring never changes when a pass defers.
       const owed = timed ? carried : 0;
       if (timed) carried = 0;
-      const deadline = began + foregroundMs;
+      // A prepared edit already has the first screen. Even discovering the
+      // widths and styles of every changed table can take several frames.
+      if (initial) {
+        setPaused({
+          steps,
+          revision,
+          restore,
+          spent: owed,
+          timed,
+          restorable: true,
+          wrapUp: undefined,
+          settled: false,
+        });
+        afterPaint(drive, host.view?.());
+        return { ...initial, revision };
+      }
+      // A large command such as Replace All already spent part of this frame
+      // editing the tree. Stop at the visible pages as soon as possible.
+      const deadline =
+        began +
+        (changedParagraphs > 128 ? Math.min(foregroundMs, BACKGROUND_SLICE_MS) : foregroundMs);
       // Once every body page and the visible w:hdr and w:ftr are ready
       // (CT_HdrFtr, ECMA-376 Part 1 §§17.10.4, 17.10.3), only offscreen
       // projections such as NUMPAGES (§17.16.5.42) remain. Give that work

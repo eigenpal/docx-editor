@@ -304,6 +304,10 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
       if (limit <= 0 || !isSearchableQuery(query) || text.length === 0) {
         return { matches, truncated: false };
       }
+      // A short table cell cannot contain a longer query. Folding can
+      // shorten a query only at w:softHyphen (CT_Empty, ECMA-376 Part 1 §17.3.3.29).
+      if (text.length < query.length && !query.includes(OPTIONAL_HYPHEN_TEXT))
+        return { matches, truncated: false };
       const matchCase = options.matchCase === true;
       const wholeWord = options.wholeWord === true;
       // A symbol reads as "(" but is no character a query can name: it matches nothing.
@@ -322,7 +326,7 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
         return index;
       };
       const to = Math.min(text.length, options.to ?? text.length);
-      const matchedExpansions = new Set<PositionedPiece>();
+      let matchedExpansions: Set<PositionedPiece> | undefined;
       let found = haystack.indexOf(needle, searchIndexOf(Math.max(0, options.from ?? 0)));
       while (found >= 0) {
         const foundEnd = found + needle.length;
@@ -354,7 +358,7 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
           // A match that starts in the field and ends after it has a wider raw range and is
           // therefore a distinct navigation target.
           const containedExpansion = first === last && first.expansion ? first : null;
-          if (!containedExpansion || !matchedExpansions.has(containedExpansion)) {
+          if (!containedExpansion || !matchedExpansions?.has(containedExpansion)) {
             if (matches.length >= limit) return { matches, truncated: true };
             matches.push({
               start: cursor,
@@ -362,7 +366,7 @@ export function projectionFromPieces(pieces: readonly VisiblePiece[]): Projected
               rawStart: rawStartBoundary(first, cursor),
               rawEnd: rawEndBoundary(last, end),
             });
-            if (containedExpansion) matchedExpansions.add(containedExpansion);
+            if (containedExpansion) (matchedExpansions ??= new Set()).add(containedExpansion);
           }
         }
         found = haystack.indexOf(needle, foundEnd);

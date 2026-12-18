@@ -607,7 +607,8 @@ export function* prepareLargeTableStructures(
   compatibilityMode?: number
 ): LayoutSteps<void> {
   for (const table of bodies) {
-    if (table.kind !== 'table' || table.children.length < 256) continue;
+    // Many medium-sized tables can cost as much as one large table.
+    if (table.kind !== 'table' || (bodies.length < 256 && table.children.length < 256)) continue;
     const context = {
       contentWidthPt,
       depth: 0,

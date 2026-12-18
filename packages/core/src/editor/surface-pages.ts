@@ -1,3 +1,4 @@
+import { scrollBandIntoView, type ContentScrollOptions } from './surface-content-scroll.ts';
 // Browser-only page viewport helpers. DOM-free document assembly lives in layout.
 
 import {
@@ -298,4 +299,91 @@ export function applyPageOffsets(
     if (element.style.left !== `${left}px`) element.style.left = `${left}px`;
     if (frame?.element === element) appliedLeft.set(frame, left);
   }
+}
+
+/** A repaint at a new scale preserves the centre of the scroller and the IME anchor. */
+export function createScaleChange(host: {
+  container: HTMLElement;
+  scale(): number;
+  apply(scale: number): void;
+  owedAnchor(): ReturnType<typeof viewportCentreAnchor>;
+  hold(anchor: ReturnType<typeof viewportCentreAnchor>): boolean;
+  flushLayout(): void;
+  render(notify?: boolean): void;
+  rematerialize(): void;
+}) {
+  const { container, flushLayout, render, rematerialize } = host;
+  return (nextScale: number) => {
+    if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
+    const scale = host.scale();
+    if (nextScale === scale) return true;
+
+    // A REPAINT, NOT A RELAYOUT. Layout is in points and every measurer measures at one
+    // scale whatever the zoom (`MEASUREMENT_SCALE`, or a host measurer that answers in
+    // points), so the layout in hand is the layout at the new scale too. Only the painted
+    // pages, which multiply by `scale`, change. Re-running layout here made every zoom step
+    // a full pass over the document. TOTAL by construction: a zoom click gets an answer,
+    // never an exception. The anchor read and the paint are inside the guard, and the
+    // rollback carries its own.
+    try {
+      // Land an owed layout pass first, so the paint below shows the current revision and
+      // the anchor reads current geometry. Buffered typing stays buffered: it lands on its
+      // own timer and repaints, at the new scale, as it did before.
+      flushLayout();
+      // Preserve the viewport centre in layout coordinates across the repaint.
+      const anchor = host.owedAnchor() ?? viewportCentreAnchor(container, scale);
+      host.apply(nextScale);
+      // An input method is composing into the painted page: every page rebuilds at a new
+      // scale, which would replace its nodes. The paint waits for `compositionend`, as a
+      // collaborator's layout does (see `render`), and restores the centre then.
+      if (host.hold(anchor)) return true;
+      render();
+      if (anchor) {
+        restoreViewportCentre(container, anchor, nextScale);
+        // The paint above chose its pages for the scroll offset the viewport had BEFORE the
+        // restore. Building the destination band here keeps the zoom to one turn; leaving it
+        // to the scroll listener showed the user shells for a frame.
+        rematerialize();
+      }
+      return true;
+    } catch {
+      host.apply(scale);
+      // NESTED, because the rollback paints too: whatever failed the rescale can fail the
+      // recovery, and the caller still has to be told "no". The previous paint stands, and
+      // the next commit or scroll repaints it.
+      try {
+        render(false);
+      } catch {
+        /* nothing left to try; the answer below is the whole contract */
+      }
+      return false;
+    }
+  };
+}
+/**
+ * Scroll the surface's container so a band of CONTENT space is in view.
+ *
+ * Layout coordinates, scaled here — never element measurement. The page a reveal is
+ * asked for is usually one that has not been materialized yet, so it has no element to
+ * read a position from; the records always know where it is.
+ */
+export function scrollSurfaceToContentY(
+  container: HTMLElement,
+  scale: number,
+  payOwedPaint: () => void,
+  rematerialize: () => void,
+  contentY: number,
+  contentHeight: number,
+  options?: ContentScrollOptions
+): boolean {
+  const scroller = surfaceScroller(container);
+  if (!scroller || scroller.clientHeight === 0) return false;
+  payOwedPaint();
+  const top = contentY * scale + container.offsetTop;
+  if (!scrollBandIntoView(scroller, top, contentHeight * scale, options)) return true;
+  // Materialization follows the scroller, and a programmatic scroll fires `scroll`
+  // asynchronously — repaint now so the revealed page is BUILT rather than a blank
+  // sheet the caller has to scroll again to fill.
+  rematerialize();
+  return true;
 }

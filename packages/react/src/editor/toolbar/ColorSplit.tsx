@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import type { ReactNode } from 'react';
@@ -408,7 +409,7 @@ function createColorSplit(config: ColorSplitConfig): ToolbarColorSplitComponent 
         const command = commandForSlotValue(slot, value);
         if (!command) return;
         if (editor.can(command).ok) {
-          editor.exec(command);
+          withToolbarInput(editor, () => editor.exec(command));
           // The clearing value is not a colour the apply half should remember.
           if (value !== clear.value) setLastValue(value);
         }

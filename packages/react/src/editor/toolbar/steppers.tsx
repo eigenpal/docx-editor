@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { usePickerKeyboard } from './usePickerKeyboard';
 import type { ReactNode } from 'react';
 // The stepper parts: font size and zoom as minus / value / plus clusters.
@@ -135,7 +136,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
       if (!editor) return;
       const command = commandForSlotValue('font.size', halfPoints);
       if (!command) return;
-      if (editor.can(command).ok) editor.exec(command);
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );
@@ -154,7 +155,7 @@ function ToolbarFontSizeImpl({ className, hidden }: ToolbarSlotPartProps) {
       const command = {
         type: direction === 'increase' ? 'increaseFontSize' : 'decreaseFontSize',
       } as const;
-      if (editor.can(command).ok) editor.exec(command);
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );

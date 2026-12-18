@@ -1077,8 +1077,11 @@ export function openSession<Extension extends object>(
           } else {
             // A decision that changed a few paragraphs in place patches each of them.
             const decided = patchDecided(lastChange, reviewCache, inputs, filtering, derive);
-            paragraphOrder = decided?.paragraphOrder ?? paragraphOrderOfPart(store.part);
             items = decided?.items ?? derived();
+            // An empty review queue has no positions to order. The first
+            // local patch can still build this map on demand.
+            paragraphOrder =
+              decided?.paragraphOrder ?? (items.length ? paragraphOrderOfPart(store.part) : null);
           }
         }
 

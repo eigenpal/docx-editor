@@ -1,3 +1,4 @@
+import { withToolbarInput } from '@docx-editor.dev/core/editor';
 import { computed, type ComputedRef } from 'vue';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import { commandForSlotValue } from '@docx-editor.dev/core/editor';
@@ -31,7 +32,8 @@ export function useFontFamily(): UseFontFamilyResult {
     if (!editorRef.value) return;
     const cmd = commandForSlotValue('font.family', family);
     if (!cmd) return;
-    if (editorRef.value!.can(cmd).ok) editorRef.value!.exec(cmd);
+    if (editorRef.value!.can(cmd).ok)
+      withToolbarInput(editorRef.value!, () => editorRef.value!.exec(cmd));
   };
 
   return {

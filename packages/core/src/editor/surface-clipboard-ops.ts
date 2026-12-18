@@ -62,6 +62,7 @@ import { leadingControlAt, leadingEdgePasteOps } from './clipboard-leading-edge-
 import type { createTypedDirectionOps } from './surface-typed-direction.ts';
 import {
   insertableText,
+  paragraphSplitOffsets,
   PARAGRAPH_BREAK_IN_TEXT,
   plainTextFromHtml,
 } from './clipboard-plain-text.ts';
@@ -151,6 +152,7 @@ export interface SurfaceClipboardDeps {
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
   /** Model endpoints suffice for plain text. The plan settles any missing lines it needs. */
   openingCopy?(): Parameters<typeof buildCopyFlavours>[0] | null;
+  pendingPaste?(text: string, html: string | null, replay: () => void): boolean;
   restoreWholeCut?(text: string, html: string | null): boolean | null;
   replacementRange?(): { from: SemanticPosition; to: SemanticPosition };
   /** Range-edit lane: the current selection as a history mark. */
@@ -349,8 +351,6 @@ export function createSurfaceClipboardOps(
       deps.textFormFieldId?.() ?? null
     ).split('\n');
 
-    // ONE COMMIT, TWO OPS, whatever the clipboard holds.
-    //
     // A newline in pasted plain text is a paragraph boundary — a new `w:p`, never a
     // character in run text. Committing once per line laid out and repainted the whole
     // document per pasted paragraph, so a four-page paste cost two hundred layouts of a
@@ -410,12 +410,7 @@ export function createSurfaceClipboardOps(
         : pendingOps;
     if (replacement) ops.push(...formatOps);
     else if (joined.length > 0) ops.push(insertion, ...formatOps);
-    const boundaries: number[] = [];
-    let consumed = 0;
-    for (let index = 0; index < lines.length - 1; index += 1) {
-      consumed += lines[index]!.length;
-      boundaries.push(target.offset + consumed);
-    }
+    const boundaries = paragraphSplitOffsets(lines, target.offset);
     if (boundaries.length > 0) {
       ops.push({ op: 'splitParagraphMany', paragraphId: target.paragraphId, offsets: boundaries });
     }
@@ -940,6 +935,13 @@ export function createSurfaceClipboardOps(
   function routeRichPaste(text: string, html: string | null, forcePlain: boolean): boolean {
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
+    if (
+      richStory &&
+      deps.pendingPaste?.(text, forcePlain ? null : html, () =>
+        routeRichPaste(text, html, forcePlain)
+      )
+    )
+      return true;
     pasteKeptOnlyText = false;
     routedPlainText = text;
     const restored =

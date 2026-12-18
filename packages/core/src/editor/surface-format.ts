@@ -1,3 +1,4 @@
+import type { RangeFormat } from './surface-format-batch.ts';
 import {
   createContextualRunFormatting,
   runFontSizeFormattingContext,
@@ -59,6 +60,7 @@ import { directionalParagraphEntry } from './paragraph-direction-writes.ts';
 
 /** What the composition root lends this lane. */
 export interface SurfaceFormatDeps {
+  stage?(plan: RangeFormat): boolean;
   runFormatRefusal?(): string | null;
   readonly session: TreeDocxSessionView;
   /**
@@ -99,7 +101,7 @@ export interface SurfaceFormatDeps {
     nextSelection?: () => SemanticSelection | null,
     options?: { readonly keepCellSelection?: boolean }
   ): string | null;
-  orderedRange(): { from: SemanticPosition; to: SemanticPosition };
+  orderedRange(format?: 'run'): { from: SemanticPosition; to: SemanticPosition };
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   textOf(paragraphId: string): string;
   /** Paragraph ids in reading order for the active scope (body or open furniture story). */
@@ -278,96 +280,129 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     to: SemanticPosition,
     incoming: RunPropertyIncoming
   ): string | null => {
-    const part = storyPart();
     if (from.paragraphId === to.paragraphId) {
-      const edits = runPropertyEdits(
-        part,
-        from.paragraphId,
-        from.offset,
-        to.offset,
-        incoming,
-        displayMode(),
-        authorFilter()
-      );
-      // No run in range means nothing was formatted, so the mark must not move either.
-      if (edits.length === 0) return null;
-      const markProperties = mergedParagraphMarkProperties(part, from.paragraphId, incoming);
-      return commit(() =>
-        applyOps(
-          [
-            ...edits.map((edit) => ({
-              op: 'setRunProperties' as const,
-              paragraphId: from.paragraphId,
-              start: edit.start,
-              end: edit.end,
-              properties: edit.properties,
-              ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
-            })),
-            ...(deps.paragraphMarkVisible(from.paragraphId)
-              ? paragraphMarkOps(textOf(from.paragraphId), from, to, markProperties)
-              : []),
-          ],
-          selectionMark()
-        )
-      );
+      const build = (part: ReturnType<typeof storyPart>): TreeDocOp[] => {
+        const edits = runPropertyEdits(
+          part,
+          from.paragraphId,
+          from.offset,
+          to.offset,
+          incoming,
+          displayMode(),
+          authorFilter()
+        );
+        // No run in range means nothing was formatted, so the mark must not move either.
+        if (edits.length === 0) return [];
+        const markProperties = mergedParagraphMarkProperties(part, from.paragraphId, incoming);
+        return [
+          ...edits.map((edit) => ({
+            op: 'setRunProperties' as const,
+            paragraphId: from.paragraphId,
+            start: edit.start,
+            end: edit.end,
+            properties: edit.properties,
+            ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
+          })),
+          ...(deps.paragraphMarkVisible(from.paragraphId)
+            ? paragraphMarkOps(textOf(from.paragraphId), from, to, markProperties)
+            : []),
+        ];
+      };
+      const publish = (ops: readonly TreeDocOp[]) => commit(() => applyOps(ops, selectionMark()));
+      if (
+        deps.stage?.({
+          ids: [from.paragraphId],
+          ops: (_from, _to, part) => build(part),
+          commit: publish,
+        })
+      )
+        return null;
+      const ops = build(storyPart());
+      return ops.length ? publish(ops) : null;
     }
+    const part = storyPart();
     const order = deps.paragraphOrder();
     const firstIndex = order.indexOf(from.paragraphId);
     const lastIndex = order.indexOf(to.paragraphId);
     // An endpoint the published order does not know is a layout that has not caught up;
     // writing a partial range would be worse than writing none.
     if (firstIndex === -1 || lastIndex === -1) return null;
-    const ops: TreeDocOp[] = [];
-    for (let index = firstIndex; index <= lastIndex; index += 1) {
-      const paragraphId = order[index]!;
-      const text = textOf(paragraphId);
-      const start = index === firstIndex ? from.offset : 0;
-      const end = index === lastIndex ? to.offset : text.length;
-      const edits =
-        start < end
-          ? runPropertyEdits(part, paragraphId, start, end, incoming, displayMode(), authorFilter())
-          : [];
-      for (const edit of edits) {
-        ops.push({
-          op: 'setRunProperties',
-          paragraphId,
-          start: edit.start,
-          end: edit.end,
-          properties: edit.properties,
-          ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
-        });
+    const build = (begin: number, limit: number, source = part) => {
+      const ops: TreeDocOp[] = [];
+      for (let index = begin; index < limit; index += 1) {
+        const paragraphId = order[index]!;
+        const text = textOf(paragraphId);
+        const start = index === firstIndex ? from.offset : 0;
+        const end = index === lastIndex ? to.offset : text.length;
+        const edits =
+          start < end
+            ? runPropertyEdits(
+                source,
+                paragraphId,
+                start,
+                end,
+                incoming,
+                displayMode(),
+                authorFilter()
+              )
+            : [];
+        for (const edit of edits) {
+          ops.push({
+            op: 'setRunProperties',
+            paragraphId,
+            start: edit.start,
+            end: edit.end,
+            properties: edit.properties,
+            ...(edit.targetRunIds ? { targetRunIds: edit.targetRunIds } : {}),
+          });
+        }
+        // The mark follows a paragraph whose PILCROW the selection contains, which is what a
+        // list marker inherits its face from.
+        //
+        // The pilcrow is a character in the stream, so a selection cannot reach the
+        // next paragraph without passing through this one's: every paragraph before the last
+        // has its mark inside the range no matter where the range started. Requiring whole
+        // coverage instead missed the FIRST paragraph of a drag that began mid-text — bolding
+        // from the middle of a bulleted item through the next one left that item's bullet
+        // unbolded while the one below it grew.
+        //
+        // The last paragraph is the one whose pilcrow is genuinely outside the range, so it
+        // keeps the conservative whole-text rule `paragraphMarkOps` applies to a
+        // single-paragraph edit: formatting source of a paragraph must not restyle its mark.
+        //
+        // A paragraph before the last takes its mark whether or not any TEXT of it was
+        // covered, and that is not a detail: dragging from the very end of one paragraph to
+        // the very start of the next selects nothing but the pilcrow between them, and
+        // requiring an edit first left that press with no ops at all — `can` said yes, `exec`
+        // reported `changed: false`, and the document did not move. Same reasoning for an
+        // empty paragraph inside the range, which has no run to carry the change at all.
+        const covered =
+          index < lastIndex || (start === 0 && end === text.length && text.length > 0);
+        if (covered && deps.paragraphMarkVisible(paragraphId)) {
+          ops.push({
+            op: 'setParagraphMarkProperties',
+            paragraphId,
+            properties: mergedParagraphMarkProperties(source, paragraphId, incoming),
+          });
+        }
       }
-      // The mark follows a paragraph whose PILCROW the selection contains, which is what a
-      // list marker inherits its face from.
-      //
-      // The pilcrow is a character in the stream, so a selection cannot reach the
-      // next paragraph without passing through this one's: every paragraph before the last
-      // has its mark inside the range no matter where the range started. Requiring whole
-      // coverage instead missed the FIRST paragraph of a drag that began mid-text — bolding
-      // from the middle of a bulleted item through the next one left that item's bullet
-      // unbolded while the one below it grew.
-      //
-      // The last paragraph is the one whose pilcrow is genuinely outside the range, so it
-      // keeps the conservative whole-text rule `paragraphMarkOps` applies to a
-      // single-paragraph edit: formatting part of a paragraph must not restyle its mark.
-      //
-      // A paragraph before the last takes its mark whether or not any TEXT of it was
-      // covered, and that is not a detail: dragging from the very end of one paragraph to
-      // the very start of the next selects nothing but the pilcrow between them, and
-      // requiring an edit first left that press with no ops at all — `can` said yes, `exec`
-      // reported `changed: false`, and the document did not move. Same reasoning for an
-      // empty paragraph inside the range, which has no run to carry the change at all.
-      const covered = index < lastIndex || (start === 0 && end === text.length && text.length > 0);
-      if (covered && deps.paragraphMarkVisible(paragraphId)) {
-        ops.push({
-          op: 'setParagraphMarkProperties',
-          paragraphId,
-          properties: mergedParagraphMarkProperties(part, paragraphId, incoming),
-        });
-      }
-    }
-    if (ops.length === 0) return null;
-    return commit(() => applyOps(ops, selectionMark()));
+
+      return ops;
+    };
+    const publish = (ops: readonly TreeDocOp[]) => commit(() => applyOps(ops, selectionMark()));
+    if (
+      firstIndex === 0 &&
+      lastIndex === order.length - 1 &&
+      deps.stage?.({
+        ids: order,
+        ops: build,
+        commit: publish,
+        properties: typeof incoming === 'function' ? undefined : incoming,
+      })
+    )
+      return null;
+    const ops = build(firstIndex, lastIndex + 1);
+    return ops.length === 0 ? null : publish(ops);
   };
 
   /**
@@ -520,7 +555,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     });
     const cells = deps.selectedCells?.();
     if (cells && cells.length > 0) return writeRunPropertyOverCells(cells, incoming);
-    const { from, to } = orderedRange();
+    const { from, to } = orderedRange('run');
     const empty = emptyParagraphAtCaret(from, to);
     if (empty) return writeEmptyParagraphMark(empty, incoming);
     // A highlight is a pen, not a word format: with nothing selected it marks what is typed
@@ -571,55 +606,63 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
     // publishes: the op replaces the properties it names and drops the ones it does not,
     // so its base has to be the paragraph's own `w:pPr` — see `directParagraphProperties`.
     const part = storyPart();
-    const ops = order
-      .slice(firstIndex, lastIndex + 1)
-      .filter((paragraphId) => deps.paragraphMarkVisible(paragraphId))
-      .flatMap((paragraphId) => {
-        // Folded in order over the paragraph's OWN properties, so a batch that names the
-        // same element twice ends with the last word and every entry sees the ones before it.
-        const original = directParagraphProperties(part, paragraphId);
-        let properties = original;
-        const cascaded = paragraphPropertiesOf(currentLayout.value, paragraphId);
-        // A paragraph every entry leaves as it is gets no op, so a direction press over
-        // text already in that direction is not an undo step.
-        let wrote = false;
-        for (const rawEntry of entries) {
-          const entry = directionalParagraphEntry(rawEntry, cascaded, properties, original);
-          if (!entry) continue;
-          wrote = true;
-          if (entry.remove) {
-            properties = properties.filter((property) => property.localName !== entry.localName);
-            continue;
+    const build = (begin: number, limit: number, source = part) =>
+      order
+        .slice(begin, limit)
+        .filter((paragraphId) => deps.paragraphMarkVisible(paragraphId))
+        .flatMap((paragraphId) => {
+          // Folded in order over the paragraph's OWN properties, so a batch that names the
+          // same element twice ends with the last word and every entry sees the ones before it.
+          const original = directParagraphProperties(source, paragraphId);
+          let properties = original;
+          const cascaded = paragraphPropertiesOf(currentLayout.value, paragraphId);
+          // A paragraph every entry leaves as it is gets no op, so a direction press over
+          // text already in that direction is not an undo step.
+          let wrote = false;
+          for (const rawEntry of entries) {
+            const entry = directionalParagraphEntry(rawEntry, cascaded, properties, original);
+            if (!entry) continue;
+            wrote = true;
+            if (entry.remove) {
+              properties = properties.filter((property) => property.localName !== entry.localName);
+              continue;
+            }
+            // `mergeAttributes` is for the properties that carry SEVERAL independent settings
+            // in one element. `w:spacing` holds the line rule, the space before and the space
+            // after; replacing it wholesale meant picking a line spacing deleted the
+            // paragraph's space-before, and adding space after deleted the line spacing. A
+            // null-valued attribute REMOVES that one, which is how "Remove space before
+            // paragraph" differs from setting it to zero.
+            const merged = entry.mergeAttributes
+              ? {
+                  ...(properties.find((property) => property.localName === entry.localName)
+                    ?.attributes ?? {}),
+                  ...entry.attributes,
+                }
+              : (entry.attributes ?? {});
+            const kept = Object.fromEntries(
+              Object.entries(merged).filter(([, value]) => value !== null && value !== undefined)
+            ) as Record<string, string>;
+            properties = mergedProperties(properties, {
+              localName: entry.localName,
+              ...(Object.keys(kept).length > 0 ? { attributes: kept } : {}),
+            });
           }
-          // `mergeAttributes` is for the properties that carry SEVERAL independent settings
-          // in one element. `w:spacing` holds the line rule, the space before and the space
-          // after; replacing it wholesale meant picking a line spacing deleted the
-          // paragraph's space-before, and adding space after deleted the line spacing. A
-          // null-valued attribute REMOVES that one, which is how "Remove space before
-          // paragraph" differs from setting it to zero.
-          const merged = entry.mergeAttributes
-            ? {
-                ...(properties.find((property) => property.localName === entry.localName)
-                  ?.attributes ?? {}),
-                ...entry.attributes,
-              }
-            : (entry.attributes ?? {});
-          const kept = Object.fromEntries(
-            Object.entries(merged).filter(([, value]) => value !== null && value !== undefined)
-          ) as Record<string, string>;
-          properties = mergedProperties(properties, {
-            localName: entry.localName,
-            ...(Object.keys(kept).length > 0 ? { attributes: kept } : {}),
-          });
-        }
-        return wrote ? [{ op: 'setParagraphProperties' as const, paragraphId, properties }] : [];
+          return wrote ? [{ op: 'setParagraphProperties' as const, paragraphId, properties }] : [];
+        });
+    const publish = (ops: readonly TreeDocOp[]) =>
+      commit(() => applyOps(ops, selectionMark()), undefined, {
+        keepCellSelection: rectangle !== null,
       });
-    if (ops.length === 0) return;
-    // Cells stay selected after a paragraph command, exactly as they do after
-    // Bold — the run-property writes above already say so.
-    commit(() => applyOps(ops, selectionMark()), undefined, {
-      keepCellSelection: rectangle !== null,
-    });
+    if (
+      !rectangle &&
+      firstIndex === 0 &&
+      lastIndex === order.length - 1 &&
+      deps.stage?.({ ids: order, ops: build, commit: publish })
+    )
+      return;
+    const ops = build(firstIndex, lastIndex + 1);
+    if (ops.length) publish(ops);
   };
 
   /** The toolbar's formatting read: the document's answer with any armed format over it. */
@@ -709,7 +752,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       const step = fontSizeStep(direction);
       const cells = deps.selectedCells?.();
       if (cells && cells.length > 0) return writeRunPropertyOverCells(cells, step);
-      const { from, to } = orderedRange();
+      const { from, to } = orderedRange('run');
       if (from.paragraphId === to.paragraphId && from.offset === to.offset) return null;
       return writeRunProperty(from, to, step);
     },
@@ -725,7 +768,7 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // The document answers from the same selection the toolbar reads, so a press after a
       // note reference toggles the face typing takes there, not the reference's face.
       const read = formattingSelection(selectionNow.value);
-      const { from, to } = orderedRange();
+      const { from, to } = orderedRange('run');
       // Inside a word the press formats the whole word, but the caret answers for its state,
       // as the toolbar shows it: in a partly bold word, a press after a bold letter turns bold
       // off for the whole word, and a press after a plain letter turns it on.
@@ -810,75 +853,83 @@ export function createSurfaceFormat(deps: SurfaceFormatDeps): FormatMethods {
       // formats the whole word.
       const { from, to } = (!rectangular && caretWordAt(range.from, range.to)) || range;
       const part = storyPart();
-      const ops: TreeDocOp[] = [];
-      for (const paragraphId of paragraphIds) {
-        const text = textOf(paragraphId);
-        // A rectangle stands for whole cells, so every paragraph in it clears entirely.
-        const start = rectangular || paragraphId !== from.paragraphId ? 0 : from.offset;
-        const end = rectangular || paragraphId !== to.paragraphId ? text.length : to.offset;
-        // ONE op per SLICE rather than one per run: the other writes split per run so each
-        // keeps its own bag, and here there is no bag to keep — clearing is the one change
-        // that legitimately homogenises what it covers. A slice, though, and not the whole
-        // range: the applier derives its run set from `segmentsOf`, which knows nothing about
-        // display modes, so one op end to end reached the hidden revision halves sitting at
-        // the same offsets. `formattableRanges` leaves a gap where one of those sits.
-        //
-        // Each op is emitted only where there is something to drop. An op that names nothing
-        // still counts as APPLIED — the store publishes a revision and pushes an undo entry
-        // for it even though the tree comes back identical — so an unconditional three ops
-        // per paragraph made the eraser report `changed: true` over clean text and cost an
-        // undo press that undid nothing.
-        for (const slice of formattableRanges(
-          part,
-          paragraphId,
-          start,
-          end,
-          displayMode(),
-          authorFilter()
-        )) {
-          if (
-            !hasAuthoredRunProperties(
-              part,
-              paragraphId,
-              slice.start,
-              slice.end,
-              displayMode(),
-              authorFilter()
-            )
-          ) {
-            continue;
-          }
-          ops.push({
-            op: 'setRunProperties',
+      const build = (begin: number, limit: number, source = part) => {
+        const ops: TreeDocOp[] = [];
+        for (const paragraphId of paragraphIds.slice(begin, limit)) {
+          const text = textOf(paragraphId);
+          // A rectangle stands for whole cells, so every paragraph in it clears entirely.
+          const start = rectangular || paragraphId !== from.paragraphId ? 0 : from.offset;
+          const end = rectangular || paragraphId !== to.paragraphId ? text.length : to.offset;
+          // ONE op per SLICE rather than one per run: the other writes split per run so each
+          // keeps its own bag, and here there is no bag to keep — clearing is the one change
+          // that legitimately homogenises what it covers. A slice, though, and not the whole
+          // range: the applier derives its run set from `segmentsOf`, which knows nothing about
+          // display modes, so one op end to end reached the hidden revision halves sitting at
+          // the same offsets. `formattableRanges` leaves a gap where one of those sits.
+          //
+          // Each op is emitted only where there is something to drop. An op that names nothing
+          // still counts as APPLIED — the store publishes a revision and pushes an undo entry
+          // for it even though the tree comes back identical — so an unconditional three ops
+          // per paragraph made the eraser report `changed: true` over clean text and cost an
+          // undo press that undid nothing.
+          for (const slice of formattableRanges(
+            source,
             paragraphId,
-            start: slice.start,
-            end: slice.end,
-            properties: [],
-          });
+            start,
+            end,
+            displayMode(),
+            authorFilter()
+          )) {
+            if (
+              !hasAuthoredRunProperties(
+                source,
+                paragraphId,
+                slice.start,
+                slice.end,
+                displayMode(),
+                authorFilter()
+              )
+            ) {
+              continue;
+            }
+            ops.push({
+              op: 'setRunProperties',
+              paragraphId,
+              start: slice.start,
+              end: slice.end,
+              properties: [],
+            });
+          }
+          // The MARK first: `setParagraphProperties` cannot name `w:rPr`, so it preserves the
+          // mark and leaves the container non-empty, and the applier drops a `w:pPr` only once
+          // it has no children left. Clearing the paragraph first therefore left an empty
+          // `<w:pPr/>` behind, which is not what a paragraph that never had properties
+          // serialises as.
+          if (
+            deps.paragraphMarkVisible(paragraphId) &&
+            directParagraphMarkProperties(source, paragraphId).length > 0
+          ) {
+            ops.push({ op: 'setParagraphMarkProperties', paragraphId, properties: [] });
+          }
+          // Direction is not formatting to erase: the paragraph keeps its `w:bidi`, the way
+          // it kept it before the property was nameable, so Arabic stays right-to-left.
+          const direct = directParagraphProperties(source, paragraphId);
+          const kept = direct.filter((property) => property.localName === 'bidi');
+          if (deps.paragraphMarkVisible(paragraphId) && direct.length > kept.length) {
+            ops.push({ op: 'setParagraphProperties', paragraphId, properties: kept });
+          }
         }
-        // The MARK first: `setParagraphProperties` cannot name `w:rPr`, so it preserves the
-        // mark and leaves the container non-empty, and the applier drops a `w:pPr` only once
-        // it has no children left. Clearing the paragraph first therefore left an empty
-        // `<w:pPr/>` behind, which is not what a paragraph that never had properties
-        // serialises as.
-        if (
-          deps.paragraphMarkVisible(paragraphId) &&
-          directParagraphMarkProperties(part, paragraphId).length > 0
-        ) {
-          ops.push({ op: 'setParagraphMarkProperties', paragraphId, properties: [] });
-        }
-        // Direction is not formatting to erase: the paragraph keeps its `w:bidi`, the way
-        // it kept it before the property was nameable, so Arabic stays right-to-left.
-        const direct = directParagraphProperties(part, paragraphId);
-        const kept = direct.filter((property) => property.localName === 'bidi');
-        if (deps.paragraphMarkVisible(paragraphId) && direct.length > kept.length) {
-          ops.push({ op: 'setParagraphProperties', paragraphId, properties: kept });
-        }
-      }
-      if (ops.length === 0) return;
-      commit(() => applyOps(ops, selectionMark()), undefined, {
-        keepCellSelection: rectangular,
-      });
+        return ops;
+      };
+      const publish = (ops: readonly TreeDocOp[]) =>
+        commit(() => applyOps(ops, selectionMark()), undefined, { keepCellSelection: rectangular });
+      if (
+        !rectangular &&
+        deps.stage?.({ ids: paragraphIds, ops: build, commit: publish, clearsFormatting: true })
+      )
+        return;
+      const ops = build(0, paragraphIds.length);
+      if (ops.length) publish(ops);
     },
   };
 }

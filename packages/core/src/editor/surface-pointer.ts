@@ -173,7 +173,7 @@ export interface PointerHost {
   /** A selection press began; `continues` when it is a further click of a multi-click. */
   onSelectionPress?(continues: boolean): void;
   /** Take a single press inside a text selection for a text drag (`surface-text-drag.ts`). */
-  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit): boolean;
+  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit, layout: SemanticLayout): boolean;
   /** True while a press taken by {@link PointerHost.beginSelectionDrag} is held. */
   selectionDragActive?(): boolean;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
@@ -827,7 +827,7 @@ export function createPointerController(
       event.preventDefault();
       host.focus();
     }
-    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit)) return;
+    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit, layout)) return;
 
     // Before the first `setSelection`: publishing a selection runs the host's own `onChange`,
     // and a host that throws there used to strand the gesture with no `pointerup` listener —

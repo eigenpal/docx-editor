@@ -33,7 +33,7 @@ import { trackedFragment } from './clipboard-fragment-tracked.ts';
 import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
 import { transactionStoryPart } from './tree-store.ts';
-import { tryBodyRemoval } from './whole-body-removal.ts';
+import { tryBodyRemoval } from './prepared-body-ops.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;

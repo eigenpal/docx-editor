@@ -141,7 +141,7 @@ Run this Chromium test on an idle machine with Playwright installed.
 bunx playwright test --config e2e/selection-bench.config.ts
 ```
 
-The test generates a document with 48,000 table cells and 128 bookmarks in memory. It checks that dragging extends the selection and releasing the mouse stops scrolling. It also checks that Backspace clears the document and Undo restores the original content and formatting. The test requires frame gaps during dragging and keyboard feedback times below 200 ms.
+The test generates a document with 48,000 table cells and 128 bookmarks in memory. It checks that dragging extends the selection and releasing the mouse stops scrolling. It checks Page Down, Select All, Backspace, typing, and the visible effect of Bold. Undo must restore the original content and formatting. Frame gaps during dragging and keyboard feedback must stay below 200 ms.
 
 ### Whole-document formatting benchmark
 

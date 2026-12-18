@@ -3,6 +3,7 @@
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import { validateOoxmlPartDelta } from '../package/ooxml-tree.ts';
 import { validatePackageInvariants } from '../package/package-edit.ts';
+import { isValidatedFormat } from './prepared-body-format.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
 
 /** A refused commit, in the shape `TreeDocumentStore.transact` returns. */
@@ -36,7 +37,7 @@ export function commitInvariantRefusal(
     // A cut followed by its paste can restore the exact immutable part
     // that undo would install. The store already validated this object.
     // Recheck the package below, including all part relationships.
-    if (next === previousSnapshot?.parts.get(name)) continue;
+    if (next === previousSnapshot?.parts.get(name) || isValidatedFormat(previous, next)) continue;
     // A part this transaction CREATED has no previous tree to diff against, so it is
     // validated whole; an edited part is validated as a delta, because everything the ops
     // did not touch is object-identical to a tree that was already validated.

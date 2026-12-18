@@ -127,8 +127,40 @@ test('drag, auto-scroll and clear a long document with bookmarks', async ({ page
   const undo = await press(`${modifier}+z`);
   expect(await pages.count()).toBe(pageCount);
   expect(await restored.evaluate((matches) => matches())).toBe(true);
+  const first = page
+    .locator('.docx-page [data-paragraph-id][data-start]:not([data-docx-hf] *)')
+    .first();
+  const bold = async () => first.evaluate((el) => Number(getComputedStyle(el).fontWeight) >= 600);
+  const home = await press('Control+Home');
+  const top = await scrollTop();
+  const pageDown = await press('PageDown');
+  expect(await scrollTop()).toBeGreaterThan(top);
+  await press('Control+Home');
+  const selectAgain = await press(`${modifier}+a`);
+  expect(await bold()).toBe(false);
+  const applyBold = await press(`${modifier}+b`);
+  expect(await bold()).toBe(true);
+  const cancelBold = await press(`${modifier}+z`);
+  expect(await bold()).toBe(false);
+  const type = await press('q');
+  expect(await pages.count()).toBe(1);
+  expect(await first.textContent()).toBe('q');
+  const undoType = await press(`${modifier}+z`);
+  expect(await restored.evaluate((matches) => matches())).toBe(true);
   expect(errors).toEqual([]);
-  console.log(JSON.stringify({ pageCount, frames, selectAll, backspace, undo }));
-  for (const [action, ms] of Object.entries({ drag: frames.maxMs, selectAll, backspace, undo }))
-    expect(ms, action).toBeLessThan(200);
+  const times = {
+    drag: frames.maxMs,
+    selectAll,
+    backspace,
+    undo,
+    home,
+    pageDown,
+    selectAgain,
+    applyBold,
+    cancelBold,
+    type,
+    undoType,
+  };
+  console.log(JSON.stringify({ pageCount, frames, ...times }));
+  for (const [action, ms] of Object.entries(times)) expect(ms, action).toBeLessThan(200);
 });
