@@ -13,7 +13,9 @@ npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Show the editor on the first screen
 
-Import `DocxEditor` directly in your App Router page. The package supplies the client boundary. You need no loader or bundler settings.
+Import `DocxEditor` directly in your App Router page. The package supplies the client boundary. Next.js 16 needs no loader or bundler settings.
+
+On Next.js 14 and 15, use the default webpack commands, `next dev` and `next build`. Omit `--turbo` and `--turbopack`. Turbopack in Next.js 14 can fail to resolve the optional `@napi-rs/canvas` dependency. In Next.js 15, it can reject the editor's `::highlight()` proofing styles.
 
 ```tsx
 // app/page.tsx
@@ -30,6 +32,8 @@ export default function Page() {
 ```
 
 Next.js sends the toolbar and loading indicator in the page HTML. The browser starts downloading the editor with the route. Editing starts when the browser mounts the document. The blank example uses system fonts.
+
+Next.js processes the client boundary during the build. Running Node.js with `--conditions=react-server` alone does not process it.
 
 You can read constants such as `CONTENT_CONTROL_SLOTS` and `VERSION` in a Server Component. Pass only serializable props from a Server Component. Use a Client Component for hooks, refs, event handlers, font resolvers, modules, or composition with `DocxEditor.Root`. Import the editor directly there too.
 
