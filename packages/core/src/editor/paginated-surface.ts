@@ -5936,8 +5936,8 @@ export function mountPaginatedSurface(
     if (legacyCheckboxInteraction?.keydown(event) || textFormInteraction?.keydown(event)) return;
     refusals.around(event, () => asFormatGesture(container, () => dispatchKeyDown(event)));
   };
-  const clipboard = createClipboardHandlers(surface, selectionSync, (remove) =>
-    formatBatch.follow('cut', remove)
+  const clipboard = createClipboardHandlers(surface, selectionSync, (remove, word) =>
+    formatBatch.follow('cut', remove, word)
   );
   const { onCopy, onCut, onPaste: paste } = refusals.clipboard(clipboard);
   const onPaste = (event: ClipboardEvent) => asFormatGesture(container, () => paste(event));

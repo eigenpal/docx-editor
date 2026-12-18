@@ -19,6 +19,8 @@ import { applyTreeOp } from '../store/store/tree-ops.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { wholeBodyRemoval, wholeBodyReplacement } from '../store/store/whole-body-removal.ts';
 import { routePaste } from './clipboard-paste-router.ts';
+import { expandWordRemoval, type LinkedCut } from './clipboard-cut-link.ts';
+import { wordPasteLanding } from './clipboard-word-spacing.ts';
 import { insertableText, paragraphSplitOffsets } from './clipboard-plain-text.ts';
 import { typedInsertText } from './content-control-prompt-landing.ts';
 import { selectionsEqual } from './dom-selection.ts';
@@ -29,11 +31,16 @@ import { armedTypingOp } from './surface-pending-format-ops.ts';
 export type BreakCommand = 'splitParagraph' | 'insertLineBreak' | 'insertPageBreak';
 export type InputCommand =
   BreakCommand | WordDeletionCommand | 'cut' | 'deleteBackward' | 'deleteForward';
-export type FollowUp = { replay(): void } & (
+export type FollowUp = { replay(): void; readonly word?: LinkedCut['word'] } & (
   | { readonly command: InputCommand }
   | { readonly command: 'format'; ops(part: OoxmlPart): readonly TreeDocOp[] }
   | { readonly command: 'style'; readonly edited: Preview; readonly caretOnly: boolean }
-  | { readonly command: 'paste'; readonly text: string; readonly html: string | null }
+  | {
+      readonly command: 'paste';
+      readonly text: string;
+      readonly html: string | null;
+      readonly spaceWords: boolean;
+    }
 );
 
 export interface Preview {
@@ -375,6 +382,9 @@ function pastePreview(
             ...plan.collapseTo,
             fragmentBytes,
             lastMarkCovered,
+            ...(action.spaceWords && !lastMarkCovered && !plan.ops.length
+              ? { landing: (part: OoxmlPart) => wordPasteLanding(part, plan.collapseTo) }
+              : {}),
             priorOps: plan.ops,
           }
         );
@@ -399,14 +409,15 @@ function pastePreview(
 // against the live selection on replay, never pass these ops to the host.
 function replacementRange(
   input: Pick<Input, 'part' | 'layout' | 'caret'>,
-  removal: boolean
+  removal: boolean,
+  word?: LinkedCut['word']
 ): Replacement | null {
   const { part, layout, caret } = input;
   const order = documentOrder(layout);
   const { from, to } = orderedRangeOf(layout, caret, order);
   if (from.paragraphId === to.paragraphId && from.offset === to.offset)
     return removal ? null : { ops: [], remaining: part, collapseTo: from, end: to };
-  const { ops, collapseTo } = planRangeDeletion(
+  const plan = planRangeDeletion(
     layout,
     part,
     from,
@@ -418,6 +429,7 @@ function replacementRange(
     removal,
     !removal
   );
+  const { ops, collapseTo } = expandWordRemoval(plan, word);
   if (!ops.length) return null;
   const edited = previewRangeDeletion(part, ops);
   return edited.refusal ? null : { ops, collapseTo, remaining: edited.part, end: to };
@@ -516,7 +528,7 @@ export function previewInput(
         )
           return null;
       }
-      const plan = replacementRange(previous, deleting);
+      const plan = replacementRange(previous, deleting, action?.word);
       if (!plan) return null;
       const next = replaceRange(previous.resources ?? pkg, previous.part, plan, text, action);
       return next && { ...next, keepTail: previous.keepTail };
@@ -569,7 +581,8 @@ export function previewInput(
         return null;
       const plan = replacementRange(
         { part: job.prefix, layout: context.layout, caret: range },
-        deleting
+        deleting,
+        action?.word
       );
       if (!plan) return null;
       const next = replaceRange(pkg, job.prefix, plan, text, action);

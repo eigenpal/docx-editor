@@ -287,6 +287,33 @@ test('rich paste replaces a smaller range without waiting for Bold', () => {
   expect(surface.session.bodyText().split('\n')[0]).toBe('alpha word gamma');
 });
 
+test('a word copied while Bold is still applying includes the pending run properties', () => {
+  selectWordAfterBold(6, 10);
+  const data = clipboardEvent('copy');
+  expect(data.getData('text/plain')).toBe('beta');
+  expect(data.getData('text/html')).toContain('bold');
+  expect(surface.session.packageRevision()).toBe(0);
+  surface.undo();
+  expect(surface.session.packageRevision()).toBe(0);
+});
+
+test('a word cut during formatting uses the same spacing before and after the edit publishes', () => {
+  selectWordAfterBold(6, 10);
+  const cut = clipboardEvent('cut');
+  expect(cut.getData('text/plain')).toBe('beta');
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toStartWith('alpha gamma');
+  clipboardEvent('paste', cut.getData('text/plain'), cut.getData('text/html'));
+  expect(surface.session.packageRevision()).toBe(0);
+  expect(scroller.querySelector('.docx-page')!.textContent).toStartWith('alpha beta gamma');
+  result();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha beta gamma');
+  surface.undo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha gamma');
+  surface.undo();
+  expect(surface.session.bodyText().split('\n')[0]).toBe('alpha beta gamma');
+});
+
 test('a multiline paste follows provisional typing at the live split', () => {
   replaceBody();
   clipboardEvent('paste', 'DE\nFG');

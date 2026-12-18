@@ -18,6 +18,7 @@ import {
   withTrailingParagraphs,
 } from './surface-format-preview.ts';
 import { firstTablePages } from './surface-body-interior.ts';
+import type { LinkedCut } from './clipboard-cut-link.ts';
 import { placeWindow } from './surface-format-window.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import { createFormatCaptures, flushCapturedFormat } from './format-capture.ts';
@@ -735,7 +736,8 @@ export function createFormatBatch(host: Host) {
   function replace(text: string, action?: FollowUp) {
     const job = jobs.at(-1);
     if (!job || pendingUndo || driving || revision !== session.packageRevision()) return false;
-    if (action?.command === 'cut' && !input && !sameSelection(job)) return false;
+    if (action?.command === 'cut' && !input && !sameSelection(job) && !localRange(job))
+      return false;
     // Keep an intervening save or clipboard read at the preceding edit.
     // Other consecutive typing coalesces as it does in the type buffer.
     const merge =
@@ -823,12 +825,16 @@ export function createFormatBatch(host: Host) {
       }
       return replace('', { command, replay: () => insertBreak(surface, command, fromKey) });
     },
-    follow(command: InputCommand, replay: () => void) {
+    follow(command: InputCommand, replay: () => void, word?: LinkedCut['word']) {
       if (command.startsWith('delete') && gesture !== host.surface()) return false;
-      return replace('', { command, replay });
+      return replace('', { command, replay, word });
     },
     paste(text: string, html: string | null, replay: () => void) {
-      return gesture === host.surface() && replace('', { command: 'paste', text, html, replay });
+      const spaceWords = !!html && html === input?.action?.word?.html;
+      return (
+        gesture === host.surface() &&
+        replace('', { command: 'paste', text, html, replay, spaceWords })
+      );
     },
     pending,
     afterInput(run: () => void) {
@@ -844,6 +850,23 @@ export function createFormatBatch(host: Host) {
       }
     },
     canCopy: () => !pendingUndo && !input && jobs.length > 0 && sameSelection(jobs.at(-1)!),
+    localCopy() {
+      const job = displayedJob();
+      if (
+        !job ||
+        input ||
+        pendingUndo ||
+        !localRange(job) ||
+        jobs.some(({ plan }) => plan.listResult)
+      )
+        return;
+      return {
+        part: job.prefix,
+        caret: host.selection(),
+        layout: display(job),
+        resources: undefined,
+      };
+    },
     selected: () => input?.before,
     pageCount: () => displayedInput()?.layout.pages.length,
     // A hit on an incomplete replacement needs the live paragraphs first.

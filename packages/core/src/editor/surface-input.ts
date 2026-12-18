@@ -33,7 +33,7 @@ import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
-import { linkSurfaceCut } from './clipboard-cut-link.ts';
+import { linkSurfaceCut, type LinkedCut } from './clipboard-cut-link.ts';
 import {
   moveByTabInTable,
   isRowMoveChord,
@@ -527,7 +527,7 @@ export function createKeyDownHandler(
 export function createClipboardHandlers(
   surface: PaginatedSurface,
   sync?: Pick<SurfaceSelectionSync, 'adoptBeforeInput'>,
-  pendingCut?: (remove: () => boolean) => boolean
+  pendingCut?: (remove: () => boolean, word?: LinkedCut['word']) => boolean
 ): {
   onCopy: (event: ClipboardEvent) => void;
   onCut: (event: ClipboardEvent) => void;
@@ -604,7 +604,7 @@ export function createClipboardHandlers(
     }
     write(event, cut.flavours);
     const remove = () => cut.remove(() => surface.deleteSelection({ cut: true }));
-    if (!pendingCut?.(remove)) remove();
+    if (!pendingCut?.(remove, cut.word)) remove();
   };
 
   const onPaste = (event: ClipboardEvent): void => {

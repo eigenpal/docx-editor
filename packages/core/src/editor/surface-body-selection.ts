@@ -254,10 +254,10 @@ export function createBodySelection(host: BodySelectionHost) {
     layout: LayoutSession,
     deferHtml?: () => Promise<void>
   ) {
-    const input = batch.formattingInput(false);
+    const input = batch.formattingInput(false) ?? batch.localCopy();
     if (input) {
-      // Only a complete replacement can supply both the w:t characters
-      // (CT_Text, §17.3.3.31) and a self-contained clipboard fragment.
+      // The whole replacement or a paragraph inside the measured prefix
+      // supplies both the w:t characters (CT_Text, §17.3.3.31) and their formatting.
       const { part, caret, layout: body } = input;
       if (!canDeferFragmentPreparation(part.root)) return null;
       const order = documentOrder(body);

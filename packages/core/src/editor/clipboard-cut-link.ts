@@ -54,7 +54,10 @@ interface CutRemoval {
 
 /** Expand only the exact text deletion that produced the clipboard fragment. */
 export function spacedCutRemoval(session: object, plan: CutRemoval): CutRemoval {
-  const word = activeWordCuts.get(session);
+  return expandWordRemoval(plan, activeWordCuts.get(session));
+}
+
+export function expandWordRemoval(plan: CutRemoval, word?: WordCut): CutRemoval {
   const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
   if (
     !word ||
@@ -87,6 +90,7 @@ export function linkSurfaceCut(surface: PaginatedSurface, flavours: CopyFlavours
   const html = withCutId(flavours.html!, id);
   if (cutIdFromHtml(html) !== id) return linkCut(session, flavours);
   return {
+    word: { ...word, html },
     flavours: { ...flavours, html },
     remove(removal) {
       const previous = activeWordCuts.get(session);
@@ -110,6 +114,8 @@ function newCutId(): string {
 }
 /** A cut whose clipboard flavours carry its id, and the run that removes the selection. */
 export interface LinkedCut {
+  /** An exact word cut can be shown before its removal reaches the session. */
+  readonly word?: WordCut & { readonly html: string };
   /** The flavours to write: the fragment names the cut. */
   readonly flavours: CopyFlavours;
   /**
