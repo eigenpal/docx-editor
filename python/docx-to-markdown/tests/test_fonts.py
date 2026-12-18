@@ -56,14 +56,20 @@ def test_unserved_family_is_reported(narrow_pages):
 def test_google_fallback_serves_catalog_family(narrow_pages, network):
     from docx_to_markdown import convert
 
-    without = convert(_with_family(narrow_pages, "Fira Sans"))
-    assert without.missing_fonts == ["Fira Sans"]
-    with_google = convert(_with_family(narrow_pages, "Fira Sans"), google_fonts=True)
+    # Fira Sans and the fallback both fit two paragraphs per page in this fixture.
+    # At the fixture width of 2880 twips the condensed face fits three. At 2820 both fit two.
+    # Keep a width that distinguishes their metrics when you change the fixture or the font.
+    family = "Fira Sans Extra Condensed"
+    document = _with_family(narrow_pages, family)
+    without = convert(document)
+    assert without.missing_fonts == [family]
+    with_google = convert(document, google_fonts=True)
     assert with_google.missing_fonts == []
     assert with_google.fonts_complete
-    fira = with_google.font_resolution.family("Fira Sans")
+    fira = with_google.font_resolution.family(family)
     assert fira is not None and {face.via for face in fira.faces} == {"direct"}
-    assert with_google.page_count != without.page_count
+    assert with_google.markdown == without.markdown
+    assert with_google.page_count < without.page_count
 
 
 def test_read_face_from_bundled_files(font_assets):

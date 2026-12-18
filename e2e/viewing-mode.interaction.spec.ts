@@ -215,11 +215,21 @@ for (const [adapter, url] of [
     await expect(pill).toHaveAttribute('data-mode', 'viewing');
     const body = page.locator(`${PAINTED_PAGE} .docx-paragraph-fragment:visible`).nth(2);
     await expect(body).toBeVisible();
-    const box = (await body.boundingBox())!;
-    const x = box.x + 12;
-    const y = box.y + box.height / 2;
-    const text = await body.textContent();
-
+    // The full layout can replace or move a paragraph after the mode switch.
+    // Wait for the pointer to hit this fragment before testing the cursor and the drag.
+    let point!: { x: number; y: number; text: string | null; inside: boolean };
+    await expect(async () => {
+      await body.hover({ trial: true });
+      point = await body.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const x = box.x + 12;
+        const y = box.y + box.height / 2;
+        const hit = element.ownerDocument.elementFromPoint(x, y);
+        return { x, y, text: element.textContent, inside: element.contains(hit) };
+      });
+      expect(point.inside).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    const { x, y, text } = point;
     expect(await cursorAt(page, x, y)).toBe('text');
     await page.mouse.move(x, y);
     await page.mouse.down();

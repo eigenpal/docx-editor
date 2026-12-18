@@ -146,16 +146,33 @@ test('short viewport flips and scrolls the popup; Tab remains inside', async ({ 
   await expect(menu.locator('[data-docx-part=apply]')).toBeFocused();
 });
 
-test('checkbox advance equals its box and the pointer target is at least 24px', async ({
+test('a checkbox paints a 12pt square within its layout advance and has a 24px target', async ({
   page,
 }) => {
   const box = page.locator('[data-docx-form-checkbox]').first();
-  const sizes = await box.evaluate((element) => ({
-    width: element.getBoundingClientRect().width,
-    glyph: parseFloat(getComputedStyle(element, '::before').width),
-    target: element.querySelector('.docx-form-checkbox-hit')!.getBoundingClientRect().toJSON(),
-  }));
-  expect(sizes.width).toBeCloseTo(sizes.glyph, 1);
+  const sizes = await box.evaluate((element) => {
+    const editor = window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance;
+    const span = editor
+      .surface!.layout()
+      .pages.flatMap((page) => page.fragments)
+      .flatMap((fragment) => (fragment.kind === 'paragraph' ? fragment.lines : []))
+      .flatMap((line) => line.spans)
+      .find((span) => span.fieldAtom?.formControl?.kind === 'checkbox')!;
+    const glyph = getComputedStyle(element, '::before');
+    return {
+      advancePt: span.box.width,
+      width: element.getBoundingClientRect().width,
+      glyphWidth: parseFloat(glyph.width),
+      glyphHeight: parseFloat(glyph.height),
+      target: element.querySelector('.docx-form-checkbox-hit')!.getBoundingClientRect().toJSON(),
+    };
+  });
+  // This w:checkBox (CT_FFCheckBox, ECMA-376 Part 1, 17.16.7) has a w:size
+  // (CT_HpsMeasure, Part 1, 17.16.29) of 24 half-points. Its advance uses the font's line height.
+  expect(sizes.glyphWidth).toBeCloseTo(12 * (96 / 72), 1);
+  expect(sizes.glyphHeight).toBeCloseTo(sizes.glyphWidth, 1);
+  expect(sizes.width).toBeCloseTo(sizes.advancePt * (96 / 72), 1);
+  expect(sizes.width).toBeGreaterThan(sizes.glyphWidth);
   expect(sizes.target.width).toBeGreaterThanOrEqual(24);
   expect(sizes.target.height).toBeGreaterThanOrEqual(24);
   await expect(box).toHaveAccessibleName('legacyCbOff');
