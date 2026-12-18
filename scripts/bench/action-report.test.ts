@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateArgs } from './action-coverage.ts';
 import { actionAttribution } from './action-attribution.ts';
-import { workReport, workRows } from './action-report.ts';
+import { pageRow, workReport, workRows } from './action-report.ts';
 import { readWork, renderWork, workChanges } from './action-report-comment.mjs';
 
 const row = workRows('forward range', 8, 1, [])[0]!;
@@ -58,6 +58,20 @@ test('missing case, changed fixture, runtime and absent baseline never become a 
   }
   expect(() => workReport([row])).toThrow('Missing measurements');
   expect(() => workReport([row, row])).toThrow('Unexpected measurement');
+});
+
+test('page visits compare the same action and exclude incidental data', () => {
+  const site = 'packages/core/src/editor/selected-drawing-record.ts:78';
+  const page = pageRow('programmatic caret', 1024, 127, [site, 'private input'])!;
+  expect(page.callers).toEqual([site]);
+  expect(page.limit).toBe(0);
+  expect(page.owner).toContain('createSelectionRangeRead');
+  expect(pageRow('private input', 1024, 127, [site])).toBeUndefined();
+  const head = { ...report, rows: [page] };
+  const base = { ...report, rows: [{ ...page, peak: 0 }] };
+  expect(workChanges(head, base).changes).toHaveLength(1);
+  expect(workChanges(head, report).unavailable).toBe(1);
+  expect(workChanges(base, head).changes).toHaveLength(0);
 });
 
 test('the report includes approved actions, counters and relative caller paths only', () => {

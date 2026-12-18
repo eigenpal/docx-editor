@@ -21,6 +21,7 @@ import {
 } from '../../packages/core/src/store/package/ooxml-edit.ts';
 import { reads } from './read-registry.ts';
 import { fixture as freshPart } from './read-scenarios.ts';
+import { verifyPageReads } from './action-pages.ts';
 
 // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22), w:bookmarkStart (CT_Bookmark,
 // §17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, §17.13.6.1).
@@ -296,6 +297,10 @@ function observe(size: number, runs?: number) {
       };
     },
   };
+}
+
+for (const pages of [2, 128]) {
+  test('selection and keyboard read limits with ' + pages + ' pages', () => verifyPageReads(pages));
 }
 
 for (const size of [8, 1024]) {
