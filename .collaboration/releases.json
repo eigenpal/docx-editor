@@ -1188,6 +1188,42 @@
         "package-lock.json": "94940efe20d8388395a0a6498a802355bc7cfc704e0f6f0e036b401d294f09db",
         "fixture.json": "56233aae37abcfd374b347a47efec2fe078bd9bfe49558bd00dedf613c8b909a"
       }
+    },
+    {
+      "version": "2.46.0",
+      "commit": "146bcaa7ff6f55cb073a472246e6eea8a5bdfce1",
+      "sourceLockHash": "cdb21b3c580a3b0b68107fd1c76eef3ce4f96312c0ac3860a15ff609be6220c5",
+      "format": "docx-collaboration:1.6.6.2",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 6,
+        "repairVersion": 6,
+        "canonicalModelVersion": 2
+      },
+      "directory": ".collaboration/releases/2.46.0",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.46.0.tgz",
+          "integrity": "sha512-BYTZ+3a8Md8bopqH/vV/jSVzc7riOu6dgXXwwsAYASgsuXBbJVgP6bQsfbyDU/KobYh4rCGGspIGsz0EWLAMxw=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.46.0.tgz",
+          "integrity": "sha512-g4+Sx7uLhDcktzqGAVq48/0SvoOOBPrlOqngTKdZXR+E6y/16/9qQDKgkVdik0UogM0Dk3Y4i4qO9A5YLsVvKA=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.46.0.tgz",
+          "integrity": "sha512-6I5VqY6dEtDzLWVGdXdWzhyhF58AX/hSHbI8BUfkk5/S6/jfHRNUasYqgZQhH+xUAhDojfWT+rYykDkvA3s0uA=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.46.0.tgz",
+          "integrity": "sha512-mYzOVCOJKozA8UhH4ik0uqHmYytsK3W7bSQy0xLK69+3qeIfzO0DUmkY89ipaKKnA30LJdHmM0Ek5vFyfuBZIQ=="
+        }
+      },
+      "hashes": {
+        "package.json": "3a507d37dc925b40859851c4c9533793fba3cec247e8083e52e336b8ec906c95",
+        "package-lock.json": "b4442ae0f05ca8db7d1e99ad0628b52a34daefd5c0781d646bd23ddee4896603",
+        "fixture.json": "79726fb5b5a0b525a900a21820ef64547b97ad135d7565ab7331acdfd1790794"
+      }
     }
   ]
 }
