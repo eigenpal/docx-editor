@@ -1,5 +1,11 @@
 # @docx-editor.dev/fonts
 
+## 2.46.0
+
+### Patch Changes
+
+- 6d1d63c: Loading many fonts together no longer triggers a Node.js warning about abort listeners. Canceling a request before loading starts prevents the download.
+
 ## 2.45.1
 
 No changes in this release.

@@ -599,9 +599,9 @@
     },
     "packages/core": {
       "name": "@docx-editor.dev/core",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
-        "@docx-editor.dev/i18n": "^2.45.1",
+        "@docx-editor.dev/i18n": "^2.46.0",
         "bidi-js": "1.1.0",
         "emf-converter": "5.0.14",
         "fast-xml-parser": "^5.12.1",
@@ -633,9 +633,9 @@
     },
     "packages/docx-to-markdown": {
       "name": "@docx-editor.dev/docx-to-markdown",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
-        "@docx-editor.dev/fonts": "~2.45.1",
+        "@docx-editor.dev/fonts": "~2.46.0",
         "fflate": "^0.8.4",
       },
       "devDependencies": {
@@ -646,15 +646,15 @@
         "typescript7": "npm:typescript@^7.0.2",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
       },
     },
     "packages/docx-to-pdf": {
       "name": "@docx-editor.dev/docx-to-pdf",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
-        "@docx-editor.dev/fonts": "~2.45.1",
-        "@docx-editor.dev/pro": "~2.45.1",
+        "@docx-editor.dev/fonts": "~2.46.0",
+        "@docx-editor.dev/pro": "~2.46.0",
         "fontkit": "3.0.0",
         "harfbuzzjs": "1.6.4",
         "pdf-lib": "1.17.1",
@@ -670,8 +670,8 @@
         "typescript7": "npm:typescript@^7.0.2",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
-        "@docx-editor.dev/fonts-cjk": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
+        "@docx-editor.dev/fonts-cjk": "~2.46.0",
       },
       "optionalPeers": [
         "@docx-editor.dev/fonts-cjk",
@@ -679,7 +679,7 @@
     },
     "packages/editor-api": {
       "name": "@docx-editor.dev/editor-api",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "devDependencies": {
         "@docx-editor.dev/core": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
@@ -689,12 +689,12 @@
         "typescript7": "npm:typescript@^7.0.2",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
       },
     },
     "packages/fonts": {
       "name": "@docx-editor.dev/fonts",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "bin": {
         "docx-editor-fonts": "./dist/cli.js",
       },
@@ -707,7 +707,7 @@
     },
     "packages/fonts-cjk": {
       "name": "@docx-editor.dev/fonts-cjk",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "devDependencies": {
         "typescript7": "npm:typescript@^7.0.2",
       },
@@ -718,7 +718,7 @@
     },
     "packages/i18n": {
       "name": "@docx-editor.dev/i18n",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "devDependencies": {
         "tsup": "^9.0.0",
         "typescript7": "npm:typescript@^7.0.2",
@@ -753,7 +753,7 @@
     },
     "packages/pro": {
       "name": "@docx-editor.dev/pro",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
         "emf-converter": "5.0.14",
         "y-protocols": "^1.0.7",
@@ -780,9 +780,9 @@
         "zod": "^4.6.7",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
-        "@docx-editor.dev/react": "~2.45.0",
-        "@docx-editor.dev/vue": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
+        "@docx-editor.dev/react": "~2.46.0",
+        "@docx-editor.dev/vue": "~2.46.0",
         "@hocuspocus/provider": "^4.6.0",
         "react": "^18.0.0 || ^19.0.0",
         "react-dom": "^18.0.0 || ^19.0.0",
@@ -803,9 +803,9 @@
     },
     "packages/react": {
       "name": "@docx-editor.dev/react",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
-        "@docx-editor.dev/i18n": "^2.45.1",
+        "@docx-editor.dev/i18n": "^2.46.0",
         "@radix-ui/react-select": "^2.4.3",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -816,7 +816,7 @@
         "typescript7": "npm:typescript@^7.0.2",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
         "react": "^18.0.0 || ^19.0.0",
         "react-dom": "^18.0.0 || ^19.0.0",
       },
@@ -827,7 +827,7 @@
     },
     "packages/telemetry": {
       "name": "@docx-editor.dev/telemetry",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "devDependencies": {
         "@docx-editor.dev/core": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
@@ -842,8 +842,8 @@
         "yjs": "^13.6.33",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
-        "@docx-editor.dev/pro": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
+        "@docx-editor.dev/pro": "~2.46.0",
         "@hocuspocus/server": "^4.6.0",
         "@opentelemetry/api": "^1.9.0",
         "yjs": "^13.6.32",
@@ -857,9 +857,9 @@
     },
     "packages/vue": {
       "name": "@docx-editor.dev/vue",
-      "version": "2.45.1",
+      "version": "2.46.0",
       "dependencies": {
-        "@docx-editor.dev/i18n": "^2.45.1",
+        "@docx-editor.dev/i18n": "^2.46.0",
       },
       "devDependencies": {
         "@docx-editor.dev/core": "workspace:*",
@@ -868,7 +868,7 @@
         "vue": "^3.5.47",
       },
       "peerDependencies": {
-        "@docx-editor.dev/core": "~2.45.0",
+        "@docx-editor.dev/core": "~2.46.0",
         "vue": "^3.3.0",
       },
       "optionalPeers": [

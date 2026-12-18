@@ -1,5 +1,33 @@
 # @docx-editor.dev/pro
 
+## 2.46.0
+
+### Minor Changes
+
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). Participants keep [concurrent changes to different section properties](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661), including header and footer distances. Fixes #2679
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Concurrent comment deletion](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661) leaves no orphaned thread entry, and simultaneous replies remain available as separate comments.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Text typed at the start of a cell](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661) stays before the moved text when another participant removes the table.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Simultaneous first replies](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661) share one thread entry, so you can resolve, reopen, and delete the comment.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). Rooms use less memory by storing each unedited theme, font table, web settings, and effects style part once.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Concurrent paragraph splits](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1561), multiline inserts, and undo preserve text order and other participants’ changes. Fixes #1972
+- 0678a5f: Clients confirm a room drain only after the server acknowledges their edits. The server reports incompatible connections and backup status, and preserves the original room if a backup fails.
+- 0678a5f: Deploy the 2.45.1 bridge before a [live upgrade from format 1.5.5.1 to 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). Verify participant recovery, backups, and exports before you switch room servers.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Smaller room records](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661) reduce room size by 5% to 18%, so participants download less data when they join.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). Undo restores an accepted deletion suggestion for everyone, and concurrent edits preserve the remaining deleted text when you save.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). A content control keeps its identity when participants suggest removing it and editing its contents at the same time. Fixes #2787
+- 0678a5f: In collaboration, an undo of a comment that another participant replied to, or deleted, changes nothing, and an undo of the first comment or first reply keeps the comment parts, so replies keep their thread. `isNewCommentJournal` in `@docx-editor.dev/core/collaboration/replication` tells a collaboration port which journal adds one comment or reply and nothing else.
+- 0678a5f: [Breaking collaboration upgrade to format 1.6.6.2](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1662). [Undo and redo](https://www.docx-editor.dev/docs/2.x/pro/collaboration-versions#upgrade-rooms-to-format-1661) preserve other participants’ paragraph formatting and page setup. Fixes #2685
+
+### Patch Changes
+
+- 61caf83: Run Pro Vue components in one app on Vue 3.3 and 3.4 to prevent duplicate label IDs. Keep component creation order consistent during hydration and set a distinct `app.config.idPrefix` per Vue 3.5 app.
+- 61caf83: Browser spellcheck keeps Korean syllables in order when you start typing immediately after you click in a paragraph. A whole-run correction targets the removed word even if the editor still shows an earlier selection.
+- d6cf0d1: Keep focused comment drafts and replies above floating controls when the editor uses bottom scroll padding.
+- 6d1d63c: The collaboration examples resolve the React adapter after a workspace install. The WebRTC demo avoids redrawing the editor for each acknowledgment.
+- 6d1d63c: The [SQLite recovery example](https://www.docx-editor.dev/docs/2.x/pro/collaboration-server#check-your-storage-implementation) retries a delayed drain once and saves accepted edits before shutdown. Update the recovery script in the bridge installation to use this behavior.
+- 0678a5f: In collaboration, a comment keeps its text when its author undoes it while another participant restores it at the same time. Before, the comment could come back empty and its thread refused a resolve.
+- Updated dependencies: @docx-editor.dev/core@2.46.0, @docx-editor.dev/react@2.46.0, @docx-editor.dev/vue@2.46.0
+
 ## 2.45.1
 
 No changes in this release.

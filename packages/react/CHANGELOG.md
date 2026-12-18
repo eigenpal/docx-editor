@@ -1,5 +1,14 @@
 # @eigenpal/docx-js-editor
 
+## 2.46.0
+
+### Patch Changes
+
+- 6d1d63c: Editors in one React root or Vue app link each navigation tab to its own panel. Closed navigation panes also exclude their controls from keyboard navigation in React 18.
+- 6d1d63c: Next.js Server Components can read editor constants such as `CONTENT_CONTROL_SLOTS` and `VERSION` alongside `DocxEditor` without a build error.
+- 6d1d63c: React and Vue disable the default File > Open action and its shortcut during collaboration. You can still supply your own Open action to leave the room and switch documents.
+- Updated dependencies: @docx-editor.dev/core@2.46.0, @docx-editor.dev/i18n@2.46.0
+
 ## 2.45.1
 
 ### Patch Changes
