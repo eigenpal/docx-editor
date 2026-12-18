@@ -72,6 +72,7 @@ type Manifest = {
   readonly openSpecDependencies: readonly { readonly name: string }[];
   readonly operations: readonly { readonly kind: string }[];
   readonly counts: {
+    readonly activeOpenSpecChanges: number;
     readonly treeDocOpKinds: number;
     readonly singlePartApply: number;
     readonly headerFooterLifecycle: number;
@@ -214,5 +215,6 @@ describe('authorable mutation manifest freeze (task 0.5)', () => {
       .sort();
     const frozen = manifest.openSpecDependencies.map((row) => row.name).sort();
     expect(live).toEqual(frozen);
+    expect(frozen).toHaveLength(manifest.counts.activeOpenSpecChanges);
   });
 });
