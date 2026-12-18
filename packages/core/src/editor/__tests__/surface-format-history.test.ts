@@ -362,6 +362,25 @@ test('Find rejects a stale match before selecting text in a queued replacement',
   expect(surface.state().lastRejection).toBeFalsy();
 });
 
+test('Find keeps the address of a match when more typing joins the same undo step', () => {
+  const { surface, session, key, type } = open();
+  type('ABC');
+  key('Enter');
+  type('fox');
+  const match = editor.findMatches('fox')[0]!;
+  type('!');
+  const second = editor.findMatches('fox!')[0]!;
+  type('?');
+  expect(session.packageRevision()).toBe(0);
+  surface.flushPendingInput();
+  expect(editor.selectMatch(match).ok).toBe(true);
+  expect(surface.selectedText()).toBe('fox');
+  expect(editor.selectMatch(second).ok).toBe(true);
+  expect(surface.selectedText()).toBe('fox!');
+  surface.undo();
+  expect(session.bodyText()).toBe('ABC\n');
+});
+
 test('Find results in a new paragraph still address that paragraph after publication', () => {
   const { surface, session, key, type } = open();
   type('ABC');

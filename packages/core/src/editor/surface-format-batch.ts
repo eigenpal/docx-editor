@@ -766,6 +766,7 @@ export function createFormatBatch(host: Host) {
     if (!merge && input) earlierInput.push(input);
     input = {
       ...next,
+      searchPositions: merge ? input?.searchPositions : undefined,
       resources: next.resources ?? previous?.resources,
       moves: [],
       before,

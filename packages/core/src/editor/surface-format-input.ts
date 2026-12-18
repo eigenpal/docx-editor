@@ -57,6 +57,8 @@ export interface Preview {
 }
 
 export interface Input extends Preview {
+  /** Addresses of Find results follow the typing step across coalescing and Redo. */
+  searchPositions?: Map<string, { draft: string; live?: string }>;
   /** Live selection before the first edit. Later edits can have provisional ids. */
   readonly before: SemanticSelection;
   /** Caret immediately after the edit, before any navigation. */

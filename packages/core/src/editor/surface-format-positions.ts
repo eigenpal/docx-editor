@@ -30,10 +30,9 @@ export function displayedReplacement(
 // object stays immutable. Keep only the address while a caller holds it.
 type Address = { draft: string; live?: string };
 const addresses = new WeakMap<TreeDocxSessionView, WeakMap<object, Address>>();
-const pending = new WeakMap<Input, Map<string, Address>>();
 
 export function bindSearchPositions(input: Input, session: TreeDocxSessionView) {
-  const links = pending.get(input);
+  const links = input.searchPositions;
   if (!links) return;
   const paragraphs = allParagraphs(input.part);
   const live = session.paragraphIds();
@@ -55,8 +54,7 @@ function rememberMatches(session: TreeDocxSessionView, input: Input, hits: reado
   if (!hits.length) return hits;
   let ids = addresses.get(session);
   if (!ids) addresses.set(session, (ids = new WeakMap()));
-  let links = pending.get(input);
-  if (!links) pending.set(input, (links = new Map()));
+  const links = (input.searchPositions ??= new Map<string, Address>());
   for (const match of hits) {
     if (match.scope && match.scope.kind !== 'body') continue;
     const draft = match.blockId;
