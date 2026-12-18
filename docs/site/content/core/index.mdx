@@ -90,7 +90,7 @@ function pageLabel(editor: Editor): string {
 | `can(command, options?)` | Check a command. Returns `{ ok }`, or a `reason` when it refuses. |
 | `exec(command, options?)` | Run a command. Returns an `ExecResult`. |
 | `on(event, handler)` | Subscribe. Returns an unsubscribe function. |
-| `load(document)` / `save()` | Replace the document, or serialize it to DOCX bytes. |
+| `load(document)` / `save()` | Replace the document or save it as DOCX bytes, including pending edits. |
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
@@ -118,7 +118,7 @@ A change from outside the editor, such as a refresh update, an undo on a shared 
 
 | Event | Fires when |
 | --- | --- |
-| `change` | A mutation commits. Carries the revision and block ids, not bytes. |
+| `change` | An edit commits. The event includes the revision and block IDs. Large formatting changes can appear before this event. |
 | `paragraphsChange` | A commit adds, changes, or deletes paragraphs. Lists their `blockId`s in every story, with `source` `local` or `remote`. Fires after `change`. |
 | `selectionChange` | Selection, formatting, open header or footer, collaboration status, or page count changes. |
 | `error` | The editor reports an `EditorError`. |
@@ -135,15 +135,9 @@ For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the 
 
 ## Edit the selection
 
-In long documents, the editor can show a format change before it finishes updating all pages. Save includes earlier edits. The `change` event reports the committed revision.
+After a large cut, paste immediately in the same unshared document to keep tables.
 
-To restore a large selection with its tables after **Cut**, use **Paste** in the same editor. Keep the window focused and leave the caret and document unchanged. This works for supported body content outside shared sessions. Large transfers between editors can fall back to plain text.
-
-When you paste a paragraph within one unshared document, the editor can reuse its original style. This requires an intact clipboard fragment and unchanged style and theme definitions.
-
-Use `pasteWithoutFormatting` or pass only `text` to the `paste` command to insert plain text.
-
-When you cut whole words from body or table text, the cut removes one adjoining space when needed. Paste at a caret in the same editor to restore spacing around the words. A plain-text paste uses the exact clipboard text.
+When you cut whole words in the body or a table, the editor removes one adjoining space if needed. Paste at the caret in the same editor to restore word spacing. Use `pasteWithoutFormatting` to insert the exact clipboard text.
 
 In editing mode, press Shift+End, or Command+Shift+Right on macOS, to select to the visual line end. The selection includes the paragraph mark when another sibling paragraph follows. At the end of a cell, the shortcut selects that cell. In suggesting and viewing modes, the selection stops before the mark.
 
