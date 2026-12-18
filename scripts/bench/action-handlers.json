@@ -19,6 +19,7 @@
     "onCompositionStart",
     "onCompositionEndThenBreak"
   ],
-  "surface-selection-sync.ts": ["onCompositionStart", "onCompositionEnd"],
+  "surface-direction-chord.ts": ["createDirectionChordHandler"],
+  "surface-selection-sync.ts": ["onCompositionStart", "onCompositionEnd", "onSelectionChange"],
   "docx-editor.ts": ["loadBytes", "load", "save"]
 }

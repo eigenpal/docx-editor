@@ -40,7 +40,7 @@ export function shortcuts(factory: Keymap = createKeyDownHandler) {
   const descriptor = Object.getOwnPropertyDescriptor(agent, 'userAgentData');
   try {
     const all = new Set<string>();
-    for (const platform of ['macOS', 'Windows']) {
+    for (const platform of ['macOS', 'Linux']) {
       Object.defineProperty(agent, 'userAgentData', { value: { platform }, configurable: true });
       for (const route of platformShortcuts(factory)) all.add(route);
     }

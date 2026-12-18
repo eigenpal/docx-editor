@@ -185,12 +185,12 @@ export function sites(path: string, text: string, handlers: string[] = []) {
 export function changedSites(path: string, before: string, after: string, handlers: string[] = []) {
   const base = sites(path, before, handlers);
   const head = sites(path, after, handlers);
-  const consumers = head.consumers.filter((site) => {
-    const index = base.consumers.findIndex((other) => other.source === site.source);
-    if (index < 0) return true;
-    base.consumers.splice(index, 1);
-    return false;
-  });
+  // An inserted copy can precede the original. Check every occurrence
+  // against its own line evidence when the number of copies increases.
+  const delta = new Map<string, number>();
+  for (const { source } of base.consumers) delta.set(source, (delta.get(source) ?? 0) - 1);
+  for (const { source } of head.consumers) delta.set(source, (delta.get(source) ?? 0) + 1);
+  const consumers = head.consumers.filter((site) => delta.get(site.source)! > 0);
   const inputs = [...new Set([...base.inputs.keys(), ...head.inputs.keys()])].filter(
     (key) => JSON.stringify(base.inputs.get(key)) !== JSON.stringify(head.inputs.get(key))
   );

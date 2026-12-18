@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { compare } from './action-coverage.ts';
 import { callerSite } from './action-evidence.ts';
+import handlers from './action-handlers.json';
+import { compare, lostRegistrations, validateArgs } from './action-coverage.ts';
 import { inventory, publicReads, shortcuts, toolbarRoutes } from './action-routes.ts';
 import { changedSites, exercised, unverifiedConsumers } from './action-sites.ts';
 
@@ -122,7 +123,7 @@ test('a panel cannot borrow evidence from the same query or a dynamic subscripti
   expect(exercised(path, consumers[0]!, evidence)).toBe(true);
   expect(exercised(path, consumers[2]!, evidence)).toBe(false);
   expect(changedSites(path, panel, '\n' + panel).consumers).toEqual([]);
-  expect(changedSites(path, panel, panel + '\n' + panel).consumers).toHaveLength(1);
+  expect(changedSites(path, panel, panel + '\n' + panel).consumers).toHaveLength(2);
 });
 
 test('a change to a local callback needs a new check, even when the registration stays the same', () => {
@@ -235,4 +236,58 @@ test('core consumer evidence skips the public facade and never falls back to ano
   expect(callerSite(stack, core)).toBe(core + ':77');
   expect(callerSite(stack, 'packages/core/src/editor/missing.ts')).toBeUndefined();
   expect(callerSite(undefined, core)).toBeUndefined();
+});
+
+test('identical queries inserted before an exercised site need independent evidence', () => {
+  const path = 'panel.ts';
+  const query = "editor.query({type:'bookmarks'});";
+  const { consumers } = changedSites(path, query, 'if(hidden) ' + query + '\n' + query);
+  const evidence = new Set([path + ':2:' + route]);
+  expect(
+    consumers.filter((site) => !exercised(path, site, evidence)).map((site) => site.line)
+  ).toEqual([1]);
+});
+
+test('reject a replaced implicit result and dropped live registrations', () => {
+  const replaced = { ...manifest, cases: { panel: { ...scenario, checks: ['other'] } } };
+  const results = new Map([['reads', new Map([['other', new Set([route])]])]]);
+  expect(compare([route], [route], manifest, replaced, results).errors).toContain(
+    'Lost coverage: panel ' + route
+  );
+  const caller = 'panel.ts:' + route;
+  const prior = { ...manifest, cases: { panel: { ...scenario, callers: [caller] } } };
+  const lost = (text: string) =>
+    lostRegistrations(prior, manifest, { 'pointer.ts': ['move'] }, {}, () => text);
+  expect(lost("function move(){editor.query({type:'bookmarks'})}")).toEqual([
+    'Lost caller: ' + caller,
+    'Lost input handler: pointer.ts:move',
+  ]);
+  expect(lost('')).toEqual([]);
+});
+
+test('track key release and selection callbacks passed as object members', () => {
+  for (const name of ['surface-direction-chord.ts', 'surface-selection-sync.ts'] as const) {
+    const symbol =
+      name === 'surface-direction-chord.ts' ? 'createDirectionChordHandler' : 'onSelectionChange';
+    const before = 'const ' + symbol + ' = () => ({ keyup(){ select(0) } })';
+    expect(
+      changedSites(name, before, before.replace('select(0)', 'select(1)'), handlers[name]).inputs
+    ).toContain(symbol);
+  }
+});
+
+test('reject flags that silently skip requested coverage', () => {
+  for (const args of [
+    [],
+    ['--coverage', '--consumers'],
+    ['--coverage', '--brower'],
+    ['--coverage', '--base'],
+    ['--coverage', '--base', '--browser'],
+    ['--consumers', '--browser'],
+  ])
+    expect(() => validateArgs(args)).toThrow();
+  validateArgs(['--consumers', '--base', 'HEAD']);
+  validateArgs(['--consumers', '--list']);
+  expect(() => validateArgs(['--consumers', '--list', '--base', 'HEAD'])).toThrow();
+  validateArgs(['--coverage', '--browser', '--list']);
 });
