@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inventory } from './action-routes.ts';
-import { changedSites, exercised, sites } from './action-sites.ts';
+import { changedSites, sites, unverifiedConsumers } from './action-sites.ts';
 import cases from './action-cases.json';
 import handlers from './action-handlers.json';
 
@@ -222,41 +222,49 @@ function runCases(dir: string, names: string[]) {
 }
 
 function inspect(
-  base: string,
+  base: string | undefined,
   prior: Handlers | undefined,
   manifest: Manifest,
   callers: Set<string>
 ) {
   const roots = ['packages/core/src', 'packages/react/src', 'packages/vue/src'];
+  // The hook reads only changed and untracked files. A separate inventory
+  // command includes existing consumers without spawning Git for each file.
   const paths = new Set([
-    ...git('diff', '--no-renames', '--name-only', base, '--', ...roots).split('\n'),
-    ...git('ls-files', '--others', '--exclude-standard', '--', ...roots).split('\n'),
+    ...(base
+      ? git('diff', '--no-renames', '--name-only', '-z', base, '--', ...roots).split('\0')
+      : []),
+    ...git(
+      'ls-files',
+      '-z',
+      ...(base ? [] : ['--cached']),
+      '--others',
+      '--exclude-standard',
+      '--',
+      ...roots
+    ).split('\0'),
   ]);
+  let total = 0;
   const errors: string[] = [];
   const warnings: string[] = [];
-  const expected = Object.values(manifest.cases).flatMap((c) => c.callers ?? []);
+  const expected = new Set(Object.values(manifest.cases).flatMap((c) => c.callers ?? []));
   for (const label of expected) {
     if (![...callers].some((site) => site.replace(/:\d+:/, ':') === label))
       errors.push('Missing caller: ' + label);
   }
   for (const path of paths) {
     if (!/\.tsx?$/.test(path) || /\/__tests__\/|\.(test|spec)\./.test(path)) continue;
-    const before = git('ls-tree', '--name-only', base, path) ? git('show', base + ':' + path) : '';
+    const before =
+      base && git('ls-tree', '--name-only', base, path) ? git('show', base + ':' + path) : '';
     const after = existsSync(path) ? file(path) : '';
     const name = path.startsWith(editor) ? path.slice(editor.length) : path;
     const current: Handlers = handlers;
     const changes = changedSites(path, before, after, prior?.[name]);
-    for (const site of changes.consumers) {
-      if (!exercised(path, site, callers) || !expected.includes(path + ':' + site.kind))
-        warnings.push(
-          'Unverified ' +
-            site.kind +
-            ' at ' +
-            path +
-            ':' +
-            site.line +
-            '. Test active and inactive consumers.'
-        );
+    total += changes.consumers.length;
+    for (const site of unverifiedConsumers(path, changes.consumers, expected, callers)) {
+      warnings.push(
+        `Unverified ${site.kind} at ${path}:${site.line}. Test active and inactive consumers.`
+      );
     }
     if (!prior || !path.startsWith(editor) || !changes.inputs.length) continue;
     const review = path + '@' + (after ? git('hash-object', path) : 'deleted');
@@ -272,13 +280,13 @@ function inspect(
           review
       );
   }
-  return { errors, warnings };
+  return { errors, warnings, total };
 }
 
 export function validateArgs(args: string[]) {
   const coverage = args.includes('--coverage');
   const valid = new Set(
-    coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base']
+    coverage ? ['--coverage', '--list', '--browser', '--base'] : ['--consumers', '--base', '--list']
   );
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i++) {
@@ -289,6 +297,8 @@ export function validateArgs(args: string[]) {
     if (flag === '--base' && (!args[++i]?.trim() || args[i]!.startsWith('-')))
       throw new Error('--base requires a Git revision');
   }
+  if (!coverage && seen.has('--list') && seen.has('--base'))
+    throw new Error('Use --consumers --list for all sites or --consumers --base for changed sites');
   if (!coverage && !seen.has('--consumers'))
     throw new Error('Use bun run bench:actions --coverage or --consumers');
 }
@@ -298,15 +308,25 @@ function main(args: string[]) {
   const dir = mkdtempSync(join(tmpdir(), 'editor-actions-'));
   try {
     const index = args.indexOf('--base');
-    const base = git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
     const quick = args.includes('--consumers');
-    const prior = quick ? null : baseline(base, dir);
+    const allConsumers = quick && args.includes('--list');
+    const base = allConsumers
+      ? undefined
+      : git('merge-base', 'HEAD', index < 0 ? 'origin/main' : args[index + 1]!);
+    const prior = !quick && base ? baseline(base, dir) : null;
     const names = quick
       ? ['reads']
       : ['reads', 'format', ...(args.includes('--browser') ? ['selection', 'typing'] : [])];
     const { results, callers } = runCases(dir, names);
-    const { warnings, errors } = inspect(base, prior?.handlers, cases, callers);
-    for (const warning of warnings) console.warn('[advisory] ' + warning);
+    const { warnings, errors, total } = inspect(base, prior?.handlers, cases, callers);
+    if (allConsumers) {
+      process.stdout.write(
+        `${total - warnings.length} of ${total} consumer sites have action evidence. ${warnings.length} unverified.\n`
+      );
+      for (const warning of warnings) process.stdout.write(warning + '\n');
+    } else {
+      for (const warning of warnings) console.warn('[advisory] ' + warning);
+    }
     if (prior) {
       const head = [...inventory(), ...procedural('.', handlers)];
       const report = compare(prior.routes, head, prior.manifest, cases, results);

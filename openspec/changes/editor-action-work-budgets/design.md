@@ -21,9 +21,9 @@ The [quick check](../../../scripts/bench/action-work.test.ts) varies unrelated p
 
 ## Early warnings
 
-The [lint rule](../../../scripts/oxlint/docx-rules.mjs) warns about direct list reads in `on('selectionChange', …)` and `useEditorEvent('selectionChange', …)`. It follows inline handlers and one local callback binding. The [rule tests](../../../scripts/__tests__/oxlint-rules.test.ts) generate cases from array results in the public API report. A warning asks for an active and inactive test. A measured excess fails the action check.
+The [lint rule](../../../scripts/oxlint/docx-rules.mjs) warns about direct list reads in `on('selectionChange', …)` and `useEditorEvent('selectionChange', …)`. It follows inline handlers, selectors, React `useCallback` wrappers, and one direct helper call. The [rule tests](../../../scripts/__tests__/oxlint-rules.test.ts) generate cases from array results in the public API report. A warning asks for an active and inactive test. A measured excess fails the action check.
 
-Selectors, helper chains, and dynamic queries need separate coverage. A clean lint result gives no evidence about their cost.
+Longer helper chains and dynamic queries need separate coverage. A clean lint result gives no evidence about their cost.
 
 ## Coverage
 
