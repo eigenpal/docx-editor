@@ -29,11 +29,11 @@ export function useFontFamily(): UseFontFamilyResult {
   const command = useEditorCommand('font.family');
 
   const setValue = (family: string) => {
-    if (!editorRef.value) return;
+    const editor = editorRef.value;
+    if (!editor) return;
     const cmd = commandForSlotValue('font.family', family);
     if (!cmd) return;
-    if (editorRef.value!.can(cmd).ok)
-      withToolbarInput(editorRef.value!, () => editorRef.value!.exec(cmd));
+    if (editor.can(cmd).ok) withToolbarInput(editor, () => editor.exec(cmd));
   };
 
   return {

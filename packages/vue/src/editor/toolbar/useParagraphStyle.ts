@@ -65,11 +65,11 @@ export function useParagraphStyle(): UseParagraphStyleResult {
   const command = useEditorCommand('styles.style');
 
   const setValue = (styleId: string) => {
-    if (!editorRef.value) return;
+    const editor = editorRef.value;
+    if (!editor) return;
     const cmd = commandForSlotValue('styles.style', styleId);
     if (!cmd) return;
-    if (editorRef.value!.can(cmd).ok)
-      withToolbarInput(editorRef.value!, () => editorRef.value!.exec(cmd));
+    if (editor.can(cmd).ok) withToolbarInput(editor, () => editor.exec(cmd));
   };
 
   return {

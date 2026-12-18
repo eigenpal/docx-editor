@@ -81,8 +81,9 @@ function ToolbarLineSpacingImpl({ className, hidden }: ToolbarSlotPartProps) {
     (row: LineSpacingMenuRow) => {
       setOpen(false);
       // The selected row has no command: it already holds (see `LineSpacingMenuRow`).
-      if (!editor || !row.command) return;
-      if (editor.can(row.command).ok) withToolbarInput(editor, () => editor.exec(row.command));
+      const { command } = row;
+      if (!editor || !command) return;
+      if (editor.can(command).ok) withToolbarInput(editor, () => editor.exec(command));
     },
     [editor]
   );
